@@ -1,7 +1,7 @@
 class_name SmokeTest
 extends Node
-## Checks a finished build the way a player meets it: opens the garage, starts a ride on every bike
-## and rides off. Run the game with `-- --smoke-test`; the exit code is 0 when all is well.
+## Checks a finished build the way a player meets it: opens the start screen, rides every bike
+## and starts a race on the real map. Run the game with `-- --smoke-test`; the exit code is 0 when all is well.
 ## The player's own save is never read or written.
 
 const FLAG: String = "--smoke-test"
@@ -31,10 +31,12 @@ func _ready() -> void:
 
 func _run() -> void:
 	await _screen()
-	_check(_game.garage != null, "the garage did not open")
+	_check(_game.garage != null and _game.menu != null, "the start screen did not open")
+	_game.profile.map = MapCatalog.TEST_PARK
+	_game.profile.mode = &"free"
 	for model: BikeModel in BikeCatalog.bikes():
 		await _ride(model.id)
-	await _real_map()
+	await _race()
 	_finish()
 
 
@@ -58,20 +60,27 @@ func _ride(id: StringName) -> void:
 	await _screen()
 
 
-## The map is baked data that an export leaves out unless it is told to take it along.
-func _real_map() -> void:
-	var map := MaiMahiu.new()
-	add_child(map)
-	await get_tree().physics_frame
-	map.finish_collision()
-	await get_tree().physics_frame
-	var length: float = map.trail().get_baked_length()
-	_check(length > 4000.0, "Mai Mahiu: the trail is %.0f m long" % length)
-	var top: Vector3 = map.trail().get_point_position(0)
-	var ray := PhysicsRayQueryParameters3D.create(top + Vector3.UP * 20.0, top + Vector3.DOWN * 20.0)
-	_check(not map.get_world_3d().direct_space_state.intersect_ray(ray).is_empty(), "Mai Mahiu: no ground to ride on")
-	print("SMOKE Mai Mahiu has %.0f m of trail" % length)
-	map.queue_free()
+## The real map is baked data that an export leaves out unless told to take it along. A race on it,
+## chosen on the start screen, is what most players do first.
+func _race() -> void:
+	_game.profile.map = MapCatalog.MAI_MAHIU
+	_game.profile.mode = &"race"
+	_game.garage.ride_requested.emit(BikeBuild.stock(BikeCatalog.bikes()[0].id))
+	await _screen()
+	var race: RivalRace = _game.session.race if _game.session != null else null
+	if race == null:
+		_problems.append("Mai Mahiu: no race")
+		return
+	_check(race.line.length > 4000.0, "Mai Mahiu: the trail is %.0f m long" % race.line.length)
+	var from: float = race.rival_progress()
+	Input.action_press(&"ride_throttle", 0.4)
+	await get_tree().create_timer(RivalRace.COUNT_SECONDS + 5.0, false, true).timeout
+	Input.action_release(&"ride_throttle")
+	var ridden: float = race.rival_progress() - from
+	_check(race.state != RivalRace.State.COUNTDOWN, "Mai Mahiu: the race did not start")
+	_check(ridden > 5.0, "Mai Mahiu: the rival rode %.1f m" % ridden)
+	_check(race.tracker.progress > from + 5.0, "Mai Mahiu: the player rode %.1f m" % (race.tracker.progress - from))
+	print("SMOKE Mai Mahiu: %.0f m of trail, the rival rode %.1f m" % [race.line.length, ridden])
 
 
 func _screen() -> void:

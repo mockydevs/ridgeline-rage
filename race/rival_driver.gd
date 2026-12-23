@@ -11,6 +11,9 @@ var progress: float = -1.0 ## along the line; -1 makes the next step search all 
 var profile: PackedFloat32Array = PackedFloat32Array()
 var target_speed: float = 0.0 ## m/s, what the rider is riding to now
 var finished: bool = false
+var lane: float = 0.0 ## m right of the line this rider means to be, to pass or start beside someone
+var speed_limit: float = INF ## m/s, while someone is in the way
+var tune: Callable ## given the RacingLine.Limits before the speeds are worked out, for a harder trail
 
 var _input: RiderInput = RiderInput.new()
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
@@ -50,6 +53,8 @@ func prepare(bike: Bike, line: RacingLine) -> void:
 	limits.drag_per_kg = 0.6 * spec.drag_area / spec.total_mass()
 	limits.top_speed = minf(fastest, lerpf(20.0, 29.0, skill))
 	limits.landing_speed = lerpf(2.4, 3.4, skill)
+	if tune.is_valid():
+		tune.call(limits)
 	profile = line.speed_profile(limits)
 	_line = line
 
@@ -105,7 +110,7 @@ func _steer(bike: Bike, line: RacingLine, position: Vector3, forward: Vector3, v
 		course = atan2(velocity.x, -velocity.z)
 	var heading: float = line.heading_at(progress + speed * 0.1)
 	var error: float = wrapf(course - heading, -PI, PI)
-	var offset: float = line.offset_at(position, progress) - _mistake_offset
+	var offset: float = line.offset_at(position, progress) - _mistake_offset - lane
 	var pace: float = maxf(speed, 4.0)
 	var stiffness: float = lerpf(1.1, 1.2, skill)
 	var footing: float = clampf(line.grip_at(progress) / 0.85, 0.65, 1.0) ## 1 on hardpack
@@ -149,6 +154,8 @@ func _pedal(bike: Bike, line: RacingLine, speed: float, pitch: float, dt: float)
 	if finished:
 		now = 0.0
 		ahead = 0.0
+	now = minf(now, speed_limit)
+	ahead = minf(ahead, speed_limit)
 	target_speed = now
 	# What the profile does over the next stretch, plus what corrects the speed now.
 	var accel: float = clampf((ahead * ahead - now * now) / (2.0 * reach), -9.0, 5.0) + 1.6 * (now - speed)

@@ -2,18 +2,20 @@
 
 Off-road motorcycle combat racing through real places in Kenya: steep trails, loose murram, twelve very different bikes, and rivals who push back. Built with Godot 4.8. Free and open source.
 
-**Status: early prototype.** You can build a bike in the garage and ride it today. The real places, races and combat are being added step by step; the [game plan](docs/GAME_PLAN.md) shows what comes next.
+**Status: early prototype.** You can build a bike in the garage, ride a real trail in Kenya and race a computer rival today. The bush, more places, more rivals and combat are being added step by step; the [game plan](docs/GAME_PLAN.md) shows what comes next.
 
 ## What works today
+- **The Mai Mahiu escarpment**: a 4.7 km trail that drops 421 m, on land built from real height and map data
+- **A race against a computer rival** who rides by the same physics as you: easy, normal or hard
 - **Twelve bikes**, from a 125 to a 1000 cc twin and an electric one, each with its own weight, engine, sound and handling
 - **A garage** to change parts, paint, graphics and race number, and to see what each part does
 - **Riding physics**: grip that depends on the ground, suspension, clutch and gears, wheelies, slides and jumps
 - **A rider** who moves with the bike, falls off, gets up and rides on
-- **A test park** with hills, berms, jumps and different surfaces
+- **A test park** with hills, berms, jumps and different surfaces to practise on
 
 ## In progress
-- The Mai Mahiu escarpment, built from real map and height data, with the bush that grows there
-- Racing against computer rivals, then combat
+- The green bush and tall grass of the escarpment
+- More rivals, then combat
 - More real places in Kenya, and map packs that anyone can make
 
 ## Play it
@@ -37,10 +39,10 @@ Windows may say it protected your PC, because the installer is not signed yet. C
 | Lean forward / back | Up / Down | Left stick |
 | Gear up / down | Shift / Ctrl | D-pad up / down |
 | Get up, or start again | Backspace | Back |
-| Change bike | N / P | Shoulder buttons |
+| Change bike (free ride) | N / P | Shoulder buttons |
 | Riding help (assist level) | T | |
-| Jump to a park zone | 1 to 7 | |
-| Pause and garage | Esc | Start |
+| Jump to a place on the map (free ride) | 1 to 9, 0 | |
+| Pause, garage and main menu | Esc | Start |
 
 ## Work on it
 1. Install [Git LFS](https://git-lfs.com/) before cloning: the models, sounds and textures are stored there.
