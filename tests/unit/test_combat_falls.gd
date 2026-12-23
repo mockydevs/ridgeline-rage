@@ -31,7 +31,7 @@ func _corners(kick: bool) -> Array[Array]:
 	var leans: PackedFloat32Array = []
 	for i: int in CORNERS.size():
 		leans.append(absf(rig.lean(2 * i + 1)))
-		rig.alongside(2 * i, 2 * i + 1, 1.3 * signf(CORNERS[i][2]))
+		rig.alongside(2 * i, 2 * i + 1, 1.15 * signf(CORNERS[i][2]))
 	await rig.step(1)
 	var hits: Array[Array] = rig.record()
 	if kick:

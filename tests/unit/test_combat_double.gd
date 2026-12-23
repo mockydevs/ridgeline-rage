@@ -10,7 +10,7 @@ func _twice(ids: Array[StringName], later: float) -> int:
 	var rig: RefCounted = Rig.new(self)
 	for i: int in ids.size():
 		var x: float = i * 40.0
-		rig.add(&"savanna_450", x - 1.35, 0.0, 12.0)
+		rig.add(&"savanna_450", x - 1.15, 0.0, 12.0)
 		rig.add(ids[i], x, 0.0, 12.0)
 		rig.add(&"savanna_450", x + 20.0, 0.0, 12.0)
 	await rig.step(60)
@@ -20,7 +20,7 @@ func _twice(ids: Array[StringName], later: float) -> int:
 	var wait: int = roundi(later / Rig.DT)
 	await rig.step(wait)
 	for i: int in ids.size():
-		rig.alongside(3 * i + 2, 3 * i + 1, 1.3)
+		rig.alongside(3 * i + 2, 3 * i + 1, 1.1)
 	await rig.step(1)
 	for i: int in ids.size():
 		rig.attack(3 * i + 2, KICK, -1)

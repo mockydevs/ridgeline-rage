@@ -9,7 +9,7 @@ const Rig: GDScript = preload("res://tests/unit/combat_rig.gd")
 func _ride(armed: bool, brawl: bool) -> Array[Vector3]:
 	var rig: RefCounted = Rig.new(self)
 	for i: int in 4:
-		rig.add([&"savanna_450", &"mbuzi_300", &"nyati_650", &"savanna_450"][i], i * 1.3, 0.0, 12.0,
+		rig.add([&"savanna_450", &"mbuzi_300", &"nyati_650", &"savanna_450"][i], i * 1.15, 0.0, 12.0,
 				&"hardpack", armed)
 	var hits: Array[Array] = []
 	if armed:

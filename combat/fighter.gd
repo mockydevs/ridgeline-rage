@@ -112,9 +112,9 @@ func step(input: RiderInput, dt: float) -> void:
 		State.WIND_UP:
 			if state_time >= _duration() - 0.0001:
 				_enter(State.STRIKE)
-				_strike()
 		State.STRIKE:
-			_strike()
+			if not _spent and state_time >= _duration() * land_share() - 0.0001:
+				_strike()
 			if state_time >= _duration() - 0.0001:
 				_enter(State.RECOVER)
 		State.RECOVER:
@@ -135,11 +135,28 @@ func duration() -> float:
 	return _duration()
 
 
-## Where the attack is aimed, in world space, or null when there is nobody there.
-func aim_point() -> Variant:
+## How far into the strike the limb arrives, and so when the blow is decided.
+func land_share() -> float:
+	if kind == RiderInput.Attack.KICK:
+		return tuning.kick_land
+	return tuning.shove_land if kind == RiderInput.Attack.SHOVE else tuning.punch_land
+
+
+## Whether this attack has already landed or missed.
+func is_spent() -> bool:
+	return _spent
+
+
+## The point a boot or fist from `from` can be seen to touch, in world space, or null when there
+## is nobody there.
+func touch_point(from: Vector3) -> Variant:
 	if not is_instance_valid(_aim) or not is_instance_valid(_aim.bike):
 		return null
-	return _contact(_aim, kind)
+	var low: float = tuning.kick_low if kind == RiderInput.Attack.KICK else tuning.punch_low
+	var high: float = tuning.kick_high if kind == RiderInput.Attack.KICK else tuning.punch_high
+	return BodySurface.nearest(bike.global_transform, _aim, from, low, high)
+
+
 
 
 ## Seconds of blocking left before the arm gives out.
@@ -247,7 +264,7 @@ func _find(blow: RiderInput.Attack) -> Fighter:
 				continue
 		else:
 			var reach: float = tuning.kick_reach if blow == RiderInput.Attack.KICK else tuning.punch_reach
-			if across - tuning.trunk_radius > reach:
+			if Vector2(across, to.z).length() - tuning.trunk_radius > reach:
 				continue
 		if to.length_squared() < nearest:
 			nearest = to.length_squared()
@@ -280,12 +297,10 @@ func _push_way() -> Vector3:
 
 
 func _strike() -> void:
-	if _spent:
-		return
+	_spent = true
 	var target: Fighter = _find(kind)
 	if target == null:
 		return
-	_spent = true
 	_aim = target
 	var way: Vector3 = _push_way()
 	var strength: float = tuning.punch_impulse
@@ -296,14 +311,17 @@ func _strike() -> void:
 		var reduced: float = bike.mass * target.bike.mass / (bike.mass + target.bike.mass)
 		strength = minf(reduced * (tuning.shove_push_speed + closing * tuning.shove_closing_gain), tuning.shove_max)
 	var point: Vector3 = _contact(target, kind)
-	var impulse: Vector3 = target._receive(self, kind, way * strength, point)
+	# Heard and seen where the limb touches; pushed where the body is.
+	var seen: Variant = touch_point(bike.global_transform * _origin_of(kind))
+	var impulse: Vector3 = target._receive(self, kind, way * strength, point, point if seen == null else seen)
 	# Braced for it: the reaction moves the attacker over but does not tip the bike.
 	bike.apply_central_impulse(-impulse * tuning.recoil)
 	landed.emit(target, kind, impulse)
 
 
 ## Takes a blow at a point in world space and returns the impulse that got through.
-func _receive(attacker: Fighter, blow: RiderInput.Attack, impulse: Vector3, point: Vector3) -> Vector3:
+func _receive(attacker: Fighter, blow: RiderInput.Attack, impulse: Vector3, point: Vector3,
+		touch: Vector3) -> Vector3:
 	var right: Vector3 = bike.global_basis.x
 	var push: int = 1 if impulse.dot(right) >= 0.0 else -1
 	# The guard only covers the side it is raised on: a push to the right comes from the left.
@@ -339,7 +357,7 @@ func _receive(attacker: Fighter, blow: RiderInput.Attack, impulse: Vector3, poin
 
 	if figure != null:
 		figure.apply_hit(point, through)
-		HitEffects.play(bike, point, through)
+		HitEffects.play(bike, touch, through)
 	was_hit.emit(attacker, blow, through, blocked)
 	return through
 

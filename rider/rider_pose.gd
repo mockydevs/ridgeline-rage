@@ -56,6 +56,9 @@ class Intent extends RefCounted:
 	var strike_foot: Vector2 = Vector2.ZERO
 	var elbow_drop: Vector2 = Vector2.ZERO ## the elbow hangs below the hand, as for a guard
 	var open_hand: float = 0.0 ## a striking hand pushes flat
+	var sole_face: float = 0.0 ## 0..1 the striking foot turns its sole along sole_to
+	var sole_to: Vector3 = Vector3.RIGHT
+	var hip_slide: float = 0.0 ## m the hips have moved across the seat, right positive
 	var wheelie: float = 0.0
 	var climb: float = 0.0 ## steep way up
 	var descent: float = 0.0 ## steep way down
@@ -199,6 +202,9 @@ func solve(intent: Intent, mounts: Mounts) -> void:
 			var forward_spot := Vector3(s * 0.36, mounts.pegs[side].y + 0.07, mounts.pegs[side].z - 0.4)
 			contact = contact.lerp(forward_spot, ahead_leg) + Vector3(s * 0.05, 0.08, 0.0) * sin(ahead_leg * PI)
 		contact = contact.lerp(intent.foot_at[side], intent.foot_free[side])
+		var face: float = intent.sole_face * intent.strike_foot[side]
+		if face > 0.0:
+			foot_turn[side] = Basis(foot_turn[side].get_rotation_quaternion().slerp(_sole_first(intent.sole_to).get_rotation_quaternion(), face))
 		feet[side] = contact - foot_turn[side] * _sole[side]
 
 		var grip: Transform3D = mounts.grips[side]
@@ -274,6 +280,9 @@ func solve(intent: Intent, mounts: Mounts) -> void:
 	for side: int in 2:
 		var s: float = -1.0 if side == 0 else 1.0
 		if intent.strike_hand[side] > 0.0:
+			# Knuckles first: the wrist stops short of the spot by the length of the fist.
+			var way: Vector3 = (intent.hand_at[side] - joint[L_UPPER_ARM + side]).normalized()
+			wrists[side] = wrists[side].lerp(intent.hand_at[side] - way * _palm[side].length(), intent.strike_hand[side])
 			wrists[side] = _within(joint[L_UPPER_ARM + side], wrists[side], arm_length(side), FOLDED_REACH + 0.02, 0.985)
 		_arm(side, s, wrists[side], intent)
 		# A fist is in line with the forearm, not wrapped round a grip that is not there.
@@ -314,6 +323,14 @@ func apply() -> void:
 	skeleton.set_bone_pose_position(_index[HIPS], _hips_parent_inverse * (to_figure.affine_inverse() * joint[HIPS]))
 
 
+## A foot with its sole facing `way` and its toes up.
+static func _sole_first(way: Vector3) -> Basis:
+	var y: Vector3 = -way.normalized()
+	var toes := Vector3(0.0, 1.0, -0.35)
+	var z: Vector3 = -(toes - y * toes.dot(y)).normalized()
+	return Basis(y.cross(z), y, z)
+
+
 ## `target`, moved if need be to where a limb of this length can put its end.
 static func _within(root: Vector3, target: Vector3, limb: float, near: float, far: float) -> Vector3:
 	var to: Vector3 = target - root
@@ -346,6 +363,7 @@ func _place_hips(intent: Intent, mounts: Mounts, feet: Array[Vector3]) -> Vector
 	# Nobody sits crooked with the bars turned far: the inner arm needs the room.
 	var square: float = 1.0 - clampf(absf(intent.steer) * 1.6, 0.0, 1.0)
 	hips.x += intent.foot_out * 0.03 - intent.dab * 0.04 + intent.sway.z * 0.1 + intent.bias * square * 0.012 * size
+	hips.x += intent.hip_slide
 	# The legs take the bumps when standing; on the seat there is only a little give.
 	hips.y += intent.absorb * lerpf(0.3, 1.0, intent.stand)
 	if intent.absorb < 0.0:

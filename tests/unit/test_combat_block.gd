@@ -31,7 +31,7 @@ func _blow(kind: RiderInput.Attack, blocking: bool, apart: float, steer: float) 
 
 
 func test_a_block_takes_off_what_it_should_and_a_kick_beats_it() -> void:
-	for case_: Array in [[PUNCH, 0.25, 1.35, 0.0], [KICK, 0.8, 1.35, 0.0], [PUNCH, 0.5, 1.05, 0.3]]:
+	for case_: Array in [[PUNCH, 0.25, 1.15, 0.0], [KICK, 0.8, 1.15, 0.0], [PUNCH, 0.5, 1.05, 0.3]]:
 		var open: Array = await _blow(case_[0], false, case_[2], case_[3])
 		var guarded: Array = await _blow(case_[0], true, case_[2], case_[3])
 		var label: String = "shove" if case_[3] != 0.0 else ("kick" if case_[0] == KICK else "punch")
@@ -46,8 +46,8 @@ func test_a_block_takes_off_what_it_should_and_a_kick_beats_it() -> void:
 func test_the_guard_covers_the_side_of_the_nearest_rider() -> void:
 	var rig: RefCounted = Rig.new(self)
 	rig.add(&"savanna_450", 0.0, 0.0, 8.0)
-	rig.add(&"savanna_450", -1.3, 0.0, 8.0)
-	rig.add(&"savanna_450", 1.45, 0.0, 8.0)
+	rig.add(&"savanna_450", -1.05, 0.0, 8.0)
+	rig.add(&"savanna_450", 1.15, 0.0, 8.0)
 	await rig.step(30)
 	var hits: Array[Array] = rig.record()
 	rig.inputs[0].block = true

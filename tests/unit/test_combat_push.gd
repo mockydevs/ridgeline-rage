@@ -11,7 +11,7 @@ func _all(kind: RiderInput.Attack) -> Array[Array]:
 	var rig: RefCounted = Rig.new(self)
 	for i: int in BIKES.size():
 		rig.add(&"savanna_450", i * 40.0, 0.0, 12.0)
-		rig.add(BIKES[i], i * 40.0 + 1.35, 0.0, 12.0)
+		rig.add(BIKES[i], i * 40.0 + 1.15, 0.0, 12.0)
 	await rig.step(60)
 	var hits: Array[Array] = rig.record()
 	var paths: Array = []
@@ -53,12 +53,17 @@ func test_a_kick_shoves_aside_heavier_bikes_less() -> void:
 func test_the_attacker_feels_it_too() -> void:
 	var rig: RefCounted = Rig.new(self)
 	rig.add(&"savanna_450", 0.0, 0.0, 12.0)
-	rig.add(&"savanna_450", 1.35, 0.0, 12.0)
+	rig.add(&"savanna_450", 1.15, 0.0, 12.0)
 	await rig.step(60)
+	var hits: Array[Array] = rig.record()
 	rig.attack(0, RiderInput.Attack.KICK, 1)
-	await rig.step(24)
-	var before: float = rig.bikes[0].linear_velocity.x
-	await rig.step(6)
+	var before: float = 0.0
+	for i: int in 60:
+		before = rig.bikes[0].linear_velocity.x
+		await rig.step(1)
+		if not hits.is_empty():
+			break
+	await rig.step(4)
 	# 35% of 130 N s on a 185 kg bike is 0.25 m/s; the tyres have had a few steps to take some back.
 	check_between(before - rig.bikes[0].linear_velocity.x, 0.1, 0.3, "pushed back the other way, m/s")
 	await rig.free_all()

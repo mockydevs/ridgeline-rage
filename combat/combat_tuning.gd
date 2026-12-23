@@ -13,25 +13,28 @@ const DEFAULT_PATH: String = "res://combat/combat_tuning.tres"
 
 @export_group("Punch")
 @export var punch_wind: float = 0.10
-@export var punch_strike: float = 0.08
+@export var punch_strike: float = 0.11
+@export var punch_land: float = 0.8 ## share of the strike at which the fist arrives
 @export var punch_recover: float = 0.35
-@export var punch_reach: float = 1.15 ## m sideways from the shoulder to the target's trunk
+@export var punch_reach: float = 0.82 ## m level from the shoulder to the target's trunk
 @export var punch_impulse: float = 45.0 ## N s
 @export var punch_height: float = 1.3 ## m up the target where it lands
 @export var punch_stagger: float = 1.5 ## N m of roll torque per N s delivered
 
 @export_group("Kick")
 @export var kick_wind: float = 0.20
-@export var kick_strike: float = 0.12
+@export var kick_strike: float = 0.14
+@export var kick_land: float = 0.75
 @export var kick_recover: float = 0.65
-@export var kick_reach: float = 1.35 ## m sideways from the hip
+@export var kick_reach: float = 0.98 ## m level from the hip
 @export var kick_impulse: float = 130.0
 @export var kick_height: float = 0.6 ## between footpeg and seat
-@export var kick_stagger: float = 6.3
+@export var kick_stagger: float = 6.6
 
 @export_group("Shove")
 @export var shove_wind: float = 0.08
 @export var shove_strike: float = 0.10
+@export var shove_land: float = 0.75
 @export var shove_recover: float = 0.45
 @export var shove_gap: float = 0.35 ## m between the bikes, under which an attack can be a shove
 @export var shove_bike_width: float = 0.8 ## m taken up by two half bikes side by side
@@ -45,6 +48,10 @@ const DEFAULT_PATH: String = "res://combat/combat_tuning.tres"
 @export_group("Reach")
 @export var fore_aft: float = 0.6 ## m ahead or behind that a blow still finds the target
 @export var vertical_reach: float = 0.8
+@export var kick_low: float = 0.4 ## m up the attacker's bike: where a boot or fist is aimed
+@export var kick_high: float = 1.05
+@export var punch_low: float = 0.95
+@export var punch_high: float = 1.65
 @export var trunk_radius: float = 0.18
 @export var trunk_bottom: float = 0.55 ## m, bike space: what there is of a target to hit
 @export var trunk_top: float = 1.5

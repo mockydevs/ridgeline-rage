@@ -7,13 +7,14 @@ extends RefCounted
 
 const FOLLOW: float = 38.0 ## 1/s, how closely the body follows the move
 const LET_GO: float = 14.0 ## 1/s, more slowly when a move is cut short
+const MOST_SLIDE: float = 0.14 ## m the hips go across the seat for a kick
 ## Trunk movement for a blow to the right, as bend, turn right, tip right; mirrored for the left.
 const PUNCH_COCKED: Vector3 = Vector3(0.0, -0.18, -0.12)
-const PUNCH_OUT: Vector3 = Vector3(0.08, 0.20, 0.22)
+const PUNCH_OUT: Vector3 = Vector3(0.10, 0.22, 0.30)
 const KICK_COCKED: Vector3 = Vector3(0.0, -0.10, -0.08)
-const KICK_OUT: Vector3 = Vector3(-0.05, 0.14, 0.13)
+const KICK_OUT: Vector3 = Vector3(-0.05, 0.14, 0.16)
 const SHOVE_COCKED: Vector3 = Vector3(0.0, 0.0, -0.10)
-const SHOVE_OUT: Vector3 = Vector3(0.05, 0.12, 0.26)
+const SHOVE_OUT: Vector3 = Vector3(0.08, 0.14, 0.30)
 const GUARD: Vector3 = Vector3(0.08, 0.0, -0.06)
 
 var fighter: Fighter
@@ -29,6 +30,9 @@ var _drop: float = 0.0 ## elbow hanging below the hand
 var _open: float = 0.0 ## 1 for a flat pushing hand instead of a fist
 var _aim: Vector3 = Vector3.ZERO
 var _has_aim: bool = false
+var _face: float = 0.0
+var _toward: Vector3 = Vector3.RIGHT
+var _slide: float = 0.0
 var _saved: Array = []
 
 
@@ -37,6 +41,8 @@ func _init(p_fighter: Fighter) -> void:
 
 
 func reset() -> void:
+	_slide = 0.0
+	_face = 0.0
 	_hand = 0.0
 	_foot = 0.0
 	_sway = Vector3.ZERO
@@ -62,17 +68,23 @@ func apply(intent: RiderPose.Intent, mounts: RiderPose.Mounts, pose: RiderPose, 
 	var s: float = _side
 	var i: int = 0 if _side < 0 else 1
 	var size: float = pose.size
-	var aim: Variant = fighter.aim_point() if state != Fighter.State.IDLE else null
-	if aim != null:
-		_aim = figure_at.affine_inverse() * (aim as Vector3)
-		_has_aim = true
-	elif state == Fighter.State.WIND_UP and fighter.state_time <= 0.0:
-		_has_aim = false
+	var kicking: bool = fighter.kind == RiderInput.Attack.KICK
+	var root: int = (RiderPose.L_UPPER_LEG if kicking else RiderPose.L_UPPER_ARM) + i
+	# Follow the target until the limb is on its way back, then draw in from where it was.
+	if state == Fighter.State.WIND_UP or state == Fighter.State.STRIKE:
+		var aim: Variant = fighter.touch_point(figure_at * pose.joint[root])
+		_has_aim = aim != null
+		if _has_aim:
+			_aim = figure_at.affine_inverse() * (aim as Vector3)
 
 	var hand_at: Vector3 = _hand_at
 	var foot_at: Vector3 = _foot_at
 	var drop: float = 0.0
 	var open: float = 0.0
+	var face: float = 0.0
+	var toward: Vector3 = _toward
+	var slide: float = 0.0
+	var arriving: float = 0.0 ## 1 once the limb has to be exactly where it is aimed
 	if state == Fighter.State.BLOCKING:
 		var shoulder: Vector3 = pose.joint[RiderPose.L_UPPER_ARM + i]
 		# Forearm upright beside the head.
@@ -87,44 +99,43 @@ func apply(intent: RiderPose.Intent, mounts: RiderPose.Mounts, pose: RiderPose, 
 		if state == Fighter.State.WIND_UP:
 			off = smoothstep(0.0, 1.0, u)
 		elif state == Fighter.State.STRIKE:
-			# Fast out: full stretch well before the strike window shuts.
-			out = 1.0 - pow(1.0 - minf(u * 1.6, 1.0), 3.0)
+			# Fast out, and fully there at the moment the blow is decided.
+			arriving = minf(u / maxf(fighter.land_share(), 0.01), 1.0)
+			out = smoothstep(0.0, 1.0, arriving)
 		else:
 			# Slower back: draw the limb in first, then put it back where it belongs.
 			out = 1.0 - smoothstep(0.0, 0.55, u)
 			off = 1.0 - smoothstep(0.3, 1.0, u)
-		if fighter.kind == RiderInput.Attack.KICK:
+		if kicking:
 			foot = off
-			var socket: Vector3 = pose.joint[RiderPose.L_UPPER_LEG + i]
+			var socket: Vector3 = pose.joint[root]
 			var cocked: Vector3 = mounts.pegs[i] + Vector3(s * 0.17, 0.30, 0.0) * size
-			var way := Vector3(s, -0.35, -0.12)
-			if _has_aim:
-				way = _aim - socket
-			way = way.normalized()
-			way.x = s * maxf(s * way.x, 0.75)
-			way.y = clampf(way.y, -0.55, -0.12)
-			var stretched: Vector3 = socket + way.normalized() * pose.leg_length(i) * 0.96 + Vector3(0.0, -0.07, -0.05) * size
-			foot_at = cocked.lerp(stretched, out)
+			var spot: Vector3 = _aim
+			if not _has_aim:
+				spot = socket + Vector3(s, -0.35, -0.12).normalized() * (pose.leg_length(i) + 0.06)
+			toward = (spot - socket).normalized()
+			# What the leg cannot reach from the middle of the seat, the hips slide across for.
+			var short: float = (spot - (socket - Vector3(_slide, 0.0, 0.0))).length() - pose.leg_length(i) * 0.95 - 0.08 * size
+			slide = s * clampf(short + 0.04, 0.0, MOST_SLIDE * size) * out
+			foot_at = cocked.lerp(spot, out)
+			face = out
 			sway = KICK_COCKED.lerp(KICK_OUT, out) * off
 		else:
 			hand = off
-			var shoulder: Vector3 = pose.joint[RiderPose.L_UPPER_ARM + i]
+			var shoulder: Vector3 = pose.joint[root]
 			var shove: bool = fighter.kind == RiderInput.Attack.SHOVE
 			var cocked: Vector3 = shoulder + Vector3(s * 0.02, -0.13, -0.24) * size
-			var way := Vector3(s, -0.08, -0.25)
-			if _has_aim:
-				way = _aim - shoulder
-			way = way.normalized()
-			way.x = s * maxf(s * way.x, 0.7)
-			way.y = clampf(way.y, -0.45, 0.3)
-			var stretched: Vector3 = shoulder + way.normalized() * (pose.arm_length(i) + 0.06 * size)
-			hand_at = cocked.lerp(stretched, out)
+			var spot: Vector3 = _aim
+			if not _has_aim:
+				spot = shoulder + Vector3(s, -0.08, -0.25).normalized() * (pose.arm_length(i) + 0.06 * size)
+			hand_at = cocked.lerp(spot, out)
 			drop = 0.8 * (1.0 - out)
 			open = 1.0 if shove else 0.0
 			sway = (SHOVE_COCKED.lerp(SHOVE_OUT, out) if shove else PUNCH_COCKED.lerp(PUNCH_OUT, out)) * off
 	sway = Vector3(sway.x, sway.y * s, sway.z * s)
 
 	var follow: float = 1.0 - exp(-FOLLOW * delta)
+	follow = lerpf(follow, 1.0, arriving)
 	var release: float = 1.0 - exp(-LET_GO * delta)
 	var rate: float = release if state == Fighter.State.IDLE else follow
 	# A new move starts where the body is, not where the last one ended.
@@ -143,11 +154,17 @@ func apply(intent: RiderPose.Intent, mounts: RiderPose.Mounts, pose: RiderPose, 
 	_sway = _sway.lerp(sway, rate)
 	_drop = lerpf(_drop, drop, follow)
 	_open = lerpf(_open, open, follow)
+	_face = lerpf(_face, face, rate)
+	_toward = toward
+	_slide = lerpf(_slide, slide, rate)
 	if _hand < 0.001 and _foot < 0.001:
 		return
 
 	_saved = [intent.stand, intent.look, intent.sway, intent.hand_free, intent.hand_at[0], intent.hand_at[1],
 			intent.foot_free, intent.foot_at[0], intent.foot_at[1]]
+	intent.sole_face = _face
+	intent.sole_to = _toward
+	intent.hip_slide = _slide
 	var most: float = maxf(_hand, _foot)
 	# Whatever else is going on, the other hand stays on the grip.
 	intent.hand_free[1 - i] *= 1.0 - most
@@ -180,4 +197,6 @@ func restore(intent: RiderPose.Intent) -> void:
 	intent.strike_foot = Vector2.ZERO
 	intent.elbow_drop = Vector2.ZERO
 	intent.open_hand = 0.0
+	intent.sole_face = 0.0
+	intent.hip_slide = 0.0
 	_saved = []

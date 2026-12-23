@@ -7,7 +7,7 @@ const KICK: RiderInput.Attack = RiderInput.Attack.KICK
 
 
 ## The attacker in the middle, one rider each side.
-func _three(speed: float = 8.0, apart: float = 1.35) -> RefCounted:
+func _three(speed: float = 8.0, apart: float = 1.15) -> RefCounted:
 	var rig: RefCounted = Rig.new(self)
 	rig.add(&"savanna_450", 0.0, 0.0, speed)
 	rig.add(&"savanna_450", -apart, 0.0, speed)
@@ -34,7 +34,7 @@ func test_each_side_hits_only_that_side_and_only_once() -> void:
 
 
 func test_out_of_reach_and_nobody_there_miss() -> void:
-	for place: Vector2 in [Vector2(2.4, 0.0), Vector2(1.35, -1.6), Vector2(1.35, 1.6)]:
+	for place: Vector2 in [Vector2(2.4, 0.0), Vector2(1.15, -1.6), Vector2(1.15, 1.6), Vector2(1.6, 0.0)]:
 		var rig: RefCounted = Rig.new(self)
 		rig.add(&"savanna_450", 0.0, 0.0, 8.0)
 		rig.add(&"savanna_450", place.x, place.y, 8.0)
@@ -52,7 +52,7 @@ func test_out_of_reach_and_nobody_there_miss() -> void:
 
 
 func test_a_rider_who_is_down_cannot_be_hit() -> void:
-	var rig: RefCounted = _three(8.0, 1.2)
+	var rig: RefCounted = _three(8.0, 1.1)
 	await rig.step(30)
 	var hits: Array[Array] = rig.record()
 	rig.bikes[2].is_crashed = true
@@ -114,7 +114,7 @@ func test_a_hard_landing_drops_the_attack() -> void:
 func test_timings_and_a_late_press_is_remembered() -> void:
 	var rig: RefCounted = _three()
 	await rig.step(30)
-	for timing: Array in [[PUNCH, 0.53], [KICK, 0.97]]:
+	for timing: Array in [[PUNCH, 0.56], [KICK, 0.99]]:
 		rig.attack(0, timing[0], 1)
 		var steps: int = 0
 		await rig.step(1)
@@ -135,7 +135,7 @@ func test_timings_and_a_late_press_is_remembered() -> void:
 
 
 func test_shove_needs_touching_bikes_and_steering_into_them() -> void:
-	for case_: Array in [[1.05, 0.3, RiderInput.Attack.SHOVE], [1.05, 0.0, PUNCH], [1.05, -0.3, PUNCH], [1.5, 0.3, PUNCH]]:
+	for case_: Array in [[1.05, 0.3, RiderInput.Attack.SHOVE], [1.05, 0.0, PUNCH], [1.05, -0.3, PUNCH], [1.17, 0.3, PUNCH]]:
 		var rig: RefCounted = Rig.new(self)
 		rig.add(&"savanna_450", 0.0, 0.0, 12.0)
 		rig.add(&"savanna_450", case_[0], 0.0, 12.0)
