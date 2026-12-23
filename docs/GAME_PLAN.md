@@ -1,0 +1,425 @@
+# Ridgeline Rage (working title): full game plan
+
+Off-road motorcycle combat racing in the Kenyan highlands, for Windows, macOS and Linux.
+Plan date: 23 December 2026. Status: Milestone 1 in progress.
+
+## 1. The game in one page
+
+You race enduro bikes down mountain trails against rivals who punch, kick and shove. The trail is as dangerous as they are: loose gravel, mud, rock steps, cliffs, jumps and weather. Win money, buy better bikes, make enemies, and move on to harder mountains.
+
+**Classic elements we build on:** fighting while racing, grabbing weapons, rival grudges, police pressure, prize money, and running back to your bike after a crash.
+
+**What makes ours better:**
+
+| Area | Classic arcade approach | Ours |
+|---|---|---|
+| Ground | Flat road, same grip everywhere | Real 3D mountain terrain; grip changes by surface and weather |
+| Bike | Sprite or simple arcade movement | Simulated suspension, tyres, engine, gears and weight transfer |
+| Rider | Fixed animations | Rider shifts weight, absorbs bumps, and falls as a physical body |
+| Route | One road | Branching trails: safe and long, or risky and short |
+| Hits | Health bar | Hits push the bike; a kick on a cliff edge matters more than one on a flat |
+| Rivals | Scripted | Drive the same physics as you, and remember who hit them |
+
+**Design pillars.** Every feature must serve at least one:
+1. The bike feels heavy, alive and learnable.
+2. The mountain is an opponent.
+3. Every fight changes the race.
+4. Crashes are spectacular, and you are back riding in seconds.
+
+**Legal line:** original name, characters, bikes, tracks and music. No Road Rash names or content, and no real motorcycle brands or logos without a licence. The final title needs a trademark check.
+
+## 2. Scope
+
+### Version 1.0
+- 3 regions inspired by Kenya: the Mai Mahiu escarpment, the tea highlands, and Mount Kenya. Each about 4 x 4 km.
+- 12 trails (4 per region), about 4-8 km each, with reverse, weather and time-of-day variants
+- 5 bikes with distinct handling, plus upgrades
+- Races of 8 riders (you and 7 rivals), from a cast of 12 named rivals
+- Career, quick race, time trial and free ride
+- **Live online play:** shared free-roam servers and online races with real players (section 7A)
+- Combat: punch, kick, shove, block, 4 weapons, weapon stealing
+- Mountain patrol who chase and can arrest you
+- Gamepad and keyboard, remappable; graphics presets; saves
+
+### Not in 1.0
+- Very large online worlds (hundreds of players in one place), voice chat, ranked seasons
+- Consoles and phones, open world, story cutscenes, track editor
+
+### Honest quality target
+Large-studio games are made by hundreds of people over years. We can match them on **handling, physics and responsiveness**, because those come from engineering and tuning. We will not match them on the amount of hand-made art, motion capture or facial animation. The plan therefore puts effort into physics and movement, and uses choices that look realistic at low cost: photo-scanned materials, good lighting, and riders in full helmets and goggles, which avoids unconvincing faces.
+
+## 3. Engine decision
+
+### Reference hardware
+A mid-range gaming laptop with 8 CPU cores and **4 GB of video memory**. The video memory is the main limit.
+
+### Comparison
+| | Godot 4.8 | Unity | Unreal Engine 5 |
+|---|---|---|---|
+| Fit with this GPU | Good | Good to fair | Poor: Epic recommends 8 GB or more |
+| Best possible visuals | Good | Very good | Best |
+| Physics | Jolt, built in | PhysX | Chaos |
+| Export to all 3 systems | Yes; Mac builds can be made from Windows | Yes; needs extra modules | Mac builds need Xcode, so a Mac |
+| How much can be reviewed and tested as text | Most: scenes and code are plain text | Much | Least: many assets are binary and editor-only |
+| Cost | Free, MIT licence, no royalty | Free under $200K revenue/funding | Royalty reported as 5% above $1M; confirm with Epic |
+
+### Decision: Godot 4.8 (stable, released 10 December 2026)
+It runs well on the reference hardware, exports to all three systems, costs nothing, and keeps scenes and code as plain text that is easy to review and test. What we give up is Unreal's top-end visuals.
+
+Changing engine after Milestone 2 means starting most of the work again.
+
+### Supporting tools
+| Need | Tool | Note |
+|---|---|---|
+| Terrain | Terrain3D 1.1.0 (MIT) | Release notes list Godot 4.5-4.8+ and all three systems |
+| Modelling | Blender | Needs a proper install |
+| Code | GDScript with static types | Move a hot spot to C++ only if profiling proves the need |
+| Versions | Git + Git LFS | Large files go through LFS |
+| Builds | GitHub Actions | Builds and launches on all 3 systems |
+
+## 4. Bike physics
+
+This is the heart of the game and gets built first, on plain grey terrain. Godot's stock vehicle is meant for cars, so we write our own motorcycle model on top of a Jolt rigid body.
+
+### 4.1 Structure
+- One rigid body for the bike, with the rider's mass as a movable weight on top
+- Two simulated wheels, each with its own suspension, spin speed and tyre
+- Physics at 120 steps per second, with smoothing between steps for display
+- Each wheel samples the ground with several rays across its arc. A single ray would miss rock edges.
+
+### 4.2 Starting values (a 450-class enduro)
+| Quantity | Start value |
+|---|---|
+| Bike / rider mass | 110 kg / 75 kg |
+| Wheelbase | 1.48 m |
+| Combined centre of mass height | about 0.90 m |
+| Wheel radius front / rear | 0.34 / 0.33 m |
+| Suspension travel front / rear | 0.30 / 0.31 m |
+| Spring rate at each wheel | about 9,000 N/m, giving about 0.10 m of sag |
+| Damping compression / rebound | about 600 / 875 N·s/m |
+| Engine | about 48 Nm at 7,000 rpm; about 40 kW at 9,000 rpm |
+| Gears | 5; overall ratio about 21.5 in first to 8.2 in fifth |
+| Top speed | about 145 km/h |
+
+These are engineering estimates to start tuning from, not measurements of a real model.
+
+### 4.3 Forces, each step
+1. **Suspension:** spring + separate compression and rebound damping + a progressive bump stop. A 3 m drop carries far more energy than the springs alone can store, so the bump stop, damping and rider's legs must share it.
+2. **Tyres:** grip from slip ratio and slip angle, using a simplified Magic Formula curve. Braking and cornering share one grip budget, so braking hard mid-corner slides the bike.
+3. **Drivetrain:** throttle → torque curve → clutch → gear → rear wheel. Wheelspin, engine braking and rev limiter follow naturally.
+4. **Brakes:** separate front and rear. Too much front lifts the rear wheel or washes out the front.
+5. **Weight transfer:** results from the geometry. With these values the front lifts at about 0.8 g, so first gear can wheelie.
+6. **Air drag and rolling resistance**, with resistance set by surface.
+7. **In the air:** rider lean and wheel spin change pitch: throttle raises the nose, rear brake drops it.
+
+### 4.4 Balance and steering
+A real motorcycle falls over without constant correction, which is unplayable on a gamepad. Instead:
+- The stick sets a **target lean**. The physically correct lean is `atan(v² / (r·g))`.
+- A controller applies limited torque towards that lean. The limit is what allows real crashes: beyond it, the bike goes down.
+- At low speed the stick turns the bars directly; at higher speed it blends into lean with a brief countersteer.
+- Three assist levels: **Arcade, Standard, Simulation**. They change help, not the underlying physics.
+
+### 4.5 Surfaces
+| Surface | Peak grip (start) | Behaviour |
+|---|---|---|
+| Hardpack | 0.85 | Predictable |
+| Dry rock | 0.80 | Grippy but harsh |
+| Dry red murram | 0.70 | Fast and smooth, with loose marbles off the main line |
+| Loose dirt | 0.65 | Slides build gradually |
+| Gravel | 0.60 | Long braking, rear steps out |
+| Grass | 0.55 | Much worse when wet |
+| Wet rock | 0.50 | Sudden loss |
+| Wet red murram | 0.42 | Turns slick quickly in rain; ruts hold water |
+| Mud | 0.40 | High drag, wheelspin |
+| Snow | 0.30 | Very gentle inputs |
+
+The surface comes from the terrain texture under each wheel. The exact Terrain3D lookup is unconfirmed and is checked in Milestone 0; the fallback is our own surface map.
+
+### 4.6 Physics acceptance tests (automated)
+- At rest: sag within 10% of target, no jitter, no drift for 60 seconds
+- 0-100 km/h, braking distance and top speed stay inside set ranges for each bike
+- In flight, the path matches ballistic motion within 2% with drag off
+- Steady cornering lean within 3° of the formula
+- Wheelie begins near the calculated threshold
+- A 3 m drop never pushes a wheel through the ground
+- Same inputs give the same result within tolerance on repeat runs
+
+## 5. Rider and characters
+
+**Look:** human proportions with full off-road gear: helmet, goggles, armour, gloves, boots. About 25-35k triangles for the player and 10-15k for rivals, with lower-detail versions at distance.
+
+**Movement is layered, not one canned animation:**
+1. Base pose: seated, standing, tucked or hanging off
+2. Physics-driven motion: hips and knees absorb suspension movement, torso reacts to acceleration
+3. Inverse kinematics: hands stay on the bars, feet on the pegs, a foot goes down in slow corners
+4. Head looks into the corner or at a nearby rival
+5. Action layer: punch, kick, block, swing, hit reactions
+
+**Crashes:**
+- Triggers: too much lean, a bad landing angle, a sudden speed change, or a strong hit while unstable
+- We measure speed change ourselves, because Jolt's contact impulses are only estimates when several bodies touch
+- The rider becomes a physical ragdoll that inherits the bike's speed, with joint limits and slight muscle tension so it braces rather than flops
+- The rider then gets up and runs to the bike, or the player holds a button to respawn quickly with a time cost
+- The bike tumbles as its own body and shows damage
+
+**Tone:** hard impacts, dust and bruises, no gore. Aim for a teen rating.
+
+## 6. Combat
+
+| Move | Effect | Counter |
+|---|---|---|
+| Punch | Fast, small push | Block |
+| Kick | Slow, strong sideways push | Brake or swerve |
+| Shove | Uses speed and weight | Lean into it |
+| Block | Reduces a hit, costs stamina | Kick |
+| Weapon | More reach and force | Steal it with a well-timed block |
+
+- Weapons: branch, chain, tyre iron, trail sign
+- Hits apply real impulses to the target, so speed, surface and slope decide what happens
+- **Stamina** is shared between fighting and holding the bike steady on rough ground
+- Attacks use left and right shoulder buttons for their side, with light aim help
+- Rivals hold grudges across races: they may target you, ignore you or help you
+
+## 7. Rivals and patrol
+
+- Rivals use **the same bike physics and controls as the player**, through the same input interface. No hidden rails.
+- Each trail stores a racing line with target speeds, plus alternative lines for overtaking and shortcuts
+- Behaviour layers: follow the line → avoid obstacles → race → fight → recover from a crash
+- Personality values: skill, aggression, risk, loyalty, preferred weapon
+- Difficulty changes skill and mistakes first. Catch-up help is small, capped, and can be turned off.
+- Distant rivals use a cheaper simulation, switching only when off screen
+- **Patrol** joins when a race gets violent. Being stopped beside an officer means arrest: a fine and loss of the race.
+
+## 7A. Live online play
+
+**Goal:** the shared-world feeling of community truck multiplayer, built into the game: no separate mod to install, with racing and combat designed for it.
+
+| Mode | Players (first target) | What happens |
+|---|---|---|
+| Free roam | 64 per server | Ride together, meet, start a race on the spot, join a convoy |
+| Online race | 8-16 | Real players, with AI filling empty places |
+| Private group | 2-16 | Invite code, own rules |
+
+**How it works**
+- A dedicated server runs without graphics. It owns race results, hits, positions in the race, and who is connected.
+- **Each player's computer simulates their own bike**, so handling never waits for the network. Godot physics does not promise identical results on every system, so all-machines-in-step methods are ruled out.
+- The server checks every update against what the bike can physically do: speed, acceleration, jumps in position.
+- Other riders are shown slightly in the past (about 100 ms) and smoothed between updates, with short prediction when updates are late.
+- **Fighting:** the attacker's game sends the hit; the server rewinds to what the attacker saw, checks reach and timing, then decides. The victim's own game applies the push.
+- **Contact between bikes** is softened online, because two computers never agree exactly on a collision.
+- Updates go out 30 times a second to nearby riders only. At about 48 bytes each, 31 nearby riders cost roughly 45 KB/s per player before packet overhead.
+
+**Fair play and safety**
+- Because the code is open, we assume players can modify their game. The server never trusts a client with money, results or hits, and secrets never go in the repository.
+- Ramming control: no-contact zones at spawn, temporary ghosting for repeat offenders, vote-kick
+- Mute, block, report, moderator tools, a log of moderator actions, and written rules
+- Accounts hold as little personal data as possible. Privacy law (Kenya's Data Protection Act, GDPR) and younger players need a review before a public beta.
+- Community-run servers are supported, but keep separate progress from official ones
+
+**Targets:** playable at 150 ms delay with 2% packet loss; a disconnect lets you rejoin the same race; servers near African and European players first.
+
+**Cost:** servers are a monthly cost that grows with players. Measured in the first online test before anything is promised.
+
+## 8. World
+
+**Setting: Kenya.** Tracks are inspired by these places, not exact copies.
+
+| Region | Character | Riding challenge |
+|---|---|---|
+| **Mai Mahiu escarpment and Rift Valley** | Steep wall, long views over the valley floor, acacia and dry scrub, dust | Hairpins, big drops, loose rock, high speed on the flats |
+| **Tea highlands (Kericho and Limuru)** | Bright green tea terraces, red-dirt lanes, eucalyptus rows, mist and afternoon rain | Narrow lanes, blind crests, murram that turns to mud |
+| **Mount Kenya** | Bamboo and forest rising to moorland, giant groundsel, rock and a little snow near the top | Cold, thin fog, wet roots, rock steps |
+
+People, villages and wildlife are shown with respect: no racing through homes, no harming animals or bystanders. Place names, signs and Swahili text should be checked by someone local before release. No real company or estate names.
+
+**Building a region:**
+1. Generate a height map with ridges, valleys and erosion
+2. Carve trails along splines, with banking, jumps and drop-offs
+3. Paint surfaces automatically from slope, height and wetness, then correct by hand
+4. Scatter trees, rocks and grass by rules, keeping trails clear
+5. Add landmarks, shortcuts, hazards and spectators
+6. Test-drive with AI, then by hand
+
+**Trail rules:** something to decide every 5-8 seconds; hazards visible at least 2 seconds ahead at race speed; at least 2 shortcuts per trail; every jump tested at low, target and high speed.
+
+**Conditions:** clear, rain, highland mist, dust, light snow near the summit; dawn, midday, sunset, night. Rain lowers grip and makes mud.
+
+## 9. Graphics
+
+**Target on the reference hardware:** 1920x1080, 60 fps, Medium. Upscaling (FSR) covers higher-resolution screens.
+
+| Budget | Limit |
+|---|---|
+| Frame time | 16.6 ms total: about 11 GPU, about 4 physics/AI/game code, rest spare |
+| Video memory | 3.2 GB of the 4 GB |
+| Visible triangles | about 2-3 million |
+| Install size | under 8 GB |
+
+**Methods:** Forward+ renderer, photo-scanned materials, terrain detail levels, tree and grass instancing, texture streaming (new in Godot 4.8), ambient occlusion, distance fog, filmic colour. Heavier lighting and volumetric fog only on High and Ultra.
+
+**Feel:** surface-coloured dust and mud, roost from the rear tyre, tyre marks, mud building up on bike and rider, speed-based camera distance and field of view, restrained shake. Shake and blur can be turned off.
+
+**Cameras:** chase (default), close chase, helmet, and a crash camera.
+
+## 10. Sound
+
+- Engine: recorded loops blended by revs and load, plus intake, exhaust pops and chain noise
+- Tyres and suspension: different per surface, driven by real slip and compression values
+- Wind by speed, impacts by force, rider breathing and effort
+- Environment: highland birds, valley wind, rain on tea leaves, escarpment echo
+- Music rises with position and combat; separate volume controls
+
+## 11. Career and interface
+
+- Loop: choose race → race and fight → earn money → repair, upgrade or buy → unlock the next tier
+- Income: finishing position, clean jumps, rivals knocked down. Costs: repairs, fines, entry fees.
+- Upgrades change real physics values: engine, suspension, tyres, brakes, protection
+- A player who loses often can always afford an entry-level race
+- Screens: main menu, career map, garage, race setup, in-race display, results, settings
+- In-race display is minimal: speed, gear, position, stamina, damage, nearby rival, trail progress
+
+**Accessibility:** remapping, one-handed layout, colour-safe indicators, scalable text, subtitles, reduced motion, assist levels.
+
+**Default controls**
+| Action | Gamepad | Keyboard |
+|---|---|---|
+| Throttle / brake | RT / LT | W / S |
+| Lean and steer | Left stick | A / D |
+| Rider weight forward / back | Left stick up / down | Up / Down arrows |
+| Rear brake | A | Space |
+| Attack left / right | LB / RB | Q / E |
+| Kick / block (block just before a weapon lands to steal it) | X / B | F / R |
+| Gear up / down (manual only) | D-pad | Shift / Ctrl |
+| Look | Right stick | Mouse |
+| Reset / pause | View / Menu | Backspace / Esc |
+
+## 12. Code structure
+
+```
+project/
+  addons/        third-party plugins, versions fixed
+  core/          game state, events, saves, settings, input
+  bike/          physics, wheel, suspension, tyre, drivetrain, balance
+  rider/         pose, IK, ragdoll, crash, recovery
+  combat/        attacks, weapons, stamina, hit handling
+  net/           bike state messages, remote riders, server, checks
+  ai/            racing line, driver, tactics, patrol
+  world/         terrain, trails, surfaces, weather, scatter
+  race/          start, checkpoints, positions, results
+  career/        money, garage, rivals, progression
+  ui/  audio/  vfx/
+  data/          bikes, surfaces, rivals, trails, as editable data files
+  assets/        art and sound, with ASSET_LICENSES.md
+  tests/         physics, rules, performance, full-race runs
+  tools/         terrain and build scripts
+```
+
+**Rules**
+- Player, AI and replay all send the same input data to the bike. This makes automated testing possible.
+- Tuning numbers live in data files, never buried in code
+- Systems talk through events, so combat can be switched off without breaking the race
+- Saves have a version number, are written safely, and keep a backup
+- Every bike can export and apply a `BikeState`, so it can be sent over a network
+- Offline settings and saves stay on the player's computer; no tracking. Online progress lives on the server.
+
+## 13. Assets
+
+| Need | Source | Fallback |
+|---|---|---|
+| Ground, rock, sky | Poly Haven, ambientCG (public domain) | Generated materials |
+| Trees, rocks | Free licensed packs, Blender | Generated |
+| Bikes | One purchased model we may ship, or built in Blender | Simple model until the vertical slice |
+| Riders | MakeHuman-type base plus our own gear | Purchased character |
+| Combat animation | Licensed library plus our own edits | Hand-keyed |
+| Sound | Licensed libraries, public domain recordings | Generated engine sound |
+
+The **bike and rider models are the largest art gap**. Simple hard-surface models can be scripted in Blender, but a professional model will look better. This is decided at Milestone 3, once handling has proven itself.
+
+Every asset is logged with its source, licence and proof before it enters the project.
+
+## 14. Testing
+
+| Layer | What it checks |
+|---|---|
+| Physics tests | Section 4.6, after every physics change |
+| Rules tests | Positions, money, saves, penalties |
+| AI races | Full races without a player: all finish, none stuck, times in range |
+| Performance | Fixed camera run on each trail; fails if budgets are exceeded |
+| Visual | Screenshots of fixed views compared between versions |
+| Systems | Build and launch on Windows, macOS and Linux |
+| **People** | You ride and score it. Tests can show the bike is correct, not that it is fun. |
+
+**Release bar:** no known crash or save loss, 60 fps average on the reference hardware at Medium, all trails finishable on every bike, 2 hours of continuous play without memory growth.
+
+## 15. Milestones
+
+Each ends with something you can run. We do not start the next until its test passes.
+
+| # | Milestone | You get | Done when |
+|---|---|---|---|
+| 0 | Setup | Empty project running | Tools installed; Terrain3D works on 4.8; surface lookup and rider IK confirmed; Windows export runs |
+| 1 | **Bike feel** | Grey test park with hills, jumps and surfaces | Physics tests pass, and **you score handling 7/10 or better** |
+| 2 | Rider and crashes | Rider moves, falls and gets back on | 50 varied crashes with no broken bodies or stuck states |
+| 3 | **Vertical slice** | One finished-looking 4 km Mai Mahiu escarpment trail, 3 rivals, basic combat, sound | 60 fps on the reference hardware; you want to play it again |
+| 3B | **Online prototype** | 4 real players on one trail over the internet | Smooth at 150 ms delay and 2% loss; server rejects impossible movement; hosting cost measured |
+| 4 | Racing and combat | 8 riders, weapons, stamina, grudges, patrol | 100 automated races finish cleanly |
+| 5 | Career | Money, garage, upgrades, saves, menus | Career playable start to finish with placeholder trails |
+| 6 | Content | 3 regions, 12 trails, 5 bikes, 12 rivals | Everything in and finishable |
+| 7 | Polish | Weather, effects, sound, music, accessibility | Release bar met on Windows |
+| 7B | Online beta | Free roam, online races, moderation | 64 connected test clients for 2 hours; privacy review done; moderators have working tools |
+| 8 | Three systems | Tested Windows, macOS and Linux builds | Launch, controller, save and full race pass on each |
+| 9 | Release | Store page, demo, final build | Outside playtest done; no blocking bugs |
+
+**Milestones 1 and 3 are decision points.** If the bike is not fun in grey boxes, better art will not rescue it, so we keep tuning. After Milestone 3 we compare result with effort and decide whether to keep, cut or grow the 1.0 scope.
+
+**Order of work in Milestone 1:** test park and camera → suspension at rest → drivetrain and straight-line speed → tyres → balance and steering → jumps → surfaces → tuning panel with live graphs → automated tests → your first ride.
+
+**Timing:** later milestones are estimated after the vertical slice, because art choices and playtesting decide them.
+
+## 16. Release
+
+| System | Package | Needs |
+|---|---|---|
+| Windows | 64-bit build | Optional signing certificate to reduce warnings |
+| Linux | 64-bit build, also tested for Steam Deck | Nothing extra |
+| macOS | Build for Apple chips and Intel | Apple Developer account for signing and notarization; otherwise macOS blocks the download. A real Mac for testing. |
+
+Godot can export, sign and notarize for Mac from Windows. A Windows-made `.app` loses its executable flag, so we ship the `.zip` export.
+
+**Costs you may choose later:** Apple Developer membership and Steam's per-game fee (each about $100; check current prices), bike/rider models, music, trademark check. **Milestones 0-2 need no spending.**
+
+## 17. Main risks
+
+| Risk | Likelihood | Response |
+|---|---|---|
+| Realistic bike is hard to ride | High | Assist levels, live tuning, early ride tests |
+| Scope grows too large | High | Fixed 1.0 list; review after Milestone 3 |
+| Art looks amateur beside the physics | High | Consistent scanned materials, strong lighting, buy the bike and rider if needed |
+| 4 GB video memory runs out | Medium | Budgets checked from Milestone 3; texture streaming |
+| Bikes jitter or clip through rocks | Medium | Several rays per wheel, 120 steps, continuous collision, drop tests |
+| AI cannot ride the real physics | Medium | Prove one rival on one trail before adding more |
+| No Mac for testing | Medium | Automated Mac launch, then a borrowed Mac before release |
+| Lag makes close fights feel unfair | High | Server-checked hits with rewind, softened contact, early test at 3B |
+| Cheating or griefing drives players away | High | Server checks from the first version, ghosting, moderation before public beta |
+| Too few players online at launch | Medium | AI fills races; the full game works offline |
+| Terrain3D problem on 4.8 | Low | Checked in Milestone 0; fall back to 4.7 or a mesh terrain |
+
+## 18. Decisions
+
+Current defaults.
+
+| Decision | Default | Needed by |
+|---|---|---|
+| Engine | Godot 4.8 | **Now** |
+| Handling | Standard: realistic with assists | Milestone 1 |
+| Violence | Hard hits, no gore | Milestone 3 |
+| Buy bike/rider models? | Not until the slice | Milestone 3 |
+| Final name | Ridgeline Rage as placeholder | Milestone 5 |
+| Mac for testing | Borrow or rent | Milestone 8 |
+| Sell or free | Undecided | Milestone 9 |
+
+## Sources
+- [Godot downloads](https://godotengine.org/download/windows/), [Godot 4.8](https://godotengine.org/releases/4.8/), [Jolt in Godot](https://docs.godotengine.org/en/stable/tutorials/physics/using_jolt_physics.html), [macOS export](https://docs.godotengine.org/en/stable/tutorials/export/exporting_for_macos.html)
+- [Terrain3D releases](https://github.com/TokisanGames/Terrain3D/releases)
+- [Unreal hardware](https://dev.epicgames.com/documentation/unreal-engine/hardware-and-software-specifications-for-unreal-engine), [Unreal on macOS](https://dev.epicgames.com/documentation/unreal-engine/macos-development-requirements-for-unreal-engine), [Unreal royalty, secondary source](https://www.issoh.co.jp/?p=7495)
+- [Unity plans](https://unity.com/products)
