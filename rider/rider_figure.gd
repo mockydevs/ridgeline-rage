@@ -9,7 +9,10 @@ extends Node3D
 
 signal recovered
 
-const MODEL_PATH: String = "res://assets/rider/rider.glb"
+const MODELS: Dictionary[String, String] = {
+	"man": "res://assets/rider/rider.glb",
+	"woman": "res://assets/rider/rider_woman.glb",
+}
 const FAR_INTERVAL: float = 1.0 / 30.0 ## s between pose updates at detail 2
 const ABSORB_STEP: float = 1.0 / 240.0
 const ABSORB_STIFFNESS: float = 310.0 ## 1/s^2, legs as a spring at about 2.8 Hz
@@ -219,12 +222,21 @@ func on_respawn() -> void:
 
 ## Colours and number from a saved profile. Whatever is missing or malformed stays as it comes.
 func set_appearance(data: Dictionary) -> void:
+	var before: String = look.body
 	look = look_from(data)
-	_dress()
+	if look.body != before and _model != null:
+		on_respawn()
+		remove_child(_model)
+		_model.queue_free()
+		_model = null
+		_load_model()
+		_fresh = true
+	else:
+		_dress()
 
 
 static func look_from(data: Dictionary) -> RiderLook:
-	var made := RiderLook.new()
+	var made := RiderLook.for_body("woman" if data.get("body") is String and data["body"] == "woman" else "man")
 	for slot: String in RiderLook.SLOTS:
 		var text: Variant = data.get(slot, data.get("jacket") if slot == "jersey" else null)
 		if text is String and text.length() <= 9 and Color.html_is_valid(text):
@@ -290,12 +302,13 @@ func _drop_ragdoll() -> void:
 
 
 func _load_model() -> void:
-	if ResourceLoader.exists(MODEL_PATH):
-		var scene: PackedScene = load(MODEL_PATH) as PackedScene
+	var path: String = MODELS[look.body]
+	if ResourceLoader.exists(path):
+		var scene: PackedScene = load(path) as PackedScene
 		if scene != null:
 			_model = scene.instantiate() as Node3D
 			if _find_skeleton(_model) == null or not RiderPose.has_all_bones(_find_skeleton(_model)):
-				push_warning("%s lacks the humanoid bones; using the stand-in rider." % MODEL_PATH)
+				push_warning("%s lacks the humanoid bones; using the stand-in rider." % path)
 				_model.free()
 				_model = null
 	_dressed = _model != null
