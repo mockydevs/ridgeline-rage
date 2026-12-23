@@ -43,7 +43,9 @@ void fragment() {
 		}
 	}
 	ALBEDO = c;
-	ROUGHNESS = 0.32;
+	ROUGHNESS = 0.26;
+	RIM = 0.22;
+	RIM_TINT = 0.4;
 	SPECULAR = 0.5;
 	CLEARCOAT = 0.5;
 	CLEARCOAT_ROUGHNESS = 0.2;
@@ -81,16 +83,34 @@ static func body_paint(look: BikeLook) -> ShaderMaterial:
 	return _cache[id]
 
 
+## Glossy moulded bodywork in a paint colour.
 static func plastic(color: Color) -> Material:
-	return _standard("plastic", color, 0.0, 0.38)
+	var mat: StandardMaterial3D = _standard("plastic", color, 0.0, 0.26)
+	mat.clearcoat_enabled = true
+	mat.clearcoat = 0.5
+	mat.clearcoat_roughness = 0.15
+	mat.rim_enabled = true
+	mat.rim = 0.22
+	mat.rim_tint = 0.4
+	return mat
+
+
+## Unpainted black trim: guards, mudflaps, covers.
+static func matte() -> Material:
+	return _standard("matte", Color(0.035, 0.035, 0.04), 0.0, 0.78)
+
+
+## Sand cast aluminium: engine cases, frame spars.
+static func cast() -> Material:
+	return _standard("cast", Color(0.38, 0.39, 0.41), 0.65, 0.62)
 
 
 static func painted_metal(color: Color) -> Material:
-	return _standard("paintedmetal", color, 0.45, 0.35)
+	return _standard("paintedmetal", color, 0.45, 0.3)
 
 
 static func alloy() -> Material:
-	return _standard("alloy", Color(0.62, 0.63, 0.65), 0.85, 0.38)
+	return _standard("alloy", Color(0.76, 0.77, 0.8), 0.95, 0.24)
 
 
 static func chrome() -> Material:
@@ -98,7 +118,7 @@ static func chrome() -> Material:
 
 
 static func dark_metal() -> Material:
-	return _standard("darkmetal", Color(0.16, 0.16, 0.17), 0.7, 0.45)
+	return _standard("darkmetal", Color(0.13, 0.13, 0.14), 0.55, 0.55)
 
 
 static func exhaust_steel() -> Material:

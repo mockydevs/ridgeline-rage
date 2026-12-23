@@ -57,7 +57,7 @@ func _init(spec: BikeSpec, look: BikeLook) -> void:
 	seat_front_z = lerpf(head_z, pivot.z, 0.5)
 	tail_z = rear_axle.z + 0.08
 	engine_scale = clampf(wheelbase / 1.48, 0.82, 1.08)
-	engine_centre = Vector3(0, maxf(rear_radius + 0.07, 0.34), pivot.z - 0.21 * engine_scale)
+	engine_centre = Vector3(0, maxf(rear_radius + 0.085, 0.36), pivot.z - 0.22 * engine_scale)
 	shock_top = Vector3(0, seat_height - 0.17, pivot.z + 0.015)
 	shock_bottom = pivot.lerp(rear_axle, 0.3) + Vector3(0, 0.01, 0)
 

@@ -6,7 +6,7 @@ extends RefCounted
 ## pitch, phase as a share of pitch].
 const TREADS: Dictionary[String, Array] = {
 	"standard": [0.006, 38, [[0.0, 0.3, 0.7, 0.0], [-0.55, 0.3, 0.62, 0.5], [0.55, 0.3, 0.62, 0.5]]],
-	"knobby": [0.015, 24, [[0.0, 0.5, 0.4, 0.0], [-0.66, 0.34, 0.5, 0.5], [0.66, 0.34, 0.5, 0.5]]],
+	"knobby": [0.013, 24, [[0.0, 0.5, 0.4, 0.0], [-0.66, 0.34, 0.5, 0.5], [0.66, 0.34, 0.5, 0.5]]],
 	"rally": [0.010, 30, [[0.0, 0.66, 0.55, 0.0], [-0.7, 0.3, 0.7, 0.4], [0.7, 0.3, 0.7, 0.6]]],
 	"road": [0.0025, 44, [[-0.27, 0.5, 0.82, 0.0], [0.27, 0.5, 0.82, 0.5]]],
 	"trials": [0.008, 46, [[0.0, 0.26, 0.55, 0.0], [-0.36, 0.26, 0.55, 0.5], [0.36, 0.26, 0.55, 0.5],
@@ -18,7 +18,7 @@ static func wheel(kit: MeshKit, look: BikeLook, centre: Vector3, radius: float, 
 		front: bool) -> void:
 	var tread: Array = TREADS.get(look.tyre_tread, TREADS["knobby"])
 	var knob: float = tread[0]
-	var wall: float = minf(width * (0.95 if front else 0.72), radius * 0.3)
+	var wall: float = minf(width * (0.78 if front else 0.72), radius * 0.3)
 	if look.tyre_tread == "road":
 		wall *= 0.8
 	var rim: float = radius - wall
@@ -38,6 +38,11 @@ static func wheel(kit: MeshKit, look: BikeLook, centre: Vector3, radius: float, 
 	kit.revolve(rim_mat, centre, Vector3.RIGHT, PackedVector2Array([Vector2(-rh, rim + 0.006),
 		Vector2(-rh, rim - 0.014), Vector2(-rh * 0.5, rim - 0.03), Vector2(rh * 0.5, rim - 0.03),
 		Vector2(rh, rim - 0.014), Vector2(rh, rim + 0.006), Vector2(0, rim - 0.008)]), 40)
+	# Machined lips make the rim read against the black tyre whatever its colour.
+	if kit.detail < 2:
+		for edge: float in [-1.0, 1.0]:
+			kit.revolve(BikeMaterials.alloy(), centre, Vector3.RIGHT, PackedVector2Array([Vector2(edge * rh - 0.003, rim - 0.006),
+				Vector2(edge * rh - 0.003, rim + 0.007), Vector2(edge * rh + 0.003, rim + 0.007), Vector2(edge * rh + 0.003, rim - 0.006)]), 40)
 	var hub: float = 0.045 if front else 0.055
 	if look.wheels == "cast":
 		_cast(kit, rim_mat, centre, hub, rim - 0.022)
