@@ -83,6 +83,30 @@ func test_teleports_snap() -> void:
 		check_near(buffer.sample(4.0).position.x, jump, 0.001, "did not arrive")
 
 
+func test_fast_rider_with_a_half_second_gap_does_not_pop() -> void:
+	var buffer: RemoteBikeBuffer = RemoteBikeBuffer.new()
+	var velocity: Vector3 = Vector3(0, 0, -55)
+	buffer.push(_state(0, Vector3.ZERO, velocity))
+	buffer.push(_state(60, velocity * 0.5, velocity))
+	for tick: int in range(0, 61):
+		var expected: Vector3 = velocity * (tick / 120.0)
+		var error: float = buffer.sample(tick).position.distance_to(expected)
+		check(error <= 0.05, "error %.3f m at tick %d" % [error, tick])
+
+
+func test_gap_over_one_second_predicts_holds_then_snaps() -> void:
+	var buffer: RemoteBikeBuffer = RemoteBikeBuffer.new()
+	var velocity: Vector3 = Vector3(20, 0, 0)
+	# Velocity fully explains this move, so only the length of the outage makes it snap.
+	buffer.push(_state(0, Vector3.ZERO, velocity))
+	buffer.push(_state(180, Vector3(30, 0, 0), velocity))
+	check_near(buffer.sample(12.0).position.x, 2.0, 0.001, "predicting")
+	check_near(buffer.sample(30.0).position.x, 5.0, 0.001, "prediction limit")
+	check_near(buffer.sample(150.0).position.x, 5.0, 0.001, "holding")
+	check_near(buffer.sample(179.9).position.x, 5.0, 0.001, "still holding")
+	check_near(buffer.sample(180.0).position.x, 30.0, 0.001, "snapped")
+
+
 func test_callers_cannot_change_stored_states() -> void:
 	var buffer: RemoteBikeBuffer = RemoteBikeBuffer.new()
 	var pushed: BikeState = _state(10, Vector3.ONE)

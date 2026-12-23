@@ -5,8 +5,8 @@ extends RefCounted
 const TICKS_PER_SECOND: float = 120.0
 const CAPACITY: int = 64
 const MAX_PREDICTION_TICKS: float = 30.0
-const TELEPORT_DISTANCE: float = 20.0
-## A jump is also a teleport if it exceeds this multiple of what velocity explains, plus the slack.
+const MAX_BRIDGED_TICKS: int = 120 ## never glide across a longer outage
+## A jump is a teleport if it exceeds this multiple of what velocity explains, plus the slack.
 const TELEPORT_SPEED_FACTOR: float = 2.0
 const TELEPORT_SLACK: float = 2.0
 
@@ -59,10 +59,12 @@ static func _is_usable(state: BikeState) -> bool:
 
 
 static func _is_teleport(a: BikeState, b: BikeState) -> bool:
+	if b.tick - a.tick > MAX_BRIDGED_TICKS:
+		return true
 	var distance: float = a.position.distance_to(b.position)
 	var seconds: float = (b.tick - a.tick) / TICKS_PER_SECOND
 	var explained: float = maxf(a.linear_velocity.length(), b.linear_velocity.length()) * seconds
-	return distance > TELEPORT_DISTANCE or distance > explained * TELEPORT_SPEED_FACTOR + TELEPORT_SLACK
+	return distance > explained * TELEPORT_SPEED_FACTOR + TELEPORT_SLACK
 
 
 func _interpolate(a: BikeState, b: BikeState, render_tick: float) -> BikeState:
