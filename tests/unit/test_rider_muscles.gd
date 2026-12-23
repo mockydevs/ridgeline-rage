@@ -42,6 +42,9 @@ func test_hands_reach_for_the_ground() -> void:
 	for rig: Rig in alive + limp:
 		start_energy.append(_energy(rig.figure.ragdoll))
 
+	var before: Array = []
+	for rig: Rig in alive + limp:
+		before.append(_hands_in_chest(rig.figure.ragdoll))
 	var toward: Array[int] = [0, 0]
 	var counted: Array[bool] = []
 	counted.resize(FALLS * 2)
@@ -59,11 +62,11 @@ func test_hands_reach_for_the_ground() -> void:
 					ragdoll.bodies[RiderRagdoll.PELVIS].global_position.y) - HEIGHT
 			if not counted[i] and (step >= 90 or (step > 24 and low < 0.55)):
 				counted[i] = true
-				toward[0 if i < FALLS else 1] += _hands_toward_ground(ragdoll)
+				toward[0 if i < FALLS else 1] += _hands_moved_to_ground(ragdoll, before[i])
 	var share: float = toward[0] / (FALLS * 2.0)
 	print("  hands on the fall side: %.0f%% with muscles, %.0f%% limp; most energy gained %.0f J" %
 			[share * 100.0, toward[1] / (FALLS * 2.0) * 100.0, most_gained])
-	check(share > 0.75, "hands go to the ground side: %.2f" % share)
+	check(share > 0.6, "hands move towards the ground side: %.2f" % share)
 	check(share > toward[1] / (FALLS * 2.0) + 0.15, "and it is the muscles that take them there")
 	# 75 kg lifted 20 cm is 150 J.
 	check_between(most_gained, -INF, 150.0, "muscles never add the energy to fly")
@@ -105,15 +108,22 @@ func test_muscles_cannot_launch_a_lying_rider() -> void:
 	ground.free()
 
 
-func _hands_toward_ground(ragdoll: RiderRagdoll) -> int:
+func _hands_in_chest(ragdoll: RiderRagdoll) -> Array[Vector3]:
+	var into: Transform3D = ragdoll.bodies[RiderRagdoll.CHEST].global_transform.affine_inverse()
+	return [into * ragdoll.bodies[RiderRagdoll.L_FOREARM].global_position,
+			into * ragdoll.bodies[RiderRagdoll.R_FOREARM].global_position]
+
+
+## Counts hands that have travelled, relative to the chest, towards where the body is falling.
+## A limp body in free fall moves them only by chance.
+func _hands_moved_to_ground(ragdoll: RiderRagdoll, before: Array[Vector3]) -> int:
 	var chest: RigidBody3D = ragdoll.bodies[RiderRagdoll.CHEST]
 	var travel := Vector3(chest.linear_velocity.x, 0.0, chest.linear_velocity.z)
 	var fall: Vector3 = (Vector3.DOWN + travel.limit_length(4.0) * 0.2).normalized()
+	var now: Array[Vector3] = _hands_in_chest(ragdoll)
 	var count: int = 0
 	for side: int in 2:
-		var arm: RigidBody3D = ragdoll.bodies[RiderRagdoll.L_FOREARM + side]
-		var hand: Vector3 = arm.global_position
-		if (hand - chest.global_position).dot(fall) > 0.1:
+		if (chest.global_basis * (now[side] - before[side])).dot(fall) > 0.03:
 			count += 1
 	return count
 

@@ -21,8 +21,8 @@ const PITCH_MIN: float = -0.15
 const PITCH_MAX: float = 1.25
 ## Share of the torso's bend taken by hips, spine, chest and upper chest, cumulative.
 const BEND: PackedFloat32Array = [0.45, 0.65, 0.85, 1.0]
-const GRIP_ALONG: float = 0.075 ## grip centre from the wrist, towards the fingers
-const GRIP_UNDER: float = 0.033 ## and out of the palm
+const GRIP_ALONG: float = 0.83 ## grip centre from the wrist, in hand lengths (wrist to knuckles)
+const GRIP_UNDER: float = 0.37 ## and out of the palm
 const WRIST_DROOP: float = 0.45 ## rad the back of the hand slopes down to the knuckles
 const CURL: Array[float] = [1.05, 1.45, 1.0]
 const THUMB_CURL: Array[float] = [0.35, 0.6, 0.6]
@@ -41,6 +41,26 @@ class Intent extends RefCounted:
 	var breath: float = 0.0 ## rad
 	var buzz: Vector3 = Vector3.ZERO ## m
 	var world_up: Vector3 = Vector3.UP ## in bike space
+	var chest_lean: float = 0.0 ## the trunk follows the lean a touch ahead of the hips
+	var sway: Vector3 = Vector3.ZERO ## bend, turn, tip of the trunk from blows and wobbles
+	var nod: Vector2 = Vector2.ZERO ## head forwards, head right
+	## Hands and feet can let go: 0 holds the bars or pegs, 1 puts the palm or sole at the given point.
+	var hand_free: Vector2 = Vector2.ZERO
+	var hand_at: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
+	var foot_free: Vector2 = Vector2.ZERO
+	var foot_at: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
+	var wheelie: float = 0.0
+	var climb: float = 0.0 ## steep way up
+	var descent: float = 0.0 ## steep way down
+	var takeoff: float = 0.0 ## compressing for a take-off
+	var flight: float = 0.0
+	var corner: float = 0.0 ## fast corner, -1 left to +1 right
+	var upright: float = 0.0 ## the bike's riding position: -1 attack, +1 sit up and cruise
+	var dab: float = 0.0 ## -1 left foot down, +1 right
+	var droop: Vector2 = Vector2.ZERO
+	var foot_shift: Vector2 = Vector2.ZERO
+	var shrug: float = 0.0
+	var bias: float = 0.0
 
 
 ## What the bike offers, in figure space.
@@ -52,6 +72,8 @@ class Mounts extends RefCounted:
 
 
 var skeleton: Skeleton3D
+## This rider's size against a 1.78 m one, for the few thicknesses no bone can tell.
+var size: float = 1.0
 ## Skeleton space to figure space.
 var to_figure: Transform3D
 var joint: PackedVector3Array = PackedVector3Array() ## posed joint positions, figure space
@@ -65,7 +87,7 @@ var _parent_slot: PackedInt32Array = PackedInt32Array()
 var _sole: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO] ## contact point from the ankle, at rest
 var _palm: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO] ## grip centre from the wrist, at rest
 var _finger_frame: Array[Basis] = [Basis.IDENTITY, Basis.IDENTITY] ## x fingers, y palm, z x cross y
-var _fingers: Array[Array] = [] ## [bone, curled local rotation, rest local rotation]
+var _fingers: Array[Array] = [] ## [bone, curled local rotation, rest local rotation, side]
 
 
 static func has_all_bones(p_skeleton: Skeleton3D) -> bool:
@@ -108,6 +130,7 @@ func bind(p_skeleton: Skeleton3D, p_to_figure: Transform3D) -> void:
 		_parent_slot[L_FOOT + side] = L_LOWER_LEG + side
 	var above: int = skeleton.get_bone_parent(_index[HIPS])
 	_hips_parent_inverse = Transform3D.IDENTITY if above < 0 else skeleton.get_bone_global_rest(above).affine_inverse()
+	size = rest[HEAD].y / 1.58
 	_measure_hands()
 	_measure_feet()
 
@@ -132,10 +155,11 @@ func sole_point(side: int) -> Vector3:
 	return joint[L_FOOT + side] + turn[L_FOOT + side] * _sole[side]
 
 
-## Wraps the fingers round the grips, or opens them.
-func set_fingers(curled: bool) -> void:
+## Wraps the fingers round the grips: 1 closed, 0 open. A side of -1 does both hands.
+func set_fingers(curl: float, side: int = -1) -> void:
 	for finger: Array in _fingers:
-		skeleton.set_bone_pose_rotation(finger[0], finger[1] if curled else finger[2])
+		if side < 0 or finger[3] == side:
+			skeleton.set_bone_pose_rotation(finger[0], (finger[2] as Quaternion).slerp(finger[1], curl))
 
 
 func solve(intent: Intent, mounts: Mounts) -> void:
@@ -156,32 +180,63 @@ func solve(intent: Intent, mounts: Mounts) -> void:
 			var down := Vector3(s * 0.47, 0.0, mounts.pegs[side].z - 0.36)
 			down.y = clampf((0.13 + 0.47 * sin(tilt)) / cos(tilt), 0.12, mounts.pegs[side].y - 0.05)
 			contact = contact.lerp(down, out) + Vector3(s * 0.05, 0.08, 0.0) * sin(out * PI)
+		contact.z += intent.foot_shift[side]
+		var dab: float = clampf(intent.dab * s, 0.0, 1.0)
+		if dab > 0.0:
+			var tilt: float = clampf(intent.lean * s, -0.9, 0.9)
+			var down := Vector3(s * 0.44, clampf((0.1 + 0.44 * sin(tilt)) / cos(tilt), 0.08, mounts.pegs[side].y - 0.05), mounts.pegs[side].z - 0.02)
+			contact = contact.lerp(down, dab) + Vector3(s * 0.05, 0.07, 0.0) * sin(dab * PI)
+		# Fast corners: the inside leg reaches forward, clear of the ground.
+		var ahead_leg: float = clampf(intent.corner * s, 0.0, 1.0)
+		if ahead_leg > 0.0:
+			var forward_spot := Vector3(s * 0.36, mounts.pegs[side].y + 0.07, mounts.pegs[side].z - 0.4)
+			contact = contact.lerp(forward_spot, ahead_leg) + Vector3(s * 0.05, 0.08, 0.0) * sin(ahead_leg * PI)
+		contact = contact.lerp(intent.foot_at[side], intent.foot_free[side])
 		feet[side] = contact - foot_turn[side] * _sole[side]
 
 		var grip: Transform3D = mounts.grips[side]
 		var outward: Vector3 = grip.basis.x.normalized() * s
 		var ahead: Vector3 = -grip.basis.z.normalized()
 		var above: Vector3 = grip.basis.y.normalized()
-		var fingers: Vector3 = (ahead * cos(WRIST_DROOP) - above * sin(WRIST_DROOP)).normalized()
+		var slope: float = WRIST_DROOP + intent.droop[side]
+		var fingers: Vector3 = (ahead * cos(slope) - above * sin(slope)).normalized()
 		var palm: Vector3 = fingers.cross(outward) * s
 		var posed := Basis(fingers, palm, fingers.cross(palm))
 		# Across the palm, thumb to little finger, lies along the grip.
 		hand_turn[side] = posed * _finger_frame[side].transposed()
 		wrists[side] = grip.origin - hand_turn[side] * _palm[side]
+		wrists[side] = wrists[side].lerp(intent.hand_at[side] - hand_turn[side] * _palm[side], intent.hand_free[side])
 
 	var hips: Vector3 = _place_hips(intent, mounts, feet)
 	var pitch: float = lerpf(0.3, 0.8, intent.stand)
 	pitch = lerpf(pitch, 1.0, intent.tuck)
 	pitch += 0.12 * intent.weight - 0.16 * intent.brake
-	var roll: float = clampf(-intent.lean * lerpf(0.24, 0.42, intent.stand), -0.28, 0.28)
-	var yaw: float = clampf(intent.steer * 0.45, -0.3, 0.3)
+	pitch -= 0.25 * intent.upright
+	# Steep ground: the body answers to gravity, so the bike's own pitch is added back.
+	var slope: float = -asin(clampf(intent.world_up.z, -1.0, 1.0))
+	pitch = lerpf(pitch, slope + 0.32, intent.wheelie)
+	pitch = lerpf(pitch, slope + 0.75, intent.climb)
+	pitch = lerpf(pitch, 0.35, intent.descent)
+	pitch = lerpf(pitch, 0.6, intent.flight)
+	# Landings are taken in the back and elbows as well as the knees.
+	pitch += 0.12 * intent.takeoff + maxf(-intent.absorb, 0.0) * 1.6
+	var roll: float = clampf(-intent.chest_lean * lerpf(0.24, 0.42, intent.stand), -0.28, 0.28)
+	var yaw: float = clampf(intent.steer * 0.75, -0.45, 0.45)
 
 	# Bend the torso until both arms have a comfortable reach, then move the hips if that is not enough.
-	var near: float = lerpf(0.66, 0.84, intent.brake)
-	var far: float = lerpf(0.9, 0.95, intent.brake)
+	var braced: float = maxf(intent.brake, maxf(intent.wheelie, intent.descent))
+	var relaxed: float = 0.66 - 0.08 * maxf(intent.upright, 0.0) + 0.14 * minf(intent.upright, 0.0)
+	var near: float = lerpf(lerpf(relaxed, 0.86, braced), 0.38, maxf(intent.climb, clampf(-intent.absorb * 7.0, 0.0, 1.0)))
+	var far: float = lerpf(0.9, 0.96, braced)
 	for attempt: int in 3:
 		var bend: float = _fit_pitch(hips, pitch, yaw, roll, wrists, near, far)
-		_torso(hips, bend, yaw, roll, intent.breath)
+		_torso(hips, bend + intent.sway.x, yaw + intent.sway.y, roll + intent.sway.z, intent.breath)
+		for side: int in 2:
+			# Shoulders up towards the ears.
+			var up := Basis(Vector3.BACK, (1.0 if side == 0 else -1.0) * -intent.shrug)
+			var collar: int = L_SHOULDER + side
+			turn[collar] = turn[UPPER_CHEST] * up
+			joint[L_UPPER_ARM + side] = joint[collar] + turn[collar] * (rest[L_UPPER_ARM + side] - rest[collar])
 		var short: float = 0.0
 		var pull := Vector3.ZERO
 		for side: int in 2:
@@ -198,9 +253,10 @@ func solve(intent: Intent, mounts: Mounts) -> void:
 		var s: float = -1.0 if side == 0 else 1.0
 		_arm(side, s, wrists[side], intent)
 		turn[L_HAND + side] = hand_turn[side]
-		_leg(side, s, feet[side], mounts, clampf(intent.foot_out * s, 0.0, 1.0))
+		_leg(side, s, feet[side], mounts, clampf(intent.foot_out * s, 0.0, 1.0), intent.brake)
 		turn[L_FOOT + side] = foot_turn[side]
 	_head(intent)
+	turn[HEAD] = Basis(Vector3.RIGHT, -intent.nod.x) * Basis(Vector3.BACK, -intent.nod.y) * turn[HEAD]
 	apply()
 
 
@@ -237,22 +293,26 @@ func _place_hips(intent: Intent, mounts: Mounts, feet: Array[Vector3]) -> Vector
 	# Hip joints sit a little below the Hips bone.
 	var above_joint: float = rest[HIPS].y - rest[L_UPPER_LEG].y
 
-	var seated := Vector3(0.0, mounts.seat.y + 0.08 + above_joint, mounts.seat.z + 0.08)
+	var seated := Vector3(0.0, mounts.seat.y + 0.08 * size + above_joint, mounts.seat.z + 0.08)
 	seated.z += -0.17 * maxf(intent.weight, 0.0) + 0.15 * maxf(-intent.weight, 0.0) + 0.08 * intent.tuck + 0.06 * intent.brake
-	var standing := Vector3(0.0, ankle_y + leg * lerpf(0.85, 0.82, intent.tuck) + above_joint, peg.z + 0.13)
-	standing.y = maxf(standing.y, mounts.seat.y + 0.17 + above_joint)
+	var standing := Vector3(0.0, ankle_y + leg * lerpf(0.85, 0.82, intent.tuck) + above_joint, peg.z + 0.13 * size)
+	standing.y = maxf(standing.y, mounts.seat.y + 0.17 * size + above_joint)
 	standing.z += -0.16 * maxf(intent.weight, 0.0) + 0.2 * maxf(-intent.weight, 0.0) + 0.09 * intent.brake
 	standing.y -= 0.07 * absf(intent.weight) + 0.06 * intent.brake + 0.05 * intent.tuck
+	# Over the rear wheel for a wheelie or a drop, up over the bars for a climb.
+	standing.z += (0.16 * intent.wheelie + 0.23 * intent.descent + 0.14 * intent.climb) * size
+	standing.y -= (-0.03 * intent.wheelie + 0.14 * intent.descent + 0.07 * intent.climb + 0.13 * intent.takeoff + 0.045 * intent.flight) * size
+	seated.z += (0.12 * intent.wheelie - 0.12 * intent.climb + 0.14 * intent.descent + 0.04 * maxf(intent.upright, 0.0) + 0.04 * minf(intent.upright, 0.0)) * size
 
 	var hips: Vector3 = seated.lerp(standing, smoothstep(0.0, 1.0, intent.stand))
 	# Out over the outside peg in corners.
 	hips.x -= sin(clampf(intent.lean, -0.9, 0.9)) * lerpf(0.03, 0.09, intent.stand)
-	hips.x += intent.foot_out * 0.03
+	hips.x += intent.foot_out * 0.03 - intent.dab * 0.04 + intent.sway.z * 0.1 + intent.bias * 0.012 * size
 	# The legs take the bumps when standing; on the seat there is only a little give.
 	hips.y += intent.absorb * lerpf(0.3, 1.0, intent.stand)
 	if intent.absorb < 0.0:
 		hips.z -= intent.absorb * 0.3 * intent.stand
-	hips.y = maxf(hips.y, mounts.seat.y + 0.07 + above_joint)
+	hips.y = maxf(hips.y, mounts.seat.y + 0.07 * size + above_joint)
 	hips += intent.buzz
 
 	for side: int in 2:
@@ -356,12 +416,15 @@ func _arm(side: int, s: float, wrist: Vector3, intent: Intent) -> void:
 			turn[shoulder] = swing * turn[shoulder]
 			joint[upper] = joint[shoulder] + swing * collar
 	# Elbows up and out; they drop in when tucked.
-	var pole: Vector3 = turn[UPPER_CHEST] * Vector3(s * 1.0, lerpf(0.3, -0.45, intent.tuck), 0.35)
+	var raise: float = 0.3 + 0.35 * intent.climb - 0.25 * maxf(intent.upright, 0.0) + 0.12 * maxf(-intent.upright, 0.0)
+	# Outside elbow high through a fast corner.
+	raise += 0.6 * clampf(-intent.corner * s, 0.0, 1.0)
+	var pole: Vector3 = turn[UPPER_CHEST] * Vector3(s * 1.0, lerpf(raise, -0.45, intent.tuck), 0.35 + s * intent.bias * 0.12)
 	pole.x = s * maxf(s * pole.x, 0.4)
 	_two_bone(upper, lower, hand, wrist, pole, Vector3.BACK)
 
 
-func _leg(side: int, s: float, ankle: Vector3, mounts: Mounts, out: float) -> void:
+func _leg(side: int, s: float, ankle: Vector3, mounts: Mounts, out: float, grip: float) -> void:
 	var upper: int = L_UPPER_LEG + side
 	var lower: int = L_LOWER_LEG + side
 	var socket: Vector3 = joint[upper]
@@ -379,7 +442,7 @@ func _leg(side: int, s: float, ankle: Vector3, mounts: Mounts, out: float) -> vo
 	if sideways.x * s < 0.0:
 		sideways = -sideways
 	# Pick the point on the knee's circle that touches the tank.
-	var want: float = s * (mounts.knee_width + 0.1 * out)
+	var want: float = s * (mounts.knee_width + 0.1 * out - 0.02 * grip)
 	var sine: float = 0.0
 	if radius > 0.02 and absf(sideways.x) > 0.2:
 		sine = clampf((want - centre.x - radius * ahead.x) / (radius * sideways.x), -0.45, 0.75)
@@ -456,13 +519,14 @@ func _measure_hands() -> void:
 		across = (across - along * across.dot(along)).normalized()
 		var palm: Vector3 = along.cross(across) * s
 		_finger_frame[side] = Basis(along, palm, along.cross(palm))
-		_palm[side] = along * GRIP_ALONG + palm * GRIP_UNDER
+		var hand: float = wrist.distance_to(rest[L_LOWER_ARM + side]) * 0.35 if middle < 0 else _figure_rest(middle).distance_to(wrist)
+		_palm[side] = (along * GRIP_ALONG + palm * GRIP_UNDER) * hand
 		for finger: String in ["Index", "Middle", "Ring", "Little"]:
-			_curl(prefix + finger, ["Proximal", "Intermediate", "Distal"], CURL, palm, Vector3.ZERO)
-		_curl(prefix + "Thumb", ["Metacarpal", "Proximal", "Distal"], THUMB_CURL, palm, along)
+			_curl(side, prefix + finger, ["Proximal", "Intermediate", "Distal"], CURL, palm, Vector3.ZERO)
+		_curl(side, prefix + "Thumb", ["Metacarpal", "Proximal", "Distal"], THUMB_CURL, palm, along)
 
 
-func _curl(finger: String, parts: Array, angles: Array[float], palm: Vector3, extra: Vector3) -> void:
+func _curl(side: int, finger: String, parts: Array, angles: Array[float], palm: Vector3, extra: Vector3) -> void:
 	var direction := Vector3.ZERO
 	for i: int in 3:
 		var bone: int = skeleton.find_bone(finger + String(parts[i]))
@@ -477,7 +541,7 @@ func _curl(finger: String, parts: Array, angles: Array[float], palm: Vector3, ex
 			continue
 		var local: Quaternion = skeleton.get_bone_rest(bone).basis.get_rotation_quaternion()
 		var bend: Quaternion = (global_rest.transposed() * Basis(axis, angles[i]) * global_rest).get_rotation_quaternion()
-		_fingers.append([bone, local * bend, local])
+		_fingers.append([bone, local * bend, local, side])
 
 
 func _figure_rest(bone: int) -> Vector3:

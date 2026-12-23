@@ -167,7 +167,7 @@ func _build_bodies(pose: RiderPose) -> PackedVector3Array:
 	var shapes: Array[Array] = []
 	shapes.resize(PARTS)
 
-	var pelvis: Vector3 = (rest[RiderPose.HIPS] + rest[RiderPose.SPINE]) * 0.5 + Vector3(0, -0.04, 0)
+	var pelvis: Vector3 = (rest[RiderPose.HIPS] + rest[RiderPose.SPINE]) * 0.5 + Vector3(0, -0.04 * pose.size, 0)
 	com[PELVIS] = pelvis
 	shapes[PELVIS] = [[pelvis - Vector3(hip_width * 0.45, 0, 0), pelvis + Vector3(hip_width * 0.45, 0, 0), 0.11]]
 	var belly: Vector3 = (rest[RiderPose.SPINE] + rest[RiderPose.UPPER_CHEST]) * 0.5
@@ -176,14 +176,14 @@ func _build_bodies(pose: RiderPose) -> PackedVector3Array:
 	var chest: Vector3 = rest[RiderPose.UPPER_CHEST].lerp(rest[RiderPose.NECK], 0.35)
 	com[CHEST] = chest
 	shapes[CHEST] = [[chest - Vector3(shoulder_width * 0.3, 0, 0), chest + Vector3(shoulder_width * 0.3, 0, 0), 0.13]]
-	var skull: Vector3 = rest[RiderPose.HEAD] + Vector3(0, 0.08, 0)
+	var skull: Vector3 = rest[RiderPose.HEAD] + Vector3(0, (rest[RiderPose.HEAD].y - rest[RiderPose.NECK].y) * 0.9, 0)
 	com[HEAD] = skull
 	shapes[HEAD] = [[skull, skull, 0.135]]
 	for side: int in 2:
 		var shoulder: Vector3 = rest[RiderPose.L_UPPER_ARM + side]
 		var elbow: Vector3 = rest[RiderPose.L_LOWER_ARM + side]
 		var wrist: Vector3 = rest[RiderPose.L_HAND + side]
-		var knuckle: Vector3 = wrist + (wrist - elbow).normalized() * 0.07
+		var knuckle: Vector3 = wrist + (wrist - elbow) * 0.27
 		var hip: Vector3 = rest[RiderPose.L_UPPER_LEG + side]
 		var knee: Vector3 = rest[RiderPose.L_LOWER_LEG + side]
 		var ankle: Vector3 = rest[RiderPose.L_FOOT + side]
@@ -196,7 +196,7 @@ func _build_bodies(pose: RiderPose) -> PackedVector3Array:
 		com[L_SHIN + side] = knee.lerp(ankle, 0.55)
 		# Shin, and the boot with its sole on the ground of the rest pose.
 		shapes[L_SHIN + side] = [[knee, ankle, 0.062],
-			[Vector3(ankle.x, 0.06, ankle.z + 0.01), Vector3(ankle.x, 0.06, ankle.z - 0.15), 0.055]]
+			[Vector3(ankle.x, 0.055 * pose.size, ankle.z + 0.01), Vector3(ankle.x, 0.055 * pose.size, ankle.z - 0.15 * pose.size), 0.055]]
 
 	bodies.clear()
 	for part: int in PARTS:
@@ -216,7 +216,7 @@ func _build_bodies(pose: RiderPose) -> PackedVector3Array:
 		for shape: Array in shapes[part]:
 			var from: Vector3 = shape[0]
 			var to: Vector3 = shape[1]
-			var radius: float = shape[2]
+			var radius: float = float(shape[2]) * pose.size
 			var node := CollisionShape3D.new()
 			var length: float = from.distance_to(to)
 			if length < 0.001:
@@ -372,6 +372,6 @@ func _assemble(pose: RiderPose, com: PackedVector3Array, figure: Transform3D) ->
 				var ray := PhysicsRayQueryParameters3D.create(point + Vector3.UP * 0.9, point + Vector3.DOWN * 0.5, 1)
 				var hit: Dictionary = space.intersect_ray(ray)
 				if not hit.is_empty():
-					lift = maxf(lift, (hit["position"] as Vector3).y + float(shape[2]) + 0.01 - point.y)
+					lift = maxf(lift, (hit["position"] as Vector3).y + float(shape[2]) * pose.size + 0.01 - point.y)
 	for part: int in PARTS:
 		bodies[part].global_transform = Transform3D(placed[part].basis, placed[part].origin + Vector3.UP * lift)
