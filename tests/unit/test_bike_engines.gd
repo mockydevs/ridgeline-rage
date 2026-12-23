@@ -162,15 +162,31 @@ func test_exhausts_clear_the_tyre_ground_and_pegs() -> void:
 			check(peg > 0.008, "%s %s: %.3f from a peg" % [id, exhaust, peg])
 
 
-## The bound is loose because headless test machines are shared; the goal is 200 ms.
-func test_every_bike_builds_in_time() -> void:
+## The whole build() is timed by the mesh tests; this holds the frame, engine and exhaust to their
+## share of it.
+func test_mechanicals_build_in_time() -> void:
 	for id: String in BIKES:
 		var model: BikeModel = BikeCatalog.bike(id)
+		var at := BikeLayout.new(model.spec, model.look)
 		var best: float = INF
-		for i: int in 3:
-			var bike := BikeVisual.new()
+		for i: int in 5:
 			var start: int = Time.get_ticks_usec()
-			bike.build(model.spec, model.look)
+			for builder: Callable in [BikeMechanicals.frame, BikeMechanicals.engine, BikeMechanicals.exhaust]:
+				_verts(builder, model.look, at, 0)
 			best = minf(best, (Time.get_ticks_usec() - start) / 1000.0)
-			bike.free()
-		check(best < 450.0, "%s took %.0f ms to build" % [id, best])
+		check(best < 120.0, "%s frame, engine and exhaust took %.0f ms" % [id, best])
+
+
+func test_crash_bars_clear_the_header() -> void:
+	for id: String in ["tumaini_150", "chalbi_450", "marsabit_900"]:
+		var model: BikeModel = BikeCatalog.bike(id)
+		var at := BikeLayout.new(model.spec, model.look)
+		var bars: BikeLook = model.look.duplicate()
+		bars.protection = "crash_bars"
+		var guard: PackedVector3Array = _verts(BikeMechanicals.protection, bars, at, 0)
+		var pipes: PackedVector3Array = _verts(BikeMechanicals.exhaust, model.look, at, 0)
+		var near: float = INF
+		for a: Vector3 in guard:
+			for b: Vector3 in pipes:
+				near = minf(near, a.distance_squared_to(b))
+		check(sqrt(near) > 0.008, "%s: crash bar %.3f from the exhaust" % [id, sqrt(near)])
