@@ -11,13 +11,20 @@ const ROCK_CELL: float = 400.0 ## boulders are drawn in groups this wide
 const _UNIFORMS: String = """
 uniform sampler2D cover_map : repeat_disable, filter_linear_mipmap;
 uniform float canopy_scale = 0.03125;
+// The texture slot of a second kind of canopy, mixed in by patches. The same slot: only one kind.
+uniform int canopy_b = 8;
+
+vec3 ground_sample(int slot, vec2 at, float metres, vec2 dx, vec2 dy) {
+	return textureGrad(_texture_array_albedo, vec3(at / metres, float(slot)), dx / metres, dy / metres).rgb;
+}
+
 struct material {"""
 
 const _PAINT: String = """
 	// Bush: darker, greener litter under it close by; from far off, the canopy itself.
 	{
 		vec2 cover_uv = (v_vertex.xz + vec2(2048.5)) / 4096.0;
-		vec2 cover = texture(cover_map, cover_uv).rg;
+		vec4 cover = texture(cover_map, cover_uv);
 		float broad = texture(noise_texture, v_vertex.xz * 0.0021).r;
 		float fine = texture(noise_texture, v_vertex.xz * 0.011).r;
 		mat.albedo_height.rgb *= 1.0 - 0.45 * cover.g;
@@ -25,7 +32,9 @@ const _PAINT: String = """
 		float away = smoothstep(250.0, 500.0, length(v_vertex - v_camera_pos));
 		float bush = smoothstep(0.12, 0.6, cover.r + (fine - 0.5) * 0.35) * away;
 		if (bush > 0.0) {
-			vec3 canopy = texture(_texture_array_albedo, vec3(v_vertex.xz * canopy_scale, 8.0)).rgb;
+			float kind = smoothstep(0.45, 0.55, texture(noise_texture, v_vertex.xz * 0.0057).r);
+			vec3 canopy = mix(texture(_texture_array_albedo, vec3(v_vertex.xz * canopy_scale, 8.0)).rgb,
+					texture(_texture_array_albedo, vec3(v_vertex.xz * canopy_scale, float(canopy_b))).rgb, kind);
 			vec3 wide = texture(_texture_array_albedo, vec3(v_vertex.xz * canopy_scale * 0.17, 8.0)).rgb;
 			canopy = mix(canopy, wide, smoothstep(600.0, 1800.0, length(v_vertex - v_camera_pos)));
 			canopy *= 0.7 + 0.75 * broad + 0.25 * fine;
@@ -35,6 +44,48 @@ const _PAINT: String = """
 			normal_map = mix(normal_map, leaves, bush * 0.8);
 			mat.normal_map_depth = mix(mat.normal_map_depth, 1.2, bush);
 			mat.normal_rough.a = mix(mat.normal_rough.a, 0.95, bush);
+		}
+
+		// Trails, tracks and the highway are drawn from the distance to their edges, which blends
+		// smoothly where the one-metre control map would leave teeth.
+		vec2 at = v_vertex.xz;
+		vec2 dx = dFdx(at);
+		vec2 dy = dFdy(at);
+		float grain = texture(noise_texture, at * 0.19).r;
+		float ragged = texture(noise_texture, at * 0.071).r;
+		float dirt = cover.b * (255.0 / 32.0) - 4.0;
+		float tar = cover.a * (255.0 / 32.0) - 4.0;
+		if (dirt < 1.3) {
+			// Dusty brown earth, paler where wheels have packed it, loose stone along the sides.
+			float on = 1.0 - smoothstep(0.0, 0.5, dirt);
+			float lum = dot(mat.albedo_height.rgb, vec3(0.3, 0.6, 0.1));
+			vec3 dusty = lum * mix(vec3(1.25, 1.0, 0.76), vec3(1.6, 1.36, 1.05), smoothstep(0.35, 0.7, broad));
+			mat.albedo_height.rgb = mix(mat.albedo_height.rgb, dusty, 0.72 * on);
+			float line = dirt + 1.35 + (broad - 0.5) * 0.5 + (ragged - 0.5) * 0.25;
+			float wheel = (1.0 - smoothstep(0.12, 0.42, abs(line))) * on;
+			mat.albedo_height.rgb = mix(mat.albedo_height.rgb, mat.albedo_height.rgb * 1.3 + vec3(0.05, 0.035, 0.015), wheel);
+			normal_map = mix(normal_map, vec3(0.5, 0.5, 1.0), wheel * 0.6);
+			float crown = (1.0 - smoothstep(-2.0, -1.65, dirt)) * smoothstep(0.35, 0.65, ragged);
+			float side = smoothstep(-0.85, -0.45, dirt + (grain - 0.5) * 0.9) * on;
+			float stones = max(side, crown * 0.6) * smoothstep(0.3, 0.6, grain);
+			mat.albedo_height.rgb = mix(mat.albedo_height.rgb, ground_sample(2, at, 2.6, dx, dy) * vec3(0.95, 0.88, 0.8), stones);
+			// Grass creeps in from the sides; on a cut bank it is bare earth instead.
+			float creep = smoothstep(-0.3, 0.3, dirt + (grain - 0.55) * 1.3 + (ragged - 0.5) * 0.9 - 0.08);
+			float bank = smoothstep(0.1, 0.25, 1.0 - w_normal.y);
+			vec3 grass = ground_sample(3, at, 3.2, dx, dy) * mix(vec3(1.0), vec3(0.72, 0.95, 0.55), cover.r * 0.8);
+			vec3 earth = ground_sample(1, at, 3.0, dx, dy) * vec3(0.95, 0.9, 0.82);
+			float verge = creep * (1.0 - smoothstep(0.7, 1.3, dirt));
+			mat.albedo_height.rgb = mix(mat.albedo_height.rgb, mix(grass, earth, bank), verge);
+		}
+		if (tar < 2.4 && tar > -1.5) {
+			vec3 road = ground_sample(5, at, 5.0, dx, dy) * (1.0 - 0.45 * cover.g);
+			vec3 shoulder = mix(ground_sample(6, at, 3.0, dx, dy), ground_sample(2, at, 2.6, dx, dy), smoothstep(0.4, 0.6, ragged));
+			float broken = tar + (grain - 0.5) * 0.45 + (ragged - 0.5) * 0.55;
+			float off = smoothstep(-0.04, 0.04, broken);
+			float band = smoothstep(-1.4, -0.9, tar) * (1.0 - smoothstep(1.0, 2.3, tar + (ragged - 0.5)));
+			mat.albedo_height.rgb = mix(mat.albedo_height.rgb, mix(road, shoulder, off), band);
+			normal_map = mix(normal_map, vec3(0.5, 0.5, 1.0), band * (1.0 - off) * 0.7);
+			mat.normal_rough.a = mix(mat.normal_rough.a, mix(0.78, 0.95, off), band);
 		}
 	}
 

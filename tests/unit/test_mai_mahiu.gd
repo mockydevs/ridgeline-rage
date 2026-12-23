@@ -325,3 +325,54 @@ func test_nothing_falls_through_at_40_m_s() -> void:
 		check(above > -0.1, "body is %.2f m above the ground" % above)
 		body.queue_free()
 	await physics_steps(1)
+
+
+## The faults that throw a rider who did nothing wrong: a step or kerb in the riding line, a crest
+## sharp enough to launch a bike where no jump is meant, something solid standing on a trail.
+func test_no_unfair_ground_on_any_trail() -> void:
+	var map: MaiMahiu = await _map()
+	var space: PhysicsDirectSpaceState3D = map.get_world_3d().direct_space_state
+	var lines: Array[Curve3D] = [map.trail()]
+	lines.append_array(map.shortcuts())
+	for n: int in lines.size():
+		var line: Curve3D = lines[n]
+		var length: float = line.get_baked_length()
+		# The shortcuts are meant to be rough.
+		var most_step: float = 0.3 if n == 0 else 0.4
+		var step: float = 0.0
+		var step_at: float = 0.0
+		var crest: float = 0.0
+		var crest_at: float = 0.0
+		var solid: PackedFloat32Array = []
+		var s: float = 6.0
+		while s < length - 6.0:
+			var frames: Array[Transform3D] = [line.sample_baked_with_rotation(s - 0.5),
+					line.sample_baked_with_rotation(s), line.sample_baked_with_rotation(s + 0.5)]
+			for o: float in [-0.8, 0.0, 0.8]:
+				var h: PackedFloat32Array = []
+				for f: Transform3D in frames:
+					h.append(map.height_at(f.origin + f.basis.x * o))
+				if absf(h[0] - 2.0 * h[1] + h[2]) > step:
+					step = absf(h[0] - 2.0 * h[1] + h[2])
+					step_at = s
+				var at: Vector3 = frames[1].origin + frames[1].basis.x * o * 1.5
+				var hit: Dictionary = space.intersect_ray(PhysicsRayQueryParameters3D.create(
+						at + Vector3(0.0, 4.0, 0.0), at - Vector3(0.0, 1.0, 0.0), 1))
+				if not hit.is_empty() and not map.get_node("Ground").is_ancestor_of(hit["collider"]):
+					solid.append(s)
+			var near_jump: bool = false
+			if n == 0:
+				for lip: float in map.jumps():
+					near_jump = near_jump or (s > lip - 15.0 and s < lip + 25.0)
+			if not near_jump:
+				var bend: float = (map.height_at(line.sample_baked(s - 6.0)) - 2.0 * map.height_at(line.sample_baked(s))
+						+ map.height_at(line.sample_baked(s + 6.0))) / 36.0
+				if bend < crest:
+					crest = bend
+					crest_at = s
+			s += 0.5
+		check(step < most_step, "line %d: a step of %.2f m at %.0f m" % [n, step, step_at])
+		check(solid.is_empty(), "line %d: something solid on the trail at %s" % [n, solid.slice(0, 5)])
+		# The shortcuts may drop away suddenly; the main trail may not.
+		if n == 0:
+			check(crest > -0.026, "line %d: a crest of %.3f per metre at %.0f m" % [n, crest, crest_at])

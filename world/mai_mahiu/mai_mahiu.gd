@@ -40,7 +40,7 @@ const _ZONE_OFFSETS: Dictionary = {
 
 var _heights: PackedFloat32Array = PackedFloat32Array() ## row-major, [j * SIZE + i]
 var _control: PackedInt32Array = PackedInt32Array() ## Terrain3D control words, same layout
-var _cover: PackedByteArray = PackedByteArray() ## two bytes a post: bush cover, tarmac repairs
+var _cover: PackedByteArray = PackedByteArray() ## four bytes a post: bush cover, darkening, distance to the unpaved and paved edges
 var _surface_ids: Array[StringName] = [] ## by texture slot
 var _info: Dictionary = {}
 var _trail: Curve3D
@@ -63,7 +63,7 @@ func _ready() -> void:
 	_heights = heights.get_data().to_float32_array()
 	var control: PackedByteArray = _unpack("control.bin", SIZE * SIZE * 4)
 	_control = control.to_int32_array()
-	_cover = _unpack("cover.bin", SIZE * SIZE * 2)
+	_cover = _unpack("cover.bin", SIZE * SIZE * 4)
 	_trail = _curve(_info["trail"])
 	for shortcut: Dictionary in _info["shortcuts"]:
 		_shortcuts.append(_curve(shortcut["points"]))
@@ -121,13 +121,17 @@ func normal_at(world_position: Vector3) -> Vector3:
 func surface_at(world_position: Vector3) -> SurfaceSpec:
 	var word: int = _control[_nearest(to_local(world_position))]
 	var slot: int = (word >> 22) & 31 if (word >> 14) & 255 > 127 else (word >> 27) & 31
+	# The control map carries a trail's material past its edge, for drawing; off the edge is grass.
+	var past: float = _cover[_nearest(to_local(world_position)) * 4 + 2] / 32.0 - 4.0
+	if past > 0.3 and past < 1.25 and _surface_ids[slot] != &"tarmac":
+		return Surfaces.get_surface(&"grass")
 	return Surfaces.get_surface(_surface_ids[slot])
 
 
 ## How much of the ground here is under bush, 0 to 1. Zero on roads, the railway and the trails
 ## with 1.5 m each side. The same map colours the ground, so plants placed by it will agree.
 func bush_cover(at: Vector3) -> float:
-	return _cover[_nearest(to_local(at)) * 2] / 255.0
+	return _cover[_nearest(to_local(at)) * 4] / 255.0
 
 
 ## Upright on the start of the trail, nose along it.
@@ -194,7 +198,7 @@ func jumps() -> PackedFloat32Array:
 
 ## The bush cover as a picture, one texel a metre, for shaders.
 func cover_texture() -> ImageTexture:
-	var image: Image = Image.create_from_data(SIZE, SIZE, false, Image.FORMAT_RG8, _cover)
+	var image: Image = Image.create_from_data(SIZE, SIZE, false, Image.FORMAT_RGBA8, _cover)
 	image.generate_mipmaps()
 	return ImageTexture.create_from_image(image)
 
@@ -494,7 +498,8 @@ func _build_sky() -> void:
 	sky_material.sky_curve = 0.12
 	sky_material.ground_horizon_color = Color(0.62, 0.68, 0.78)
 	sky_material.ground_bottom_color = Color(0.36, 0.30, 0.24)
-	sky_material.sun_angle_max = 25.0
+	sky_material.sun_angle_max = 7.0
+	sky_material.sun_curve = 0.12
 	var sky := Sky.new()
 	sky.sky_material = sky_material
 	var environment := Environment.new()
@@ -524,7 +529,18 @@ func _build_sky() -> void:
 	sun.light_color = Color(1.0, 0.85, 0.64)
 	sun.light_energy = 1.85
 	sun.shadow_enabled = true
+	sun.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 	sun.directional_shadow_max_distance = 300.0
 	sun.directional_shadow_blend_splits = true
 	add_child(sun)
+	# The disc in the sky is its own light: giving the real sun a size would soften every shadow at a
+	# cost in frame time.
+	var disc := DirectionalLight3D.new()
+	disc.name = "SunDisc"
+	disc.basis = sun.basis
+	disc.light_color = sun.light_color
+	disc.light_energy = 4.0
+	disc.light_angular_distance = 0.9
+	disc.sky_mode = DirectionalLight3D.SKY_MODE_SKY_ONLY
+	add_child(disc)

@@ -1,21 +1,30 @@
 'use strict';
 // Where the trail goes. Waypoints are game metres, chosen by eye on the real ground.
+
+// A pair of switchbacks between two points of the line: out to one side, back across to the other.
+// `amplitude` is how far out, negative to start on the other side.
+function zig(from, to, amplitude) {
+	const dx = to[0] - from[0], dz = to[1] - from[1];
+	const length = Math.hypot(dx, dz);
+	const at = (along, out) => [Math.round(from[0] + dx * along - dz / length * out), Math.round(from[1] + dz * along + dx / length * out)];
+	return [from, at(0.3, amplitude), at(0.65, -amplitude), to];
+}
+
 module.exports = {
 	trail: [
 		[1452, -1215], // the rim, on the lip of the main wall
-		[1100, -1060], // foot of the main wall
+		...zig([1361, -884], [1132, -1041], 28), // switchbacks on the main wall
 		[800, -720],
-		[420, -430], // middle shelf
+		...zig([557, -549], [246, -243], 22), // bends on the middle shelf
 		[60, -150],
-		[-430, 60], // below the middle scarp
+		...zig([-225, 8], [-430, 70], 30), // the middle scarp
 		[-760, 300],
 		[-1120, 250],
-		[-1450, 230], // last scarp
-		[-1800, -220], // the flat
+		...zig([-1350, 245], [-1505, 125], 34), // the last scarp, and the finish below it
 	],
-	// Each leaves the trail and rejoins it, by distance along it in metres.
+	// Each leaves the trail and rejoins it, at the points of the trail nearest these.
 	shortcuts: [
-		{ from: 330, to: 900 }, // straight down the main wall, past the hairpin
-		{ from: 2640, to: 3290 }, // over the middle scarp
+		{ from: [1390, -990], to: [1132, -1041] }, // straight down the main wall, past the hairpins
+		{ from: [-40, -130], to: [-540, 90] }, // over the middle scarp
 	],
 };

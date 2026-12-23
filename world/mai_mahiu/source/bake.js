@@ -40,7 +40,10 @@ const before = height.slice();
 const control = new Uint32Array(N * N);
 const clearOf = new Float32Array(N * N).fill(99); // metres beyond the edge of any road, rail or trail
 const roadBed = new Uint8Array(N * N); // the carriageway itself
-const patched = new Uint8Array(N * N); // repairs on the tarmac, 0..255 darker
+const patched = new Uint8Array(N * N); // darker: repairs on the tarmac, damp earth in the dips
+// Metres outside the edge of the tarmac and of anything unpaved that wheels use, for drawing.
+const tarEdge = new Float32Array(N * N).fill(99);
+const dirtEdge = new Float32Array(N * N).fill(99);
 
 const cellX = x => clamp(Math.round(x + HALF), 0, N - 1);
 const groundAt = (x, z) => sample(height, N, 1, 0, x, z);
@@ -149,9 +152,16 @@ for (const rank of [...new Set(roadLines.map(r => r.spec.half))].sort((a, b) => 
 		const d = near.dist[i], half = line.spec.half;
 		clearOf[i] = Math.min(clearOf[i], d - half);
 		if (!line.spec.paint && d <= half) roadBed[i] = 1;
+		if (line.spec.surface === TARMAC) tarEdge[i] = Math.min(tarEdge[i], d - half);
+		else if (line.kind !== 'rail') dirtEdge[i] = Math.min(dirtEdge[i], d - half);
 		if (!line.spec.paint) {
 			const y = lerp(a.y, b.y, t);
-			if (Number.isNaN(onRoad[i]) || d <= half + 0.6) height[i] = bench(height[i], y, d, half + 0.6, 1.1, 0.8);
+			// The highway has a broad, gentle shoulder; a wheel must be able to run off it and back.
+			const trunk = line.kind === 'trunk';
+			const benched = bench(height[i], y, d, half + (trunk ? 1.4 : 0.6), trunk ? 0.55 : 1.1, trunk ? 0.45 : 0.8);
+			if (Number.isNaN(onRoad[i]) || d <= half + 0.6) height[i] = benched;
+			// Where a track runs beside a wider road the two earthworks fade into each other.
+			else height[i] = lerp(height[i], benched, 1 - smooth(half + 2, half + 7, d));
 			if (d <= half + 0.6) onRoad[i] = y;
 		}
 		if (d <= half) control[i] = pack(line.spec.surface, line.spec.surface, 0);
@@ -168,6 +178,19 @@ for (const rank of [...new Set(roadLines.map(r => r.spec.half))].sort((a, b) => 
 		}
 	}
 }
+// Takes the creases out of the highway's verges.
+for (let pass = 0; pass < 4; pass++) {
+	const was = Float32Array.from(height);
+	for (let z = 1; z < N - 1; z++) {
+		for (let x = 1; x < N - 1; x++) {
+			const i = z * N + x;
+			if (tarEdge[i] < 0.3 || tarEdge[i] > 6) continue;
+			let sum = 0;
+			for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) sum += was[i + a * N + b];
+			height[i] = sum / 9;
+		}
+	}
+}
 log(`${roadLines.length} roads`);
 
 // --- trail and shortcuts ---
@@ -180,11 +203,14 @@ let line = route(grid, plan.trail, 0.17);
 const about = (line.length - 1) * 2;
 // The meander leaves the fast run across the flat straight.
 line = meander(line, 301, 6, [[about * 0.73, about * 0.855]]);
+const nearest = (points, at) => points.reduce((best, p, i) =>
+	Math.hypot(p[0] - at[0], p[1] - at[1]) < Math.hypot(points[best][0] - at[0], points[best][1] - at[1]) ? i : best, 0);
+const cuts = plan.shortcuts.map(s => ({ from: nearest(resample(line, 1), s.from), to: nearest(resample(line, 1), s.to) }));
 const main = design(line, groundAt, roadAt, { half: 2.05, seed: 7 });
-const extras = features(main, plan.shortcuts.map(s => [s.from, s.to]), 7);
+const extras = features(main, cuts.map(s => [s.from, s.to]), 7);
 log(`trail ${main.length} m, jumps at ${extras.jumps.map(j => j.s)}, dips at ${extras.dips}`);
 
-const shortcuts = plan.shortcuts.map((cut, n) => {
+const shortcuts = cuts.map((cut, n) => {
 	const a = main[cut.from], b = main[cut.to];
 	const nearMain = (x, z) => {
 		let best = 1e9;
@@ -214,6 +240,7 @@ function carve(lines, rough) {
 		const outward = -Math.sign(k) * offset;
 		const road = !Number.isNaN(onRoad[i]);
 		clearOf[i] = Math.min(clearOf[i], d - half);
+		dirtEdge[i] = Math.min(dirtEdge[i], d - half);
 		if (road && d <= half + 4) {
 			// A crossing: the road keeps its shape, and the trail runs on up to its edge.
 			if (!roadBed[i] && d <= half) control[i] = pack(HARD, HARD, 0);
@@ -229,14 +256,14 @@ function carve(lines, rough) {
 		}
 		let h = bench(height[i], y, d, half + 0.35, 1.25, 0.85);
 		// A bank of thrown-up dirt round the outside of tight bends.
-		const berm = smooth(0.08, 0.18, bank);
+		const berm = smooth(0.04, 0.15, bank);
 		if (berm > 0 && outward > half && outward < half + 2.4) {
 			const u = (outward - half) / 2.4;
-			h = Math.max(h, y + berm * 0.55 * Math.sin(Math.PI * u));
+			h = Math.max(h, y + berm * 0.75 * Math.sin(Math.PI * u));
 		}
 		height[i] = h;
 		const loose = noise(x / 6, z / 6, 75) + 0.6 * noise(s / 45, 7.5, 76);
-		if (d <= half) {
+		if (d <= half || (d <= half + 1.2 && !road && Math.abs(h - before[i]) <= 0.35)) {
 			let over = loose > 0 ? DUST : GRAVEL;
 			let blend = clamp(Math.abs(loose) * 170, 0, 115);
 			let under = HARD;
@@ -254,9 +281,7 @@ function carve(lines, rough) {
 				blend = clamp(Math.round((dusty - 0.35) * 500), 0, 200);
 			}
 			control[i] = pack(under, over, blend);
-		} else if (d < half + 1.3 && !road) {
-			control[i] = pack(control[i] >>> 27, HARD, Math.round(127 * (half + 1.3 - d) / 1.3));
-		} else if (Math.abs(h - before[i]) > 0.6) {
+		} else if (Math.abs(h - before[i]) > 0.35) {
 			// Fresh cut and spill are bare.
 			control[i] = pack(MURRAM, h < before[i] - 2.5 ? ROCK : GRAVEL, Math.round(235 * smooth(-0.1, 0.8, fbm(x / 8, z / 8, 79) + 0.2)));
 		}
@@ -264,6 +289,34 @@ function carve(lines, rough) {
 }
 carve(shortcuts, 1.8);
 carve([main], 1.0);
+// Where a trail meets or runs along a road on a slope, the two surfaces leave steps a wheel would
+// catch: smooth the ground of both there.
+const byRoad = new Uint8Array(N * N);
+for (let z = 6; z < N - 6; z += 1) {
+	for (let x = 6; x < N - 6; x++) {
+		if (Number.isNaN(onRoad[z * N + x])) continue;
+		for (let a = -6; a <= 6; a++) for (let b = -6; b <= 6; b++) byRoad[(z + a) * N + x + b] = 1;
+	}
+}
+for (let pass = 0; pass < 12; pass++) {
+	const was = Float32Array.from(height);
+	for (let z = 1; z < N - 1; z++) {
+		for (let x = 1; x < N - 1; x++) {
+			const i = z * N + x;
+			if (!byRoad[i] || dirtEdge[i] > 1.5) continue;
+			// Only the riding surface is averaged, so that the banks do not tip it.
+			let sum = 0, count = 0;
+			for (let a = -1; a <= 1; a++) {
+				for (let b = -1; b <= 1; b++) {
+					if (a * a + b * b > 0 && dirtEdge[i + a * N + b] > 0.3) continue;
+					sum += was[i + a * N + b];
+					count++;
+				}
+			}
+			height[i] = sum / count;
+		}
+	}
+}
 log('carved');
 for (let i = 0; i < N * N; i++) height[i] = Math.round(height[i] * QUANTUM * 4) / (QUANTUM * 4);
 
@@ -282,7 +335,18 @@ for (const [bx, bz] of buildings) {
 		}
 	}
 }
-const cover = Buffer.alloc(N * N * 2);
+// Damp earth lies in the drainage dips.
+for (const at of extras.dips) {
+	const p = main[at];
+	for (let z = cellX(p.z - 5); z <= cellX(p.z + 5); z++) {
+		for (let x = cellX(p.x - 5); x <= cellX(p.x + 5); x++) {
+			const i = z * N + x, d = Math.hypot(x - HALF - p.x, z - HALF - p.z);
+			if (dirtEdge[i] < 0.5) patched[i] = Math.max(patched[i], Math.round(210 * (1 - smooth(1.5, 4.5, d))));
+		}
+	}
+}
+const edge = d => Math.round(clamp((d + 4) * 32, 0, 255));
+const cover = Buffer.alloc(N * N * 4);
 for (let z = 0; z < N; z++) {
 	for (let x = 0; x < N; x++) {
 		const i = z * N + x, wx = x - HALF, wz = z - HALF;
@@ -300,12 +364,14 @@ for (let z = 0; z < N; z++) {
 		c = clamp(c, 0, 1);
 		c *= smooth(1.5, 4, clearOf[i]);
 		if (clearOf[i] <= 2.3 || plot[i]) c = 0;
-		if (Math.abs(height[i] - before[i]) > 0.8) c *= 0.15; // fresh cut and spill
-		cover[i * 2] = Math.round(c * 15) * 17;
-		cover[i * 2 + 1] = patched[i];
+		if (Math.abs(height[i] - before[i]) > 0.5) c *= 0.15; // fresh cut and spill
+		cover[i * 4] = Math.round(c * 15) * 17;
+		cover[i * 4 + 1] = patched[i];
+		cover[i * 4 + 2] = edge(dirtEdge[i]);
+		cover[i * 4 + 3] = edge(tarEdge[i]);
 		// Bare soil does not show under thick bush: leaf litter does.
 		const under = control[i] >>> 27, over = (control[i] >>> 22) & 31;
-		if (clearOf[i] > 2.3 && Math.abs(height[i] - before[i]) <= 0.8 && (under === MURRAM || under === GRASS)) {
+		if (clearOf[i] > 2.3 && Math.abs(height[i] - before[i]) <= 0.35 && (under === MURRAM || under === GRASS)) {
 			if (over !== ROCK) control[i] = pack(GRASS, MURRAM, Math.round(150 * (1 - smooth(0.0, 0.35, c))));
 			else if (c > 0.15) control[i] = pack(GRASS, ROCK, (control[i] >>> 14) & 0xf0);
 		}
@@ -396,7 +462,7 @@ const info = {
 	sea_level_of_y0: geo.E0, origin_lat_lon: [geo.LAT0, geo.LON0],
 	surfaces: SURFACES, base_size: BASE, size: N, block: BLOCK, tint_size: TINT, far: FAR,
 	trail: path3(main),
-	shortcuts: shortcuts.map((t, n) => ({ from: plan.shortcuts[n].from, to: plan.shortcuts[n].to, points: path3(t) })),
+	shortcuts: shortcuts.map((t, n) => ({ from: cuts[n].from, to: cuts[n].to, points: path3(t) })),
 	jumps: extras.jumps.map(j => ({ s: along(main, j.s), height: j.height })), dips: extras.dips.map(s => along(main, s)),
 	roads: roadLines.filter(r => !r.spec.paint).map(r => ({
 		kind: r.kind,

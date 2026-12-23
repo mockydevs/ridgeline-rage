@@ -2,7 +2,7 @@
 // The shape of the trail along its length: height, width, banking, jumps and dips.
 const { clamp, smooth, noise, resample, blur } = require('./util.js');
 
-const MAX_DOWN = 0.235, MAX_UP = 0.13; // rise over run
+const MAX_DOWN = 0.22, MAX_UP = 0.13; // rise over run
 
 // Sideways meander so long straights still ask something of the rider.
 function meander(points, seed, amplitude, quiet) {
@@ -56,6 +56,26 @@ function grade(y, pin, maxDown, maxUp) {
 	return out;
 }
 
+// Rounds off crests that would throw a bike at speed where no jump is meant, and sharp hollows.
+// The limits are vertical curvature, 1/m, judged over 12 m.
+function round(y, pin) {
+	const SPAN = 6, CREST = -0.011, HOLLOW = 0.022;
+	for (let pass = 0; pass < 3000; pass++) {
+		let moved = 0;
+		for (let i = SPAN; i < y.length - SPAN; i++) {
+			if (pin[i] !== null) continue;
+			const chord = (y[i - SPAN] + y[i + SPAN]) / 2;
+			const k = 2 * (chord - y[i]) / (SPAN * SPAN);
+			const want = k < CREST ? CREST : k > HOLLOW ? HOLLOW : null;
+			if (want === null) continue;
+			const change = (chord - want * SPAN * SPAN / 2 - y[i]) * 0.5;
+			y[i] += change;
+			moved = Math.max(moved, Math.abs(change));
+		}
+		if (moved < 1e-4) break;
+	}
+}
+
 // Samples every metre: { x, z, y, w (half width), bank, k (curvature), s }.
 function design(line, ground, road, options) {
 	const points = resample(line, 1);
@@ -71,10 +91,11 @@ function design(line, ground, road, options) {
 	}
 	// Tight bends are flatter than the straights, so that there is room to brake and turn.
 	const steepest = options.maxDown || MAX_DOWN;
-	const bends = blur(curvature(points).map(v => smooth(0.03, 0.06, Math.abs(v))), 6);
+	const bends = blur(curvature(points).map(v => smooth(0.018, 0.05, Math.abs(v))), 6);
 	y = grade(y, pin, bends.map(v => steepest * (1 - 0.4 * v)), options.maxUp || MAX_UP);
 	const soft = blur(y, 4);
 	y = y.map((v, i) => pin[i] === null ? soft[i] : v);
+	round(y, pin);
 	const k = curvature(points);
 	// Banking builds and fades over several metres, so that a bike is not tipped out of it.
 	const banks = blur(k.map((v, i) => clamp(Math.abs(v) * 4.5, 0, 0.19) * smooth(14, 40, Math.min(i, n - 1 - i))), 5);
@@ -82,7 +103,8 @@ function design(line, ground, road, options) {
 		const turn = Math.abs(k[i]);
 		return {
 			x: p[0], z: p[1], y: y[i], k: k[i], s: i,
-			w: options.half + (options.half > 1.5 ? 0.4 * smooth(0.02, 0.06, turn) + 0.12 * noise(i / 60, 0.5, options.seed) : 0),
+			// Bends are wider, with room to run out.
+			w: options.half + (options.half > 1.5 ? Math.min(0.5, 0.5 * smooth(0.008, 0.04, turn) + 0.08 * noise(i / 60, 0.5, options.seed)) : 0),
 			// Cross slope, rise per metre towards the outside of the bend.
 			bank: banks[i],
 			road: pin[i] !== null,
@@ -107,9 +129,9 @@ function jumpSites(t, avoid, count) {
 		let turn = 0;
 		for (let j = i - 24; j < i + 40; j++) {
 			turn += t[j].k;
-			if (Math.abs(t[j].k) > 0.024 || t[j].road) return false;
+			if (Math.abs(t[j].k) > 0.017 || t[j].road) return false;
 		}
-		if (Math.abs(turn) > 0.5) return false;
+		if (Math.abs(turn) > 0.4) return false;
 		const g = (t[i + 30].y - t[i - 20].y) / 50;
 		if (g > 0.02 || g < -0.2) return false;
 		// Not in a hollow or over a crest, which would swallow the jump or double it.
