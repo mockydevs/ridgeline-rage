@@ -196,7 +196,7 @@ static func tail(kit: MeshKit, look: BikeLook, at: BikeLayout) -> void:
 			kit.rod(BikeMaterials.matte(), lamp_at + Vector3(side * 0.035, -0.008, -0.01), plate_at + Vector3(side * 0.035, 0.035, -0.012), 0.008, 6)
 			kit.bolt(BikeMaterials.alloy(), plate_at + basis * Vector3(side * 0.044, 0.032, 0.003), basis.z, 0.004)
 		# Indicators.
-		for side: float in [-1.0, 1.0]:
+		for side: float in ([] if kit.detail > 1 else [-1.0, 1.0]):
 			var stalk: Vector3 = lamp_at + Vector3(side * 0.035, -0.025, -0.005)
 			kit.rod(BikeMaterials.matte(), stalk, stalk + Vector3(side * 0.055, 0, 0.005), 0.006, 6)
 			kit.rod(BikeMaterials.plastic(Color(0.9, 0.4, 0.01)), stalk + Vector3(side * 0.055, 0, 0.005), stalk + Vector3(side * 0.088, 0, 0.007), 0.012, 10)
@@ -347,7 +347,7 @@ static func luggage(kit: MeshKit, look: BikeLook, at: BikeLayout) -> void:
 	var w: float = 0.11
 	kit.tube(tube, PackedVector3Array([Vector3(-w, y, front), Vector3(-w, y, back - 0.03), Vector3(-w + 0.03, y, back),
 		Vector3(w - 0.03, y, back), Vector3(w, y, back - 0.03), Vector3(w, y, front)]), PackedFloat32Array([0.011]), 8)
-	for i: int in 4:
+	for i: int in (0 if kit.detail == 2 else 4):
 		kit.rod(tube, Vector3(-w, y, front + 0.06 + 0.055 * i), Vector3(w, y, front + 0.06 + 0.055 * i), 0.007, 6)
 	for side: float in [-1.0, 1.0]:
 		kit.rod(tube, Vector3(side * w, y, front), Vector3(side * 0.085, h - 0.1, b.z - 0.12), 0.01, 6)

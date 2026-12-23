@@ -29,6 +29,8 @@ static func wheel(kit: MeshKit, look: BikeLook, centre: Vector3, radius: float, 
 		Vector2(-h, rim + wall * 0.6), Vector2(-h * 0.8, carcass - wall * 0.1), Vector2(-h * 0.42, carcass - 0.002),
 		Vector2(0, carcass), Vector2(h * 0.42, carcass - 0.002), Vector2(h * 0.8, carcass - wall * 0.1),
 		Vector2(h, rim + wall * 0.6), Vector2(h * 0.98, rim + wall * 0.35), Vector2(h * 0.62, rim)])
+	if kit.detail == 2:
+		tyre = PackedVector2Array([tyre[0], tyre[2], tyre[5], tyre[8], tyre[10]])
 	kit.revolve(BikeMaterials.rubber(), centre, Vector3.RIGHT, tyre, 56)
 	if kit.detail < 2:
 		_knobs(kit, tread, centre, carcass, knob, width)
@@ -140,7 +142,7 @@ static func _spokes(kit: MeshKit, centre: Vector3, hub: float, rim: float) -> vo
 static func _cast(kit: MeshKit, mat: Material, centre: Vector3, hub: float, rim: float) -> void:
 	for i: int in 6:
 		var a: float = TAU * i / 6.0
-		for fork: float in [-1.0, 1.0]:
+		for fork: float in ([0.0] if kit.detail == 2 else [-1.0, 1.0]):
 			var path := PackedVector3Array()
 			for step: Vector2 in [Vector2(hub * 0.7, 0.0), Vector2(rim * 0.55, 0.05), Vector2(rim + 0.006, 0.17)]:
 				var b: float = a + step.y * fork
@@ -162,6 +164,8 @@ static func steering(kit: MeshKit, look: BikeLook, at: BikeLayout) -> void:
 	for side: float in [-1.0, 1.0]:
 		var x := Vector3(side * 0.102, 0, 0)
 		kit.rod(leg, at.fork_along(bottom) + x, at.fork_along(top) + x, 0.029, 14)
+		if kit.detail == 2:
+			continue
 		kit.rod(BikeMaterials.alloy(), at.fork_along(bottom - 0.012) + x, at.fork_along(bottom + 0.012) + x, 0.033, 14)
 		kit.rod(BikeMaterials.chrome(), at.fork_along(top) + x, at.fork_along(top + 0.012) + x, 0.019, 8)
 

@@ -41,7 +41,8 @@ func _init(spec: BikeSpec, look: BikeLook) -> void:
 	front_axle = Vector3(0, front_radius, -wheelbase * 0.5)
 	rear_axle = Vector3(0, rear_radius, wheelbase * 0.5)
 
-	head_top_y = maxf(seat_height + 0.085, front_radius * 2.0 + 0.27)
+	# Tall enough that the tyre stays out of the lamp and fender through most of the travel.
+	head_top_y = maxf(seat_height + 0.085, front_radius * 2.0 + spec.front_travel * 0.7 + 0.2)
 	head_bottom_y = head_top_y - 0.17
 	clamp_top_y = head_top_y + 0.018
 	clamp_bottom_y = head_bottom_y - 0.018

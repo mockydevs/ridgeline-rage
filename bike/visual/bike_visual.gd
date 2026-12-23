@@ -121,7 +121,8 @@ func _apply_meshes() -> void:
 	var cache: Dictionary = _meshes[_detail]
 	if cache.is_empty():
 		var kits: Dictionary[StringName, MeshKit] = {}
-		var cells: Dictionary[Vector3i, bool] = {}
+		var cells := PackedByteArray()
+		cells.resize(MeshKit.AO_SIZE.x * MeshKit.AO_SIZE.y * MeshKit.AO_SIZE.z)
 		for part: StringName in _parts:
 			var kit := MeshKit.new(_detail)
 			_build_part(part, kit)
@@ -143,7 +144,8 @@ func _build_part(part: StringName, kit: MeshKit) -> void:
 			BikeMechanicals.frame(kit, _look, at)
 			BikeMechanicals.engine(kit, _look, at)
 			BikeMechanicals.exhaust(kit, _look, at)
-			BikeMechanicals.controls(kit, at)
+			if kit.detail < 2:
+				BikeMechanicals.controls(kit, at)
 			BikeDetails.chassis(kit, _look, at)
 			BikeMechanicals.protection(kit, _look, at)
 			BikeBodywork.tank(kit, _look, at)

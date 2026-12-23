@@ -3,8 +3,11 @@ extends RefCounted
 ## Collects closed shapes into one surface per material. Everything is authored in bike space and
 ## moved into the owning node's space at commit, so part builders never think about pivots.
 
-const SIDE_SCALE: Array[float] = [1.45, 0.75, 0.24]
+const SIDE_SCALE: Array[float] = [1.2, 0.75, 0.24]
 const AO_CELL: float = 0.035
+## Occlusion grid, generously larger than any bike: cell counts and the cell at its low corner.
+const AO_SIZE := Vector3i(48, 64, 96)
+const AO_LOW := Vector3i(-24, -6, -48)
 
 var detail: int = 0 ## 0 full, 1 medium, 2 distant
 var tag: float = 0.0 ## written to vertex colour green: scuffing on tyre blocks
@@ -41,6 +44,7 @@ func raw(mat: Material, verts: PackedVector3Array, tris: PackedInt32Array,
 	normals.resize(count)
 	var volume: float = 0.0
 	var kept := PackedInt32Array()
+	var faces := PackedVector3Array()
 	for t: int in range(0, tris.size(), 3):
 		var a: Vector3 = verts[tris[t]]
 		var b: Vector3 = verts[tris[t + 1]]
@@ -50,6 +54,7 @@ func raw(mat: Material, verts: PackedVector3Array, tris: PackedInt32Array,
 		if n.length_squared() < 1e-14:
 			continue
 		volume += (a - centre).dot((b - centre).cross(c - centre))
+		faces.append(n.normalized())
 		for k: int in 3:
 			normals[tris[t + k]] += n
 			kept.append(tris[t + k])
@@ -67,7 +72,6 @@ func raw(mat: Material, verts: PackedVector3Array, tris: PackedInt32Array,
 		_indices[mat] = PackedInt32Array()
 		_tags[mat] = PackedFloat32Array()
 	var base: int = _verts[mat].size()
-	_verts[mat].append_array(verts)
 	# Built in local arrays and appended once: per element dictionary lookups dominate otherwise.
 	var uvs := PackedVector2Array()
 	uvs.resize(count)
@@ -75,11 +79,24 @@ func raw(mat: Material, verts: PackedVector3Array, tris: PackedInt32Array,
 	shade.resize(count)
 	var fade: bool = heat_origin != Vector3.INF
 	for i: int in count:
-		normals[i] = normals[i].normalized() * flip
 		var v: Vector3 = verts[i]
 		# Side view position inside this shape's box: body graphics are drawn in this space.
 		uvs[i] = Vector2((v.z - lo.z) / span.z, (v.y - lo.y) / span.y)
 		shade[i] = tags[i] if not tags.is_empty() else clampf(1.0 - v.distance_to(heat_origin) / 0.6, 0.0, 1.0) if fade else tag
+	# Where averaging crossed too sharp an edge, give that corner its own hard edged vertex.
+	for i: int in count:
+		normals[i] = normals[i].normalized() * flip
+	for t: int in faces.size():
+		var face: Vector3 = faces[t] * flip
+		for k: int in 3:
+			var i: int = kept[t * 3 + k]
+			if normals[i].dot(face) < 0.3:
+				kept[t * 3 + k] = verts.size()
+				verts.append(verts[i])
+				normals.append(face)
+				uvs.append(uvs[i])
+				shade.append(shade[i])
+	_verts[mat].append_array(verts)
 	_normals[mat].append_array(normals)
 	_uvs[mat].append_array(uvs)
 	_tags[mat].append_array(shade)
@@ -298,7 +315,7 @@ func slab(mat: Material, outline: PackedVector2Array, x: float, side: float, thi
 ## Edges hang below the centre by drop.
 func shell(mat: Material, path: PackedVector3Array, widths: PackedFloat32Array, drop: float,
 		thickness: float = 0.008, full_across: int = 8, round_ends: bool = true) -> void:
-	if round_ends:
+	if round_ends and detail < 2:
 		var points := path.duplicate()
 		var full := PackedFloat32Array()
 		for p: int in path.size():
@@ -347,79 +364,77 @@ func triangle_count() -> int:
 
 
 ## Marks the cells this kit's surfaces pass through, for occlusion baking.
-func occupy(cells: Dictionary[Vector3i, bool]) -> void:
-	for mat: Material in _indices:
-		var v: PackedVector3Array = _verts[mat]
-		var idx: PackedInt32Array = _indices[mat]
-		for p: Vector3 in v:
-			cells[Vector3i((p / AO_CELL).floor())] = true
-		for t: int in range(0, idx.size(), 3):
-			var centre: Vector3 = (v[idx[t]] + v[idx[t + 1]] + v[idx[t + 2]]) / 3.0
-			cells[Vector3i((centre / AO_CELL).floor())] = true
+func occupy(cells: PackedByteArray) -> void:
+	# Vertices alone are dense enough on these shapes. Written out inline: a call per vertex is slow.
+	var inverse: float = 1.0 / AO_CELL
+	var last: int = cells.size() - 1
+	for mat: Material in _verts:
+		for p: Vector3 in _verts[mat]:
+			cells[clampi(floori(p.x * inverse) - AO_LOW.x + AO_SIZE.x * (floori(p.y * inverse) - AO_LOW.y
+				+ AO_SIZE.y * (floori(p.z * inverse) - AO_LOW.z)), 0, last)] = 1
 
 
-## How open the space in front of a surface is: 1 clear, lower in crevices and near the ground.
-static func _openness(cells: Dictionary[Vector3i, bool], cell: Vector3i, facing: Vector3i) -> float:
-	var side := Vector3i(facing.y, facing.z, facing.x)
-	var other := Vector3i(facing.z, facing.x, facing.y)
+static func _cell(p: Vector3) -> int:
+	var c: Vector3i = (Vector3i((p / AO_CELL).floor()) - AO_LOW).clamp(Vector3i.ZERO, AO_SIZE - Vector3i.ONE)
+	return c.x + AO_SIZE.x * (c.y + AO_SIZE.y * c.z)
+
+
+## How open the space in front of a surface is: 1 clear, lower in crevices. facing, side and other
+## are index steps along the three axes of the grid.
+static func _openness(cells: PackedByteArray, cell: int, facing: int, side: int, other: int) -> float:
+	var near: int = cell + facing * 2
+	var last: int = cells.size()
 	var hits: float = 0.0
-	if cells.has(cell + facing * 2):
-		hits += 1.0
-	if cells.has(cell + facing * 4):
-		hits += 0.6
-	for offset: Vector3i in [side * 2, -side * 2, other * 2, -other * 2]:
-		if cells.has(cell + facing * 2 + offset):
-			hits += 1.0
+	for offset: int in [0, side * 2, -side * 2, other * 2, -other * 2]:
+		var at: int = near + offset
+		if at >= 0 and at < last:
+			hits += cells[at]
+	var far: int = cell + facing * 4
+	if far >= 0 and far < last:
+		hits += cells[far] * 0.6
 	return 1.0 - 0.6 * hits / 5.6
 
 
 ## One surface per material, expressed in the space of a node placed at rest. CUSTOM0 keeps the
 ## bike space position and COLOR holds baked occlusion and the per shape tag.
-func commit(rest: Transform3D, cells: Dictionary[Vector3i, bool] = {}) -> ArrayMesh:
+func commit(rest: Transform3D, cells: PackedByteArray = PackedByteArray()) -> ArrayMesh:
 	var mesh := ArrayMesh.new()
 	var into: Transform3D = rest.affine_inverse()
-	var cache: Dictionary[Vector4i, float] = {}
+	var cache: Dictionary[int, float] = {}
+	var steps: PackedInt32Array = [1, AO_SIZE.x, AO_SIZE.x * AO_SIZE.y]
 	for mat: Material in _verts:
 		var v: PackedVector3Array = _verts[mat]
 		var n: PackedVector3Array = _normals[mat]
 		var count: int = v.size()
 		var colors := PackedColorArray()
 		colors.resize(count)
-		var custom := PackedFloat32Array()
-		custom.resize(count * 4)
 		var tags: PackedFloat32Array = _tags[mat]
+		var bake: bool = detail < 2 and not cells.is_empty()
 		for i: int in count:
 			var p: Vector3 = v[i]
 			var ao: float = 1.0
-			if detail < 2 and not cells.is_empty():
+			if bake:
 				var normal: Vector3 = n[i]
-				var facing: Vector3i
-				var a: Vector3 = normal.abs()
-				if a.x >= a.y and a.x >= a.z:
-					facing = Vector3i(1 if normal.x > 0.0 else -1, 0, 0)
-				elif a.y >= a.z:
-					facing = Vector3i(0, 1 if normal.y > 0.0 else -1, 0)
-				else:
-					facing = Vector3i(0, 0, 1 if normal.z > 0.0 else -1)
-				var cell := Vector3i((p / AO_CELL).floor())
-				var key := Vector4i(cell.x, cell.y, cell.z, facing.x + facing.y * 2 + facing.z * 3)
-				if not cache.has(key):
-					cache[key] = _openness(cells, cell, facing)
-				ao = cache[key] * clampf(0.75 + p.y * 0.6, 0.75, 1.0)
+				var axis: int = normal.abs().max_axis_index()
+				var towards: int = 1 if normal[axis] > 0.0 else -1
+				var cell: int = _cell(p)
+				var key: int = cell * 8 + axis * 2 + (towards + 1) / 2
+				var found: float = cache.get(key, -1.0)
+				if found < 0.0:
+					found = _openness(cells, cell, steps[axis] * towards, steps[(axis + 1) % 3], steps[(axis + 2) % 3])
+					cache[key] = found
+				ao = found * clampf(0.75 + p.y * 0.6, 0.75, 1.0)
 			colors[i] = Color(ao, tags[i], 0.0)
-			custom[i * 4] = p.x
-			custom[i * 4 + 1] = p.y
-			custom[i * 4 + 2] = p.z
 		var arrays: Array = []
 		arrays.resize(Mesh.ARRAY_MAX)
 		arrays[Mesh.ARRAY_VERTEX] = into * v
 		arrays[Mesh.ARRAY_NORMAL] = Transform3D(into.basis) * n
 		arrays[Mesh.ARRAY_TEX_UV] = _uvs[mat]
 		arrays[Mesh.ARRAY_COLOR] = colors
-		arrays[Mesh.ARRAY_CUSTOM0] = custom
+		arrays[Mesh.ARRAY_CUSTOM0] = v.to_byte_array().to_float32_array()
 		arrays[Mesh.ARRAY_INDEX] = _indices[mat]
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {},
-			Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
+			Mesh.ARRAY_CUSTOM_RGB_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
 		mesh.surface_set_material(mesh.get_surface_count() - 1, mat)
 	return mesh
 

@@ -19,7 +19,7 @@ static func frame(kit: MeshKit, look: BikeLook, at: BikeLayout) -> void:
 		var x := Vector3(side, 0, 0)
 		match look.frame:
 			"perimeter":
-				var spar := PackedVector3Array([at.steer_point(at.head_top_y - 0.05) + x * 0.03,
+				var spar := PackedVector3Array([at.steer_point(minf(at.head_top_y - 0.05, at.seat_height + 0.06)) + x * 0.03,
 					Vector3(side * 0.13, lerpf(head_top.y, p.y, 0.25) - 0.02, lerpf(head_top.z, p.z, 0.45)),
 					Vector3(side * 0.12, lerpf(head_top.y, p.y, 0.62), p.z - 0.02),
 					Vector3(side * 0.105, p.y - 0.01, p.z)])
@@ -122,7 +122,7 @@ static func engine(kit: MeshKit, look: BikeLook, at: BikeLayout) -> void:
 		kit.slab(cover, PackedVector2Array([Vector2(sprocket.z - 0.075, sprocket.y + 0.02), Vector2(sprocket.z - 0.04, sprocket.y + 0.055),
 			Vector2(sprocket.z + 0.035, sprocket.y + 0.048), Vector2(sprocket.z + 0.055, sprocket.y), Vector2(sprocket.z + 0.025, sprocket.y - 0.045),
 			Vector2(sprocket.z - 0.055, sprocket.y - 0.04)]), wide + 0.004, -1.0, 0.014, 0.008)
-	for side: float in [-1.0, 1.0]:
+	for side: float in ([] if kit.detail > 1 else [-1.0, 1.0]):
 		var hub := e + Vector3(side * (wide + 0.008), -0.015 * s, -0.035 * s)
 		kit.disc(cover, hub, Vector3.RIGHT, 0.128 * s, 0.032, 28)
 		kit.disc(BikeMaterials.alloy(), hub + Vector3(side * 0.017, 0, 0), Vector3.RIGHT, 0.092 * s, 0.012, 24)
@@ -299,6 +299,8 @@ static func _silencer(kit: MeshKit, from: Vector3, to: Vector3, radius: float) -
 			var turn: Vector3 = dir.normalized().cross(Vector3.RIGHT).normalized().rotated(dir.normalized(), TAU * i / 6.0)
 			kit.bolt(BikeMaterials.chrome(), from + dir * t + turn * radius * 0.94, turn, 0.0042)
 	kit.tube(BikeMaterials.alloy(), path, PackedFloat32Array([radius * 0.45, radius, radius * 0.95, radius * 0.8]), 16)
+	if kit.detail > 1:
+		return
 	# Heat shield standing off the outer face.
 	var side: float = signf(from.x)
 	var across: Vector3 = dir.normalized().cross(Vector3.RIGHT).normalized()
