@@ -554,7 +554,7 @@ A city needs far more buildings and traffic than a trail, so Nairobi comes after
 | Rider weight forward / back | Left stick up / down | Up / Down arrows |
 | Rear brake | A | Space |
 | Attack left / right | LB / RB | Q / E |
-| Kick / block (block just before a weapon lands to steal it) | X / B | F / R |
+| Kick (hold the attack button) / block | LB / RB held, B | Q / E held, F |
 | Trick (hold in the air, with a direction) | Y | G |
 | Gear up / down (manual only) | D-pad | Shift / Ctrl |
 | Get on / off the bike | D-pad right (hold) | X |
@@ -630,6 +630,7 @@ Each ends with something you can run. We do not start the next until its test pa
 | 1 | **Bike feel** | Grey test park with hills, jumps and surfaces | Physics tests pass, and **you score handling 7/10 or better** |
 | 2 | Rider and crashes | Rider moves, falls and gets back on | 50 varied crashes with no broken bodies or stuck states |
 | 3 | **Vertical slice** | One finished-looking 4 km Mai Mahiu escarpment trail, 3 rivals, basic combat, sound | 60 fps on the reference hardware; you want to play it again |
+| 3A | **Life on the road** | Cars, matatus, lorries, buses and tuk-tuks on the real highway and roads of Mai Mahiu; then boda bodas and people walking along them | Traffic drives 30 minutes without a jam or a pile-up, brakes for riders, and 60 fps holds |
 | 3B | **Online prototype** | 4 real players on one trail over the internet | Smooth at 150 ms delay and 2% loss; server rejects impossible movement; hosting cost measured |
 | 3C | **Mid-air tricks** | Easy and medium tricks in the test park, with scoring | Section 6A checks pass, and landing a trick feels rewarding |
 | 2B | **On foot** | Get off, walk, run and talk; helmet on, carried or hung on the bike | Every helmet choice works on all 12 bikes, on slopes and online, with no floating or lost helmet |
@@ -650,6 +651,8 @@ Each ends with something you can run. We do not start the next until its test pa
 **Milestones 1 and 3 are decision points.** If the bike is not fun in grey boxes, better art will not rescue it, so we keep tuning. After Milestone 3 we compare result with effort and decide whether to keep, cut or grow the 1.0 scope.
 
 **Order of work in Milestone 1:** test park and camera → suspension at rest → drivetrain and straight-line speed → tyres → balance and steering → jumps → surfaces → tuning panel with live graphs → automated tests → your first ride.
+
+**Moved forward:** traffic and the first people (3A) come before the online prototype, because the map felt empty in the first playtests. The full living town stays at 3E.
 
 **Timing:** later milestones are estimated after the vertical slice, because art choices and playtesting decide them.
 

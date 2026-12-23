@@ -1,0 +1,117 @@
+extends TestCase
+## The road network and how traffic keeps to it.
+
+## A highway with a side road off it to the north, hairpin and all, and a gravel road to the south.
+static func _roads() -> Array:
+	# The side road climbs to a hairpin of 14 m and comes back east.
+	var side: Array = [[0.0, 0.0], [0.0, -140.0]]
+	for i: int in range(1, 24):
+		var a: float = PI * i / 24.0
+		side.append([14.0 - cos(a) * 14.0, -140.0 - sin(a) * 14.0])
+	side.append_array([[28.0, -140.0], [28.0, -60.0], [120.0, -40.0], [260.0, -40.0]])
+	return [TrafficRig.road("trunk", [[-300.0, 0.0], [120.0, 0.0], [240.0, 30.0], [320.0, 30.0]]),
+			TrafficRig.road("tertiary", side),
+			TrafficRig.road("unclassified", [[-120.0, 0.0], [-120.0, 80.0], [-60.0, 180.0], [-60.0, 260.0]]),
+			TrafficRig.road("residential", [[0.0, 100.0], [100.0, 100.0]])]
+
+
+## Signed distance right of the nearest road of a kind, looking the way of travel.
+static func _from_centre(roads: Array, at: Vector3, forward: Vector3) -> Array:
+	var best: Array = [INF, 0.0, &""]
+	var here := Vector2(at.x, at.z)
+	for road: Dictionary in roads:
+		var points: Array = road["points"]
+		for i: int in points.size() - 1:
+			var a := Vector2(points[i][0], points[i][1])
+			var b := Vector2(points[i + 1][0], points[i + 1][1])
+			var on: Vector2 = Geometry2D.get_closest_point_to_segment(here, a, b)
+			var d: float = on.distance_to(here)
+			if d < best[0]:
+				var along: Vector2 = (b - a).normalized()
+				if along.dot(Vector2(forward.x, forward.z)) < 0.0:
+					along = -along
+				# Travelling north (0, -1), right is east (1, 0).
+				best = [d, (here - on).dot(Vector2(-along.y, along.x)), StringName(road["kind"])]
+	return best
+
+
+func test_lanes_only_for_roads_that_are_driven_and_junctions_join_them() -> void:
+	var net := RoadNet.new()
+	net.build(_roads(), TrafficRig.flat)
+	var kinds: Dictionary = {}
+	for lane: RoadNet.Lane in net.lanes:
+		kinds[lane.kind] = true
+		check(not lane.next.is_empty(), "lane %d leads nowhere" % lane.id)
+	check(kinds.size() == 3 and not kinds.has(&"residential"), "kinds with lanes: %s" % [kinds.keys()])
+	# From the highway heading east one can turn north into the side road, or carry on.
+	var from: Dictionary = {}
+	for found: Dictionary in net.near(Vector3(-60.0, 0.0, -2.2), 1.0):
+		if net.lanes[found["lane"]].heading(found["s"]).x > 0.9:
+			from = found
+	check(not from.is_empty(), "no eastbound lane north of the highway's middle, which is its left")
+	if from.is_empty():
+		return
+	var ends: Array[Vector3] = []
+	for link: int in net.lanes[from["lane"]].next:
+		ends.append(net.lanes[net.lanes[link].next[0]].point(20.0))
+	check(ends.any(func(p: Vector3) -> bool: return p.z < -15.0), "no turn north: %s" % [ends])
+	check(ends.any(func(p: Vector3) -> bool: return p.x > 15.0), "no way straight on: %s" % [ends])
+	for link: int in net.lanes[from["lane"]].next:
+		var line: PackedVector3Array = net.lanes[link].points
+		check(line[0].distance_to(net.lanes[from["lane"]].points[-1]) < 0.05, "connector does not start at the lane's end")
+		check(line[-1].distance_to(net.lanes[net.lanes[link].next[0]].points[0]) < 0.05, "nor end at the next's start")
+
+
+func test_keeps_left_and_in_its_lane_on_every_kind_of_road() -> void:
+	var roads: Array = _roads()
+	var rig := TrafficRig.new(self, roads.duplicate(true))
+	var net: RoadNet = rig.traffic.net
+	for lane: RoadNet.Lane in net.lanes:
+		if lane.node >= 0:
+			continue
+		var s: float = 15.0
+		while s < lane.length - 15.0:
+			var kind: StringName = [&"saloon", &"lorry", &"matatu"][rig.traffic.vehicles.size() % 3]
+			var v: TrafficVehicle = rig.traffic.spawn(kind, lane.id, s, 6.0)
+			v.stop_at = -1.0
+			s += 90.0
+	var seen: Dictionary = {}
+	var worst: Dictionary = {}
+	var wrong_side: int = 0
+	var junctions: PackedVector2Array = [Vector2(0, 0), Vector2(-120, 0)]
+	var ends: PackedVector2Array = [Vector2(-300, 0), Vector2(320, 30), Vector2(260, -40), Vector2(-60, 260)]
+	for step: int in 1200:
+		rig.traffic.step(0.1)
+		for v: TrafficVehicle in rig.traffic.vehicles:
+			var lane: RoadNet.Lane = net.lanes[v.route[0]]
+			var here := Vector2(v.position.x, v.position.z)
+			if lane.node >= 0 or v.lateral != 0.0 or v.s < 6.0 or lane.length - v.s < 6.0 \
+					or Array(junctions + ends).any(func(j: Vector2) -> bool: return j.distance_to(here) < 22.0):
+				continue
+			var found: Array = _from_centre(roads, v.position, v.forward())
+			var offset: float = 2.2 if found[2] == &"trunk" else 1.4
+			seen[found[2]] = true
+			if found[1] > -0.5:
+				wrong_side += 1
+			# A lane may sit up to 0.7 further out in a tight bend.
+			var out: float = -found[1] - offset
+			var past: float = maxf(-out - 0.4, out - 1.1)
+			worst[found[2]] = maxf(worst.get(found[2], -1.0), past)
+	check(seen.size() == 3, "kinds of road driven: %s" % [seen.keys()])
+	check(wrong_side == 0, "%d sightings right of the centre line" % wrong_side)
+	for kind: StringName in worst:
+		check(worst[kind] <= 0.0, "%s: %.2f m outside the lane" % [kind, worst[kind]])
+	rig.close()
+
+
+func test_marks_where_a_trail_crosses() -> void:
+	var net := RoadNet.new()
+	net.build([TrafficRig.road("tertiary", [[-100.0, 0.0], [100.0, 0.0]])], TrafficRig.flat)
+	net.add_crossings(PackedVector3Array([Vector3(5, 0, -40), Vector3(10, 0, 40)]))
+	var count: int = 0
+	for lane: RoadNet.Lane in net.lanes:
+		for crossing: RoadNet.Crossing in lane.crossings:
+			count += 1
+			check_near(crossing.at.x, 7.5, 0.5, "where it crosses")
+			check_near(lane.point(crossing.s).x, 7.5, 0.5, "distance along the lane")
+	check(count == 2, "both lanes are crossed, got %d" % count)

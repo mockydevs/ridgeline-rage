@@ -193,6 +193,10 @@ func _ready() -> void:
 	spawn_bike(start_build if start_build != null else BikeBuild.stock(STARTING_MODEL))
 	if map.has_trail():
 		_prepare_trail()
+	# Cars and lorries on maps with roads; fewer of them in a race.
+	var traffic: Traffic = Traffic.for_map(map, 0.5 if start_mode == &"race" else 1.0, 1, start_mode == &"race")
+	if traffic != null:
+		add_child(traffic)
 
 
 func _prepare_trail() -> void:
@@ -207,6 +211,8 @@ func _prepare_trail() -> void:
 	race.catch_up = catch_up
 	race.player_foot = _player_foot
 	race.setup(map, bike, build, rival_skill)
+	# The rival does not fight back yet, but can be fought. Its figure is its own business, hence get().
+	Fighter.attach(race.rival.bike, race.rival.get(&"_rider") as RiderFigure)
 	tracker = race.tracker
 	_race_hud = RaceHud.new()
 	_race_hud.name = "RaceHud"
@@ -274,6 +280,7 @@ func spawn_bike(p_build: BikeBuild) -> void:
 	_camera.target = bike
 	_hud.set_spec(spec)
 	_add_extras(build.effective_look())
+	PadRumble.watch(Fighter.attach(bike, _rider as RiderFigure))
 	_place(carry)
 	if race != null:
 		race.set_player(bike)
@@ -473,9 +480,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	var pad: InputEventJoypadButton = event as InputEventJoypadButton
 	if pad != null and pad.pressed:
-		if pad.button_index == JOY_BUTTON_RIGHT_SHOULDER:
+		# The shoulder buttons attack, so changing bikes is on the D-pad.
+		if pad.button_index == JOY_BUTTON_DPAD_RIGHT:
 			_cycle_bike(1)
-		elif pad.button_index == JOY_BUTTON_LEFT_SHOULDER:
+		elif pad.button_index == JOY_BUTTON_DPAD_LEFT:
 			_cycle_bike(-1)
 		elif pad.button_index == JOY_BUTTON_START:
 			set_paused(true)

@@ -33,6 +33,7 @@ func _initialize() -> void:
 	_make("clunk.wav", _clunk)
 	_make("thump.wav", _thump)
 	_make("crash.wav", _crash)
+	_make("hit.wav", _hit)
 	for n: int in 3:
 		if _wanted("pop_%d.wav" % n):
 			_rng.seed = 900 + n
@@ -290,3 +291,17 @@ func _electric_gears() -> PackedFloat32Array:
 	for i: int in out.size():
 		out[i] = out[i] * scale + 0.35 * sin(TAU * 312 * i / R) + 0.2 * sin(TAU * 624 * i / R)
 	return EngineSynth.master(out, -23.0)
+
+
+## A boot or a fist landing on a rider: a dull thud under the slap of riding kit.
+func _hit() -> PackedFloat32Array:
+	var out := _empty(0.3)
+	_tone(out, 0, 135.0, 60.0, 0.045, 1.0)
+	var cloth: PackedFloat32Array = _bed(0.3, [EngineSynth.band_pass(1700.0, 0.8), EngineSynth.low_pass(4000.0, 0.7)])
+	var scale: float = 0.22 / maxf(EngineSynth.rms(cloth), 1e-9)
+	for i: int in out.size():
+		# The slap, then the rustle of the jacket settling.
+		var t: float = float(i) / R
+		out[i] += cloth[i] * scale * (exp(-t / 0.018) * 2.0 + 0.5 * exp(-t / 0.09) * smoothstep(0.02, 0.05, t))
+	_knock(out, int(0.004 * R), 210.0, 0.02, 0.35, 0.25)
+	return _shot(out, 0.8)

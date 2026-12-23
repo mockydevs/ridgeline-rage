@@ -15,7 +15,7 @@ const BASE_TEXT_FONT: int = 22
 const BASE_PANEL_WIDTH: float = 340.0
 const BASE_MARGIN: float = 16.0
 const BASE_BAR_HEIGHT: float = 14.0
-const CONTROLS_TEXT: String = "Controls\nW / right trigger: throttle\nS / left trigger: front brake, plus part of the rear\nSpace / A: rear brake\nA D / left stick: steer\nUp Down / left stick: weight\nShift Ctrl / D-pad: gear up / down\nBackspace / Back: reset bike\nF1: hide this list"
+const CONTROLS_TEXT: String = "Controls\nW / right trigger: throttle\nS / left trigger: front brake, plus part of the rear\nSpace / A: rear brake\nA D / left stick: steer\nUp Down / left stick: weight\nShift Ctrl / D-pad: gear up / down\nQ E / LB RB: punch left / right, hold to kick\nSteer into a close rider and attack: shove\nF / B: block\nBackspace / Back: reset bike\nF1: hide this list"
 
 var speed_label: Label
 var gear_label: Label
