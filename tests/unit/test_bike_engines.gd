@@ -190,3 +190,18 @@ func test_crash_bars_clear_the_header() -> void:
 			for b: Vector3 in pipes:
 				near = minf(near, a.distance_squared_to(b))
 		check(sqrt(near) > 0.008, "%s: crash bar %.3f from the exhaust" % [id, sqrt(near)])
+
+
+func test_exhausts_clear_the_riders_shin() -> void:
+	for id: String in BIKES:
+		var model: BikeModel = BikeCatalog.bike(id)
+		if model.look.engine == "electric":
+			continue
+		var at := BikeLayout.new(model.spec, model.look)
+		# Boot on the peg, knee beside the front of the seat.
+		var ankle := Vector3(at.peg.x, at.peg.y + 0.09, at.peg.z - 0.01)
+		var knee := Vector3(0.195, at.seat_height - 0.02, at.seat_front_z + 0.02)
+		var near: float = INF
+		for v: Vector3 in _verts(BikeMechanicals.exhaust, model.look, at, 1):
+			near = minf(near, Geometry3D.get_closest_point_to_segment(v, ankle, knee).distance_to(v))
+		check(near > 0.030, "%s: exhaust %.3f from the shin line" % [id, near])

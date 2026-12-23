@@ -261,7 +261,7 @@ def v_twin(lod):
 
 
 def _part(builder, mounts):
-    return {"builder": builder, "size": 2048, "final": 1024, "ao_distance": 0.07, "mounts": mounts}
+    return {"builder": ek.masses_only(builder), "size": 2048, "final": 1024, "ao_distance": 0.07, "mounts": mounts}
 
 
 _big = mounts_for(BIG_PORT[0], BIG_PORT[1], (-0.170, 0.070, 0.104), (-0.142, -0.112, 0.100), (0.176, 0.055, 0.102), (-0.094, 0.370, 0.070), 0.400)

@@ -1,5 +1,6 @@
 """Castings and hardware shared by the engine parts. Positions are relative to the crank case centre."""
 import math
+import time
 
 import bpy
 
@@ -300,5 +301,32 @@ def limit_bake(path, final):
         image.scale(final, final)
         image.filepath_raw = path
         image.file_format = "PNG"
-        image.save()
+        # Another program may hold the file for a moment.
+        for attempt in range(20):
+            try:
+                image.save()
+                break
+            except RuntimeError:
+                if attempt == 19:
+                    raise
+                time.sleep(0.5)
     bpy.data.images.remove(image)
+
+
+# What is left of an engine or silencer at the distant level: the masses that make its outline.
+MASSES = {"case", "clutch_base", "mag_base", "ign_base", "alt_base", "primary_base", "barrel", "head", "head_core", "block",
+          "pack", "motor", "sleeve", "can"}
+
+
+def masses_only(builder):
+    """Wraps a part builder so its lowest level keeps only MASSES."""
+    def build(lod):
+        parts, detail = builder(lod)
+        if lod == 2:
+            keep = [o for o in parts if o.name.split(".")[0] in MASSES]
+            for o in parts:
+                if o not in keep:
+                    bpy.data.objects.remove(o, do_unlink=True)
+            parts = keep
+        return parts, detail
+    return build

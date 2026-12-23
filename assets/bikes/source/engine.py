@@ -4,6 +4,7 @@ import random
 
 from mathutils import Matrix, Vector
 
+import engine_kit
 import kit
 from kit import REF
 
@@ -328,4 +329,4 @@ def mounts():
     return found
 
 
-PARTS = {"engine_single": {"builder": engine_single, "size": 2048, "final": 1024, "ao_distance": 0.07, "mounts": mounts()}}
+PARTS = {"engine_single": {"builder": engine_kit.masses_only(engine_single), "size": 2048, "final": 1024, "ao_distance": 0.07, "mounts": mounts()}}

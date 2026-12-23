@@ -7,8 +7,8 @@ const TWINS: PackedStringArray = ["twin_retro", "twin_modern"]
 const AIR_COOLED: PackedStringArray = ["small_air", "trail_air", "trials", "big_air", "twin_retro", "v_twin"]
 const LUGS: PackedStringArray = ["lug_front", "lug_low", "lug_rear", "lug_head"]
 ## How far out from the middle a high pipe runs to clear each engine's barrel and head.
-const PIPE_SIDE: Dictionary = {"liquid_450": 0.120, "small_air": 0.108, "trail_air": 0.132, "trials": 0.104,
-	"big_air": 0.156, "two_stroke": 0.112, "twin_retro": 0.170, "twin_modern": 0.160, "v_twin": 0.152}
+const PIPE_SIDE: Dictionary = {"liquid_450": 0.120, "small_air": 0.108, "trail_air": 0.126, "trials": 0.104,
+	"big_air": 0.146, "two_stroke": 0.112, "twin_retro": 0.146, "twin_modern": 0.140, "v_twin": 0.152}
 
 
 ## The engine drawn for this look. A chosen form that does not belong to the engine falls back to
@@ -140,7 +140,8 @@ static func frame(kit: MeshKit, look: BikeLook, at: BikeLayout) -> void:
 	kit.rod(paint, head_bottom - up_tube * 0.004, head_top + up_tube * 0.004, 0.034, 18)
 	for end: Array in [[head_bottom, up_tube], [head_top, -up_tube]]:
 		var seat: Vector3 = end[0] + (end[1] as Vector3) * 0.008
-		kit.disc(paint, seat, up_tube, 0.041, 0.016, 18)
+		if kit.detail < 2:
+			kit.disc(paint, seat, up_tube, 0.041, 0.016, 18)
 
 	var split := Vector3(0, minf(lug_front.y - 0.03, e.y + 0.05), minf(lug_front.z - 0.062, e.z - 0.235 * s))
 	var down_from: Vector3 = head_bottom + up_tube * 0.03
@@ -180,17 +181,23 @@ static func frame(kit: MeshKit, look: BikeLook, at: BikeLayout) -> void:
 	match look.frame:
 		"perimeter" when trials:
 			var cast: Material = BikeMaterials.cast()
-			var start: Vector3 = at.steer_point(at.head_bottom_y + 0.045)
+			var start: Vector3 = at.steer_point(at.head_bottom_y + 0.012)
+			# The top of the side cover: the spar drops to it close behind the head and follows it.
+			var cover_y: float = h - 0.052
+			var cover_z: float = e.z - 0.19 * s
 			for side: float in [-1.0, 1.0]:
 				var spar := PackedVector3Array([start + Vector3(side * 0.024, 0, 0.012),
-					Vector3(side * 0.062, lerpf(start.y, engine_top, 0.62), lerpf(start.z, p.z, 0.27)),
-					Vector3(side * 0.070, engine_top + 0.012, lerpf(start.z, p.z, 0.56)),
-					Vector3(side * 0.074, p.y + 0.150, p.z - 0.080), Vector3(side * 0.096, p.y + 0.080, p.z - 0.030),
+					Vector3(side * 0.050, lerpf(start.y, cover_y, 0.62), lerpf(start.z, cover_z, 0.55)),
+					Vector3(side * 0.072, cover_y + 0.012, cover_z), Vector3(side * 0.076, cover_y - 0.008, lerpf(cover_z, p.z, 0.5)),
+					Vector3(side * 0.082, cover_y - 0.050, p.z - 0.075), Vector3(side * 0.100, p.y + 0.085, p.z - 0.030),
 					Vector3(side * 0.128, p.y + 0.035, p.z - 0.012)])
 				_beam(kit, cast, kit.curve(spar, 5), 0.012, 0.026, 0.020)
 				samples.append_array(_dense(spar))
 				_weld(kit, cast, spar[0] + Vector3(side * 0.008, -0.004, 0.012), spar[1] - spar[0], 0.018)
-			kit.rod(cast, Vector3(-0.072, p.y + 0.152, p.z - 0.080), Vector3(0.072, p.y + 0.152, p.z - 0.080), 0.012, 10)
+			kit.rod(cast, Vector3(-0.080, cover_y - 0.046, p.z - 0.080), Vector3(0.080, cover_y - 0.046, p.z - 0.080), 0.012, 10)
+			# A web ties head, spars and downtube into one triangle.
+			_plate(kit, cast, PackedVector2Array([Vector2(start.z + 0.012, start.y + 0.030), Vector2(lerpf(start.z, cover_z, 0.45), lerpf(start.y, cover_y, 0.52)),
+				Vector2(lerpf(start.z, split.z, 0.30) + 0.008, lerpf(start.y, split.y, 0.30))]), 0.0, 0.030)
 		"perimeter":
 			var cast: Material = BikeMaterials.cast()
 			var start: Vector3 = at.steer_point(minf(at.head_top_y - 0.055, h + 0.015))
@@ -227,7 +234,8 @@ static func frame(kit: MeshKit, look: BikeLook, at: BikeLayout) -> void:
 					for tube: Array in [[upper[i], upper[i + 1], 0.0160], [lower[i], lower[i + 1], 0.0160], [upper[i], lower[i + 1], 0.0125], [upper[i + 1], lower[i + 1], 0.0125]]:
 						var a: Vector3 = tube[0]
 						var z: Vector3 = tube[1]
-						kit.rod(paint, a, z, tube[2], 10)
+						if kit.detail < 2 or tube[2] > 0.015:
+							kit.rod(paint, a, z, tube[2], 10)
 						samples.append_array(PackedVector3Array([a, a.lerp(z, 0.25), a.lerp(z, 0.5), a.lerp(z, 0.75), z]))
 					_weld(kit, paint, upper[i + 1].lerp(upper[i], 0.1), upper[i] - upper[i + 1], 0.0165)
 					_weld(kit, paint, lower[i + 1].lerp(lower[i], 0.1), lower[i] - lower[i + 1], 0.0165)
@@ -258,13 +266,14 @@ static func frame(kit: MeshKit, look: BikeLook, at: BikeLayout) -> void:
 				kit.bolt(BikeMaterials.alloy(), p + Vector3(side * 0.137, spot.y, spot.x), Vector3(side, 0, 0), 0.009 if spot == Vector2.ZERO else 0.007)
 				samples.append(p + Vector3(side * 0.128, spot.y, spot.x))
 	elif look.frame != "backbone":
-		BikeSculpt.add(kit, "frame_pivot", at, {"frame_cast": "cast" if look.frame == "perimeter" else "frame"})
+		if kit.detail < 2:
+			BikeSculpt.add(kit, "frame_pivot", at, {"frame_cast": "cast" if look.frame == "perimeter" else "frame"})
 		for side: float in [-1.0, 1.0]:
 			for spot: Vector2 in [Vector2(-0.012, 0.165), Vector2(-0.058, -0.095), Vector2(-0.035, -0.04), Vector2(-0.02, 0.06)]:
 				samples.append(p + Vector3(side * 0.126, spot.y, spot.x))
 
 	# The engine hangs from the frame: a pair of plates from every mounting boss to the nearest tube.
-	for name: String in LUGS:
+	for name: String in ([] if kit.detail > 1 else Array(LUGS)):
 		var lug: Vector3 = _mount(look, at, name)
 		for side: float in [-1.0, 1.0]:
 			var boss := Vector3(side * (lug.x + 0.005), lug.y, lug.z)
@@ -281,7 +290,7 @@ static func frame(kit: MeshKit, look: BikeLook, at: BikeLayout) -> void:
 	# Shock mount ears, carried from the frame sides.
 	var top_mount: Vector3 = at.shock_top + Vector3(0, 0, -0.02)
 	kit.rod(BikeMaterials.dark_metal(), top_mount + Vector3(-0.055, 0, 0), top_mount + Vector3(0.055, 0, 0), 0.014, 10)
-	for side: float in [-1.0, 1.0]:
+	for side: float in ([] if kit.detail > 1 else [-1.0, 1.0]):
 		var ear: Vector3 = top_mount + Vector3(side * 0.050, 0, 0)
 		_strap(kit, paint, ear, _nearest(samples, ear + Vector3(side * 0.06, 0.02, -0.03), side), 0.022, 0.020, 0.010)
 
@@ -311,7 +320,7 @@ static func frame(kit: MeshKit, look: BikeLook, at: BikeLayout) -> void:
 		_weld(kit, paint, meet.lerp(foot, 0.05), meet - foot, 0.0140)
 		if kit.detail < 2:
 			_strap(kit, paint, meet.lerp(foot, 0.14), Vector3(side * 0.094, h - 0.106, meet.z - 0.09), 0.012, 0.016, 0.005)
-	for z: float in ([] if trials else [p.z + 0.09, b.z - 0.11]):
+	for z: float in ([] if trials or kit.detail > 1 else [p.z + 0.09, b.z - 0.11]):
 		kit.rod(paint, Vector3(-0.096, h - 0.108, z), Vector3(0.096, h - 0.108, z), 0.011, 8)
 	kit.rod(BikeMaterials.alloy(), p + Vector3(-0.134, 0, 0), p + Vector3(0.134, 0, 0), 0.0145, 10)
 
@@ -360,30 +369,38 @@ static func _radiators(kit: MeshKit, look: BikeLook, at: BikeLayout) -> void:
 			PackedFloat32Array([0.016]), 8)
 
 
-## The finned cooler of the big single, on the front of the downtube with its braided lines.
+## The finned cooler of the big single, bracketed to the downtube low beside its oil outlets.
 static func _oil_cooler(kit: MeshKit, look: BikeLook, at: BikeLayout) -> void:
 	var e: Vector3 = at.engine_centre
-	var y: float = e.y + 0.33 * at.engine_scale
-	var head_bottom: Vector3 = at.steer_point(at.head_bottom_y)
-	var foot_z: float = e.z - 0.235 * at.engine_scale
-	var z: float = lerpf(foot_z, head_bottom.z, clampf((y - e.y) / (head_bottom.y - e.y), 0.0, 1.0)) - 0.050
-	var c := Vector3(0, y, z)
+	var y: float = e.y + 0.17 * at.engine_scale
+	# Where the downtube is at this height: the line from its foot to the head.
+	var head: Vector3 = at.steer_point(at.head_bottom_y)
+	var foot := Vector3(0, e.y + 0.04, e.z - 0.235 * at.engine_scale)
+	var along: Vector3 = (head - foot).normalized()
+	var tube: Vector3 = foot + along * ((y - foot.y) / along.y)
+	tube.z -= 0.010
 	var basis := Basis(Vector3.RIGHT, at.rake * 0.7)
-	kit.box(BikeMaterials.dark_metal(), c, Vector3(0.19, 0.082, 0.030), basis, 0.008)
+	var c: Vector3 = tube + Vector3(0, 0, -0.048)
+	kit.box(BikeMaterials.dark_metal(), c, Vector3(0.136, 0.085, 0.030), basis, 0.008)
 	for side: float in [-1.0, 1.0]:
-		kit.box(BikeMaterials.alloy(), c + basis * Vector3(side * 0.102, 0, 0), Vector3(0.020, 0.092, 0.038), basis, 0.007)
-		kit.box(BikeMaterials.dark_metal(), c + basis * Vector3(side * 0.07, 0, 0.025), Vector3(0.012, 0.03, 0.03), basis, 0.002)
+		kit.box(BikeMaterials.alloy(), c + basis * Vector3(side * 0.075, 0, 0), Vector3(0.020, 0.094, 0.038), basis, 0.007)
+		# A bracket each side from the end tank to a clamp round the tube.
+		for dy: float in [-0.028, 0.028]:
+			_strap(kit, BikeMaterials.dark_metal(), c + basis * Vector3(side * 0.055, dy, 0.016), tube + along * dy + Vector3(side * 0.024, 0, -0.008), 0.009, 0.009, 0.010)
+	for dy: float in [-0.028, 0.028]:
+		kit.disc(BikeMaterials.dark_metal(), tube + along * dy, along, 0.031, 0.016, 16)
+		for side: float in [-1.0, 1.0]:
+			kit.bolt(BikeMaterials.alloy(), c + basis * Vector3(side * 0.075, dy, -0.019), basis * Vector3.FORWARD, 0.006)
 	if kit.detail == 0:
 		for i: int in 8:
-			kit.box(BikeMaterials.alloy(), c + basis * Vector3(0, -0.033 + 0.0095 * i, -0.017), Vector3(0.180, 0.0032, 0.006), basis, 0.0)
-	for line: Array in [["oil_a", -0.03], ["oil_b", 0.02]]:
+			kit.box(BikeMaterials.alloy(), c + basis * Vector3(0, -0.034 + 0.0097 * i, -0.017), Vector3(0.126, 0.0032, 0.006), basis, 0.0)
+	for line: Array in [["oil_a", -0.028], ["oil_b", 0.022]]:
 		var from: Vector3 = _mount(look, at, line[0])
-		var to: Vector3 = c + basis * Vector3(0.115, line[1], 0.0)
-		var path := PackedVector3Array([from, from + Vector3(0.03, 0.02, -0.045), Vector3(0.125, lerpf(from.y, to.y, 0.6), z + 0.02),
-			to + Vector3(0.022, -0.02, 0.012), to])
+		var to: Vector3 = c + basis * Vector3(0.085, line[1], 0.0)
+		var path := PackedVector3Array([from, from + Vector3(0.022, 0.004, -0.035), to + Vector3(0.020, -0.004, 0.012), to])
 		kit.tube(BikeMaterials.painted_metal(Color(0.3, 0.31, 0.33)), kit.curve(path, 6), PackedFloat32Array([0.0085]), 8)
-		for end: int in [0, 4]:
-			var dir: Vector3 = (path[1 if end == 0 else 3] - path[end]).normalized()
+		for end: int in [0, 3]:
+			var dir: Vector3 = (path[1 if end == 0 else 2] - path[end]).normalized()
 			kit.rod(BikeMaterials.alloy(), path[end], path[end] + dir * 0.022, 0.0115, 8)
 
 
@@ -408,18 +425,24 @@ static func exhaust(kit: MeshKit, look: BikeLook, at: BikeLayout) -> void:
 		port2 = _mount(look, at, "port2")
 		aim2 = (_mount(look, at, "port2_out") - port2).normalized()
 
+	# Scramblers and travel bikes wear a drilled metal shield; dirt bikes a plain black one.
+	var leg_plate: bool = look.exhaust == "high_twin" or look.tank == "adventure" or look.tank == "rally"
 	match look.exhaust:
 		"high_single":
 			var path: PackedVector3Array = _high_path(at, port, aim, xr)
+			# Under the deep sides of an adventure tank rather than into them.
+			if look.tank == "adventure":
+				for i: int in [3, 4]:
+					path[i] += Vector3(0, -0.045, 0)
 			_header(kit, path, 0.021, port)
-			_heat_guard(kit, path, 1.0, 0.021)
+			_heat_guard(kit, path, 1.0, 0.021, leg_plate)
 			_can(kit, at, "exhaust_enduro", path[path.size() - 1], Vector3(0.150, high + 0.015, b.z + 0.07), 0.050, 1.0)
 			if two:
 				_join(kit, look, at, port2, aim2, path)
 		"high_twin":
 			var path: PackedVector3Array = _high_path(at, port, aim, xr)
 			_header(kit, path, 0.020, port)
-			_heat_guard(kit, path, 1.0, 0.020, true)
+			_heat_guard(kit, path, 1.0, 0.020, leg_plate)
 			_can(kit, at, "exhaust_road", path[path.size() - 1], Vector3(0.158, high + 0.01, b.z + 0.10), 0.042, 1.0)
 			var left: PackedVector3Array
 			if look.engine == "parallel_twin":
@@ -434,7 +457,7 @@ static func exhaust(kit: MeshKit, look: BikeLook, at: BikeLayout) -> void:
 				left.append_array(PackedVector3Array([Vector3(0.0, p.y + 0.235, p.z + 0.02), Vector3(-0.11, high - 0.085, p.z + 0.08),
 					Vector3(-0.135, high - 0.07, p.z + 0.14)]))
 				_header(kit, left, 0.019, port2 if two else Vector3.INF)
-			_heat_guard(kit, left, -1.0, 0.020, true)
+			_heat_guard(kit, left, -1.0, 0.020, leg_plate)
 			_can(kit, at, "exhaust_road", left[left.size() - 1], Vector3(-0.158, high + 0.01, b.z + 0.10), 0.042, -1.0)
 		"low_single":
 			# Inside the trials bike's side covers until it is below them.
@@ -446,12 +469,12 @@ static func exhaust(kit: MeshKit, look: BikeLook, at: BikeLayout) -> void:
 		"expansion":
 			var xe: float = xr + 0.012
 			var path := PackedVector3Array([port, port + aim * 0.055,
-				Vector3(0.088, minf(port.y - 0.04, e.y + 0.14), minf(port.z - 0.075, e.z - 0.20 * s)),
-				Vector3(xe + 0.008, e.y + 0.125, e.z - 0.135 * s), Vector3(xe + 0.016, e.y + 0.165, e.z - 0.025),
-				Vector3(xe + 0.010, maxf(e.y + 0.225, p.y + 0.19), e.z + 0.10 * s),
-				Vector3(xe - 0.004, maxf(e.y + 0.265, p.y + 0.24), p.z - 0.005), Vector3(0.122, high - 0.055, p.z + 0.11)])
+				Vector3(0.082, minf(port.y - 0.04, e.y + 0.105), minf(port.z - 0.085, e.z - 0.245 * s)),
+				Vector3(xe + 0.006, e.y + 0.125, e.z - 0.200 * s), Vector3(xe, e.y + 0.180, e.z - 0.090 * s),
+				Vector3(xe - 0.018, maxf(e.y + 0.230, p.y + 0.20), e.z + 0.05 * s),
+				Vector3(xe - 0.022, maxf(e.y + 0.265, p.y + 0.24), p.z - 0.015), Vector3(0.115, high - 0.050, p.z + 0.11)])
 			_chamber(kit, path, port)
-			_heat_guard(kit, path, 1.0, 0.049, false, 0.50, 0.63)
+			_heat_guard(kit, path, 1.0, 0.023, leg_plate, 0.60, 0.80)
 			_can(kit, at, "exhaust_enduro", path[path.size() - 1], Vector3(0.138, high + 0.012, b.z + 0.08), 0.036, 1.0)
 			if two:
 				_join(kit, look, at, port2, aim2, path)
@@ -470,8 +493,8 @@ static func _high_path(at: BikeLayout, port: Vector3, aim: Vector3, x: float) ->
 	return PackedVector3Array([port, port + aim * 0.055,
 		Vector3(side * maxf(w - 0.022, 0.092), turn, minf(port.z - 0.06, e.z - 0.205 * s)),
 		Vector3(side * w, e.y + 0.165 * s, e.z - 0.095 * s),
-		Vector3(side * w, e.y + 0.190 * s, e.z + 0.05 * s),
-		Vector3(side * w, maxf(e.y + 0.21 * s, p.y + 0.215), p.z - 0.035),
+		Vector3(side * (w - 0.006), e.y + 0.190 * s, e.z + 0.05 * s),
+		Vector3(side * minf(w, 0.122), maxf(e.y + 0.21 * s, p.y + 0.215), p.z - 0.035),
 		Vector3(side * 0.130, high - 0.085, p.z + 0.085), Vector3(side * 0.138, high - 0.065, p.z + 0.14)])
 
 
@@ -500,7 +523,7 @@ static func _header(kit: MeshKit, path: PackedVector3Array, radius: float, port:
 			var d: Vector3 = (smooth[i + 1] - smooth[i - 1]).normalized()
 			kit.rod(pipe, smooth[i] - d * 0.0035, smooth[i] + d * 0.0035, radius * 1.09, 14)
 	kit.heat_origin = Vector3.INF
-	if port != Vector3.INF:
+	if port != Vector3.INF and kit.detail < 2:
 		var d: Vector3 = (path[1] - path[0]).normalized()
 		kit.disc(BikeMaterials.chrome(), path[0] + d * 0.012, d, radius + 0.007, 0.016, 18)
 
@@ -530,15 +553,15 @@ static func _chamber(kit: MeshKit, path: PackedVector3Array, port: Vector3) -> v
 	for i: int in range(1, smooth.size()):
 		lengths.append(lengths[i - 1] + smooth[i].distance_to(smooth[i - 1]))
 	var total: float = lengths[lengths.size() - 1]
-	var profile: Array[Vector2] = [Vector2(0.0, 0.022), Vector2(0.13, 0.025), Vector2(0.36, 0.047), Vector2(0.50, 0.052),
-		Vector2(0.64, 0.048), Vector2(0.85, 0.018), Vector2(1.0, 0.015)]
+	var profile: Array[Vector2] = [Vector2(0.0, 0.022), Vector2(0.10, 0.026), Vector2(0.25, 0.048), Vector2(0.37, 0.051),
+		Vector2(0.46, 0.043), Vector2(0.66, 0.019), Vector2(1.0, 0.014)]
 	var radii := PackedFloat32Array()
 	for i: int in smooth.size():
 		radii.append(_along(profile, lengths[i] / total))
 	kit.heat_origin = port
 	kit.tube(steel, smooth, radii, 18)
 	if kit.detail == 0:
-		for t: float in [0.13, 0.25, 0.36, 0.50, 0.64, 0.74, 0.85]:
+		for t: float in [0.10, 0.18, 0.25, 0.37, 0.46, 0.56, 0.66, 0.84]:
 			var i: int = 1
 			while i < smooth.size() - 2 and lengths[i] < t * total:
 				i += 1
@@ -606,6 +629,8 @@ static func _can(kit: MeshKit, at: BikeLayout, part: String, from: Vector3, to: 
 	BikeSculpt.add_along(kit, part, from, to, radius)
 	var on_can: Vector3 = from.lerp(to, 0.52) + Vector3(-side * radius * 0.55, radius * 1.05, 0)
 	var on_frame := Vector3(side * 0.096, at.seat_height - 0.108, on_can.z - 0.02)
+	if kit.detail > 1:
+		return
 	_strap(kit, BikeMaterials.dark_metal(), on_can, on_frame, 0.014, 0.014, 0.006)
 	kit.bolt(BikeMaterials.alloy(), on_frame + Vector3(side * 0.004, 0, 0), Vector3(side, 0, 0), 0.008)
 

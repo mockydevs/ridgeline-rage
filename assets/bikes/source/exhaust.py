@@ -4,6 +4,7 @@ import math
 
 from mathutils import Vector
 
+import engine_kit
 import kit
 
 LENGTH, RADIUS = 0.42, 0.05
@@ -85,7 +86,7 @@ def road(lod):
 
 
 def _part(builder):
-    return {"builder": builder, "size": 1024, "final": 512, "ao_distance": 0.05,
+    return {"builder": engine_kit.masses_only(builder), "size": 1024, "final": 512, "ao_distance": 0.05,
             "mounts": {"from": (0, 0, 0), "end": (0, 0, LENGTH), "rim": (RADIUS, 0, 0)}}
 
 
