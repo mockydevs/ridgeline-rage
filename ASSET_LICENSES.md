@@ -18,3 +18,47 @@ Every third-party asset is listed here before it enters the project.
 | assets/textures/bike/seat_vinyl_*.jpg | https://ambientcg.com/a/Leather026 | ambientCG | CC0 1.0 | Resized to 1024 px; colour, normal (OpenGL) and roughness |
 | assets/textures/bike/seat_stitched_*.jpg | https://ambientcg.com/a/Leather034C | ambientCG | CC0 1.0 | Resized to 1024 px; colour, normal (OpenGL) and roughness |
 | assets/audio/*.wav | `audio/build_sounds.gd` | Made for this project | Project licence | Synthesised in code; no recordings or samples used |
+
+## Motion capture (assets/rider/motions)
+
+The clips in `assets/rider/motions/*.res` are converted from the Carnegie Mellon University Graphics Lab
+Motion Capture Database (http://mocap.cs.cmu.edu), BVH conversion by Bruce Hahne (cgspeed.com), taken from
+the repository `una-dinosauria/cmu-mocap` at commit `09a07f54f3bbb58797325f009282d0b2048a2871`.
+
+**These files are NOT covered by this project's MIT licence.** The motion data is free for use in research
+and commercial projects, but may not be resold directly, even in converted form. CMU places no other
+restrictions on it, and the BVH conversion adds none.
+
+Acknowledgement requested by CMU: "The data used in this project was obtained from mocap.cs.cmu.edu.
+The database was created with funding from NSF EIA-0196217."
+
+The raw files are not part of this repository. `rider/motion/convert_bvh.gd` rebuilds the clips from them.
+Changes made: retargeted to a canonical skeleton, filtered, resampled to 60 fps, trimmed or looped, upper
+body of get-ups eased into a standing pose, heads lowered in walk, run and sit, feet pinned while planted,
+some clips sped up.
+
+| Path (assets/rider/motions/) | CMU clip (subject_trial) |
+|---|---|
+| getup_front_a.res | 77_16 (ends eased with 111_28) |
+| getup_front_b.res | 77_17 (ends eased with 111_28) |
+| getup_back_a.res | 111_07 (ends eased with 111_28) |
+| getup_back_b.res | 111_08 (ends eased with 111_28) |
+| getup_side_a.res | 77_18 (ends eased with 111_28) |
+| roll_to_front.res | 111_08 |
+| crawl.res | 111_03 |
+| stand_idle.res | 111_28 |
+| walk.res | 02_01 |
+| run_loop_a.res | 09_01 |
+| run_loop_b.res | 16_35 |
+| run_stop_a.res | 104_56 |
+| run_stop_b.res | 104_57 |
+| stumble_a.res, stumble_b.res | 104_13 |
+| stumble_c.res | 91_59 |
+| fall_forward.res | 90_16 |
+| fall_rug_pull.res | 90_18 |
+| limp_loop.res | 77_20 |
+| bend_pick_up_a.res | 111_17 |
+| bend_pick_up_b.res | 26_09 |
+| moto_sit.res | 85_09 |
+| punch_a.res, kick_a.res | 111_19 |
+
