@@ -225,7 +225,9 @@ func test_blending_leads_from_any_pose_into_a_clip() -> void:
 func test_sampling_is_cheap() -> void:
 	var skeleton: Skeleton3D = Rigs.make()
 	var motion: RiderMotion = RiderMotionPlayer.load_motion(&"run_loop_a")
-	player.sample(motion, 0.0, skeleton)
+	# Warm up first and keep the best batch, so a busy machine does not decide the result.
+	for i: int in 400:
+		player.sample(motion, i * 0.013, skeleton)
 	var best: float = INF
 	for batch: int in 40:
 		var start: int = Time.get_ticks_usec()
