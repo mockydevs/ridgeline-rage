@@ -33,11 +33,12 @@ You race enduro bikes down mountain trails against rivals who punch, kick and sh
 ### Version 1.0
 - 3 regions inspired by Kenya: the Mai Mahiu escarpment, the tea highlands, and Mount Kenya. Each about 4 x 4 km.
 - 12 trails (4 per region), about 4-8 km each, with reverse, weather and time-of-day variants
-- 5 bikes with distinct handling, plus upgrades
+- 12 bikes with distinct handling, 47 or more parts, and full customization
 - Races of 8 riders (you and 7 rivals), from a cast of 12 named rivals
 - Career, quick race, time trial and free ride
 - **Live online play:** shared free-roam servers and online races with real players (section 7A)
 - Combat: punch, kick, shove, block, 4 weapons, weapon stealing
+- **Mid-air tricks** that earn money and points, with a real risk of crashing (section 6A)
 - Mountain patrol who chase and can arrest you
 - Gamepad and keyboard, remappable; graphics presets; saves
 
@@ -180,6 +181,36 @@ The surface comes from the terrain texture under each wheel. The exact Terrain3D
 - Attacks use left and right shoulder buttons for their side, with light aim help
 - Rivals hold grudges across races: they may target you, ignore you or help you
 
+## 6A. Mid-air tricks
+
+**Idea:** every jump is a choice. Land clean and keep your speed, or hold a trick for the reward and risk a crash.
+
+**How it works**
+- In the air, hold the trick button and push a direction. Hold longer for a bigger score. Let go to get back on the bike.
+- The rider must have hands and feet back in place before landing. Too late means a hard landing, a wobble or a crash.
+- The rider's body really moves, which shifts the weight and changes how the bike turns in the air. Flips and whips come from the physics, with help that depends on the assist level.
+
+| Level | Tricks | Air time needed |
+|---|---|---|
+| Easy | One-hander, one-footer, no-footer | 0.6 s |
+| Medium | No-hander, can-can, heel clicker, whip | 0.9 s |
+| Hard | Superman, seat grab, bar turn, combinations | 1.3 s |
+| Expert | Backflip, front flip | 1.8 s, from a steep ramp |
+
+Air times are starting points. The biggest test park jump gives about 1.1 s, so the park needs one larger jump and one flip ramp.
+
+**Rewards**
+- Score = difficulty x hold time x landing quality. Combining different tricks multiplies it.
+- Points become money in the career and in free ride, and a small stamina refill in races.
+- Repeating one trick, or one jump, pays less each time, so farming does not work.
+- A crash loses the score. Bikes differ: light bikes trick easily, while heavy ones earn a bonus.
+
+**Modes:** a trick score attack in free ride, trick goals in career races, and online trick contests. Online, the server checks air time and landing from the movement it received; the player's game never decides its own score.
+
+**Fairness and access:** tricks are never needed to finish the career. A Tricks assist lets go in time automatically, for a lower score.
+
+**Done when:** each trick looks right on a small and a large bike, no trick leaves the rider detached or stuck, 200 automated landings behave correctly, and players can tell why they crashed.
+
 ## 7. Rivals and patrol
 
 - Rivals use **the same bike physics and controls as the player**, through the same input interface. No hidden rails.
@@ -289,6 +320,7 @@ People, villages and wildlife are shown with respect: no racing through homes, n
 | Rear brake | A | Space |
 | Attack left / right | LB / RB | Q / E |
 | Kick / block (block just before a weapon lands to steal it) | X / B | F / R |
+| Trick (hold in the air, with a direction) | Y | G |
 | Gear up / down (manual only) | D-pad | Shift / Ctrl |
 | Look | Right stick | Mouse |
 | Reset / pause | View / Menu | Backspace / Esc |
@@ -362,9 +394,11 @@ Each ends with something you can run. We do not start the next until its test pa
 | 2 | Rider and crashes | Rider moves, falls and gets back on | 50 varied crashes with no broken bodies or stuck states |
 | 3 | **Vertical slice** | One finished-looking 4 km Mai Mahiu escarpment trail, 3 rivals, basic combat, sound | 60 fps on the reference hardware; you want to play it again |
 | 3B | **Online prototype** | 4 real players on one trail over the internet | Smooth at 150 ms delay and 2% loss; server rejects impossible movement; hosting cost measured |
+| 3C | **Mid-air tricks** | Easy and medium tricks in the test park, with scoring | Section 6A checks pass, and landing a trick feels rewarding |
 | 4 | Racing and combat | 8 riders, weapons, stamina, grudges, patrol | 100 automated races finish cleanly |
 | 5 | Career | Money, garage, upgrades, saves, menus | Career playable start to finish with placeholder trails |
-| 6 | Content | 3 regions, 12 trails, 5 bikes, 12 rivals | Everything in and finishable |
+| 6 | Content | 3 regions, 12 trails, 12 bikes, 12 rivals | Everything in and finishable |
+| 6B | Hard tricks | Superman, flips, trick contests | Works on all 12 bikes, offline and online |
 | 7 | Polish | Weather, effects, sound, music, accessibility | Release bar met on Windows |
 | 7B | Online beta | Free roam, online races, moderation | 64 connected test clients for 2 hours; privacy review done; moderators have working tools |
 | 8 | Three systems | Tested Windows, macOS and Linux builds | Launch, controller, save and full race pass on each |
@@ -399,6 +433,7 @@ Godot can export, sign and notarize for Mac from Windows. A Windows-made `.app` 
 | Bikes jitter or clip through rocks | Medium | Several rays per wheel, 120 steps, continuous collision, drop tests |
 | AI cannot ride the real physics | Medium | Prove one rival on one trail before adding more |
 | No Mac for testing | Medium | Automated Mac launch, then a borrowed Mac before release |
+| Tricks look stiff or cause unfair crashes | Medium | Start with easy tricks, use motion-captured movement where possible, clear landing warning |
 | Lag makes close fights feel unfair | High | Server-checked hits with rewind, softened contact, early test at 3B |
 | Cheating or griefing drives players away | High | Server checks from the first version, ghosting, moderation before public beta |
 | Too few players online at launch | Medium | AI fills races; the full game works offline |
