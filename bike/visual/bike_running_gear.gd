@@ -45,7 +45,7 @@ static func wheel(kit: MeshKit, look: BikeLook, centre: Vector3, radius: float, 
 	if kit.detail == 0:
 		BikeDetails.sidewall(kit, centre, rim, wall, width, front)
 
-	var rim_mat: Material = BikeMaterials.painted_metal(look.rim_color)
+	var rim_mat: Material = BikeMaterials.role(&"rim")
 	var rh: float = h * 0.66
 	kit.revolve(rim_mat, centre, Vector3.RIGHT, PackedVector2Array([Vector2(-rh, rim + 0.006),
 		Vector2(-rh, rim - 0.014), Vector2(-rh * 0.5, rim - 0.03), Vector2(rh * 0.5, rim - 0.03),
@@ -205,8 +205,11 @@ static func steering(kit: MeshKit, look: BikeLook, at: BikeLayout) -> void:
 			kit.tube(BikeMaterials.alloy(), kit.curve(PackedVector3Array([inner + Vector3(-side * 0.02, -0.004, -0.03),
 				inner + Vector3(side * 0.03, -0.012, -0.068), outer + Vector3(-side * 0.012, -0.018, -0.058)]), 3),
 				PackedFloat32Array([0.0065]), 6)
-	if look.wind == "hand_guards" or look.wind == "rally_screen" or look.protection == "full":
-		var mat: Material = BikeMaterials.plastic(look.primary)
+	var guards: String = BikeSculpt.pick(&"guards", look)
+	if not guards.is_empty():
+		BikeSculpt.add(kit, guards, at)
+	elif look.wind == "hand_guards" or look.wind == "rally_screen" or look.protection == "full":
+		var mat: Material = BikeMaterials.role(&"primary")
 		for side: float in [-1.0, 1.0]:
 			var rings: Array[PackedVector3Array] = []
 			for s: Array in [[0.15, 0.014, 0.094], [0.11, 0.03, 0.106], [0.05, 0.04, 0.11], [0.0, 0.037, 0.104], [-0.022, 0.018, 0.08]]:
@@ -238,7 +241,7 @@ static func fork_lowers(kit: MeshKit, look: BikeLook, at: BikeLayout) -> void:
 		kit.rod(BikeMaterials.alloy(), at.fork_along(-0.035) + x, at.fork_along(0.075) + x, 0.027, 10)
 		if look.tyre_tread != "road":
 			var guard := Vector3(side * 0.12, 0, 0) + at.ahead * 0.02
-			kit.tube(BikeMaterials.plastic(look.secondary), PackedVector3Array([at.fork_along(0.02) + guard,
+			kit.tube(BikeMaterials.role(&"secondary"), PackedVector3Array([at.fork_along(0.02) + guard,
 				at.fork_along(0.09) + guard, at.fork_along(at.fork_split - 0.09) + guard,
 				at.fork_along(at.fork_split - 0.03) + guard]), PackedFloat32Array([0.012, 0.027, 0.027, 0.018]), 8)
 	var caliper: Vector3 = at.front_axle + Vector3(-0.072, 0, 0) + at.up_axis * 0.075 - at.ahead * 0.085
@@ -250,7 +253,7 @@ static func fork_lowers(kit: MeshKit, look: BikeLook, at: BikeLayout) -> void:
 
 static func swingarm(kit: MeshKit, look: BikeLook, at: BikeLayout) -> void:
 	var mat: Material = BikeMaterials.alloy() if look.frame == "perimeter" or look.frame == "backbone" \
-		else BikeMaterials.painted_metal(look.frame_color)
+		else BikeMaterials.role(&"frame")
 	var p: Vector3 = at.pivot
 	var b: Vector3 = at.rear_axle
 	for side: float in [-1.0, 1.0]:
@@ -309,5 +312,5 @@ static func shock(kit: MeshKit, look: BikeLook, at: BikeLayout) -> void:
 		var angle: float = t * turns * TAU
 		var coil: Vector3 = (u * cos(angle) + v * sin(angle)) * 0.038 if kit.detail < 2 else Vector3.ZERO
 		spring.append(a.lerp(b, lerpf(0.2, 0.9, t)) + coil)
-	kit.tube(BikeMaterials.painted_metal(look.secondary if look.secondary.s > 0.3 else Color(0.8, 0.62, 0.05)), spring,
+	kit.tube(BikeMaterials.role(&"spring"), spring,
 		PackedFloat32Array([0.0065 if kit.detail < 2 else 0.035]), 5)

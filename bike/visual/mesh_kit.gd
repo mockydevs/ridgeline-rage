@@ -12,6 +12,9 @@ const AO_LOW := Vector3i(-24, -6, -48)
 var detail: int = 0 ## 0 full, 1 medium, 2 distant
 var tag: float = 0.0 ## written to vertex colour green: scuffing on tyre blocks
 var heat_origin := Vector3.INF ## when set, green instead fades with distance from here (exhaust tint)
+var look: BikeLook ## colours for the material roles; only needed when roles are used
+
+var _sculpted: Array[Dictionary] = []
 
 var _verts: Dictionary[Material, PackedVector3Array] = {}
 var _normals: Dictionary[Material, PackedVector3Array] = {}
@@ -361,6 +364,8 @@ func triangle_count() -> int:
 	var total: int = 0
 	for mat: Material in _indices:
 		total += _indices[mat].size() / 3
+	for surface: Dictionary in _sculpted:
+		total += (surface["index"] as PackedInt32Array).size() / 3
 	return total
 
 
@@ -371,6 +376,10 @@ func occupy(cells: PackedByteArray) -> void:
 	var last: int = cells.size() - 1
 	for mat: Material in _verts:
 		for p: Vector3 in _verts[mat]:
+			cells[clampi(floori(p.x * inverse) - AO_LOW.x + AO_SIZE.x * (floori(p.y * inverse) - AO_LOW.y
+				+ AO_SIZE.y * (floori(p.z * inverse) - AO_LOW.z)), 0, last)] = 1
+	for surface: Dictionary in _sculpted:
+		for p: Vector3 in surface["verts"]:
 			cells[clampi(floori(p.x * inverse) - AO_LOW.x + AO_SIZE.x * (floori(p.y * inverse) - AO_LOW.y
 				+ AO_SIZE.y * (floori(p.z * inverse) - AO_LOW.z)), 0, last)] = 1
 
@@ -403,6 +412,7 @@ func commit(rest: Transform3D, cells: PackedByteArray = PackedByteArray()) -> Ar
 	var into: Transform3D = rest.affine_inverse()
 	var cache: Dictionary[int, float] = {}
 	var steps: PackedInt32Array = [1, AO_SIZE.x, AO_SIZE.x * AO_SIZE.y]
+	var roles: Array = [] ## per surface: [material role, baked map], both "" for fixed materials
 	for mat: Material in _verts:
 		var v: PackedVector3Array = _verts[mat]
 		var n: PackedVector3Array = _normals[mat]
@@ -436,7 +446,12 @@ func commit(rest: Transform3D, cells: PackedByteArray = PackedByteArray()) -> Ar
 		arrays[Mesh.ARRAY_INDEX] = _indices[mat]
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {},
 			Mesh.ARRAY_CUSTOM_RGB_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
-		mesh.surface_set_material(mesh.get_surface_count() - 1, mat)
+		var name: StringName = mat.get_meta(&"role", &"")
+		mesh.surface_set_material(mesh.get_surface_count() - 1, mat if name == &"" else BikeMaterials.resolve(name, look))
+		roles.append([name, ""])
+	for surface: Dictionary in _sculpted:
+		roles.append(_commit_sculpted(mesh, into, surface))
+	mesh.set_meta(&"roles", roles)
 	return mesh
 
 
@@ -447,3 +462,79 @@ func bolt(mat: Material, at: Vector3, axis: Vector3, radius: float = 0.007) -> v
 	var out: Vector3 = axis.normalized()
 	rod(mat, at - out * 0.002, at + out * 0.002, radius * 1.45, 7)
 	rod(mat, at, at + out * radius, radius, 4)
+
+
+## A ready made surface of a sculpted part, in bike space: material name, verts, normals,
+## tangents, uv, uv2, index and the path of its baked map ("" at the lower detail levels).
+func sculpted(surface: Dictionary) -> void:
+	_sculpted.append(surface)
+
+
+func _commit_sculpted(mesh: ArrayMesh, into: Transform3D, surface: Dictionary) -> Array:
+	var verts: PackedVector3Array = surface["verts"]
+	var colors := PackedColorArray()
+	colors.resize(verts.size())
+	colors.fill(Color(1, 0, 0))
+	var turn := Transform3D(into.basis)
+	var arrays: Array = []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = into * verts
+	arrays[Mesh.ARRAY_NORMAL] = turn * (surface["normals"] as PackedVector3Array)
+	if surface["tangents"] != null:
+		var tangents: PackedFloat32Array = (surface["tangents"] as PackedFloat32Array).duplicate()
+		if not into.basis.is_equal_approx(Basis.IDENTITY):
+			for i: int in range(0, tangents.size(), 4):
+				var t: Vector3 = into.basis * Vector3(tangents[i], tangents[i + 1], tangents[i + 2])
+				tangents[i] = t.x
+				tangents[i + 1] = t.y
+				tangents[i + 2] = t.z
+		arrays[Mesh.ARRAY_TANGENT] = tangents
+	arrays[Mesh.ARRAY_TEX_UV] = surface["uv"]
+	arrays[Mesh.ARRAY_TEX_UV2] = surface["uv2"]
+	arrays[Mesh.ARRAY_COLOR] = colors
+	arrays[Mesh.ARRAY_CUSTOM0] = verts.to_byte_array().to_float32_array()
+	arrays[Mesh.ARRAY_INDEX] = surface["index"]
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {},
+		Mesh.ARRAY_CUSTOM_RGB_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
+	var name: StringName = BikeMaterials.sculpted_role(surface["material"])
+	var bake: String = surface["bake"]
+	var mat: Material = BikeMaterials.resolve(name, look, bake) if name != &"" \
+		else BikeMaterials.sculpted(surface["material"]) if bake.is_empty() \
+		else BikeMaterials.baked(BikeMaterials.sculpted(surface["material"]), bake)
+	mesh.surface_set_material(mesh.get_surface_count() - 1, mat)
+	return [name, bake]
+
+
+## A flat shape extruded along basis.z; outline points are (x, y) along basis.x and basis.y.
+func prism(mat: Material, outline: PackedVector2Array, origin: Vector3, basis: Basis, depth: float) -> void:
+	var order: PackedInt32Array = Geometry2D.triangulate_polygon(outline)
+	if order.is_empty():
+		push_error("prism outline cannot be triangulated")
+		return
+	var n: int = outline.size()
+	var area: float = 0.0
+	for i: int in n:
+		area += outline[i].cross(outline[(i + 1) % n])
+	var verts := PackedVector3Array()
+	for z: float in [0.0, depth]:
+		for p: Vector2 in outline:
+			verts.append(origin + basis * Vector3(p.x, p.y, z))
+	var tris := PackedInt32Array()
+	# Caps wound opposite ways; raw() settles which side is out from the enclosed volume.
+	for t: int in range(0, order.size(), 3):
+		var i: int = order[t]
+		var j: int = order[t + 1]
+		var k: int = order[t + 2]
+		if (outline[j] - outline[i]).cross(outline[k] - outline[i]) * area < 0.0:
+			var swap: int = j
+			j = k
+			k = swap
+		tris.append_array(PackedInt32Array([i, k, j, n + i, n + j, n + k]))
+	for i: int in n:
+		var a: int = i
+		var b: int = (i + 1) % n
+		if area < 0.0:
+			a = (i + 1) % n
+			b = i
+		tris.append_array(PackedInt32Array([a, b, b + n, a, b + n, a + n]))
+	raw(mat, verts, tris)

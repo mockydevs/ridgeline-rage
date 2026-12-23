@@ -15,8 +15,10 @@ static func _poly(points: Array) -> PackedVector2Array:
 
 
 static func tank(kit: MeshKit, look: BikeLook, at: BikeLayout) -> void:
-	var paint: Material = BikeMaterials.body_paint(look)
-	var trim: Material = BikeMaterials.plastic(look.secondary)
+	if _sculpted(kit, &"tank", look, at):
+		return
+	var paint: Material = BikeMaterials.role(&"body")
+	var trim: Material = BikeMaterials.role(&"secondary")
 	var h: float = at.seat_height
 	var z0: float = at.steer_point(h).z + 0.055 ## just behind the steering head
 	var z1: float = at.seat_front_z + 0.07
@@ -51,7 +53,7 @@ static func tank(kit: MeshKit, look: BikeLook, at: BikeLayout) -> void:
 			kit.disc(BikeMaterials.dark_metal(), Vector3(0, h + 0.155, zm - 0.04), Vector3.UP, 0.05, 0.018, 18)
 		"none":
 			# Just a small airbox cover; the fuel sits low.
-			kit.body(BikeMaterials.plastic(look.primary), [_st(z0 + 0.03, h - 0.1, h - 0.03, 0.04, 0.03),
+			kit.body(BikeMaterials.role(&"primary"), [_st(z0 + 0.03, h - 0.1, h - 0.03, 0.04, 0.03),
 				_st(zm, h - 0.15, h - 0.02, 0.075, 0.05), _st(z1, h - 0.14, h - 0.06, 0.055, 0.04)], 14)
 
 	for side: float in [-1.0, 1.0]:
@@ -78,13 +80,6 @@ static func tank(kit: MeshKit, look: BikeLook, at: BikeLayout) -> void:
 			# Number panel under the seat.
 			kit.slab(trim, _poly([[p.z - 0.035, h - 0.092], [p.z + 0.19, h - 0.085], [p.z + 0.14, h - 0.2], [p.z + 0.005, h - 0.215]]),
 				0.136, side, 0.005, 0.003)
-	if look.number > 0:
-		for side: float in [-1.0, 1.0]:
-			var centre := Vector3(side * 0.147, h - 0.148, p.z + 0.072)
-			var basis := Basis(Vector3(0, 0, -side), Vector3.UP, Vector3(side, 0, 0))
-			if look.tank == "none":
-				kit.box(trim, centre - Vector3(side * 0.006, 0, 0), Vector3(0.14, 0.095, 0.01), basis, 0.004)
-			digits(kit, look.number, centre, basis, 0.072, _ink(look.secondary if look.tank != "none" else look.secondary))
 
 
 ## Side cover below the seat, running back to the tip of the tail.
@@ -97,38 +92,15 @@ static func _cover_outline(look: BikeLook, at: BikeLayout) -> PackedVector2Array
 		[b - 0.06, h - 0.115], [z + 0.17, h - 0.215], [z + 0.03, h - 0.255], [z - 0.06, h - 0.19]])
 
 
-## Black or white, whichever reads on the plate.
-static func _ink(plate: Color) -> Material:
-	return BikeMaterials.plastic(Color(0.02, 0.02, 0.02) if plate.get_luminance() > 0.3 else Color(0.93, 0.93, 0.9))
-
-
-## Block digits on a plate. basis.x reads left to right, basis.z faces the viewer.
+## Numbers in the racing style; kept here for the tyre lettering too.
 static func digits(kit: MeshKit, number: int, centre: Vector3, basis: Basis, height: float,
 		mat: Material = null) -> void:
-	if kit.detail > 1:
-		return
-	# Seven segments as bits: top, upper right, lower right, bottom, lower left, upper left, middle.
-	const SEGMENTS: PackedInt32Array = [0x3f, 0x06, 0x5b, 0x4f, 0x66, 0x6d, 0x7d, 0x07, 0x7f, 0x6f]
-	# x and y place the segment, z is 1 for the upright ones.
-	const PLACE: Array[Vector3] = [Vector3(0, 1, 0), Vector3(1, 0.5, 1), Vector3(1, -0.5, 1), Vector3(0, -1, 0),
-		Vector3(-1, -0.5, 1), Vector3(-1, 0.5, 1), Vector3(0, 0, 0)]
-	var text: String = str(number)
-	var w: float = height * 0.52
-	var stroke: float = height * 0.15
-	var advance: float = w + stroke * 0.8
-	for i: int in text.length():
-		var origin: Vector3 = centre + basis.x * ((i - (text.length() - 1) * 0.5) * advance)
-		var bits: int = SEGMENTS[text.unicode_at(i) - 48]
-		for k: int in 7:
-			if bits & (1 << k) == 0:
-				continue
-			var spot: Vector3 = PLACE[k]
-			var pos: Vector3 = origin + basis.x * (spot.x * (w - stroke) * 0.5) + basis.y * (spot.y * (height - stroke) * 0.5)
-			var size := Vector3(stroke, height * 0.5, 0.004) if spot.z > 0.5 else Vector3(w, stroke, 0.004)
-			kit.box(BikeMaterials.plastic(Color(0.02, 0.02, 0.02)) if mat == null else mat, pos, size, basis, 0.001)
+	BikeNumbers.digits(kit, number, centre, basis, height, BikeNumbers.ink(Color.WHITE) if mat == null else mat)
 
 
 static func seat(kit: MeshKit, look: BikeLook, at: BikeLayout) -> void:
+	if _sculpted(kit, &"seat", look, at):
+		return
 	var h: float = at.seat_height
 	var zf: float = at.seat_front_z
 	var zs: float = at.seat_point.z
@@ -153,18 +125,24 @@ static func seat(kit: MeshKit, look: BikeLook, at: BikeLayout) -> void:
 		"trials":
 			stations = [_st(zs - 0.09, h - 0.035, h - 0.01, 0.035, 0.03), _st(zs, h - 0.035, h, 0.065, 0.05),
 				_st(zs + 0.13, h - 0.03, h - 0.004, 0.055, 0.04), _st(zs + 0.2, h - 0.025, h - 0.008, 0.02, 0.015)]
-	kit.body(BikeMaterials.vinyl(look.seat_color), stations, 24)
+	kit.body(BikeMaterials.role(&"seat"), stations, 24)
 	BikeDetails.stitching(kit, stations)
 
 
 ## Rear fender, tail light and plate.
 static func tail(kit: MeshKit, look: BikeLook, at: BikeLayout) -> void:
-	var paint: Material = BikeMaterials.plastic(look.primary)
+	var paint: Material = BikeMaterials.role(&"primary")
 	var h: float = maxf(at.seat_height, at.rear_radius * 2.0 + 0.14)
 	var zs: float = at.seat_point.z
 	var b: Vector3 = at.rear_axle
 	var lamp_at: Vector3
-	match look.front_fender:
+	var sculpted: bool = _sculpted(kit, &"tail", look, at)
+	var fender: String = "sculpted" if sculpted else look.front_fender
+	if sculpted:
+		lamp_at = Vector3(0, h - 0.028, b.z + 0.215)
+	match fender:
+		"sculpted":
+			pass
 		"low":
 			# Road style guard following the wheel, set high enough to clear full travel.
 			var path := PackedVector3Array()
@@ -186,7 +164,8 @@ static func tail(kit: MeshKit, look: BikeLook, at: BikeLayout) -> void:
 			kit.shell(BikeMaterials.matte(), PackedVector3Array([Vector3(0, h - 0.13, b.z - 0.04), Vector3(0, h - 0.08, b.z + 0.13)]),
 				PackedFloat32Array([0.14, 0.09]), 0.03)
 			lamp_at = Vector3(0, h - 0.08, b.z + 0.14)
-	kit.box(BikeMaterials.tail_lamp(), lamp_at, Vector3(0.07, 0.032, 0.035))
+	if not sculpted:
+		kit.box(BikeMaterials.tail_lamp(), lamp_at, Vector3(0.07, 0.032, 0.035))
 	if look.headlight != "plate":
 		# Plate and lamp on one black bracket.
 		var basis := Basis(Vector3.RIGHT, -0.22)
@@ -205,7 +184,9 @@ static func tail(kit: MeshKit, look: BikeLook, at: BikeLayout) -> void:
 
 ## Front fender parts that steer with the clamps.
 static func front_fender_fixed(kit: MeshKit, look: BikeLook, at: BikeLayout) -> void:
-	var paint: Material = BikeMaterials.plastic(look.primary)
+	if _sculpted(kit, &"front_fender", look, at):
+		return
+	var paint: Material = BikeMaterials.role(&"primary")
 	var y: float = at.clamp_bottom_y - 0.035
 	var z: float = at.fork_point(y).z
 	match look.front_fender:
@@ -223,7 +204,7 @@ static func front_fender_sliding(kit: MeshKit, look: BikeLook, at: BikeLayout) -
 	if look.front_fender == "high":
 		return
 	var low: bool = look.front_fender == "low"
-	var paint: Material = BikeMaterials.plastic(look.secondary if look.front_fender == "beak" else look.primary)
+	var paint: Material = BikeMaterials.role(&"secondary" if look.front_fender == "beak" else &"primary")
 	var r: float = at.front_radius + (0.03 if low else 0.04)
 	var from: float = -0.95 if low else -0.35
 	var to: float = 0.75 if low else 0.45
@@ -238,27 +219,26 @@ static func front_fender_sliding(kit: MeshKit, look: BikeLook, at: BikeLayout) -
 
 ## Lights mounted on the fork.
 static func headlight_steering(kit: MeshKit, look: BikeLook, at: BikeLayout) -> void:
+	if _sculpted(kit, &"headlight", look, at):
+		return
 	var y: float = at.head_top_y - 0.075
 	var z: float = at.fork_point(y).z - 0.085
 	var lamp: Material = BikeMaterials.lamp()
-	var number_at := Vector3.ZERO
 	match look.headlight:
 		"plate":
-			var plate: Material = BikeMaterials.plastic(look.secondary)
+			var plate: Material = BikeMaterials.role(&"secondary")
 			kit.body(plate, [_st(z - 0.022, y - 0.085, y + 0.105, 0.075, 0.115, 5.0), _st(z + 0.0, y - 0.095, y + 0.115, 0.09, 0.125, 5.0),
 				_st(z + 0.018, y - 0.09, y + 0.11, 0.08, 0.115, 5.0)], 20)
-			number_at = Vector3(0, y + 0.01, z - 0.026)
 		"mask":
 			# Flat faced, shield shaped mask: number panel above, lamp below.
-			var paint: Material = BikeMaterials.plastic(look.primary)
+			var paint: Material = BikeMaterials.role(&"primary")
 			kit.body(paint, [_st(z - 0.035, y - 0.125, y + 0.12, 0.042, 0.092, 7.0), _st(z - 0.012, y - 0.15, y + 0.14, 0.06, 0.12, 7.0),
 				_st(z + 0.025, y - 0.12, y + 0.105, 0.05, 0.095, 5.0)], 24)
 			kit.box(BikeMaterials.matte(), Vector3(0, y - 0.048, z - 0.036), Vector3(0.11, 0.092, 0.008))
 			kit.body(lamp, [_st(z - 0.048, y - 0.082, y - 0.016, 0.03, 0.046, 5.0), _st(z - 0.038, y - 0.085, y - 0.013, 0.033, 0.05, 5.0)], 16)
-			number_at = Vector3(0, y + 0.055, z - 0.047)
 		"round":
 			var c := Vector3(0, y - 0.015, z - 0.015)
-			var shell_mat: Material = BikeMaterials.painted_metal(look.primary)
+			var shell_mat: Material = BikeMaterials.role(&"primary_metal")
 			kit.revolve(shell_mat, c, Vector3.BACK, PackedVector2Array([Vector2(-0.045, 0), Vector2(-0.045, 0.092), Vector2(0.02, 0.085),
 				Vector2(0.065, 0.055), Vector2(0.085, 0)]), 28)
 			kit.revolve(BikeMaterials.chrome(), c, Vector3.BACK, PackedVector2Array([Vector2(-0.062, 0.077), Vector2(-0.06, 0.098),
@@ -268,22 +248,16 @@ static func headlight_steering(kit: MeshKit, look: BikeLook, at: BikeLayout) -> 
 				kit.rod(BikeMaterials.dark_metal(), c + Vector3(side * 0.08, 0, 0.01), at.fork_point(y) + Vector3(side * 0.1, 0, 0), 0.009, 6)
 			# Instrument pod above the lamp.
 			kit.disc(BikeMaterials.chrome(), Vector3(0, at.clamp_top_y + 0.065, at.fork_point(at.clamp_top_y).z - 0.04), Vector3(0, 1, 0.5), 0.042, 0.04, 18)
-	if look.number > 0 and number_at != Vector3.ZERO:
-		var basis := Basis(Vector3.LEFT, Vector3.UP, Vector3.FORWARD)
-		if look.headlight == "mask":
-			kit.box(BikeMaterials.plastic(Color(0.94, 0.94, 0.91)), number_at + Vector3(0, 0, 0.008), Vector3(0.13, 0.078, 0.01), basis, 0.003)
-		digits(kit, look.number, number_at, basis, 0.1 if look.headlight == "plate" else 0.06,
-			_ink(look.secondary if look.headlight == "plate" else Color.WHITE))
 
 
 ## Fairing mounted lights that stay with the frame while the bars turn.
 static func headlight_frame(kit: MeshKit, look: BikeLook, at: BikeLayout) -> void:
 	if look.headlight != "tower" and look.headlight != "twin":
 		return
-	var paint: Material = BikeMaterials.body_paint(look)
+	var paint: Material = BikeMaterials.role(&"body")
 	var y: float = at.head_top_y - 0.04
 	var z: float = at.fork_point(y).z - 0.135
-	var dark: Material = BikeMaterials.plastic(look.seat_color)
+	var dark: Material = BikeMaterials.role(&"seat_plastic")
 	var zb: float = at.steer_point(at.head_bottom_y).z + 0.08
 	for side: float in [-1.0, 1.0]:
 		kit.rod(BikeMaterials.dark_metal(), at.steer_point(at.head_bottom_y) + Vector3(side * 0.03, 0.03, -0.02), Vector3(side * 0.13, y - 0.04, z + 0.06), 0.012, 6)
@@ -344,7 +318,7 @@ static func windscreen(kit: MeshKit, look: BikeLook, at: BikeLayout) -> void:
 		var hold: Vector3 = edge[2] if side < 0.0 else edge[edge.size() - 3]
 		kit.rod(BikeMaterials.dark_metal(), hold, Vector3(side * 0.09, y - 0.05, z + 0.09), 0.009, 8)
 		kit.bolt(BikeMaterials.alloy(), hold + Vector3(side * 0.006, 0, 0), Vector3(side, 0, 0))
-	var paint: Material = BikeMaterials.body_paint(look)
+	var paint: Material = BikeMaterials.role(&"body")
 	if not tower and look.headlight != "twin":
 		kit.body(paint, [_st(z - 0.01, y - 0.055, y - 0.005, wide * 0.4, wide * 0.48), _st(z + 0.07, y - 0.09, y + 0.012, wide * 0.42, wide * 0.5)], 14)
 	if look.wind == "full_screen":
@@ -390,7 +364,7 @@ static func luggage(kit: MeshKit, look: BikeLook, at: BikeLayout) -> void:
 			kit.box(shell_mat, c, Vector3(0.17, 0.29, 0.37), Basis.IDENTITY, 0.03)
 			kit.box(trim, c + Vector3(0, 0.155, 0), Vector3(0.182, 0.035, 0.38), Basis.IDENTITY, 0.012)
 			kit.box(trim, c + Vector3(side * 0.088, 0.095, 0), Vector3(0.012, 0.05, 0.07))
-			kit.box(BikeMaterials.plastic(look.primary), c + Vector3(side * 0.087, -0.04, 0), Vector3(0.006, 0.05, 0.29))
+			kit.box(BikeMaterials.role(&"primary"), c + Vector3(side * 0.087, -0.04, 0), Vector3(0.006, 0.05, 0.29))
 			# Tube frame the case hangs on, stayed to the rack and the pivot.
 			var inner: float = side * 0.212
 			kit.tube(tube, PackedVector3Array([Vector3(inner, c.y + 0.12, c.z - 0.2), Vector3(inner, c.y + 0.12, c.z + 0.2),
@@ -399,3 +373,12 @@ static func luggage(kit: MeshKit, look: BikeLook, at: BikeLayout) -> void:
 			kit.rod(tube, Vector3(inner, c.y + 0.12, c.z + 0.1), Vector3(side * w, y - 0.01, back - 0.06), 0.011, 6)
 			kit.rod(tube, Vector3(inner, c.y + 0.12, c.z - 0.2), Vector3(side * 0.09, h - 0.11, b.z - 0.2), 0.011, 6)
 			kit.rod(tube, Vector3(inner, c.y - 0.13, c.z - 0.19), Vector3(side * 0.1, at.pivot.y + 0.1, at.pivot.z + 0.05), 0.012, 6)
+
+
+## Adds the sculpted part for this slot, if the look's choice has one.
+static func _sculpted(kit: MeshKit, slot: StringName, look: BikeLook, at: BikeLayout) -> bool:
+	var part: String = BikeSculpt.pick(slot, look)
+	if part.is_empty():
+		return false
+	BikeSculpt.add(kit, part, at)
+	return true

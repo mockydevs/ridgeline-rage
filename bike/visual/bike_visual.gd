@@ -12,6 +12,7 @@ var _detail: int = 0
 var _dirt: float = 0.15 ## a used bike, not a showroom one
 var _meshes: Array[Dictionary] = [{}, {}, {}] ## per detail level: part name to ArrayMesh
 var _parts: Dictionary[StringName, MeshInstance3D] = {}
+var _numbers: Array[MeshInstance3D] = [] ## race number meshes, remade on their own by repaint
 var _rest: Dictionary[StringName, Transform3D] = {} ## node transforms in bike space at rest
 
 var _steer: Node3D
@@ -33,6 +34,7 @@ func build(spec: BikeSpec, look: BikeLook) -> void:
 		remove_child(child)
 		child.free()
 	_parts.clear()
+	_numbers.clear()
 	_rest.clear()
 	_meshes = [{}, {}, {}]
 	_spec = spec
@@ -66,6 +68,23 @@ func set_dirt(amount: float) -> void:
 	_dirt = clampf(amount, 0.0, 1.0)
 	for part: StringName in _parts:
 		_parts[part].set_instance_shader_parameter(&"dirt", _dirt)
+	for node: MeshInstance3D in _numbers:
+		node.set_instance_shader_parameter(&"dirt", _dirt)
+
+
+## New colours, graphics and number from this look, at once and without remaking the shapes. The
+## shape choices must be the ones the bike was built with; call build() when those change.
+func repaint(look: BikeLook) -> void:
+	if _layout == null:
+		return
+	_look = look
+	for cache: Dictionary in _meshes:
+		for mesh: ArrayMesh in cache.values():
+			var roles: Array = mesh.get_meta(&"roles")
+			for s: int in roles.size():
+				if roles[s][0] != &"":
+					mesh.surface_set_material(s, BikeMaterials.resolve(roles[s][0], look, roles[s][1]))
+	_apply_numbers()
 
 
 ## 0 full, 1 about a third of the triangles, 2 under 4k for distant riders. Meshes are kept once
@@ -125,6 +144,7 @@ func _apply_meshes() -> void:
 		cells.resize(MeshKit.AO_SIZE.x * MeshKit.AO_SIZE.y * MeshKit.AO_SIZE.z)
 		for part: StringName in _parts:
 			var kit := MeshKit.new(_detail)
+			kit.look = _look
 			_build_part(part, kit)
 			if _detail < 2:
 				kit.occupy(cells)
@@ -133,6 +153,34 @@ func _apply_meshes() -> void:
 			cache[part] = kits[part].commit(_rest[part], cells)
 	for part: StringName in _parts:
 		_parts[part].mesh = cache[part]
+	_apply_numbers()
+
+
+## The numbers are meshes of their own, so changing them leaves every other mesh alone.
+func _apply_numbers() -> void:
+	for node: MeshInstance3D in _numbers:
+		node.get_parent().remove_child(node)
+		node.free()
+	_numbers.clear()
+	if _look.number <= 0 or _detail > 1:
+		return
+	for on_bars: bool in [false, true]:
+		var kit := MeshKit.new(_detail)
+		kit.look = _look
+		if on_bars:
+			BikeNumbers.steering(kit, _look, _layout)
+		else:
+			BikeNumbers.chassis(kit, _look, _layout)
+		if kit.triangle_count() == 0:
+			continue
+		var parent: Node3D = _steer if on_bars else self
+		var rest: Transform3D = _rest[&"steering" if on_bars else &"chassis"]
+		var node := MeshInstance3D.new()
+		node.name = "NumberFront" if on_bars else "NumberSides"
+		node.mesh = kit.commit(rest)
+		node.set_instance_shader_parameter(&"dirt", _dirt)
+		parent.add_child(node)
+		_numbers.append(node)
 
 
 func _build_part(part: StringName, kit: MeshKit) -> void:
