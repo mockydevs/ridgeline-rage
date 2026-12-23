@@ -317,7 +317,9 @@ func _place_hips(intent: Intent, mounts: Mounts, feet: Array[Vector3]) -> Vector
 	var hips: Vector3 = seated.lerp(standing, smoothstep(0.0, 1.0, intent.stand))
 	# Out over the outside peg in corners.
 	hips.x -= sin(clampf(intent.lean, -0.9, 0.9)) * lerpf(0.03, 0.09, intent.stand)
-	hips.x += intent.foot_out * 0.03 - intent.dab * 0.04 + intent.sway.z * 0.1 + intent.bias * 0.012 * size
+	# Nobody sits crooked with the bars turned far: the inner arm needs the room.
+	var square: float = 1.0 - clampf(absf(intent.steer) * 1.6, 0.0, 1.0)
+	hips.x += intent.foot_out * 0.03 - intent.dab * 0.04 + intent.sway.z * 0.1 + intent.bias * square * 0.012 * size
 	# The legs take the bumps when standing; on the seat there is only a little give.
 	hips.y += intent.absorb * lerpf(0.3, 1.0, intent.stand)
 	if intent.absorb < 0.0:
