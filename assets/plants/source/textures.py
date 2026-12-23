@@ -207,7 +207,7 @@ def cell_leleshwa(c, rng):
         for k in range(30):
             position, heading = at(points, angles, min(0.12 + 0.88 * k / 29, 0.999))
             side = 1 if k % 2 else -1
-            colour = (0.47, 0.50, 0.34) if rng.random() < 0.68 else (0.73, 0.74, 0.62)
+            colour = (0.42, 0.47, 0.32) if rng.random() < 0.72 else (0.60, 0.63, 0.50)
             c.leaf(position, heading + side * rng.uniform(0.25, 1.1), rng.uniform(68, 112),
                    rng.uniform(17, 24), jitter(rng, colour, 0.1, 0.03), bend=rng.uniform(-0.15, 0.15),
                    rib=1.12)
@@ -215,7 +215,7 @@ def cell_leleshwa(c, rng):
             tip = points[-1]
             for _ in range(20):
                 c.dot((tip[0] + rng.gauss(0, 20), tip[1] + rng.gauss(0, 18)), rng.uniform(4, 7),
-                      jitter(rng, (0.82, 0.77, 0.62), 0.08))
+                      jitter(rng, (0.66, 0.62, 0.48), 0.08))
 
 
 def cell_eucalyptus(c, rng):
@@ -446,93 +446,99 @@ def cell_blooms(c, rng):
                   jitter(rng, (0.74, 0.66, 0.20), 0.2, 0.12))
 
 
-def spray(c, rng, palette, tips, length, width, count, fat=1.0, tip=1.0, rib=1.12, twig=(0.30, 0.24, 0.17),
-          shoots=13, spread=60.0):
-    """A ragged clump of leafy shoots that fills most of the card: deep green inside and low
-    down, yellow-green where the young growth catches the sun."""
-    heart = (MID, MID + 110)
-    ends = []
-    for i in range(shoots * 2):
-        angle = rng.uniform(0, 2 * math.pi)
-        reach = math.sqrt(rng.random()) * 390
-        ends.append((heart[0] + math.sin(angle) * reach, heart[1] - math.cos(angle) * reach * 0.92))
-    for end in ends[::3]:
-        c.line([(MID, BOTTOM - 40), heart, end], 6, 2, twig)
-    for end in sorted(ends, key=lambda e: -e[1]):
-        lit = min(max((BOTTOM - end[1]) / CELL, 0.0), 1.0)
-        outward = math.atan2(end[0] - heart[0], heart[1] - end[1] + 260)
-        for k in range(count // 2):
-            base = (end[0] + rng.gauss(0, spread * 1.3), end[1] + rng.gauss(0, spread * 1.3))
-            young = rng.random() < 0.05 + 0.3 * lit
-            colour = tips if young else palette[rng.randrange(len(palette))]
-            c.leaf(base, outward + rng.uniform(-1.6, 1.6), rng.uniform(*length), rng.uniform(*width),
-                   jitter(rng, colour, 0.14, 0.05), fat=fat, tip=tip, rib=rib)
+def sprig(c, rng, palette, young, length, width, density, twig=(0.24, 0.19, 0.13), fat=1.0, rib=1.12, sides=9):
+    """One leafy branch end: a stem with side twigs of uneven length, every leaf set on wood.
+    The gaps between the twigs are what break a crown's outline."""
+    main, angles = curve((MID, BOTTOM), rng.uniform(-0.12, 0.12), rng.uniform(760, 900), rng.uniform(-0.4, 0.4), 10)
+    c.line(main, 12, 4, twig)
+    shoots = [(main, angles, 0.3, 840.0)]
+    for i in range(sides):
+        t = 0.08 + 0.8 * i / sides + rng.uniform(-0.04, 0.04)
+        position, heading = at(main, angles, t)
+        side = 1 if i % 2 else -1
+        reach = rng.uniform(150, 500) * (1.0 - 0.35 * t)
+        points, turns = curve(position, heading + side * rng.uniform(0.55, 1.25), reach, -side * rng.uniform(0.0, 0.7), 8)
+        c.line(points, 7, 3, twig)
+        shoots.append((points, turns, 0.12, reach))
+    for points, turns, start, reach in shoots:
+        number = max(3, int(reach * (1.0 - start) * density / 100.0))
+        for k in range(number):
+            position, heading = at(points, turns, min(start + (1.0 - start) * k / (number - 1), 0.999))
+            colour = young if k >= number - 3 and rng.random() < 0.5 else palette[rng.randrange(len(palette))]
+            side = 1 if k % 2 else -1
+            c.leaf(position, heading + side * rng.uniform(0.35, 1.2) * (0.3 if k == number - 1 else 1.0),
+                   rng.uniform(*length), rng.uniform(*width), jitter(rng, tuple(min(v * 1.16, 1.0) for v in colour), 0.08, 0.03), fat=fat, rib=rib)
 
 
 def cell_sand_olive(c, rng):
     """Dodonaea: narrow upright leaves, sticky yellow-green."""
-    spray(c, rng, ((0.25, 0.38, 0.11), (0.33, 0.45, 0.13), (0.19, 0.30, 0.09)), (0.56, 0.62, 0.17),
-          (80, 125), (19, 27), 46, spread=48.0)
+    sprig(c, rng, ((0.23, 0.36, 0.11), (0.28, 0.41, 0.13), (0.19, 0.31, 0.10)), (0.36, 0.48, 0.15),
+          (70, 108), (20, 27), 8.5)
 
 
 def cell_croton(c, rng):
-    """Croton: broad pointed leaves, the old ones turning orange."""
-    spray(c, rng, ((0.17, 0.31, 0.09), (0.23, 0.38, 0.11), (0.13, 0.25, 0.09)), (0.45, 0.55, 0.19),
-          (92, 140), (54, 76), 22, fat=0.85, rib=1.28)
-    for _ in range(3):
-        c.leaf((MID + rng.gauss(0, 200), MID + rng.gauss(60, 180)), rng.uniform(-3, 3), rng.uniform(80, 120),
-               rng.uniform(46, 62), jitter(rng, (0.55, 0.42, 0.12), 0.12), fat=0.85, rib=1.25)
+    """Croton: broader pointed leaves, a few of the old ones turning."""
+    sprig(c, rng, ((0.17, 0.31, 0.10), (0.22, 0.36, 0.12), (0.14, 0.26, 0.10)), (0.34, 0.44, 0.17),
+          (74, 112), (40, 54), 5.2, fat=0.85, rib=1.22)
+    for _ in range(2):
+        c.leaf((MID + rng.gauss(0, 110), MID + rng.gauss(0, 130)), rng.uniform(-3, 3), rng.uniform(70, 96),
+               rng.uniform(36, 46), jitter(rng, (0.46, 0.34, 0.12), 0.1), fat=0.85, rib=1.2)
 
 
 def cell_searsia(c, rng):
-    """Searsia: small leaflets in threes, a dense dark bush."""
-    spray(c, rng, ((0.13, 0.27, 0.10), (0.18, 0.33, 0.12), (0.10, 0.21, 0.09)), (0.36, 0.49, 0.15),
-          (48, 70), (27, 38), 80, fat=1.2, spread=44.0)
+    """Searsia: small leaflets, a dense dark bush."""
+    sprig(c, rng, ((0.14, 0.27, 0.11), (0.18, 0.32, 0.12), (0.11, 0.22, 0.09)), (0.27, 0.39, 0.14),
+          (44, 66), (25, 34), 11.0, fat=1.15, sides=10)
 
 
 def cell_wild_olive(c, rng):
     """Wild olive: small leathery leaves, dull above with pale undersides."""
-    spray(c, rng, ((0.20, 0.29, 0.14), (0.27, 0.36, 0.18), (0.15, 0.23, 0.12), (0.49, 0.53, 0.34)),
-          (0.40, 0.48, 0.20), (66, 94), (20, 28), 62, spread=46.0)
+    sprig(c, rng, ((0.20, 0.29, 0.15), (0.25, 0.34, 0.18), (0.16, 0.24, 0.13), (0.36, 0.42, 0.28)),
+          (0.33, 0.41, 0.21), (58, 86), (19, 27), 9.5)
 
 
 def cell_broadleaf(c, rng):
     """Canopy tree: glossy rounded leaves."""
-    spray(c, rng, ((0.13, 0.29, 0.08), (0.19, 0.36, 0.10), (0.10, 0.22, 0.08)), (0.43, 0.56, 0.13),
-          (72, 104), (42, 58), 34, fat=1.1, rib=1.2)
+    sprig(c, rng, ((0.13, 0.27, 0.09), (0.17, 0.33, 0.11), (0.11, 0.22, 0.08)), (0.29, 0.43, 0.13),
+          (60, 88), (36, 48), 6.2, fat=1.1, rib=1.18)
 
 
 def cell_climber(c, rng):
-    """Scrambler: overlapping heart-shaped leaves on looping stems."""
-    for _ in range(9):
-        points, _ = curve((MID + rng.gauss(0, 260), rng.uniform(120, 420)), rng.uniform(2.4, 3.9),
-                          rng.uniform(380, 620), rng.uniform(-1.6, 1.6), 8)
-        c.line(points, 7, 3, (0.33, 0.38, 0.12))
-    spray(c, rng, ((0.29, 0.45, 0.10), (0.36, 0.52, 0.13), (0.21, 0.36, 0.09)), (0.58, 0.66, 0.18),
-          (58, 90), (50, 74), 26, fat=0.7, rib=1.3)
+    """Scrambler: heart-shaped leaves along looping stems."""
+    for _ in range(4):
+        points, turns = curve((MID + rng.gauss(0, 200), rng.uniform(220, 520)), rng.uniform(2.4, 3.9),
+                              rng.uniform(300, 520), rng.uniform(-1.6, 1.6), 8)
+        c.line(points, 6, 3, (0.30, 0.33, 0.12))
+        for k in range(9):
+            position, heading = at(points, turns, k / 9.0)
+            c.leaf(position, heading + rng.choice((-1, 1)) * rng.uniform(0.6, 1.4), rng.uniform(56, 82),
+                   rng.uniform(44, 62), jitter(rng, (0.27, 0.41, 0.11), 0.08), fat=0.7, rib=1.22)
+    sprig(c, rng, ((0.26, 0.40, 0.11), (0.30, 0.45, 0.13), (0.20, 0.33, 0.10)), (0.40, 0.52, 0.17),
+          (56, 82), (44, 60), 4.0, fat=0.7, rib=1.22)
 
 
 def cell_verge(c, rng, heads):
-    """Roadside grass: green at the foot, straw above, golden heads bending over."""
-    for _ in range(120):
+    """Roadside grass: green for most of its height, with fine straw-gold heads bending over."""
+    for _ in range(140):
         base = (MID + rng.gauss(0, 135), BOTTOM - rng.uniform(-4, 30))
         angle = rng.gauss(0, 0.3) + (base[0] - MID) / 800
-        length = rng.uniform(0.2, 0.74) * CELL * (1 - 0.15 * min(abs(angle), 1.2))
+        length = rng.uniform(0.2, 0.72) * CELL * (1 - 0.15 * min(abs(angle), 1.2))
         points, _ = curve(base, angle, length, angle * rng.uniform(0.3, 1.4) + rng.gauss(0, 0.35), 8)
-        green = jitter(rng, rng.choice(((0.25, 0.41, 0.09), (0.35, 0.49, 0.11), (0.18, 0.31, 0.08))), 0.12)
-        dry = jitter(rng, rng.choice(((0.45, 0.55, 0.14), (0.62, 0.57, 0.22), (0.34, 0.48, 0.11))), 0.1)
-        c.line(points[:7], 14, 8, green)
-        c.line(points[6:], 8, 3, dry)
+        green = jitter(rng, rng.choice(((0.24, 0.39, 0.10), (0.32, 0.46, 0.12), (0.18, 0.30, 0.09))), 0.1)
+        dry = jitter(rng, rng.choice(((0.38, 0.49, 0.14), (0.58, 0.55, 0.26), (0.30, 0.44, 0.11))), 0.08)
+        c.line(points[:8], 13, 7, green)
+        c.line(points[7:], 7, 2, dry)
     for _ in range(heads):
         start = (MID + rng.gauss(0, 110), BOTTOM - 10)
-        angle = rng.gauss(0, 0.24)
-        points, angles = curve(start, angle, rng.uniform(0.7, 0.98) * CELL,
-                               (1 if angle >= 0 else -1) * rng.uniform(0.3, 1.5), 12)
-        c.line(points, 8, 4, (0.52, 0.53, 0.19))
-        for k in range(22):
-            position, heading = at(points, angles, 0.78 + 0.219 * k / 21)
-            c.leaf(position, heading + rng.choice((-1, 1)) * rng.uniform(0.3, 0.9), rng.uniform(28, 50),
-                   rng.uniform(9, 14), jitter(rng, (0.76, 0.57, 0.18), 0.12, 0.05))
+        angle = rng.gauss(0, 0.26)
+        points, angles = curve(start, angle, rng.uniform(0.74, 1.08) * CELL,
+                               (1 if angle >= 0 else -1) * rng.uniform(0.6, 2.1), 16)
+        c.line(points[:9], 6, 4, (0.42, 0.48, 0.18))
+        c.line(points[8:], 4, 3, (0.66, 0.60, 0.33))
+        for k in range(18):
+            position, heading = at(points, angles, 0.8 + 0.199 * k / 17)
+            c.leaf(position, heading + rng.choice((-1, 1)) * rng.uniform(0.2, 0.6), rng.uniform(18, 32),
+                   rng.uniform(5, 8), jitter(rng, (0.75, 0.61, 0.27), 0.09, 0.02))
 
 
 LEAF_CELLS = [
@@ -563,8 +569,8 @@ LEAF_CELLS = [
     cell_wild_olive,                                   # 23
     cell_broadleaf,                                    # 24
     cell_climber,                                      # 25
-    lambda c, r: cell_verge(c, r, 15),                 # 26
-    lambda c, r: cell_verge(c, r, 6),                  # 27
+    lambda c, r: cell_verge(c, r, 20),                 # 26
+    lambda c, r: cell_verge(c, r, 8),                  # 27
 ]
 
 
@@ -798,4 +804,4 @@ def paint_all(folder):
     write_png(os.path.join(folder, "tex_solid_normal.png"), solid_normal)
     write_png(os.path.join(folder, "tex_rock.png"), rock)
     write_png(os.path.join(folder, "tex_rock_normal.png"), rock_normal)
-    return {"foliage": leaves, "grass": leaves, "solid": solid}
+    return {"foliage": leaves, "leafy": leaves, "grass": leaves, "solid": solid}

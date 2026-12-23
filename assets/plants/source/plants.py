@@ -522,43 +522,55 @@ def crown_core(p, centre, rx, ry, sides=7):
 
 
 def clump(p, centre, radius, sprays, size, cell, crown, height, phase, hang=0.0):
-    """Leaf sprays laid over a ball, facing outward, so the crown reads as lumpy masses."""
+    """Leafy branch ends reaching out of one mass, each to its own length, so that the outline
+    stays broken and there are gaps into the dark between them."""
+    sprays = int(sprays * 1.05 + 0.5)
+    size *= 1.0
     for n in range(sprays):
         y = 1.0 - 1.75 * (n + 0.5) / sprays
         ring = math.sqrt(max(1.0 - y * y, 0.0))
         angle = n * 2.39996 + phase
         out = v(math.cos(angle) * ring, y, math.sin(angle) * ring)
-        at = centre + out * radius * p.u(0.72, 1.12)
-        at[1] = max(at[1], 0.12)
-        along = norm(UP * (1.0 - 2.0 * hang) + p.around() * p.u(0.4, 1.2))
-        along = norm(along - out * np.dot(along, out) * 0.7)
-        across = norm(np.cross(out + p.around() * 0.45, along))
-        s = size * p.u(0.8, 1.25)
-        lit = min(max(at[1] / height, 0.0), 1.0)
-        normal = norm(out * 0.9 + norm(at - crown) * 0.6 + UP * 0.35)
-        p.leaf(at - along * s * 0.5, along, across, s, s, cell, normal,
-               wind=(trunk_weight(at[1], height), 0.7, 1.0), phase=phase + n * 0.6,
-               ao=min(1.0, 0.4 + 0.42 * lit + 0.25 * max(out[1], 0.0) + p.u(-0.05, 0.08)))
+        s = size * p.u(0.75, 1.2)
+        tip = centre + out * radius * (p.u(1.05, 1.22) if n % 6 == 0 else p.u(0.68, 1.04))
+        tip[1] = max(tip[1], 0.2)
+        along = norm(out + UP * (0.45 - 1.6 * hang) + p.around() * p.u(0.1, 0.7))
+        base = tip - along * s
+        base[1] = max(base[1], 0.04)
+        along = norm(tip - base)
+        # Every card is turned its own way; the shader hides those seen edge-on.
+        face = UP * 0.55 + p.around() * p.u(0.2, 1.1) + out * 0.35
+        face = norm(face - along * np.dot(face, along))
+        across = norm(np.cross(along, face))
+        lit = min(max(tip[1] / height, 0.0), 1.0)
+        normal = norm(out * 0.9 + norm(tip - crown) * 0.6 + UP * 0.35)
+        p.leaf(base, along, across, s, s * p.u(0.82, 1.0), cell, normal,
+               wind=(trunk_weight(tip[1], height), 0.7, 1.0), phase=phase + n * 0.6,
+               ao=min(1.0, 0.36 + 0.44 * lit + 0.28 * max(out[1], 0.0) + p.u(-0.05, 0.06)), material="leafy")
+        if p.lod == 0 and n % 11 == 0:
+            p.tube([centre - UP * radius * 0.2, lerp(base, tip, 0.45)],
+                   0.022, 0.006, 3, SHRUB_BARK, height, (0.0, 0.5), phase, cap=False)
 
 
 def bush(p, cell, height, radius, clumps, sprays, size, upright):
-    """An evergreen bush: several rounded, uneven masses of leaf reaching to the ground."""
+    """An evergreen bush: uneven masses of leaf on their own limbs, reaching to the ground."""
     crown = v(0, height * 0.45, 0)
     turn = p.u(0, 6.28)
-    crown_core(p, v(0, height * 0.42, 0), radius * 0.62, height * 0.36)
+    if p.lod == 1:  # close up, one looks into the limbs instead
+        crown_core(p, v(0, height * 0.34, 0), radius * 0.36, height * 0.24)
     for i in range(clumps):
         x, z = sunflower(clumps - 1, i, turn) if i else (0.0, 0.0)
         ring = math.hypot(x, z)
-        lump = radius * p.u(0.36, 0.52)
+        lump = radius * p.u(0.28, 0.56)
         top = height - lump * 0.9
-        y = top - height * (0.55 - upright * 0.3) * ring * ring - p.u(0.0, 0.3) * height * (i > 0)
-        centre = v(x * (radius - lump * 0.6), max(y, lump * 0.55), z * (radius - lump * 0.6))
+        y = top - height * (0.55 - upright * 0.3) * ring * ring - p.u(0.0, 0.42) * height * (i > 0)
+        push = (radius - lump * 0.6) * p.u(0.8, 1.2)
+        centre = v(x * push, max(y, lump * 0.55), z * push)
         clump(p, centre, lump, sprays, size, cell, crown, height, i * 1.9)
-    for s in range(4):
-        stem = bent(v(0, -0.1, 0) + p.around() * 0.12, norm(UP + p.around() * p.u(0.3, 0.8)), height * 0.6, UP,
-                    3, 0.15, p.r)
-        p.tube(stem, 0.02 * height, 0.008, 3, SHRUB_BARK, height, (0.0, 0.4), s, cap=False)
-    p.flush_cards(keep=3, grow=1.65)
+        root = v(x * 0.12, -0.1, z * 0.12)
+        p.tube(bezier(root, lerp(root, centre, 0.2) + v(0, height * 0.2, 0), lerp(root, centre, 0.7), centre, 2),
+               0.016 * height, 0.008, 3, SHRUB_BARK, height, (0.0, 0.4), i, cap=False)
+    p.flush_cards(keep=5, grow=2.05)
 
 
 def broadleaf(p, height, radius, clumps, cell):
@@ -568,7 +580,6 @@ def broadleaf(p, height, radius, clumps, cell):
     p.tube(trunk, 0.032 * height, 0.024 * height, 7, SHRUB_BARK, height, repeats=2, swell=1.5, cap=False)
     crown = v(0, height * 0.66, 0)
     turn = p.u(0, 6.28)
-    crown_core(p, crown, radius * 0.6, height * 0.21, 8)
     for i in range(clumps):
         y = 1.0 - 1.6 * (i + 0.5) / clumps
         ring = math.sqrt(max(1.0 - y * y, 0.0))
@@ -576,7 +587,7 @@ def broadleaf(p, height, radius, clumps, cell):
         lump = radius * p.u(0.32, 0.47)
         centre = crown + v(math.cos(angle) * ring * (radius - lump * 0.5), y * (height * 0.33 - lump * 0.4),
                            math.sin(angle) * ring * (radius - lump * 0.5)) * p.u(0.8, 1.15)
-        clump(p, centre, lump, 32, 0.78, cell, crown, height, i * 1.3)
+        clump(p, centre, lump * p.u(0.85, 1.15), 40, 0.8, cell, crown, height, i * 1.3)
         if i % 2 == 0:
             limb = bezier(fork, lerp(fork, centre, 0.25) + v(0, height * 0.08, 0), lerp(fork, centre, 0.7), centre, 4)
             p.tube(limb, 0.015 * height, 0.008, 4, SHRUB_BARK, height, (0.0, 0.4), i, cap=False)
@@ -603,7 +614,7 @@ def lone_tree(p, height):
 def climber(p, height, radius):
     """A tangled mound of creeper that drapes over whatever stands beside it."""
     crown = v(0, height * 0.25, 0)
-    crown_core(p, v(0, height * 0.22, 0), radius * 0.62, height * 0.5)
+    crown_core(p, v(0, height * 0.2, 0), radius * 0.5, height * 0.4)
     turn = p.u(0, 6.28)
     for i in range(10):
         x, z = sunflower(10, i, turn)

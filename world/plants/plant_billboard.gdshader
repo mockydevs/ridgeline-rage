@@ -13,26 +13,34 @@ uniform float translucency = 0.4;
 uniform float coverage_boost = 0.45;
 uniform vec3 soil_colour : source_color = vec3(0.50, 0.36, 0.25);
 uniform vec4 boxes[64]; // half width, bottom, top, depth radius
-uniform vec4 extras[64]; // shrink start, shrink end, soil blend height
+uniform vec4 extras[64]; // shrink start, shrink end, soil blend height, first other crown shape
 
 varying vec3 card_normal;
 varying float soil_height;
 
 void vertex() {
 	vec3 origin = MODEL_MATRIX[3].xyz;
+	float wide = length(MODEL_MATRIX[0].xyz);
 	float size = length(MODEL_MATRIX[1].xyz);
 	// Merged cards are a unit square and name their kind in the fourth custom value.
 	bool merged = INSTANCE_CUSTOM.a > 0.5;
 	int slot = merged ? int(INSTANCE_CUSTOM.a + 0.5) - 1
 			: int(floor(UV.x * SHEET_CELLS)) + int(SHEET_CELLS) * int(floor(UV.y * SHEET_CELLS));
 	slot = clamp(slot, 0, SLOTS - 1);
+	vec2 local = merged ? UV : fract(UV * SHEET_CELLS);
+	// Some kinds have two more crown shapes; where the plant stands picks one.
+	float first = extras[slot].w;
+	if (first > 0.5) {
+		int pick = int(fract(origin.x * 0.367 + origin.z * 0.593) * 3.0);
+		if (pick > 0) {
+			slot = clamp(int(first + 0.5) + pick - 1, 0, SLOTS - 1);
+		}
+	}
 	vec4 box = boxes[slot];
 	vec4 extra = extras[slot];
 	vec2 corner = UV2;
-	if (merged) {
-		UV = (vec2(float(slot % int(SHEET_CELLS)), float(slot / int(SHEET_CELLS)))
-				+ clamp(UV, vec2(0.002), vec2(0.998))) / SHEET_CELLS;
-	}
+	UV = (vec2(float(slot % int(SHEET_CELLS)), float(slot / int(SHEET_CELLS)))
+			+ clamp(local, vec2(0.002), vec2(0.998))) / SHEET_CELLS;
 	float x = corner.x * box.x;
 	float y = corner.y > 0.0 ? box.z : box.y;
 	// Half the plants are mirrored, so neighbours of a kind do not repeat.
@@ -46,7 +54,7 @@ void vertex() {
 		shrink = 1.0 - smoothstep(extra.x, extra.y, distance(CAMERA_POSITION_WORLD.xz, origin.xz));
 	}
 	// Brought forward a little so that a slope behind does not cut into the card.
-	vec3 offset = (right * x * mirror + up * y + to_camera * box.w * 0.4) * size * shrink;
+	vec3 offset = (right * x * wide * mirror + up * y * size + to_camera * box.w * 0.4 * wide) * shrink;
 	VERTEX = plant_to_local(offset, MODEL_MATRIX);
 	// A rounded normal lights the flat card like the mass of leaves it stands for.
 	card_normal = normalize(right * corner.x * mirror * 0.75 + up * (corner.y > 0.0 ? 0.6 : -0.2)

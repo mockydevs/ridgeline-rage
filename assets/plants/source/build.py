@@ -29,7 +29,7 @@ DISTANCES = {
     "tree": (45.0, 130.0, 900.0),
     "shrub": (20.0, 48.0, 300.0),
     "grass": (22.0, 42.0, 95.0),
-    "bush": (20.0, 38.0, 450.0),
+    "bush": (18.0, 34.0, 450.0),
     "ground": (20.0, 38.0, 70.0),
     "wood": (25.0, 55.0, 130.0),
     "crop": (30.0, 80.0, 600.0),
@@ -40,6 +40,11 @@ DISTANCES = {
 # How much of the bush country each kind makes up, for the canopy map.
 CANOPY = {"bush_sand_olive": 3, "bush_croton": 3, "bush_searsia": 4, "bush_wild_olive": 2, "climber": 1,
           "leleshwa_a": 1, "tree_round_a": 0.6}
+
+
+# These get two more far crowns each, in the free tiles after the last plant.
+SHAPED = ["leleshwa_a", "leleshwa_b", "bush_sand_olive", "bush_croton", "bush_searsia", "bush_wild_olive", "climber",
+          "tree_round_a", "tree_round_b"]
 
 
 def to_blender(points):
@@ -143,6 +148,11 @@ def main():
         else:
             far, billboard = sheet.far(Builder, near, category, slot)
             billboard["soil"] = 0.22 if category == "grass" else 0.0
+            if kind in SHAPED:
+                first = len(plants.PLANTS) + 2 * SHAPED.index(kind)
+                if first + 2 > impostor.COLUMNS * impostor.ROWS:
+                    raise SystemExit("tex_far.png has no room for more crown shapes")
+                billboard["more"] = [sheet.far(Builder, near, category, first + i, i + 1)[1] for i in range(2)]
             billboard["shrink"] = [68.0, 97.0] if category == "grass" else (
                 [DISTANCES[category][2] * 0.8, DISTANCES[category][2]] if category != "tree" else [0.0, 0.0])
         levels = [near, mid, far]
@@ -163,10 +173,14 @@ def main():
         built[kind] = describe(kind, levels, "rock", spec[3], {"type": spec[2]})
         print(kind, built[kind]["triangles"], built[kind]["height"], built[kind]["radius"])
     write_png(far_path, sheet.image)
-    colour_map, normal_map, mean = impostor.canopy(painted, {
-        name: (plants.grow(name, 0), weight) for name, weight in CANOPY.items()})
-    write_png(os.path.join(OUT, "tex_canopy.png"), colour_map)
-    write_png(os.path.join(OUT, "tex_canopy_normal.png"), normal_map)
+    grown = {name: (plants.grow(name, 0), weight) for name, weight in CANOPY.items()}
+    means = []
+    for suffix, seed in (("", 77), ("_b", 1201)):
+        colour_map, normal_map, mean = impostor.canopy(painted, grown, seed)
+        write_png(os.path.join(OUT, "tex_canopy%s.png" % suffix), colour_map)
+        write_png(os.path.join(OUT, "tex_canopy%s_normal.png" % suffix), normal_map)
+        means.append(mean)
+    mean = [round(sum(m[i] for m in means) / len(means), 4) for i in range(3)]
     meta = [built[kind] for kind in list(plants.PLANTS) + list(rocks.ROCKS) if kind in built]
     with open(json_path, "w", newline="\n") as handle:
         json.dump({"kinds": meta, "canopy": {

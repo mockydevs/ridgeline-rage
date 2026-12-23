@@ -32,6 +32,8 @@ const LINE_CELL: float = 8.0
 const BLOCK_CELL: float = 6.0
 ## How far beyond the keep-out distance the trail still thins the grass.
 const VERGE: float = 3.0
+## What the terrain should wear in the open patches and under the verge, so grass fades into it.
+const GLADE_COLOUR: Color = Color(0.27, 0.29, 0.11)
 
 
 ## area is in the XZ plane (Rect2 y is world Z). Options, all optional:
@@ -73,9 +75,10 @@ class _Run:
 	const BUSHES: Array[StringName] = [&"bush_searsia", &"bush_croton", &"bush_sand_olive", &"bush_wild_olive",
 			&"climber"]
 	## rgb multipliers, so that a hillside reads as many species.
-	const GREENS: Array[Color] = [Color(1.0, 1.0, 1.0), Color(1.25, 1.14, 0.7), Color(0.68, 0.8, 0.76),
-			Color(1.12, 0.98, 0.68), Color(0.85, 1.02, 0.84), Color(0.9, 0.92, 0.95)]
-	const BUSH_STEP: float = 2.3
+	const GREENS: Array[Color] = [Color(1.0, 1.0, 1.0), Color(1.12, 1.06, 0.82), Color(0.68, 0.8, 0.76),
+			Color(1.06, 0.98, 0.78), Color(0.85, 1.02, 0.84), Color(0.9, 0.92, 0.95)]
+	const BUSH_STEP: float = 2.35
+	var uneven: bool = false
 
 	var area: Rect2
 	var height: Callable
@@ -156,7 +159,12 @@ class _Run:
 		if not placed.has(kind):
 			placed[kind] = []
 			colours[kind] = []
-		(placed[kind] as Array).append(Transform3D(basis.scaled_local(Vector3.ONE * size),
+		var scale: Vector3 = Vector3.ONE * size
+		if uneven and PlantLibrary.scene_info(kind)["category"] in [&"bush", &"tree", &"shrub"]:
+			# Width and height vary apart, or a hillside looks like rows of balls.
+			var width: float = size * rng.randf_range(0.82, 1.18)
+			scale = Vector3(width, size * rng.randf_range(0.72, 1.3), width)
+		(placed[kind] as Array).append(Transform3D(basis.scaled_local(scale),
 				Vector3(at.x, _height_at(at.x, at.y) - sink * size, at.y)))
 		var own: Color = PlantField.default_colour(Vector3(at.x, 0.0, at.y))
 		(colours[kind] as Array).append(Color(own.r * tint.r, own.g * tint.g, own.b * tint.b, 1.0))
@@ -282,6 +290,7 @@ class _Run:
 	# -------- escarpment
 
 	func escarpment() -> void:
+		uneven = true
 		var low: float = INF
 		var high: float = -INF
 		for i: int in 9:
@@ -374,21 +383,29 @@ class _Run:
 				size *= 1.0 + clampf(hollow * 0.18, -0.2, 0.3)
 				var tint: Color = GREENS[shade]
 				if kind == &"leleshwa_a" or kind == &"leleshwa_b":
-					tint = Color(1.0, 1.02, 0.95)
+					tint = Color(0.66, 0.75, 0.64) # dull grey-green, little lighter than its neighbours
 					size *= 0.9
 				elif hollow > 0.6:
 					tint = Color(tint.r * 0.82, tint.g * 0.86, tint.b * 0.86)
-				var reach: float = float(PlantLibrary.scene_info(kind)["radius"]) * size
+				var reach: float = float(PlantLibrary.scene_info(kind)["radius"]) * size * 1.18
 				if distance < keep + reach * 0.65 + 0.9 or _blocked(at, -0.2):
 					continue
 				_add(kind, at, size, 0.0, 0.12 + slope * 0.008, tint)
 
+	## Open ground among the bush: short grass and seedlings. The seedlings are bushes, so they are
+	## still there far off, where grass alone would fade and leave something like a lawn.
 	func _glade(at: Vector2, step: float) -> void:
-		for i: int in 10:
-			var here: Vector2 = at + Vector2(rng.randf() - 0.5, rng.randf() - 0.5) * step * 1.4
-			if area.has_point(here) and not _blocked(here, 0.0):
-				var kind: StringName = [&"grass_verge_b", &"grass_verge_a", &"grass_straw"][rng.randi_range(0, 2)]
-				_add(kind, here, rng.randf_range(0.9, 1.45), 0.3, 0.01, Color(0.92, 1.05, 0.85))
+		for i: int in 9:
+			var here: Vector2 = at + Vector2(rng.randf() - 0.5, rng.randf() - 0.5) * step * 1.5
+			if not area.has_point(here) or _blocked(here, 0.0):
+				continue
+			if i < 3:
+				var young: StringName = [&"bush_searsia", &"bush_sand_olive", &"leleshwa_b"][rng.randi_range(0, 2)]
+				if trail_distance(here) > keep + 2.0:
+					_add(young, here, rng.randf_range(0.2, 0.55), 0.0, 0.04, Color(0.86, 0.9, 0.72))
+			else:
+				var kind: StringName = [&"grass_verge_b", &"grass_tuft", &"grass_straw"][rng.randi_range(0, 2)]
+				_add(kind, here, rng.randf_range(0.45, 0.8), 0.4, 0.04, Color(0.8, 0.92, 0.68))
 
 	## A thick band of tall grass along both sides of every trail, broken by low bushes.
 	func _verges() -> void:
@@ -406,7 +423,7 @@ class _Run:
 							var at: Vector2 = a + along * (walked + rng.randf_range(-0.25, 0.25)) \
 									+ across * side * (keep + 0.25 + row * 0.5 + rng.randf_range(-0.2, 0.2))
 							_verge_tuft(at, row)
-						if rng.randf() < 0.1:
+						if rng.randf() < 0.17:
 							var spot: Vector2 = a + along * walked + across * side * (keep + rng.randf_range(1.2, 2.4))
 							var kind: StringName = [&"bush_searsia", &"bush_sand_olive"][rng.randi_range(0, 1)]
 							_try(kind, spot, rng.randf_range(0.4, 0.65), 0.0,
@@ -415,9 +432,12 @@ class _Run:
 				walked -= length
 
 	func _verge_tuft(at: Vector2, row: int) -> void:
-		var size: float = rng.randf_range(0.85, 1.3) * (0.7 if row == 0 else 1.0)
-		var tall: bool = rng.randf() < (0.3 if row == 0 else 0.6)
-		var warm: float = species.get_noise_2d(at.y * 3.0, at.x * 3.0) * 0.12
-		if area.has_point(at) and trail_distance(at) >= keep + 0.15 and not _blocked(at, -0.3):
+		# Slow noise along the road: tall stretches, short ones and a few gaps.
+		var swell: float = patches.get_noise_2d(at.x * 3.1, at.y * 3.1)
+		var size: float = rng.randf_range(0.8, 1.2) * clampf(1.0 + swell * 1.1, 0.55, 1.4) * (0.65 if row == 0 else 1.0)
+		var tall: bool = rng.randf() < (0.25 if row == 0 else 0.55)
+		var thin: bool = rng.randf() < clampf(-swell * 2.2 - 0.25, 0.0, 0.85)
+		var warm: float = species.get_noise_2d(at.y * 3.0, at.x * 3.0) * 0.08
+		if not thin and area.has_point(at) and trail_distance(at) >= keep + 0.15 and not _blocked(at, -0.3):
 			_add(&"grass_verge_a" if tall else &"grass_verge_b", at, size, 0.3, 0.02,
-					Color(1.0 + warm, 1.0, 1.0 - warm))
+					Color(0.95 + warm, 1.0, 0.95 - warm))

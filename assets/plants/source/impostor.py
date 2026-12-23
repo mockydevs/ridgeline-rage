@@ -83,12 +83,29 @@ class Sheet:
         self.image = np.zeros((ROWS * TILE, COLUMNS * TILE, 4)) if image is None else image.copy()
         self.textures = prepare(textures)
 
-    def far(self, builder_type, near, category, slot):
-        """Returns the far mesh and what the shader needs to know about it."""
+    def far(self, builder_type, near, category, slot, shape=0):
+        """Returns the far mesh and what the shader needs to know about it. Shapes 1 and 2 are
+        other crowns made from the same plant, for the merged cards to pick from."""
         cos, sin = math.cos(ELEVATION), math.sin(ELEVATION)
         low, high = near.bounds()
         half = float(max(abs(low[0]), abs(high[0])))
         flat = {name: np.array(s.position) for name, s in near.surfaces.items() if s.position}
+        if shape:
+            turn = 2.1 * shape
+            c, s = math.cos(turn), math.sin(turn)
+            tall = float(high[1])
+            for name, p in flat.items():
+                x, y, z = p[:, 0] * c + p[:, 2] * s, p[:, 1].copy(), -p[:, 0] * s + p[:, 2] * c
+                side = np.clip(x / max(half, 0.1), -1, 1)
+                up = np.clip(y / max(tall, 0.1), 0, 1)
+                if shape == 1:  # leaning, one shoulder much higher than the other
+                    y = y * (1.0 + 0.45 * side)
+                    x = x + 0.2 * half * up
+                else:  # two heads with a saddle between them
+                    y = y * (0.62 + 0.6 * np.abs(np.sin(side * 2.6)))
+                    x = x * (1.0 + 0.2 * (1.0 - up))
+                flat[name] = np.stack((x, y, z), axis=1)
+            half = float(max(np.abs(p[:, 0]).max() for p in flat.values()))
         ups = np.concatenate([p[:, 1] * cos - p[:, 2] * sin for p in flat.values()])
         bottom, top = max(float(ups.min()), -0.3), float(ups.max())
         colour = np.zeros((RENDER, RENDER, 3))
@@ -109,10 +126,10 @@ class Sheet:
                 colour[grown] = np.roll(colour, shift, axis)[grown]
                 wood = wood | grown
         cover = (leaves | wood).astype(float)
-        if category in ("bush", "shrub"):
+        if category in ("bush", "shrub", "tree"):
             # A distant crown is read by its shaded skirt more than by its leaves.
             rise = np.linspace(1.0, 0.0, RENDER)[:, None]
-            colour = colour * (0.55 + 0.55 * np.clip(rise * 1.3, 0, 1))[:, :, None]
+            colour = colour * (0.56 + 0.46 * np.clip((rise - 0.08) * 2.6, 0, 1))[:, :, None]
         colour = colour * cover[:, :, None]
         for _ in range(2):
             colour, cover = halve(colour), halve(cover)
@@ -141,51 +158,63 @@ class Sheet:
 
 # ------------------------------------------------------------------ canopy
 
-CANOPY_METRES = 16.0
-CANOPY_HEIGHT = 6.0
+CANOPY_METRES = 40.0
+CANOPY_HEIGHT = 7.0
 CANOPY_PIXELS = 1024
 
 
-def canopy(textures, plants):
-    """Bush country seen from straight above, wrapping at its edges.
+def canopy(textures, plants, seed=77):
+    """Bush country seen from straight above, wrapping at its edges. Crowns gather in knots of
+    mixed sizes with dark hollows between, so that no rows show when it repeats.
 
     plants: {name: (builder, weight)}. Returns (colour + height, normal + roughness, mean colour).
     """
     ready = prepare(textures)
     size = CANOPY_PIXELS
-    rng = random.Random(77)
+    rng = random.Random(seed)
     colour = np.zeros((size, size, 3))
-    colour[:] = (0.10, 0.13, 0.06)
+    colour[:] = (0.09, 0.12, 0.055)
     depth = np.zeros((size, size))
     mask = np.zeros((size, size), bool)
     names = list(plants)
     weights = [plants[n][1] for n in names]
-    cells = 7
-    step = CANOPY_METRES / cells
-    for i in range(cells):
-        for j in range(cells):
-            builder = plants[rng.choices(names, weights)[0]][0]
-            at = ((i + rng.random()) * step, (j + rng.random()) * step)
-            turn, scale = rng.uniform(0, 2 * math.pi), rng.uniform(0.7, 1.15)
-            tint = rng.choice(((1.0, 1.0, 1.0), (1.18, 1.1, 0.8), (0.75, 0.85, 0.8), (1.1, 1.0, 0.75)))
-            c, s = math.cos(turn), math.sin(turn)
-            for name, surface in builder.surfaces.items():
-                tex, alpha = ready[name]
-                p = np.array(surface.position) * scale
-                x = p[:, 0] * c + p[:, 2] * s + at[0]
-                z = -p[:, 0] * s + p[:, 2] * c + at[1]
-                for ox in (-CANOPY_METRES, 0.0, CANOPY_METRES):
-                    for oz in (-CANOPY_METRES, 0.0, CANOPY_METRES):
-                        screen = np.stack((x + ox, z + oz), axis=1) * (size / CANOPY_METRES)
-                        if (screen.max(axis=0) < 0).any() or (screen.min(axis=0) > size).any():
-                            continue
-                        draw(tex * np.array(tint), alpha, surface, screen, p[:, 1], colour, depth, mask)
+    tints = ((1.0, 1.0, 1.0), (1.14, 1.08, 0.82), (0.75, 0.85, 0.8), (1.08, 1.0, 0.78), (0.9, 0.95, 0.9))
+    spots = []
+    # An even scatter first, so there is no large bare patch, then knots on top of it.
+    for i in range(12):
+        for j in range(12):
+            if rng.random() < 0.8:
+                spots.append(((i + rng.uniform(-0.3, 1.3)) / 12, (j + rng.uniform(-0.3, 1.3)) / 12,
+                              rng.uniform(0.6, 1.1), rng.randrange(len(tints))))
+    for _ in range(34):
+        x, z, tint = rng.random(), rng.random(), rng.randrange(len(tints))
+        for _ in range(rng.randint(2, 7)):
+            spots.append((x + rng.gauss(0, 0.035), z + rng.gauss(0, 0.035), rng.uniform(0.8, 1.5), tint))
+    for x0, z0, scale, shade in spots:
+        builder = plants[rng.choices(names, weights)[0]][0]
+        turn = rng.uniform(0, 2 * math.pi)
+        c, s = math.cos(turn), math.sin(turn)
+        light = rng.uniform(0.82, 1.15)
+        tint = np.array(tints[shade]) * light
+        for name, surface in builder.surfaces.items():
+            tex, alpha = ready[name]
+            p = np.array(surface.position) * scale
+            x = p[:, 0] * c + p[:, 2] * s + (x0 % 1.0) * CANOPY_METRES
+            z = -p[:, 0] * s + p[:, 2] * c + (z0 % 1.0) * CANOPY_METRES
+            for ox in (-CANOPY_METRES, 0.0, CANOPY_METRES):
+                for oz in (-CANOPY_METRES, 0.0, CANOPY_METRES):
+                    screen = np.stack((x + ox, z + oz), axis=1) * (size / CANOPY_METRES)
+                    if (screen.max(axis=0) < 0).any() or (screen.min(axis=0) > size).any():
+                        continue
+                    draw(tex * tint, alpha, surface, screen, p[:, 1], colour, depth, mask)
     height = np.clip(depth / CANOPY_HEIGHT, 0, 1)
     soft = height.copy()
     for shift in (1, 2, 4, 8):
         soft = (soft + np.roll(soft, shift, 0) + np.roll(soft, -shift, 0)
                 + np.roll(soft, shift, 1) + np.roll(soft, -shift, 1)) / 5
-    scale = CANOPY_HEIGHT * size / CANOPY_METRES * 0.5
+    # Low ground between crowns lies in their shade.
+    colour = colour * (0.62 + 0.5 * np.clip(soft * 2.4, 0, 1))[:, :, None]
+    scale = CANOPY_HEIGHT * size / CANOPY_METRES * 0.7
     dx = (np.roll(soft, -1, 1) - np.roll(soft, 1, 1)) * scale
     dy = (np.roll(soft, -1, 0) - np.roll(soft, 1, 0)) * scale
     normal = np.stack((-dx, dy, np.ones_like(soft)), axis=2)

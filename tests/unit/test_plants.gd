@@ -210,7 +210,7 @@ func test_escarpment_closes_over_the_slope_and_leaves_the_riding_line_clear() ->
 		var info: Dictionary = PlantLibrary.scene_info(kind)
 		for at: Transform3D in placed[kind]:
 			var distance: float = _flat_distance(at.origin, _trail())
-			var reach: float = float(info["radius"]) * at.basis.get_scale().y
+			var reach: float = float(info["radius"]) * at.basis.get_scale().x
 			if info["category"] == &"grass":
 				if distance < TRAIL_DISTANCE:
 					in_the_way += 1
@@ -218,13 +218,13 @@ func test_escarpment_closes_over_the_slope_and_leaves_the_riding_line_clear() ->
 					verge += 1
 				continue
 			if info["collision"]["type"] == &"cylinder":
-				reach = (info["collision"]["shape"] as CylinderShape3D).radius * at.basis.get_scale().y
+				reach = (info["collision"]["shape"] as CylinderShape3D).radius * at.basis.get_scale().x
 			# Bushes may lean in over the edge, never as far as the middle half of the strip.
 			var lean: float = reach if info["collision"]["shape"] != null else reach * 0.6
 			if distance - lean < TRAIL_DISTANCE - 0.01:
 				in_the_way += 1
 			if info["category"] == &"bush" or String(kind).begins_with("leleshwa"):
-				crowns.append(Vector3(at.origin.x, at.origin.z, float(info["radius"]) * at.basis.get_scale().y))
+				crowns.append(Vector3(at.origin.x, at.origin.z, float(info["radius"]) * at.basis.get_scale().x))
 	check(in_the_way == 0, "%d plants stand in the riding line" % in_the_way)
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	rng.seed = 1
@@ -271,6 +271,21 @@ func test_canopy_map_for_the_terrain() -> void:
 	var canopy: Dictionary = PlantLibrary.canopy()
 	var image: Image = (canopy["albedo_height"] as Texture2D).get_image()
 	check(image.get_width() == 1024 and image.has_mipmaps(), "a mipmapped 1024 px tile")
-	check(float(canopy["tile_metres"]) >= 12.0 and float(canopy["tile_metres"]) <= 20.0, "12 to 20 m across")
+	check(float(canopy["tile_metres"]) >= 35.0 and float(canopy["tile_metres"]) <= 45.0, "about 40 m across")
+	var second: Image = (canopy["albedo_height_b"] as Texture2D).get_image()
+	check(second.get_width() == 1024 and second.has_mipmaps(), "and a second tile to mix with it")
 	var colour: Color = canopy["colour"]
 	check(colour.g > colour.r and colour.g > colour.b, "bush country is green: %s" % colour)
+
+
+func test_no_level_switch_leaves_a_hole() -> void:
+	# A margin would hide both levels of a chunk that the camera first sees inside it.
+	var field: PlantField = PlantField.new()
+	tree.root.add_child(field)
+	field.set_instances(&"bush_croton", [Transform3D.IDENTITY] as Array[Transform3D])
+	field.build_cards()
+	for node: Node in field.get_children():
+		var level: MultiMeshInstance3D = node as MultiMeshInstance3D
+		check(level.visibility_range_begin_margin == 0.0 and level.visibility_range_end_margin == 0.0,
+				"%s switches without a gap" % level.name)
+	field.free()

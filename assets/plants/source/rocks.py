@@ -71,31 +71,38 @@ def shape(directions, scale, seed, cuts, rough, fine=True):
     """Turns unit directions into a weathered rock: rounded but uneven, with joint faces
     worn blunt, ledges along tilted bands and a few cracks in the surface itself."""
     rng = np.random.default_rng(seed)
-    radius = 1.0 + 0.27 * noise3(directions, 1.25, seed, 2)
+    radius = 1.0 + 0.24 * noise3(directions, 1.25, seed, 2)
     points = directions * radius[:, None]
     for _ in range(cuts):
         n = rng.normal(size=3)
         n /= np.linalg.norm(n)
-        limit = rng.uniform(0.68, 0.92)
+        limit = rng.uniform(0.66, 0.9)
         over = points @ n - limit
-        points -= (np.clip(over, 0, None) * 0.72)[:, None] * n
+        points -= (np.clip(over, 0, None) * 0.9)[:, None] * n  # a split face, nearly flat
     # Banding: each layer steps out a little and undercuts the one above.
     axis = np.array((rng.uniform(-0.35, 0.35), 1.0, rng.uniform(-0.35, 0.35)))
     axis /= np.linalg.norm(axis)
     band = points @ axis * rng.uniform(2.6, 3.4) + 0.7 * noise3(directions, 2.0, seed + 7, 2)
     step = band - np.floor(band)
-    ledge = np.clip(step / 0.75, 0, 1) - np.clip((step - 0.75) / 0.25, 0, 1)
-    points += directions * (0.075 * (ledge - 0.5))[:, None]
+    ledge = np.clip(step / 0.86, 0, 1) - np.clip((step - 0.86) / 0.14, 0, 1)
+    points += directions * (0.12 * (ledge - 0.5))[:, None]
     points += directions * (rough * noise3(directions, 3.2, seed + 1, 3))[:, None]
     if fine:
         crack = np.clip(1.0 - np.abs(noise3(directions, 1.7, seed + 3)) / 0.09, 0, 1)
         wanted = np.clip(noise3(directions, 0.9, seed + 4) * 3.0, 0, 1)
         points -= directions * (0.07 * crack * wanted)[:, None]
+        # Joints: straight, narrow clefts where the rock has parted along a plane.
+        for _ in range(3):
+            n = rng.normal(size=3)
+            n /= np.linalg.norm(n)
+            wander = 0.035 * noise3(directions, 2.4, seed + 9, 2)
+            cleft = np.clip(1.0 - np.abs(directions @ n - rng.uniform(-0.35, 0.35) + wander) / 0.075, 0, 1)
+            points -= directions * (0.13 * cleft * np.clip(noise3(directions, 1.1, seed + 11) * 2.0 + 0.6, 0, 1))[:, None]
     points[:, 1] = np.where(points[:, 1] < -0.45, -0.45 + (points[:, 1] + 0.45) * 0.15, points[:, 1])
     return points * np.array(scale)
 
 
-def add_mesh(surface, points, faces, ao, sharp=math.radians(58)):
+def add_mesh(surface, points, faces, ao, sharp=math.radians(42)):
     """Adds triangles, smoothing only across edges flatter than `sharp`."""
     faces = np.array(faces)
     normals = np.cross(points[faces[:, 1]] - points[faces[:, 0]], points[faces[:, 2]] - points[faces[:, 0]])

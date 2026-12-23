@@ -11,7 +11,9 @@ const COLLISION_KEEP: float = 40.0
 const HASH_CELL: float = 16.0
 const PUSH_RADIUS: float = 1.3
 const COLLISION_INTERVAL: float = 0.2
-const LEVEL_MARGIN: float = 2.0
+## Godot treats a margin as hysteresis and draws nothing at all for a chunk first seen inside it, so
+## a camera that cuts or a rider who spawns there would find holes in the bush. Keep it at zero.
+const LEVEL_MARGIN: float = 0.0
 
 ## Multiplies every level distance; lower it for weak machines.
 @export var detail_scale: float = 1.0
@@ -88,11 +90,17 @@ func set_instances(kind: StringName, transforms: Array[Transform3D], colours := 
 			var node: MultiMeshInstance3D = _make_chunk("%s_%d_%d_%s" % [kind, key.x, key.y,
 					PlantLibrary.LEVELS[level]], multimesh, chunk, centre, begin, end)
 			node.cast_shadow = _shadow(category, level, info["height"])
-			if level == 0 and category == &"bush" and node.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_ON:
-				# Alpha-tested leaves are dear in every shadow cascade: a small solid lump casts instead.
+			var lump: bool = (level == 0 and category == &"bush") or (level == 1 and category == &"tree")
+			if lump and node.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_ON and not board.is_empty():
+				# Alpha-tested leaves are dear in every shadow cascade: a small solid lump casts instead,
+				# for a tree only where its crown is.
 				node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-				var proxy: MultiMesh = multimesh.duplicate()
-				proxy.mesh = PlantLibrary.shadow_mesh(kind)
+				var proxy: MultiMesh = MultiMesh.new()
+				proxy.transform_format = MultiMesh.TRANSFORM_3D
+				proxy.mesh = PlantLibrary.shadow_mesh(kind, 0.0 if category == &"bush" else 0.38)
+				proxy.instance_count = members.size()
+				for n: int in members.size():
+					proxy.set_instance_transform(n, multimesh.get_instance_transform(n))
 				var shade: MultiMeshInstance3D = _make_chunk("%s_%d_%d_shadow" % [kind, key.x, key.y], proxy,
 						chunk, centre, begin, end)
 				shade.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
@@ -275,7 +283,8 @@ func _tracked() -> Array[Node3D]:
 
 func _make_body(kind: StringName, at: Transform3D) -> StaticBody3D:
 	var collision: Dictionary = PlantLibrary.scene_info(kind)["collision"]
-	var size: float = at.basis.get_scale().y
+	# Plants may be taller or squatter than they grew; the solid follows their width.
+	var size: float = at.basis.get_scale().x
 	var step: int = maxi(1, roundi(size * 20.0))
 	var key: Array = [kind, step]
 	if not _shapes.has(key):

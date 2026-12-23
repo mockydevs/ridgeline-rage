@@ -8,6 +8,8 @@ uniform sampler2D albedo_texture : source_color, filter_linear_mipmap_anisotropi
 uniform float translucency = 0.55;
 uniform float occlusion_strength = 0.75;
 uniform float coverage_boost = 0.32;
+// 1 = hide cards seen edge-on, which would read as loose blades. For bush and tree crowns.
+uniform float edge_fade = 0.0;
 // Low plants take the soil's colour where they meet it, so they do not end in a hard line.
 uniform vec3 soil_colour : source_color = vec3(0.50, 0.36, 0.25);
 uniform float soil_height = 0.0; // metres; 0 = no blending
@@ -39,6 +41,10 @@ void fragment() {
 	float mip = max(0.0, 0.5 * log2(max(dot(dx, dx), dot(dy, dy))));
 	// Mipmaps thin out leaf coverage; put it back so crowns do not dissolve with distance.
 	ALPHA = texel.a * (1.0 + mip * coverage_boost);
+	if (edge_fade > 0.0) {
+		vec3 face = normalize(cross(dFdx(VERTEX), dFdy(VERTEX)));
+		ALPHA *= mix(1.0, smoothstep(0.03, 0.24, abs(dot(face, normalize(VIEW)))), edge_fade);
+	}
 	ALPHA_SCISSOR_THRESHOLD = 0.45;
 	vec3 colour = plant_colour(texel.rgb, plant_tint, plant_height);
 	if (soil_height > 0.0) {

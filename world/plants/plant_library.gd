@@ -88,7 +88,8 @@ static func set_pushers(pushers: PackedVector4Array) -> void:
 
 ## The bush country seen from above, for the terrain to wear beyond the far cards:
 ## albedo_height (colour, canopy height in alpha as a share of height_metres), normal_roughness,
-## tile_metres, height_metres and colour (its average, as stored in the texture).
+## a second tile of the same kind (albedo_height_b, normal_roughness_b) to mix in by large-scale
+## noise and turned, so the repeat does not show, tile_metres, height_metres and colour (its average, as stored in the texture).
 static func canopy() -> Dictionary:
 	var json: JSON = load(FOLDER + "plants.json")
 	var data: Dictionary = json.data["canopy"]
@@ -96,6 +97,8 @@ static func canopy() -> Dictionary:
 	return {
 		"albedo_height": load(FOLDER + "tex_canopy.png"),
 		"normal_roughness": load(FOLDER + "tex_canopy_normal.png"),
+		"albedo_height_b": load(FOLDER + "tex_canopy_b.png"),
+		"normal_roughness_b": load(FOLDER + "tex_canopy_b_normal.png"),
 		"tile_metres": float(data["tile_metres"]),
 		"height_metres": float(data["height_metres"]),
 		"colour": Color(colour[0], colour[1], colour[2]),
@@ -103,12 +106,13 @@ static func canopy() -> Dictionary:
 
 
 ## One square, 0 to 1 in UV, for the merged far cards.
-static func shadow_mesh(kind: StringName) -> ArrayMesh:
+## from: where the lump starts, as a share of the plant's height.
+static func shadow_mesh(kind: StringName, from: float = 0.0) -> ArrayMesh:
 	if _shadows.has(kind):
 		return _shadows[kind]
 	var box: Dictionary = scene_info(kind)["billboard"]
-	var low: float = box["low"]
 	var high: float = box["high"]
+	var low: float = maxf(float(box["low"]), high * from)
 	var radius: float = float(box["radius"]) * 0.72
 	var sides: int = 8
 	var rings: Array[Vector2] = [Vector2(0.0, 0.4), Vector2(0.3, 0.95), Vector2(0.62, 1.0), Vector2(0.9, 0.0)]
@@ -158,7 +162,13 @@ static func _set_boxes(material: ShaderMaterial) -> void:
 			continue
 		var slot: int = int(board["slot"])
 		boxes[slot] = Vector4(board["half"], board["low"], board["high"], board["radius"])
-		extras[slot] = Vector4(board["shrink"][0], board["shrink"][1], board["soil"], 0.0)
+		var more: Array = board.get("more", [])
+		var first: int = 0 if more.is_empty() else int(more[0]["slot"])
+		extras[slot] = Vector4(board["shrink"][0], board["shrink"][1], board["soil"], first)
+		for other: Dictionary in more:
+			var index: int = int(other["slot"])
+			boxes[index] = Vector4(other["half"], other["low"], other["high"], other["radius"])
+			extras[index] = Vector4(board["shrink"][0], board["shrink"][1], board["soil"], 0.0)
 	material.set_shader_parameter(&"boxes", boxes)
 	material.set_shader_parameter(&"extras", extras)
 
@@ -168,7 +178,7 @@ static func material_for(name: String) -> ShaderMaterial:
 
 
 static func _wind_materials() -> Array[ShaderMaterial]:
-	return [_material("foliage"), _material("grass"), _material("solid")]
+	return [_material("foliage"), _material("leafy"), _material("grass"), _material("solid")]
 
 
 static func _load_meta() -> void:
@@ -202,6 +212,11 @@ static func _material(name: String) -> ShaderMaterial:
 			material.set_shader_parameter(&"coverage_boost", 0.75)
 			material.set_shader_parameter(&"translucency", 0.4)
 			material.set_shader_parameter(&"soil_height", 0.22)
+		"leafy":
+			material.shader = load("res://world/plants/plant_foliage.gdshader")
+			material.set_shader_parameter(&"albedo_texture", load(FOLDER + "tex_leaves.png"))
+			material.set_shader_parameter(&"edge_fade", 1.0)
+			material.set_shader_parameter(&"coverage_boost", 0.42)
 		"far":
 			material.shader = load("res://world/plants/plant_billboard.gdshader")
 			material.set_shader_parameter(&"albedo_texture", load(FOLDER + "tex_far.png"))
