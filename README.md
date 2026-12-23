@@ -1,19 +1,58 @@
 # Ridgeline Rage
 
-Off-road motorcycle combat racing in terrain inspired by the Kenyan highlands, for Windows, macOS and Linux. Built with Godot 4.8.
+Off-road motorcycle combat racing through real places in Kenya: steep trails, loose murram, twelve very different bikes, and rivals who push back. Built with Godot 4.8. Free and open source.
 
-**Status: early prototype.** The current goal is a bike that feels right on a grey test park. See the [game plan](docs/GAME_PLAN.md).
+**Status: early prototype.** You can build a bike in the garage and ride it today. The real places, races and combat are being added step by step; the [game plan](docs/GAME_PLAN.md) shows what comes next.
 
-## Run it
-1. Install [Godot 4.8](https://godotengine.org/download/) (standard version).
-2. Open `project.godot` and press F5.
+## What works today
+- **Twelve bikes**, from a 125 to a 1000 cc twin and an electric one, each with its own weight, engine, sound and handling
+- **A garage** to change parts, paint, graphics and race number, and to see what each part does
+- **Riding physics**: grip that depends on the ground, suspension, clutch and gears, wheelies, slides and jumps
+- **A rider** who moves with the bike, falls off, gets up and rides on
+- **A test park** with hills, berms, jumps and different surfaces
 
-## Test it
+## In progress
+- The Mai Mahiu escarpment, built from real map and height data, with the bush that grows there
+- Racing against computer rivals, then combat
+- More real places in Kenya, and map packs that anyone can make
+
+## Play it
+Every change to the game builds a fresh Windows installer. You need a free GitHub account to download it for now.
+
+1. Open the [latest installer builds](https://github.com/mockydevs/ridgeline-rage/actions/workflows/installers.yml?query=branch%3Amain+is%3Asuccess) and click the newest one.
+2. Under **Artifacts**, download **RidgelineRage-Windows-Setup** and unzip it.
+3. Run `RidgelineRage-Setup`. It needs no administrator password. To update, run a newer one: your bikes and settings are kept.
+
+Windows may say it protected your PC, because the installer is not signed yet. Choose **More info**, then **Run anyway**.
+
+**You need** 64-bit Windows 10 or 11 and a graphics card that supports Vulkan or Direct3D 12. We build and test on an RTX 3050 laptop. There is a **RidgelineRage-Linux** download in the same place, which has had less testing. A macOS version will come later.
+
+## Controls
+| | Keyboard | Gamepad |
+|---|---|---|
+| Throttle | W | Right trigger |
+| Brakes | S | Left trigger |
+| Rear brake only | Space | A |
+| Steer | A / D | Left stick |
+| Lean forward / back | Up / Down | Left stick |
+| Gear up / down | Shift / Ctrl | D-pad up / down |
+| Get up, or start again | Backspace | Back |
+| Change bike | N / P | Shoulder buttons |
+| Riding help (assist level) | T | |
+| Jump to a park zone | 1 to 7 | |
+| Pause and garage | Esc | Start |
+
+## Work on it
+1. Install [Git LFS](https://git-lfs.com/) before cloning: the models, sounds and textures are stored there.
+2. Install [Godot 4.8](https://godotengine.org/download/) (standard version).
+3. Open `project.godot` and press F5.
+
+Run the tests:
 ```
 GODOT=/path/to/godot bash tests/run_tests.sh
 ```
 
-## Contribute
 `main` is protected: work on a branch and open a pull request. The `tests` check must pass. Read [CONTRIBUTING.md](CONTRIBUTING.md) first.
 
-Code is under the [MIT licence](LICENSE).
+## Licences
+The code is under the [MIT licence](LICENSE). Models, sounds, textures and motion clips have their own licences, listed in [ASSET_LICENSES.md](ASSET_LICENSES.md).
