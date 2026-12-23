@@ -77,7 +77,7 @@ func apply(intent: RiderPose.Intent, mounts: RiderPose.Mounts, pose: RiderPose, 
 		var shoulder: Vector3 = pose.joint[RiderPose.L_UPPER_ARM + i]
 		# Forearm upright beside the head.
 		hand = 1.0
-		hand_at = shoulder + Vector3(s * 0.20, 0.27, -0.17) * size
+		hand_at = shoulder + Vector3(s * 0.17, 0.17, -0.24) * size
 		sway = GUARD
 		drop = 1.0
 	elif state != Fighter.State.IDLE:

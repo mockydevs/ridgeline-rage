@@ -34,14 +34,15 @@ static func play(bike: Bike, point: Vector3, impulse: Vector3) -> void:
 	dust.lifetime = LIFE
 	dust.one_shot = true
 	dust.explosiveness = 0.95
-	dust.local_coords = false
+	# Carried along and then left behind: a puff fixed to the ground would be gone at speed.
+	dust.local_coords = true
 	dust.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
 	dust.emission_sphere_radius = 0.07
 	dust.direction = (bike.global_basis.inverse() * impulse).normalized()
 	dust.spread = 70.0
 	dust.initial_velocity_min = 0.4
 	dust.initial_velocity_max = 1.6
-	dust.gravity = Vector3(0.0, -0.6, 0.0)
+	dust.gravity = Vector3(0.0, -0.6, 5.0)
 	dust.damping_min = 2.0
 	dust.damping_max = 3.0
 	dust.scale_amount_min = 0.6
