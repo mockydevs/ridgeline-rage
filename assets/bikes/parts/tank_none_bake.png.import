@@ -3,15 +3,16 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cgetg5nladipr"
-path="res://.godot/imported/tank_none_bake.png-f54b32fc92e569178f756da2bf737fdb.ctex"
+path.bptc="res://.godot/imported/tank_none_bake.png-f54b32fc92e569178f756da2bf737fdb.bptc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/bikes/parts/tank_none_bake.png"
-dest_files=["res://.godot/imported/tank_none_bake.png-f54b32fc92e569178f756da2bf737fdb.ctex"]
+dest_files=["res://.godot/imported/tank_none_bake.png-f54b32fc92e569178f756da2bf737fdb.bptc.ctex"]
 
 [params]
 

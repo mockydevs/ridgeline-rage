@@ -3,15 +3,16 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://tvv27glnxwiy"
-path="res://.godot/imported/tail_beak_bake.png-04da18fbf0edf9ca92d4d500a2f41418.ctex"
+path.bptc="res://.godot/imported/tail_beak_bake.png-04da18fbf0edf9ca92d4d500a2f41418.bptc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/bikes/parts/tail_beak_bake.png"
-dest_files=["res://.godot/imported/tail_beak_bake.png-04da18fbf0edf9ca92d4d500a2f41418.ctex"]
+dest_files=["res://.godot/imported/tail_beak_bake.png-04da18fbf0edf9ca92d4d500a2f41418.bptc.ctex"]
 
 [params]
 

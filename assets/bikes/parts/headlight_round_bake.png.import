@@ -3,15 +3,16 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://celgnj5h27sgx"
-path="res://.godot/imported/headlight_round_bake.png-1dfdd387ff1e704bc9d89e5012dd2439.ctex"
+path.bptc="res://.godot/imported/headlight_round_bake.png-1dfdd387ff1e704bc9d89e5012dd2439.bptc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/bikes/parts/headlight_round_bake.png"
-dest_files=["res://.godot/imported/headlight_round_bake.png-1dfdd387ff1e704bc9d89e5012dd2439.ctex"]
+dest_files=["res://.godot/imported/headlight_round_bake.png-1dfdd387ff1e704bc9d89e5012dd2439.bptc.ctex"]
 
 [params]
 

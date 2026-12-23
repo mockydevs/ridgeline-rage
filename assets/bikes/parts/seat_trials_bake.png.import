@@ -3,15 +3,16 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cb51kdskfv0up"
-path="res://.godot/imported/seat_trials_bake.png-bae867641636f6da838bd43d380dc204.ctex"
+path.bptc="res://.godot/imported/seat_trials_bake.png-bae867641636f6da838bd43d380dc204.bptc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/bikes/parts/seat_trials_bake.png"
-dest_files=["res://.godot/imported/seat_trials_bake.png-bae867641636f6da838bd43d380dc204.ctex"]
+dest_files=["res://.godot/imported/seat_trials_bake.png-bae867641636f6da838bd43d380dc204.bptc.ctex"]
 
 [params]
 

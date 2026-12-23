@@ -3,15 +3,16 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://36km0cv6x3ed"
-path="res://.godot/imported/tail_low_bake.png-7904861ef7f0126d84203afb8bccf493.ctex"
+path.bptc="res://.godot/imported/tail_low_bake.png-7904861ef7f0126d84203afb8bccf493.bptc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/bikes/parts/tail_low_bake.png"
-dest_files=["res://.godot/imported/tail_low_bake.png-7904861ef7f0126d84203afb8bccf493.ctex"]
+dest_files=["res://.godot/imported/tail_low_bake.png-7904861ef7f0126d84203afb8bccf493.bptc.ctex"]
 
 [params]
 

@@ -3,15 +3,16 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dlqeghbccbh2h"
-path="res://.godot/imported/screen_rally_screen_bake.png-8f4324f92796c92126cd09af42afc915.ctex"
+path.bptc="res://.godot/imported/screen_rally_screen_bake.png-8f4324f92796c92126cd09af42afc915.bptc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/bikes/parts/screen_rally_screen_bake.png"
-dest_files=["res://.godot/imported/screen_rally_screen_bake.png-8f4324f92796c92126cd09af42afc915.ctex"]
+dest_files=["res://.godot/imported/screen_rally_screen_bake.png-8f4324f92796c92126cd09af42afc915.bptc.ctex"]
 
 [params]
 

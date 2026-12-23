@@ -3,15 +3,16 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cnxirey4ygt6b"
-path="res://.godot/imported/seat_stepped_bake.png-c6d2703d0638dbdf9cc53828257f3983.ctex"
+path.bptc="res://.godot/imported/seat_stepped_bake.png-c6d2703d0638dbdf9cc53828257f3983.bptc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/bikes/parts/seat_stepped_bake.png"
-dest_files=["res://.godot/imported/seat_stepped_bake.png-c6d2703d0638dbdf9cc53828257f3983.ctex"]
+dest_files=["res://.godot/imported/seat_stepped_bake.png-c6d2703d0638dbdf9cc53828257f3983.bptc.ctex"]
 
 [params]
 

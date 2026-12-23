@@ -3,15 +3,16 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bfl23ihqjg762"
-path="res://.godot/imported/tank_teardrop_bake.png-efce5c18fa0c80c323f646667709d498.ctex"
+path.bptc="res://.godot/imported/tank_teardrop_bake.png-efce5c18fa0c80c323f646667709d498.bptc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/bikes/parts/tank_teardrop_bake.png"
-dest_files=["res://.godot/imported/tank_teardrop_bake.png-efce5c18fa0c80c323f646667709d498.ctex"]
+dest_files=["res://.godot/imported/tank_teardrop_bake.png-efce5c18fa0c80c323f646667709d498.bptc.ctex"]
 
 [params]
 

@@ -43,7 +43,7 @@ func _init(spec: BikeSpec, look: BikeLook) -> void:
 	rear_axle = Vector3(0, rear_radius, wheelbase * 0.5)
 
 	# The lower clamp carries the fender, so it sits above the tyre at full compression.
-	var clamp_low: float = front_radius * 2.0 + spec.front_travel + 0.030
+	var clamp_low: float = front_radius * 2.0 + spec.front_travel + 0.044
 	head_top_y = maxf(seat_height + 0.085, clamp_low + 0.168)
 	head_bottom_y = head_top_y - 0.15
 	clamp_top_y = head_top_y + 0.018

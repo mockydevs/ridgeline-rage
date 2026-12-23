@@ -3,15 +3,16 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://ddp0hi1ymufl6"
-path="res://.godot/imported/screen_full_screen_bake.png-8fdaea6d8583a6d025c24924a290f7d2.ctex"
+path.bptc="res://.godot/imported/screen_full_screen_bake.png-8fdaea6d8583a6d025c24924a290f7d2.bptc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/bikes/parts/screen_full_screen_bake.png"
-dest_files=["res://.godot/imported/screen_full_screen_bake.png-8fdaea6d8583a6d025c24924a290f7d2.ctex"]
+dest_files=["res://.godot/imported/screen_full_screen_bake.png-8fdaea6d8583a6d025c24924a290f7d2.bptc.ctex"]
 
 [params]
 

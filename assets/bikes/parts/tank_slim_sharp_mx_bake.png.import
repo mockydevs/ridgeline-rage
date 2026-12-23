@@ -3,15 +3,16 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://do2qssmee1g5j"
-path="res://.godot/imported/tank_slim_sharp_mx_bake.png-a6fc6eca04fd16839175967a077918bb.ctex"
+path.bptc="res://.godot/imported/tank_slim_sharp_mx_bake.png-a6fc6eca04fd16839175967a077918bb.bptc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/bikes/parts/tank_slim_sharp_mx_bake.png"
-dest_files=["res://.godot/imported/tank_slim_sharp_mx_bake.png-a6fc6eca04fd16839175967a077918bb.ctex"]
+dest_files=["res://.godot/imported/tank_slim_sharp_mx_bake.png-a6fc6eca04fd16839175967a077918bb.bptc.ctex"]
 
 [params]
 

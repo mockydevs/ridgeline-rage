@@ -3,15 +3,16 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://rv23ooiw43c3"
-path="res://.godot/imported/seat_bench_bake.png-e00f65f1ff79a7c7a85d64717360d1b9.ctex"
+path.bptc="res://.godot/imported/seat_bench_bake.png-e00f65f1ff79a7c7a85d64717360d1b9.bptc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/bikes/parts/seat_bench_bake.png"
-dest_files=["res://.godot/imported/seat_bench_bake.png-e00f65f1ff79a7c7a85d64717360d1b9.ctex"]
+dest_files=["res://.godot/imported/seat_bench_bake.png-e00f65f1ff79a7c7a85d64717360d1b9.bptc.ctex"]
 
 [params]
 

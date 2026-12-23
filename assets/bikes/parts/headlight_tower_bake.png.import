@@ -3,15 +3,16 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://yhurxxlfexdl"
-path="res://.godot/imported/headlight_tower_bake.png-b3bf97d0858ee5face8c7b6e31d41cac.ctex"
+path.bptc="res://.godot/imported/headlight_tower_bake.png-b3bf97d0858ee5face8c7b6e31d41cac.bptc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/bikes/parts/headlight_tower_bake.png"
-dest_files=["res://.godot/imported/headlight_tower_bake.png-b3bf97d0858ee5face8c7b6e31d41cac.ctex"]
+dest_files=["res://.godot/imported/headlight_tower_bake.png-b3bf97d0858ee5face8c7b6e31d41cac.bptc.ctex"]
 
 [params]
 

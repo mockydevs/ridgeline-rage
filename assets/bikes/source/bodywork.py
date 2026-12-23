@@ -213,7 +213,7 @@ def tail_shell(lod):
     edge = [0.3, 0.6, 0.8, 0.85, 0.85, 0.6, 0.2]
     ridge = [0.0, 0.3, 0.6, 0.7, 0.6, 0.3, 0.0]
     return kit.panel("tail", "body", columns, lod, {2: ridge, 10: ridge, 3: edge, 9: edge, 1: ridge, 11: ridge},
-                     0.6, outward=(0, 1, 0), tips={-1: -0.045}, end_crease=0.15)
+                     0.6, outward=(0, 1, 0), tips={-1: -0.045}, end_crease=0.15, keep=0.65)
 
 
 def tail_high(lod):
@@ -272,7 +272,7 @@ def saddle(lod, table, ribbed):
                                outward=(sign, -0.2, 0)))
     # Ends closed so the foam never looks hollow.
     for index in (0, -1):
-        z, t, b, w = SEAT[index]
+        z, t, b, w = table[index]
         half = seat_section(t, b, w)
         ring = [(x, H + dy, z) for x, dy in half] + [(-x, H + dy, z) for x, dy in reversed(half[1:-1])]
         parts.append(kit.new_object("end", ring, [tuple(range(len(ring)))], "seat", True))
@@ -280,18 +280,18 @@ def saddle(lod, table, ribbed):
     if lod == 0:
         for sign in (1.0, -1.0):
             seam = []
-            for z, t, b, w in SEAT:
+            for z, t, b, w in table:
                 x, dy = seat_section(t, b, w)[3]
                 seam.append((sign * (x * 0.975), H + dy - 0.0012, z))
             parts.append(kit.tube("seam", "seat_piping", seam, 0.0030, 0, 8, 10))
     detail = []
     if lod == 0:
         # Gripper ribs across the top, only in the bake.
-        z = -0.12
-        while z < 0.66:
-            top_y = kit.interp([(s[0], s[1]) for s in SEAT], z)
-            w = kit.interp([(s[0], s[3]) for s in SEAT], z)
-            thick = top_y - kit.interp([(s[0], s[2]) for s in SEAT], z)
+        z = ribbed[0]
+        while z < ribbed[1]:
+            top_y = kit.interp([(s[0], s[1]) for s in table], z)
+            w = kit.interp([(s[0], s[3]) for s in table], z)
+            thick = top_y - kit.interp([(s[0], s[2]) for s in table], z)
             path = [(x, H + dy + 0.0004, z) for x, dy in
                     [(-w * 0.70, top_y - thick * 0.14), (-w * 0.40, top_y - thick * 0.035), (0.0, top_y - 0.0004),
                      (w * 0.40, top_y - thick * 0.035), (w * 0.70, top_y - thick * 0.14)]]

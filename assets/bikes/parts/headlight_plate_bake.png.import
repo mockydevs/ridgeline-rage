@@ -3,15 +3,16 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bbk2xesvexla7"
-path="res://.godot/imported/headlight_plate_bake.png-ef71303ddad148dd2d95e5f1c926a1a5.ctex"
+path.bptc="res://.godot/imported/headlight_plate_bake.png-ef71303ddad148dd2d95e5f1c926a1a5.bptc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/bikes/parts/headlight_plate_bake.png"
-dest_files=["res://.godot/imported/headlight_plate_bake.png-ef71303ddad148dd2d95e5f1c926a1a5.ctex"]
+dest_files=["res://.godot/imported/headlight_plate_bake.png-ef71303ddad148dd2d95e5f1c926a1a5.bptc.ctex"]
 
 [params]
 

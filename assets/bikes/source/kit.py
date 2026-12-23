@@ -35,7 +35,7 @@ class Ref:
         s.ahead = Vector((0, math.sin(s.rake), -math.cos(s.rake)))
         s.front_axle = Vector((0, s.front_radius, -s.wheelbase * 0.5))
         s.rear_axle = Vector((0, s.rear_radius, s.wheelbase * 0.5))
-        clamp_min = 2.0 * s.front_radius + s.front_travel + 0.030
+        clamp_min = 2.0 * s.front_radius + s.front_travel + 0.044
         s.head_top_y = max(s.seat_height + 0.085, clamp_min + 0.168)
         s.head_bottom_y = s.head_top_y - 0.15
         s.clamp_top_y = s.head_top_y + 0.018
@@ -185,7 +185,7 @@ def mirrored(obj):
 # --- shapes ----------------------------------------------------------------------------------
 
 def panel(name, mat, columns, lod, creases=None, edge_crease=0.55, corners=(), thickness=0.0026,
-          outward=(1.0, 0.0, 0.0), levels=(2, 1, 0), cuts=(), tips=None, end_crease=None):
+          outward=(1.0, 0.0, 0.0), levels=(2, 1, 0), cuts=(), tips=None, end_crease=None, keep=1.0):
     """A moulded plastic panel from a control grid: columns[i][j] = (x, y, z), j across the panel.
 
     creases maps a row j to one value per column segment, so a character line can fade out.
@@ -255,6 +255,11 @@ def panel(name, mat, columns, lod, creases=None, edge_crease=0.55, corners=(), t
     if lod == 0:
         for cutter in cuts:
             boolean(obj, cutter)
+    if keep < 1.0 and lod == 0 and not HIGH:
+        # The baked normals carry the curves, so the game mesh can do with fewer faces.
+        mod = obj.modifiers.new("thin", "DECIMATE")
+        mod.ratio = keep
+        apply_modifier(obj, mod)
     finish(obj, lod, 0.0007 if thickness > 0.0 else 0.0, 1)
     return obj
 

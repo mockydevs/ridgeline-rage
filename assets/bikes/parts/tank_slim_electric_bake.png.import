@@ -3,15 +3,16 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cjsa0bs5jc0tf"
-path="res://.godot/imported/tank_slim_electric_bake.png-a58baeb29c26dee3f80bc5c719990f33.ctex"
+path.bptc="res://.godot/imported/tank_slim_electric_bake.png-a58baeb29c26dee3f80bc5c719990f33.bptc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/bikes/parts/tank_slim_electric_bake.png"
-dest_files=["res://.godot/imported/tank_slim_electric_bake.png-a58baeb29c26dee3f80bc5c719990f33.ctex"]
+dest_files=["res://.godot/imported/tank_slim_electric_bake.png-a58baeb29c26dee3f80bc5c719990f33.bptc.ctex"]
 
 [params]
 

@@ -38,7 +38,7 @@ def front_fender_high(lod):
     ridge = [0.0, 0.0, 0.2, 0.6, 0.8, 0.7, 0.7, 0.75, 0.45, 0.0]
     shoulder = [0.0, 0.0, 0.15, 0.55, 0.85, 0.65, 0.6, 0.7, 0.4, 0.0]
     creases = {5: ridge, 7: ridge, 4: ridge, 8: ridge, 2: shoulder, 10: shoulder}
-    shell = kit.panel("fender", "primary", columns, lod, creases, 0.45, outward=(0, 1, 0), tips={0: 0.014, -1: -0.028}, end_crease=0.0)
+    shell = kit.panel("fender", "primary", columns, lod, creases, 0.45, outward=(0, 1, 0), tips={0: 0.014, -1: -0.028}, end_crease=0.0, keep=0.45)
     parts = [shell]
     if lod == 0:
         for sign in (1.0, -1.0):
@@ -180,7 +180,7 @@ def guard_side(lod, sign):
         nose = 0.016 if x == GUARD[0][0] else -0.016 if x == GUARD[-1][0] else 0.0
         columns.append([at(x + nose * t * t, mid + half * t, z + 0.030 * t * t - (0.007 if abs(t) < 0.1 else 0.0)) for t in (-1.0, -0.62, 0.0, 0.62, 1.0)])
     keel = [0.2, 0.6, 0.8, 0.8, 0.6, 0.2]
-    shell = kit.panel("guard", "primary", columns, lod, {2: keel}, 0.6, outward=(0, 0, -1), end_crease=0.1)
+    shell = kit.panel("guard", "primary", columns, lod, {2: keel}, 0.6, outward=(0, 0, -1), end_crease=0.1, keep=0.6)
     parts = [shell]
     if lod < 2:
         rod = [at(-0.168, 0.0, -0.004), at(-0.150, 0.0, -0.050), at(-0.110, -0.002, -0.088), at(-0.040, -0.002, -0.096),

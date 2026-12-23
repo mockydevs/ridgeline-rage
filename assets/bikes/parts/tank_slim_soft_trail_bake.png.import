@@ -3,15 +3,16 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://ydtdn5ouitxg"
-path="res://.godot/imported/tank_slim_soft_trail_bake.png-6bc0ce83bd4213097c41a59a3d86a2a0.ctex"
+path.bptc="res://.godot/imported/tank_slim_soft_trail_bake.png-6bc0ce83bd4213097c41a59a3d86a2a0.bptc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/bikes/parts/tank_slim_soft_trail_bake.png"
-dest_files=["res://.godot/imported/tank_slim_soft_trail_bake.png-6bc0ce83bd4213097c41a59a3d86a2a0.ctex"]
+dest_files=["res://.godot/imported/tank_slim_soft_trail_bake.png-6bc0ce83bd4213097c41a59a3d86a2a0.bptc.ctex"]
 
 [params]
 

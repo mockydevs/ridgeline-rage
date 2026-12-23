@@ -155,7 +155,8 @@ def lamp_unit(parts, c, radius, lod):
     """Bezel, parabolic reflector, bulb and domed glass, facing forward."""
     back = Vector((0, 0, 1))
     r = radius
-    parts.append(kit.lathe("bezel", "trim", c, back, [(0.012, r * 1.02), (-0.010, r * 1.06), (-0.012, r * 1.22), (0.016, r * 1.30), (0.040, r * 1.10)], lod, 36))
+    if lod < 2:
+        parts.append(kit.lathe("bezel", "trim", c, back, [(0.012, r * 1.02), (-0.010, r * 1.06), (-0.012, r * 1.22), (0.016, r * 1.30), (0.040, r * 1.10)], lod, 36))
     bowl = [(-0.004, r)] + [(-0.004 + 0.034 * (1.0 - f * f), r * f) for f in (0.82, 0.62, 0.40, 0.20)] + [(0.031, 0.0)]
     parts.append(kit.lathe("reflector", "reflector", c, back, bowl, lod, 36))
     if lod < 2:

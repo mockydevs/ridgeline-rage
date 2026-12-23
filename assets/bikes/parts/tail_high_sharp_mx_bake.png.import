@@ -3,15 +3,16 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bn1r5xgc5w6jh"
-path="res://.godot/imported/tail_high_sharp_mx_bake.png-57aaba7acdc0673dea12213f15fed228.ctex"
+path.bptc="res://.godot/imported/tail_high_sharp_mx_bake.png-57aaba7acdc0673dea12213f15fed228.bptc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/bikes/parts/tail_high_sharp_mx_bake.png"
-dest_files=["res://.godot/imported/tail_high_sharp_mx_bake.png-57aaba7acdc0673dea12213f15fed228.ctex"]
+dest_files=["res://.godot/imported/tail_high_sharp_mx_bake.png-57aaba7acdc0673dea12213f15fed228.bptc.ctex"]
 
 [params]
 
