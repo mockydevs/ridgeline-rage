@@ -74,8 +74,10 @@ jobs:
           ls -lR build
       - name: Ride every bike in the Linux build
         run: |
-          build/linux/RidgelineRage.x86_64 --headless -- --smoke-test 2>&1 | tee /tmp/smoke.log
-          if grep -E "SCRIPT ERROR|^ERROR" /tmp/smoke.log; then exit 1; fi
+          # Verbose, so that anything left in memory at the end is named.
+          build/linux/RidgelineRage.x86_64 --headless --verbose -- --smoke-test > /tmp/smoke.log 2>&1 || true
+          grep -E "^SMOKE|ERROR|WARNING|[Ll]eaked|still in use" /tmp/smoke.log | head -80
+          if grep -qE "SCRIPT ERROR|^ERROR" /tmp/smoke.log; then exit 1; fi
           grep -q "^SMOKE ok" /tmp/smoke.log
       - name: Pack the Linux build
         run: tar -czf "RidgelineRage-Linux-${{ steps.version.outputs.version }}.tar.gz" -C build --transform 's/^linux/RidgelineRage/' linux
