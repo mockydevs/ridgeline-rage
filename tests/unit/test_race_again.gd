@@ -17,15 +17,24 @@ func test_again_and_again_leaves_nothing_behind() -> void:
 				"round %d: as new" % i)
 		var slot: Vector2 = race.grid_slot(2)
 		check(absf(race.rivals[1].main_progress() - slot.x) < 1.0, "round %d: back on the grid" % i)
-		nodes.append(int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT)))
+		nodes.append(_nodes())
 	print("  nodes %s" % [nodes])
 	check(nodes[3] <= nodes[1] and session.find_children("*", "RivalRace", false, false).size() == 1, "nodes grew: %s" % [nodes])
 	for i: int in 3:
 		session.call(&"_end_race")
 		session.call(&"_prepare_trail")
 		await physics_steps(5)
-		nodes.append(int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT)))
+		nodes.append(_nodes())
 	check(nodes[-1] == nodes[-2] and nodes[-2] == nodes[-3] and nodes[-1] <= nodes[3], "a new race leaks: %s" % [nodes])
 	var rivals: Array[Rival] = _race().rivals.duplicate()
 	await _leave()
 	check(rivals.all(func(one: Variant) -> bool: return not is_instance_valid(one)), "rivals gone with the session")
+
+
+## Every node but the road traffic's: its vehicles are drawn from a pool that fills as they come by,
+## whatever the race does.
+func _nodes() -> int:
+	var count: int = int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT))
+	for traffic: Node in tree.root.find_children("Traffic", "", true, false):
+		count -= traffic.find_children("*", "", true, false).size()
+	return count
