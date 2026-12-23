@@ -331,14 +331,14 @@ def thin(obj, share):
     kit.sharpen(obj)
 
 
-def masses_only(builder):
+def masses_only(builder, share=GAME_SHARE):
     """Wraps a part builder so its lowest level keeps only MASSES, and its full level is thinned to
     keep whole bikes inside their triangle budget. The bake source is left alone."""
     def build(lod):
         parts, detail = builder(lod)
-        if lod == 0 and not kit.HIGH:
+        if lod == 0 and share < 1 and not kit.HIGH:
             for o in parts:
-                thin(o, GAME_SHARE)
+                thin(o, share)
         if lod == 2:
             keep = [o for o in parts if o.name.split(".")[0] in MASSES]
             for o in parts:
