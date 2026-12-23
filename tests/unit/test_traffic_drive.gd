@@ -1,0 +1,179 @@
+extends TestCase
+## How drivers behave: bikes in the road, fallen riders, the trail, stops and the trailer.
+
+const DT: float = 1.0 / 60.0
+
+
+func _straight(kind: String = "trunk") -> TrafficRig:
+	return TrafficRig.new(self, [TrafficRig.road(kind, [[0.0, 0.0], [700.0, 0.0]])])
+
+
+func test_stops_for_a_bike_standing_in_the_lane() -> void:
+	for kind: StringName in [&"saloon", &"matatu", &"lorry"]:
+		for speed: float in [12.0, 20.0, 25.0]:
+			var rig: TrafficRig = _straight()
+			var lane: Dictionary = rig.lane_at(40.0, -2.2, Vector3.RIGHT)
+			var v: TrafficVehicle = rig.traffic.spawn(kind, lane["lane"], lane["s"], speed)
+			v.stop_at = -1.0
+			# The shortest it can be stopped in, a tenth of a second to see it and 7 m to spare.
+			var room: float = speed * speed / (2.0 * v.kind.brake) + speed * 0.1 + 7.0
+			var at := Vector3(v.position.x + v.kind.length * 0.5 + 1.1 + room, 0.0, -2.2)
+			rig.bike(at)
+			var stopped: bool = false
+			var hit: bool = false
+			for step: int in 900:
+				rig.traffic.step(DT)
+				hit = hit or TrafficRig.hits(v, at, Vector2(1.1, 0.4))
+				if v.speed < 0.1:
+					stopped = true
+					break
+			check(stopped and not hit, "%s at %.0f m/s with %.0f m: stopped %s, hit %s" % [kind, speed, room, stopped, hit])
+			check(v.position.x < at.x, "%s at %.0f m/s went past without stopping" % [kind, speed])
+			rig.close()
+
+
+func test_never_drives_over_a_fallen_rider() -> void:
+	var rig: TrafficRig = _straight()
+	var lane: Dictionary = rig.lane_at(40.0, -2.2, Vector3.RIGHT)
+	var v: TrafficVehicle = rig.traffic.spawn(&"lorry", lane["lane"], lane["s"], 17.0)
+	var ragdoll := RiderRagdoll.new()
+	var pelvis := RigidBody3D.new()
+	pelvis.gravity_scale = 0.0
+	ragdoll.add_child(pelvis)
+	ragdoll.bodies.append(pelvis)
+	tree.root.add_child(ragdoll)
+	var at := Vector3(110.0, 0.2, -2.6)
+	pelvis.global_position = at
+	var hit: bool = false
+	var stopped: bool = false
+	for step: int in 2400:
+		rig.traffic.step(DT)
+		hit = hit or TrafficRig.hits(v, at, Vector2(0.8, 0.5))
+		stopped = stopped or v.speed < 0.1
+	check(stopped, "the lorry never stopped for the rider on the ground")
+	check(not hit, "the lorry went over the rider")
+	ragdoll.free()
+	rig.close()
+
+
+func test_sounds_the_horn_and_creeps_round_when_the_other_lane_is_clear() -> void:
+	var rig: TrafficRig = _straight()
+	var lane: Dictionary = rig.lane_at(40.0, -2.2, Vector3.RIGHT)
+	var v: TrafficVehicle = rig.traffic.spawn(&"saloon", lane["lane"], lane["s"], 15.0)
+	var at := Vector3(150.0, 0.0, -2.2)
+	rig.bike(at)
+	var stopped: bool = false
+	var horn: bool = false
+	var hit: bool = false
+	var fastest_past: float = 0.0
+	for step: int in 2400:
+		rig.traffic.step(DT)
+		stopped = stopped or v.speed < 0.1
+		horn = horn or (stopped and v.horn > 0.0)
+		hit = hit or TrafficRig.hits(v, at, Vector2(1.1, 0.4))
+		if absf(v.position.x - at.x) < 3.0:
+			fastest_past = maxf(fastest_past, v.speed)
+	check(stopped and horn, "stopped %s, horn %s" % [stopped, horn])
+	check(v.position.x > at.x + 20.0, "still held up at x = %.0f" % v.position.x)
+	check(not hit, "touched the bike on the way round")
+	check(fastest_past < 6.0, "passed it at %.1f m/s" % fastest_past)
+	check_near(v.position.z, -2.2, 0.3, "back in its lane afterwards")
+	rig.close()
+
+
+func test_waits_behind_a_bike_while_somebody_is_coming_the_other_way() -> void:
+	var rig: TrafficRig = _straight()
+	var lane: Dictionary = rig.lane_at(40.0, -2.2, Vector3.RIGHT)
+	var v: TrafficVehicle = rig.traffic.spawn(&"saloon", lane["lane"], lane["s"], 12.0)
+	rig.bike(Vector3(100.0, 0.0, -2.2))
+	var other: Dictionary = rig.lane_at(600.0, 2.2, Vector3.LEFT)
+	var oncoming: Array[TrafficVehicle] = []
+	for k: int in 6:
+		oncoming.append(rig.traffic.spawn(&"lorry", other["lane"], other["s"] + k * 45.0, 14.0))
+	var met: bool = false
+	for step: int in 3000:
+		rig.traffic.step(DT)
+		for o: TrafficVehicle in oncoming:
+			met = met or TrafficRig.collide(v, o)
+	check(not met, "pulled out into somebody coming the other way")
+	check(v.position.x > 120.0, "never got by: x = %.0f" % v.position.x)
+	rig.close()
+
+
+func test_gives_way_where_the_trail_crosses() -> void:
+	var rig: TrafficRig = _straight("tertiary")
+	rig.traffic.net.add_crossings(PackedVector3Array([Vector3(200, 0, -80), Vector3(200, 0, 80)]))
+	var lane: Dictionary = rig.lane_at(110.0, -1.4, Vector3.RIGHT)
+	var v: TrafficVehicle = rig.traffic.spawn(&"pickup", lane["lane"], lane["s"], 14.0)
+	var bike := rig.bike(Vector3(200.0, 0.0, -48.0), true) as RigidBody3D
+	bike.linear_velocity = Vector3(0.0, 0.0, 8.0)
+	var early: float = 0.0
+	var went_first: bool = false
+	for step: int in 1500:
+		bike.global_position += bike.linear_velocity * DT
+		rig.traffic.step(DT)
+		if bike.global_position.z < -16.0:
+			early = v.speed
+		if bike.global_position.z < 3.0 and v.position.x + 2.5 > 197.5:
+			went_first = true
+	check(early < 11.0, "had not begun to slow while the bike was still 16 m off: %.1f m/s" % early)
+	check(not went_first, "drove over the crossing in front of the bike")
+	check(v.position.x > 220.0, "never carried on: x = %.0f" % v.position.x)
+	rig.close()
+
+
+func test_matatu_pulls_in_for_passengers_and_goes_on() -> void:
+	var rig: TrafficRig = _straight()
+	var lane: Dictionary = rig.lane_at(40.0, -2.2, Vector3.RIGHT)
+	var v: TrafficVehicle = rig.traffic.spawn(&"matatu", lane["lane"], lane["s"], 15.0)
+	v.stop_at = 100.0
+	var waited: float = 0.0
+	var side: float = 0.0
+	var signalled: bool = false
+	for step: int in 2400:
+		rig.traffic.step(DT)
+		if v.speed < 0.05:
+			waited += DT
+			side = v.position.z
+			signalled = signalled or v.indicator == -1
+		# Back up to speed, and well before the next halt can be due.
+		if v.position.x > 260.0:
+			break
+	check_between(waited, 4.0, 13.0, "seconds at the roadside")
+	check(side < -2.9, "did not pull over to the left: z = %.2f" % side)
+	check(signalled, "no indicator while pulling in")
+	check(v.speed > 8.0 and absf(v.position.z + 2.2) < 0.2, "did not go on in its lane")
+	rig.close()
+
+
+func test_trailer_stays_by_its_lane_round_hairpins() -> void:
+	for radius: float in [12.0, 16.0]:
+		var rig := TrafficRig.new(self, [TrafficRig.hairpin("tertiary", radius)])
+		var lanes: Array = [rig.lane_at(-1.4, -20.0, Vector3.FORWARD), rig.lane_at(radius * 2.0 - 1.4, -20.0, Vector3.FORWARD)]
+		for found: Dictionary in lanes:
+			check(not found.is_empty(), "no lane")
+			var v: TrafficVehicle = rig.traffic.spawn(&"truck", found["lane"], found["s"], 5.0)
+			var line: PackedVector3Array = rig.traffic.net.lanes[found["lane"]].points
+			var worst: float = 0.0
+			var turned: float = 0.0
+			for step: int in 2400:
+				rig.traffic.step(DT)
+				if v.route[0] != found["lane"]:
+					break
+				var axle: Vector3 = v.trailer_position + v.trailer_basis.z * (v.hitch.z + v.trailer_reach)
+				var off: float = INF
+				for i: int in line.size() - 1:
+					var p: Vector3 = Geometry3D.get_closest_point_to_segment(axle, line[i], line[i + 1])
+					off = minf(off, Vector2(p.x - axle.x, p.z - axle.z).length())
+				# The first metres are only the trailer settling where the test put it.
+				if v.odometer > 15.0:
+					worst = maxf(worst, off)
+					turned = maxf(turned, absf(v.forward().x))
+				# And it stays on its coupling.
+				if step % 60 == 0:
+					var coupling: Vector3 = v.position + v.basis * v.fifth
+					check_near(coupling.distance_to(v.trailer_position + v.trailer_basis * v.hitch), 0.0, 0.01, "coupled")
+			check(turned > 0.95, "never got round the bend")
+			rig.traffic.remove(v)
+			check(worst < 1.0, "R %.0f: trailer %.2f m off its lane" % [radius, worst])
+		rig.close()
