@@ -37,6 +37,7 @@ var _last_eye: Vector3 = Vector3.INF
 var _planned_at: Vector3 = Vector3.INF
 var _cells_at: Vector3 = Vector3.INF
 var _since_plan: float = 0.0
+var _big_reach: float = BIG_REACH
 
 
 class _Record:
@@ -89,7 +90,8 @@ func has_tile(tile: Vector2i, big: bool) -> bool:
 
 
 ## Makes everything wanted around a spot and waits for it: for loading screens and cameras that jump.
-func prime(world_position: Vector3) -> void:
+func prime(world_position: Vector3, reach: float = BIG_REACH) -> void:
+	_big_reach = reach
 	_eye = to_local(world_position)
 	_has_eye = true
 	_last_eye = _eye
@@ -103,6 +105,8 @@ func prime(world_position: Vector3) -> void:
 				_take(record)
 	_plan_cells()
 	_run_jobs(1 << 60)
+	_big_reach = BIG_REACH
+	_planned_at = Vector3.INF
 
 
 func _physics_process(_delta: float) -> void:
@@ -207,9 +211,9 @@ func _plan() -> void:
 	if _has_eye:
 		var lead: Vector3 = (_velocity * LEAD).limit_length(80.0)
 		points.append(_eye)
-		reaches.append(Vector2(BIG_REACH, SMALL_REACH))
+		reaches.append(Vector2(_big_reach, SMALL_REACH))
 		points.append(_eye + lead)
-		reaches.append(Vector2(BIG_REACH, SMALL_REACH))
+		reaches.append(Vector2(_big_reach, SMALL_REACH))
 	for bike: Vector3 in _bike_positions():
 		points.append(bike)
 		reaches.append(Vector2(BIKE_REACH, -1.0 if not _has_eye else SMALL_REACH * 0.5))

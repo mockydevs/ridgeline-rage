@@ -7,12 +7,23 @@ const RAIL_OFFSET: float = 5.5 ## from the middle of the highway
 const RAIL_POST: float = 3.0
 const ROCK_SHAPES: int = 4
 const ROCK_CELL: float = 400.0 ## boulders are drawn in groups this wide
+## Brings the painted canopy to the brightness and hue of the plants, seen side by side from the rim.
+const CANOPY_TINT: Vector3 = Vector3(0.9, 1.15, 1.2)
 
 const _UNIFORMS: String = """
 uniform sampler2D cover_map : repeat_disable, filter_linear_mipmap;
-uniform float canopy_scale = 0.03125;
-// The texture slot of a second kind of canopy, mixed in by patches. The same slot: only one kind.
-uniform int canopy_b = 8;
+// The bush seen from above, two tiles of it, the same picture the plants were made from.
+uniform sampler2D canopy_a : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D canopy_b : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D canopy_a_normal : filter_linear_mipmap, repeat_enable;
+uniform sampler2D canopy_b_normal : filter_linear_mipmap, repeat_enable;
+uniform float canopy_tile = 40.0;
+uniform vec3 canopy_tint = vec3(1.0);
+// Grass between the bushes and along the trails.
+uniform vec3 glade_colour : source_color = vec3(0.27, 0.29, 0.11);
+uniform vec2 floor_heights = vec2(150.0, 215.0);
+// Metres from the camera over which the painted canopy takes over from the plants.
+uniform vec2 canopy_range = vec2(230.0, 420.0);
 
 vec3 ground_sample(int slot, vec2 at, float metres, vec2 dx, vec2 dy) {
 	return textureGrad(_texture_array_albedo, vec3(at / metres, float(slot)), dx / metres, dy / metres).rgb;
@@ -28,20 +39,40 @@ const _PAINT: String = """
 		float broad = texture(noise_texture, v_vertex.xz * 0.0021).r;
 		float fine = texture(noise_texture, v_vertex.xz * 0.011).r;
 		mat.albedo_height.rgb *= 1.0 - 0.45 * cover.g;
-		mat.albedo_height.rgb *= mix(vec3(1.0), vec3(0.72, 0.95, 0.55), cover.r * 0.8);
-		float away = smoothstep(250.0, 500.0, length(v_vertex - v_camera_pos));
-		float bush = smoothstep(0.12, 0.6, cover.r + (fine - 0.5) * 0.35) * away;
+		float eye = length(v_vertex - v_camera_pos);
+		float tar_edge = cover.a * (255.0 / 32.0) - 4.0;
+		float dirt_edge = cover.b * (255.0 / 32.0) - 4.0;
+		// How thick the bush is round about, ragged, so that nothing on a slope ends in a straight line.
+		float round_about = textureLod(cover_map, cover_uv, 3.5).r;
+		float green = smoothstep(0.15, 0.6, max(cover.r, round_about) + (fine - 0.5) * 0.7);
+		// Verges are green too, though the map keeps them clear of bush.
+		green = max(green, (1.0 - smoothstep(2.0, 5.0, min(dirt_edge, tar_edge) + (fine - 0.5) * 2.0)) * 0.8);
+		float high = smoothstep(floor_heights.x - 20.0, floor_heights.y + 20.0, v_vertex.y + (broad - 0.5) * 90.0 + (fine - 0.5) * 30.0);
+		float lum = dot(mat.albedo_height.rgb, vec3(0.3, 0.6, 0.1));
+		vec3 glade = glade_colour * clamp(0.6 + lum * 3.0, 0.6, 1.1) * (0.8 + 0.4 * broad);
+		mat.albedo_height.rgb = mix(mat.albedo_height.rgb, glade / max(color_map.rgb, vec3(0.3)), green * high * 0.85);
+		// Steep ledges among the bush catch the low sun and stood out as hard tan stripes: moss and
+		// scrub darken them in patches.
+		float face = 1.0 - abs(normalize(cross(dFdx(v_vertex), dFdy(v_vertex))).y);
+		float ledge = smoothstep(0.12, 0.35, face) * smoothstep(2.0, 3.8, min(dirt_edge, tar_edge)) * green * high;
+		float moss = 0.7 + 0.3 * smoothstep(0.35, 0.65, texture(noise_texture, v_vertex.xz * 0.043).r);
+		mat.albedo_height.rgb *= mix(vec3(1.0), vec3(0.2, 0.34, 0.22), ledge * moss);
+		// Deep shade under the thick of it.
+		mat.albedo_height.rgb *= mix(vec3(1.0), vec3(0.62, 0.72, 0.6), cover.r * high * (1.0 - smoothstep(canopy_range.x, canopy_range.y, eye)));
+		float away = smoothstep(canopy_range.x, canopy_range.y, eye + (fine - 0.5) * 90.0);
+		float bush = smoothstep(0.08, 0.45, max(cover.r, round_about * 0.8) + (fine - 0.5) * 0.3) * away;
 		if (bush > 0.0) {
-			float kind = smoothstep(0.45, 0.55, texture(noise_texture, v_vertex.xz * 0.0057).r);
-			vec3 canopy = mix(texture(_texture_array_albedo, vec3(v_vertex.xz * canopy_scale, 8.0)).rgb,
-					texture(_texture_array_albedo, vec3(v_vertex.xz * canopy_scale, float(canopy_b))).rgb, kind);
-			vec3 wide = texture(_texture_array_albedo, vec3(v_vertex.xz * canopy_scale * 0.17, 8.0)).rgb;
-			canopy = mix(canopy, wide, smoothstep(600.0, 1800.0, length(v_vertex - v_camera_pos)));
-			canopy *= 0.7 + 0.75 * broad + 0.25 * fine;
-			canopy *= mix(vec3(1.0), vec3(1.2, 1.08, 0.8), smoothstep(0.5, 0.75, fine * broad * 2.0));
+			float kind = smoothstep(0.42, 0.58, texture(noise_texture, v_vertex.xz * 0.0057).r);
+			vec2 uv_a = v_vertex.xz / canopy_tile;
+			// The second tile lies turned, so the two never repeat together.
+			vec2 uv_b = vec2(v_vertex.z, -v_vertex.x) / canopy_tile + 0.37;
+			vec3 canopy = mix(texture(canopy_a, uv_a).rgb, texture(canopy_b, uv_b).rgb, kind);
+			vec3 wide = texture(canopy_a, uv_a * 0.21 + 0.5).rgb;
+			canopy = mix(canopy, wide, 0.5 * smoothstep(700.0, 1900.0, eye));
+			canopy *= canopy_tint * (0.7 + 0.6 * broad);
 			mat.albedo_height.rgb = mix(mat.albedo_height.rgb, canopy / max(color_map.rgb, vec3(0.3)), bush);
-			vec3 leaves = texture(_texture_array_normal, vec3(v_vertex.xz * canopy_scale, 8.0)).rgb;
-			normal_map = mix(normal_map, leaves, bush * 0.8);
+			vec3 leaves = mix(texture(canopy_a_normal, uv_a).rgb, texture(canopy_b_normal, uv_b).rgb, kind);
+			normal_map = mix(normal_map, leaves, bush * 0.7);
 			mat.normal_map_depth = mix(mat.normal_map_depth, 1.2, bush);
 			mat.normal_rough.a = mix(mat.normal_rough.a, 0.95, bush);
 		}
@@ -95,7 +126,7 @@ const _PAINT: String = """
 
 
 ## Adds the bush cover to the shader Terrain3D made for itself.
-static func paint_cover(material: Terrain3DMaterial, cover: ImageTexture, scale: float) -> void:
+static func paint_cover(material: Terrain3DMaterial, cover: ImageTexture, floor_heights: Vector2) -> void:
 	material.shader_override_enabled = true
 	var shader: Shader = material.shader_override
 	if shader == null:
@@ -103,12 +134,23 @@ static func paint_cover(material: Terrain3DMaterial, cover: ImageTexture, scale:
 	var code: String = shader.code
 	code = code.replace("struct material {", _UNIFORMS)
 	code = code.replace("// Macro variation. 2 lookups", _PAINT)
-	# Textures are laid along a face from 30 degrees up, not only from 45: cut banks streaked.
-	code = code.replace("i_normal.y <= 0.7071067811865475", "i_normal.y <= 0.866")
+	# Textures are laid along a face from 30 degrees up, not only from 45: cut banks streaked. The
+	# choice is made by each post's normal, which is steep at the foot of a bank where the ground
+	# beside it is flat, and smeared the texture across it: the face itself must be steep too.
+	code = code.replace("i_normal.y <= 0.7071067811865475",
+			"i_normal.y <= 0.866 && abs(normalize(cross(dFdx(v_vertex), dFdy(v_vertex))).y) < 0.92")
 	shader.code = code
 	material.shader_override = shader
 	material.set_shader_param(&"cover_map", cover)
-	material.set_shader_param(&"canopy_scale", scale)
+	var canopy: Dictionary = PlantLibrary.canopy()
+	material.set_shader_param(&"canopy_a", canopy["albedo_height"])
+	material.set_shader_param(&"canopy_b", canopy["albedo_height_b"])
+	material.set_shader_param(&"canopy_a_normal", canopy["normal_roughness"])
+	material.set_shader_param(&"canopy_b_normal", canopy["normal_roughness_b"])
+	material.set_shader_param(&"canopy_tile", canopy["tile_metres"])
+	material.set_shader_param(&"canopy_tint", CANOPY_TINT)
+	material.set_shader_param(&"glade_colour", PlantBiome.GLADE_COLOUR)
+	material.set_shader_param(&"floor_heights", floor_heights)
 
 
 func build(map: MaiMahiu, info: Dictionary) -> void:

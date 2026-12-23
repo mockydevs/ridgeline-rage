@@ -145,8 +145,10 @@ func _post(x: float, z: float) -> int:
 
 
 func _slope(x: float, z: float) -> float:
-	var dx: float = (height_at(x + 1.0, z) - height_at(x - 1.0, z)) * 0.5
-	var dz: float = (height_at(x, z + 1.0) - height_at(x, z - 1.0)) * 0.5
+	# Straight from the posts: this runs for every plant.
+	var i: int = clampi(roundi(z + _half), 1, _size - 2) * _size + clampi(roundi(x + _half), 1, _size - 2)
+	var dx: float = (_heights[i + 1] - _heights[i - 1]) * 0.5
+	var dz: float = (_heights[i + _size] - _heights[i - _size]) * 0.5
 	return rad_to_deg(atan(sqrt(dx * dx + dz * dz)))
 
 
@@ -403,8 +405,8 @@ func _thickness(x: float, z: float) -> float:
 
 ## Positive in a gully, negative on a spur.
 func _hollow(x: float, z: float) -> float:
-	return (height_at(x + 8.0, z) + height_at(x - 8.0, z) + height_at(x, z + 8.0)
-			+ height_at(x, z - 8.0)) * 0.25 - height_at(x, z)
+	var i: int = clampi(roundi(z + _half), 8, _size - 9) * _size + clampi(roundi(x + _half), 8, _size - 9)
+	return (_heights[i + 8] + _heights[i - 8] + _heights[i + 8 * _size] + _heights[i - 8 * _size]) * 0.25 - _heights[i]
 
 
 static func _colour(list: Array) -> Color:
@@ -453,7 +455,7 @@ func _trees(out: _Tile) -> void:
 			var on_floor: bool = _floorness(y, slope) > pick
 			var table: Dictionary = floor_country if on_floor else bush_country
 			var chance: float = _total(table) * cell_area
-			var tint: Color = Color.WHITE
+			var tint: Color = Color(1.1, 1.18, 0.85)
 			if not on_floor:
 				var hollow: float = _hollow(x, z)
 				chance *= clampf(0.9 + hollow * 0.6, 0.15, 1.8) * smoothstep(0.1, 0.5, _thickness(x, z))
@@ -496,7 +498,9 @@ func _thicket(out: _Tile) -> void:
 			var group: int = BUSH
 			var kind: int = 0
 			var tint: Color = Color.WHITE
-			var bare: float = 1.0 - 0.85 * _rockiness(x, z, slope)
+			var rocky: float = _rockiness(x, z, slope)
+			var bare: float = 1.0 - 0.65 * rocky
+			size *= 1.0 - 0.3 * rocky
 			if rng.randf() < floorness:
 				# The valley floor: scattered grey-green shrubs, clumped where the cover is higher.
 				if rng.randf() > shrub_chance * bare * (0.3 + 2.0 * thick):
