@@ -6,6 +6,9 @@ extends Node
 signal screen_changed
 
 const SLOW_BUILD_MS: float = 100.0
+const SMOOTH_FRAME_MS: float = 40.0
+const SMOOTH_FRAMES: int = 5 ## in a row, before a new screen is shown
+const SETTLE_MS: int = 2500 ## but never waited for longer than this
 
 var profile_path: String = PlayerProfile.DEFAULT_PATH ## set before adding to the tree
 var quit_action: Callable ## what quitting does; empty quits the program
@@ -148,12 +151,28 @@ func _change(screen: StringName, build: Callable) -> void:
 	var started: int = Time.get_ticks_msec()
 	build.call()
 	_build_ms[screen] = Time.get_ticks_msec() - started
-	await get_tree().process_frame
+	await _settle()
 	_loading.visible = false
 	await _fade_to(0.0)
 	_shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	busy = false
 	screen_changed.emit()
+
+
+## The first frames of a new screen stutter while the graphics card takes everything in: they stay
+## behind the black. A race starts counting once it can be seen.
+func _settle() -> void:
+	var started: int = Time.get_ticks_msec()
+	var smooth: int = 0
+	var last: int = started
+	await get_tree().process_frame
+	while smooth < SMOOTH_FRAMES and Time.get_ticks_msec() - started < SETTLE_MS:
+		await get_tree().process_frame
+		var now: int = Time.get_ticks_msec()
+		smooth = smooth + 1 if now - last < SMOOTH_FRAME_MS else 0
+		last = now
+	if session != null and session.is_inside_tree() and session.race != null and session.race.holding():
+		session.race.countdown = RivalRace.COUNT_SECONDS
 
 
 func _fade_to(alpha: float) -> void:

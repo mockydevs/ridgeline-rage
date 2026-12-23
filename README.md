@@ -2,10 +2,10 @@
 
 Off-road motorcycle combat racing through real places in Kenya: steep trails, loose murram, twelve very different bikes, and rivals who push back. Built with Godot 4.8. Free and open source.
 
-**Status: early prototype.** You can build a bike in the garage, ride a real trail in Kenya and race a computer rival today. The bush, more places, more rivals and combat are being added step by step; the [game plan](docs/GAME_PLAN.md) shows what comes next.
+**Status: early prototype.** You can build a bike in the garage, ride a real trail in Kenya and race a computer rival today. More rivals, combat and more places are being added step by step; the [game plan](docs/GAME_PLAN.md) shows what comes next.
 
 ## What works today
-- **The Mai Mahiu escarpment**: a 4.7 km trail that drops 421 m, on land built from real height and map data
+- **The Mai Mahiu escarpment**: a 4.7 km trail that drops 421 m, on land built from real height and map data, through the green bush, tall grass and boulders that grow there
 - **A race against a computer rival** who rides by the same physics as you: easy, normal or hard
 - **Twelve bikes**, from a 125 to a 1000 cc twin and an electric one, each with its own weight, engine, sound and handling
 - **A garage** to change parts, paint, graphics and race number, and to see what each part does
@@ -14,7 +14,6 @@ Off-road motorcycle combat racing through real places in Kenya: steep trails, lo
 - **A test park** with hills, berms, jumps and different surfaces to practise on
 
 ## In progress
-- The green bush and tall grass of the escarpment
 - More rivals, then combat
 - More real places in Kenya, and map packs that anyone can make
 
