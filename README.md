@@ -38,7 +38,9 @@ Windows may say it protected your PC, because the installer is not signed yet. C
 | Lean forward / back | Up / Down | Left stick |
 | Gear up / down | Shift / Ctrl | D-pad up / down |
 | Get up, or start again | Backspace | Back |
-| Change bike (free ride) | N / P | Shoulder buttons |
+| Change bike (free ride) | N / P | D-pad left / right |
+| Punch left / right (hold to kick) | Q / E | LB / RB |
+| Block | F | B |
 | Riding help (assist level) | T | |
 | Jump to a place on the map (free ride) | 1 to 9, 0 | |
 | Pause, garage and main menu | Esc | Start |

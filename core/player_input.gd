@@ -18,6 +18,9 @@ var _brake_ramp: float = 0.0
 var _rear_ramp: float = 0.0
 var _steer_ramp: float = 0.0
 var _weight_ramp: float = 0.0
+var _held: PackedFloat32Array = [-1.0, -1.0] ## s each attack button, left then right, has been down; -1 up
+var _kicked: Array[bool] = [false, false] ## this press has already been spent on a kick
+var _kick_hold: float = CombatTuning.standard().kick_hold
 
 
 func _init() -> void:
@@ -36,6 +39,9 @@ static func _register_actions() -> void:
 	_add_action(&"ride_gear_up", [_key(KEY_SHIFT), _button(JOY_BUTTON_DPAD_UP)])
 	_add_action(&"ride_gear_down", [_key(KEY_CTRL), _button(JOY_BUTTON_DPAD_DOWN)])
 	_add_action(&"ride_reset", [_key(KEY_BACKSPACE), _button(JOY_BUTTON_BACK)])
+	_add_action(&"ride_attack_left", [_key(KEY_Q), _button(JOY_BUTTON_LEFT_SHOULDER)])
+	_add_action(&"ride_attack_right", [_key(KEY_E), _button(JOY_BUTTON_RIGHT_SHOULDER)])
+	_add_action(&"ride_block", [_key(KEY_F), _button(JOY_BUTTON_B)])
 
 
 ## Called once per physics step. dt is the step length in seconds.
@@ -67,7 +73,34 @@ func sample(dt: float) -> RiderInput:
 	out.gear_up = _one_shot(&"ride_gear_up")
 	out.gear_down = _one_shot(&"ride_gear_down")
 	out.reset = _one_shot(&"ride_reset")
+	_sample_attack(out, 0, &"ride_attack_left", dt)
+	_sample_attack(out, 1, &"ride_attack_right", dt)
+	out.block = Input.is_action_pressed(&"ride_block")
 	return out
+
+
+## A tap is a punch, given on release; holding on is a kick, given the moment it has been held long
+## enough.
+func _sample_attack(out: RiderInput, index: int, action: StringName, dt: float) -> void:
+	var down: bool = Input.is_action_pressed(action)
+	if _held[index] < 0.0:
+		if not (down or Input.is_action_just_pressed(action)):
+			return
+		_held[index] = 0.0
+		_kicked[index] = false
+	elif down:
+		_held[index] += dt
+	var asked := RiderInput.Attack.NONE
+	if down and not _kicked[index] and _held[index] >= _kick_hold - 0.0001:
+		_kicked[index] = true
+		asked = RiderInput.Attack.KICK
+	elif not down:
+		if not _kicked[index]:
+			asked = RiderInput.Attack.PUNCH
+		_held[index] = -1.0
+	if asked != RiderInput.Attack.NONE:
+		out.attack = asked
+		out.attack_side = -1 if index == 0 else 1
 
 
 ## Strength of the analogue sources (sticks, triggers) bound to an action, 0..1, after deadzone.

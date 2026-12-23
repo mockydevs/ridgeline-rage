@@ -168,7 +168,7 @@ func test_choices_survive_a_restart_and_bike_keys_use_saved_builds() -> void:
 	check(game.session.build.model_id == neighbour and _ridden_look(game.session).number == 31, "N rides the saved build")
 	_key(game, KEY_P)
 	check(_ridden_look(game.session).number == 12, "P too")
-	_pad(game, JOY_BUTTON_RIGHT_SHOULDER)
+	_pad(game, JOY_BUTTON_DPAD_RIGHT)
 	_key(game, KEY_T)
 	check(game.session.bike.assist == Bike.Assist.SIMULATION, "assist stepped on")
 	await _end(game)
