@@ -13,3 +13,5 @@
 assets/world/**/*.bin filter=lfs diff=lfs merge=lfs -text
 world/**/*.bin filter=lfs diff=lfs merge=lfs -text
 world/**/*.webp filter=lfs diff=lfs merge=lfs -text
+addons/terrain_3d/bin/libterrain.macos.debug.framework/** filter=lfs diff=lfs merge=lfs -text
+addons/terrain_3d/bin/libterrain.macos.release.framework/** filter=lfs diff=lfs merge=lfs -text
