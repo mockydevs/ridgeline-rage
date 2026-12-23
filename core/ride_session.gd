@@ -3,6 +3,10 @@ extends Node3D
 ## The first playable scene: one test park, one bike, and the camera, input and HUD that go with it.
 ## Input is sampled once per physics step and handed to the bike before it integrates. The bike
 ## model is posed every frame from the physics state, interpolated between physics steps.
+## Game starts it with a profile and a build; without them it rides stock bikes on its own.
+
+signal garage_requested
+signal quit_requested ## unheard when the session runs alone, which then quits by itself
 
 const SAFE_SAMPLE_SECONDS: float = 0.25 ## how often an upright, grounded spot is remembered
 const SAFE_HISTORY: int = 80 ## samples kept: 20 s
@@ -15,12 +19,26 @@ const STARTING_MODEL: StringName = &"savanna_450"
 const ASSIST_NAMES: PackedStringArray = ["ARCADE", "STANDARD", "SIMULATION"]
 ## Heading per zone, as in RideHarness: 0 faces -Z. Zones not listed are ridden towards -Z.
 const ZONE_HEADINGS: Dictionary = {&"hill": PI * 0.5, &"berm": -PI * 0.5}
+## Parts other people make. Each is used only when its script is in the project.
+const RIDER_PATH: String = "res://rider/rider_figure.gd"
+const AUDIO_PATH: String = "res://audio/bike_audio.gd"
+const EFFECTS_PATH: String = "res://vfx/bike_effects.gd"
 
 var bike: Bike
 var player_input: PlayerInput
+var profile: PlayerProfile ## set before adding to the tree; null rides stock bikes and saves nothing
+var start_build: BikeBuild ## set before adding to the tree; null is the stock starting bike
+var build: BikeBuild ## the bike being ridden
+var rider_script: Script = _optional(RIDER_PATH)
+var audio_script: Script = _optional(AUDIO_PATH)
+var effects_script: Script = _optional(EFFECTS_PATH)
 
 var _park: TestPark
 var _visual: BikeVisual
+var _rider: Node3D
+var _audio: Node3D
+var _effects: Node3D
+var _crash_target: Node3D ## what the camera follows while the rider lies on the ground
 var _camera: ChaseCamera
 var _hud: RideHud
 var _pause_menu: PauseMenu
@@ -57,12 +75,16 @@ class SafeSpot extends RefCounted:
 ## Pause menu. Runs while the tree is paused so it can take keyboard and gamepad input.
 class PauseMenu extends CanvasLayer:
 	signal resume_requested
+	signal garage_requested
 	signal quit_requested
 
 	var _resume: Button
+	var garage_button: Button
+	var quit_button: Button
 
 	func _ready() -> void:
 		layer = 20
+		Garage.add_pad_actions()
 		process_mode = Node.PROCESS_MODE_ALWAYS
 		visible = false
 		var dim := ColorRect.new()
@@ -84,9 +106,12 @@ class PauseMenu extends CanvasLayer:
 		_resume = _button("Resume")
 		_resume.pressed.connect(func() -> void: resume_requested.emit())
 		column.add_child(_resume)
-		var quit := _button("Quit")
-		quit.pressed.connect(func() -> void: quit_requested.emit())
-		column.add_child(quit)
+		garage_button = _button("Garage")
+		garage_button.pressed.connect(func() -> void: garage_requested.emit())
+		column.add_child(garage_button)
+		quit_button = _button("Quit")
+		quit_button.pressed.connect(func() -> void: quit_requested.emit())
+		column.add_child(quit_button)
 
 	func open() -> void:
 		visible = true
@@ -99,7 +124,7 @@ class PauseMenu extends CanvasLayer:
 		var pad: InputEventJoypadButton = event as InputEventJoypadButton
 		var pressed: bool = (key != null and key.pressed and not key.echo and key.keycode == KEY_ESCAPE) \
 				or (pad != null and pad.pressed and pad.button_index == JOY_BUTTON_START)
-		if pressed:
+		if pressed or (event.is_pressed() and not event.is_echo() and event.is_action(&"ui_cancel")):
 			resume_requested.emit()
 			get_viewport().set_input_as_handled()
 
@@ -122,19 +147,27 @@ func _ready() -> void:
 	_hud = RideHud.new()
 	add_child(_hud)
 	_build_overlay()
-	spawn_bike(BikeBuild.stock(STARTING_MODEL))
+	_crash_target = Node3D.new()
+	_crash_target.name = "CrashTarget"
+	_crash_target.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	add_child(_crash_target)
+	if profile != null:
+		_assist = profile.assist as Bike.Assist
+	spawn_bike(start_build if start_build != null else BikeBuild.stock(STARTING_MODEL))
 
 
 ## Replaces the bike with one built from build. The new bike keeps the position and heading of
 ## the old one; on the first spawn it starts at the park's spawn point.
-func spawn_bike(build: BikeBuild) -> void:
+func spawn_bike(p_build: BikeBuild) -> void:
 	var carry: Transform3D = _park.spawn_transform()
 	if bike != null:
 		carry = _ground_pose(bike.global_position, -bike.global_basis.z)
+		_drop_extras()
 		bike.queue_free()
 		bike = null
 		_visual = null
 
+	build = p_build
 	var spec: BikeSpec = build.effective_spec()
 	_model_id = build.model_id
 	bike = Bike.new()
@@ -154,7 +187,18 @@ func spawn_bike(build: BikeBuild) -> void:
 
 	_camera.target = bike
 	_hud.set_spec(spec)
+	_add_extras(build.effective_look())
 	_place(carry)
+
+
+## Takes the session up again after the garage: the profile's bike and assist, where it was left.
+func resume(p_profile: PlayerProfile) -> void:
+	_camera.make_current()
+	_assist = p_profile.assist as Bike.Assist
+	bike.assist = _assist
+	var wanted: BikeBuild = p_profile.build_for(p_profile.selected)
+	if wanted != null and wanted.to_dict() != build.to_dict():
+		spawn_bike(wanted)
 
 
 ## Puts the bike back on the ground: at the last safe spot, or at the spawn point when there is
@@ -186,6 +230,7 @@ func teleport_zone(index: int) -> void:
 func set_paused(value: bool) -> void:
 	get_tree().paused = value
 	if value:
+		_pause_menu.garage_button.visible = not garage_requested.get_connections().is_empty()
 		_pause_menu.open()
 	else:
 		_pause_menu.visible = false
@@ -220,6 +265,7 @@ func _physics_process(delta: float) -> void:
 
 func _process(delta: float) -> void:
 	sync_visual()
+	_update_extras(delta)
 	if bike == null:
 		return
 	_hud.show_state(bike.get_state(), _current_input.throttle, _current_input.front_brake, _surface_id())
@@ -267,7 +313,12 @@ func _cycle_bike(step: int) -> void:
 		return
 	var index: int = posmod(_current_model_index(models) + step, models.size())
 	var model: BikeModel = models[index]
-	spawn_bike(BikeBuild.for_model(model))
+	if profile == null:
+		spawn_bike(BikeBuild.for_model(model))
+	else:
+		profile.selected = model.id
+		spawn_bike(profile.build_for(model.id))
+		_save_profile()
 	_flash("%s  -  %s" % [model.display_name, model.category.capitalize()])
 
 
@@ -276,6 +327,9 @@ func _cycle_assist() -> void:
 	if bike != null:
 		bike.assist = _assist
 	_flash("Assist: " + ASSIST_NAMES[int(_assist)])
+	if profile != null:
+		profile.assist = int(_assist)
+		_save_profile()
 
 
 func _current_model_index(models: Array[BikeModel]) -> int:
@@ -292,6 +346,7 @@ func _track_crash() -> void:
 		return
 	if _crash_started < 0.0:
 		_crash_started = _sim_time
+		_begin_crash_view()
 	elif _sim_time - _crash_started >= CRASH_RESPAWN_SECONDS:
 		respawn()
 
@@ -326,8 +381,10 @@ func _place(target: Transform3D) -> void:
 	_respawn_origin = bike.global_position
 	_pose_previous = _pose_now()
 	_pose_current = _pose_previous
+	_camera.target = bike
 	_camera.snap()
 	sync_visual()
+	_reset_extras()
 
 
 ## Upright on the ground at the xz of at, with the nose along forward (projected on the ground).
@@ -397,7 +454,80 @@ func _build_overlay() -> void:
 	_pause_menu.name = "PauseMenu"
 	add_child(_pause_menu)
 	_pause_menu.resume_requested.connect(set_paused.bind(false))
-	_pause_menu.quit_requested.connect(get_tree().quit)
+	_pause_menu.garage_requested.connect(func() -> void: garage_requested.emit())
+	_pause_menu.quit_requested.connect(_quit)
+
+
+func _quit() -> void:
+	if quit_requested.get_connections().is_empty():
+		get_tree().quit()
+	else:
+		quit_requested.emit()
+
+
+func _save_profile() -> void:
+	if not profile.path.is_empty() and not profile.save_to(profile.path):
+		_flash("Could not save your garage")
+
+
+static func _optional(path: String) -> Script:
+	return load(path) as Script if ResourceLoader.exists(path) else null
+
+
+## Rider, sound and ground effects for the bike just spawned. They are children of the session, not
+## of the bike: a thrown rider and tyre tracks must not move with it.
+func _add_extras(look: BikeLook) -> void:
+	if rider_script != null:
+		_rider = _add_extra(rider_script, "Rider")
+		_rider.call(&"setup", bike, _visual)
+	if audio_script != null:
+		_audio = _add_extra(audio_script, "Audio")
+		_audio.call(&"setup", bike, look)
+	if effects_script != null:
+		_effects = _add_extra(effects_script, "Effects")
+		_effects.call(&"setup", bike, _park, look)
+
+
+func _add_extra(script: Script, node_name: String) -> Node3D:
+	var node: Node3D = script.new()
+	node.name = node_name
+	add_child(node)
+	return node
+
+
+func _drop_extras() -> void:
+	for node: Node3D in [_rider, _audio, _effects]:
+		if node != null:
+			# Out of the tree at once, so it never runs against the bike that is going away.
+			remove_child(node)
+			node.queue_free()
+	_rider = null
+	_audio = null
+	_effects = null
+
+
+## Called each frame once the visual is posed.
+func _update_extras(delta: float) -> void:
+	if _rider == null:
+		return
+	_rider.call(&"update_pose", delta)
+	if _camera.target == _crash_target:
+		_crash_target.global_position = _rider.call(&"get_ragdoll_position")
+
+
+func _begin_crash_view() -> void:
+	if _rider == null:
+		return
+	_rider.call(&"on_crash")
+	_crash_target.global_transform = Transform3D(bike.global_basis, _rider.call(&"get_ragdoll_position"))
+	_camera.target = _crash_target
+
+
+func _reset_extras() -> void:
+	if _effects != null:
+		_effects.call(&"clear")
+	if _rider != null:
+		_rider.call(&"on_respawn")
 
 
 func _label(font_size: int) -> Label:

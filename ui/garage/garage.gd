@@ -20,6 +20,7 @@ const FOV: float = 34.0
 var profile: PlayerProfile
 var build: BikeBuild ## the bike as chosen; previews never change it
 var ui: GarageUi
+var can_return: bool = true ## false when there is no ride behind this screen: Back then asks to quit
 
 var _preview: BikeBuild
 var _history: Dictionary[StringName, Array] = {} ## model id -> earlier build dictionaries
@@ -31,6 +32,7 @@ var _bike_root: Node3D
 var _camera: Camera3D
 var _visual: BikeVisual
 var _shown_key: String = ""
+var _shown_shape: String = ""
 var _cache: Dictionary[String, BikeVisual] = {} ## oldest first
 var _wait: float = -1.0
 
@@ -48,7 +50,7 @@ var _pitch: float = 0.2
 
 
 func _ready() -> void:
-	_add_pad_actions()
+	add_pad_actions()
 	_workshop = GarageWorkshop.new()
 	add_child(_workshop)
 	_turntable = Node3D.new()
@@ -228,6 +230,13 @@ func ride() -> void:
 
 
 func close() -> void:
+	if can_return:
+		_leave()
+	else:
+		ui.open_confirm("Quit game?", "Your garage is saved.", "Quit", "Stay", _leave)
+
+
+func _leave() -> void:
 	_save()
 	closed.emit()
 
@@ -244,16 +253,31 @@ static func _copy(source: BikeBuild) -> BikeBuild:
 # --- model -------------------------------------------------------------------------------------
 
 ## Only what changes the shape or colour; parts that change numbers alone never cause a rebuild.
-static func model_key(spec: BikeSpec, look: BikeLook) -> String:
+static func model_key(spec: BikeSpec, look: BikeLook, shape_only: bool = false) -> String:
 	var values: Array = [spec.wheelbase, spec.front_radius, spec.rear_radius, spec.front_travel]
 	for property: Dictionary in look.get_property_list():
+		var name: StringName = property["name"]
+		if shape_only and (BikeBuild.PAINT_KEYS.has(name) or name == &"graphic" or name == &"number"):
+			continue
 		if property["usage"] & PROPERTY_USAGE_SCRIPT_VARIABLE:
 			values.append(look.get(property["name"]))
 	return var_to_str(values)
 
 
 func _queue(delay: float) -> void:
-	_wait = delay
+	# A colour-only change costs next to nothing when the model can repaint itself.
+	if _can_repaint(shown_build().effective_spec(), shown_build().effective_look()):
+		rebuild_now()
+	else:
+		_wait = delay
+
+
+func _can_repaint(spec: BikeSpec, look: BikeLook) -> bool:
+	return _visual != null and _visual.has_method(&"repaint") and model_key(spec, look, true) == _shown_shape
+
+
+func _new_visual() -> BikeVisual:
+	return BikeVisual.new()
 
 
 ## Shows the current build or preview at once instead of waiting for the debounce.
@@ -266,17 +290,24 @@ func rebuild_now() -> void:
 	var key: String = model_key(spec, look)
 	if key == _shown_key:
 		return
+	if not _cache.has(key) and _can_repaint(spec, look):
+		_cache.erase(_shown_key)
+		_visual.call(&"repaint", look)
+		_cache[key] = _visual
+		_shown_key = key
+		return
 	if _visual != null:
 		_bike_root.remove_child(_visual)
 	var next: BikeVisual = _cache.get(key)
 	_cache.erase(key)
 	if next == null:
-		next = BikeVisual.new()
+		next = _new_visual()
 		next.build(spec, look)
 		next.set_dirt(0.04)
 	_cache[key] = next
 	_visual = next
 	_shown_key = key
+	_shown_shape = model_key(spec, look, true)
 	_bike_root.add_child(next)
 	while _cache.size() > CACHED_MODELS:
 		var oldest: String = _cache.keys()[0]
@@ -411,7 +442,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 ## Godot's UI actions have no face buttons by default here, and view keys need names.
-static func _add_pad_actions() -> void:
+static func add_pad_actions() -> void:
 	for pair: Array in [[&"ui_accept", JOY_BUTTON_A], [&"ui_cancel", JOY_BUTTON_B]]:
 		var event := InputEventJoypadButton.new()
 		event.button_index = pair[1]

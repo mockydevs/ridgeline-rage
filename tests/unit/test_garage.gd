@@ -16,8 +16,6 @@ func _open(profile: PlayerProfile = null) -> Garage:
 func _close(garage: Garage) -> void:
 	garage.free()
 	await _frames(1)
-	# Later synchronous suites expect to run from a physics frame, as they would without this file.
-	await physics_steps(1)
 
 
 func _frames(count: int) -> void:
@@ -369,4 +367,58 @@ func test_no_leak_after_many_bike_switches() -> void:
 	await _frames(3)
 	var gone: float = Performance.get_monitor(Performance.OBJECT_NODE_COUNT)
 	check(gone <= before, "%d nodes before the garage, %d after closing it" % [before, gone])
-	await physics_steps(1)
+
+
+## A model that can change colours in place, as BikeVisual will.
+class RepaintingVisual extends BikeVisual:
+	var repaints: Array[BikeLook] = []
+
+	func repaint(look: BikeLook) -> void:
+		repaints.append(look)
+
+
+class RepaintingGarage extends Garage:
+	func _new_visual() -> BikeVisual:
+		return RepaintingVisual.new()
+
+
+func test_colour_changes_repaint_without_a_rebuild() -> void:
+	var garage := RepaintingGarage.new()
+	tree.root.add_child(garage)
+	garage.open(PlayerProfile.new())
+	await _frames(2)
+	var model: RepaintingVisual = _visual(garage)
+	garage.set_paint(&"primary", Color.html("336699"))
+	check(_visual(garage) == model and model.repaints.size() == 1, "paint repaints at once")
+	check(model.repaints.back().primary.to_html(false) == "336699", "with the new colour")
+	garage.set_graphic("chevron")
+	garage.set_number(8)
+	check(_visual(garage) == model and model.repaints.size() == 3, "graphic and number too")
+	check(model.repaints.back().graphic == "chevron" and model.repaints.back().number == 8, "latest look")
+	garage.undo()
+	check(model.repaints.size() == 4 and model.repaints.back().number != 8, "undo repaints")
+	garage.choose_part(&"protection", &"prot_fortress")
+	garage.rebuild_now()
+	check(_visual(garage) != model, "a new shape is still a rebuild")
+	await _close(garage)
+
+
+func test_back_without_a_ride_asks_before_quitting() -> void:
+	var garage: Garage = await _open()
+	garage.can_return = false
+	var closes: Array[int] = []
+	garage.closed.connect(func() -> void: closes.append(1))
+	garage.ui.back_button.pressed.emit()
+	check(garage.ui.confirm.visible and closes.is_empty(), "asks first")
+	check(_focus(garage) == garage.ui.confirm_no, "staying is the default")
+	_pad(garage, JOY_BUTTON_B)
+	check(not garage.ui.confirm.visible and closes.is_empty(), "B stays")
+	garage.ui.back_button.pressed.emit()
+	garage.ui.confirm_yes.pressed.emit()
+	check(closes.size() == 1, "yes quits")
+	# The reset question still has its own words and action.
+	garage.set_number(3)
+	garage.ui.reset_button.pressed.emit()
+	garage.ui.confirm_yes.pressed.emit()
+	check(garage.build.number != 3 and closes.size() == 1, "reset, not quit")
+	await _close(garage)

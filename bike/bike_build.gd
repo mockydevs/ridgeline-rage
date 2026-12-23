@@ -195,7 +195,9 @@ func ratings() -> Dictionary:
 	var guard: float = {"none": 0.0, "bash_plate": 1.2, "crash_bars": 2.0, "full": 3.5}.get(look.protection, 0.0)
 	if look.wind == "hand_guards":
 		guard += 0.5
-	var toughness: float = 1.0 + spec.bike_mass * 0.02 + spec.bump_stop_rate / 60000.0 + guard
+	# How big a hit the springs can take for each kilogram of the bike as built, so bolted-on armour never
+	# reads as weakness. A stiff spring with no travel counts for little.
+	var toughness: float = 0.3 + spec.bike_mass * 0.02 + energy / model().spec.total_mass() * 0.7 + guard
 
 	return {
 		"speed": clampf(remap(top_speed, 20.0, 55.0, 0.0, 10.0), 0.0, 10.0),

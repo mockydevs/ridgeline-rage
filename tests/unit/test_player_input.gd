@@ -177,6 +177,9 @@ func test_stick_inside_deadzone_is_ignored() -> void:
 
 func test_gear_up_fires_once_per_press() -> void:
 	_release_all()
+	# "Just pressed" counts in the kind of frame the caller is in, so start in a known one and let
+	# the second press fall in a later frame, as a real one does.
+	await tree.physics_frame
 	var input: PlayerInput = _input()
 	Input.action_press(&"ride_gear_up")
 	var fires: int = 0
@@ -186,6 +189,7 @@ func test_gear_up_fires_once_per_press() -> void:
 	check_near(fires, 1.0, 0.001, "holding gear up for 5 steps fires once")
 	Input.action_release(&"ride_gear_up")
 	input.sample(STEP)
+	await tree.physics_frame
 	Input.action_press(&"ride_gear_up")
 	check(input.sample(STEP).gear_up, "a second press fires again")
 	Input.action_release(&"ride_gear_up")

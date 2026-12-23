@@ -67,6 +67,9 @@ var _info_title: Label
 var _info: Label
 var _notice: Label
 var _focus_before_confirm: Control
+var _confirm_title: Label
+var _confirm_text: Label
+var _confirm_action: Callable
 
 
 func _ready() -> void:
@@ -181,7 +184,12 @@ func _cancel() -> void:
 		garage.close()
 
 
-func open_confirm() -> void:
+func open_confirm(title: String, text: String, yes: String, no: String, action: Callable) -> void:
+	_confirm_title.text = title
+	_confirm_text.text = text
+	confirm_yes.text = yes
+	confirm_no.text = no
+	_confirm_action = action
 	_focus_before_confirm = root.get_viewport().gui_get_focus_owner()
 	confirm.visible = true
 	confirm_no.grab_focus()
@@ -390,7 +398,10 @@ func _build_top() -> void:
 	undo_button = _button(row, "Undo", 110)
 	undo_button.pressed.connect(func() -> void: garage.undo())
 	reset_button = _button(row, "Reset to stock", 190)
-	reset_button.pressed.connect(open_confirm)
+	reset_button.pressed.connect(func() -> void:
+		open_confirm("Reset this bike to stock?",
+				"Parts, paint, graphics and number go back to how it was built.\nYou can still undo.",
+				"Reset", "Keep my bike", garage.reset_to_stock))
 	random_button = _button(row, "Random colours", 210)
 	random_button.pressed.connect(func() -> void: garage.randomize_colours())
 	back_button = _button(row, "Back", 100)
@@ -647,8 +658,8 @@ func _build_confirm() -> void:
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 18)
 	panel.add_child(column)
-	_label(column, "Reset this bike to stock?", 34, INK)
-	_label(column, "Parts, paint, graphics and number go back to how it was built.\nYou can still undo.", 22, MUTED)
+	_confirm_title = _label(column, "", 34, INK)
+	_confirm_text = _label(column, "", 22, MUTED)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 16)
 	row.alignment = BoxContainer.ALIGNMENT_END
@@ -657,8 +668,8 @@ func _build_confirm() -> void:
 	confirm_no.pressed.connect(close_confirm)
 	confirm_yes = _button(row, "Reset", 180)
 	confirm_yes.pressed.connect(func() -> void:
-		garage.reset_to_stock()
-		close_confirm())
+		close_confirm()
+		_confirm_action.call())
 	# Focus must not wander behind the dialog.
 	for pair: Array in [[confirm_no, confirm_yes], [confirm_yes, confirm_no]]:
 		var from: Button = pair[0]
