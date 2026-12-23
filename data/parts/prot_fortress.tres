@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="BikePart" format=3]
+
+[ext_resource type="Script" path="res://data/bike_part.gd" id="1_krhu8"]
+
+[resource]
+script = ExtResource("1_krhu8")
+id = &"prot_fortress"
+slot = &"protection"
+display_name = "Tortoise Full Armour"
+description = "Plate, bars and guards everywhere. Very heavy."
+price = 1300
+tier = 3
+multiply = Dictionary[StringName, float]({
+&"drag_area": 1.05
+})
+add = Dictionary[StringName, float]({
+&"bike_mass": 17.0
+})
+look = Dictionary[StringName, Variant]({
+&"protection": "full"
+})

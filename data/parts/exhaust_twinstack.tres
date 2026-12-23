@@ -1,0 +1,23 @@
+[gd_resource type="Resource" script_class="BikePart" format=3]
+
+[ext_resource type="Script" path="res://data/bike_part.gd" id="1_pthru"]
+
+[resource]
+script = ExtResource("1_pthru")
+id = &"exhaust_twinstack"
+slot = &"exhaust"
+display_name = "Twin Stack High Pipes"
+description = "Scrambler style that breathes high up. Heavy and carried high."
+price = 1500
+tier = 3
+categories = Array[StringName]([&"utility", &"trail", &"enduro", &"motocross", &"trials", &"rally", &"dual_sport", &"scrambler", &"adventure"])
+multiply = Dictionary[StringName, float]({
+&"torque": 1.04
+})
+add = Dictionary[StringName, float]({
+&"bike_mass": 4.0,
+&"com_height": 0.015
+})
+look = Dictionary[StringName, Variant]({
+&"exhaust": "high_twin"
+})

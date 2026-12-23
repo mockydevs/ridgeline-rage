@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="BikePart" format=3]
+
+[ext_resource type="Script" path="res://data/bike_part.gd" id="1_oxap8"]
+
+[resource]
+script = ExtResource("1_oxap8")
+id = &"gear_billygoat"
+slot = &"gearing"
+display_name = "Billy Goat Short Sprockets"
+description = "Climbs and launches hard. Runs out of speed early."
+price = 200
+tier = 2
+multiply = Dictionary[StringName, float]({
+&"gearing": 1.16
+})

@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="BikePart" format=3]
+
+[ext_resource type="Script" path="res://data/bike_part.gd" id="1_d6skq"]
+
+[resource]
+script = ExtResource("1_d6skq")
+id = &"brake_feather"
+slot = &"brakes"
+display_name = "Feather Touch Small Rotors"
+description = "Light, gentle brakes that are hard to lock on mud. Less outright power."
+price = 300
+multiply = Dictionary[StringName, float]({
+&"front_brake_torque": 0.8,
+&"front_inertia": 0.94,
+&"peak_slip_ratio": 1.18,
+&"rear_brake_torque": 0.85
+})
+add = Dictionary[StringName, float]({
+&"bike_mass": -1.2
+})

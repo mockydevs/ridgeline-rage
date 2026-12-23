@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="BikePart" format=3]
+
+[ext_resource type="Script" path="res://data/bike_part.gd" id="1_oxndc"]
+
+[resource]
+script = ExtResource("1_oxndc")
+id = &"fender_beak"
+slot = &"front_fender"
+display_name = "Hornbill Beak"
+description = "Adventure nose that steadies the airflow and adds a little weight up high."
+price = 240
+tier = 2
+multiply = Dictionary[StringName, float]({
+&"drag_area": 0.98
+})
+add = Dictionary[StringName, float]({
+&"bike_mass": 1.0,
+&"com_height": 0.003
+})
+look = Dictionary[StringName, Variant]({
+&"front_fender": "beak"
+})

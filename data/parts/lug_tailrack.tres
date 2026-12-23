@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="BikePart" format=3]
+
+[ext_resource type="Script" path="res://data/bike_part.gd" id="1_nctpw"]
+
+[resource]
+script = ExtResource("1_nctpw")
+id = &"lug_tailrack"
+slot = &"luggage"
+display_name = "Sokoni Tail Rack"
+description = "A flat rack for the market run. Weight over the rear."
+price = 150
+add = Dictionary[StringName, float]({
+&"bike_mass": 3.0,
+&"com_height": 0.005,
+&"com_to_front": 0.015
+})
+look = Dictionary[StringName, Variant]({
+&"luggage": "tail_rack"
+})

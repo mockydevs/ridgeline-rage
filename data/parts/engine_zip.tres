@@ -1,0 +1,23 @@
+[gd_resource type="Resource" script_class="BikePart" format=3]
+
+[ext_resource type="Script" path="res://data/bike_part.gd" id="1_oox2x"]
+
+[resource]
+script = ExtResource("1_oox2x")
+id = &"engine_zip"
+slot = &"engine"
+display_name = "Zip Light Flywheel"
+description = "Revs snap up and run higher. Less low-down pull and easier to stall on climbs."
+price = 900
+tier = 3
+categories = Array[StringName]([&"utility", &"trail", &"enduro", &"motocross", &"trials", &"rally", &"dual_sport", &"scrambler", &"adventure"])
+multiply = Dictionary[StringName, float]({
+&"engine_brake_torque": 0.8,
+&"rear_inertia": 0.85,
+&"torque": 0.96
+})
+add = Dictionary[StringName, float]({
+&"bike_mass": -1.0,
+&"idle_rpm": 200.0,
+&"redline_rpm": 700.0
+})

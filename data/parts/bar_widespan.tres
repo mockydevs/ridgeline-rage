@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="BikePart" format=3]
+
+[ext_resource type="Script" path="res://data/bike_part.gd" id="1_jjofv"]
+
+[resource]
+script = ExtResource("1_jjofv")
+id = &"bar_widespan"
+slot = &"handlebar"
+display_name = "Widespan Leverage Bar"
+description = "More leverage to move your weight. Catches more wind."
+price = 280
+tier = 2
+multiply = Dictionary[StringName, float]({
+&"drag_area": 1.06,
+&"rider_shift": 1.18
+})
+look = Dictionary[StringName, Variant]({
+&"bar_rise": 0.09,
+&"bar_width": 0.86
+})

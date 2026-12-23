@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="BikePart" format=3]
+
+[ext_resource type="Script" path="res://data/bike_part.gd" id="1_fhl2j"]
+
+[resource]
+script = ExtResource("1_fhl2j")
+id = &"light_classic"
+slot = &"headlight"
+display_name = "Old Road Round Lamp"
+description = "A simple round lamp in a chrome shell."
+price = 110
+multiply = Dictionary[StringName, float]({
+&"drag_area": 1.02
+})
+add = Dictionary[StringName, float]({
+&"bike_mass": 0.6
+})
+look = Dictionary[StringName, Variant]({
+&"headlight": "round"
+})
