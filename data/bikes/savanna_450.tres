@@ -1,0 +1,23 @@
+[gd_resource type="Resource" script_class="BikeModel" format=3]
+
+[ext_resource type="Script" path="res://data/bike_look.gd" id="1_ip6vk"]
+[ext_resource type="Script" path="res://data/bike_model.gd" id="2_wwome"]
+[ext_resource type="Script" path="res://data/bike_spec.gd" id="3_bu0px"]
+
+[sub_resource type="Resource" id="Resource_ahlcc"]
+script = ExtResource("1_ip6vk")
+
+[sub_resource type="Resource" id="Resource_tci3j"]
+script = ExtResource("3_bu0px")
+torque_curve = PackedVector2Array(1500, 22, 3000, 34, 5000, 44, 7000, 48, 9000, 42.4, 10000, 32)
+overall_ratios = PackedFloat32Array(21.5, 16.4, 12.8, 10.1, 8.2)
+
+[resource]
+script = ExtResource("2_wwome")
+id = &"savanna_450"
+display_name = "Savanna 450"
+description = "The all-rounder. Strong, light and honest on every surface."
+tier = 3
+price = 9000
+spec = SubResource("Resource_tci3j")
+look = SubResource("Resource_ahlcc")

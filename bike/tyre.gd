@@ -15,7 +15,8 @@ static func force(spec: BikeSpec, surface: SurfaceSpec, front: bool, load: float
 	var amount: float = slip.length()
 	if amount < 0.000001:
 		return Vector2.ZERO
-	var grip: float = surface.grip * (spec.grip_front if front else spec.grip_rear)
+	var grip: float = surface.grip * (spec.grip_front if front else spec.grip_rear) \
+			* spec.surface_grip.get(surface.id, 1.0)
 	return slip / amount * (grip * load * _curve(amount, surface.sliding_grip))
 
 
