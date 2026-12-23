@@ -51,8 +51,6 @@ def tank_teardrop(lod):
                 for i in range(5):
                     y = H - 0.048 + i * 0.017
                     parts.append(kit.tube("rib", "trim", [(side * 0.154, y, -0.098), (side * 0.144, y - 0.002, -0.055), (side * 0.116, y - 0.006, -0.010)], 0.0028, 0, 6, 4))
-                parts.append(kit.tube("flash", "chrome", [(side * 0.108, H - 0.058, -0.318), (side * 0.154, H - 0.062, -0.235), (side * 0.158, H - 0.070, -0.150),
-                                                          (side * 0.134, H - 0.080, -0.075)], [0.003, 0.0055, 0.003], 0, 10, 8))
         # Rounded side cover under the saddle, with its number patch.
         cover = bodywork.cols([[(0.040, -0.180, 0.108), (0.020, -0.130, 0.128), (0.040, -0.078, 0.106)],
                                [(0.130, -0.232, 0.116), (0.125, -0.150, 0.142), (0.125, -0.074, 0.112)],

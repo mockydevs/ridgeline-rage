@@ -12,7 +12,7 @@ FENDER_Y = REF.clamp_bottom_y - 0.020
 FENDER_AT = Vector((0.0, FENDER_Y, REF.fork_point(FENDER_Y).z))
 
 #  along (from the mount), height, half width, edge drop
-FENDER = [(-0.442, -0.068, 0.052, 0.010), (-0.385, -0.046, 0.072, 0.022), (-0.290, -0.017, 0.084, 0.035),
+FENDER = [(-0.436, -0.066, 0.070, 0.016), (-0.385, -0.047, 0.080, 0.026), (-0.290, -0.017, 0.084, 0.035),
           (-0.175, 0.001, 0.098, 0.048), (-0.075, 0.005, 0.078, 0.040), (0.000, 0.006, 0.066, 0.032),
           (0.055, 0.002, 0.072, 0.034), (0.130, -0.018, 0.098, 0.048), (0.200, -0.046, 0.086, 0.040),
           (0.248, -0.078, 0.058, 0.024)]
@@ -34,7 +34,7 @@ def front_fender_high(lod):
     ridge = [0.0, 0.3, 0.7, 0.8, 0.7, 0.7, 0.75, 0.45, 0.0]
     shoulder = [0.0, 0.25, 0.7, 0.85, 0.65, 0.6, 0.7, 0.4, 0.0]
     creases = {5: ridge, 7: ridge, 4: ridge, 8: ridge, 2: shoulder, 10: shoulder}
-    shell = kit.panel("fender", "primary", columns, lod, creases, 0.45, outward=(0, 1, 0), tips={0: 0.042, -1: -0.028}, end_crease=0.1)
+    shell = kit.panel("fender", "primary", columns, lod, creases, 0.45, outward=(0, 1, 0), tips={0: 0.052, -1: -0.028}, end_crease=0.1)
     parts = [shell]
     if lod == 0:
         for sign in (1.0, -1.0):

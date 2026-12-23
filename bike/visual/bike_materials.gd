@@ -530,6 +530,8 @@ static func sculpted(name: String) -> Material:
 			return chrome()
 		"screen":
 			return screen()
+		"grey":
+			return plastic_matte(Color(0.085, 0.09, 0.098))
 		"amber":
 			return plastic(Color(0.9, 0.4, 0.01))
 		"oil":
@@ -553,3 +555,8 @@ static func baked(base: Material, bake: String) -> Material:
 		mat.set_shader_parameter(&"band_low", 0.5 - BikeSculpt.BAND_HEIGHT * 0.5)
 		_cache[id] = mat
 	return _cache[id]
+
+
+## Textured unpainted plastic in a colour of its own.
+static func plastic_matte(color: Color) -> Material:
+	return _surface(Kind.MATTE, color, 0.0, 0.6)

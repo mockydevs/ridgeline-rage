@@ -55,51 +55,54 @@ def side_cover(lod, side, back=0.56, plate=True):
 
 def tank_adventure(lod):
     top = crown([(-0.385, 0.072, 0.096, 0.130), (-0.300, 0.138, 0.160, 0.175), (-0.200, 0.158, 0.176, 0.180),
-                 (-0.110, 0.122, 0.160, 0.165), (-0.030, 0.045, 0.125, 0.130), (0.060, -0.040, 0.092, 0.060)], lod)
+                 (-0.110, 0.122, 0.160, 0.165), (-0.030, 0.045, 0.125, 0.130), (0.060, -0.040, 0.092, 0.060)], lod, mat="primary")
     parts = [top]
     if lod < 2:
         c, up = (0.0, H + 0.155, -0.205), (0, 1, -0.05)
         parts.append(kit.lathe("neck", "matte", c, up, [(-0.012, 0.058), (0.004, 0.056), (0.008, 0.048)], lod, 36, 0.001))
         parts.append(kit.lathe("cap", "chrome", c, up, [(0.006, 0.038), (0.014, 0.036), (0.018, 0.022), (0.019, 0.0)], lod, 36, 0.001))
     for side in (1.0, -1.0):
-        wing = mirror_panel("wing", "body", [
-            [(-0.445, -0.140, 0.165), (-0.475, -0.050, 0.185), (-0.445, 0.040, 0.150), (-0.385, 0.070, 0.105)],
-            [(-0.355, -0.250, 0.180), (-0.370, -0.095, 0.232), (-0.345, 0.050, 0.200), (-0.300, 0.110, 0.140)],
-            [(-0.250, -0.215, 0.180), (-0.235, -0.100, 0.212), (-0.215, 0.030, 0.196), (-0.205, 0.098, 0.150)],
-            [(-0.135, -0.135, 0.166), (-0.105, -0.085, 0.178), (-0.105, 0.000, 0.168), (-0.110, 0.066, 0.140)]], lod, side,
-            {1: [0.95, 0.9, 0.5], 2: [0.6, 0.7, 0.5]}, corners=[(0, 1, 0.6)])
+        wing = mirror_panel("wing", "primary", [
+            [(-0.430, -0.120, 0.150), (-0.460, -0.030, 0.165), (-0.430, 0.040, 0.135), (-0.385, 0.070, 0.105)],
+            [(-0.355, -0.235, 0.178), (-0.362, -0.095, 0.226), (-0.345, 0.050, 0.196), (-0.300, 0.110, 0.140)],
+            [(-0.250, -0.225, 0.178), (-0.235, -0.100, 0.210), (-0.215, 0.030, 0.194), (-0.205, 0.098, 0.150)],
+            [(-0.135, -0.165, 0.166), (-0.105, -0.085, 0.178), (-0.105, 0.000, 0.168), (-0.110, 0.066, 0.140)]], lod, side,
+            {1: [0.95, 0.95, 0.7], 2: [0.6, 0.7, 0.5]}, corners=[(0, 1, 0.6)])
         parts.append(wing)
-        parts += bolts_on(wing, [(-0.400, -0.050), (-0.160, -0.060), (-0.320, -0.190)], side, lod)
-        # Lower crash deflector in the second colour and the black knee panel behind.
-        parts.append(mirror_panel("lower", "secondary", [
-            [(-0.440, -0.165, 0.160), (-0.420, -0.205, 0.166), (-0.395, -0.235, 0.150)],
-            [(-0.350, -0.275, 0.178), (-0.345, -0.335, 0.180), (-0.330, -0.365, 0.150)],
-            [(-0.240, -0.242, 0.176), (-0.235, -0.295, 0.170), (-0.230, -0.318, 0.146)],
-            [(-0.130, -0.160, 0.162), (-0.130, -0.190, 0.154), (-0.135, -0.210, 0.140)]], lod, side, {1: [0.7, 0.8, 0.5]}))
-        parts.append(mirror_panel("knee", "trim", [
+        parts += bolts_on(wing, [(-0.385, -0.040), (-0.160, -0.060), (-0.300, -0.180)], side, lod, "grey")
+        parts.append(mirror_panel("belly", "grey", [
+            [(-0.405, -0.150, 0.146), (-0.385, -0.240, 0.150), (-0.360, -0.315, 0.138)],
+            [(-0.300, -0.225, 0.170), (-0.300, -0.285, 0.172), (-0.295, -0.350, 0.142)],
+            [(-0.140, -0.160, 0.158), (-0.165, -0.250, 0.156), (-0.190, -0.325, 0.134)]], lod, side, {1: [0.8, 0.8]}, edge=0.85, thickness=0.004))
+        parts.append(mirror_panel("knee", "grey", [
             [(-0.160, -0.170, 0.140), (-0.125, -0.060, 0.158), (-0.120, 0.050, 0.132)],
             [(-0.050, -0.150, 0.126), (-0.020, -0.070, 0.142), (-0.030, 0.005, 0.116)],
             [(0.050, -0.115, 0.112), (0.070, -0.080, 0.116), (0.050, -0.045, 0.098)]], lod, side, edge=0.4))
         if lod == 0:
             for i in range(3):
-                parts.append(kit.tube("vent", "matte", [(side * 0.2215, H - 0.150 - i * 0.026, -0.335 + i * 0.012),
-                                                        (side * 0.2065, H - 0.138 - i * 0.026, -0.240 + i * 0.012)], 0.0055, 0, 8, 1, False))
+                parts.append(kit.tube("vent", "matte", [(side * 0.2180, H - 0.130 - i * 0.026, -0.340 + i * 0.012),
+                                                        (side * 0.2050, H - 0.120 - i * 0.026, -0.245 + i * 0.012)], 0.0055, 0, 8, 1, False))
         parts += side_cover(lod, side)
     return parts, []
 
 
 def beak(lod):
-    y = front.FENDER_Y - 0.015
+    """A short bill that carries the nose's lines forward, well below the lamps, dark underneath."""
+    y = front.FENDER_Y + 0.040
     z = front.FENDER_AT.z
     #  along, height, half width, edge drop
-    table = [(-0.395, 0.030, 0.030, 0.020), (-0.330, 0.062, 0.070, 0.036), (-0.240, 0.092, 0.106, 0.058),
-             (-0.150, 0.116, 0.126, 0.074), (-0.070, 0.128, 0.130, 0.080)]
-    columns = []
+    table = [(-0.185, -0.006, 0.026, 0.010), (-0.145, 0.004, 0.056, 0.020), (-0.090, 0.012, 0.080, 0.028),
+             (-0.030, 0.018, 0.094, 0.032), (0.030, 0.022, 0.096, 0.032)]
+    columns, under = [], []
     for dz, dy, w, drop in table:
-        half = [(0.0, 0.012), (w * 0.22, 0.006), (w * 0.52, -drop * 0.24), (w * 0.82, -drop * 0.46), (w, -drop)]
+        half = [(0.0, 0.016), (w * 0.34, 0.012), (w * 0.62, 0.000), (w * 0.86, -drop * 0.35), (w, -drop * 0.75)]
         columns.append([(s * x, y + dy + h, z + dz) for s, x, h in [(-1, x, h) for x, h in reversed(half[1:])] + [(1, x, h) for x, h in half]])
-    ridge = [0.4, 0.7, 0.8, 0.8]
-    return [kit.panel("beak", "body", columns, lod, {3: ridge, 5: ridge, 2: ridge, 6: ridge}, 0.6, outward=(0, 1, 0), tips={0: 0.028}, end_crease=0.1)], []
+        low = [(-w * 0.96, -drop * 0.80), (-w * 0.5, -drop * 0.98), (0.0, -drop * 0.90), (w * 0.5, -drop * 0.98), (w * 0.96, -drop * 0.80)]
+        under.append([(x, y + dy + h - 0.004, z + dz + 0.006) for x, h in low])
+    ridge = [0.7, 0.9, 0.9, 0.9]
+    parts = [kit.panel("beak", "primary", columns, lod, {2: ridge, 6: ridge, 3: ridge, 5: ridge}, 0.7, outward=(0, 1, 0), tips={0: 0.020}, end_crease=0.3)]
+    parts.append(kit.panel("chin", "grey", under, lod, None, 0.7, outward=(0, -1, 0), levels=(1, 1, 0), tips={0: 0.020}))
+    return parts, []
 
 
 STEPPED = [(-0.075, -0.014, -0.066, 0.042), (-0.040, -0.006, -0.082, 0.078), (0.050, -0.004, -0.092, 0.106),
@@ -162,32 +165,44 @@ def lamp_unit(parts, c, radius, lod):
 
 def headlight_twin(lod):
     y, z = NOSE_Y, NOSE_Z
-    #  height, half width, how far forward the centre sits, side sweep
-    table = [(-0.150, 0.068, 0.010, 0.040), (-0.095, 0.120, 0.022, 0.062), (-0.020, 0.158, 0.026, 0.092), (0.035, 0.150, 0.014, 0.100), (0.085, 0.104, -0.006, 0.072)]
+    lamp_y = y - 0.028
+    parts = []
+    # The brow: a hard edged hood over the lamps.
+    table = [(0.006, 0.094, 0.000, 0.034), (0.026, 0.100, -0.008, 0.042), (0.052, 0.086, -0.038, 0.040), (0.074, 0.058, -0.062, 0.028)]
     columns = []
     for dy, w, f, sweep in table:
-        half = [(0.0, f), (w * 0.40, f - 0.004), (w * 0.72, f - 0.012), (w * 0.93, f - 0.030), (w, f - sweep)]
+        half = [(0.0, f), (w * 0.40, f - 0.002), (w * 0.72, f - 0.006), (w * 0.94, f - 0.020), (w, f - sweep)]
         columns.append([(-x, y + dy, z - d) for x, d in reversed(half[1:])] + [(x, y + dy, z - d) for x, d in half])
-    keel = [0.6, 0.7, 0.8, 0.6]
-    face = kit.panel("nose", "body", columns, lod, {2: keel, 6: keel}, 0.6, outward=(0, 0, -1))
-    parts = [face]
+    keel = [0.85, 0.9, 0.9]
+    parts.append(kit.panel("brow", "primary", columns, lod, {2: keel, 6: keel}, 0.7, outward=(0, 0.5, -1)))
+    # One dark housing for both lamps, set back under the brow.
+    outer = [(-0.098, 0.034), (0.098, 0.034), (0.104, 0.000), (0.074, -0.042), (-0.074, -0.042), (-0.104, 0.000)]
+    inner = [(x * 0.90, v * 0.82 - 0.001) for x, v in outer]
+    rings = [[(x, lamp_y + v, z + d) for x, v in pts] for pts, d in [(outer, 0.050), (outer, 0.006), (inner, 0.006), (inner, 0.046)]]
+    parts.append(kit.loft("housing", "trim", rings, lod, False, 0.0016 if lod == 0 else 0.0))
+    parts.append(kit.prism("back", "matte", [(x, lamp_y + v) for x, v in outer], "z", z + 0.046, z + 0.064, lod))
     for side in (1.0, -1.0):
-        lamp_unit(parts, Vector((side * 0.066, y - 0.028, z - 0.030)), 0.043, lod)
-        cheek = mirror_panel("cheek", "body", [
-            [(z + 0.062, y - 0.130, 0.116), (z + 0.052, y - 0.040, 0.158), (z + 0.052, y + 0.056, 0.134)],
-            [(z + 0.140, y - 0.190, 0.150), (z + 0.135, y - 0.075, 0.186), (z + 0.105, y + 0.040, 0.150)],
-            [(z + 0.215, y - 0.232, 0.146), (z + 0.240, y - 0.130, 0.176), (z + 0.190, y - 0.020, 0.146)]], lod, side, {1: [0.85, 0.85]}) if False else \
-            kit.panel("cheek", "body", [[(side * px, py, pz) for pz, py, px in column] for column in [
-                [(z + 0.062, y - 0.130, 0.116), (z + 0.052, y - 0.040, 0.158), (z + 0.052, y + 0.056, 0.134)],
-                [(z + 0.140, y - 0.190, 0.150), (z + 0.135, y - 0.075, 0.186), (z + 0.105, y + 0.040, 0.150)],
-                [(z + 0.215, y - 0.232, 0.146), (z + 0.240, y - 0.130, 0.176), (z + 0.190, y - 0.020, 0.146)]]],
-                lod, {1: [0.85, 0.85]}, 0.6, outward=(side, 0, 0))
+        lamp_unit(parts, Vector((side * 0.042, lamp_y - 0.003, z + 0.026)), 0.026, lod)
+    if lod < 2:
+        glass = [[(x, lamp_y + v, z + 0.004 - 0.008 * (1.0 - (x / 0.1) ** 2)) for x, v in [(px, -0.034), (px, 0.028)]] for px in (-0.090, -0.045, 0.0, 0.045, 0.090)]
+        parts.append(kit.panel("cover", "lens", glass, lod, None, 0.6, thickness=0.0, outward=(0, 0, -1), levels=(1, 0, 0)))
+    for side in (1.0, -1.0):
+        # Nose sides run back from the brow and step down onto the tank.
+        cheek = kit.panel("cheek", "primary", [[(side * px, py, pz) for pz, py, px in column] for column in [
+            [(z + 0.038, y - 0.092, 0.092), (z + 0.026, y - 0.028, 0.110), (z + 0.036, y + 0.030, 0.102)],
+            [(z + 0.120, y - 0.140, 0.138), (z + 0.105, y - 0.050, 0.156), (z + 0.098, y + 0.012, 0.122)],
+            [(z + 0.215, y - 0.228, 0.150), (z + 0.225, y - 0.120, 0.180), (z + 0.180, y - 0.052, 0.142)]]],
+            lod, {1: [0.9, 0.9]}, 0.75, outward=(side, 0, 0))
         parts.append(cheek)
         if lod < 2:
-            parts.append(kit.tube("stay", "dark_metal", [(side * 0.052, y - 0.13, z + 0.17), (side * 0.11, y - 0.05, z + 0.07), (side * 0.10, y + 0.05, z + 0.07)], 0.010, lod, 8, 5))
+            parts.append(kit.tube("stay", "dark_metal", [(side * 0.052, y - 0.13, z + 0.17), (side * 0.095, y - 0.06, z + 0.09), (side * 0.088, y + 0.04, z + 0.08)], 0.010, lod, 8, 5))
         if lod == 0:
-            parts += kit.hex_bolt((side * 0.175, y - 0.078, z + 0.12), (side, 0, 0), 0.007, 0, "dark_metal")
-    parts.append(kit.box("chin", "trim", (0, y - 0.155, z + 0.020), (0.120, 0.024, 0.050), (0.3, 0, 0), lod, 0.008))
+            parts += kit.hex_bolt((side * 0.160, y - 0.082, z + 0.135), (side, 0, 0), 0.0065, 0, "dark_metal")
+    # The duct under the lamps: a dark mouth that the beak's lines run out of.
+    parts.append(kit.prism("duct", "matte", [(-0.066, lamp_y - 0.046), (0.066, lamp_y - 0.046), (0.048, lamp_y - 0.082), (-0.048, lamp_y - 0.082)], "z", z + 0.030, z + 0.070, lod))
+    if lod == 0:
+        for side in (1.0, -1.0):
+            parts.append(kit.tube("vane", "grey", [(side * 0.022, lamp_y - 0.048, z + 0.026), (side * 0.017, lamp_y - 0.080, z + 0.028)], 0.0042, 0, 6, 1, False))
     return parts, []
 
 
