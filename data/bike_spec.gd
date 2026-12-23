@@ -28,6 +28,8 @@ extends Resource
 @export_group("Tyres")
 @export var grip_front: float = 1.0 ## multiplies surface grip
 @export var grip_rear: float = 1.0
+## Extra grip multiplier by surface id, for example {&"mud": 1.2}. Missing means 1.0.
+@export var surface_grip: Dictionary[StringName, float] = {}
 @export var peak_slip_ratio: float = 0.12 ## on hard ground
 @export var peak_slip_angle_deg: float = 8.0
 

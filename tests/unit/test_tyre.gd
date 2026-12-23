@@ -107,6 +107,16 @@ func test_gravel_grips_less_than_hardpack() -> void:
 	check_near(gravel / hard, 0.60 / 0.85, 0.01, "in proportion to surface grip")
 
 
+func test_tyre_can_suit_one_surface() -> void:
+	var spec := BikeSpec.new()
+	spec.surface_grip = {&"mud": 1.25}
+	var s: SurfaceSpec = _surface(0.4)
+	s.id = &"mud"
+	check_near(Tyre.force(spec, s, false, LOAD, 0.12, 0.0).y, 500.0, 0.5, "suited to mud")
+	s.id = &"gravel"
+	check_near(Tyre.force(spec, s, false, LOAD, 0.12, 0.0).y, 400.0, 0.5, "ordinary elsewhere")
+
+
 func test_each_end_uses_its_own_grip() -> void:
 	var spec := BikeSpec.new()
 	spec.grip_front = 1.2
