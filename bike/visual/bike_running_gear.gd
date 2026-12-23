@@ -140,9 +140,9 @@ static func _spokes(kit: MeshKit, centre: Vector3, hub: float, rim: float) -> vo
 		var lead: float = (1.0 if (i / 2) % 2 == 0 else -1.0) * 0.55
 		var from := centre + Vector3(side * 0.045, cos(a + lead) * hub, sin(a + lead) * hub)
 		var to := centre + Vector3(side * 0.008, cos(a) * rim, sin(a) * rim)
-		kit.rod(BikeMaterials.chrome(), from, to, 0.0024 if kit.detail < 2 else 0.005, 5)
+		kit.rod(BikeMaterials.chrome(), from, to, 0.0024 if kit.detail < 2 else 0.005, 3)
 		if kit.detail == 0:
-			kit.rod(BikeMaterials.alloy(), to.lerp(from, 0.11), to, 0.0045, 6)
+			kit.rod(BikeMaterials.alloy(), to.lerp(from, 0.11), to, 0.0045, 4)
 	for side: float in [-1.0, 1.0]:
 		kit.disc(BikeMaterials.alloy(), centre + Vector3(side * 0.045, 0, 0), Vector3.RIGHT, hub, 0.012, 16)
 
