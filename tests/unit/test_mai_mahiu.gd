@@ -155,6 +155,18 @@ func test_trail_shape() -> void:
 		check(map.surface_at(here).id in [&"hardpack", &"gravel", &"loose_dirt", &"dry_rock", &"tarmac",
 				&"dry_murram"], "a riding surface at %.0f m" % s)
 		s += 5.0
+	# The trail does not cross or circle back on itself.
+	var points: PackedVector2Array = []
+	s = 0.0
+	while s < length:
+		var p: Vector3 = trail.sample_baked(s)
+		points.append(Vector2(p.x, p.z))
+		s += 3.0
+	var closest: float = INF
+	for i: int in points.size():
+		for j: int in range(i + 14, points.size()):
+			closest = minf(closest, points[i].distance_to(points[j]))
+	check(closest > 7.0, "parts of the trail far apart along it are %.1f m apart" % closest)
 	check(steepest_climb < 20.0, "steepest sustained climb %.1f deg" % steepest_climb)
 	check(steepest < 22.0, "steepest sustained grade either way %.1f deg" % steepest)
 	check(off_ground < 0.1, "the curve lies on the ground, worst %.3f m" % off_ground)

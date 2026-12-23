@@ -20,7 +20,9 @@ module.exports = {
 		...zig([-225, 8], [-430, 70], 30), // the middle scarp
 		[-760, 300],
 		[-1120, 250],
-		...zig([-1350, 245], [-1505, 125], 34), // the last scarp, and the finish below it
+		// The last scarp, with the finish on the second switchback: a waypoint after it would make the
+		// line circle round to reach it.
+		...zig([-1350, 245], [-1505, 125], 34).slice(0, 3),
 	],
 	// Each leaves the trail and rejoins it, at the points of the trail nearest these.
 	shortcuts: [

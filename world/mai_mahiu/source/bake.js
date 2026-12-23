@@ -256,10 +256,10 @@ function carve(lines, rough) {
 		}
 		let h = bench(height[i], y, d, half + 0.35, 1.25, 0.85);
 		// A bank of thrown-up dirt round the outside of tight bends.
-		const berm = smooth(0.04, 0.15, bank);
+		const berm = smooth(0.07, 0.17, bank);
 		if (berm > 0 && outward > half && outward < half + 2.4) {
 			const u = (outward - half) / 2.4;
-			h = Math.max(h, y + berm * 0.75 * Math.sin(Math.PI * u));
+			h = Math.max(h, y + berm * 0.5 * Math.sin(Math.PI * u));
 		}
 		height[i] = h;
 		const loose = noise(x / 6, z / 6, 75) + 0.6 * noise(s / 45, 7.5, 76);

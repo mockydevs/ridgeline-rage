@@ -55,7 +55,7 @@ const _PAINT: String = """
 		float ragged = texture(noise_texture, at * 0.071).r;
 		float dirt = cover.b * (255.0 / 32.0) - 4.0;
 		float tar = cover.a * (255.0 / 32.0) - 4.0;
-		if (dirt < 1.3) {
+		if (dirt < 1.3 && tar > 0.1) {
 			// Dusty brown earth, paler where wheels have packed it, loose stone along the sides.
 			float on = 1.0 - smoothstep(0.0, 0.5, dirt);
 			float lum = dot(mat.albedo_height.rgb, vec3(0.3, 0.6, 0.1));

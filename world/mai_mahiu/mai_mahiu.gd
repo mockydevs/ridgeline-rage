@@ -35,11 +35,12 @@ const CANOPY_SLOT: int = 8
 ## Places along the trail, in metres from the start.
 const _ZONE_OFFSETS: Dictionary = {
 	&"start": 10.0, &"wall": 270.0, &"hairpin": 480.0, &"main_wall_foot": 930.0, &"shelf": 1750.0,
-	&"ravines": 2700.0, &"fast": 3700.0, &"scarp": 4350.0, &"finish": 4840.0,
+	&"ravines": 2700.0, &"fast": 3700.0, &"scarp": 4450.0, &"finish": 4670.0,
 }
 
 var _heights: PackedFloat32Array = PackedFloat32Array() ## row-major, [j * SIZE + i]
 var _control: PackedInt32Array = PackedInt32Array() ## Terrain3D control words, same layout
+var _cover_texture: ImageTexture
 var _cover: PackedByteArray = PackedByteArray() ## four bytes a post: bush cover, darkening, distance to the unpaved and paved edges
 var _surface_ids: Array[StringName] = [] ## by texture slot
 var _info: Dictionary = {}
@@ -198,6 +199,8 @@ func jumps() -> PackedFloat32Array:
 
 ## The bush cover as a picture, one texel a metre, for shaders.
 func cover_texture() -> ImageTexture:
+	if _cover_texture != null:
+		return _cover_texture
 	var image: Image = Image.create_from_data(SIZE, SIZE, false, Image.FORMAT_RGBA8, _cover)
 	image.generate_mipmaps()
 	return ImageTexture.create_from_image(image)
@@ -463,6 +466,7 @@ func _build_far() -> void:
 	var shader: ShaderMaterial = ShaderMaterial.new()
 	shader.shader = load("res://world/mai_mahiu/far_country.gdshader")
 	shader.set_shader_parameter(&"canopy", load(TEXTURE_DIR.path_join("canopy_albedo.webp")))
+	shader.set_shader_parameter(&"cover_map", cover_texture())
 	instance.material_override = shader
 	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(instance)
