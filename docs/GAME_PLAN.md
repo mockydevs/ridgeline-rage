@@ -40,6 +40,7 @@ You race enduro bikes down mountain trails against rivals who punch, kick and sh
 - Combat: punch, kick, shove, block, 4 weapons, weapon stealing
 - **Dynamic missions:** deliveries, passengers, challenges, getaways and shared events, alone or with other players (section 7B)
 - **Player chat and race challenges** in free roam
+- **A living world:** people with daily routines, bike thieves, and police who react to what you do (section 7D)
 - **Wild danger zones** with breakdowns, predators and survival (section 7C)
 - **Mid-air tricks** that earn money and points, with a real risk of crashing (section 6A)
 - Mountain patrol who chase and can arrest you
@@ -351,8 +352,57 @@ Each region becomes a small free-roam area (about 4 x 4 km) with a market town, 
 
 **Done when:** players always get at least two warnings, every situation has at least three ways out, 200 automated runs never trap a player without an exit, and a two-player rescue works online.
 
+## 7D. A living world
+
+**Idea:** people live here whether you ride past or not. They work, talk, help, complain, and remember you.
+
+| People | What they do |
+|---|---|
+| **Farmers and tea pickers** | Dig, plant, water, pick and carry; sell to the market; give delivery jobs |
+| **Herders** | Move goats and cattle, which cross the road and must be waited for or ridden round |
+| **Walkers and shoppers** | Greet, chat, carry loads, shelter from rain, step off the road when they hear you |
+| **Mama mboga and stall owners** | Sell food that restores stamina; share news and rumours |
+| **Boda boda riders** | Wait at the stage, race you for passengers, join a convoy, lend a tool |
+| **Fundis (mechanics)** | Repair at the roadside, or teach you a repair |
+| **Matatu crews** | Loud, fast, stop anywhere |
+| **Highland runners** | Train in groups at dawn, and pace your slow bike up a hill |
+| **Clinic staff, rangers, tourists** | Give missions, help and directions |
+| **Police** | Traffic checks, chases, help with stolen bikes |
+| **Thieves** | Watch for unlocked bikes |
+
+**Daily life:** mornings on the farm, midday at the market, evening at home. Rain empties the fields and fills the shop fronts. Market days and matches change whole towns.
+
+**They remember:** wave, help, tip or pay fairly, and people warn you, hide you or give better jobs. Ride through a crop or knock over a stall, and prices rise and someone calls the police.
+
+### Bike thieves
+1. **Risk you can read:** an unlocked bike in a quiet place draws attention. Lock it, park near people, or pay someone at the stage to watch it.
+2. **The theft:** you hear the engine start, or a neighbour shouts. The thief rides your bike with the same physics as you, so mud, a heavy load or a nearly empty tank slows them too.
+3. **The chase:** run after them, borrow a boda boda, jump on a friend's back seat, or cut across the hillside.
+4. **The fight:** grab the bars, pull, kick, block and shove, on foot or bike to bike. A struggle can end with both of you on the ground and the bike sliding away.
+5. **Getting it back:** catch them, follow tyre tracks and witnesses, or find the hideout before parts are sold. Police help if you report it.
+
+**You never lose a bike for good.** At worst it turns up damaged at the police yard for a fee. Online, only computer-controlled thieves steal bikes. Players can only take each other's bikes in a mode where everyone agreed to it.
+
+### Police
+- Attention rises in steps: a warning, a fine, a chase, roadblocks, then the bike is held at the station.
+- They notice what they can see or are told about: speeding through town, no helmet, fighting, stolen bikes.
+- Lose them by breaking line of sight, using the terrain or waiting. Paying a fine early is cheaper than running.
+- They also work for you: they answer reports, block a fleeing thief and close dangerous roads.
+
+### Rules of respect
+- Every group has good, bad, funny and ordinary people. Thieves are never linked to a tribe, religion, neighbourhood or poverty.
+- People dodge vehicles. If someone is hit, they are knocked aside and shaken without gore, and it has real consequences. Children are only in safe places away from traffic and cannot be hurt.
+- Voices, names, clothes and Swahili or Sheng lines are checked by local people.
+
+### How it runs well
+- Up to about 40 people in view on the reference laptop: 10-12 think fully, the rest follow simple routines, and distant ones are only counted.
+- All use the rider's skeleton and motion-captured movements, with different bodies, clothes and faces.
+- Each person is a schedule plus needs plus memory. Online, the server decides what they do.
+
+**Done when:** a town runs for a full game day without anyone stuck or walking through walls, a theft can be prevented, chased and settled in at least three ways, 200 automated thefts always return the bike, and 60 fps holds with 40 people in view.
+
 ### Idea list for later
-Ideas worth keeping that are not planned yet: photo safaris paid by a wildlife magazine, a legendary ghost rider on foggy nights, a rhino guard mission with the rangers, a volcano-crater race, and a storm-chasing courier job. New ideas go here first, then get chosen by how fun and how costly they are.
+Ideas worth keeping that are not planned yet: photo safaris paid by a wildlife magazine, a legendary ghost rider on foggy nights, a rhino guard mission with the rangers, a volcano-crater race, a storm-chasing courier job, a village football match won by whoever brings the ball in time, a radio host who comments on what you did, a rival who copies your bike, a wedding convoy, a lost child's goat, a street-food tour, and a fundi apprenticeship. New ideas go here first, then get chosen by how fun and how costly they are.
 
 ## 8. World
 
@@ -502,6 +552,7 @@ Each ends with something you can run. We do not start the next until its test pa
 | 3C | **Mid-air tricks** | Easy and medium tricks in the test park, with scoring | Section 6A checks pass, and landing a trick feels rewarding |
 | 2B | **On foot** | Get off, walk, run and talk; helmet on, carried or hung on the bike | Every helmet choice works on all 12 bikes, on slopes and online, with no floating or lost helmet |
 | 3D | **First missions** | Farm delivery and boda boda ride in the Mai Mahiu area, plus player challenges with quick phrases | Cargo and passenger change the riding; two players can agree on a race and run it |
+| 3E | **Living world, first town** | One Mai Mahiu market town with farmers, walkers, stalls, boda bodas, a thief and basic police | Section 7D checks pass with 25 people |
 | 4 | Racing and combat | 8 riders, weapons, stamina, grudges, patrol | 100 automated races finish cleanly |
 | 5 | Career | Money, garage, upgrades, saves, menus | Career playable start to finish with placeholder trails |
 | 5B | Mission system | All mission types, mission director, live events, text chat with moderation | Section 7B checks pass |
@@ -546,6 +597,8 @@ Godot can export, sign and notarize for Mac from Windows. A Windows-made `.app` 
 | Lag makes close fights feel unfair | High | Server-checked hits with rewind, softened contact, early test at 3B |
 | Cheating or griefing drives players away | High | Server checks from the first version, ghosting, moderation before public beta |
 | Fighting animals raises the age rating or upsets players | Medium | Self-defence only, no gore or reward, a setting that turns animal attacks off, early rating check |
+| Crowds slow the game down | High | Simple routines at distance, fixed limits, tested from the first town |
+| People are shown as stereotypes | Medium | Rules of respect, local reviewers, varied characters |
 | Ideas grow faster than the game | High | New ideas go to the idea list; each milestone ships something playable before more is added |
 | Missions add too much work and testing | High | Start with two types, build from templates, add more only when they are fun |
 | Chat is used to harass people | High | Quick phrases first; filter, mute, block, report and limits before text chat opens |
