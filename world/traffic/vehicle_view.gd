@@ -212,12 +212,12 @@ static func _stand_in(kind: VehicleKinds.Kind) -> Node3D:
 	if kind.id == &"truck":
 		var fifth := Node3D.new()
 		fifth.name = "Fifth"
-		fifth.position = Vector3(0.0, 1.25, kind.wheelbase * 0.5 - 0.3)
+		fifth.position = kind.coupling
 		root.add_child(fifth)
 	elif String(kind.id).begins_with("trailer"):
 		var hitch := Node3D.new()
 		hitch.name = "Hitch"
-		hitch.position = Vector3(0.0, 1.25, -4.4)
+		hitch.position = kind.coupling
 		root.add_child(hitch)
 	return root
 
@@ -262,13 +262,13 @@ static func _make_parts(kind: VehicleKinds.Kind) -> Dictionary:
 				["dark", half - 0.3, half - 0.1, h * 0.55, h * 0.88, w - 0.05, 0.0, 0.0],
 				["paint", -half + 0.65, half, h * 0.88, h, w - 0.02, 0.15, 0.05]]
 		&"trailer_box":
-			blocks = [["art", -half, half, 1.35, h, w, 0.0, 0.0],
-				["dark", -half + 3.0, half - 0.1, 0.95, 1.35, w * 0.45, 0.0, 0.0]]
+			blocks = [["art", -9.8, 2.6, 1.35, h, w, 0.0, 0.0],
+				["dark", -6.8, 2.5, 0.95, 1.35, w * 0.45, 0.0, 0.0]]
 		&"trailer_tank":
-			blocks = [["paint", -half + 0.3, half - 0.2, 1.6, h - 0.5, w, 0.35, 0.35],
-				["paint", -half + 0.5, half - 0.4, h - 0.5, h - 0.15, w * 0.7, 0.3, 0.3],
-				["paint", -half + 0.5, half - 0.4, 1.35, 1.6, w * 0.7, 0.0, 0.0],
-				["dark", -half + 2.5, half - 0.1, 0.95, 1.35, w * 0.45, 0.0, 0.0]]
+			blocks = [["paint", -9.5, 2.4, 1.6, h - 0.5, w, 0.35, 0.35],
+				["paint", -9.3, 2.2, h - 0.5, h - 0.15, w * 0.7, 0.3, 0.3],
+				["paint", -9.3, 2.2, 1.35, 1.6, w * 0.7, 0.0, 0.0],
+				["dark", -7.3, 2.5, 0.95, 1.35, w * 0.45, 0.0, 0.0]]
 	var near := {}
 	var mid := {}
 	for block: Array in blocks:
@@ -287,7 +287,8 @@ static func _make_parts(kind: VehicleKinds.Kind) -> Dictionary:
 			_prism(mid, ["light_brake", half - 0.05, half + 0.02, y, y + 0.2, 0.22, 0.0, 0.0], 0.0, x)
 	var far := {}
 	var top: String = "art" if kind.id in [&"lorry", &"trailer_box"] else "paint"
-	_prism(far, [top, -half, half, floor_y, h * 0.92, w * 0.95, 0.2, 0.1], 0.0)
+	var middle: float = Traffic.trailer_middle(kind) if trailer else 0.0
+	_prism(far, [top, middle - half, middle + half, floor_y, h * 0.92, w * 0.95, 0.2, 0.1], 0.0)
 
 	var wheels: Array = []
 	var r: float = kind.wheel_radius
@@ -299,9 +300,13 @@ static func _make_parts(kind: VehicleKinds.Kind) -> Dictionary:
 				["Wheel_RR", Vector3(x, r, wb), tyre]]
 	elif trailer:
 		for k: int in 3:
-			var z: float = 2.6 + k * 1.3
+			var z: float = (k - 1) * 1.33
 			wheels.append(["Wheel_R%dL" % (k + 1), Vector3(-x, r, z), tyre])
 			wheels.append(["Wheel_R%dR" % (k + 1), Vector3(x, r, z), tyre])
+	elif kind.id == &"truck":
+		wheels = [["Wheel_FL", Vector3(-x, r, -wb), tyre], ["Wheel_FR", Vector3(x, r, -wb), tyre],
+				["Wheel_RL", Vector3(-x, r, 1.05), tyre], ["Wheel_RR", Vector3(x, r, 1.05), tyre],
+				["Wheel_R2L", Vector3(-x, r, 2.35), tyre], ["Wheel_R2R", Vector3(x, r, 2.35), tyre]]
 	else:
 		wheels = [["Wheel_FL", Vector3(-x, r, -wb), tyre], ["Wheel_FR", Vector3(x, r, -wb), tyre],
 				["Wheel_RL", Vector3(-x, r, wb), tyre], ["Wheel_RR", Vector3(x, r, wb), tyre]]

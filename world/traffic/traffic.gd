@@ -19,6 +19,7 @@ const DENSITY: Dictionary = {&"trunk": 16.0, &"tertiary": 6.0, &"unclassified": 
 const SPAWN_EVERY: float = 20.0 ## m between the places a vehicle may start from
 const CRAB: float = 0.65 ## m sideways per m forward, at most
 const COLOURS: int = 8
+const OVER_HITCH: float = 1.2 ## m of trailer ahead of its hitch
 const LAYER: int = 2 ## the bikes' layer, which they and thrown riders collide with
 
 ## 0 to 1; at 0 there is nothing on the roads and nothing is done.
@@ -337,9 +338,11 @@ func spawn(kind_id: StringName, lane_id: int, s: float, speed: float = -1.0) -> 
 	v.headway = _rng.randf_range(1.1, 1.8)
 	if kind_id == &"truck":
 		v.trailer = VehicleKinds.of(&"trailer_box" if _rng.randf() < 0.6 else &"trailer_tank")
-		v.fifth = Vector3(0.0, 1.25, kind.wheelbase * 0.5 - 0.3)
-		v.back = v.fifth.z + v.trailer.length * 0.5 - v.hitch.z
+		v.fifth = kind.coupling
+		v.hitch = v.trailer.coupling
 		v.trailer_reach = v.trailer.wheelbase
+		# From the tractor to the tail: the trailer runs from a little ahead of its hitch.
+		v.back = v.fifth.z + v.trailer.length - OVER_HITCH
 	v.id = -1
 	v.route = PackedInt32Array([lane_id])
 	v.s = s
@@ -688,7 +691,7 @@ func _passengers(v: TrafficVehicle, wanted: float, since: float) -> float:
 		return -v.kind.brake
 	if v.stop_at < 0.0:
 		return INF
-	if v.stop_at > 35.0 or v.passing_left > 0.0:
+	if v.stop_at > maxf(35.0, v.speed * v.speed / 3.0 + 10.0) or v.passing_left > 0.0:
 		return INF
 	var lane: RoadNet.Lane = net.lanes[v.route[0]]
 	# Not in a junction, on a crossing or in a bend; a little further on will do.
@@ -928,7 +931,8 @@ func _touching_bikes() -> void:
 			if v.position.distance_squared_to(at) > 400.0:
 				continue
 			if _overlaps(v.basis, v.position, v.size, at) \
-					or (v.trailer != null and _overlaps(v.trailer_basis, v.trailer_position,
+					or (v.trailer != null and _overlaps(v.trailer_basis,
+					v.trailer_position + v.trailer_basis.z * trailer_middle(v.trailer),
 					Vector3(v.trailer.width, v.trailer.height, v.trailer.length), at)):
 				if v.halt <= 0.0:
 					_sound(v, 1.2)
@@ -977,9 +981,11 @@ func _body(kind: VehicleKinds.Kind, at: Transform3D, trailer: bool) -> Animatabl
 	body.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	body.transform = at
 	var clearance: float = 0.9 if trailer else minf(kind.wheel_radius, 0.4)
-	_box(body, Vector3(kind.width, kind.height - clearance, kind.length), Vector3(0.0, (kind.height + clearance) * 0.5, 0.0))
+	var middle: float = trailer_middle(kind) if trailer else 0.0
+	_box(body, Vector3(kind.width, kind.height - clearance, kind.length), Vector3(0.0, (kind.height + clearance) * 0.5, middle))
 	if trailer:
-		_box(body, Vector3(kind.width, 1.0, 3.0), Vector3(0.0, 0.6, kind.length * 0.5 - 2.5))
+		# The wheels and what hangs round them.
+		_box(body, Vector3(kind.width, 1.0, 3.8), Vector3(0.0, 0.6, 0.0))
 	add_child(body)
 	return body
 
@@ -991,6 +997,11 @@ static func _box(body: AnimatableBody3D, size: Vector3, at: Vector3) -> void:
 	node.shape = shape
 	node.position = at
 	body.add_child(node)
+
+
+## The middle of a trailer's length, in its own space: its origin is under its axles.
+static func trailer_middle(kind: VehicleKinds.Kind) -> float:
+	return kind.coupling.z - OVER_HITCH + kind.length * 0.5
 
 
 # ----- seeing and hearing -----

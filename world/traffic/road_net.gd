@@ -285,10 +285,11 @@ static func _smoothed(line: PackedVector2Array) -> PackedVector2Array:
 			done += line[at].distance_to(line[at + 1])
 			at += 1
 		even.append(line[at].lerp(line[at + 1], clampf((s - done) / maxf(line[at].distance_to(line[at + 1]), 0.001), 0.0, 1.0)))
-	for pass_index: int in 3:
+	for pass_index: int in 2:
 		var from: PackedVector2Array = even.duplicate()
 		for i: int in range(1, even.size() - 1):
-			var reach: int = mini(mini(2, i), even.size() - 1 - i)
+			# A narrow window: a wide one pulls hairpins inwards.
+			var reach: int = mini(mini(1, i), even.size() - 1 - i)
 			var sum := Vector2.ZERO
 			for k: int in range(-reach, reach + 1):
 				sum += from[i + k]
@@ -373,7 +374,13 @@ func _beside(id: int, index: int, at: Vector3) -> Dictionary:
 
 
 ## Marks where a line across the country crosses the roads.
-func add_crossings(line: PackedVector3Array) -> void:
+func add_crossings(points: PackedVector3Array) -> void:
+	var line := PackedVector3Array()
+	for i: int in points.size() - 1:
+		var count: int = maxi(ceili(points[i].distance_to(points[i + 1]) / STEP), 1)
+		for k: int in count:
+			line.append(points[i].lerp(points[i + 1], float(k) / count))
+	line.append(points[points.size() - 1])
 	for i: int in line.size() - 1:
 		var a := Vector2(line[i].x, line[i].z)
 		var b := Vector2(line[i + 1].x, line[i + 1].z)

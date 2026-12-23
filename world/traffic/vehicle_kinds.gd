@@ -21,6 +21,7 @@ class Kind extends RefCounted:
 	var sideways: float ## m/s^2 taken in bends
 	var heavy: float ## 0 to 1: how much hills hold it back
 	var engine: StringName
+	var coupling: Vector3 ## a tractor unit's fifth wheel or a trailer's hitch, in its own space
 
 
 ## id: length, width, height, wheelbase, track, wheel radius, mass, pace, accel, brake, sideways,
@@ -36,8 +37,8 @@ const _DATA: Dictionary = {
 	&"lorry": [6.4, 2.2, 2.8, 3.5, 1.8, 0.45, 9000, 17.0, 0.8, 5.5, 1.9, 0.9, &"big_diesel"],
 	&"truck": [6.0, 2.5, 3.4, 3.4, 2.05, 0.52, 8000, 16.0, 0.7, 5.0, 1.7, 1.0, &"big_diesel"],
 	&"tuktuk": [2.75, 1.35, 1.8, 1.95, 1.15, 0.2, 600, 11.0, 1.2, 6.0, 2.0, 0.6, &"petrol"],
-	&"trailer_box": [12.4, 2.5, 3.9, 8.0, 2.05, 0.52, 20000, 0.0, 0.0, 0.0, 0.0, 1.0, &""],
-	&"trailer_tank": [12.4, 2.5, 3.9, 8.0, 2.05, 0.52, 24000, 0.0, 0.0, 0.0, 0.0, 1.0, &""],
+	&"trailer_box": [12.4, 2.5, 3.9, 8.6, 2.05, 0.52, 20000, 0.0, 0.0, 0.0, 0.0, 1.0, &""],
+	&"trailer_tank": [12.4, 2.5, 3.5, 8.6, 2.05, 0.52, 24000, 0.0, 0.0, 0.0, 0.0, 1.0, &""],
 }
 
 ## What is met on each kind of road, by weight.
@@ -78,6 +79,10 @@ static func _load() -> void:
 		kind.sideways = row[10]
 		kind.heavy = row[11]
 		kind.engine = row[12]
+		if id == &"truck":
+			kind.coupling = Vector3(0.0, 1.25, 1.6)
+		elif id in [&"trailer_box", &"trailer_tank"]:
+			kind.coupling = Vector3(0.0, 1.25, -8.6)
 		_cache[id] = kind
 	var path: String = DIR.path_join("vehicles.json")
 	if not FileAccess.file_exists(path):
@@ -97,8 +102,11 @@ static func _load() -> void:
 		if not entry is Dictionary:
 			continue
 		for field: String in ["length", "width", "height", "wheelbase", "track", "wheel_radius", "mass"]:
-			if entry.get(field) is float and not (id in [&"trailer_box", &"trailer_tank"] and field == "wheelbase"):
+			if entry.get(field) is float:
 				_cache[id].set(field, entry[field])
+		var at: Variant = entry.get("fifth", entry.get("hitch"))
+		if at is Array:
+			_cache[id].coupling = Vector3(at[0], at[1], at[2])
 
 
 ## One of the kinds of a road, by weight.
