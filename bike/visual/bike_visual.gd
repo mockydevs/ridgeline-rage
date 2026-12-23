@@ -5,6 +5,12 @@ extends Node3D
 ##
 ## Compression is the vertical rise of an axle towards the bike, in metres. Angles are radians.
 
+## What has been built, by shape: a second bike of a model takes a few milliseconds.
+const KEPT_SHAPES: int = 48
+const COLOURS_ONLY: PackedStringArray = ["primary", "secondary", "frame_color", "rim_color", "seat_color", "graphic", "number"]
+
+static var _built: Dictionary[String, Dictionary] = {}
+
 var _spec: BikeSpec
 var _look: BikeLook
 var _layout: BikeLayout
@@ -139,8 +145,13 @@ func _add_part(part: StringName, parent: Node3D, parent_part: StringName = &"cha
 
 func _apply_meshes() -> void:
 	var cache: Dictionary = _meshes[_detail]
+	var key: String = _shape_key() if cache.is_empty() else ""
+	if cache.is_empty() and _built.has(key):
+		for part: StringName in _parts:
+			cache[part] = MeshKit.replay(_built[key][part], _look)
 	if cache.is_empty():
 		var kits: Dictionary[StringName, MeshKit] = {}
+		var made: Dictionary[StringName, Array] = {}
 		var cells := PackedByteArray()
 		cells.resize(MeshKit.AO_SIZE.x * MeshKit.AO_SIZE.y * MeshKit.AO_SIZE.z)
 		for part: StringName in _parts:
@@ -151,10 +162,25 @@ func _apply_meshes() -> void:
 				kit.occupy(cells)
 			kits[part] = kit
 		for part: StringName in _parts:
-			cache[part] = kits[part].commit(_rest[part], cells)
+			var record: Array = []
+			cache[part] = kits[part].commit(_rest[part], cells, ArrayMesh.new(), record)
+			made[part] = record
+		if _built.size() >= KEPT_SHAPES:
+			_built.clear()
+		_built[key] = made
 	for part: StringName in _parts:
 		_parts[part].mesh = cache[part]
 	_apply_numbers()
+
+
+## Everything that decides the vertices: the detail level, the layout and every choice of the look
+## that is not a colour.
+func _shape_key() -> String:
+	var choices: Array = [_detail, _layout.key]
+	for info: Dictionary in _look.get_property_list():
+		if info["usage"] & PROPERTY_USAGE_SCRIPT_VARIABLE and not COLOURS_ONLY.has(info["name"]):
+			choices.append(_look.get(info["name"]))
+	return str(choices)
 
 
 ## The race number is the last surfaces of the frame's mesh and of the bars' mesh, so it can be

@@ -211,7 +211,7 @@ func test_a_second_build_of_a_bike_is_quick() -> void:
 		var bike: BikeVisual = _build(&"savanna_450")
 		best = minf(best, (Time.get_ticks_usec() - start) / 1000.0)
 		bike.free()
-	check(best < 400.0, "build took %.0f ms" % best)
+	check(best < 200.0, "build took %.0f ms" % best)
 
 
 ## Vertex data of the surfaces after the shapes: the race number.
@@ -255,3 +255,24 @@ func test_look_is_the_one_last_built() -> void:
 	bike.build(BikeCatalog.bike(&"duma_450").spec, look)
 	check(bike.look() == look, "the built look")
 	bike.free()
+
+
+func test_a_bike_built_again_is_the_same_shape_in_its_own_colours() -> void:
+	var first: BikeVisual = _build(&"savanna_450")
+	var look: BikeLook = BikeCatalog.bike(&"savanna_450").look.duplicate()
+	look.primary = Color(0.2, 0.4, 0.6)
+	var second := BikeVisual.new()
+	second.build(BikeCatalog.bike(&"savanna_450").spec, look)
+	for path: String in ["Chassis", "Steering", "Swingarm/RearWheel"]:
+		var a := first.get_node(path) as MeshInstance3D
+		var b := second.get_node(path) as MeshInstance3D
+		check(a.mesh != b.mesh, "%s: each bike has a mesh of its own to repaint" % path)
+		check(_points(first, a) == _points(second, b), "%s: the same vertices" % path)
+	check(_has_colour(second, look.primary), "the second bike wears its own colour")
+	check(not _has_colour(first, look.primary), "the first keeps its colour")
+	look.seat_height += 0.05
+	var taller := BikeVisual.new()
+	taller.build(BikeCatalog.bike(&"savanna_450").spec, look)
+	check(_points(taller, taller.get_node("Chassis")) != _points(second, second.get_node("Chassis")), "another seat height is another shape")
+	for bike: BikeVisual in [first, second, taller]:
+		bike.free()

@@ -407,7 +407,9 @@ static func _openness(cells: PackedByteArray, cell: int, facing: int, side: int,
 
 ## One surface per material, expressed in the space of a node placed at rest. CUSTOM0 keeps the
 ## bike space position and COLOR holds baked occlusion and the per shape tag.
-func commit(rest: Transform3D, cells: PackedByteArray = PackedByteArray(), mesh: ArrayMesh = ArrayMesh.new()) -> ArrayMesh:
+## record, when given, collects each surface for replay().
+func commit(rest: Transform3D, cells: PackedByteArray = PackedByteArray(), mesh: ArrayMesh = ArrayMesh.new(),
+		record: Array = []) -> ArrayMesh:
 	var into: Transform3D = rest.affine_inverse()
 	var cache: Dictionary[int, float] = {}
 	var steps: PackedInt32Array = [1, AO_SIZE.x, AO_SIZE.x * AO_SIZE.y]
@@ -447,9 +449,10 @@ func commit(rest: Transform3D, cells: PackedByteArray = PackedByteArray(), mesh:
 			Mesh.ARRAY_CUSTOM_RGB_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
 		var name: StringName = mat.get_meta(&"role", &"")
 		mesh.surface_set_material(mesh.get_surface_count() - 1, mat if name == &"" else BikeMaterials.resolve(name, look))
+		record.append([arrays, mat, name, ""])
 		roles.append([name, ""])
 	for surface: Dictionary in _sculpted:
-		roles.append(_commit_sculpted(mesh, into, surface))
+		roles.append(_commit_sculpted(mesh, into, surface, record))
 	if not mesh.has_meta(&"roles"):
 		mesh.set_meta(&"roles", roles)
 	return mesh
@@ -470,7 +473,7 @@ func sculpted(surface: Dictionary) -> void:
 	_sculpted.append(surface)
 
 
-func _commit_sculpted(mesh: ArrayMesh, into: Transform3D, surface: Dictionary) -> Array:
+func _commit_sculpted(mesh: ArrayMesh, into: Transform3D, surface: Dictionary, record: Array) -> Array:
 	var verts: PackedVector3Array = surface["verts"]
 	var colors := PackedColorArray()
 	colors.resize(verts.size())
@@ -502,6 +505,7 @@ func _commit_sculpted(mesh: ArrayMesh, into: Transform3D, surface: Dictionary) -
 		else BikeMaterials.sculpted(surface["material"]) if bake.is_empty() \
 		else BikeMaterials.baked(BikeMaterials.sculpted(surface["material"]), bake)
 	mesh.surface_set_material(mesh.get_surface_count() - 1, mat)
+	record.append([arrays, mat, name, bake])
 	return [name, bake]
 
 
@@ -538,3 +542,19 @@ func prism(mat: Material, outline: PackedVector2Array, origin: Vector3, basis: B
 			b = i
 		tris.append_array(PackedInt32Array([a, b, b + n, a, b + n, a + n]))
 	raw(mat, verts, tris)
+
+
+## The mesh commit() made, built again from its record with this look's colours. Vertex data is
+## shared, so this costs next to nothing beside building the shapes.
+static func replay(record: Array, colours: BikeLook) -> ArrayMesh:
+	var mesh := ArrayMesh.new()
+	var roles: Array = []
+	for surface: Array in record:
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, surface[0], [], {},
+			Mesh.ARRAY_CUSTOM_RGB_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
+		var name: StringName = surface[2]
+		mesh.surface_set_material(mesh.get_surface_count() - 1,
+			surface[1] if name == &"" else BikeMaterials.resolve(name, colours, surface[3]))
+		roles.append([name, surface[3]])
+	mesh.set_meta(&"roles", roles)
+	return mesh
