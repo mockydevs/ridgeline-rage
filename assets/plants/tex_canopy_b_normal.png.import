@@ -2,8 +2,8 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bfu5p72v6hqqe"
-path.bptc="res://.godot/imported/canopy_albedo.webp-4d088259e0d9b59ddb0c4b3f952d3970.bptc.ctex"
+uid="uid://cui6l0oujfk6"
+path.bptc="res://.godot/imported/tex_canopy_b_normal.png-a2a9d5f6a19a555c0a8d769aea563cf0.bptc.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc"],
 "vram_texture": true
@@ -11,8 +11,8 @@ metadata={
 
 [deps]
 
-source_file="res://world/mai_mahiu/textures/canopy_albedo.webp"
-dest_files=["res://.godot/imported/canopy_albedo.webp-4d088259e0d9b59ddb0c4b3f952d3970.bptc.ctex"]
+source_file="res://assets/plants/tex_canopy_b_normal.png"
+dest_files=["res://.godot/imported/tex_canopy_b_normal.png-a2a9d5f6a19a555c0a8d769aea563cf0.bptc.ctex"]
 
 [params]
 

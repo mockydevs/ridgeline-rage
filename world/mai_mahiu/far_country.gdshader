@@ -3,6 +3,7 @@
 shader_type spatial;
 
 uniform sampler2D canopy : source_color, filter_linear_mipmap, repeat_enable;
+uniform vec3 canopy_tint = vec3(1.0);
 // The bush cover of the playable square, to carry on from its edge.
 uniform sampler2D cover_map : repeat_disable, filter_linear;
 
@@ -53,7 +54,7 @@ void fragment() {
 	// The escarpment carries on as thick bush beyond the edge of the square.
 	float outside = max(abs(at.x), abs(at.z)) - 2048.0;
 	cover += 0.55 * (1.0 - smoothstep(200.0, 2200.0, outside)) * smoothstep(150.0, 230.0, at.y);
-	vec3 bush = texture(canopy, at.xz / 260.0).rgb * (0.85 + 0.7 * noise(at.xz / 310.0));
+	vec3 bush = texture(canopy, at.xz / 210.0).rgb * canopy_tint * (0.85 + 0.7 * noise(at.xz / 310.0));
 	cover = clamp(cover, 0.0, 1.0);
 	// Over the first few hundred metres the colours of the square give way to those of the distance.
 	float away = max(length(max(abs(at.xz) - 2048.0, vec2(0.0))), 0.0) + (broad - 0.5) * 500.0;

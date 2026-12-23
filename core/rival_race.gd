@@ -315,7 +315,7 @@ func _physics_process(delta: float) -> void:
 	if state == State.RACING and (player_time >= 0.0 or timed_out()):
 		state = State.DONE
 	_call_passes()
-	pass
+	_give_way(delta)
 	if catch_up:
 		_help()
 
