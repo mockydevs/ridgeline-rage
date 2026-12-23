@@ -87,22 +87,15 @@ static func chassis(kit: MeshKit, look: BikeLook, at: BikeLayout) -> void:
 			_cable(kit, [throat + Vector3(0.02 + 0.012 * i, 0, 0), Vector3(0.08, at.head_bottom_y - 0.06, lerpf(throat.z, e.z, 0.6)),
 				Vector3(0.05, e.y + 0.27, e.z + 0.05), Vector3(0.02 + 0.01 * i, e.y + 0.23, e.z + 0.08)], 0.0032)
 		# Coolant or oil line and the plug lead.
-		_cable(kit, [e + Vector3(-0.06, 0.05, -0.19) * s, e + Vector3(-0.1, 0.14, -0.17) * s, e + Vector3(-0.07, 0.24, -0.1) * s], 0.009)
+		if BikeSculpt.pick(&"engine", look).is_empty():
+			_cable(kit, [e + Vector3(-0.06, 0.05, -0.19) * s, e + Vector3(-0.1, 0.14, -0.17) * s, e + Vector3(-0.07, 0.24, -0.1) * s], 0.009)
 	else:
 		_cable(kit, [throat, Vector3(0.09, at.seat_height - 0.17, e.z - 0.17 * s), Vector3(0.1, e.y + 0.1, e.z - 0.2 * s)], 0.006)
 	var master := Vector3(0.105, at.peg.y + 0.07, p.z - 0.02)
 	kit.box(BikeMaterials.matte(), master, Vector3(0.028, 0.075, 0.032))
 	kit.disc(metal, master + Vector3(0, 0.043, 0), Vector3.UP, 0.014, 0.01, 12)
 	_cable(kit, [master + Vector3(0, -0.035, 0), p + Vector3(0.13, -0.05, -0.02), p + Vector3(0.122, 0.025, 0.06)], 0.0048)
-	# Pivot, engine mounts and subframe bolts.
-	for side: float in [-1.0, 1.0]:
-		var out := Vector3(side, 0, 0)
-		kit.bolt(metal, p + Vector3(side * 0.138, 0, 0), out, 0.016)
-		kit.bolt(metal, Vector3(side * 0.11, e.y - 0.14 * s, p.z - 0.07), out, 0.01)
-		kit.bolt(metal, Vector3(side * 0.107, e.y - 0.15 * s, e.z - 0.12 * s), out, 0.01)
-		kit.bolt(metal, Vector3(side * 0.11, p.y + 0.07, p.z + 0.005), out, 0.009)
-		kit.bolt(metal, Vector3(side * 0.102, at.seat_height - 0.14, p.z - 0.09), out, 0.008)
-	if look.tank != "none":
+	if look.tank != "none" and BikeSculpt.pick(&"tank", look).is_empty():
 		# Fuel cap breather, tucked down beside the head.
 		var cap := Vector3(0, at.seat_height + 0.083, lerpf(at.steer_point(at.seat_height).z + 0.055, at.seat_front_z + 0.07, 0.45) - 0.05)
 		if look.tank == "slim":

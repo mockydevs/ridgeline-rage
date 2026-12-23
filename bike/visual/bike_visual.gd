@@ -5,6 +5,12 @@ extends Node3D
 ##
 ## Compression is the vertical rise of an axle towards the bike, in metres. Angles are radians.
 
+## What has been built, by shape: a second bike of a model takes a few milliseconds.
+const KEPT_SHAPES: int = 48
+const COLOURS_ONLY: PackedStringArray = ["primary", "secondary", "frame_color", "rim_color", "seat_color", "graphic", "number"]
+
+static var _built: Dictionary[String, Dictionary] = {}
+
 var _spec: BikeSpec
 var _look: BikeLook
 var _layout: BikeLayout
@@ -61,11 +67,31 @@ func build(spec: BikeSpec, look: BikeLook) -> void:
 	set_dirt(_dirt)
 
 
+## The look last built or repainted; null before the first build.
+func look() -> BikeLook:
+	return _look
+
+
 ## Red murram and mud, 0 clean to 1 caked, building from the ground up.
 func set_dirt(amount: float) -> void:
 	_dirt = clampf(amount, 0.0, 1.0)
 	for part: StringName in _parts:
 		_parts[part].set_instance_shader_parameter(&"dirt", _dirt)
+
+
+## New colours, graphics and number from this look, at once and without remaking the shapes. The
+## shape choices must be the ones the bike was built with; call build() when those change.
+func repaint(look: BikeLook) -> void:
+	if _layout == null:
+		return
+	_look = look
+	for cache: Dictionary in _meshes:
+		for mesh: ArrayMesh in cache.values():
+			var roles: Array = mesh.get_meta(&"roles")
+			for s: int in roles.size():
+				if roles[s][0] != &"":
+					mesh.surface_set_material(s, BikeMaterials.resolve(roles[s][0], look, roles[s][1]))
+	_apply_numbers()
 
 
 ## 0 full, 1 about a third of the triangles, 2 under 4k for distant riders. Meshes are kept once
@@ -85,11 +111,6 @@ func pose(steer_angle: float, front_compression: float, rear_compression: float,
 	_rear_spin = rear_spin
 	if _layout != null:
 		_apply_pose()
-
-
-## The look this bike was built with; null before build().
-func look() -> BikeLook:
-	return _look
 
 
 func grip_transform(right: bool) -> Transform3D:
@@ -124,20 +145,62 @@ func _add_part(part: StringName, parent: Node3D, parent_part: StringName = &"cha
 
 func _apply_meshes() -> void:
 	var cache: Dictionary = _meshes[_detail]
+	var key: String = _shape_key() if cache.is_empty() else ""
+	if cache.is_empty() and _built.has(key):
+		for part: StringName in _parts:
+			cache[part] = MeshKit.replay(_built[key][part], _look)
 	if cache.is_empty():
 		var kits: Dictionary[StringName, MeshKit] = {}
+		var made: Dictionary[StringName, Array] = {}
 		var cells := PackedByteArray()
 		cells.resize(MeshKit.AO_SIZE.x * MeshKit.AO_SIZE.y * MeshKit.AO_SIZE.z)
 		for part: StringName in _parts:
 			var kit := MeshKit.new(_detail)
+			kit.look = _look
 			_build_part(part, kit)
 			if _detail < 2:
 				kit.occupy(cells)
 			kits[part] = kit
 		for part: StringName in _parts:
-			cache[part] = kits[part].commit(_rest[part], cells)
+			var record: Array = []
+			cache[part] = kits[part].commit(_rest[part], cells, ArrayMesh.new(), record)
+			made[part] = record
+		if _built.size() >= KEPT_SHAPES:
+			_built.clear()
+		_built[key] = made
 	for part: StringName in _parts:
 		_parts[part].mesh = cache[part]
+	_apply_numbers()
+
+
+## Everything that decides the vertices: the detail level, the layout and every choice of the look
+## that is not a colour.
+func _shape_key() -> String:
+	var choices: Array = [_detail, _layout.key]
+	for info: Dictionary in _look.get_property_list():
+		if info["usage"] & PROPERTY_USAGE_SCRIPT_VARIABLE and not COLOURS_ONLY.has(info["name"]):
+			choices.append(_look.get(info["name"]))
+	return str(choices)
+
+
+## The race number is the last surfaces of the frame's mesh and of the bars' mesh, so it can be
+## redrawn while every other surface stays as it is, and the bike keeps the same nodes.
+func _apply_numbers() -> void:
+	for part: StringName in [&"chassis", &"steering"]:
+		var mesh := _parts[part].mesh as ArrayMesh
+		var shapes: int = (mesh.get_meta(&"roles") as Array).size()
+		while mesh.get_surface_count() > shapes:
+			mesh.surface_remove(mesh.get_surface_count() - 1)
+		if _look.number <= 0 or _detail > 1:
+			continue
+		var kit := MeshKit.new(_detail)
+		kit.look = _look
+		if part == &"steering":
+			BikeNumbers.steering(kit, _look, _layout)
+		else:
+			BikeNumbers.chassis(kit, _look, _layout)
+		if kit.triangle_count() > 0:
+			kit.commit(_rest[part], PackedByteArray(), mesh)
 
 
 func _build_part(part: StringName, kit: MeshKit) -> void:

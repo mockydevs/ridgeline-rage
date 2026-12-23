@@ -6,6 +6,7 @@
 
 [sub_resource type="Resource" id="Resource_6n55j"]
 script = ExtResource("1_1g5m5")
+body_line = "two_stroke"
 frame = "cradle"
 exhaust = "expansion"
 wind = "hand_guards"
@@ -13,6 +14,7 @@ protection = "bash_plate"
 seat_height = 0.95
 rake_deg = 26.5
 bar_width = 0.8
+engine_form = "two_stroke"
 primary = Color(0.9607843, 0.76862746, 0, 1)
 secondary = Color(0.06666667, 0.06666667, 0.06666667, 1)
 graphic = "stripe"
