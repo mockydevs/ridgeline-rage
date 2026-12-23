@@ -66,6 +66,10 @@ static func _in_line(part: String, look: BikeLook) -> String:
 	return own if look.body_line != "modern" and ResourceLoader.exists(DIR + own + ".glb") else part
 
 
+static func has_mount(part: String, name: String) -> bool:
+	return (_load(part)["mounts"] as Dictionary).has(name)
+
+
 ## Where a mount point of the part ends up on this layout.
 static func mount(part: String, name: String, at: BikeLayout) -> Vector3:
 	var mounts: Dictionary = _load(part)["mounts"]

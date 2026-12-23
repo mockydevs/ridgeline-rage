@@ -15,9 +15,10 @@ import classic  # noqa: E402
 import engine  # noqa: E402
 import front  # noqa: E402
 import kit  # noqa: E402
+import touring  # noqa: E402
 
 PARTS = {}
-for module in (bodywork, front, engine, classic):
+for module in (bodywork, front, engine, classic, touring):
     PARTS.update(module.PARTS)
 
 wanted = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []

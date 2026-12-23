@@ -129,6 +129,8 @@ static func steering(kit: MeshKit, look: BikeLook, at: BikeLayout) -> void:
 	var basis := Basis(Vector3.LEFT, Vector3.UP, Vector3.FORWARD)
 	var sculpt: String = BikeSculpt.pick(&"headlight", look)
 	if not sculpt.is_empty():
+		if not BikeSculpt.has_mount(sculpt, "number_front"):
+			return
 		var lean := Basis(Vector3.RIGHT, at.rake)
 		var spot: Vector3 = BikeSculpt.mount(sculpt, "number_front", at)
 		var height: float = 0.064 * minf(1.0, 0.115 / width(look.number, 0.064))
