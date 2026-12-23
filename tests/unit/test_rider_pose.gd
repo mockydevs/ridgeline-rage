@@ -98,3 +98,18 @@ func test_seated_elbows_hang_below_the_shoulders_on_all_bikes() -> void:
 				print("  %-13s elbow %.0f mm and wrist %.0f mm below the shoulder" % [model.id, below * 1000.0, drop * 1000.0])
 			check(below > 0.05, "%s %s elbow is %.0f mm below the shoulder" % [model.id, side, below * 1000.0])
 		rig.free_all()
+
+
+## A trials bike has nowhere to sit: its rider stands on the pegs even when stopped.
+func test_trials_rider_stands_when_stopped() -> void:
+	var bends: Dictionary = {}
+	for id: StringName in [&"mbuzi_300", &"savanna_450"]:
+		var rig: Rig = Rig.new(self, id)
+		rig.figure.on_respawn()
+		var hip: Vector3 = rig.bone("LeftUpperLeg").origin
+		var knee: Vector3 = rig.bone("LeftLowerLeg").origin
+		bends[id] = rad_to_deg((knee - hip).angle_to(rig.bone("LeftFoot").origin - knee))
+		rig.free_all()
+	print("  knees bent %s" % bends)
+	check(bends[&"mbuzi_300"] < 70.0, "legs fairly straight on the trials bike")
+	check(bends[&"savanna_450"] > 70.0, "but seated where there is a seat")

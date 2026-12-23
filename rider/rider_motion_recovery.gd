@@ -6,19 +6,19 @@ extends RiderRecovery
 ## The motion scripts and clips are loaded by path, so this file works without them: available()
 ## says whether to use it.
 
-enum Stage { GET_UP, GATHER, RUN, LIFT, MOUNT }
+enum Stage { GET_UP, RUN, LIFT, MOUNT }
 
 const PLAYER_PATH: String = "res://rider/motion/motion_player.gd"
 const CLIP_DIR: String = "res://assets/rider/motions"
 ## Seconds each part takes: a racer wants to be riding again within about six of lying still.
 const GETUP_SECONDS: float = 1.9
-const LIFT_SECONDS: float = 1.0
+const UP_AT: float = 0.86 ## share of the get-up after which the rider is on their feet and sets off
+const LIFT_SECONDS: float = 0.9
 const BLEND: float = 0.25 ## s
-const GATHER_SECONDS: float = 0.35
-const MOUNT_SECONDS_CLIP: float = 0.55
+const MOUNT_SECONDS_CLIP: float = 0.5
 const SPEED: float = 4.2 ## m/s, the easiest run
 const SPRINT: float = 7.0 ## m/s, when the bike is far off
-const RUN_SECONDS: float = 1.8 ## what the run should take, sprinting if it must
+const RUN_SECONDS: float = 1.4 ## what the run should take, sprinting if it must
 const HURRY: float = 1.5 ## how much quicker the lift and mount go when the player is impatient
 const HAND_CLEARANCE: float = 0.04 ## m the wrists stay above the ground
 const ACCELERATION: float = 14.0 ## m/s^2
@@ -114,14 +114,7 @@ func step(delta: float) -> bool:
 			_node.basis = Basis(_slope.slerp(Quaternion.IDENTITY, upright) * _slope.inverse()) * _node.basis
 			_settle_height(delta)
 			_play(_time / BLEND)
-			if clip_time >= float(clip.call(&"duration")):
-				_change(Stage.GATHER, &"stand_idle")
-		Stage.GATHER:
-			clip_time = _time
-			_settle_height(delta)
-			_play(_time / BLEND)
-			_shake_head()
-			if _time >= GATHER_SECONDS:
+			if clip_time >= float(clip.call(&"duration")) * UP_AT:
 				_plan_route()
 				var length: float = 0.0
 				var from: Vector3 = _node.origin
@@ -142,6 +135,8 @@ func step(delta: float) -> bool:
 			_settle_height(delta)
 			clip_time += delta * maxf(float(_player.call(&"playback_rate", clip, _speed, _skeleton)), 0.4)
 			_play(_time / BLEND)
+			if _time < 0.4:
+				_shake_head()
 			if away < 0.12:
 				_way.remove_at(0)
 				if _way.is_empty():
@@ -304,7 +299,7 @@ func _turn_towards(target: Vector3, delta: float) -> void:
 	_node.basis = Basis(Vector3.UP, turn) * _node.basis
 
 
-## Shaking the fall out of the helmet.
+## Shaking the fall out of the helmet, on the first strides.
 func _shake_head() -> void:
 	var bone: int = _skeleton.find_bone("Head")
 	var size: float = sin(PI * clampf((_time - 0.03) / 0.3, 0.0, 1.0))

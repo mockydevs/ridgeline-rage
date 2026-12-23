@@ -15,6 +15,7 @@ const ABSORB_STEP: float = 1.0 / 240.0
 const ABSORB_STIFFNESS: float = 310.0 ## 1/s^2, legs as a spring at about 2.8 Hz
 const ABSORB_DAMPING: float = 19.0 ## 1/s
 const GRAVITY: float = 9.8
+const REST_SPEED: float = 0.9 ## m/s of the trunk, slower than which a thrown rider starts to get up
 
 var pose: RiderPose
 var ragdoll: RiderRagdoll
@@ -146,12 +147,13 @@ func on_crash() -> void:
 	_bike.set_rider_collision(false)
 
 
-## True once a thrown rider has all but stopped moving.
+## True once a thrown rider's trunk has all but stopped on the ground. An arm or leg may still be
+## moving: people start to get up as the slide ends, not once everything is still.
 func is_at_rest() -> bool:
-	if ragdoll == null:
+	if ragdoll == null or not ragdoll.reflexes.grounded:
 		return false
-	for body: RigidBody3D in ragdoll.bodies:
-		if body.linear_velocity.length_squared() > 0.25:
+	for part: int in [RiderRagdoll.PELVIS, RiderRagdoll.CHEST, RiderRagdoll.HEAD]:
+		if ragdoll.bodies[part].linear_velocity.length() > REST_SPEED:
 			return false
 	return true
 
@@ -185,6 +187,7 @@ func seat_now(bike_transform: Transform3D) -> Transform3D:
 	pose.skeleton.reset_bone_poses()
 	pose.set_fingers(1.0 if _detail < 2 else 0.0)
 	var still := RiderPose.Intent.new()
+	still.stand = _stands_always
 	still.world_up = bike_transform.basis.orthonormalized().transposed() * Vector3.UP
 	for side: int in 2:
 		_mounts.grips[side] = _visual.grip_transform(side == 1)
@@ -404,7 +407,7 @@ func _think(dt: float) -> void:
 
 	var stand: float = smoothstep(0.18, 0.5, _rough) * moving
 	stand = maxf(stand, 1.0 if airborne else 0.0)
-	stand = maxf(stand, _stands_always * moving)
+	stand = maxf(stand, _stands_always)
 	stand = maxf(stand, maxf(wheelie, maxf(descent, 0.75 * climb)))
 	stand = maxf(stand, 0.6 * brake * smoothstep(6.0, 12.0, speed))
 	stand = maxf(stand, preload_)

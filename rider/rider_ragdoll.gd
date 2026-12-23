@@ -15,6 +15,7 @@ const STRENGTH: PackedFloat32Array = [130.0, 100.0, 28.0, 60.0, 38.0, 150.0, 110
 const FRICTION: float = 1.5 ## N m a slack joint still resists with
 const RESPONSE: float = 9.0 ## 1/s, how fast a muscle closes on its target
 const MAX_RATE: float = 7.0 ## rad/s
+const SETTLE_AFTER: float = 1.2 ## s
 const BIKE_CLEAR_SECONDS: float = 0.3
 
 ## One entry per joint: parent and child part, the joint point in each body, the child's rotation in
@@ -104,8 +105,8 @@ func _physics_process(delta: float) -> void:
 	_drive_muscles()
 
 	# A tumbling body rolls for ever on capsules; once it has all but stopped, let it lie.
-	if _age > 2.0:
-		var settle: float = clampf((_age - 2.0) * 0.7, 0.0, 2.5)
+	if _age > SETTLE_AFTER and reflexes.grounded:
+		var settle: float = clampf((_age - SETTLE_AFTER) * 1.5, 0.0, 2.5)
 		for body: RigidBody3D in bodies:
 			if body.linear_velocity.length_squared() < 4.0:
 				body.linear_damp = settle

@@ -251,3 +251,45 @@ func test_the_rider_wears_the_colours_in_the_profile() -> void:
 	await tree.physics_frame
 	check(_rider(session).look.jersey.is_equal_approx(Color.GREEN), "the ridden rider has the saved jersey")
 	await _end(session)
+
+
+## However a bike goes down it loses energy: it is never fired into the air by its own suspension.
+## Riders are back on within seconds, too.
+func test_no_crash_launches_the_bike_or_takes_long() -> void:
+	var slowest: float = 0.0
+	for id: StringName in [&"mbuzi_300", &"marsabit_900", &"savanna_450"]:
+		for spin: Vector3 in [Vector3(0.0, 0.0, 9.0), Vector3(-7.0, 0.0, 0.0), Vector3(-5.0, 3.0, 6.0)]:
+			var session := RideSession.new()
+			session.start_build = BikeBuild.stock(id)
+			tree.root.add_child(session)
+			await tree.physics_frame
+			var scripted := ScriptedInput.new()
+			session.add_child(scripted)
+			session.player_input.queue_free()
+			session.player_input = scripted
+			scripted.command.throttle = 0.7
+			await _seconds(4.0)
+			scripted.command.throttle = 0.0
+			var state: BikeState = session.bike.get_state()
+			state.angular_velocity = session.bike.global_basis * spin
+			state.linear_velocity += Vector3.UP * 3.0
+			session.bike.apply_state(state)
+			await _until(func() -> bool: return session.crash_stage != RideSession.Crash.NONE, 3.0)
+			var label: String = "%s spun %s" % [id, spin]
+			check(session.crash_stage != RideSession.Crash.NONE, label + " crashes")
+			var from: float = session.bike.global_position.y
+			var highest: float = 0.0
+			var wildest: float = 0.0
+			var steps: int = 0
+			while session.crash_stage != RideSession.Crash.NONE and steps < 1700:
+				await tree.physics_frame
+				steps += 1
+				if session.crash_stage == RideSession.Crash.THROWN:
+					highest = maxf(highest, session.bike.global_position.y - from)
+					wildest = maxf(wildest, session.bike.angular_velocity.length())
+			print("  %-32s up %.1f m, spin %.0f rad/s, riding after %.1f s" % [label, highest, wildest, steps / 120.0])
+			check(highest < 2.5, "%s rose %.1f m" % [label, highest])
+			check(wildest < 30.0, "%s span at %.0f rad/s" % [label, wildest])
+			slowest = maxf(slowest, steps / 120.0)
+			await _end(session)
+	check(slowest < 9.0, "slowest from crash to riding: %.1f s" % slowest)
