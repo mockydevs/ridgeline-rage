@@ -64,3 +64,5 @@ some clips sped up.
 
 | assets/rider/human_base.npz (and the body inside assets/rider/rider.glb) | https://extensions.blender.org/add-ons/mpfb/ (MPFB 2.0.18) | MakeHuman community | CC0 1.0 | Base mesh, shape targets, rig and weights bundled with MPFB, mixed and re-posed by assets/rider/make_human.py; the add-on's GPL code is not shipped. Terms: https://github.com/makehumancommunity/mpfb2/blob/master/LICENSE.md |
 | assets/rider/rider.glb | Made for this project by assets/rider/build_rider.py | Ridgeline Rage contributors | MIT | Riding gear, helmet, boots and generated fabric textures; body as above |
+| world/mai_mahiu/map_data/* (heights) | https://www.usgs.gov/centers/eros (SRTM 1 arc-second) | U.S. Geological Survey / NASA | Public domain | Credit: U.S. Geological Survey. Resampled, detail added, roads and trail cut in |
+| world/mai_mahiu/map_data/* (roads, railway, building positions) | https://www.openstreetmap.org/copyright | © OpenStreetMap contributors | ODbL 1.0 | Geometry only, names and tags removed; see world/mai_mahiu/map_data/LICENSE.md. **Not covered by the MIT licence** |
