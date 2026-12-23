@@ -32,6 +32,8 @@ static func wheel(kit: MeshKit, look: BikeLook, centre: Vector3, radius: float, 
 	kit.revolve(BikeMaterials.rubber(), centre, Vector3.RIGHT, tyre, 56)
 	if kit.detail < 2:
 		_knobs(kit, tread, centre, carcass, knob, width)
+	if kit.detail == 0:
+		BikeDetails.sidewall(kit, centre, rim, wall, width, front)
 
 	var rim_mat: Material = BikeMaterials.painted_metal(look.rim_color)
 	var rh: float = h * 0.66
@@ -49,18 +51,25 @@ static func wheel(kit: MeshKit, look: BikeLook, centre: Vector3, radius: float, 
 	else:
 		_spokes(kit, centre, hub, rim - 0.024)
 	kit.disc(BikeMaterials.alloy(), centre, Vector3.RIGHT, hub * 0.75, 0.13 if front else 0.15, 16)
-	kit.disc(BikeMaterials.dark_metal(), centre, Vector3.RIGHT, 0.014, 0.24 if front else 0.27, 8)
+	if kit.detail < 2:
+		kit.disc(BikeMaterials.dark_metal(), centre, Vector3.RIGHT, 0.014, 0.24 if front else 0.27, 8)
 	# Brake disc: left at the front, right at the rear, where the chain is not.
 	var side: float = -1.0 if front else 1.0
 	var disc_r: float = (0.135 if front else 0.11) * radius / 0.34
 	var x: Vector3 = centre + Vector3(side * 0.07, 0, 0)
-	kit.revolve(BikeMaterials.chrome(), x, Vector3.RIGHT, PackedVector2Array([Vector2(-0.003, disc_r * 0.68),
+	kit.revolve(BikeMaterials.dark_metal(), x, Vector3.RIGHT, PackedVector2Array([Vector2(-0.004, hub * 0.55),
+		Vector2(-0.004, hub * 1.15), Vector2(0.004, hub * 1.15), Vector2(0.004, hub * 0.55)]), 20)
+	kit.revolve(BikeMaterials.brake_disc(), x, Vector3.RIGHT, PackedVector2Array([Vector2(-0.003, disc_r * 0.68),
 		Vector2(-0.003, disc_r), Vector2(0.003, disc_r), Vector2(0.003, disc_r * 0.68)]), 32)
 	if kit.detail == 0:
 		for i: int in 6:
 			var a: float = TAU * i / 6.0
 			var out := Vector3(0, cos(a), sin(a))
-			kit.rod(BikeMaterials.dark_metal(), x + out * hub * 0.6, x + out * disc_r * 0.72, 0.007, 6)
+			kit.tube(BikeMaterials.dark_metal(), PackedVector3Array([x + out * hub * 0.55, x + out * disc_r * 0.72]),
+				PackedFloat32Array([0.016, 0.008]), 6)
+			kit.bolt(BikeMaterials.alloy(), x + out * hub * 0.75, Vector3(side, 0, 0), 0.006)
+		# Valve stem.
+		kit.rod(BikeMaterials.alloy(), centre + Vector3(0, -rim + 0.028, 0), centre + Vector3(0, -rim + 0.062, 0), 0.004, 6)
 	if not front:
 		var sprocket: float = 0.105 * radius / 0.33
 		var teeth: int = 44 if kit.detail == 0 else 12
@@ -82,6 +91,7 @@ static func _knobs(kit: MeshKit, tread: Array, centre: Vector3, carcass: float, 
 	var pitch: float = TAU / count
 	var verts := PackedVector3Array()
 	var tris := PackedInt32Array()
+	var tags := PackedFloat32Array()
 	for row: Array in tread[2]:
 		var across: float = row[0] * half
 		# Shoulder blocks sit lower, following the rounded cross section.
@@ -106,12 +116,13 @@ static func _knobs(kit: MeshKit, tread: Array, centre: Vector3, carcass: float, 
 				var first: int = verts.size()
 				for k: int in face:
 					verts.append(corners[k])
+					tags.append(1.0 if k >= 4 else 0.0)
 				tris.append_array(PackedInt32Array([first, first + 1, first + 2, first, first + 2, first + 3]))
-	kit.raw(BikeMaterials.rubber(), verts, tris)
+	kit.raw(BikeMaterials.rubber(), verts, tris, tags)
 
 
 static func _spokes(kit: MeshKit, centre: Vector3, hub: float, rim: float) -> void:
-	var count: int = [32, 24, 10][kit.detail]
+	var count: int = [32, 24, 8][kit.detail]
 	for i: int in count:
 		var a: float = TAU * i / count
 		var side: float = 1.0 if i % 2 == 0 else -1.0
@@ -120,6 +131,8 @@ static func _spokes(kit: MeshKit, centre: Vector3, hub: float, rim: float) -> vo
 		var from := centre + Vector3(side * 0.045, cos(a + lead) * hub, sin(a + lead) * hub)
 		var to := centre + Vector3(side * 0.008, cos(a) * rim, sin(a) * rim)
 		kit.rod(BikeMaterials.chrome(), from, to, 0.0024 if kit.detail < 2 else 0.005, 5)
+		if kit.detail == 0:
+			kit.rod(BikeMaterials.alloy(), to.lerp(from, 0.11), to, 0.0045, 6)
 	for side: float in [-1.0, 1.0]:
 		kit.disc(BikeMaterials.alloy(), centre + Vector3(side * 0.045, 0, 0), Vector3.RIGHT, hub, 0.012, 16)
 
@@ -152,6 +165,7 @@ static func steering(kit: MeshKit, look: BikeLook, at: BikeLayout) -> void:
 		kit.rod(BikeMaterials.alloy(), at.fork_along(bottom - 0.012) + x, at.fork_along(bottom + 0.012) + x, 0.033, 14)
 		kit.rod(BikeMaterials.chrome(), at.fork_along(top) + x, at.fork_along(top + 0.012) + x, 0.019, 8)
 
+	BikeDetails.cockpit(kit, look, at)
 	var g: Vector3 = at.grip
 	var centre_y: float = at.clamp_top_y + 0.048
 	var bar_z: float = at.fork_point(at.clamp_top_y).z + 0.012
@@ -168,8 +182,11 @@ static func steering(kit: MeshKit, look: BikeLook, at: BikeLayout) -> void:
 	for side: float in [-1.0, 1.0]:
 		var outer := Vector3(side * half, g.y, g.z)
 		var inner := Vector3(side * (half - 0.122), g.y, g.z)
-		kit.rod(BikeMaterials.rubber(), inner, outer, 0.0175, 12)
-		kit.disc(BikeMaterials.rubber(), inner, Vector3.RIGHT, 0.025, 0.008, 12)
+		kit.rod(BikeMaterials.hose(), inner, outer, 0.0175, 12)
+		if kit.detail == 0:
+			for i: int in 7:
+				kit.disc(BikeMaterials.hose(), inner.lerp(outer, 0.14 + 0.12 * i), Vector3.RIGHT, 0.0188, 0.006, 12)
+		kit.disc(BikeMaterials.hose(), inner, Vector3.RIGHT, 0.025, 0.008, 12)
 		if kit.detail < 2:
 			# Perch and lever.
 			kit.box(clamp_mat, inner + Vector3(-side * 0.025, 0, -0.005), Vector3(0.04, 0.036, 0.04))
@@ -179,13 +196,21 @@ static func steering(kit: MeshKit, look: BikeLook, at: BikeLayout) -> void:
 	if look.wind == "hand_guards" or look.wind == "rally_screen" or look.protection == "full":
 		var mat: Material = BikeMaterials.plastic(look.primary)
 		for side: float in [-1.0, 1.0]:
-			var guard := PackedVector3Array([Vector3(side * (half - 0.085), g.y - 0.055, g.z - 0.075),
-				Vector3(side * (half - 0.08), g.y - 0.01, g.z - 0.105), Vector3(side * (half - 0.085), g.y + 0.045, g.z - 0.07)])
 			var rings: Array[PackedVector3Array] = []
-			for i: int in 3:
-				var w: float = [0.07, 0.1, 0.055][i]
-				rings.append(PackedVector3Array([guard[i] + Vector3(-w, 0, 0.004), guard[i] + Vector3(0, 0.004, -0.016),
-					guard[i] + Vector3(w, 0, 0.012), guard[i] + Vector3(0, -0.004, 0.0)]))
+			for s: Array in [[0.175, 0.026, 0.085], [0.13, 0.052, 0.098], [0.075, 0.062, 0.102], [0.02, 0.052, 0.098], [-0.018, 0.028, 0.07]]:
+				var x: float = side * (half - s[0])
+				var ring := PackedVector3Array()
+				for i: int in 7:
+					var a: float = lerpf(-1.15, 1.15, i / 6.0)
+					ring.append(Vector3(x, g.y + sin(a) * s[1], g.z - cos(a) * s[2]))
+				ring.append(ring[6])
+				ring.append(ring[6] + Vector3(0, 0, 0.007))
+				for i: int in 7:
+					var a: float = lerpf(1.15, -1.15, i / 6.0)
+					ring.append(Vector3(x, g.y + sin(a) * s[1], g.z - cos(a) * s[2] + 0.007))
+				ring.append(ring[ring.size() - 1])
+				ring.append(ring[0])
+				rings.append(ring)
 			kit.loft(mat, rings)
 			kit.tube(clamp_mat, kit.curve(PackedVector3Array([Vector3(side * (half - 0.16), g.y, g.z),
 				Vector3(side * (half - 0.12), g.y, g.z - 0.092), Vector3(side * (half + 0.012), g.y, g.z - 0.07),
@@ -194,6 +219,7 @@ static func steering(kit: MeshKit, look: BikeLook, at: BikeLayout) -> void:
 
 ## The sliding half of the fork: chrome tubes, axle clamps, guards and front caliper.
 static func fork_lowers(kit: MeshKit, look: BikeLook, at: BikeLayout) -> void:
+	BikeDetails.fork_line(kit, at)
 	for side: float in [-1.0, 1.0]:
 		var x := Vector3(side * 0.102, 0, 0)
 		kit.rod(BikeMaterials.chrome(), at.fork_along(0.0) + x, at.fork_along(at.fork_split + 0.14) + x, 0.02, 12)
@@ -243,7 +269,11 @@ static func swingarm(kit: MeshKit, look: BikeLook, at: BikeLayout) -> void:
 		var a: float = PI + PI * i / 6.0
 		loop.append(front + Vector3(0, cos(a) * fr, sin(a) * fr))
 	loop.append(loop[0])
-	kit.tube(BikeMaterials.dark_metal(), loop, PackedFloat32Array([0.0085]), 5)
+	if kit.detail == 0:
+		BikeDetails.chain(kit, loop)
+	else:
+		kit.tube(BikeMaterials.dark_metal(), loop, PackedFloat32Array([0.0085]), 5)
+	BikeDetails.swingarm(kit, at)
 	kit.disc(BikeMaterials.alloy(), front, Vector3.RIGHT, fr - 0.005, 0.012, 12)
 	if kit.detail < 2:
 		kit.box(BikeMaterials.plastic(Color(0.05, 0.05, 0.05)), p.lerp(b, 0.72) + Vector3(-0.092, 0.068, 0),
