@@ -188,6 +188,11 @@ static func _warp(part: String, mounts: Dictionary, verts: PackedVector3Array, n
 		if part.begins_with("tail_"):
 			target = maxf(at.seat_height, at.rear_radius * 2.0 + 0.14)
 		var lift: float = target - (mounts["seat"] as Vector3).y
+		# A part with a "ramp" mount starts level with the saddle and only climbs towards the axle.
+		var climb: float = 0.0
+		if mounts.has("ramp"):
+			climb = target - at.seat_height
+			lift -= climb
 		var slope := PackedFloat32Array()
 		for i: int in 3:
 			slope.append((to[i + 1] - to[i]) / (from[i + 1] - from[i]))
@@ -203,7 +208,7 @@ static func _warp(part: String, mounts: Dictionary, verts: PackedVector3Array, n
 				var k: int = 0 if z < from[1] else 1 if z < from[2] else 2
 				stretch = slope[k]
 				z = to[k] + (z - from[k]) * stretch
-			verts[i] = Vector3(v.x, v.y + lift, z)
+			verts[i] = Vector3(v.x, v.y + lift + climb * smoothstep(to[2], to[3], z), z)
 			if stretch != 1.0:
 				var n: Vector3 = normals[i]
 				normals[i] = Vector3(n.x, n.y, n.z / stretch).normalized()

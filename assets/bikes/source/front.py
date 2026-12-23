@@ -12,14 +12,14 @@ FENDER_Y = REF.clamp_bottom_y - 0.020
 FENDER_AT = Vector((0.0, FENDER_Y, REF.fork_point(FENDER_Y).z))
 
 #  along (from the mount), height, half width, edge drop
-FENDER = [(-0.436, -0.066, 0.070, 0.016), (-0.385, -0.047, 0.080, 0.026), (-0.290, -0.017, 0.084, 0.035),
+FENDER = [(-0.444, -0.067, 0.028, 0.006), (-0.432, -0.064, 0.058, 0.012), (-0.405, -0.054, 0.078, 0.021), (-0.368, -0.043, 0.085, 0.029), (-0.290, -0.017, 0.084, 0.035),
           (-0.175, 0.001, 0.098, 0.048), (-0.075, 0.005, 0.078, 0.040), (0.000, 0.006, 0.066, 0.032),
           (0.055, 0.002, 0.072, 0.034), (0.130, -0.018, 0.098, 0.048), (0.200, -0.046, 0.086, 0.040),
           (0.248, -0.078, 0.058, 0.024)]
 
 
-def fender_section(w, drop):
-    k = min(1.0, max(0.0, (w - 0.045) / 0.045))  # ribs fade out towards the ends
+def fender_section(w, drop, relief=1.0):
+    k = relief * min(1.0, max(0.0, (w - 0.045) / 0.045))  # ribs fade out towards the ends
     """Ridge, scoop, shoulder and rolled edge, from the centre outwards as (x, dy)."""
     return [(0.0, 0.004 + 0.0065 * k), (w * 0.17, 0.003 + 0.0035 * k), (w * 0.30, -0.001), (w * 0.52, -drop * 0.34 - 0.004 * k),
             (w * 0.74, -drop * 0.34), (w * 0.95, -drop * 0.80), (w * 1.00, -drop - 0.004)]
@@ -28,13 +28,17 @@ def fender_section(w, drop):
 def front_fender_high(lod):
     columns = []
     for dz, dy, w, drop in FENDER:
-        half = fender_section(w, drop)
+        # The nose itself is a smooth round arc; the ribs start behind it.
+        relief = 0.0 if dz <= FENDER[1][0] else 0.3 if dz == FENDER[2][0] else 0.7 if dz == FENDER[3][0] else 1.0
+        half = fender_section(w, drop, relief)
+        if relief == 0.0:
+            half = [(x, -drop * (x / w) ** 2 if x < w * 0.99 else h) for x, h in half]
         columns.append([(FENDER_AT.x + s * x, FENDER_Y + dy + h, FENDER_AT.z + dz) for s, x, h in
                         [(-1, x, h) for x, h in reversed(half[1:])] + [(1, x, h) for x, h in half]])
-    ridge = [0.0, 0.3, 0.7, 0.8, 0.7, 0.7, 0.75, 0.45, 0.0]
-    shoulder = [0.0, 0.25, 0.7, 0.85, 0.65, 0.6, 0.7, 0.4, 0.0]
+    ridge = [0.0, 0.0, 0.2, 0.6, 0.8, 0.7, 0.7, 0.75, 0.45, 0.0]
+    shoulder = [0.0, 0.0, 0.15, 0.55, 0.85, 0.65, 0.6, 0.7, 0.4, 0.0]
     creases = {5: ridge, 7: ridge, 4: ridge, 8: ridge, 2: shoulder, 10: shoulder}
-    shell = kit.panel("fender", "primary", columns, lod, creases, 0.45, outward=(0, 1, 0), tips={0: 0.052, -1: -0.028}, end_crease=0.1)
+    shell = kit.panel("fender", "primary", columns, lod, creases, 0.45, outward=(0, 1, 0), tips={0: 0.014, -1: -0.028}, end_crease=0.0)
     parts = [shell]
     if lod == 0:
         for sign in (1.0, -1.0):
@@ -45,7 +49,7 @@ def front_fender_high(lod):
                     parts += [kit.lathe("collar", "matte", hit[0], hit[1], [(-0.001, 0.0105), (0.0012, 0.0100), (0.0016, 0.0075)], 0, 18)]
                     parts += kit.hex_bolt(hit[0] + hit[1] * 0.0012, hit[1], 0.0058, 0, "dark_metal", False)
         # Stiffening rib under the centre.
-        under = [(0.0, FENDER_Y + dy - 0.002, FENDER_AT.z + dz) for dz, dy, _w, _d in FENDER[1:-1]]
+        under = [(0.0, FENDER_Y + dy - 0.002, FENDER_AT.z + dz) for dz, dy, _w, _d in FENDER[4:-1]]
         parts.append(kit.tube("spine", "trim", under, 0.006, 0, 8, 6))
     return parts, []
 

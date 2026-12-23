@@ -57,6 +57,9 @@ def line_tank(lod, s):
         centre += bodywork.radiator_tops(lod)
     for extra in s.get("extras", []):
         one += extra(lod)
+    if "on_shroud" in s:
+        shell = next(o for o in one if o.name.startswith("shroud"))
+        one += s["on_shroud"](lod, shell)
     return bodywork.both(one) + centre, []
 
 
@@ -228,6 +231,33 @@ def charge_lid(lod):
     return [kit.lathe("port", "trim", (0.0, H + 0.084, -0.205), (0, 0.98, -0.2), [(-0.006, 0.040), (0.004, 0.039), (0.006, 0.030), (0.0045, 0.0)], 0, 32, 0.001)]
 
 
+def on_shell(shell, z, y):
+    hit = kit.surface_hit(shell, (0.6, H + y, z), (-1, 0, 0))
+    return (hit[0] + hit[1] * 0.0012, hit[1]) if hit else None
+
+
+def shell_details(lod, shell):
+    """A second panel line, a cooling vent and the flap over the charge port."""
+    parts = []
+    if lod > 0:
+        return parts
+    line = [on_shell(shell, z, y) for z, y in [(-0.385, -0.150), (-0.300, -0.200), (-0.200, -0.250), (-0.100, -0.262), (0.000, -0.235), (0.075, -0.190)]]
+    parts.append(kit.tube("panel_line", "matte", [p for p, _n in filter(None, line)], 0.0040, 0, 8, 6))
+    for i in range(4):
+        ends = [on_shell(shell, -0.310 + i * 0.008, -0.300 - i * 0.022), on_shell(shell, -0.200 + i * 0.008, -0.288 - i * 0.022)]
+        if all(ends):
+            parts.append(kit.tube("vent", "matte", [p for p, _n in ends], 0.0062, 0, 8, 1, False))
+            parts.append(kit.tube("vent_lip", "grey", [p + Vector((0.002, 0.009, 0)) for p, _n in ends], 0.0028, 0, 6, 1, False))
+    port = on_shell(shell, -0.165, -0.005)
+    if port:
+        p, n = port
+        parts.append(kit.lathe("flap_seat", "matte", p, n, [(-0.006, 0.034), (0.002, 0.034)], 0, 28))
+        parts.append(kit.lathe("flap", "grey", p, n, [(0.000, 0.029), (0.006, 0.028), (0.008, 0.018), (0.0085, 0.0)], 0, 28, 0.001))
+        parts.append(kit.box("hinge", "trim", (p.x, p.y + 0.031, p.z), (0.010, 0.010, 0.022), (0, 0, 0), 0, 0.002, 1))
+        parts.append(kit.box("catch", "secondary", (p.x + 0.004, p.y - 0.026, p.z), (0.008, 0.006, 0.016), (0, 0, 0), 0, 0.0015, 1))
+    return parts
+
+
 ELECTRIC = {
     "shroud": [
         [(-0.405, -0.250, 0.140), (-0.428, -0.160, 0.170), (-0.448, -0.055, 0.180), (-0.430, -0.008, 0.170), (-0.398, 0.014, 0.146)],
@@ -250,7 +280,7 @@ ELECTRIC = {
     "plate_edge": 0.3,
     "crown": [(-0.318, 0.006, 0.084, 0.056), (-0.280, 0.062, 0.110, 0.075), (-0.220, 0.082, 0.118, 0.085), (-0.130, 0.060, 0.116, 0.080),
               (-0.040, -0.008, 0.102, 0.056), (0.050, -0.056, 0.084, 0.040)],
-    "filler": False, "radiators": False, "ducts": False, "extras": [light_strip, charge_lid],
+    "filler": False, "radiators": False, "ducts": False, "extras": [light_strip, charge_lid], "on_shroud": shell_details,
     "tail": [(0.300, -0.080, 0.104, 0.072, 0.004), (0.430, -0.060, 0.120, 0.084, 0.018), (0.580, -0.046, 0.132, 0.092, 0.028),
              (0.720, -0.030, 0.128, 0.090, 0.022), (0.840, -0.008, 0.110, 0.074, 0.004), (0.940, 0.006, 0.084, 0.048, 0.0), (1.030, 0.012, 0.056, 0.022, 0.0)],
     "tail_hard": 0.35, "tip": -0.040, "tip_crease": 0.0, "lamp": (-0.010, 0.992, 0.040),
@@ -287,10 +317,23 @@ def tank_none(lod):
 
 
 def trials_tail(lod):
-    s = {"tail": [(0.300, -0.074, 0.052, 0.020, 0.0), (0.440, -0.040, 0.072, 0.030, 0.0), (0.580, -0.016, 0.092, 0.040, 0.0),
-                  (0.700, -0.010, 0.100, 0.044, 0.0), (0.810, -0.016, 0.092, 0.038, 0.0), (0.900, -0.034, 0.072, 0.026, 0.0), (0.965, -0.058, 0.046, 0.014, 0.0)],
+    s = {"tail": [(0.105, -0.064, 0.036, 0.012, 0.0), (0.220, -0.058, 0.048, 0.018, 0.0), (0.360, -0.048, 0.066, 0.026, 0.0),
+                  (0.470, -0.030, 0.082, 0.036, 0.0), (0.580, -0.014, 0.094, 0.042, 0.0), (0.700, -0.010, 0.100, 0.044, 0.0),
+                  (0.810, -0.016, 0.092, 0.038, 0.0), (0.900, -0.034, 0.072, 0.026, 0.0), (0.965, -0.058, 0.046, 0.014, 0.0)],
          "tail_hard": 0.3, "tip": -0.040, "tip_crease": 0.0, "tail_bolt": (0.58, -0.040)}
-    return line_tail(lod, s)
+    parts, detail = line_tail(lod, s)
+    if lod < 2:
+        for side in (1.0, -1.0):
+            # Two slim tubes from the frame up under the fender, joined by a gusset.
+            top = [(side * 0.078, H - 0.085, -0.010), (side * 0.060, H - 0.080, 0.180), (side * 0.056, H - 0.068, 0.420), (side * 0.052, H - 0.048, 0.660)]
+            low = [(side * 0.092, H - 0.235, 0.110), (side * 0.072, H - 0.165, 0.270), (side * 0.056, H - 0.072, 0.470)]
+            parts.append(kit.tube("rail", "frame", top, 0.0125, lod, 10, 6))
+            parts.append(kit.tube("strut", "frame", low, 0.0115, lod, 10, 6))
+            if lod == 0:
+                for z, y in [(0.180, -0.081), (0.470, -0.064)]:
+                    parts += kit.hex_bolt((side * 0.072, H + y, z), (side, 0, 0), 0.0065, 0, "alloy", True)
+        parts.append(kit.tube("cross", "frame", [(-0.056, H - 0.068, 0.420), (0.056, H - 0.068, 0.420)], 0.010, lod, 8, 1, False))
+    return parts, detail
 
 
 # --- the plain number plate carried on the fork ----------------------------------------------
@@ -305,16 +348,20 @@ def at_plate(x, up, fwd):
 
 
 def headlight_plate(lod):
-    table = [(-0.108, 0.056, -0.004), (-0.080, 0.102, 0.008), (-0.020, 0.126, 0.018), (0.055, 0.124, 0.014), (0.100, 0.096, 0.002), (0.116, 0.050, -0.008)]
+    """A flat, gently curved shield with cut corners."""
+    #        height, half width: the short top and bottom rows cut the corners off
+    table = [(-0.108, 0.062), (-0.070, 0.108), (0.074, 0.122), (0.112, 0.092)]
     columns = []
-    for up, w, f in table:
-        columns.append([at_plate(w * s, up, f - 0.030 * s * s) for s in (-1.0, -0.62, 0.0, 0.62, 1.0)])
-    face = kit.panel("plate", "secondary", columns, lod, None, 0.35, outward=(REF.ahead.x, REF.ahead.y, REF.ahead.z), end_crease=0.2)
+    for up, w in table:
+        columns.append([at_plate(w * s, up, 0.012 - 0.016 * s * s) for s in (-1.0, -0.55, 0.0, 0.55, 1.0)])
+    hard = [1.0, 1.0, 1.0]
+    face = kit.panel("plate", "secondary", columns, lod, {0: hard, 4: hard}, 1.0, outward=(REF.ahead.x, REF.ahead.y, REF.ahead.z),
+                     corners=[(i, j, 0.85) for i in range(4) for j in (0, 4)], end_crease=1.0)
     parts = [face]
     if lod < 2:
         for side in (1.0, -1.0):
-            path = [at_plate(side * 0.066, -0.066, -0.034), at_plate(side * 0.118, -0.060, -0.054), at_plate(side * 0.128, -0.056, -0.082),
-                    at_plate(side * 0.108, -0.056, -0.108), at_plate(side * 0.090, -0.058, -0.100)]
+            path = [at_plate(side * 0.066, -0.058, -0.030), at_plate(side * 0.118, -0.056, -0.052), at_plate(side * 0.128, -0.054, -0.082),
+                    at_plate(side * 0.108, -0.054, -0.108), at_plate(side * 0.090, -0.056, -0.100)]
             parts.append(kit.tube("strap", "hose", path, 0.0055, lod, 8, 6))
     if lod == 0:
         # One fixing, low in the middle: a pair would look like eyes.
@@ -334,7 +381,7 @@ for name, spec, plate_x in [("small", SMALL, 0.1665), ("soft_trail", SOFT, 0.167
     PARTS["tail_high_" + name] = {"builder": (lambda lod, s=spec: line_tail(lod, s)), "mounts": bodywork.mounts({"lamp": (0.0, H + lamp[0], lamp[1])}),
                                   "livery": livery, "size": 1024}
 PARTS["tank_none"] = {"builder": tank_none, "mounts": bodywork.mounts({"number_side": (0.1385, H - 0.162, -0.058)}), "livery": livery, "size": 1024}
-PARTS["tail_trials"] = {"builder": trials_tail, "mounts": bodywork.mounts({"lamp": (0.0, H - 0.070, 0.940)}), "livery": livery, "size": 512}
+PARTS["tail_trials"] = {"builder": trials_tail, "mounts": bodywork.mounts({"lamp": (0.0, H - 0.070, 0.940), "ramp": (0.0, H, 0.0)}), "livery": livery, "size": 512}
 PARTS["seat_trials"] = {"builder": seat_trials, "mounts": bodywork.mounts(), "size": 512}
 PARTS["headlight_plate"] = {"builder": headlight_plate, "mounts": {"steer": (0.0, REF.head_top_y, REF.fork_point(REF.head_top_y).z),
-                            "number_front": at_plate(0.0, 0.012, 0.0195)}, "size": 512}
+                            "number_front": at_plate(0.0, 0.010, 0.0145)}, "size": 512}
