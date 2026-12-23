@@ -29,6 +29,7 @@ var recovery: RiderRecovery = RiderMotionRecovery.new() if RiderMotionRecovery.a
 var intent: RiderPose.Intent = RiderPose.Intent.new()
 var reactions: RiderReactions = RiderReactions.new()
 var look: RiderLook = RiderLook.new() ## the kit; change it with set_appearance()
+var overlay: StrikePose ## what fighting does to the pose; set by Fighter.attach()
 
 var _bike: Bike
 var _visual: BikeVisual
@@ -102,13 +103,21 @@ func update_pose(delta: float) -> void:
 		_mounts.pegs[side] = _visual.peg_transform(side == 1).origin
 	_mounts.seat = _visual.seat_transform().origin
 	_think(clampf(delta, 0.0, 0.1))
+	# Too far off to make out.
+	var fighting: bool = overlay != null and _detail < 2
+	if fighting:
+		overlay.apply(intent, _mounts, pose, global_transform, clampf(delta, 0.0, 0.1))
 	pose.solve(intent, _mounts)
 	for side: int in 2:
 		# A slipping hand only half opens, and no faster than fingers can.
-		var curl: float = move_toward(_curl[side], 1.0 - 0.7 * smoothstep(0.1, 0.8, intent.hand_free[side]), 3.0 * delta)
+		var wanted: float = 1.0 - 0.7 * smoothstep(0.1, 0.8, intent.hand_free[side])
+		wanted = lerpf(wanted, lerpf(1.0, 0.15, intent.open_hand), intent.strike_hand[side])
+		var curl: float = move_toward(_curl[side], wanted, (3.0 + 9.0 * intent.strike_hand[side]) * delta)
 		if _detail < 2 and absf(curl - _curl[side]) > 0.001:
 			_curl[side] = curl
 			pose.set_fingers(curl, side)
+	if fighting:
+		overlay.restore(intent)
 	_fresh = false
 
 
@@ -132,6 +141,8 @@ func apply_hit(world_point: Vector3, impulse: Vector3) -> void:
 
 ## Lets go of the bike. Call when the bike crashes.
 func on_crash() -> void:
+	if overlay != null:
+		overlay.reset()
 	if pose == null or ragdoll != null or not is_inside_tree() or not is_instance_valid(_bike):
 		return
 	_recovering = false
@@ -209,6 +220,8 @@ func is_recovering() -> bool:
 
 ## Back on the bike. Call after the bike has been reset and the visual posed there.
 func on_respawn() -> void:
+	if overlay != null:
+		overlay.reset()
 	_drop_ragdoll()
 	_recovering = false
 	if is_instance_valid(_bike):

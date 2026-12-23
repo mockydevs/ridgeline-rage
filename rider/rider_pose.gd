@@ -50,6 +50,12 @@ class Intent extends RefCounted:
 	var hand_at: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
 	var foot_free: Vector2 = Vector2.ZERO
 	var foot_at: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
+	## Fighting. A striking hand or foot is left, right as above: it is held within the limb's own reach
+	## instead of dragging the hips after it, the hand closes and follows the forearm, and the knee leads.
+	var strike_hand: Vector2 = Vector2.ZERO
+	var strike_foot: Vector2 = Vector2.ZERO
+	var elbow_drop: Vector2 = Vector2.ZERO ## the elbow hangs below the hand, as for a guard
+	var open_hand: float = 0.0 ## a striking hand pushes flat
 	var wheelie: float = 0.0
 	var climb: float = 0.0 ## steep way up
 	var descent: float = 0.0 ## steep way down
@@ -171,7 +177,7 @@ func solve(intent: Intent, mounts: Mounts) -> void:
 	for side: int in 2:
 		var s: float = -1.0 if side == 0 else 1.0
 		var out: float = clampf(intent.foot_out * s, 0.0, 1.0)
-		foot_turn[side] = Basis(Vector3.UP, -s * (0.1 + 0.25 * out)) \
+		foot_turn[side] = Basis(Vector3.UP, -s * (0.1 + 0.25 * out + 0.6 * intent.strike_foot[side])) \
 				* Basis(Vector3.RIGHT, -0.08 * intent.stand * (1.0 - out) + 0.15 * out)
 		var contact: Vector3 = mounts.pegs[side]
 		if out > 0.0:
@@ -251,7 +257,7 @@ func solve(intent: Intent, mounts: Mounts) -> void:
 		var pull := Vector3.ZERO
 		for side: int in 2:
 			var to: Vector3 = wrists[side] - joint[L_UPPER_ARM + side]
-			var over: float = to.length() - arm_length(side) * MAX_REACH
+			var over: float = (to.length() - arm_length(side) * MAX_REACH) * (1.0 - intent.strike_hand[side])
 			if over > short:
 				short = over
 				pull = to.normalized()
@@ -261,9 +267,15 @@ func solve(intent: Intent, mounts: Mounts) -> void:
 
 	for side: int in 2:
 		var s: float = -1.0 if side == 0 else 1.0
+		if intent.strike_hand[side] > 0.0:
+			wrists[side] = _within(joint[L_UPPER_ARM + side], wrists[side], arm_length(side), FOLDED_REACH + 0.02, 0.985)
 		_arm(side, s, wrists[side], intent)
-		turn[L_HAND + side] = hand_turn[side]
-		_leg(side, s, feet[side], mounts, clampf(intent.foot_out * s, 0.0, 1.0), intent.brake)
+		# A fist is in line with the forearm, not wrapped round a grip that is not there.
+		turn[L_HAND + side] = hand_turn[side] if intent.strike_hand[side] <= 0.0 else Basis(hand_turn[side].get_rotation_quaternion() \
+				.slerp(turn[L_LOWER_ARM + side].get_rotation_quaternion(), intent.strike_hand[side]))
+		if intent.strike_foot[side] > 0.0:
+			feet[side] = _within(joint[L_UPPER_LEG + side], feet[side], leg_length(side), 0.45, 0.975)
+		_leg(side, s, feet[side], mounts, clampf(intent.foot_out * s, 0.0, 1.0), intent.brake, intent.strike_foot[side])
 		turn[L_FOOT + side] = foot_turn[side]
 	_head(intent)
 	turn[HEAD] = Basis(Vector3.RIGHT, -intent.nod.x) * Basis(Vector3.BACK, -intent.nod.y) * turn[HEAD]
@@ -294,6 +306,14 @@ func apply() -> void:
 			parent = Basis.IDENTITY
 		skeleton.set_bone_pose_rotation(bone, (parent.orthonormalized().transposed() * global_basis[slot]).get_rotation_quaternion())
 	skeleton.set_bone_pose_position(_index[HIPS], _hips_parent_inverse * (to_figure.affine_inverse() * joint[HIPS]))
+
+
+## `target`, moved if need be to where a limb of this length can put its end.
+static func _within(root: Vector3, target: Vector3, limb: float, near: float, far: float) -> Vector3:
+	var to: Vector3 = target - root
+	if to.length() < 0.001:
+		return target
+	return root + to.normalized() * clampf(to.length(), limb * near, limb * far)
 
 
 func _place_hips(intent: Intent, mounts: Mounts, feet: Array[Vector3]) -> Vector3:
@@ -332,6 +352,8 @@ func _place_hips(intent: Intent, mounts: Mounts, feet: Array[Vector3]) -> Vector
 		var to: Vector3 = feet[side] - socket
 		var length: float = to.length()
 		var longest: float = leg_length(side) * 0.955
+		if intent.strike_foot[side] > 0.0:
+			continue
 		if length > longest and intent.foot_out * (-1.0 if side == 0 else 1.0) <= 0.0:
 			hips += to * ((length - longest) / length)
 		elif length < leg * 0.55:
@@ -436,10 +458,11 @@ func _arm(side: int, s: float, wrist: Vector3, intent: Intent) -> void:
 	raise += 0.6 * clampf(-intent.corner * s, 0.0, 1.0)
 	var pole: Vector3 = turn[UPPER_CHEST] * Vector3(s * 1.0, lerpf(raise, -0.45, intent.tuck), 0.35 + s * intent.bias * 0.12)
 	pole.x = s * maxf(s * pole.x, 0.4)
+	pole = pole.lerp(Vector3(s * 0.45, -1.0, 0.3), intent.elbow_drop[side])
 	_two_bone(upper, lower, hand, wrist, pole, Vector3.BACK)
 
 
-func _leg(side: int, s: float, ankle: Vector3, mounts: Mounts, out: float, grip: float) -> void:
+func _leg(side: int, s: float, ankle: Vector3, mounts: Mounts, out: float, grip: float, kick: float = 0.0) -> void:
 	var upper: int = L_UPPER_LEG + side
 	var lower: int = L_LOWER_LEG + side
 	var socket: Vector3 = joint[upper]
@@ -462,6 +485,9 @@ func _leg(side: int, s: float, ankle: Vector3, mounts: Mounts, out: float, grip:
 	if radius > 0.02 and absf(sideways.x) > 0.2:
 		sine = clampf((want - centre.x - radius * ahead.x) / (radius * sideways.x), -0.45, 0.75)
 	var pole: Vector3 = ahead * sqrt(1.0 - sine * sine) + sideways * sine
+	# A kicking knee comes up and leads, clear of the tank.
+	if kick > 0.0:
+		pole = pole.lerp(Vector3(s * 0.15, 0.8, -0.6), kick).normalized()
 	_two_bone(upper, lower, L_FOOT + side, ankle, pole, Vector3.FORWARD)
 
 
