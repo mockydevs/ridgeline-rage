@@ -8,7 +8,7 @@ const RAIL_POST: float = 3.0
 const ROCK_SHAPES: int = 4
 const ROCK_CELL: float = 400.0 ## boulders are drawn in groups this wide
 ## Brings the painted canopy to the brightness and hue of the plants, seen side by side from the rim.
-const CANOPY_TINT: Vector3 = Vector3(0.9, 1.15, 1.2)
+const CANOPY_TINT: Vector3 = Vector3(1.4, 1.3, 1.7)
 
 const _UNIFORMS: String = """
 uniform sampler2D cover_map : repeat_disable, filter_linear_mipmap;
