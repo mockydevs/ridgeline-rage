@@ -244,25 +244,28 @@ func box(mat: Material, centre: Vector3, size: Vector3, basis: Basis = Basis.IDE
 ## Side panel: a side view outline of (z, y) points with thickness and a domed outer face.
 ## x is the inner face; side is +1 for the right of the bike and -1 for the left.
 func slab(mat: Material, outline: PackedVector2Array, x: float, side: float, thickness: float,
-		dome: float = 0.0) -> void:
+		dome: float = 0.0) -> PackedVector3Array:
 	var order: PackedInt32Array = Geometry2D.triangulate_polygon(outline)
 	if order.is_empty():
 		push_error("panel outline cannot be triangulated")
-		return
+		return PackedVector3Array()
 	var n: int = outline.size()
-	var mid := Vector2.ZERO
-	for p: Vector2 in outline:
-		mid += p / n
 	var area: float = 0.0
 	for i: int in n:
 		area += outline[i].cross(outline[(i + 1) % n])
 	var back := PackedVector3Array()
 	var front := PackedVector3Array()
 	var crown := PackedVector3Array()
-	for p: Vector2 in outline:
+	for i: int in n:
+		var p: Vector2 = outline[i]
 		back.append(Vector3(side * x, p.y, p.x))
 		front.append(Vector3(side * (x + thickness), p.y, p.x))
-		var q: Vector2 = p.lerp(mid, 0.22)
+		var before: Vector2 = (p - outline[(i + n - 1) % n]).normalized()
+		var after: Vector2 = (outline[(i + 1) % n] - p).normalized()
+		var turn: float = 1.0 if area > 0.0 else -1.0
+		var inward: Vector2 = (before.orthogonal() + after.orthogonal()).normalized() * -turn
+		var reach: float = minf(0.014, 0.35 * minf(p.distance_to(outline[(i + 1) % n]), p.distance_to(outline[(i + n - 1) % n])))
+		var q: Vector2 = p + inward * (reach / maxf(0.5, sqrt((1.0 + before.dot(after)) * 0.5)))
 		crown.append(Vector3(side * (x + thickness + dome), q.y, q.x))
 	var verts := PackedVector3Array()
 	var tris := PackedInt32Array()
@@ -288,12 +291,29 @@ func slab(mat: Material, outline: PackedVector2Array, x: float, side: float, thi
 		tris.append_array(PackedInt32Array([crown_base + i, crown_base + j, crown_base + k,
 			back_base + i, back_base + k, back_base + j]))
 	raw(mat, verts, tris)
+	return crown
 
 
 ## Thin curved sheet swept along a centre line in the bike's mid plane (fenders, plates, screens).
 ## Edges hang below the centre by drop.
 func shell(mat: Material, path: PackedVector3Array, widths: PackedFloat32Array, drop: float,
-		thickness: float = 0.008, full_across: int = 8) -> void:
+		thickness: float = 0.008, full_across: int = 8, round_ends: bool = true) -> void:
+	if round_ends:
+		var points := path.duplicate()
+		var full := PackedFloat32Array()
+		for p: int in path.size():
+			full.append(widths[mini(p, widths.size() - 1)])
+		for end: int in 2:
+			var tip: int = 0 if end == 0 else points.size() - 1
+			var out: Vector3 = (points[tip] - points[tip + (1 if end == 0 else -1)]).normalized()
+			var half: float = full[tip] * 0.5
+			var base: Vector3 = points[tip]
+			for step: float in [0.45, 0.75, 0.94]:
+				var at_tip: int = 0 if end == 0 else points.size()
+				points.insert(at_tip, base + out * half * step * 0.8)
+				full.insert(at_tip, half * 2.0 * sqrt(1.0 - step * step))
+		path = points
+		widths = full
 	var across: int = sides(full_across, 2)
 	var rings: Array[PackedVector3Array] = []
 	for p: int in path.size():
@@ -343,13 +363,14 @@ static func _openness(cells: Dictionary[Vector3i, bool], cell: Vector3i, facing:
 	var side := Vector3i(facing.y, facing.z, facing.x)
 	var other := Vector3i(facing.z, facing.x, facing.y)
 	var hits: float = 0.0
-	for reach: int in [2, 4]:
-		var weight: float = 1.0 if reach == 2 else 0.6
-		var spread: int = reach / 2 + 1
-		for offset: Vector3i in [Vector3i.ZERO, side * spread, -side * spread, other * spread, -other * spread]:
-			if cells.has(cell + facing * reach + offset):
-				hits += weight
-	return 1.0 - 0.6 * hits / 8.0
+	if cells.has(cell + facing * 2):
+		hits += 1.0
+	if cells.has(cell + facing * 4):
+		hits += 0.6
+	for offset: Vector3i in [side * 2, -side * 2, other * 2, -other * 2]:
+		if cells.has(cell + facing * 2 + offset):
+			hits += 1.0
+	return 1.0 - 0.6 * hits / 5.6
 
 
 ## One surface per material, expressed in the space of a node placed at rest. CUSTOM0 keeps the

@@ -106,6 +106,22 @@ static func engine(kit: MeshKit, look: BikeLook, at: BikeLayout) -> void:
 		_st(e.z - 0.13 * s, e.y - 0.145 * s, e.y + 0.125 * s, wide, wide * 0.9, 3.5),
 		_st(e.z + 0.07 * s, e.y - 0.15 * s, e.y + 0.11 * s, wide, wide * 0.9, 3.5),
 		_st(e.z + 0.2 * s, e.y - 0.08 * s, e.y + 0.08 * s, wide * 0.75, wide * 0.75, 3.0)], 18)
+	if kit.detail < 2:
+		# Raised joint face between the case halves, and stiffening ribs.
+		kit.body(BikeMaterials.alloy(), [
+			_st(e.z - 0.208 * s, e.y - 0.076 * s, e.y + 0.066 * s, 0.006, 0.006, 3.0),
+			_st(e.z - 0.135 * s, e.y - 0.153 * s, e.y + 0.133 * s, 0.006, 0.006, 3.5),
+			_st(e.z + 0.072 * s, e.y - 0.158 * s, e.y + 0.118 * s, 0.006, 0.006, 3.5),
+			_st(e.z + 0.208 * s, e.y - 0.086 * s, e.y + 0.086 * s, 0.006, 0.006, 3.0)], 18)
+		for side: float in [-1.0, 1.0]:
+			for i: int in 3:
+				kit.box(case_mat, e + Vector3(side * (wide * 0.93), -0.115 + 0.022 * i, -0.11) * Vector3(1, s, s), Vector3(0.016, 0.008, 0.09 * s), Basis.IDENTITY, 0.003)
+			for spot: Vector2 in [Vector2(-0.15, 0.085), Vector2(-0.14, -0.105), Vector2(0.06, -0.12), Vector2(0.17, 0.035), Vector2(0.07, 0.09)]:
+				kit.bolt(BikeMaterials.alloy(), e + Vector3(side * (wide * 0.9 + 0.002), spot.y * s, spot.x * s), Vector3(side, 0, 0), 0.0075)
+		var sprocket: Vector3 = at.pivot + Vector3(-wide - 0.004, 0.0, -0.085)
+		kit.slab(cover, PackedVector2Array([Vector2(sprocket.z - 0.075, sprocket.y + 0.02), Vector2(sprocket.z - 0.04, sprocket.y + 0.055),
+			Vector2(sprocket.z + 0.035, sprocket.y + 0.048), Vector2(sprocket.z + 0.055, sprocket.y), Vector2(sprocket.z + 0.025, sprocket.y - 0.045),
+			Vector2(sprocket.z - 0.055, sprocket.y - 0.04)]), wide + 0.004, -1.0, 0.014, 0.008)
 	for side: float in [-1.0, 1.0]:
 		var hub := e + Vector3(side * (wide + 0.008), -0.015 * s, -0.035 * s)
 		kit.disc(cover, hub, Vector3.RIGHT, 0.128 * s, 0.032, 28)
@@ -148,20 +164,25 @@ static func _cylinder(kit: MeshKit, look: BikeLook, base: Vector3, tilt: float, 
 	var barrel: Material = BikeMaterials.dark_metal()
 	var depth: float = 0.175
 	var wide: float = half_w * 2.0
-	kit.box(barrel, base + up * length * 0.32, Vector3(wide * 0.92, length * 0.66, depth * 0.9), basis, 0.04)
-	# Head, rocker cover and its raised cap.
-	kit.box(BikeMaterials.cast(), base + up * (length * 0.75), Vector3(wide, length * 0.24, depth * 1.08), basis, 0.028)
-	kit.box(barrel, base + up * (length * 0.93), Vector3(wide * 0.92, length * 0.15, depth * 0.95), basis, 0.04)
-	kit.box(BikeMaterials.alloy(), base + up * (length * 1.01), Vector3(wide * 0.45, length * 0.06, depth * 0.55), basis, 0.012)
-	# Deep fins when air cooled, a few fine ribs when not.
 	var air: bool = is_air_cooled(look)
-	if kit.detail < 2:
-		var fins: int = (8 if air else 4) if kit.detail == 0 else 3
-		for i: int in fins:
-			var t: float = lerpf(0.1, 0.6, float(i) / (fins - 1))
-			var extra: float = 0.055 if air else 0.012
-			kit.box(BikeMaterials.alloy() if air else BikeMaterials.cast(), base + up * (length * t),
-				Vector3(wide * 0.92 + extra, 0.007, depth * 0.9 + extra), basis, 0.003)
+	kit.box(barrel, base + up * length * 0.32, Vector3(wide * 0.82, length * 0.66, depth * 0.78), basis, 0.02)
+	# Thick squared fins: deep ones when air cooled, shallower ribbing when not.
+	var fins: int = [10, 5, 0][kit.detail]
+	var pitch: float = length * 0.58 / maxi(1, fins)
+	for i: int in fins:
+		var extra: float = 0.05 if air else 0.022
+		kit.box(BikeMaterials.cast(), base + up * (length * 0.05 + pitch * (i + 0.5)),
+			Vector3(wide * 0.88 + extra, pitch * 0.55, depth * 0.84 + extra), basis, 0.004)
+	# Gasket joint, separate head, rocker cover and head bolts.
+	kit.box(BikeMaterials.matte(), base + up * (length * 0.655), Vector3(wide * 0.9, length * 0.03, depth * 0.88), basis, 0.003)
+	kit.box(BikeMaterials.cast(), base + up * (length * 0.77), Vector3(wide, length * 0.2, depth * 1.06), basis, 0.016)
+	kit.box(barrel, base + up * (length * 0.945), Vector3(wide * 0.9, length * 0.14, depth * 0.92), basis, 0.035)
+	kit.box(BikeMaterials.alloy(), base + up * (length * 1.022), Vector3(wide * 0.4, length * 0.035, depth * 0.5), basis, 0.006)
+	for x: float in [-0.4, 0.4]:
+		for z: float in [-0.44, 0.44]:
+			var at: Vector3 = base + up * (length * 0.87) + basis * Vector3(x * wide, 0, z * depth)
+			kit.bolt(BikeMaterials.alloy(), at, up, 0.008)
+		kit.bolt(BikeMaterials.alloy(), base + up * (length * 0.77) + basis * Vector3(x * wide * 1.25, 0, -0.02), basis.x * signf(x), 0.008)
 	kit.rod(BikeMaterials.matte(), base + up * length * 1.0, base + up * (length * 1.08) + Vector3(half_w * 0.6, 0, -0.02), 0.014, 8)
 
 
@@ -174,7 +195,7 @@ static func _radiators(kit: MeshKit, at: BikeLayout) -> void:
 		kit.box(BikeMaterials.dark_metal(), c, Vector3(0.095, 0.21, 0.045), basis, 0.008)
 		if kit.detail == 0:
 			for i: int in 7:
-				kit.box(BikeMaterials.alloy(), c + basis * Vector3(0, -0.075 + 0.025 * i, -0.025), Vector3(0.082, 0.006, 0.006), basis, 0.002)
+				kit.box(BikeMaterials.alloy(), c + basis * Vector3(0, -0.075 + 0.025 * i, -0.0215), Vector3(0.082, 0.006, 0.006), basis, 0.002)
 		kit.tube(BikeMaterials.hose(), kit.curve(PackedVector3Array([c + Vector3(-side * 0.02, -0.11, 0.0),
 			Vector3(side * 0.09, at.engine_centre.y + 0.14, z + 0.02), at.engine_centre + Vector3(side * 0.06, 0.07, -0.1)]), 4),
 			PackedFloat32Array([0.016]), 8)
@@ -332,8 +353,8 @@ static func protection(kit: MeshKit, look: BikeLook, at: BikeLayout) -> void:
 			Vector3(0, y + 0.035, e.z - 0.22 * s), Vector3(0, y, e.z - 0.11 * s), Vector3(0, y - 0.004, e.z + 0.08 * s),
 			Vector3(0, y + 0.035, e.z + 0.21 * s)]), 4), PackedFloat32Array([0.24, 0.27, 0.29, 0.3, 0.3]), -0.085, 0.009)
 		for side: float in [-1.0, 1.0]:
-			for z: float in [-0.15, 0.1]:
-				kit.bolt(BikeMaterials.dark_metal(), Vector3(side * 0.146, y + 0.076, e.z + z * s), Vector3(side, 0, 0), 0.009)
+			for spot: Vector2 in [Vector2(-0.11, 0.143), Vector2(0.08, 0.148)]:
+				kit.bolt(BikeMaterials.dark_metal(), Vector3(side * spot.y, y + 0.076, e.z + spot.x * s), Vector3(side, 0, 0), 0.009)
 	if look.protection == "crash_bars" or look.protection == "full":
 		var mat: Material = BikeMaterials.painted_metal(Color(0.08, 0.08, 0.09))
 		var z: float = e.z - 0.2 * s

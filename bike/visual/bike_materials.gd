@@ -134,7 +134,9 @@ void fragment() {
 	} else if (kind == 7) {
 		float radius = length(local.yz);
 		if (side_on > 0.6) {
-			h = sin(radius * 1500.0) * 0.0003 * mid * step(0.5, fract(radius * 38.0));
+			// Ribs vanish well before they reach the pixel pitch, or they ring.
+			float ribs = 1.0 - smoothstep(0.0005, 0.0012, pixel);
+			h = sin(radius * 1500.0) * 0.0003 * ribs * step(0.5, fract(radius * 38.0));
 		}
 		h += noise(rest * 500.0) * 0.00025 * fine;
 		// Block edges and crowns pick up grey scuffing.
@@ -159,14 +161,27 @@ void fragment() {
 		h = noise(rest * 400.0) * 0.0002 * fine;
 	}
 
+	if (kind == 0 || kind == 1 || kind == 5) {
+		// Panels are never one even colour: slow fading, patchy gloss and rubbed edges.
+		float patch = noise(rest * 9.0) * 0.65 + noise(rest * 31.0) * 0.35;
+		col *= 0.9 + patch * 0.2;
+		r += (noise(rest * 14.0 + 5.0) - 0.5) * 0.18;
+		float curve = length(fwidth(normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz))) / max(length(fwidth(VERTEX)), 1e-6);
+		float wear = smoothstep(35.0, 110.0, curve) * smoothstep(0.45, 0.75, noise(rest * 55.0)) * (1.0 - smoothstep(0.001, 0.005, pixel));
+		col = mix(col, col * 1.5 + vec3(0.05), wear * 0.7);
+		r = mix(r, 0.6, wear);
+	}
+
 	if (dirt > 0.001) {
 		float n = noise(rest * 11.0) * 0.6 + noise(rest * 47.0) * 0.4;
 		float level = dirt * 1.05 + (n - 0.5) * 0.7;
 		float caked = clamp((level - rest.y) * 2.6, 0.0, 1.0);
-		float splash = smoothstep(0.72 - dirt * 0.25, 0.8, noise(rest * 75.0)) * clamp((level + 0.3 - rest.y) * 2.0, 0.0, 1.0);
+		float splash = smoothstep(0.74 - dirt * 0.25, 0.9, noise(rest * 160.0)) * 0.75 * clamp((level + 0.3 - rest.y) * 2.0, 0.0, 1.0);
 		float under = clamp(-up_facing * 1.4, 0.0, 1.0) * dirt * n;
 		if (kind == 7) caked = smoothstep(1.0 - dirt, 1.35 - dirt, n) + (1.0 - tag) * dirt * 0.55;
 		float cover = clamp(max(max(caked, splash), under) * min(dirt * 3.0, 1.0), 0.0, 1.0);
+		// A dusting lets the surface show through; only heavy mud hides it.
+		cover *= mix(0.65, 1.0, dirt);
 		vec3 murram = mix(vec3(0.11, 0.03, 0.012), vec3(0.34, 0.12, 0.045), noise(rest * 23.0));
 		col = mix(col, murram, cover);
 		r = mix(r, 0.95, cover);

@@ -9,7 +9,7 @@ var _spec: BikeSpec
 var _look: BikeLook
 var _layout: BikeLayout
 var _detail: int = 0
-var _dirt: float = 0.0
+var _dirt: float = 0.15 ## a used bike, not a showroom one
 var _meshes: Array[Dictionary] = [{}, {}, {}] ## per detail level: part name to ArrayMesh
 var _parts: Dictionary[StringName, MeshInstance3D] = {}
 var _rest: Dictionary[StringName, Transform3D] = {} ## node transforms in bike space at rest

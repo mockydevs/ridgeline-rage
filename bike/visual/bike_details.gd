@@ -43,12 +43,13 @@ static func cockpit(kit: MeshKit, look: BikeLook, at: BikeLayout) -> void:
 	_cable(kit, [master + Vector3(-0.02, 0, -0.025), Vector3(0.14, g.y - 0.03, g.z - 0.15),
 		Vector3(0.0, at.clamp_top_y - 0.03, throat.z - 0.09), Vector3(-0.09, at.clamp_bottom_y - 0.06, throat.z - 0.04),
 		split + Vector3(-0.127, 0.02, -0.03), split + Vector3(-0.127, -0.05, -0.012)], 0.0055)
-	# Pinch bolts and the stem nut.
+	# Pinch bolts and the stem nut, seated on the tilted clamp faces.
+	var tilt := Basis(Vector3.RIGHT, at.rake)
 	for y: float in [at.clamp_top_y, at.clamp_bottom_y]:
-		var mid: Vector3 = at.fork_point(y)
+		var mid: Vector3 = at.fork_point(y).lerp(at.steer_point(y), 0.5)
 		for side: float in [-1.0, 1.0]:
-			kit.bolt(BikeMaterials.alloy(), mid + Vector3(side * 0.13, 0.004, 0.02), Vector3(side, 0, 0))
-			kit.bolt(BikeMaterials.alloy(), mid + Vector3(side * 0.13, -0.006, -0.018), Vector3(side, 0, 0))
+			for z: float in [-0.022, 0.022]:
+				kit.bolt(BikeMaterials.alloy(), mid + tilt * Vector3(side * 0.129, 0, z), Vector3(side, 0, 0), 0.006)
 	kit.rod(BikeMaterials.alloy(), at.steer_point(at.clamp_top_y + 0.012), at.steer_point(at.clamp_top_y + 0.032), 0.019, 6)
 
 
