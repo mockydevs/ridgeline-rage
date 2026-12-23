@@ -88,7 +88,13 @@ func _check(good: bool, problem: String) -> void:
 func _finish() -> void:
 	for problem: String in _problems:
 		print("SMOKE problem: ", problem)
-	# The engine lets go of a sound only after fading it out; until then it counts as left in memory.
-	await get_tree().create_timer(0.5).timeout
+	# The garage keeps the last ride, with its sounds on hold, to go back to. End it, and give the
+	# engine time to let the sounds go, so that anything still in memory at the end is a real leak.
+	if _game.session != null:
+		_game.session.free()
+		_game.session = null
+	var until: int = Time.get_ticks_msec() + 500
+	while Time.get_ticks_msec() < until:
+		await get_tree().process_frame
 	print("SMOKE %s" % ("ok" if _problems.is_empty() else "FAILED"))
 	get_tree().quit(0 if _problems.is_empty() else 1)
