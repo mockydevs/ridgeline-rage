@@ -407,7 +407,20 @@ Ideas worth keeping that are not planned yet: photo safaris paid by a wildlife m
 
 ## 8. World
 
-**Setting: Kenya.** Tracks are inspired by these places, not exact copies.
+**Setting: the real Kenya.** A Kenyan who knows the place should recognise it: the shape of the hills, the bend in the road, the view, the plants and the light. Land and roads come from real map data; only the racing trails are designed, on ground that is really there.
+
+**What makes a place feel real**
+
+| Part | Source | How close |
+|---|---|---|
+| Hills, valleys, lakes | Satellite height data | Real shape; small bumps and ledges are added, because the data has one point about every 30 m |
+| Roads, tracks, railway, rivers | OpenStreetMap | Real position and course |
+| Towns | OpenStreetMap building outlines, where mapped | Real layout; the buildings are our own designs in the local style |
+| Names | OpenStreetMap | Real names of towns, roads, rivers, lakes and hills, on signs and the map. No real names of businesses, homes, schools or churches |
+| Plants, soil, rock | Photos of the place | The kinds and colours that really grow there |
+| Life | Local people | Boda bodas, matatus, stalls, clothes, Swahili and local greetings, sounds of the area |
+
+Every map is compared side by side with real photos, and someone who knows the place checks it before release. Where OpenStreetMap is thin, we can improve it there first, which helps everyone who uses the map.
 
 | Region | Character | Riding challenge |
 |---|---|---|
@@ -450,7 +463,7 @@ Version 1.0 has three large regions plus Karura. The others follow as map packs 
 
 ## 8A. Map packs
 
-**Goal:** the base game ships with its own maps, and new ones can be added at any time, by us or by players, the way truck simulators grow through add-ons and community maps. Someone who loves Turkana, Kisumu or Nairobi should be able to build it, share it, and see others ride it.
+**Goal:** real places in Kenya, one after another. The base game ships with its own maps, and new ones can be added at any time, by us or by players, the way truck simulators grow through add-ons and community maps. Someone who loves Turkana, Kisumu or Nairobi should be able to build it, share it, and see others ride it.
 
 | Kind | Made by | How players get it |
 |---|---|---|
@@ -480,7 +493,7 @@ Version 1.0 has three large regions plus Karura. The others follow as map packs 
 - Section 8's rules on real places apply: no real homes, schools or company names, and care with protected and sacred places.
 
 **Map kit for builders**
-1. Choose a square on the real map; the kit turns height data and OpenStreetMap roads into ground (the tool that already made Mai Mahiu)
+1. Choose a real place in OpenStreetMap; the kit turns height data and OpenStreetMap roads into ground (the tool that already made Mai Mahiu)
 2. Draw trails, choose plant sets, and place jumps and landmarks in the Godot editor
 3. Press **Check**: size, gaps in the ground, trail rules, frame time, missing credits. A computer rival then rides every trail and reports where it fell
 4. Press **Pack** to get one file to share
