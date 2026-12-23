@@ -4,6 +4,7 @@ import math
 
 from mathutils import Vector
 
+import engine_kit
 import kit
 from kit import REF
 
@@ -50,5 +51,5 @@ def pivot(lod):
     return parts, []
 
 
-PARTS = {"frame_pivot": {"builder": pivot, "size": 1024, "final": 512, "ao_distance": 0.05,
+PARTS = {"frame_pivot": {"builder": engine_kit.masses_only(pivot), "size": 1024, "final": 512, "ao_distance": 0.05,
                          "mounts": {"pivot": tuple(P)}}}

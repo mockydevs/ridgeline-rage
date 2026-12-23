@@ -315,13 +315,30 @@ def limit_bake(path, final):
 
 # What is left of an engine or silencer at the distant level: the masses that make its outline.
 MASSES = {"case", "clutch_base", "mag_base", "ign_base", "alt_base", "primary_base", "barrel", "head", "head_core", "block",
-          "pack", "motor", "sleeve", "can"}
+          "pack", "motor", "sleeve", "can", "plate"}
+
+
+GAME_SHARE = 0.64  # of the triangles kept in the full detail game mesh
+
+
+def thin(obj, share):
+    if len(obj.data.polygons) < 40:
+        return
+    mod = obj.modifiers.new("thin", "DECIMATE")
+    mod.ratio = share
+    mod.use_collapse_triangulate = True
+    kit.apply_modifier(obj, mod)
+    kit.sharpen(obj)
 
 
 def masses_only(builder):
-    """Wraps a part builder so its lowest level keeps only MASSES."""
+    """Wraps a part builder so its lowest level keeps only MASSES, and its full level is thinned to
+    keep whole bikes inside their triangle budget. The bake source is left alone."""
     def build(lod):
         parts, detail = builder(lod)
+        if lod == 0 and not kit.HIGH:
+            for o in parts:
+                thin(o, GAME_SHARE)
         if lod == 2:
             keep = [o for o in parts if o.name.split(".")[0] in MASSES]
             for o in parts:

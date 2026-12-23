@@ -80,8 +80,8 @@ static func _nearest(samples: PackedVector3Array, to: Vector3, side: float) -> V
 ## One frame tube; its line is remembered in samples so that other things can bolt to it.
 static func _run(kit: MeshKit, mat: Material, samples: PackedVector3Array, points: PackedVector3Array,
 		radius: float, steps: int = 5) -> void:
-	var path: PackedVector3Array = kit.curve(points, steps) if points.size() > 2 else points
-	kit.tube(mat, path, PackedFloat32Array([radius]), 12)
+	var path: PackedVector3Array = kit.curve(points, steps - 1) if points.size() > 2 else points
+	kit.tube(mat, path, PackedFloat32Array([radius]), 9)
 	samples.append_array(_dense(points))
 
 
@@ -93,10 +93,10 @@ static func _weld(kit: MeshKit, mat: Material, at: Vector3, along: Vector3, radi
 	var u: Vector3 = n.cross(Vector3.RIGHT if absf(n.x) < 0.9 else Vector3.UP).normalized()
 	var v: Vector3 = n.cross(u)
 	var ring := PackedVector3Array()
-	for i: int in 13:
-		var a: float = TAU * i / 12.0
+	for i: int in 10:
+		var a: float = TAU * i / 9.0
 		ring.append(at + (u * cos(a) + v * sin(a)) * radius)
-	kit.tube(mat, ring, PackedFloat32Array([0.0038]), 6)
+	kit.tube(mat, ring, PackedFloat32Array([0.0038]), 4)
 
 
 ## A flat strap between two points, thin across the bike, as engine hangers and brackets are cut.
@@ -514,8 +514,8 @@ static func _low_path(at: BikeLayout, port: Vector3, aim: Vector3, tucked: bool)
 static func _header(kit: MeshKit, path: PackedVector3Array, radius: float, port: Vector3) -> void:
 	var pipe: Material = BikeMaterials.exhaust_steel()
 	kit.heat_origin = port
-	var smooth: PackedVector3Array = kit.curve(path, 7)
-	kit.tube(pipe, smooth, PackedFloat32Array([radius]), 14)
+	var smooth: PackedVector3Array = kit.curve(path, 5)
+	kit.tube(pipe, smooth, PackedFloat32Array([radius]), 10)
 	if kit.detail == 0:
 		# Weld beads where the bent sections are joined.
 		for k: int in ([2] if path.size() < 6 else [2, 4]):
@@ -548,7 +548,7 @@ static func _join(kit: MeshKit, look: BikeLook, at: BikeLayout, port2: Vector3, 
 ## from short sections.
 static func _chamber(kit: MeshKit, path: PackedVector3Array, port: Vector3) -> void:
 	var steel: Material = BikeMaterials.exhaust_steel()
-	var smooth: PackedVector3Array = kit.curve(path, 8)
+	var smooth: PackedVector3Array = kit.curve(path, 6)
 	var lengths := PackedFloat32Array([0.0])
 	for i: int in range(1, smooth.size()):
 		lengths.append(lengths[i - 1] + smooth[i].distance_to(smooth[i - 1]))
@@ -559,7 +559,7 @@ static func _chamber(kit: MeshKit, path: PackedVector3Array, port: Vector3) -> v
 	for i: int in smooth.size():
 		radii.append(_along(profile, lengths[i] / total))
 	kit.heat_origin = port
-	kit.tube(steel, smooth, radii, 18)
+	kit.tube(steel, smooth, radii, 14)
 	if kit.detail == 0:
 		for t: float in [0.10, 0.18, 0.25, 0.37, 0.46, 0.56, 0.66, 0.84]:
 			var i: int = 1
