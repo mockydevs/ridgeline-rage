@@ -7,7 +7,7 @@ extends Node3D
 enum State { COUNTDOWN, RACING, DONE }
 
 const COUNT_SECONDS: float = 3.0
-const START_AT: float = 10.0 ## m along the trail of the front row
+const START_AT: float = 14.0 ## m along the trail of the front row
 const ROW_GAP: float = 4.0 ## m between rows of the grid
 const FILE_GAP: float = 1.6 ## m between riders side by side on it
 const FINISH_BEFORE_END: float = 25.0 ## m of trail left to stop in
@@ -182,15 +182,17 @@ func restart() -> void:
 		_marks.append(PackedFloat32Array())
 
 
-## Where a rider starts: x metres along the trail, y metres right of its middle.
+## Where a rider starts: x metres along the trail, y metres right of its middle. The player is on the
+## back row, so that the field is ahead and nothing stands where the camera does, beside rivals[0].
 func grid_slot(rider: int) -> Vector2:
 	var room: float = 2.0 * (_map.half_width(start_at) - EDGE_ROOM)
 	var abreast: int = maxi(2, floori(room / FILE_GAP))
 	var rows: int = ceili(float(rivals.size() + 1) / abreast)
 	var front: float = maxf(start_at, 2.0 + (rows - 1) * ROW_GAP)
+	var place: int = (rows - 1) * abreast + rider if rider < 2 else rider - 2
 	@warning_ignore("integer_division")
-	var row: int = rider / abreast
-	return Vector2(front - row * ROW_GAP, (rider % abreast - (abreast - 1) * 0.5) * FILE_GAP)
+	var row: int = place / abreast
+	return Vector2(front - row * ROW_GAP, (place % abreast - (abreast - 1) * 0.5) * FILE_GAP)
 
 
 ## Where the player starts.
