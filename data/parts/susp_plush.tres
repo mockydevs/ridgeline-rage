@@ -1,0 +1,29 @@
+[gd_resource type="Resource" script_class="BikePart" format=3]
+
+[ext_resource type="Script" path="res://data/bike_part.gd" id="1_3kd75"]
+
+[resource]
+script = ExtResource("1_3kd75")
+id = &"susp_plush"
+slot = &"suspension"
+display_name = "Sofa Ride Soft Kit"
+description = "Soft and grippy over roots and slick stones. Wallows and bottoms on jumps."
+price = 700
+tier = 2
+multiply = Dictionary[StringName, float]({
+&"compression_damping": 0.82,
+&"rebound_damping": 0.88,
+&"spring_rate": 0.86
+})
+surface_grip = Dictionary[StringName, float]({
+&"dry_murram": 1.0,
+&"dry_rock": 1.0,
+&"grass": 1.02,
+&"gravel": 1.02,
+&"hardpack": 0.99,
+&"loose_dirt": 1.02,
+&"mud": 1.04,
+&"snow": 1.03,
+&"wet_murram": 1.05,
+&"wet_rock": 1.06
+})

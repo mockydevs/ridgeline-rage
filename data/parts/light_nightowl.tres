@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="BikePart" format=3]
+
+[ext_resource type="Script" path="res://data/bike_part.gd" id="1_p0il1"]
+
+[resource]
+script = ExtResource("1_p0il1")
+id = &"light_nightowl"
+slot = &"headlight"
+display_name = "Night Owl Twin Lamps"
+description = "Two big lamps for dark forest tracks. Extra weight up front."
+price = 460
+tier = 3
+multiply = Dictionary[StringName, float]({
+&"drag_area": 1.03
+})
+add = Dictionary[StringName, float]({
+&"bike_mass": 2.2,
+&"com_to_front": -0.006
+})
+look = Dictionary[StringName, Variant]({
+&"headlight": "twin"
+})

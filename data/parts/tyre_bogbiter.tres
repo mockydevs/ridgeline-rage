@@ -1,0 +1,31 @@
+[gd_resource type="Resource" script_class="BikePart" format=3]
+
+[ext_resource type="Script" path="res://data/bike_part.gd" id="1_odtiy"]
+
+[resource]
+script = ExtResource("1_odtiy")
+id = &"tyre_bogbiter"
+slot = &"tyres"
+display_name = "Bogbiter Soft Knobby"
+description = "Tall soft lugs that dig into mud and wet murram. Squirms on rock and packed ground."
+price = 650
+tier = 2
+add = Dictionary[StringName, float]({
+&"bike_mass": 0.8
+})
+surface_grip = Dictionary[StringName, float]({
+&"dry_murram": 1.05,
+&"dry_rock": 0.88,
+&"grass": 1.15,
+&"gravel": 1.03,
+&"hardpack": 0.92,
+&"loose_dirt": 1.2,
+&"mud": 1.3,
+&"snow": 1.15,
+&"wet_murram": 1.18,
+&"wet_rock": 0.9
+})
+look = Dictionary[StringName, Variant]({
+&"rear_tyre_width": 0.14,
+&"tyre_tread": "knobby"
+})

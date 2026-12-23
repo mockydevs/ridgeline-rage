@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="BikePart" format=3]
+
+[ext_resource type="Script" path="res://data/bike_part.gd" id="1_guymw"]
+
+[resource]
+script = ExtResource("1_guymw")
+id = &"lug_panniers"
+slot = &"luggage"
+display_name = "Safari Panniers"
+description = "Room for a long trip. Heavy at the back and wide in the wind."
+price = 850
+tier = 3
+multiply = Dictionary[StringName, float]({
+&"drag_area": 1.16
+})
+add = Dictionary[StringName, float]({
+&"bike_mass": 14.0,
+&"com_to_front": 0.055
+})
+look = Dictionary[StringName, Variant]({
+&"luggage": "panniers"
+})

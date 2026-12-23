@@ -1,0 +1,23 @@
+[gd_resource type="Resource" script_class="BikePart" format=3]
+
+[ext_resource type="Script" path="res://data/bike_part.gd" id="1_64fa8"]
+
+[resource]
+script = ExtResource("1_64fa8")
+id = &"lug_boda"
+slot = &"luggage"
+display_name = "Boda Boda Passenger Seat"
+description = "Padded pillion seat with a backrest and grab rail. Sits high and far back."
+price = 380
+tier = 2
+multiply = Dictionary[StringName, float]({
+&"drag_area": 1.05
+})
+add = Dictionary[StringName, float]({
+&"bike_mass": 8.0,
+&"com_height": 0.025,
+&"com_to_front": 0.035
+})
+look = Dictionary[StringName, Variant]({
+&"luggage": "passenger_rack"
+})

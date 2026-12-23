@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="BikePart" format=3]
+
+[ext_resource type="Script" path="res://data/bike_part.gd" id="1_qa2wf"]
+
+[resource]
+script = ExtResource("1_qa2wf")
+id = &"brake_bigbite"
+slot = &"brakes"
+display_name = "Big Bite Front Rotor"
+description = "Much more front brake. Easy to grab too hard, and it adds spinning weight."
+price = 800
+tier = 3
+multiply = Dictionary[StringName, float]({
+&"front_brake_torque": 1.28
+})
+add = Dictionary[StringName, float]({
+&"bike_mass": 1.2,
+&"front_inertia": 0.07
+})

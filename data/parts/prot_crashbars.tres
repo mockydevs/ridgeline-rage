@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="BikePart" format=3]
+
+[ext_resource type="Script" path="res://data/bike_part.gd" id="1_861oi"]
+
+[resource]
+script = ExtResource("1_861oi")
+id = &"prot_crashbars"
+slot = &"protection"
+display_name = "Buffalo Crash Bars"
+description = "Tube guards for falls. Weight and a little drag."
+price = 560
+tier = 2
+multiply = Dictionary[StringName, float]({
+&"drag_area": 1.03
+})
+add = Dictionary[StringName, float]({
+&"bike_mass": 9.0
+})
+look = Dictionary[StringName, Variant]({
+&"protection": "crash_bars"
+})

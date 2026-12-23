@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="BikePart" format=3]
+
+[ext_resource type="Script" path="res://data/bike_part.gd" id="1_rmtg6"]
+
+[resource]
+script = ExtResource("1_rmtg6")
+id = &"exhaust_bark"
+slot = &"exhaust"
+display_name = "Bark Race Can"
+description = "Light, loud and stronger. Runs out of revs a little earlier."
+price = 1200
+tier = 3
+categories = Array[StringName]([&"utility", &"trail", &"enduro", &"motocross", &"trials", &"rally", &"dual_sport", &"scrambler", &"adventure"])
+multiply = Dictionary[StringName, float]({
+&"engine_brake_torque": 0.9,
+&"redline_rpm": 0.96,
+&"torque": 1.06
+})
+add = Dictionary[StringName, float]({
+&"bike_mass": -3.0
+})
+look = Dictionary[StringName, Variant]({
+&"exhaust": "high_single"
+})

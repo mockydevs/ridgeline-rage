@@ -1,0 +1,23 @@
+[gd_resource type="Resource" script_class="BikePart" format=3]
+
+[ext_resource type="Script" path="res://data/bike_part.gd" id="1_31peg"]
+
+[resource]
+script = ExtResource("1_31peg")
+id = &"seat_beadwork"
+slot = &"seat"
+display_name = "Shanga Beadwork Seat"
+description = "A cover in bright bead patterns, with matching bodywork. Slick beads and padding make you move a little less."
+price = 420
+tier = 2
+multiply = Dictionary[StringName, float]({
+&"rider_shift": 0.95
+})
+add = Dictionary[StringName, float]({
+&"bike_mass": 0.8
+})
+look = Dictionary[StringName, Variant]({
+&"graphic": "beadwork",
+&"seat": "stepped",
+&"seat_color": Color(0.72, 0.07, 0.08, 1)
+})

@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="BikePart" format=3]
+
+[ext_resource type="Script" path="res://data/bike_part.gd" id="1_j7bpr"]
+
+[resource]
+script = ExtResource("1_j7bpr")
+id = &"susp_skyreach"
+slot = &"suspension"
+display_name = "Skyreach Long Travel"
+description = "More travel for big drops. Taller seat and higher weight."
+price = 2600
+tier = 4
+multiply = Dictionary[StringName, float]({
+&"compression_damping": 1.05,
+&"front_travel": 1.14,
+&"rear_travel": 1.14
+})
+add = Dictionary[StringName, float]({
+&"bike_mass": 2.0,
+&"com_height": 0.06
+})

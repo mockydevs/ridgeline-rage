@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="BikePart" format=3]
+
+[ext_resource type="Script" path="res://data/bike_part.gd" id="1_ekn66"]
+
+[resource]
+script = ExtResource("1_ekn66")
+id = &"wind_handguards"
+slot = &"wind"
+display_name = "Thornproof Hand Guards"
+description = "Keep branches off your hands."
+price = 130
+multiply = Dictionary[StringName, float]({
+&"drag_area": 1.015
+})
+add = Dictionary[StringName, float]({
+&"bike_mass": 1.0
+})
+look = Dictionary[StringName, Variant]({
+&"wind": "hand_guards"
+})

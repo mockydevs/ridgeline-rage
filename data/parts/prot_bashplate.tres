@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="BikePart" format=3]
+
+[ext_resource type="Script" path="res://data/bike_part.gd" id="1_2itme"]
+
+[resource]
+script = ExtResource("1_2itme")
+id = &"prot_bashplate"
+slot = &"protection"
+display_name = "Rhino Belly Plate"
+description = "Thick plate under the engine. Adds low weight."
+price = 320
+add = Dictionary[StringName, float]({
+&"bike_mass": 5.0,
+&"com_height": -0.012
+})
+look = Dictionary[StringName, Variant]({
+&"protection": "bash_plate"
+})
