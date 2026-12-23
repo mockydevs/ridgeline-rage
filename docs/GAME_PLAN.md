@@ -554,7 +554,7 @@ A city needs far more buildings and traffic than a trail, so Nairobi comes after
 | Rider weight forward / back | Left stick up / down | Up / Down arrows |
 | Rear brake | A | Space |
 | Attack left / right | LB / RB | Q / E |
-| Kick / block (block just before a weapon lands to steal it) | X / B | F / R |
+| Kick (hold the attack button) / block | LB / RB held, B | Q / E held, F |
 | Trick (hold in the air, with a direction) | Y | G |
 | Gear up / down (manual only) | D-pad | Shift / Ctrl |
 | Get on / off the bike | D-pad right (hold) | X |
