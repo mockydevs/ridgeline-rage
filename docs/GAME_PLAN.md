@@ -40,6 +40,7 @@ You race enduro bikes down mountain trails against rivals who punch, kick and sh
 - Combat: punch, kick, shove, block, 4 weapons, weapon stealing
 - **Dynamic missions:** deliveries, passengers, challenges, getaways and shared events, alone or with other players (section 7B)
 - **Player chat and race challenges** in free roam
+- **Wild danger zones** with breakdowns, predators and survival (section 7C)
 - **Mid-air tricks** that earn money and points, with a real risk of crashing (section 6A)
 - Mountain patrol who chase and can arrest you
 - Gamepad and keyboard, remappable; graphics presets; saves
@@ -297,6 +298,46 @@ Each region becomes a small free-roam area (about 4 x 4 km) with a market town, 
 
 **Done when:** 5 templates give 30 varied missions without one that cannot be finished, 200 automated runs find no stuck mission, cargo clearly changes how the bike rides, and four players finish a getaway online at 150 ms delay.
 
+## 7C. Wild danger zones
+
+**Idea:** the deeper you ride into the wild, the bigger the reward and the more alone you are. Then the engine coughs.
+
+**Where:** marked areas in each region, away from towns: thick forest on Mount Kenya, gorges and scrub below the Mai Mahiu escarpment, and the tea highland forest edge at night. The map and warning signs make the risk clear. You choose to enter.
+
+**How trouble starts:** real causes, never pure bad luck. Damage you did not repair, a puncture from riding hard on rocks, overheating in mud, or an empty tank. A warning always comes first, so a careful rider can turn back.
+
+| Danger | Signs before it | What you can do |
+|---|---|---|
+| **Lion** | Birds go quiet, a low growl, eyes in the dark | Do not run in the open. Back away, stand tall, make noise, use a flare or fire, climb, start the engine |
+| **Hyenas** | Whooping, more than one shadow circling | Keep the fire going, stay with your back covered, drive them off before the group grows |
+| **Buffalo or elephant** | Fresh tracks, breaking branches | Keep your distance, go round, never get between a mother and her calf |
+| **Snake bite** | Hiss, movement in the grass or under a rock | Stay calm, move as little as possible, and reach a clinic or get antivenom brought to you before the timer ends |
+| **Flash flood, cliff edge, thick fog** | Rain upstream, roar of water | Read the land and pick a way out |
+
+**Survival tools:** repair kit, torch, flares, horn, first aid kit, phone or radio with patchy signal, water. Luggage from the garage decides how much you can carry, so weight against safety is a real choice.
+
+**Fixing the bike under pressure:** a short hands-on repair (patch the tube, clear the fuel line, reconnect a wire) while you watch and listen. Noise and light have effects, good and bad.
+
+**Rescue:** send a distress call. Other players can accept it as a live mission: bring fuel, parts or antivenom, scare off the animals, or carry you out on the back seat. Both are paid. Alone, an AI ranger can come, but it takes longer.
+
+**Animals behave like animals:** they have territory, hunger, fear and family. They stalk, bluff and give up. Fire, noise, light and a running engine frighten them. They are dangerous, and they are not monsters. Badly hurt ones usually flee.
+
+**Fighting and killing a predator:** you can, as a last resort when it attacks.
+- Tools: a panga, a rungu (club), a spear found at a herder's camp, a burning branch, or the bike itself. No guns.
+- It is hard and risky: timing, stamina and distance matter, a wounded animal is more dangerous, and hyenas come as a group. Running, hiding or scaring it off is usually the smarter choice.
+- It counts as self-defence only while the animal is attacking. There are no coins, trophies or missions for killing animals, and chasing one that is leaving brings the wildlife rangers and costs reputation.
+- Lions, hyenas and snakes can be killed. Elephants and rhinos can only be avoided or driven off.
+- No gore: hits are clear but not bloody.
+
+**If it goes wrong:** the screen cuts away before anything graphic. You wake at a clinic or ranger post, having lost time, cargo and some coins, never your bike. No gore.
+
+**Fair for everyone:** a setting turns animal attacks off, including a snakes-only switch for people with phobias. Danger zones are never needed to finish the career. Snake bite advice in the game follows real first aid and is checked by someone qualified.
+
+**Done when:** players always get at least two warnings, every situation has at least three ways out, 200 automated runs never trap a player without an exit, and a two-player rescue works online.
+
+### Idea list for later
+Ideas worth keeping that are not planned yet: photo safaris paid by a wildlife magazine, a legendary ghost rider on foggy nights, a rhino guard mission with the rangers, a volcano-crater race, and a storm-chasing courier job. New ideas go here first, then get chosen by how fun and how costly they are.
+
 ## 8. World
 
 **Setting: Kenya.** Tracks are inspired by these places, not exact copies.
@@ -307,7 +348,7 @@ Each region becomes a small free-roam area (about 4 x 4 km) with a market town, 
 | **Tea highlands (Kericho and Limuru)** | Bright green tea terraces, red-dirt lanes, eucalyptus rows, mist and afternoon rain | Narrow lanes, blind crests, murram that turns to mud |
 | **Mount Kenya** | Bamboo and forest rising to moorland, giant groundsel, rock and a little snow near the top | Cold, thin fog, wet roots, rock steps |
 
-People, villages and wildlife are shown with respect: no racing through homes, no harming animals or bystanders. Place names, signs and Swahili text should be checked by someone local before release. No real company or estate names.
+People, villages and wildlife are shown with respect: no racing through homes, no harming bystanders, and no hunting. Killing a predator is possible only in self-defence (section 7C). Place names, signs and Swahili text should be checked by someone local before release. No real company or estate names.
 
 **Building a region:**
 1. Generate a height map with ridges, valleys and erosion
@@ -445,6 +486,7 @@ Each ends with something you can run. We do not start the next until its test pa
 | 4 | Racing and combat | 8 riders, weapons, stamina, grudges, patrol | 100 automated races finish cleanly |
 | 5 | Career | Money, garage, upgrades, saves, menus | Career playable start to finish with placeholder trails |
 | 5B | Mission system | All mission types, mission director, live events, text chat with moderation | Section 7B checks pass |
+| 5C | Wild danger zones | One forest zone with breakdowns, hyenas, snake bite and player rescue | Section 7C checks pass |
 | 6 | Content | 3 regions, 12 trails, 12 bikes, 12 rivals | Everything in and finishable |
 | 6B | Hard tricks | Superman, flips, trick contests | Works on all 12 bikes, offline and online |
 | 7 | Polish | Weather, effects, sound, music, accessibility | Release bar met on Windows |
@@ -484,6 +526,8 @@ Godot can export, sign and notarize for Mac from Windows. A Windows-made `.app` 
 | Tricks look stiff or cause unfair crashes | Medium | Start with easy tricks, use motion-captured movement where possible, clear landing warning |
 | Lag makes close fights feel unfair | High | Server-checked hits with rewind, softened contact, early test at 3B |
 | Cheating or griefing drives players away | High | Server checks from the first version, ghosting, moderation before public beta |
+| Fighting animals raises the age rating or upsets players | Medium | Self-defence only, no gore or reward, a setting that turns animal attacks off, early rating check |
+| Ideas grow faster than the game | High | New ideas go to the idea list; each milestone ships something playable before more is added |
 | Missions add too much work and testing | High | Start with two types, build from templates, add more only when they are fun |
 | Chat is used to harass people | High | Quick phrases first; filter, mute, block, report and limits before text chat opens |
 | Too few players online at launch | Medium | AI fills races; the full game works offline |
@@ -499,6 +543,7 @@ Current defaults.
 | Handling | Standard: realistic with assists | Milestone 1 |
 | Violence | Hard hits, no gore | Milestone 3 |
 | Buy bike/rider models? | Not until the slice | Milestone 3 |
+| Can players kill wild animals? | Decided: yes, predators, in self-defence only, without gore or reward | Done |
 | Final name | Ridgeline Rage as placeholder | Milestone 5 |
 | Mac for testing | Borrow or rent | Milestone 8 |
 | Sell or free | Undecided | Milestone 9 |
