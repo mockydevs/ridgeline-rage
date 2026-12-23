@@ -23,6 +23,7 @@ const SWERVE: float = 0.8 ## m towards the verge at most, to clear somebody with
 const COLOURS: int = 8
 const OVER_HITCH: float = 1.2 ## m of trailer ahead of its hitch
 const LAYER: int = 2 ## the bikes' layer, which they and thrown riders collide with
+const WARN: float = 140.0 ## m before a road that a racer is told of it
 
 ## 0 to 1; at 0 there is nothing on the roads and nothing is done.
 var amount: float = 1.0
@@ -30,6 +31,8 @@ var limit: int = 24
 ## Off: vehicles come and go only through spawn() and remove().
 var spawning: bool = true
 var drawing: bool = true
+## A race: the roads keep clear of the trail's line, and racers are warned where they cross.
+var racing: bool = false
 var vehicles: Array[TrafficVehicle] = []
 var net: RoadNet = RoadNet.new()
 var step_usec: int = 0 ## script time of the last step
@@ -53,6 +56,7 @@ var _around: Array[Array] = [] ## [centre, places by road]: kept while nobody mo
 var _views: Node3D
 var _audio: TrafficAudio
 var _dust: TrafficDust
+var _warning: CanvasLayer
 
 
 ## Something in a lane that is not one of the vehicles.
@@ -66,7 +70,7 @@ class Block extends RefCounted:
 
 
 ## The traffic for a map that has roads, or null.
-static func for_map(map: RideMap, share: float = 1.0, seed_value: int = 1) -> Traffic:
+static func for_map(map: RideMap, share: float = 1.0, seed_value: int = 1, race: bool = false) -> Traffic:
 	if not map.node is MaiMahiu:
 		return null
 	var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(MaiMahiu.DATA_DIR.path_join("map.json")))
@@ -74,9 +78,14 @@ static func for_map(map: RideMap, share: float = 1.0, seed_value: int = 1) -> Tr
 	traffic.name = "Traffic"
 	traffic.amount = share
 	# Bound to the map's node: a Callable would not keep the RideMap itself alive.
-	traffic.setup(data["roads"], Callable(map.node, &"height_at"), seed_value)
+	traffic.racing = race
 	var lines: Array[Curve3D] = [map.trail()]
 	lines.append_array(map.shortcuts())
+	var roads: Array = data["roads"]
+	if race:
+		for line: Curve3D in lines:
+			roads = RoadNet.clear_of(roads, line.get_baked_points())
+	traffic.setup(roads, Callable(map.node, &"height_at"), seed_value)
 	for line: Curve3D in lines:
 		traffic.net.add_crossings(line.get_baked_points())
 	return traffic
@@ -1070,7 +1079,47 @@ static func trailer_middle(kind: VehicleKinds.Kind) -> float:
 
 # ----- seeing and hearing -----
 
+## Whether a bike is coming up to a place where its line crosses a road.
+func crossing_ahead(bike: Node3D) -> bool:
+	var at: Vector3 = bike.global_position
+	var velocity: Vector3 = (bike as RigidBody3D).linear_velocity if bike is RigidBody3D else Vector3.ZERO
+	var forward: Vector3 = velocity if velocity.length_squared() > 4.0 else -bike.global_basis.z
+	for lane: RoadNet.Lane in net.lanes:
+		for crossing: RoadNet.Crossing in lane.crossings:
+			var to: Vector3 = crossing.at - at
+			to.y = 0.0
+			if to.length() > WARN or to.dot(forward) <= 0.0:
+				continue
+			for point: Vector3 in crossing.line:
+				if absf(point.x - at.x) < 9.0 and absf(point.z - at.z) < 9.0:
+					return true
+	return false
+
+
+func _warn() -> void:
+	var show: bool = not _bikes.is_empty() and is_instance_valid(_bikes[0]) and crossing_ahead(_bikes[0])
+	if _warning == null:
+		if not show:
+			return
+		_warning = CanvasLayer.new()
+		_warning.name = "Warning"
+		var label := Label.new()
+		label.text = "ROAD CROSSING AHEAD - TRAFFIC"
+		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		label.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+		label.offset_top = 150.0
+		label.add_theme_font_size_override(&"font_size", 34)
+		label.add_theme_color_override(&"font_color", Color(1.0, 0.8, 0.15))
+		label.add_theme_color_override(&"font_outline_color", Color(0.1, 0.05, 0.0))
+		label.add_theme_constant_override(&"outline_size", 10)
+		_warning.add_child(label)
+		add_child(_warning)
+	_warning.visible = show
+
+
 func _process(delta: float) -> void:
+	if racing:
+		_warn()
 	if vehicles.is_empty():
 		if _audio != null:
 			_audio.update([], Vector3.ZERO, delta)

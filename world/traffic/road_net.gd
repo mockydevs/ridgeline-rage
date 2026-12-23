@@ -84,6 +84,65 @@ func build(roads: Array, height: Callable) -> void:
 	_index()
 
 
+## The roads without the stretches that run along a line: a race trail that follows a road for a
+## way has that road to itself. Roads that only cross it stay.
+static func clear_of(roads: Array, line: PackedVector3Array, margin: float = 25.0) -> Array:
+	var cells: Dictionary = {} # Vector2i -> [[at, direction]]
+	for i: int in line.size() - 1:
+		var a := Vector2(line[i].x, line[i].z)
+		var b := Vector2(line[i + 1].x, line[i + 1].z)
+		var count: int = maxi(ceili(a.distance_to(b) / STEP), 1)
+		for k: int in count:
+			var p: Vector2 = a.lerp(b, float(k) / count)
+			cells.get_or_add(Vector2i((p / CELL).floor()), []).append([p, (b - a).normalized()])
+	var result: Array = []
+	for road: Dictionary in roads:
+		var dense := PackedVector2Array()
+		var points: Array = road["points"]
+		for i: int in points.size() - 1:
+			var a := Vector2(points[i][0], points[i][1])
+			var b := Vector2(points[i + 1][0], points[i + 1][1])
+			var count: int = maxi(ceili(a.distance_to(b) / 4.0), 1)
+			for k: int in count:
+				dense.append(a.lerp(b, float(k) / count))
+		dense.append(Vector2(points[-1][0], points[-1][1]))
+		var along := PackedByteArray()
+		along.resize(dense.size())
+		for i: int in dense.size():
+			var way: Vector2 = (dense[mini(i + 1, dense.size() - 1)] - dense[maxi(i - 1, 0)]).normalized()
+			var home := Vector2i((dense[i] / CELL).floor())
+			for x: int in range(-1, 2):
+				for z: int in range(-1, 2):
+					for entry: Array in cells.get(home + Vector2i(x, z), []):
+						if dense[i].distance_to(entry[0]) < 7.0 and absf(way.dot(entry[1])) > 0.8:
+							along[i] = 1
+		# Short brushes are crossings at a slant.
+		var drop := PackedByteArray()
+		drop.resize(dense.size())
+		var start: int = -1
+		for i: int in dense.size() + 1:
+			if i < dense.size() and along[i] == 1:
+				if start < 0:
+					start = i
+			elif start >= 0:
+				if (i - start) * 4.0 > 20.0:
+					for k: int in range(maxi(start - int(margin / 4.0), 0), mini(i + int(margin / 4.0), dense.size())):
+						drop[k] = 1
+				start = -1
+		if not drop.has(1):
+			result.append(road)
+			continue
+		var piece: Array = []
+		for i: int in dense.size() + 1:
+			if i < dense.size() and drop[i] == 0:
+				piece.append([dense[i].x, dense[i].y])
+				continue
+			if piece.size() > 10:
+				result.append({"kind": road["kind"], "points": piece})
+			piece = []
+	return result
+
+
 ## Cuts a road where the end of another one meets it part way along.
 func _split_at_ends(lines: Array) -> void:
 	var n: int = 0

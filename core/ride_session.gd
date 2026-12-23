@@ -193,7 +193,7 @@ func _ready() -> void:
 	if map.has_trail():
 		_prepare_trail()
 	# Cars and lorries on maps with roads; fewer of them in a race.
-	var traffic: Traffic = Traffic.for_map(map, 0.5 if start_mode == &"race" else 1.0)
+	var traffic: Traffic = Traffic.for_map(map, 0.5 if start_mode == &"race" else 1.0, 1, start_mode == &"race")
 	if traffic != null:
 		add_child(traffic)
 

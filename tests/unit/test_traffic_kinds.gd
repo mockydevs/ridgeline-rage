@@ -1,0 +1,68 @@
+extends TestCase
+## The table of what drives: the mix it gives, how weight and power tell on hills, and the swerve.
+
+const DT: float = 1.0 / 60.0
+
+
+func _kind(id: StringName, weight: float, modern: bool) -> VehicleKinds.Kind:
+	return VehicleKinds.from_row(id, {"class": &"car", "share": {&"trunk": weight}, "modern": modern,
+			"size": [4.0, 1.7, 1.5, 2.5, 1.5, 0.3], "mass": 1000})
+
+
+func test_modern_rows_take_seven_in_ten_of_the_highway() -> void:
+	var old: Array = [_kind(&"a", 30, false), _kind(&"b", 10, false)]
+	var alone: Dictionary = VehicleKinds.mix(&"trunk", old)
+	check_near(alone[&"a"], 0.75, 0.001, "old kinds by weight")
+	var mixed: Dictionary = VehicleKinds.mix(&"trunk", old + [_kind(&"c", 1, true), _kind(&"d", 1, true)])
+	check_near(mixed[&"c"] + mixed[&"d"], 0.7, 0.001, "modern share")
+	check_near(mixed[&"a"] / mixed[&"b"], 3.0, 0.001, "old kinds keep their proportion")
+
+
+func test_every_kind_that_drives_has_a_model() -> void:
+	var rng := RandomNumberGenerator.new()
+	for road: StringName in VehicleKinds.PACE:
+		for id: StringName in VehicleKinds.mix(road):
+			var kind: VehicleKinds.Kind = VehicleKinds.of(id)
+			for part: StringName in [id] + kind.tows:
+				check(ResourceLoader.exists(VehicleKinds.DIR.path_join("%s.glb" % part)), "no model of %s" % part)
+		check(VehicleKinds.pick(road, rng) != null, "nothing picked for %s" % road)
+
+
+func test_a_loaded_lorry_crawls_up_the_escarpment_while_a_car_does_not() -> void:
+	var climb: float = 0.09
+	var speeds: Dictionary = {}
+	for id: StringName in [&"saloon", &"truck", &"lorry"]:
+		var rig := TrafficRig.new(self, [TrafficRig.road("trunk", [[0.0, 0.0], [900.0, 0.0]])],
+				func(at: Vector3) -> float: return at.x * climb)
+		var lane: Dictionary = rig.lane_at(40.0, -2.2, Vector3.RIGHT)
+		var v: TrafficVehicle = rig.traffic.spawn(id, lane["lane"], lane["s"], 16.0)
+		for step: int in 1500:
+			rig.traffic.step(DT)
+		speeds[id] = v.speed
+		rig.close()
+	check_between(speeds[&"truck"] * 3.6, 15.0, 40.0, "loaded tractor on a 9 in 100 climb, km/h")
+	check_between(speeds[&"lorry"] * 3.6, 20.0, 50.0, "lorry, km/h")
+	check(speeds[&"saloon"] * 3.6 > 60.0, "car at %.0f km/h" % (speeds[&"saloon"] * 3.6))
+
+
+func test_eases_towards_the_verge_round_somebody_at_the_edge_of_the_way() -> void:
+	var rig := TrafficRig.new(self, [TrafficRig.road("trunk", [[0.0, 0.0], [700.0, 0.0]])])
+	var lane: Dictionary = rig.lane_at(40.0, -2.2, Vector3.RIGHT)
+	var v: TrafficVehicle = rig.traffic.spawn(&"saloon", lane["lane"], lane["s"], 15.0)
+	# Right of the car's way by enough that a little to the left clears them.
+	var at := Vector3(150.0, 0.0, -0.9)
+	rig.bike(at)
+	var slowest: float = INF
+	var furthest: float = 0.0
+	var hit: bool = false
+	for step: int in 900:
+		rig.traffic.step(DT)
+		if v.position.x < at.x + 10.0:
+			slowest = minf(slowest, v.speed)
+		furthest = minf(furthest, v.position.z + 2.2)
+		hit = hit or TrafficRig.hits(v, at, Vector2(1.1, 0.4))
+	check(not hit, "touched the bike")
+	check(slowest > 4.0, "stopped instead of going by: %.1f m/s" % slowest)
+	check_between(furthest, -1.0, -0.3, "eased left, m")
+	check_near(v.position.z, -2.2, 0.2, "back in its lane")
+	rig.close()
