@@ -50,7 +50,7 @@ You race enduro bikes down mountain trails against rivals who punch, kick and sh
 - Consoles and phones, one giant seamless world, long story cutscenes, track editor
 
 ### Honest quality target
-Large-studio games are made by hundreds of people over years. We can match them on **handling, physics and responsiveness**, because those come from engineering and tuning. We will not match them on the amount of hand-made art, motion capture or facial animation. The plan therefore puts effort into physics and movement, and uses choices that look realistic at low cost: photo-scanned materials, good lighting, and riders in full helmets and goggles, which avoids unconvincing faces.
+Large-studio games are made by hundreds of people over years. We can match them on **handling, physics and responsiveness**, because those come from engineering and tuning. Characters will also show their faces when the helmet is off, which is the hardest thing to make convincing. We will not match them on the amount of hand-made art, motion capture or facial animation. The plan therefore puts effort into physics and movement, and uses choices that look realistic at low cost: photo-scanned materials, good lighting, and riders in full helmets and goggles, which avoids unconvincing faces.
 
 ## 3. Engine decision
 
@@ -165,6 +165,22 @@ The surface comes from the terrain texture under each wheel. The exact Terrain3D
 - The rider becomes a physical ragdoll that inherits the bike's speed, with joint limits and slight muscle tension so it braces rather than flops
 - The rider then gets up and runs to the bike, or the player holds a button to respawn quickly with a time cost
 - The bike tumbles as its own body and shows damage
+
+**On foot:** the rider can get off the bike, walk, run, climb low obstacles, talk, load cargo, repair and explore. Missions and danger zones depend on this.
+
+**The helmet:** when not riding, the player chooses what to do with it.
+| Choice | What you see |
+|---|---|
+| Keep it on | Visor or goggles up while talking |
+| Carry it | Held by the chin bar or strap, or tucked under the arm. That hand is busy: running is slower, and two-handed jobs need it put down |
+| Hang it on the bike | On the handlebar, mirror or a side hook; it sways and rattles there |
+| Set it down | On the seat, tank or ground, where it can roll off, be forgotten, or be picked up by someone |
+
+- Taking it off is a real movement: undo the strap, lift, shake the head. It shows the character's face and hair.
+- The rider puts it on again before riding. A quick button does it all at once for players in a hurry.
+- Riding without a helmet is possible at low speed only. The patrol can fine it, and any crash ends the ride. Safe riding is shown as the normal thing.
+- Helmets are part of the garage: shape, colours, graphics, stickers, scratches and dust from real crashes.
+- Players choose a face, skin tone, hair and body type. In towns and online meet-ups, people recognise each other by face and helmet.
 
 **Tone:** hard impacts, dust and bruises, no gore. Aim for a teen rating.
 
@@ -409,6 +425,8 @@ People, villages and wildlife are shown with respect: no racing through homes, n
 | Kick / block (block just before a weapon lands to steal it) | X / B | F / R |
 | Trick (hold in the air, with a direction) | Y | G |
 | Gear up / down (manual only) | D-pad | Shift / Ctrl |
+| Get on / off the bike | D-pad right (hold) | X |
+| Helmet: on, carry, hang | D-pad left | H |
 | Look | Right stick | Mouse |
 | Reset / pause | View / Menu | Backspace / Esc |
 
@@ -482,6 +500,7 @@ Each ends with something you can run. We do not start the next until its test pa
 | 3 | **Vertical slice** | One finished-looking 4 km Mai Mahiu escarpment trail, 3 rivals, basic combat, sound | 60 fps on the reference hardware; you want to play it again |
 | 3B | **Online prototype** | 4 real players on one trail over the internet | Smooth at 150 ms delay and 2% loss; server rejects impossible movement; hosting cost measured |
 | 3C | **Mid-air tricks** | Easy and medium tricks in the test park, with scoring | Section 6A checks pass, and landing a trick feels rewarding |
+| 2B | **On foot** | Get off, walk, run and talk; helmet on, carried or hung on the bike | Every helmet choice works on all 12 bikes, on slopes and online, with no floating or lost helmet |
 | 3D | **First missions** | Farm delivery and boda boda ride in the Mai Mahiu area, plus player challenges with quick phrases | Cargo and passenger change the riding; two players can agree on a race and run it |
 | 4 | Racing and combat | 8 riders, weapons, stamina, grudges, patrol | 100 automated races finish cleanly |
 | 5 | Career | Money, garage, upgrades, saves, menus | Career playable start to finish with placeholder trails |
