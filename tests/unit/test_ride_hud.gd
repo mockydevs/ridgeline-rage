@@ -102,11 +102,9 @@ func test_surface_name_is_readable() -> void:
 	hud.free()
 
 
-func test_f1_shows_help_for_eight_seconds() -> void:
+func test_help_is_visible_at_start_then_hides_after_eight_seconds() -> void:
 	var hud: RideHud = _hud()
-	check(not hud.help_panel.visible, "help is hidden at start")
-	hud._unhandled_input(_f1())
-	check(hud.help_panel.visible, "F1 shows the controls")
+	check(hud.help_panel.visible, "help is visible when the HUD enters the tree")
 	hud._process(7.9)
 	check(hud.help_panel.visible, "help still visible at 7.9 s")
 	hud._process(0.2)
@@ -114,11 +112,84 @@ func test_f1_shows_help_for_eight_seconds() -> void:
 	hud.free()
 
 
+func test_f1_shows_help_for_eight_seconds_after_being_hidden() -> void:
+	var hud: RideHud = _hud()
+	hud._process(8.5)
+	check(not hud.help_panel.visible, "help hidden after the start period")
+	hud._unhandled_input(_f1())
+	check(hud.help_panel.visible, "F1 shows the controls")
+	hud._process(7.9)
+	check(hud.help_panel.visible, "help still visible at 7.9 s after F1")
+	hud._process(0.2)
+	check(not hud.help_panel.visible, "help hides 8 s after F1")
+	hud.free()
+
+
+func test_controls_text_says_s_also_brakes_the_rear() -> void:
+	var hud: RideHud = _hud()
+	check(hud.help_panel.get_child(0).text.contains("plus part of the rear"), "S line mentions the rear brake")
+	hud.free()
+
+
 func test_f1_twice_hides_help_early() -> void:
 	var hud: RideHud = _hud()
 	hud._unhandled_input(_f1())
+	check(not hud.help_panel.visible, "F1 hides the controls when they are showing")
 	hud._unhandled_input(_f1())
-	check(not hud.help_panel.visible, "a second F1 hides the controls")
+	check(hud.help_panel.visible, "F1 shows them again")
+	hud.free()
+
+
+func test_red_zone_follows_the_bike_spec() -> void:
+	var hud: RideHud = _hud()
+	var road: BikeSpec = BikeSpec.new()
+	road.redline_rpm = 9500.0
+	var big: BikeSpec = BikeSpec.new()
+	big.redline_rpm = 12000.0
+	var state: BikeState = _state()
+	state.rpm = 9100.0
+	hud.set_spec(road)
+	hud.show_state(state, 0.0, 0.0, &"hardpack")
+	check(hud.rpm_warning, "9100 rpm is in the last 5% before a 9500 redline")
+	hud.set_spec(big)
+	hud.show_state(state, 0.0, 0.0, &"hardpack")
+	check(not hud.rpm_warning, "9100 rpm is not in the red zone of a 12000 redline")
+	state.rpm = 11500.0
+	hud.show_state(state, 0.0, 0.0, &"hardpack")
+	check(hud.rpm_warning, "11500 rpm is in the red zone of a 12000 redline")
+	hud.free()
+
+
+func test_rev_bar_maximum_follows_the_bike_spec() -> void:
+	var hud: RideHud = _hud()
+	var big: BikeSpec = BikeSpec.new()
+	big.redline_rpm = 12000.0
+	hud.set_spec(big)
+	check_near(hud.rpm_bar.max_value, 12000.0 * 1.05, 0.001, "rev bar runs 5% past this bike's redline")
+	hud.free()
+
+
+func test_suspension_bars_follow_the_bike_spec_travel() -> void:
+	var hud: RideHud = _hud()
+	var long_travel: BikeSpec = BikeSpec.new()
+	long_travel.front_travel = 0.6
+	hud.set_spec(long_travel)
+	var state: BikeState = _state()
+	state.front_compression = 0.3
+	hud.show_state(state, 0.0, 0.0, &"hardpack")
+	check_near(hud.front_susp_bar.value, 50.0, 0.1, "0.3 m of 0.6 m travel is half")
+	hud.free()
+
+
+func test_electric_bike_hides_the_gear() -> void:
+	var hud: RideHud = _hud()
+	var electric: BikeSpec = BikeSpec.new()
+	electric.overall_ratios = PackedFloat32Array([8.0])
+	hud.set_spec(electric)
+	check(not hud.gear_label.visible, "a single-ratio bike hides the gear text")
+	var geared: BikeSpec = BikeSpec.new()
+	hud.set_spec(geared)
+	check(hud.gear_label.visible, "a geared bike shows the gear text")
 	hud.free()
 
 

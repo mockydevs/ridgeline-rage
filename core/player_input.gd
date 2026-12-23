@@ -84,7 +84,8 @@ func _analog(action: StringName) -> float:
 		for device: int in devices:
 			var raw: float = Input.get_joy_axis(device, motion.axis) * direction
 			if raw > STICK_DEADZONE:
-				best = maxf(best, minf(raw, 1.0))
+				## rescale so output rises from 0 at the deadzone edge to 1 at full travel
+				best = maxf(best, minf((raw - STICK_DEADZONE) / (1.0 - STICK_DEADZONE), 1.0))
 	return best
 
 

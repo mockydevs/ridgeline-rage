@@ -132,16 +132,37 @@ func test_weight_keys_lean_the_rider_forward_and_back() -> void:
 	_release_all()
 
 
-func test_stick_passes_through_without_ramp() -> void:
+func test_stick_is_not_ramped_and_full_travel_is_one() -> void:
+	_release_all()
+	var input: PlayerInput = _input()
+	_set_axis(JOY_AXIS_LEFT_X, 1.0)
+	check_near(input.sample(STEP).steer, 1.0, 0.001, "full stick steer is 1 on the first step")
+	_set_axis(JOY_AXIS_LEFT_X, -1.0)
+	check_near(input.sample(STEP).steer, -1.0, 0.001, "full stick left is -1")
+	_set_axis(JOY_AXIS_TRIGGER_RIGHT, 1.0)
+	check_near(input.sample(STEP).throttle, 1.0, 0.001, "full right trigger is 1")
+	_release_all()
+	input.free()
+
+
+func test_stick_just_past_deadzone_is_near_zero() -> void:
+	_release_all()
+	var input: PlayerInput = _input()
+	_set_axis(JOY_AXIS_LEFT_X, 0.13)
+	check_between(input.sample(STEP).steer, 0.0, 0.02, "just past the deadzone must not jump to 0.12")
+	_set_axis(JOY_AXIS_LEFT_X, 0.0)
+	input.free()
+
+
+func test_stick_output_rises_monotonically_past_deadzone() -> void:
 	_release_all()
 	var input: PlayerInput = _input()
 	_set_axis(JOY_AXIS_LEFT_X, 0.5)
-	check_near(input.sample(STEP).steer, 0.5, 0.001, "stick steer is not ramped")
-	_set_axis(JOY_AXIS_LEFT_X, -0.3)
-	check_near(input.sample(STEP).steer, -0.3, 0.001, "stick left is negative")
-	_set_axis(JOY_AXIS_TRIGGER_RIGHT, 0.7)
-	check_near(input.sample(STEP).throttle, 0.7, 0.001, "right trigger passes through")
-	_release_all()
+	var mid: float = input.sample(STEP).steer
+	_set_axis(JOY_AXIS_LEFT_X, 0.9)
+	var high: float = input.sample(STEP).steer
+	check(mid > 0.0 and mid < high and high < 1.0, "stick output rises with deflection, got %.3f then %.3f" % [mid, high])
+	_set_axis(JOY_AXIS_LEFT_X, 0.0)
 	input.free()
 
 

@@ -8,14 +8,14 @@ const HELP_SECONDS: float = 8.0
 const REFERENCE_HEIGHT: float = 1080.0 ## layout is designed at 1080p and scales with the window
 const MIN_SCALE: float = 0.6
 const MAX_SCALE: float = 2.5
-const RPM_WARNING_BAND: float = 500.0 ## the rev bar turns red this far below the redline
-const REV_BAR_MAX: float = 10000.0 ## a little past the redline so the warning band shows
+const REV_BAR_HEADROOM: float = 1.05 ## rev bar runs to 5% past the redline
+const RED_ZONE_FRACTION: float = 0.95 ## rev bar turns red over the last 5% before the redline
 const BASE_SPEED_FONT: int = 96
 const BASE_TEXT_FONT: int = 22
 const BASE_PANEL_WIDTH: float = 340.0
 const BASE_MARGIN: float = 16.0
 const BASE_BAR_HEIGHT: float = 14.0
-const CONTROLS_TEXT: String = "Controls\nW / right trigger: throttle\nS / left trigger: front brake\nSpace / A: rear brake\nA D / left stick: steer\nUp Down / left stick: weight\nShift Ctrl / D-pad: gear up / down\nBackspace / Back: reset bike\nF1: hide this list"
+const CONTROLS_TEXT: String = "Controls\nW / right trigger: throttle\nS / left trigger: front brake, plus part of the rear\nSpace / A: rear brake\nA D / left stick: steer\nUp Down / left stick: weight\nShift Ctrl / D-pad: gear up / down\nBackspace / Back: reset bike\nF1: hide this list"
 
 var speed_label: Label
 var gear_label: Label
@@ -41,13 +41,30 @@ var _fill_normal: StyleBoxFlat
 var _fill_red: StyleBoxFlat
 var _help_time_left: float = 0.0
 var _scale: float = 1.0
+var _red_rpm: float = 0.0
 
 
 func _ready() -> void:
 	layer = 10
 	_build()
+	_apply_spec()
 	get_viewport().size_changed.connect(_apply_scale)
 	_apply_scale()
+	help_panel.visible = true ## shown for the first few seconds, then F1 toggles it
+	_help_time_left = HELP_SECONDS
+
+
+## Sets the bike whose limits the HUD shows: redline, suspension travel and gear count.
+func set_spec(spec: BikeSpec) -> void:
+	_spec = spec
+	if is_node_ready():
+		_apply_spec()
+
+
+func _apply_spec() -> void:
+	rpm_bar.max_value = _spec.redline_rpm * REV_BAR_HEADROOM
+	_red_rpm = _spec.redline_rpm * RED_ZONE_FRACTION
+	gear_label.visible = _spec.overall_ratios.size() > 1 ## one ratio means an electric drive with no gears
 
 
 ## Scale factor for a window height in pixels. 1.0 at 1080p.
@@ -62,7 +79,7 @@ func show_state(state: BikeState, throttle: float, brake: float, surface_id: Str
 	gear_label.text = "GEAR %d" % state.gear
 
 	rpm_bar.value = state.rpm
-	rpm_warning = state.rpm >= _spec.redline_rpm - RPM_WARNING_BAND
+	rpm_warning = state.rpm >= _red_rpm
 	rpm_bar.add_theme_stylebox_override("fill", _fill_red if rpm_warning else _fill_normal)
 
 	throttle_bar.value = clampf(throttle, 0.0, 1.0) * 100.0
@@ -134,7 +151,7 @@ func _build() -> void:
 	gear_label = _label(BASE_TEXT_FONT)
 	_column.add_child(gear_label)
 
-	rpm_bar = _bar(REV_BAR_MAX)
+	rpm_bar = _bar(_spec.redline_rpm * REV_BAR_HEADROOM)
 	rpm_bar.show_percentage = false
 	_column.add_child(_row("RPM", rpm_bar))
 
@@ -159,7 +176,7 @@ func _build() -> void:
 	help_panel = PanelContainer.new()
 	help_panel.add_theme_stylebox_override("panel", _box(Color(0.0, 0.0, 0.0, 0.7), 10))
 	help_panel.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	help_panel.visible = false
+	help_panel.visible = false ## _ready turns it on for the first few seconds
 	root.add_child(help_panel)
 	var help_text: Label = _label(BASE_TEXT_FONT)
 	help_text.text = CONTROLS_TEXT
