@@ -7,6 +7,11 @@ var checks: int = 0
 var failures: PackedStringArray = []
 
 
+## Runs once after the last test of the file: free here whatever its tests share.
+func after_file() -> void:
+	pass
+
+
 func check(condition: bool, message: String) -> void:
 	checks += 1
 	if not condition:

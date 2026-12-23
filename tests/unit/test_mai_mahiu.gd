@@ -12,6 +12,11 @@ const SRTM: Array[Vector3] = [
 static var shared: MaiMahiu
 
 
+func after_file() -> void:
+	if is_instance_valid(shared):
+		shared.free()
+
+
 func _map() -> MaiMahiu:
 	if not is_instance_valid(shared):
 		shared = MaiMahiu.new()

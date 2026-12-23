@@ -9,6 +9,12 @@ static var shared: MaiMahiu
 static var made: Dictionary = {} # Vector3i(x, z, big) -> tile
 
 
+func after_file() -> void:
+	if is_instance_valid(shared):
+		shared.free()
+	made.clear()
+
+
 func _map() -> MaiMahiu:
 	if not is_instance_valid(shared):
 		shared = MaiMahiu.new()
