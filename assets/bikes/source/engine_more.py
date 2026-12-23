@@ -260,5 +260,5 @@ PARTS = {
     "engine_two_stroke": _part(two_stroke, mounts_for(STROKE_PORT[0], STROKE_PORT[1], (-0.108, 0.050, 0.080), (-0.085, -0.082, 0.076), (0.150, 0.042, 0.078), (-0.068, 0.240, 0.040), 0.285)),
     "engine_twin_retro": _part(twin_retro, _twin_mounts(RETRO_PORTS, 0.360, -0.100)),
     "engine_twin_modern": _part(twin_modern, _twin_mounts(MODERN_PORTS, 0.345, -0.170)),
-    "engine_electric": _part(electric, electric_mounts()),
+    "engine_electric": _part(electric, electric_mounts(), 1.0),
 }
