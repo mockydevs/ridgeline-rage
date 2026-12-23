@@ -183,3 +183,5 @@ func test_rider_figure_gets_up_and_rides_on() -> void:
 	check(rival.placed_back == 0, "had to be placed back")
 	check(not rival.is_down() and rival.bike.forward_speed() > 3.0, "not riding again")
 	await _free([rival])
+	# The last to use the course.
+	_course.free()

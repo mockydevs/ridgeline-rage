@@ -52,9 +52,10 @@ func _init(shown: bool = false) -> void:
 
 
 func _ready() -> void:
-	# Off the whole metres: a slightly tilted ray that runs exactly along a grid line of a Godot
-	# height map misses the ground, and a rival on a straight holds its line that exactly.
-	var at := Vector2(0.37, 0.43)
+	# Far to the side of the test park, which other tests leave standing around the origin. Off the
+	# whole metres too: a slightly tilted ray that runs exactly along a grid line of a Godot height
+	# map misses the ground, and a rival on a straight holds its line that exactly.
+	var at := Vector2(2000.37, 0.43)
 	var heading: float = 0.0
 	var line := PackedVector2Array([at])
 	var segment_of := PackedInt32Array([0])
