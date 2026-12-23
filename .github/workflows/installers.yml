@@ -1,0 +1,140 @@
+name: installers
+# Builds the game people download, installs it on a clean Windows machine and rides every bike.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths: [.github/workflows/installers.yml, export_presets.cfg, project.godot, installer/**, core/smoke_test.gd]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: installers-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  GODOT_URL: https://github.com/godotengine/godot-builds/releases/download/4.8-stable
+  TEMPLATES_SHA512: 1a9f118018565249d83751c9278940b08c1c00bf5c02951a55741a122cefed497fe7178832ec3818b3887f7adab03b0e4f07b0526080325292d2a08679f7e307
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: List art files
+        run: git lfs ls-files -l | cut -d' ' -f1 | sort > .lfs-ids
+      - uses: actions/cache@v4
+        with:
+          path: .git/lfs
+          key: lfs-${{ hashFiles('.lfs-ids') }}
+          restore-keys: lfs-
+      - name: Get art files
+        run: git lfs pull
+      - name: Get Godot 4.8
+        run: |
+          curl -sSfL -o /tmp/godot.zip "$GODOT_URL/Godot_v4.8-stable_linux.x86_64.zip"
+          echo "df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  /tmp/godot.zip" | sha256sum -c -
+          unzip -q /tmp/godot.zip -d /tmp/godot
+          mv /tmp/godot/Godot_v4.8-stable_linux.x86_64 /tmp/godot/godot
+      - uses: actions/cache@v4
+        id: templates
+        with:
+          path: ~/.local/share/godot/export_templates/4.8.stable
+          key: godot-templates-4.8-stable-win-linux
+      - name: Get export templates
+        if: steps.templates.outputs.cache-hit != 'true'
+        run: |
+          curl -sSfL -o /tmp/templates.zip "$GODOT_URL/Godot_v4.8-stable_export_templates.tpz"
+          echo "$TEMPLATES_SHA512  /tmp/templates.zip" | sha512sum -c -
+          to=~/.local/share/godot/export_templates/4.8.stable
+          mkdir -p "$to"
+          unzip -q -j /tmp/templates.zip templates/version.txt templates/windows_release_x86_64.exe templates/linux_release.x86_64 -d "$to"
+          rm /tmp/templates.zip
+      - name: Set the version
+        id: version
+        run: |
+          base="$(sed -n 's/^config\/version="\([0-9]*\.[0-9]*\)\..*/\1/p' project.godot)"
+          version="$base.${{ github.run_number }}"
+          sed -i "s/^config\/version=.*/config\/version=\"$version\"/" project.godot
+          sed -i "s/^\(application\/\(file\|product\)_version\)=.*/\1=\"$version.0\"/" export_presets.cfg
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Export
+        run: |
+          mkdir -p build/windows build/linux
+          touch build/.gdignore
+          /tmp/godot/godot --headless --path . --import > /tmp/import.log 2>&1 || { cat /tmp/import.log; exit 1; }
+          for target in "Windows build/windows/RidgelineRage.exe" "Linux build/linux/RidgelineRage.x86_64"; do
+            set -- $target
+            /tmp/godot/godot --headless --path . --export-release "$1" "$2" 2>&1 | tee /tmp/export.log
+            if grep -E "SCRIPT ERROR|Parse Error|^ERROR" /tmp/export.log; then echo "ERRORS WHILE EXPORTING"; exit 1; fi
+            test -s "$2"
+            /tmp/godot/godot --headless --path . --script res://installer/licences.gd -- "$PWD/$(dirname "$2")/licences"
+          done
+          ls -lR build
+      - name: Ride every bike in the Linux build
+        run: |
+          # Verbose, so that anything left in memory at the end is named.
+          build/linux/RidgelineRage.x86_64 --headless --verbose -- --smoke-test > /tmp/smoke.log 2>&1 || true
+          grep -E "^SMOKE|ERROR|WARNING|[Ll]eaked|still in use" /tmp/smoke.log | head -80
+          if grep -qE "SCRIPT ERROR|^ERROR" /tmp/smoke.log; then exit 1; fi
+          grep -q "^SMOKE ok" /tmp/smoke.log
+      - name: Pack the Linux build
+        run: tar -czf "RidgelineRage-Linux-${{ steps.version.outputs.version }}.tar.gz" -C build --transform 's/^linux/RidgelineRage/' linux
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-files
+          path: build/windows
+          retention-days: 1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RidgelineRage-Linux
+          path: RidgelineRage-Linux-*.tar.gz
+          compression-level: 0
+          retention-days: 30
+  windows:
+    needs: export
+    runs-on: windows-2025
+    timeout-minutes: 20
+    env:
+      VERSION: ${{ needs.export.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-files
+          path: build/windows
+      - name: Build the installer
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          & $iscc /Qp "/DVersion=$env:VERSION" "/DGame=..\build\windows" installer\windows.iss
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          Get-FileHash "build\RidgelineRage-Setup-$env:VERSION.exe" | Format-List
+          Get-Item "build\RidgelineRage-Setup-$env:VERSION.exe" | Format-List Name, Length
+      - name: Install it twice, ride every bike, uninstall
+        shell: pwsh
+        run: |
+          $setup = "build\RidgelineRage-Setup-$env:VERSION.exe"
+          $app = "$env:LOCALAPPDATA\Programs\Ridgeline Rage"
+          # The second time is what happens when a player updates.
+          foreach ($time in 1, 2) {
+            $p = Start-Process $setup "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART" -Wait -PassThru
+            if ($p.ExitCode -ne 0) { throw "installer ended with $($p.ExitCode)" }
+          }
+          Get-ChildItem $app | Format-Table Name, Length
+          $log = "$env:RUNNER_TEMP\smoke.log"
+          $p = Start-Process "$app\RidgelineRage.exe" "--headless --log-file `"$log`" -- --smoke-test" -Wait -PassThru
+          Get-Content $log
+          if ($p.ExitCode -ne 0) { throw "the game ended with $($p.ExitCode)" }
+          if (-not (Select-String -Path $log -Pattern "^SMOKE ok" -Quiet)) { throw "the self-check did not finish" }
+          if (Select-String -Path $log -Pattern "SCRIPT ERROR|^ERROR" -Quiet) { throw "errors while playing" }
+          $p = Start-Process "$app\unins000.exe" "/VERYSILENT /SUPPRESSMSGBOXES" -Wait -PassThru
+          Start-Sleep 3
+          if (Test-Path "$app\RidgelineRage.exe") { throw "the game is still there after uninstalling" }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RidgelineRage-Windows-Setup
+          path: build/RidgelineRage-Setup-*.exe
+          compression-level: 0
+          retention-days: 30

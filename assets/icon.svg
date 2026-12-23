@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#7c1f12"/>
+      <stop offset="0.6" stop-color="#e8641b"/>
+      <stop offset="1" stop-color="#f7b23c"/>
+    </linearGradient>
+  </defs>
+  <rect width="256" height="256" rx="44" fill="url(#sky)"/>
+  <circle cx="176" cy="92" r="34" fill="#ffe3a0"/>
+  <path d="M0 150 L58 104 L96 132 L142 88 L190 138 L256 110 V212 A44 44 0 0 1 212 256 H44 A44 44 0 0 1 0 212 Z" fill="#8a2f16"/>
+  <path d="M0 214 L256 128 V212 A44 44 0 0 1 212 256 H44 A44 44 0 0 1 0 212 Z" fill="#24120d"/>
+  <g transform="rotate(-18.5 116 146)" fill="none" stroke="#17100e" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="74" cy="152" r="24" stroke-width="11"/>
+    <circle cx="162" cy="152" r="24" stroke-width="11"/>
+    <path d="M74 152 L108 146 L118 118 L146 112 L162 152" stroke-width="10"/>
+    <path d="M72 116 L116 114" stroke-width="11"/>
+    <path d="M146 112 L138 92 L126 88" stroke-width="8"/>
+    <path d="M108 146 L130 142 L144 114" stroke-width="12"/>
+    <path d="M94 110 L112 74 L134 90 M94 110 L116 126 L108 146" stroke-width="13"/>
+    <circle cx="120" cy="58" r="11" fill="#17100e" stroke-width="8"/>
+  </g>
+</svg>
