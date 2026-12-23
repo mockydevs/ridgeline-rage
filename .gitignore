@@ -3,3 +3,9 @@ build/
 *.tmp
 export_credentials.cfg
 .env
+
+# Licensed or unclear third-party art must never be published here (see CONTRIBUTING.md)
+/private-assets/
+*[Vv]ecteezy*
+*.eps
+*.ai
