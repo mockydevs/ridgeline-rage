@@ -1,0 +1,2 @@
+# The shared vehicle atlas goes through LFS like the models.
+*.webp filter=lfs diff=lfs merge=lfs -text

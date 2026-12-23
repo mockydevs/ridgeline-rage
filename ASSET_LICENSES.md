@@ -77,3 +77,4 @@ some clips sped up.
 | assets/rider/rider.glb, rider_woman.glb | Made for this project by assets/rider/build_rider.py | Ridgeline Rage contributors | MIT | Riding gear, helmet, boots and generated fabric textures; body as above |
 | assets/plants/* | `assets/plants/source/build.py` | Made for this project | MIT | Plant and rock models and textures, painted and modelled by the scripts; no downloads or scans |
 | assets/icon.svg, installer/icon.ico | Drawn for this project | Ridgeline Rage contributors | MIT | Game icon |
+| assets/vehicles/* | `assets/vehicles/source/build.py` | Made for this project | MIT | Road vehicle models, their shared atlas, artwork and lettering, all made by the scripts; original shapes, invented number plates, no brands, downloads or scans |
