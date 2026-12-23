@@ -51,6 +51,7 @@ var effects_script: Script = _optional(EFFECTS_PATH)
 var start_map: StringName = MapCatalog.TEST_PARK ## set before adding to the tree
 var start_mode: StringName = &"free" ## "race" rides against a rival, on a map with a trail
 var rival_skill: StringName = &"normal"
+var catch_up: bool = false ## the rivals' small help to whoever is far behind, on in the game
 var map: RideMap
 var tracker: TrailTracker ## progress down the trail; null on a map without one
 var race: RivalRace ## null in a free ride
@@ -203,6 +204,8 @@ func _prepare_trail() -> void:
 	race = RivalRace.new()
 	race.name = "Race"
 	add_child(race)
+	race.catch_up = catch_up
+	race.player_foot = _player_foot
 	race.setup(map, bike, build, rival_skill)
 	tracker = race.tracker
 	_race_hud = RaceHud.new()
@@ -228,7 +231,7 @@ func _end_race() -> void:
 	_race_hud = null
 
 
-## Both riders back to the start of the race.
+## Every rider back to the start of the race.
 func restart_race() -> void:
 	if race == null:
 		return
@@ -411,8 +414,8 @@ func _physics_process(delta: float) -> void:
 	_current_input = player_input.sample(delta)
 	if race != null and race.holding():
 		_current_input = RiderInput.new()
-	elif race != null and race.player_time >= 0.0:
-		# Over the line: the rider stops, whatever is still held.
+	elif race != null and race.state == RivalRace.State.DONE:
+		# Over the line, or out of time: the rider stops, whatever is still held.
 		var stop := RiderInput.new()
 		stop.front_brake = 0.4
 		stop.rear_brake = 0.6
@@ -871,3 +874,8 @@ func _label(font_size: int) -> Label:
 	label.add_theme_constant_override("shadow_offset_y", 2)
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	return label
+
+
+## Where the player is when off the bike, for the rivals to ride round; else null.
+func _player_foot() -> Variant:
+	return _rider.call(&"get_ragdoll_position") if crash_stage != Crash.NONE and _rider != null else null
