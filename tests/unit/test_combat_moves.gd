@@ -114,7 +114,7 @@ func test_a_hard_landing_drops_the_attack() -> void:
 func test_timings_and_a_late_press_is_remembered() -> void:
 	var rig: RefCounted = _three()
 	await rig.step(30)
-	for timing: Array in [[PUNCH, 0.56], [KICK, 0.99]]:
+	for timing: Array in [[PUNCH, 0.57], [KICK, 0.99]]:
 		rig.attack(0, timing[0], 1)
 		var steps: int = 0
 		await rig.step(1)

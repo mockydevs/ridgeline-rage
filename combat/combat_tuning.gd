@@ -13,7 +13,7 @@ const DEFAULT_PATH: String = "res://combat/combat_tuning.tres"
 
 @export_group("Punch")
 @export var punch_wind: float = 0.10
-@export var punch_strike: float = 0.11
+@export var punch_strike: float = 0.12
 @export var punch_land: float = 0.8 ## share of the strike at which the fist arrives
 @export var punch_recover: float = 0.35
 @export var punch_reach: float = 0.82 ## m level from the shoulder to the target's trunk
@@ -69,7 +69,7 @@ const DEFAULT_PATH: String = "res://combat/combat_tuning.tres"
 ## blending in between these two lean angles.
 @export var lowside_from: float = 0.27 ## rad
 @export var lowside_full: float = 0.5 ## rad
-@export var lowside_share: float = 0.8 ## of the stagger, for a rider dropped rather than pushed upright
+@export var lowside_share: float = 0.76 ## of the stagger, for a rider dropped rather than pushed upright
 
 @export_group("Block")
 @export var block_punch: float = 0.25 ## share of the impulse that still gets through
