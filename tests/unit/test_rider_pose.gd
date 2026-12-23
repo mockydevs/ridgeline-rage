@@ -84,3 +84,17 @@ func test_cost_per_frame() -> void:
 	check_between(usec[0], 0.0, 300.0, "full detail microseconds")
 	check(usec[1] < usec[0] * 0.7, "distant riders are much cheaper")
 	rig.free_all()
+
+
+## High bars must not push the elbows up like wings.
+func test_seated_elbows_hang_below_the_shoulders_on_all_bikes() -> void:
+	for model: BikeModel in BikeCatalog.bikes():
+		var rig: Rig = Rig.new(self, model.id)
+		rig.figure.on_respawn()
+		for side: String in ["Left", "Right"]:
+			var below: float = rig.bone(side + "UpperArm").origin.y - rig.bone(side + "LowerArm").origin.y
+			var drop: float = rig.bone(side + "UpperArm").origin.y - rig.bone(side + "Hand").origin.y
+			if side == "Left":
+				print("  %-13s elbow %.0f mm and wrist %.0f mm below the shoulder" % [model.id, below * 1000.0, drop * 1000.0])
+			check(below > 0.05, "%s %s elbow is %.0f mm below the shoulder" % [model.id, side, below * 1000.0])
+		rig.free_all()

@@ -424,6 +424,9 @@ func _arm(side: int, s: float, wrist: Vector3, intent: Intent) -> void:
 			joint[upper] = joint[shoulder] + swing * collar
 	# Elbows up and out; they drop in when tucked.
 	var raise: float = 0.3 + 0.35 * intent.climb - 0.25 * maxf(intent.upright, 0.0) + 0.12 * maxf(-intent.upright, 0.0)
+	# Bars near shoulder height: the elbows hang below the shoulders instead of sticking up like wings.
+	var drop: float = (joint[upper].y - wrist.y) / size
+	raise -= 1.3 * smoothstep(0.42, 0.12, drop)
 	# Outside elbow high through a fast corner.
 	raise += 0.6 * clampf(-intent.corner * s, 0.0, 1.0)
 	var pole: Vector3 = turn[UPPER_CHEST] * Vector3(s * 1.0, lerpf(raise, -0.45, intent.tuck), 0.35 + s * intent.bias * 0.12)
