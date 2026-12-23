@@ -10,15 +10,21 @@ const LAYER: int = 4 ## layer 3
 const MASK: int = 3 ## ground and bikes
 const MAX_SPEED: float = 40.0
 const MAX_SPIN: float = 12.0
-const TENSE_SECONDS: float = 1.0
-const TONE_RATE: float = 11.0 ## rad/s, how sharply braced muscles pull back
-const SLACK_DAMPING: float = 2.5 ## 1/s, what is left when they give up
+## N m each joint can manage at full strength: spine, chest, neck, then shoulder, elbow, hip, knee a side.
+const STRENGTH: PackedFloat32Array = [130.0, 100.0, 28.0, 60.0, 38.0, 150.0, 110.0, 60.0, 38.0, 150.0, 110.0]
+const FRICTION: float = 1.5 ## N m a slack joint still resists with
+const RESPONSE: float = 9.0 ## 1/s, how fast a muscle closes on its target
+const MAX_RATE: float = 7.0 ## rad/s
 const BIKE_CLEAR_SECONDS: float = 0.3
 
 ## One entry per joint: parent and child part, the joint point in each body, the child's rotation in
 ## the parent at the middle of its range (`middle`), the joint axes there, and the half ranges.
 var joints: Array[Dictionary] = []
 var bodies: Array[RigidBody3D] = []
+
+## Turn the muscles off for a limp body, which the tests compare against.
+var muscles: bool = true
+var reflexes: RiderReflexes = RiderReflexes.new()
 
 var _bike: PhysicsBody3D
 var _age: float = 0.0
@@ -47,10 +53,15 @@ func start(pose: RiderPose, figure: Transform3D, velocity: Vector3, spin: Vector
 		if bike != null:
 			body.add_collision_exception_with(bike)
 			_excepted.append(body)
+	var braced: Array[Basis] = []
 	for joint: Dictionary in joints:
 		var parent: RigidBody3D = bodies[joint["parent"]]
 		var child: RigidBody3D = bodies[joint["child"]]
-		joint["braced"] = parent.global_basis.transposed() * child.global_basis
+		braced.append(parent.global_basis.transposed() * child.global_basis)
+	var arms: Array[Vector3] = []
+	for side: int in 2:
+		arms.append((pose.rest[RiderPose.L_LOWER_ARM + side] - pose.rest[RiderPose.L_UPPER_ARM + side]).normalized())
+	reflexes.start(braced, arms, throw, int(absf(centre.x + centre.z) * 1000.0))
 
 
 ## Writes the bodies' positions into the pose and on to the skeleton.
@@ -87,25 +98,10 @@ func pelvis_position() -> Vector3:
 
 func _physics_process(delta: float) -> void:
 	_age += delta
-	var tense: float = maxf(1.0 - _age / TENSE_SECONDS, 0.0)
-	for joint: Dictionary in joints:
-		var parent: RigidBody3D = bodies[joint["parent"]]
-		var child: RigidBody3D = bodies[joint["child"]]
-		if parent.sleeping and child.sleeping:
-			continue
-		var stiffness: float = joint["inertia"]
-		var torque: Vector3 = (parent.angular_velocity - child.angular_velocity) * stiffness \
-				* (SLACK_DAMPING + 1.4 * TONE_RATE * tense)
-		if tense > 0.0:
-			var error: Quaternion = (parent.global_basis * (joint["braced"] as Basis)
-					* child.global_basis.transposed()).get_rotation_quaternion()
-			if error.w < 0.0:
-				error = -error
-			var angle: float = minf(error.get_angle(), 1.0)
-			if angle > 0.001:
-				torque += error.get_axis().normalized() * angle * stiffness * TONE_RATE * TONE_RATE * tense
-		child.apply_torque(torque)
-		parent.apply_torque(-torque)
+	if bodies.is_empty():
+		return
+	reflexes.update(delta, bodies[PELVIS], bodies[CHEST], bodies[HEAD])
+	_drive_muscles()
 
 	# A tumbling body rolls for ever on capsules; once it has all but stopped, let it lie.
 	if _age > 2.0:
@@ -117,6 +113,33 @@ func _physics_process(delta: float) -> void:
 
 	if _age > BIKE_CLEAR_SECONDS and not _excepted.is_empty():
 		_restore_bike_collisions()
+
+
+## Motors turn each child towards its target, within that joint's strength.
+func _drive_muscles() -> void:
+	for i: int in joints.size():
+		var entry: Dictionary = joints[i]
+		var parent: RigidBody3D = bodies[entry["parent"]]
+		var child: RigidBody3D = bodies[entry["child"]]
+		var effort: float = reflexes.effort[i] if muscles else 0.0
+		var rate := Vector3.ZERO
+		if effort > 0.0:
+			var now: Basis = parent.global_basis.orthonormalized().transposed() * child.global_basis.orthonormalized()
+			var error: Quaternion = (reflexes.targets[i] * now.transposed()).orthonormalized().get_rotation_quaternion()
+			if error.w < 0.0:
+				error = -error
+			if error.get_angle() > 0.002:
+				rate = (entry["axes"] as Basis).transposed() * error.get_axis().normalized() * error.get_angle() * RESPONSE
+				rate = rate.limit_length(MAX_RATE)
+		var joint: Generic6DOFJoint3D = entry["node"]
+		var limit: float = FRICTION + STRENGTH[i] * effort
+		# The motor turns the child against the sign of its target speed.
+		joint.set_param_x(Generic6DOFJoint3D.PARAM_ANGULAR_MOTOR_TARGET_VELOCITY, -rate.x)
+		joint.set_param_y(Generic6DOFJoint3D.PARAM_ANGULAR_MOTOR_TARGET_VELOCITY, -rate.y)
+		joint.set_param_z(Generic6DOFJoint3D.PARAM_ANGULAR_MOTOR_TARGET_VELOCITY, -rate.z)
+		joint.set_param_x(Generic6DOFJoint3D.PARAM_ANGULAR_DRIVE_TORQUE_LIMIT, limit)
+		joint.set_param_y(Generic6DOFJoint3D.PARAM_ANGULAR_DRIVE_TORQUE_LIMIT, limit)
+		joint.set_param_z(Generic6DOFJoint3D.PARAM_ANGULAR_DRIVE_TORQUE_LIMIT, limit)
 
 
 func _restore_bike_collisions() -> void:
@@ -273,8 +296,6 @@ func _build_joints(pose: RiderPose, com: PackedVector3Array) -> void:
 		joints.append({"parent": parent, "child": child, "in_parent": in_parent, "in_child": in_child,
 				"middle": middle[parent].transposed() * middle[child], "limits": entry[3],
 				"axes": middle[parent].transposed() * axes[child]})
-		var mass: float = minf(MASS[parent], MASS[child])
-		joints.back()["inertia"] = mass * 0.012
 
 	# Well away from the world while the joints are made, so nothing touches.
 	var away: Vector3 = global_position
@@ -297,6 +318,10 @@ func _build_joints(pose: RiderPose, com: PackedVector3Array) -> void:
 		joint.set_param_z(Generic6DOFJoint3D.PARAM_ANGULAR_LOWER_LIMIT, -limits.z)
 		joint.set_param_z(Generic6DOFJoint3D.PARAM_ANGULAR_UPPER_LIMIT, limits.z)
 		joint.solver_priority = 2
+		joint.set_flag_x(Generic6DOFJoint3D.FLAG_ENABLE_MOTOR, true)
+		joint.set_flag_y(Generic6DOFJoint3D.FLAG_ENABLE_MOTOR, true)
+		joint.set_flag_z(Generic6DOFJoint3D.FLAG_ENABLE_MOTOR, true)
+		entry["node"] = joint
 		joint.node_a = joint.get_path_to(bodies[parent])
 		joint.node_b = joint.get_path_to(bodies[child])
 

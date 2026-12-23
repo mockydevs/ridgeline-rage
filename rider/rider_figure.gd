@@ -108,8 +108,13 @@ func set_detail(level: int) -> void:
 	if pose == null:
 		return
 	pose.set_fingers(_detail < 2)
-	for mesh: Node in _model.find_children("*", "MeshInstance3D", true, false):
-		(mesh as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if _detail >= 2 \
+	for node: Node in _model.find_children("*", "MeshInstance3D", true, false):
+		var mesh: MeshInstance3D = node
+		# A model may carry its own levels of detail, one of which shows.
+		var lod: int = String(mesh.name).find("_LOD")
+		if lod >= 0:
+			mesh.visible = String(mesh.name).substr(lod + 4).to_int() == _detail
+		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if _detail >= 2 \
 				else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 
 
