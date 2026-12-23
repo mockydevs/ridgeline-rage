@@ -7,6 +7,9 @@ const Rig: GDScript = preload("res://tests/unit/combat_rig.gd")
 
 ## Four riders abreast through a scripted brawl, or merely riding. Returns every bike's path.
 func _ride(armed: bool, brawl: bool) -> Array[Vector3]:
+	# Always start from inside a physics frame: coming from an idle frame, the first step would be
+	# counted before the bikes had moved, and the whole path would be one step late.
+	await physics_steps(1)
 	var rig: RefCounted = Rig.new(self)
 	for i: int in 4:
 		rig.add([&"savanna_450", &"mbuzi_300", &"nyati_650", &"savanna_450"][i], i * 1.15, 0.0, 12.0,
