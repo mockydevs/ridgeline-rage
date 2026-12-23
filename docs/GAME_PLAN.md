@@ -31,7 +31,7 @@ You race enduro bikes down mountain trails against rivals who punch, kick and sh
 ## 2. Scope
 
 ### Version 1.0
-- 3 regions inspired by Kenya: the Mai Mahiu escarpment, the tea highlands, and Mount Kenya. Each about 4 x 4 km.
+- 3 regions built from real Kenyan land: the Mai Mahiu escarpment, the Kericho tea highlands, and Mount Kenya, each about 4 x 4 km, plus Karura Forest as a small, calm area
 - 12 trails (4 per region), about 4-8 km each, with reverse, weather and time-of-day variants
 - 12 bikes with distinct handling, 47 or more parts, and full customization
 - Races of 8 riders (you and 7 rivals), from a cast of 12 named rivals
@@ -415,6 +415,25 @@ Ideas worth keeping that are not planned yet: photo safaris paid by a wildlife m
 | **Mount Kenya** | Bamboo and forest rising to moorland, giant groundsel, rock and a little snow near the top | Cold, thin fog, wet roots, rock steps |
 
 People, villages and wildlife are shown with respect: no racing through homes, no harming bystanders, and no hunting. Killing a predator is possible only in self-defence (section 7C). Place names, signs and Swahili text should be checked by someone local before release. No real company or estate names.
+
+**Real land:** regions are built from OpenStreetMap roads, rivers and land use, and from satellite height data, then shaped for riding. The game credits both. Map-derived data is shared under the ODbL, separate from the code. Homes, shops, schools and churches get made-up designs and no real names.
+
+### Places to add
+Version 1.0 has three large regions plus Karura. The others follow as free updates, chosen by how different they feel to ride and how well the land is mapped.
+
+| Place | Why it is special | How you ride there |
+|---|---|---|
+| **Karura Forest, Nairobi** (small area, 1.0) | Tall trees, bamboo, waterfalls and caves used by Mau Mau freedom fighters, inside a city | Calm and quiet: electric bike, bicycle and walking missions, no racing |
+| **Hell's Gate and Mount Longonot** | Red cliffs, gorge, steam vents, a crater rim | Fast tracks, narrow gorge, crater climb |
+| **Ngong Hills** | Seven green ridges, wind turbines, city on one side and Rift Valley on the other | Ridge riding in strong wind |
+| **Chalbi Desert and Marsabit** | Salt flats, mirages, a green mountain above the desert | Flat-out rally riding, navigation, heat |
+| **Iten and the Elgeyo escarpment** | Home of champions, thin air, huge drops | Red dirt roads, runners, hairpins |
+| **Lake Naivasha** | Hippos, papyrus, flower farms | Shore trails, night danger zone |
+| **Mara plains** | Endless grass and migration | Ranger missions only, slow near animals |
+| **Diani and the south coast** | White sand, palms, coral, old Swahili towns | Soft sand and beach tracks |
+| **Beyond Kenya, later** | Kilimanjaro foothills, Rwenzori, Simien Mountains, Drakensberg | One adventure ride across borders |
+
+**Places that deserve care:** Karura is a protected forest that people fought to save, and motorbikes do not race there in real life. The game follows that: quiet vehicles, marked trails, and missions about guarding the forest, planting trees and learning the history of the caves. Parks and sacred places are treated the same way, and local people review them.
 
 **Building a region:**
 1. Generate a height map with ridges, valleys and erosion
