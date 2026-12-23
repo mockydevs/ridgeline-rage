@@ -101,7 +101,7 @@ void fragment() {
 @export var helmet_on: bool = true ## false shows the bare head; the helmet can then be carried or hung up
 @export_range(0.0, 1.0) var stubble: float = 0.7 ## short facial hair, 0 clean shaven
 @export_enum("shaved", "crop", "twists", "cornrows") var hair: String = "crop" ## tucked away under the helmet
-@export var hair_color: Color = Color(0.055, 0.038, 0.030)
+@export var hair_color: Color = Color(0.115, 0.075, 0.052)
 
 const SKIN_SHADER: String = """
 shader_type spatial;
@@ -160,8 +160,9 @@ func apply_to(rider: Node3D) -> void:
 			var copy := base.duplicate() as BaseMaterial3D
 			# Keeps its own name; only the colour is the rider's.
 			copy.albedo_color = hair_color
-			copy.roughness = 1.0
-			copy.metallic_specular = 0.1
+			# A soft sheen, short of looking wet.
+			copy.roughness = 0.75
+			copy.metallic_specular = 0.18
 			mesh.set_surface_override_material(surface, copy)
 		mesh.set_meta(&"worn", style == hair and not helmet_on)
 		mesh.visible = style == hair and not helmet_on

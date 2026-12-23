@@ -2353,6 +2353,15 @@ def paint_skin(head, atlas, size=1024):
     rough = 0.56 + 0.04 * vnoise(p, 110.0) + 0.02 * vnoise(p, 500.0)
     rough += 0.07 * smooth01(ez + 0.07, ez + 0.10, z) + 0.16 * ears
     rough -= 0.05 * np.exp(-((z - ez - 0.05) / 0.04) ** 2) * front + 0.07 * nose + 0.05 * lips
+    middle = scalp_centre(ez)
+    rel = p - middle
+    bearing = np.arctan2(rel[:, 0], rel[:, 1])
+    rise = np.arcsin(np.clip(rel[:, 2] / np.maximum(np.linalg.norm(rel, axis=1), 1e-9), -1, 1))
+    over = rise - hairline(bearing) + 0.035 * vnoise(p, 240.0)
+    ear = 1.0 - np.clip(ears * 3.0, 0, 1)
+    roots = smooth01(-0.09, 0.07, over) * ear * (p[:, 2] > HEAD_CUT + 0.10)
+    grain = 0.55 + 0.45 * smooth01(-0.3, 0.4, vnoise(p, 1300.0))
+    mix(roots * grain * 0.8, (0.46, 0.43, 0.42))
     colour = np.zeros((size, size, 3))
     colour[covered] = tone * 0.88
     surface = np.zeros((size, size, 3))
@@ -2581,33 +2590,51 @@ def brows(head, surface):
     return np.array(verts), faces
 
 
-HAIR_TONE = (0.055, 0.038, 0.030)  # near-black brown
+HAIR_TONE = (0.115, 0.075, 0.052)  # very dark brown
+
+# (bearing from straight ahead, elevation) round the hairline, seen from the middle of the skull:
+# forehead, soft corner, temple, sideburn in front of the ear, over the ear, down behind it, nape.
+HAIRLINE = [(0.0, 0.62), (0.45, 0.60), (0.74, 0.55), (0.88, 0.40), (0.96, 0.14), (1.02, -0.16), (1.08, -0.28),
+            (1.15, -0.28), (1.19, -0.02), (1.27, 0.10), (1.52, 0.11), (1.68, 0.01), (1.82, -0.30), (2.10, -0.47),
+            (2.55, -0.60), (math.pi, -0.60)]
 
 
 def hairline(az):
-    """Elevation, seen from the middle of the skull, where hair starts at each bearing."""
-    return np.interp(np.abs(az), [0.0, 0.55, 0.95, 1.30, 1.65, 2.05, 2.55, math.pi],
-                     [0.62, 0.57, 0.34, -0.02, 0.24, -0.18, -0.42, -0.48])
+    """Elevation where hair starts at each bearing."""
+    a, e = np.array(HAIRLINE).T
+    return np.interp(np.abs(az), a, e)
+
+
+def scalp_centre(eye_z):
+    return np.array([0.0, float(HC[1]) - 0.008, eye_z + 0.008])
 
 
 class Scalp:
     def __init__(self, surface, eye_z):
         self.surface = surface
-        self.centre = np.array([0.0, float(HC[1]) - 0.008, eye_z + 0.008])
+        self.centre = scalp_centre(eye_z)
 
     def at(self, dirs, lift):
         dirs = unit(np.atleast_2d(dirs))
         base = self.surface.cast(np.tile(self.centre, (len(dirs), 1)), dirs, 0.0, 0.25)
         return base + dirs * np.broadcast_to(lift, (len(dirs),))[:, None]
 
+    @staticmethod
+    def dirs(az, el):
+        return np.stack([np.sin(az) * np.cos(el), np.cos(az) * np.cos(el), np.sin(el)], axis=1)
+
     def cap(self, n_az, n_el, lift_fn, edge=0.0):
         """A shell from the hairline to the crown; returns (verts, faces, uvs, rise 0..1)."""
-        az = np.linspace(-math.pi, math.pi, n_az, endpoint=False)
+        half = np.linspace(0, math.pi, n_az // 2 + 1)
+        # Columns crowd round the temple and ear, where the hairline turns sharply.
+        dense = np.interp(half, [0, 0.7, 0.8, 2.4, 2.5, math.pi], [0, 0.8, 0.9, 1.9, 2.2, math.pi])
+        az = np.concatenate([-dense[::-1][:-1], dense[:-1]])
+        n_az = len(az)
         aa, tt = np.meshgrid(az, np.linspace(0, 1, n_el))
         a, t = aa.ravel(), tt.ravel()
         low = hairline(a) - edge
         el = low + t * (math.pi / 2 - 0.03 - low)
-        dirs = np.stack([np.sin(a) * np.cos(el), np.cos(a) * np.cos(el), np.sin(el)], axis=1)
+        dirs = self.dirs(a, el)
         verts = self.at(dirs, lift_fn(a, t, dirs))
         faces = grid_faces(n_az, n_el, closed_u=True)
         f0 = faces[n_az // 2]
@@ -2622,17 +2649,40 @@ class Scalp:
                 tri = tri[::-1]
             faces.append(tri)
         rise = np.append(t, 1.0)
-        return verts, faces, box_uvs(verts, faces), rise
+        return verts, faces, [u * 2.0 for u in box_uvs(verts, faces)], rise
+
+    def wisps(self, count, length, width, lift, rng, spread=0.07):
+        """Short single hairs straddling the hairline, so it has no hard edge."""
+        a = rng.uniform(-math.pi, math.pi, count)
+        # Most sit on the line, thinning out below it.
+        offset = 0.035 - np.abs(rng.normal(0, spread, count))
+        el = hairline(a) + offset
+        roots = self.at(self.dirs(a, el), 0.0003)
+        ups = self.at(self.dirs(a + rng.normal(0, 0.05, count), el + 0.06), 0.0003 + lift)
+        verts, faces = [], []
+        for root, up, o in zip(roots, ups, offset):
+            along = unit(up - root)
+            out = unit(root - self.centre)
+            side = unit(np.cross(along, out)) * width * 0.5
+            tip = root + along * length * rng.uniform(0.5, 1.2) * (1.0 + 5.0 * min(o, 0.0)) + out * lift
+            base = len(verts)
+            verts += [root - side, root + side, tip]
+            face = [base, base + 1, base + 2]
+            if np.dot(np.cross(verts[face[1]] - verts[face[0]], verts[face[2]] - verts[face[0]]), out) < 0:
+                face = face[::-1]
+            faces.append(face)
+        verts = np.array(verts)
+        return verts, faces, box_uvs(verts, faces), "scalp", np.ones(len(verts))
 
 
 def curls_image(name, cover, size=256, seed=23):
-    """Tight coils: a light texture to be tinted, holed to the given coverage along V."""
+    """Tight coils: a light texture to be tinted, holed to the given coverage."""
     y, x = (np.mgrid[0:size, 0:size] + 0.5) / size
     a = value_noise2(x, y, 96, seed)
     b = value_noise2(x, y, 48, seed + 1)
     coil = np.clip(0.5 + 1.6 * (a - 0.5) + 0.8 * (b - 0.5), 0, 1)
     rgba = np.ones((size, size, 4), np.float32)
-    rgba[..., :3] = (0.55 + 0.45 * coil)[..., None]
+    rgba[..., :3] = (0.62 + 0.38 * coil)[..., None]
     rgba[..., 3] = coil > (1.0 - cover) if cover < 1 else 1.0
     img = bpy.data.images.new(name, size, size, alpha=True)
     img.pixels.foreach_set(rgba.ravel())
@@ -2655,95 +2705,111 @@ def hair_object(name, parts, mats, arm_ob):
                    arm_ob, None)
 
 
-def lock(path, radius, sides, twist, rng):
-    """A tapered two-strand twist along a path."""
+def lock(path, radius, sides, rng):
+    """A two-strand twist: an oval section wound round a path, rounded off at the tip."""
     pts = np.asarray(path)
     n = len(pts)
-    t = unit(pts[-1] - pts[0])
-    x = unit(np.cross(t, rng.normal(size=3)))
-    y = np.cross(t, x)
     rings = []
+    phase = rng.uniform(0, 6.28)
     for i in range(n):
         u = i / (n - 1)
+        t = unit(pts[min(i + 1, n - 1)] - pts[max(i - 1, 0)])
+        x = unit(np.cross(t, (0.31, 0.87, 0.38)))
+        y = np.cross(t, x)
+        turn = phase + u * 7.5
         a = np.linspace(0, 2 * math.pi, sides, endpoint=False)
-        r = radius * (1.0 - 0.45 * u) * (1.0 + 0.28 * np.cos(2 * (a + twist * u)))
-        rings.append(pts[i] + r[:, None] * (np.cos(a)[:, None] * x + np.sin(a)[:, None] * y))
-    verts = np.concatenate(rings + [pts[-1:] + t * radius * 0.6])
-    faces = []
+        swell = radius * (1.0 - 0.22 * u) * (math.sqrt(1.0 - 0.75 * u ** 6))
+        r = swell * (1.0 + 0.30 * np.cos(2 * (a - turn)))
+        wind = (math.cos(turn) * x + math.sin(turn) * y) * swell * 0.10
+        rings.append(pts[i] + wind + r[:, None] * (np.cos(a)[:, None] * x + np.sin(a)[:, None] * y))
+    end = unit(pts[-1] - pts[-2])
+    verts = np.concatenate(rings + [(rings[-1].mean(axis=0) + end * radius * 0.45)[None, :]])
+    faces, shade = [], np.ones(len(verts))
     for i in range(n - 1):
         for j in range(sides):
             a0, a1 = i * sides + j, i * sides + (j + 1) % sides
             faces.append([a0, a1, a1 + sides, a0 + sides])
+    for i in range(n):
+        # The groove between the two strands stays darker as it winds.
+        a = np.linspace(0, 2 * math.pi, sides, endpoint=False)
+        shade[i * sides:(i + 1) * sides] = 0.75 + 0.35 * np.cos(2 * (a - phase - i / (n - 1) * 7.5))
     tip = len(verts) - 1
     faces += [[(n - 1) * sides + j, (n - 1) * sides + (j + 1) % sides, tip] for j in range(sides)]
     f0 = faces[0]
     if np.dot(np.cross(verts[f0[2]] - verts[f0[0]], verts[f0[3]] - verts[f0[1]]), verts[f0].mean(axis=0) - pts[0]) < 0:
         faces = [f[::-1] for f in faces]
-    return verts, faces
+    return verts, faces, shade
 
 
 def build_hair(surface, eye_z, mats, arm_ob):
-    mats["scalp"] = textured_material("scalp", curls_image("curls_solid", 1.0), 1.0, tint=HAIR_TONE)
-    mats["stubble"] = textured_material("stubble", curls_image("curls_sparse", 0.34, seed=5), 1.0, tint=HAIR_TONE,
+    mats["scalp"] = textured_material("scalp", curls_image("curls_solid", 1.0), 0.75, tint=HAIR_TONE)
+    mats["stubble"] = textured_material("stubble", curls_image("curls_sparse", 0.30, seed=5), 0.8, tint=HAIR_TONE,
                                         alpha="clip")
-    mats["fuzz"] = textured_material("fuzz", curls_image("curls_fuzz", 0.55, seed=41), 1.0, tint=HAIR_TONE,
-                                     alpha="clip")
     scalp = Scalp(surface, eye_z)
     rng = np.random.default_rng(17)
 
-    fade = scalp.cap(56, 16, lambda a, t, d: 0.0004 + 0.0 * t, edge=0.05)
-    faded = (fade[0], fade[1], [u * 4.0 for u in fade[2]], "stubble", np.ones(len(fade[0])))
+    v, f, uv, _rise = scalp.cap(96, 14, lambda a, t, d: 0.0005 + 0.0 * t)
+    hair_object("Hair_shaved", [(v, f, [u * 2.0 for u in uv], "stubble", np.ones(len(v))),
+                                scalp.wisps(900, 0.0022, 0.00035, 0.0002, rng)], mats, arm_ob)
 
-    def noisy(base, height, scale):
-        return lambda a, t, d: base + height * smooth01(0.0, 0.22, t) * (1.0 + 0.45 * vnoise(d * 1.0, scale))
+    # Crop: a smooth, even volume with a fine curl over it.
+    v, f, uv, _rise = scalp.cap(128, 26, lambda a, t, d: 0.0006 + smooth01(0.0, 0.16, t)
+                                * (0.0062 + 0.0012 * vnoise(d, 9.0) + 0.0009 * vnoise(d, 55.0)))
+    curl = 0.80 + 0.55 * vnoise(v, 420.0) + 0.22 * vnoise(v, 150.0)
+    hair_object("Hair_crop", [(v, f, uv, "scalp", np.clip(curl, 0.5, 1.2)),
+                              scalp.wisps(1700, 0.0050, 0.00055, 0.0016, rng)], mats, arm_ob)
 
-    v, f, uv, rise = scalp.cap(48, 14, lambda a, t, d: 0.0007 + 0.0 * t)
-    hair_object("Hair_shaved", [(v, f, uv, "stubble", np.ones(len(v)))], mats, arm_ob)
-
-    inner = scalp.cap(56, 16, noisy(0.0006, 0.0050, 26.0))
-    outer = scalp.cap(56, 16, noisy(0.0012, 0.0085, 26.0), edge=-0.03)
-    hair_object("Hair_crop", [(inner[0], inner[1], inner[2], "scalp", 0.7 + 0.3 * vnoise(inner[0], 210.0) ** 2),
-                              (outer[0], outer[1], outer[2], "fuzz", 0.85 + 0.3 * vnoise(outer[0], 180.0)), faded],
-                mats, arm_ob)
-
-    base = scalp.cap(48, 14, noisy(0.0008, 0.0022, 40.0))
-    parts = [(base[0], base[1], base[2], "scalp", np.full(len(base[0]), 0.65)), faded]
-    # Even spread over the dome by the golden angle.
-    count = 420
+    v, f, uv, _rise = scalp.cap(72, 12, lambda a, t, d: 0.0006 + 0.0022 * smooth01(0.0, 0.2, t))
+    parts = [(v, f, uv, "scalp", np.full(len(v), 0.6)), scalp.wisps(900, 0.0040, 0.0005, 0.0010, rng)]
+    # Even spread over the head by the golden angle.
+    count = 540
     for k in range(count):
-        z = 1.0 - (k + 0.5) / count * 1.55
+        z = 1.0 - (k + 0.5) / count * 1.60
         ang = k * 2.399963
         r = math.sqrt(max(1.0 - z * z, 0.0))
         d = np.array([r * math.sin(ang), r * math.cos(ang), z])
         a = math.atan2(d[0], d[1])
-        if math.asin(z) < hairline(a) + 0.05:
+        if math.asin(z) < hairline(a) + 0.10:
             continue
         root = scalp.at(d, 0.001)[0]
         out = unit(root - scalp.centre)
-        lean = unit(out + rng.normal(0, 0.28, 3) + np.array([0, 0, -0.35]))
-        length = rng.uniform(0.014, 0.022)
-        path = [root + lean * length * u + np.array([0, 0, -0.008]) * u * u for u in (0.0, 0.33, 0.66, 1.0)]
-        verts, faces = lock(path, 0.0036, 4, 7.0, rng)
-        parts.append((verts, faces, box_uvs(verts, faces), "scalp", np.full(len(verts), rng.uniform(0.75, 1.15))))
+        # Each grows its own way, lying over under its weight but never into the face.
+        lean = rng.normal(0, 1.0, 3)
+        lean -= out * (lean @ out)
+        lean = unit(out * 0.62 + unit(lean) * 0.55 + np.array([0, -0.15, -0.45]))
+        length = rng.uniform(0.018, 0.027)
+        path = [root + lean * length * u + np.array([0, 0, -0.011]) * u * u + out * 0.004 * math.sin(math.pi * u)
+                for u in np.linspace(0, 1, 5)]
+        verts, faces, shade = lock(path, 0.0044, 5, rng)
+        parts.append((verts, faces, box_uvs(verts, faces), "scalp", shade * rng.uniform(0.85, 1.15)))
     hair_object("Hair_twists", parts, mats, arm_ob)
 
-    base = scalp.cap(48, 14, noisy(0.0006, 0.0008, 40.0))
-    parts = [(base[0], base[1], base[2], "scalp", np.full(len(base[0]), 0.45)), faded]
-    for beta in np.linspace(-1.15, 1.15, 11):
-        phi = np.linspace(0.05, math.pi + 0.75, 80)
+    # Cornrows: braids lying front to back with the scalp showing in the partings.
+    parts = [scalp.wisps(1100, 0.0035, 0.0004, 0.0004, rng)]
+    for beta in np.linspace(-1.20, 1.20, 15):
+        phi = np.linspace(0.0, math.pi + 0.80, 76)
         dirs = np.stack([np.full_like(phi, math.sin(beta)), np.cos(phi) * math.cos(beta),
                          np.sin(phi) * math.cos(beta)], axis=1)
-        keep = np.arcsin(np.clip(dirs[:, 2], -1, 1)) > hairline(np.arctan2(dirs[:, 0], dirs[:, 1])) + 0.02
-        if keep.sum() < 8:
+        keep = np.arcsin(np.clip(dirs[:, 2], -1, 1)) > hairline(np.arctan2(dirs[:, 0], dirs[:, 1])) + 0.015
+        # The longest unbroken run over the dome.
+        runs = np.split(np.nonzero(keep)[0], np.nonzero(np.diff(np.nonzero(keep)[0]) > 1)[0] + 1)
+        run = max(runs, key=len)
+        if len(run) < 10:
             continue
-        dirs = dirs[keep]
-        path = scalp.at(dirs, 0.0028)
-        n = len(path)
-        radius = 0.0042 * (1.0 + 0.30 * np.abs(np.sin(np.arange(n) * 1.45))) * np.clip(
-            np.minimum(np.arange(n) + 1, n - np.arange(n)) / 5.0, 0.3, 1.0)
-        piece = tube(path, radius, 5, "scalp", w_bone("Head"), up=(1, 0, 0))
-        stripes = 0.85 + 0.3 * np.abs(np.sin(np.arange(n) * 1.45))
-        parts.append((piece.verts, piece.faces, piece.uvs, "scalp", np.repeat(stripes, 5)[:len(piece.verts)]))
+        dirs = dirs[run]
+        n = len(dirs)
+        taper = np.clip(np.minimum(np.arange(n) + 2, n - np.arange(n)) / 8.0, 0.35, 1.0)
+        for strand in (0.0, math.pi):
+            # Two strands crossing over one another make the plait.
+            wave = np.arange(n) * 1.5 + strand
+            path = scalp.at(dirs, 0.0030 + 0.0010 * np.cos(wave))
+            path = path + np.array([1.0, 0, 0]) * (np.sin(wave) * 0.0019 * taper)[:, None]
+            radius = 0.0034 * taper * (1.0 + 0.16 * np.cos(2 * wave))
+            piece = tube(path, radius, 4, "scalp", w_bone("Head"), up=(1, 0, 0))
+            tone = np.repeat(0.90 + 0.28 * np.cos(wave), 4)
+            shade = np.ones(len(piece.verts))
+            shade[:len(tone)] = tone[:len(shade)]
+            parts.append((piece.verts, piece.faces, piece.uvs, "scalp", shade))
     hair_object("Hair_cornrows", parts, mats, arm_ob)
 
 
