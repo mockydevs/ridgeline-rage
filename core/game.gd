@@ -1,0 +1,155 @@
+class_name Game
+extends Node
+## The whole game's flow: the garage, then a ride, and back. It owns the player's profile and
+## fades between the two screens.
+
+signal screen_changed
+
+const SLOW_BUILD_MS: float = 100.0
+
+var profile_path: String = PlayerProfile.DEFAULT_PATH ## set before adding to the tree
+var quit_action: Callable ## what quitting does; empty quits the program
+var fade_seconds: float = 0.2
+
+var profile: PlayerProfile
+var garage: Garage
+## The ride in progress. Out of the tree while the garage is open from its pause menu.
+var session: RideSession
+var busy: bool = false ## true while changing screens
+
+var _shade: ColorRect
+var _loading: Label
+var _build_ms: Dictionary[StringName, float] = {} ## how long each screen took to build last time
+
+
+func _ready() -> void:
+	_build_fade()
+	profile = PlayerProfile.load_from(profile_path)
+	_change(&"garage", _open_garage)
+
+
+func quit_game() -> void:
+	if not profile.path.is_empty():
+		profile.save_to(profile.path)
+	if quit_action.is_valid():
+		quit_action.call()
+	else:
+		get_tree().quit()
+
+
+func _on_ride_requested(build: BikeBuild) -> void:
+	if busy:
+		return
+	profile.selected = build.model_id
+	profile.store(build)
+	if not profile.path.is_empty():
+		profile.save_to(profile.path)
+	_change(&"ride", _start_ride.bind(build))
+
+
+func _on_garage_requested() -> void:
+	if not busy:
+		_change(&"garage", _open_garage)
+
+
+func _on_garage_closed() -> void:
+	if busy:
+		return
+	if session == null:
+		quit_game()
+	else:
+		_change(&"ride", _resume_ride)
+
+
+## Fades to black, lets `build` swap the screens, and fades back in.
+func _change(screen: StringName, build: Callable) -> void:
+	busy = true
+	_shade.mouse_filter = Control.MOUSE_FILTER_STOP
+	await _fade_to(1.0)
+	# Building blocks the program, so the label has to be on screen before it starts.
+	_loading.visible = _build_ms.get(screen, INF) > SLOW_BUILD_MS
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var started: int = Time.get_ticks_msec()
+	build.call()
+	_build_ms[screen] = Time.get_ticks_msec() - started
+	await get_tree().process_frame
+	_loading.visible = false
+	await _fade_to(0.0)
+	_shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	busy = false
+	screen_changed.emit()
+
+
+func _fade_to(alpha: float) -> void:
+	if fade_seconds <= 0.0:
+		_shade.modulate.a = alpha
+		return
+	var tween: Tween = create_tween()
+	# The ride may still be paused while it fades away.
+	tween.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	tween.tween_property(_shade, "modulate:a", alpha, fade_seconds)
+	await tween.finished
+
+
+func _open_garage() -> void:
+	if session != null:
+		session.set_paused(false)
+		remove_child(session)
+	garage = preload("res://ui/garage/garage.tscn").instantiate()
+	garage.can_return = session != null
+	garage.ride_requested.connect(_on_ride_requested)
+	garage.closed.connect(_on_garage_closed)
+	add_child(garage)
+	garage.open(profile)
+
+
+func _close_garage() -> void:
+	remove_child(garage)
+	garage.queue_free()
+	garage = null
+
+
+func _start_ride(build: BikeBuild) -> void:
+	_close_garage()
+	if session != null:
+		session.free()
+	session = RideSession.new()
+	session.name = "Ride"
+	session.profile = profile
+	session.start_build = build
+	session.garage_requested.connect(_on_garage_requested)
+	session.quit_requested.connect(quit_game)
+	add_child(session)
+
+
+## Back from the garage without pressing Ride: the same ride, on the bike as it is now.
+func _resume_ride() -> void:
+	_close_garage()
+	add_child(session)
+	session.resume(profile)
+
+
+func _notification(what: int) -> void:
+	# A suspended ride is outside the tree and would otherwise outlive the game.
+	if what == NOTIFICATION_PREDELETE and is_instance_valid(session) and not session.is_inside_tree():
+		session.free()
+
+
+func _build_fade() -> void:
+	var layer := CanvasLayer.new()
+	layer.layer = 100
+	add_child(layer)
+	_shade = ColorRect.new()
+	_shade.color = Color.BLACK
+	_shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	layer.add_child(_shade)
+	_loading = Label.new()
+	_loading.text = "Loading"
+	_loading.visible = false
+	_loading.add_theme_font_size_override("font_size", 34)
+	_loading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_loading.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_loading.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_loading.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(_loading)
