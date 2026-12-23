@@ -226,6 +226,52 @@ func test_quit_from_the_garage_asks_first() -> void:
 	await _end(game)
 
 
+## Crashes the ridden bike and waits for the rider to reach the wanted stage of getting over it.
+func _crash_to(game: Game, stage: RideSession.Crash) -> void:
+	game.session.bike.is_crashed = true
+	for step: int in 1200:
+		await tree.physics_frame
+		if game.session.crash_stage == stage:
+			return
+	check(false, "the crash never reached stage %d" % stage)
+
+
+func test_garage_and_bike_switches_in_the_middle_of_a_crash_leak_nothing() -> void:
+	var before: float = Performance.get_monitor(Performance.OBJECT_NODE_COUNT)
+	var game: Game = await _start(_path("crash_cycles"))
+	await _ride_from_garage(game)
+	await _garage_from_ride(game)
+	var settled: float = 0.0
+	for i: int in 4:
+		await _ride_from_garage(game)
+		var stage: RideSession.Crash = RideSession.Crash.THROWN if i % 2 == 0 else RideSession.Crash.RECOVERING
+		await _crash_to(game, stage)
+		await _garage_from_ride(game)
+		game.garage.ui.back_button.pressed.emit()
+		await _settle(game)
+		check(game.session.crash_stage == RideSession.Crash.NONE and not game.session.bike.is_crashed
+				and not game.session.bike.freeze, "back from the garage riding, round %d" % i)
+		await _crash_to(game, stage)
+		# Away to the next bike and back again with the rider still down.
+		_key(game, KEY_N)
+		await tree.physics_frame
+		_key(game, KEY_P)
+		await tree.physics_frame
+		check(game.session.crash_stage == RideSession.Crash.NONE and game.session.get_node_or_null("Rider") != null,
+				"a fresh rider on the bike, round %d" % i)
+		await _garage_from_ride(game)
+		_check_one_camera(game, "crash round %d" % i)
+		for frame: int in 3:
+			await tree.physics_frame
+		if i == 0:
+			settled = Performance.get_monitor(Performance.OBJECT_NODE_COUNT)
+	var after: float = Performance.get_monitor(Performance.OBJECT_NODE_COUNT)
+	check(after == settled, "nodes went from %d to %d" % [settled, after])
+	await _end(game)
+	var gone: float = Performance.get_monitor(Performance.OBJECT_NODE_COUNT)
+	check(gone <= before, "%d nodes before, %d after the game is gone" % [before, gone])
+
+
 # --- parts other people make, stood in for ------------------------------------------------------
 
 class Calls extends Node3D:
