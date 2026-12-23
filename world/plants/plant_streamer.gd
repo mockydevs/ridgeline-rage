@@ -179,7 +179,7 @@ func _process(delta: float) -> void:
 	_start_tasks(MAX_TASKS)
 	var left: int = FRAME_BUDGET - (Time.get_ticks_usec() - started)
 	_run_jobs(maxi(left, 300))
-	_free_dead(200)
+	_free_dead(40)
 
 
 func _bike_positions() -> PackedVector3Array:
