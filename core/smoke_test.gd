@@ -88,5 +88,7 @@ func _check(good: bool, problem: String) -> void:
 func _finish() -> void:
 	for problem: String in _problems:
 		print("SMOKE problem: ", problem)
+	# The engine lets go of a sound only after fading it out; until then it counts as left in memory.
+	await get_tree().create_timer(0.5).timeout
 	print("SMOKE %s" % ("ok" if _problems.is_empty() else "FAILED"))
 	get_tree().quit(0 if _problems.is_empty() else 1)
