@@ -62,3 +62,5 @@ some clips sped up.
 | moto_sit.res | 85_09 |
 | punch_a.res, kick_a.res | 111_19 |
 
+| assets/rider/human_base.npz (and the body inside assets/rider/rider.glb) | https://extensions.blender.org/add-ons/mpfb/ (MPFB 2.0.18) | MakeHuman community | CC0 1.0 | Base mesh, shape targets, rig and weights bundled with MPFB, mixed and re-posed by assets/rider/make_human.py; the add-on's GPL code is not shipped. Terms: https://github.com/makehumancommunity/mpfb2/blob/master/LICENSE.md |
+| assets/rider/rider.glb | Made for this project by assets/rider/build_rider.py | Ridgeline Rage contributors | MIT | Riding gear, helmet, boots and generated fabric textures; body as above |
