@@ -40,6 +40,8 @@ You race enduro bikes down mountain trails against rivals who punch, kick and sh
 - Combat: punch, kick, shove, block, 4 weapons, weapon stealing
 - **Dynamic missions:** deliveries, passengers, challenges, getaways and shared events, alone or with other players (section 7B)
 - **Player chat and race challenges** in free roam
+- **A living world:** people with daily routines, bike thieves, and police who react to what you do (section 7D)
+- **Wild danger zones** with breakdowns, predators and survival (section 7C)
 - **Mid-air tricks** that earn money and points, with a real risk of crashing (section 6A)
 - Mountain patrol who chase and can arrest you
 - Gamepad and keyboard, remappable; graphics presets; saves
@@ -49,7 +51,7 @@ You race enduro bikes down mountain trails against rivals who punch, kick and sh
 - Consoles and phones, one giant seamless world, long story cutscenes, track editor
 
 ### Honest quality target
-Large-studio games are made by hundreds of people over years. We can match them on **handling, physics and responsiveness**, because those come from engineering and tuning. We will not match them on the amount of hand-made art, motion capture or facial animation. The plan therefore puts effort into physics and movement, and uses choices that look realistic at low cost: photo-scanned materials, good lighting, and riders in full helmets and goggles, which avoids unconvincing faces.
+Large-studio games are made by hundreds of people over years. We can match them on **handling, physics and responsiveness**, because those come from engineering and tuning. Characters will also show their faces when the helmet is off, which is the hardest thing to make convincing. We will not match them on the amount of hand-made art, motion capture or facial animation. The plan therefore puts effort into physics and movement, and uses choices that look realistic at low cost: photo-scanned materials, good lighting, and riders in full helmets and goggles, which avoids unconvincing faces.
 
 ## 3. Engine decision
 
@@ -164,6 +166,22 @@ The surface comes from the terrain texture under each wheel. The exact Terrain3D
 - The rider becomes a physical ragdoll that inherits the bike's speed, with joint limits and slight muscle tension so it braces rather than flops
 - The rider then gets up and runs to the bike, or the player holds a button to respawn quickly with a time cost
 - The bike tumbles as its own body and shows damage
+
+**On foot:** the rider can get off the bike, walk, run, climb low obstacles, talk, load cargo, repair and explore. Missions and danger zones depend on this.
+
+**The helmet:** when not riding, the player chooses what to do with it.
+| Choice | What you see |
+|---|---|
+| Keep it on | Visor or goggles up while talking |
+| Carry it | Held by the chin bar or strap, or tucked under the arm. That hand is busy: running is slower, and two-handed jobs need it put down |
+| Hang it on the bike | On the handlebar, mirror or a side hook; it sways and rattles there |
+| Set it down | On the seat, tank or ground, where it can roll off, be forgotten, or be picked up by someone |
+
+- Taking it off is a real movement: undo the strap, lift, shake the head. It shows the character's face and hair.
+- The rider puts it on again before riding. A quick button does it all at once for players in a hurry.
+- Riding without a helmet is possible at low speed only. The patrol can fine it, and any crash ends the ride. Safe riding is shown as the normal thing.
+- Helmets are part of the garage: shape, colours, graphics, stickers, scratches and dust from real crashes.
+- Players choose a face, skin tone, hair and body type. In towns and online meet-ups, people recognise each other by face and helmet.
 
 **Tone:** hard impacts, dust and bruises, no gore. Aim for a teen rating.
 
@@ -297,6 +315,95 @@ Each region becomes a small free-roam area (about 4 x 4 km) with a market town, 
 
 **Done when:** 5 templates give 30 varied missions without one that cannot be finished, 200 automated runs find no stuck mission, cargo clearly changes how the bike rides, and four players finish a getaway online at 150 ms delay.
 
+## 7C. Wild danger zones
+
+**Idea:** the deeper you ride into the wild, the bigger the reward and the more alone you are. Then the engine coughs.
+
+**Where:** marked areas in each region, away from towns: thick forest on Mount Kenya, gorges and scrub below the Mai Mahiu escarpment, and the tea highland forest edge at night. The map and warning signs make the risk clear. You choose to enter.
+
+**How trouble starts:** real causes, never pure bad luck. Damage you did not repair, a puncture from riding hard on rocks, overheating in mud, or an empty tank. A warning always comes first, so a careful rider can turn back.
+
+| Danger | Signs before it | What you can do |
+|---|---|---|
+| **Lion** | Birds go quiet, a low growl, eyes in the dark | Do not run in the open. Back away, stand tall, make noise, use a flare or fire, climb, start the engine |
+| **Hyenas** | Whooping, more than one shadow circling | Keep the fire going, stay with your back covered, drive them off before the group grows |
+| **Buffalo or elephant** | Fresh tracks, breaking branches | Keep your distance, go round, never get between a mother and her calf |
+| **Snake bite** | Hiss, movement in the grass or under a rock | Stay calm, move as little as possible, and reach a clinic or get antivenom brought to you before the timer ends |
+| **Flash flood, cliff edge, thick fog** | Rain upstream, roar of water | Read the land and pick a way out |
+
+**Survival tools:** repair kit, torch, flares, horn, first aid kit, phone or radio with patchy signal, water. Luggage from the garage decides how much you can carry, so weight against safety is a real choice.
+
+**Fixing the bike under pressure:** a short hands-on repair (patch the tube, clear the fuel line, reconnect a wire) while you watch and listen. Noise and light have effects, good and bad.
+
+**Rescue:** send a distress call. Other players can accept it as a live mission: bring fuel, parts or antivenom, scare off the animals, or carry you out on the back seat. Both are paid. Alone, an AI ranger can come, but it takes longer.
+
+**Animals behave like animals:** they have territory, hunger, fear and family. They stalk, bluff and give up. Fire, noise, light and a running engine frighten them. They are dangerous, and they are not monsters. Badly hurt ones usually flee.
+
+**Fighting and killing a predator:** you can, as a last resort when it attacks.
+- Tools: a panga, a rungu (club), a spear found at a herder's camp, a burning branch, or the bike itself. No guns.
+- It is hard and risky: timing, stamina and distance matter, a wounded animal is more dangerous, and hyenas come as a group. Running, hiding or scaring it off is usually the smarter choice.
+- It counts as self-defence only while the animal is attacking. There are no coins, trophies or missions for killing animals, and chasing one that is leaving brings the wildlife rangers and costs reputation.
+- Lions, hyenas and snakes can be killed. Elephants and rhinos can only be avoided or driven off.
+- No gore: hits are clear but not bloody.
+
+**If it goes wrong:** the screen cuts away before anything graphic. You wake at a clinic or ranger post, having lost time, cargo and some coins, never your bike. No gore.
+
+**Fair for everyone:** a setting turns animal attacks off, including a snakes-only switch for people with phobias. Danger zones are never needed to finish the career. Snake bite advice in the game follows real first aid and is checked by someone qualified.
+
+**Done when:** players always get at least two warnings, every situation has at least three ways out, 200 automated runs never trap a player without an exit, and a two-player rescue works online.
+
+## 7D. A living world
+
+**Idea:** people live here whether you ride past or not. They work, talk, help, complain, and remember you.
+
+| People | What they do |
+|---|---|
+| **Farmers and tea pickers** | Dig, plant, water, pick and carry; sell to the market; give delivery jobs |
+| **Herders** | Move goats and cattle, which cross the road and must be waited for or ridden round |
+| **Walkers and shoppers** | Greet, chat, carry loads, shelter from rain, step off the road when they hear you |
+| **Mama mboga and stall owners** | Sell food that restores stamina; share news and rumours |
+| **Boda boda riders** | Wait at the stage, race you for passengers, join a convoy, lend a tool |
+| **Fundis (mechanics)** | Repair at the roadside, or teach you a repair |
+| **Matatu crews** | Loud, fast, stop anywhere |
+| **Highland runners** | Train in groups at dawn, and pace your slow bike up a hill |
+| **Clinic staff, rangers, tourists** | Give missions, help and directions |
+| **Police** | Traffic checks, chases, help with stolen bikes |
+| **Thieves** | Watch for unlocked bikes |
+
+**Daily life:** mornings on the farm, midday at the market, evening at home. Rain empties the fields and fills the shop fronts. Market days and matches change whole towns.
+
+**They remember:** wave, help, tip or pay fairly, and people warn you, hide you or give better jobs. Ride through a crop or knock over a stall, and prices rise and someone calls the police.
+
+### Bike thieves
+1. **Risk you can read:** an unlocked bike in a quiet place draws attention. Lock it, park near people, or pay someone at the stage to watch it.
+2. **The theft:** you hear the engine start, or a neighbour shouts. The thief rides your bike with the same physics as you, so mud, a heavy load or a nearly empty tank slows them too.
+3. **The chase:** run after them, borrow a boda boda, jump on a friend's back seat, or cut across the hillside.
+4. **The fight:** grab the bars, pull, kick, block and shove, on foot or bike to bike. A struggle can end with both of you on the ground and the bike sliding away.
+5. **Getting it back:** catch them, follow tyre tracks and witnesses, or find the hideout before parts are sold. Police help if you report it.
+
+**You never lose a bike for good.** At worst it turns up damaged at the police yard for a fee. Online, only computer-controlled thieves steal bikes. Players can only take each other's bikes in a mode where everyone agreed to it.
+
+### Police
+- Attention rises in steps: a warning, a fine, a chase, roadblocks, then the bike is held at the station.
+- They notice what they can see or are told about: speeding through town, no helmet, fighting, stolen bikes.
+- Lose them by breaking line of sight, using the terrain or waiting. Paying a fine early is cheaper than running.
+- They also work for you: they answer reports, block a fleeing thief and close dangerous roads.
+
+### Rules of respect
+- Every group has good, bad, funny and ordinary people. Thieves are never linked to a tribe, religion, neighbourhood or poverty.
+- People dodge vehicles. If someone is hit, they are knocked aside and shaken without gore, and it has real consequences. Children are only in safe places away from traffic and cannot be hurt.
+- Voices, names, clothes and Swahili or Sheng lines are checked by local people.
+
+### How it runs well
+- Up to about 40 people in view on the reference laptop: 10-12 think fully, the rest follow simple routines, and distant ones are only counted.
+- All use the rider's skeleton and motion-captured movements, with different bodies, clothes and faces.
+- Each person is a schedule plus needs plus memory. Online, the server decides what they do.
+
+**Done when:** a town runs for a full game day without anyone stuck or walking through walls, a theft can be prevented, chased and settled in at least three ways, 200 automated thefts always return the bike, and 60 fps holds with 40 people in view.
+
+### Idea list for later
+Ideas worth keeping that are not planned yet: photo safaris paid by a wildlife magazine, a legendary ghost rider on foggy nights, a rhino guard mission with the rangers, a volcano-crater race, a storm-chasing courier job, a village football match won by whoever brings the ball in time, a radio host who comments on what you did, a rival who copies your bike, a wedding convoy, a lost child's goat, a street-food tour, and a fundi apprenticeship. New ideas go here first, then get chosen by how fun and how costly they are.
+
 ## 8. World
 
 **Setting: Kenya.** Tracks are inspired by these places, not exact copies.
@@ -307,7 +414,7 @@ Each region becomes a small free-roam area (about 4 x 4 km) with a market town, 
 | **Tea highlands (Kericho and Limuru)** | Bright green tea terraces, red-dirt lanes, eucalyptus rows, mist and afternoon rain | Narrow lanes, blind crests, murram that turns to mud |
 | **Mount Kenya** | Bamboo and forest rising to moorland, giant groundsel, rock and a little snow near the top | Cold, thin fog, wet roots, rock steps |
 
-People, villages and wildlife are shown with respect: no racing through homes, no harming animals or bystanders. Place names, signs and Swahili text should be checked by someone local before release. No real company or estate names.
+People, villages and wildlife are shown with respect: no racing through homes, no harming bystanders, and no hunting. Killing a predator is possible only in self-defence (section 7C). Place names, signs and Swahili text should be checked by someone local before release. No real company or estate names.
 
 **Building a region:**
 1. Generate a height map with ridges, valleys and erosion
@@ -368,6 +475,8 @@ People, villages and wildlife are shown with respect: no racing through homes, n
 | Kick / block (block just before a weapon lands to steal it) | X / B | F / R |
 | Trick (hold in the air, with a direction) | Y | G |
 | Gear up / down (manual only) | D-pad | Shift / Ctrl |
+| Get on / off the bike | D-pad right (hold) | X |
+| Helmet: on, carry, hang | D-pad left | H |
 | Look | Right stick | Mouse |
 | Reset / pause | View / Menu | Backspace / Esc |
 
@@ -441,10 +550,13 @@ Each ends with something you can run. We do not start the next until its test pa
 | 3 | **Vertical slice** | One finished-looking 4 km Mai Mahiu escarpment trail, 3 rivals, basic combat, sound | 60 fps on the reference hardware; you want to play it again |
 | 3B | **Online prototype** | 4 real players on one trail over the internet | Smooth at 150 ms delay and 2% loss; server rejects impossible movement; hosting cost measured |
 | 3C | **Mid-air tricks** | Easy and medium tricks in the test park, with scoring | Section 6A checks pass, and landing a trick feels rewarding |
+| 2B | **On foot** | Get off, walk, run and talk; helmet on, carried or hung on the bike | Every helmet choice works on all 12 bikes, on slopes and online, with no floating or lost helmet |
 | 3D | **First missions** | Farm delivery and boda boda ride in the Mai Mahiu area, plus player challenges with quick phrases | Cargo and passenger change the riding; two players can agree on a race and run it |
+| 3E | **Living world, first town** | One Mai Mahiu market town with farmers, walkers, stalls, boda bodas, a thief and basic police | Section 7D checks pass with 25 people |
 | 4 | Racing and combat | 8 riders, weapons, stamina, grudges, patrol | 100 automated races finish cleanly |
 | 5 | Career | Money, garage, upgrades, saves, menus | Career playable start to finish with placeholder trails |
 | 5B | Mission system | All mission types, mission director, live events, text chat with moderation | Section 7B checks pass |
+| 5C | Wild danger zones | One forest zone with breakdowns, hyenas, snake bite and player rescue | Section 7C checks pass |
 | 6 | Content | 3 regions, 12 trails, 12 bikes, 12 rivals | Everything in and finishable |
 | 6B | Hard tricks | Superman, flips, trick contests | Works on all 12 bikes, offline and online |
 | 7 | Polish | Weather, effects, sound, music, accessibility | Release bar met on Windows |
@@ -484,6 +596,10 @@ Godot can export, sign and notarize for Mac from Windows. A Windows-made `.app` 
 | Tricks look stiff or cause unfair crashes | Medium | Start with easy tricks, use motion-captured movement where possible, clear landing warning |
 | Lag makes close fights feel unfair | High | Server-checked hits with rewind, softened contact, early test at 3B |
 | Cheating or griefing drives players away | High | Server checks from the first version, ghosting, moderation before public beta |
+| Fighting animals raises the age rating or upsets players | Medium | Self-defence only, no gore or reward, a setting that turns animal attacks off, early rating check |
+| Crowds slow the game down | High | Simple routines at distance, fixed limits, tested from the first town |
+| People are shown as stereotypes | Medium | Rules of respect, local reviewers, varied characters |
+| Ideas grow faster than the game | High | New ideas go to the idea list; each milestone ships something playable before more is added |
 | Missions add too much work and testing | High | Start with two types, build from templates, add more only when they are fun |
 | Chat is used to harass people | High | Quick phrases first; filter, mute, block, report and limits before text chat opens |
 | Too few players online at launch | Medium | AI fills races; the full game works offline |
@@ -499,6 +615,7 @@ Current defaults.
 | Handling | Standard: realistic with assists | Milestone 1 |
 | Violence | Hard hits, no gore | Milestone 3 |
 | Buy bike/rider models? | Not until the slice | Milestone 3 |
+| Can players kill wild animals? | Decided: yes, predators, in self-defence only, without gore or reward | Done |
 | Final name | Ridgeline Rage as placeholder | Milestone 5 |
 | Mac for testing | Borrow or rent | Milestone 8 |
 | Sell or free | Undecided | Milestone 9 |
