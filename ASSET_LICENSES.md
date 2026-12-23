@@ -62,6 +62,7 @@ some clips sped up.
 | moto_sit.res | 85_09 |
 | punch_a.res, kick_a.res | 111_19 |
 
+| addons/terrain_3d/* | https://github.com/TokisanGames/Terrain3D | Cory Petkovsek, Roope Palmroos and contributors | MIT | Terrain add-on, version 1.1.0; its licence is in addons/terrain_3d/LICENSE.txt |
 | world/mai_mahiu/map_data/* (heights) | https://www.usgs.gov/centers/eros (SRTM 1 arc-second) | U.S. Geological Survey / NASA | Public domain | Credit: U.S. Geological Survey. Resampled, detail added, roads and trail cut in |
 | world/mai_mahiu/map_data/* (roads, railway, building positions) | https://www.openstreetmap.org/copyright | © OpenStreetMap contributors | ODbL 1.0 | Geometry only, names and tags removed; see world/mai_mahiu/map_data/LICENSE.md. **Not covered by the MIT licence** |
 | world/mai_mahiu/textures/hardpack_*.webp | https://ambientcg.com/a/Ground103 | ambientCG | CC0 1.0 | Resized to 1024 px; colour shifted and shaded by its occlusion map, height in alpha; normal (OpenGL) with roughness in alpha |
@@ -75,3 +76,4 @@ some clips sped up.
 | assets/rider/human_base.npz, human_woman.npz (and the bodies inside assets/rider/rider.glb, rider_woman.glb) | https://extensions.blender.org/add-ons/mpfb/ (MPFB 2.0.18) | MakeHuman community | CC0 1.0 | Base mesh, shape targets, rig and weights bundled with MPFB, mixed and re-posed by assets/rider/make_human.py; the add-on's GPL code is not shipped. Terms: https://github.com/makehumancommunity/mpfb2/blob/master/LICENSE.md |
 | assets/rider/rider.glb, rider_woman.glb | Made for this project by assets/rider/build_rider.py | Ridgeline Rage contributors | MIT | Riding gear, helmet, boots and generated fabric textures; body as above |
 | assets/plants/* | `assets/plants/source/build.py` | Made for this project | MIT | Plant and rock models and textures, painted and modelled by the scripts; no downloads or scans |
+| assets/icon.svg, installer/icon.ico | Drawn for this project | Ridgeline Rage contributors | MIT | Game icon |

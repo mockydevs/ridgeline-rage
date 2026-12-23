@@ -16,6 +16,12 @@ var selected: StringName = DEFAULT_BIKE
 ## Free-form rider appearance, for example {"jacket": "ff8800"}. JSON types only.
 var rider: Dictionary = {}
 var assist: int = 1 ## Bike.Assist
+## The last ride chosen. Profiles written before these existed simply lack them, and code that
+## does not know them ignores them, so the version has not changed.
+var map: StringName = MapCatalog.TEST_PARK
+var mode: StringName = &"free" ## "free" or "race"
+var rival_skill: StringName = &"normal"
+var has_ridden_choice: bool = false ## false until a map has been chosen: a menu then offers its own
 ## Where this profile was loaded from. Empty for one made in code, which screens then do not save.
 var path: String = ""
 
@@ -66,8 +72,13 @@ func _to_data() -> Dictionary:
 	var saved: Dictionary = {}
 	for id: StringName in builds:
 		saved[String(id)] = builds[id].to_dict()
-	return {"version": VERSION, "selected": String(selected), "assist": assist,
+	var data: Dictionary = {"version": VERSION, "selected": String(selected), "assist": assist,
 			"rider": _clean(rider, 0), "builds": saved}
+	if has_ridden_choice:
+		data["map"] = String(map)
+		data["mode"] = String(mode)
+		data["rival_skill"] = String(rival_skill)
+	return data
 
 
 func _apply(data: Dictionary) -> void:
@@ -86,6 +97,16 @@ func _apply(data: Dictionary) -> void:
 	var level: Variant = data.get("assist")
 	if (level is float or level is int) and (level == 0 or level == 1 or level == 2):
 		assist = int(level)
+	var place: Variant = data.get("map")
+	if place is String and place.length() <= MAX_TEXT and MapCatalog.info(StringName(place)) != null:
+		map = StringName(place)
+		has_ridden_choice = true
+	var kind: Variant = data.get("mode")
+	if kind is String and (kind == "free" or kind == "race"):
+		mode = StringName(kind)
+	var level_name: Variant = data.get("rival_skill")
+	if level_name is String and level_name.length() <= MAX_TEXT and RivalRace.SKILLS.has(StringName(level_name)):
+		rival_skill = StringName(level_name)
 	var looks: Variant = data.get("rider")
 	if looks is Dictionary:
 		rider = _clean(looks, 0)

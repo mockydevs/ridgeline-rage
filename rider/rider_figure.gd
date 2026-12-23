@@ -20,6 +20,8 @@ const ABSORB_DAMPING: float = 19.0 ## 1/s
 const GRAVITY: float = 9.8
 const REST_SPEED: float = 0.9 ## m/s of the trunk, slower than which a thrown rider starts to get up
 
+## Seeds how this rider sits and fidgets. The same number always gives the same rider; -1 picks one.
+var temperament: int = -1
 var pose: RiderPose
 var ragdoll: RiderRagdoll
 ## What plays after a crash; replace it before recover_to_bike() to change the performance.
@@ -438,7 +440,7 @@ func _think(dt: float) -> void:
 	var absorb: float = clampf((1.0 - load_) * 0.075, -0.17, 0.05)
 
 	if snap:
-		reactions.reset(int(get_instance_id() % 100003), lean)
+		reactions.reset(temperament if temperament >= 0 else int(get_instance_id() % 100003), lean)
 		_stand_lag = stand
 		intent.stand = stand
 		intent.weight = weight

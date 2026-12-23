@@ -1,0 +1,109 @@
+class_name SmokeTest
+extends Node
+## Checks a finished build the way a player meets it: opens the start screen, rides every bike
+## and starts a race on the real map. Run the game with `-- --smoke-test`; the exit code is 0 when all is well.
+## The player's own save is never read or written.
+
+const FLAG: String = "--smoke-test"
+const LIMIT_SECONDS: float = 150.0
+const RIDE_SECONDS: float = 3.0
+
+var _game: Game
+var _problems: PackedStringArray = []
+
+
+static func wanted() -> bool:
+	return FLAG in OS.get_cmdline_user_args()
+
+
+func _init(game: Game) -> void:
+	_game = game
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	game.profile_path = ""
+
+
+func _ready() -> void:
+	get_tree().create_timer(LIMIT_SECONDS).timeout.connect(func() -> void:
+		_problems.append("not finished after %d s" % LIMIT_SECONDS)
+		_finish())
+	_run()
+
+
+func _run() -> void:
+	await _screen()
+	_check(_game.garage != null and _game.menu != null, "the start screen did not open")
+	_game.profile.map = MapCatalog.TEST_PARK
+	_game.profile.mode = &"free"
+	for model: BikeModel in BikeCatalog.bikes():
+		await _ride(model.id)
+	await _race()
+	_finish()
+
+
+func _ride(id: StringName) -> void:
+	_game.garage.ride_requested.emit(BikeBuild.stock(id))
+	await _screen()
+	if _game.session == null or _game.session.bike == null:
+		_problems.append("%s: no ride" % id)
+		return
+	var bike: Bike = _game.session.bike
+	_check(_game.session.find_children("*", "RiderFigure", true, false).size() == 1, "%s: no rider" % id)
+	_check(_game.session.find_children("*", "BikeAudio", true, false).size() == 1, "%s: no sound" % id)
+	var from: Vector3 = bike.global_position
+	Input.action_press(&"ride_throttle", 0.5)
+	await get_tree().create_timer(RIDE_SECONDS, false, true).timeout
+	Input.action_release(&"ride_throttle")
+	var moved: float = from.distance_to(bike.global_position)
+	_check(moved > 2.0 and moved < 200.0, "%s: moved %.1f m" % [id, moved])
+	print("SMOKE %s rode %.1f m" % [id, moved])
+	_game.session.garage_requested.emit()
+	await _screen()
+
+
+## The real map is baked data that an export leaves out unless told to take it along. A race on it,
+## chosen on the start screen, is what most players do first.
+func _race() -> void:
+	_game.profile.map = MapCatalog.MAI_MAHIU
+	_game.profile.mode = &"race"
+	_game.garage.ride_requested.emit(BikeBuild.stock(BikeCatalog.bikes()[0].id))
+	await _screen()
+	var race: RivalRace = _game.session.race if _game.session != null else null
+	if race == null:
+		_problems.append("Mai Mahiu: no race")
+		return
+	_check(race.line.length > 4000.0, "Mai Mahiu: the trail is %.0f m long" % race.line.length)
+	var from: float = race.rival_progress()
+	Input.action_press(&"ride_throttle", 0.4)
+	await get_tree().create_timer(RivalRace.COUNT_SECONDS + 5.0, false, true).timeout
+	Input.action_release(&"ride_throttle")
+	var ridden: float = race.rival_progress() - from
+	_check(race.state != RivalRace.State.COUNTDOWN, "Mai Mahiu: the race did not start")
+	_check(ridden > 5.0, "Mai Mahiu: the rival rode %.1f m" % ridden)
+	_check(race.tracker.progress > from + 5.0, "Mai Mahiu: the player rode %.1f m" % (race.tracker.progress - from))
+	print("SMOKE Mai Mahiu: %.0f m of trail, the rival rode %.1f m" % [race.line.length, ridden])
+
+
+func _screen() -> void:
+	while _game.busy:
+		await get_tree().process_frame
+	await get_tree().physics_frame
+
+
+func _check(good: bool, problem: String) -> void:
+	if not good:
+		_problems.append(problem)
+
+
+func _finish() -> void:
+	for problem: String in _problems:
+		print("SMOKE problem: ", problem)
+	# The garage keeps the last ride, with its sounds on hold, to go back to. End it, and give the
+	# engine time to let the sounds go, so that anything still in memory at the end is a real leak.
+	if _game.session != null:
+		_game.session.free()
+		_game.session = null
+	var until: int = Time.get_ticks_msec() + 500
+	while Time.get_ticks_msec() < until:
+		await get_tree().process_frame
+	print("SMOKE %s" % ("ok" if _problems.is_empty() else "FAILED"))
+	get_tree().quit(0 if _problems.is_empty() else 1)

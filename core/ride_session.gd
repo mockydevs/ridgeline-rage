@@ -1,12 +1,13 @@
 class_name RideSession
 extends Node3D
-## The first playable scene: one test park, one bike, and the camera, input and HUD that go with it.
+## One ride: a map, one bike, and the camera, input and HUD that go with it.
 ## Input is sampled once per physics step and handed to the bike before it integrates. The bike
 ## model is posed every frame from the physics state, interpolated between physics steps.
 ## Game starts it with a profile and a build; without them it rides stock bikes on its own.
 
 signal garage_requested
 signal quit_requested ## unheard when the session runs alone, which then quits by itself
+signal menu_requested ## back to the start screen; the pause menu offers it only when heard
 
 const SAFE_SAMPLE_SECONDS: float = 0.25 ## how often an upright, grounded spot is remembered
 const SAFE_HISTORY: int = 80 ## samples kept: 20 s
@@ -23,6 +24,11 @@ const STAND_SLOPE: float = 0.906 ## cosine of the steepest ground a bike is pick
 const EAGER: float = 0.3 ## of throttle or steering, newly given, hurries the remount
 const MESSAGE_SECONDS: float = 3.0
 const STARTING_MODEL: StringName = &"savanna_450"
+const RESPAWN_BACK: float = 4.0 ## m of trail behind where the rider got to
+const RESPAWN_FURTHER: float = 10.0 ## m more for each respawn that got nowhere
+const NEAR_TRAIL: float = 30.0 ## m: closer than this to the trail, respawns and recoveries use it
+const EDGE: float = 4.0 ## m inside the map's edge at which the rider is brought back
+const FALLEN: float = 15.0 ## m under the ground
 const ASSIST_NAMES: PackedStringArray = ["ARCADE", "STANDARD", "SIMULATION"]
 ## Heading per zone, as in RideHarness: 0 faces -Z. Zones not listed are ridden towards -Z.
 const ZONE_HEADINGS: Dictionary = {&"hill": PI * 0.5, &"berm": -PI * 0.5}
@@ -42,8 +48,19 @@ var build: BikeBuild ## the bike being ridden
 var rider_script: Script = _optional(RIDER_PATH)
 var audio_script: Script = _optional(AUDIO_PATH)
 var effects_script: Script = _optional(EFFECTS_PATH)
+var start_map: StringName = MapCatalog.TEST_PARK ## set before adding to the tree
+var start_mode: StringName = &"free" ## "race" rides against a rival, on a map with a trail
+var rival_skill: StringName = &"normal"
+var map: RideMap
+var tracker: TrailTracker ## progress down the trail; null on a map without one
+var race: RivalRace ## null in a free ride
 
-var _park: TestPark
+var _park: Node3D: ## the map's node
+	get:
+		return map.node
+var _race_hud: RaceHud
+var _stuck_count: int = 0
+var _respawned_at: float = -INF ## progress of the last respawn on the trail
 var _visual: BikeVisual
 var _rider: Node3D
 var _audio: Node3D
@@ -91,8 +108,10 @@ class PauseMenu extends CanvasLayer:
 	signal resume_requested
 	signal garage_requested
 	signal quit_requested
+	signal menu_requested
 
 	var _resume: Button
+	var menu_button: Button
 	var garage_button: Button
 	var quit_button: Button
 
@@ -126,6 +145,9 @@ class PauseMenu extends CanvasLayer:
 		quit_button = _button("Quit")
 		quit_button.pressed.connect(func() -> void: quit_requested.emit())
 		column.add_child(quit_button)
+		menu_button = _button("Main menu")
+		menu_button.pressed.connect(func() -> void: menu_requested.emit())
+		column.add_child(menu_button)
 
 	func open() -> void:
 		visible = true
@@ -151,8 +173,8 @@ class PauseMenu extends CanvasLayer:
 
 
 func _ready() -> void:
-	_park = TestPark.new()
-	add_child(_park)
+	map = RideMap.new(start_map)
+	add_child(map.node)
 	_camera = ChaseCamera.new()
 	add_child(_camera)
 	_camera.make_current()
@@ -168,12 +190,59 @@ func _ready() -> void:
 	if profile != null:
 		_assist = profile.assist as Bike.Assist
 	spawn_bike(start_build if start_build != null else BikeBuild.stock(STARTING_MODEL))
+	if map.has_trail():
+		_prepare_trail()
+
+
+func _prepare_trail() -> void:
+	if start_mode != &"race":
+		tracker = TrailTracker.new(map)
+		tracker.anywhere = true
+		tracker.locate(bike.global_position)
+		return
+	race = RivalRace.new()
+	race.name = "Race"
+	add_child(race)
+	race.setup(map, bike, build, rival_skill)
+	tracker = race.tracker
+	_race_hud = RaceHud.new()
+	_race_hud.name = "RaceHud"
+	add_child(_race_hud)
+	_race_hud.again_requested.connect(restart_race)
+	_race_hud.menu_requested.connect(func() -> void:
+		if menu_requested.get_connections().is_empty():
+			_quit()
+		else:
+			menu_requested.emit())
+	_title.offset_top = 112.0
+	_hint.offset_top = 160.0
+	_controls.text = "T: assist level   Backspace / Back: reset   Esc / Start: pause"
+	restart_race()
+
+
+func _end_race() -> void:
+	for node: Node in [race, _race_hud]:
+		remove_child(node)
+		node.queue_free()
+	race = null
+	_race_hud = null
+
+
+## Both riders back to the start of the race.
+func restart_race() -> void:
+	if race == null:
+		return
+	_stuck_count = 0
+	_respawned_at = -INF
+	race.restart()
+	_place(race.player_start())
+	bike.freeze = true
 
 
 ## Replaces the bike with one built from build. The new bike keeps the position and heading of
 ## the old one; on the first spawn it starts at the park's spawn point.
 func spawn_bike(p_build: BikeBuild) -> void:
-	var carry: Transform3D = _park.spawn_transform()
+	var carry: Transform3D = map.spawn_transform()
 	if bike != null:
 		carry = _ground_pose(bike.global_position, -bike.global_basis.z)
 		_drop_extras()
@@ -187,7 +256,7 @@ func spawn_bike(p_build: BikeBuild) -> void:
 	bike = Bike.new()
 	bike.name = "Bike"
 	bike.setup(spec)
-	bike.ground = _park
+	bike.ground = map.node
 	bike.input = _current_input
 	bike.assist = _assist
 	add_child(bike)
@@ -203,6 +272,8 @@ func spawn_bike(p_build: BikeBuild) -> void:
 	_hud.set_spec(spec)
 	_add_extras(build.effective_look())
 	_place(carry)
+	if race != null:
+		race.set_player(bike)
 
 
 ## Takes the session up again after the garage: the profile's bike and assist, where it was left.
@@ -216,39 +287,97 @@ func resume(p_profile: PlayerProfile) -> void:
 	var wanted: BikeBuild = p_profile.build_for(p_profile.selected)
 	if wanted != null and wanted.to_dict() != build.to_dict():
 		spawn_bike(wanted)
+		# A different bike half way down is not the same race, and the rival's is chosen to match it.
+		if race != null:
+			_end_race()
+			_prepare_trail()
 	_dress_rider()
 
 
 ## Puts the bike back on the ground: at the last safe spot, or at the spawn point when there is
-## none or the bike has not left its last respawn point.
+## none or the bike has not left its last respawn point. Near a trail it is put on the trail
+## instead, facing down it, where the rider had got to.
 func respawn() -> void:
-	if bike == null:
+	if bike == null or (race != null and race.holding()):
+		return
+	if tracker != null and _respawn_on_trail():
 		return
 	var reference: float = _crash_started if _crash_started >= 0.0 else _sim_time
 	var spot: SafeSpot = _spot_before(reference - SAFE_AGE)
 	var stuck: bool = bike.global_position.distance_to(_respawn_origin) <= STUCK_DISTANCE
 	if spot == null or stuck:
-		_place(_park.spawn_transform())
+		_place(map.spawn_transform())
 	else:
 		_place(_ground_pose(spot.position, spot.forward))
 
 
-## Puts the bike on the ground in zone index (order of TestPark.zones()), facing a sensible way.
+## False when the rider is out in the country on a free ride and has somewhere safe to go back to.
+func _respawn_on_trail() -> bool:
+	var at: Vector3 = bike.global_position
+	var lost: bool = not map.inside(at, EDGE) or at.y < map.height_at(at) - FALLEN
+	if race == null and not lost and tracker.distance(at) > NEAR_TRAIL:
+		var reference: float = _crash_started if _crash_started >= 0.0 else _sim_time
+		var spot: SafeSpot = _spot_before(reference - SAFE_AGE)
+		if spot != null and at.distance_to(_respawn_origin) > STUCK_DISTANCE:
+			return false
+		tracker.locate(at)
+	# Coming back to the same place again means there is no riding on from there: go further back.
+	var line: RacingLine = tracker.line()
+	var here: float = tracker.along - RESPAWN_BACK
+	var again: bool = absf(tracker.along - _respawned_at) <= STUCK_DISTANCE
+	_stuck_count = _stuck_count + 1 if again else 0
+	here = maxf(here - RESPAWN_FURTHER * _stuck_count, 1.0)
+	_place(_ground_pose(line.point_at(here), line.direction_at(here)))
+	_respawned_at = here
+	tracker.along = here
+	if tracker.branch < 0:
+		tracker.progress = here
+	return true
+
+
+## Puts the bike on the ground in zone index (order of the map's zones()), facing a sensible way.
 func teleport_zone(index: int) -> void:
-	var zones: Array[StringName] = _park.zones()
+	if race != null:
+		_flash("No zones during a race")
+		return
+	var zones: Array[StringName] = map.zones()
 	if bike == null or index < 0 or index >= zones.size():
 		return
 	var zone: StringName = zones[index]
-	var at: Vector3 = _park.to_global(_park.zone_center(zone))
+	var at: Vector3 = map.zone_center(zone)
 	var heading: float = ZONE_HEADINGS.get(zone, 0.0)
-	_place(_ground_pose(at, Vector3(sin(heading), 0.0, -cos(heading))))
+	var forward := Vector3(sin(heading), 0.0, -cos(heading))
+	if tracker != null:
+		tracker.locate(at)
+		if tracker.distance(at) < 10.0:
+			# On the trail: face down it.
+			forward = tracker.main.direction_at(tracker.progress)
+		elif map.surface_at(at).id == &"tarmac":
+			forward = _along_road(at)
+	_place(_ground_pose(at, forward))
 	_flash(String(zone).replace("_", " ").capitalize())
+
+
+## The level direction in which the road from a point on it runs furthest.
+func _along_road(at: Vector3) -> Vector3:
+	var best := Vector3.FORWARD
+	var longest: int = -1
+	for step: int in 32:
+		var way := Vector3(sin(TAU * step / 32.0), 0.0, -cos(TAU * step / 32.0))
+		var run: int = 0
+		while run < 40 and map.surface_at(at + way * (run + 1.0)).id == &"tarmac":
+			run += 1
+		if run > longest:
+			longest = run
+			best = way
+	return best
 
 
 func set_paused(value: bool) -> void:
 	get_tree().paused = value
 	if value:
 		_pause_menu.garage_button.visible = not garage_requested.get_connections().is_empty()
+		_pause_menu.menu_button.visible = not menu_requested.get_connections().is_empty()
 		_pause_menu.open()
 	else:
 		_pause_menu.visible = false
@@ -280,13 +409,27 @@ func _physics_process(delta: float) -> void:
 	_pose_current = _pose_now()
 	# Sampled once, before this step's integration reads it.
 	_current_input = player_input.sample(delta)
+	if race != null and race.holding():
+		_current_input = RiderInput.new()
+	elif race != null and race.player_time >= 0.0:
+		# Over the line: the rider stops, whatever is still held.
+		var stop := RiderInput.new()
+		stop.front_brake = 0.4
+		stop.rear_brake = 0.6
+		stop.steer = _current_input.steer
+		_current_input = stop
 	bike.input = _current_input
-	if _current_input.reset:
+	if not map.inside(bike.global_position, EDGE) or bike.global_position.y < map.height_at(bike.global_position) - FALLEN:
+		respawn()
+	elif _current_input.reset:
 		respawn()
 	elif crash_stage == Crash.RECOVERING:
 		_watch_impatience()
 	_track_crash()
 	_record_safe_spot()
+	# A race moves its own tracker.
+	if race == null and tracker != null and not bike.is_crashed:
+		tracker.update(bike.global_position)
 
 
 func _process(delta: float) -> void:
@@ -294,6 +437,8 @@ func _process(delta: float) -> void:
 	_update_extras(delta)
 	if bike == null:
 		return
+	if _race_hud != null:
+		_race_hud.show_race(race, delta)
 	_hud.show_state(bike.get_state(), _current_input.throttle, _current_input.front_brake, _surface_id())
 	_hint.visible = bike.is_crashed
 	_hint.text = "Backspace / Back to skip" if crash_stage == Crash.RECOVERING else "Backspace / Back to get up"
@@ -315,8 +460,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			_cycle_assist()
 		elif code == KEY_ESCAPE:
 			set_paused(true)
-		elif code >= KEY_1 and code <= KEY_7:
+		elif code >= KEY_1 and code <= KEY_9:
 			teleport_zone(code - KEY_1)
+		elif code == KEY_0:
+			teleport_zone(9)
 		else:
 			return
 		get_viewport().set_input_as_handled()
@@ -335,6 +482,9 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _cycle_bike(step: int) -> void:
+	if race != null:
+		_flash("No changing bikes during a race")
+		return
 	var models: Array[BikeModel] = BikeCatalog.bikes()
 	if models.is_empty():
 		return
@@ -414,20 +564,32 @@ func _start_recovery() -> bool:
 func _find_stand() -> Variant:
 	var from: Vector3 = _rider.call(&"get_ragdoll_position")
 	var at: Vector3 = bike.global_position
-	if from.distance_to(at) > RUN_REACH or _park.normal_at(at).y < STAND_SLOPE:
+	if from.distance_to(at) > RUN_REACH or map.normal_at(at).y < STAND_SLOPE:
 		return null
 	var forward: Vector3 = -bike.global_basis.z
 	if Vector2(forward.x, forward.z).length() < 0.3:
 		forward = -_crash_target.global_basis.z
 	forward = Vector3(forward.x, 0.0, forward.z).normalized()
+	# By a trail the bike is picked up pointing down it, however it came to rest.
+	if tracker != null and tracker.distance(at) <= map.half_width(tracker.progress) + 1.5:
+		forward = tracker.line().direction_at(tracker.along)
 	var space: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
 	for ring: int in 3:
 		for step: int in (1 if ring == 0 else 8):
 			var round_: float = TAU * step / 8.0
 			var pose: Transform3D = _ground_pose(at + Vector3(cos(round_), 0.0, sin(round_)) * 1.3 * ring, forward)
-			if _can_stand(space, pose) and _can_walk(space, from, pose * Vector3(-0.62, 0.0, 0.12)):
+			if _can_stand(space, pose) and _can_walk(space, from, pose * Vector3(-0.62, 0.0, 0.12)) \
+					and not _fell_off_trail(pose.origin):
 				return pose
 	return null
+
+
+## Just off the trail is down the bank below it, with no riding back up: a respawn is better there.
+func _fell_off_trail(at: Vector3) -> bool:
+	if tracker == null:
+		return false
+	var off: float = tracker.distance(at)
+	return off < NEAR_TRAIL and off > map.half_width(tracker.progress) + 1.5
 
 
 ## Room for the bike and for its rider on the left of it, with both wheels on the ground.
@@ -436,7 +598,7 @@ func _can_stand(space: PhysicsDirectSpaceState3D, pose: Transform3D) -> bool:
 		return false
 	for end: float in [-0.5, 0.5]:
 		var wheel: Vector3 = pose * Vector3(0.0, 0.0, bike.spec.wheelbase * end)
-		if absf(_park.height_at(wheel) - wheel.y) > 0.15:
+		if absf(map.height_at(wheel) - wheel.y) > 0.15:
 			return false
 	var room := BoxShape3D.new()
 	room.size = Vector3(1.5, 1.0, 2.1)
@@ -451,10 +613,10 @@ func _can_stand(space: PhysicsDirectSpaceState3D, pose: Transform3D) -> bool:
 ## Walks the straight line in metre steps: nothing in the way at knee or chest height, no drops.
 func _can_walk(space: PhysicsDirectSpaceState3D, from: Vector3, to: Vector3) -> bool:
 	var steps: int = maxi(ceili(Vector2(to.x - from.x, to.z - from.z).length()), 1)
-	var last := Vector3(from.x, _park.height_at(from), from.z)
+	var last := Vector3(from.x, map.height_at(from), from.z)
 	for i: int in range(1, steps + 1):
 		var next: Vector3 = from.lerp(to, float(i) / steps)
-		next.y = _park.height_at(next)
+		next.y = map.height_at(next)
 		if absf(next.y - last.y) > 0.8:
 			return false
 		for height: float in [0.6, 1.3]:
@@ -498,7 +660,7 @@ func _let_go_of_bike() -> void:
 
 
 func _record_safe_spot() -> void:
-	if bike.is_crashed or _sim_time - _last_spot_time < SAFE_SAMPLE_SECONDS:
+	if bike.is_crashed or _sim_time - _last_spot_time < SAFE_SAMPLE_SECONDS or not map.inside(bike.global_position, EDGE * 3.0):
 		return
 	if not (bike.front_wheel.contact and bike.rear_wheel.contact):
 		return
@@ -537,8 +699,8 @@ func _place(target: Transform3D) -> void:
 ## Upright on the ground at the xz of at, with the nose along forward (projected on the ground).
 func _ground_pose(at: Vector3, forward: Vector3) -> Transform3D:
 	var point := Vector3(at.x, 0.0, at.z)
-	point.y = _park.height_at(point)
-	var up: Vector3 = _park.normal_at(point)
+	point.y = map.height_at(point)
+	var up: Vector3 = map.normal_at(point)
 	var nose: Vector3 = (forward - up * forward.dot(up)).normalized()
 	return Transform3D(Basis(nose.cross(up), up, -nose), point)
 
@@ -590,7 +752,7 @@ func _build_overlay() -> void:
 	root.add_child(_hint)
 
 	_controls = _label(20)
-	_controls.text = "N / P: next / previous bike   T: assist level   1-7: park zones   Esc / Start: pause"
+	_controls.text = "N / P: next / previous bike   T: assist level   1-9, 0: zones   Esc / Start: pause"
 	_controls.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	_controls.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_controls.offset_left = 16.0
@@ -603,6 +765,7 @@ func _build_overlay() -> void:
 	_pause_menu.resume_requested.connect(set_paused.bind(false))
 	_pause_menu.garage_requested.connect(func() -> void: garage_requested.emit())
 	_pause_menu.quit_requested.connect(_quit)
+	_pause_menu.menu_requested.connect(func() -> void: menu_requested.emit())
 
 
 func _quit() -> void:
@@ -635,7 +798,7 @@ func _add_extras(look: BikeLook) -> void:
 		_audio.call(&"setup", bike, look)
 	if effects_script != null:
 		_effects = _add_extra(effects_script, "Effects")
-		_effects.call(&"setup", bike, _park, look)
+		_effects.call(&"setup", bike, map.node, look)
 
 
 func _dress_rider() -> void:
@@ -672,7 +835,7 @@ func _update_extras(delta: float) -> void:
 		var at: Vector3 = _rider.call(&"get_ragdoll_position")
 		if crash_stage != Crash.NONE:
 			# Aim at the ground under the rider, as at a bike, so the view does not jump at either end.
-			at.y -= clampf(at.y - _park.height_at(at), 0.0, 0.9)
+			at.y -= clampf(at.y - map.height_at(at), 0.0, 0.9)
 		if crash_stage == Crash.RECOVERING:
 			var behind: Basis = Basis.looking_at(Vector3(-_upright.basis.z.x, 0.0, -_upright.basis.z.z).normalized())
 			_crash_target.global_basis = _crash_target.global_basis.orthonormalized().slerp(behind, 1.0 - exp(-1.5 * delta))

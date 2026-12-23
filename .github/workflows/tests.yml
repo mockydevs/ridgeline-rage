@@ -12,8 +12,16 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+      # Kept between runs, so that each run does not download all the art again.
+      - name: List art files
+        run: git lfs ls-files -l | cut -d" " -f1 | sort > .lfs-ids
+      - uses: actions/cache@v4
         with:
-          lfs: true
+          path: .git/lfs
+          key: lfs-${{ hashFiles('.lfs-ids') }}
+          restore-keys: lfs-
+      - name: Get art files
+        run: git lfs pull
       - name: Get Godot 4.8
         run: |
           curl -sSfL -o /tmp/godot.zip https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip

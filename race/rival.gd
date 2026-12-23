@@ -21,6 +21,7 @@ var recoveries: int = 0 ## times the rider got up and back on
 var time: float = 0.0 ## s of riding, crashes included, until the finish
 var driver_usec: int = 0 ## total spent in the driver
 var driver_steps: int = 0
+var held: bool = false ## waiting for the start: no riding and no clock
 
 var _visual: BikeVisual
 var _rider: RiderFigure
@@ -68,12 +69,18 @@ func place(at: float) -> void:
 		_rider.on_respawn()
 
 
+## Colours of the rider figure, as PlayerProfile.rider. Nothing to do without a figure.
+func dress(colours: Dictionary) -> void:
+	if _rider != null:
+		_rider.set_appearance(colours)
+
+
 func is_down() -> bool:
 	return bike.is_crashed or _recovering
 
 
 func _physics_process(delta: float) -> void:
-	if bike == null:
+	if bike == null or held:
 		return
 	if driver.finished:
 		# The race is over: whatever happens now is not part of the score.

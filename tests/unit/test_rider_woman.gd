@@ -51,7 +51,10 @@ func test_reaches_grips_and_pegs_on_all_bikes() -> void:
 		var hand: float = 0.0
 		var foot: float = 0.0
 		for steer: float in [-0.6, 0.0, 0.6]:
-			for stance: int in 3:
+			for turn: int in 24:
+				var stance: int = turn % 3
+				# Every rider sits a little differently: try eight of them.
+				rig.figure.temperament = turn / 3
 				rig.pose_visual(steer, 0.5)
 				rig.input.weight = [0.0, 1.0, -1.0][stance]
 				rig.bike.air_time = 1.0 if stance == 2 else 0.0
