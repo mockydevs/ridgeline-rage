@@ -11,8 +11,7 @@ class ScriptedInput extends PlayerInput:
 
 
 func _load_session() -> RideSession:
-	var scene: PackedScene = load("res://scenes/main.tscn")
-	var session: RideSession = scene.instantiate() as RideSession
+	var session := RideSession.new()
 	tree.root.add_child(session)
 	await tree.physics_frame
 	return session

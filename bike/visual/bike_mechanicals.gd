@@ -345,18 +345,47 @@ static func controls(kit: MeshKit, at: BikeLayout) -> void:
 	kit.box(metal, foot, Vector3(0.05, 0.012, 0.06))
 
 
+## Folded aluminium sheet under the engine: flat floor, bent sides, slots and bolts.
+static func _bash_plate(kit: MeshKit, at: BikeLayout) -> void:
+	var e: Vector3 = at.engine_centre
+	var s: float = at.engine_scale
+	var y: float = e.y - 0.19 * s
+	var rings: Array[PackedVector3Array] = []
+	# Each station: along, floor height, width scale, height of the folded sides.
+	for station: Array in [[-0.265, 0.17, 0.62, 0.02], [-0.215, 0.045, 0.85, 0.075], [-0.14, 0.0, 1.0, 0.095],
+			[0.11, 0.0, 1.0, 0.095], [0.215, 0.045, 0.9, 0.05]]:
+		var w: float = station[2]
+		var up: float = station[3]
+		var section: Array[Vector2] = [Vector2(-0.152 * w, up), Vector2(-0.142 * w, up * 0.42), Vector2(-0.09 * w, 0.0),
+			Vector2(0.09 * w, 0.0), Vector2(0.142 * w, up * 0.42), Vector2(0.152 * w, up)]
+		var ring := PackedVector3Array()
+		for face: int in 2:
+			for i: int in section.size():
+				var p: Vector2 = section[i if face == 0 else section.size() - 1 - i]
+				var spot := Vector3(p.x * (1.0 if face == 0 else 0.95), y + station[1] + p.y + 0.006 * face, e.z + station[0] * s)
+				# Repeated so each fold shades as a crease.
+				ring.append(spot)
+				ring.append(spot)
+		rings.append(ring)
+		rings.append(ring)
+	kit.loft(BikeMaterials.alloy(), rings)
+	if kit.detail > 1:
+		return
+	for x: float in [-0.05, 0.0, 0.05]:
+		for z: float in [-0.08, 0.04]:
+			kit.box(BikeMaterials.matte(), Vector3(x, y - 0.0015, e.z + z * s), Vector3(0.018, 0.004, 0.07 * s))
+	for side: float in [-1.0, 1.0]:
+		for z: float in [-0.11, 0.08]:
+			kit.bolt(BikeMaterials.dark_metal(), Vector3(side * 0.15, y + 0.072, e.z + z * s), Vector3(side, 0, 0), 0.011)
+		for z: float in [-0.13, 0.11]:
+			kit.bolt(BikeMaterials.dark_metal(), Vector3(side * 0.072, y - 0.001, e.z + z * s), Vector3.DOWN, 0.009)
+
+
 static func protection(kit: MeshKit, look: BikeLook, at: BikeLayout) -> void:
 	var e: Vector3 = at.engine_centre
 	var s: float = at.engine_scale
 	if look.protection == "bash_plate" or look.protection == "full":
-		# Wraps under the rails and up the sides of the cases.
-		var y: float = e.y - 0.19 * s
-		kit.shell(BikeMaterials.alloy(), kit.curve(PackedVector3Array([Vector3(0, y + 0.17, e.z - 0.27 * s),
-			Vector3(0, y + 0.035, e.z - 0.22 * s), Vector3(0, y, e.z - 0.11 * s), Vector3(0, y - 0.004, e.z + 0.08 * s),
-			Vector3(0, y + 0.035, e.z + 0.21 * s)]), 4), PackedFloat32Array([0.24, 0.27, 0.29, 0.3, 0.3]), -0.085, 0.009)
-		for side: float in [-1.0, 1.0]:
-			for spot: Vector2 in [Vector2(-0.11, 0.143), Vector2(0.08, 0.148)]:
-				kit.bolt(BikeMaterials.dark_metal(), Vector3(side * spot.y, y + 0.076, e.z + spot.x * s), Vector3(side, 0, 0), 0.009)
+		_bash_plate(kit, at)
 	if look.protection == "crash_bars" or look.protection == "full":
 		var mat: Material = BikeMaterials.painted_metal(Color(0.08, 0.08, 0.09))
 		var z: float = e.z - 0.2 * s

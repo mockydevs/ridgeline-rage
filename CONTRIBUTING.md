@@ -16,4 +16,5 @@
 - Add tests in `tests/unit/`. Assert physical behaviour, not the implementation's own formula.
 - Never weaken a test to make it pass.
 - Do not add assets without a licence that allows redistribution. Log each one in `ASSET_LICENSES.md`.
+- Stock art under a personal or paid licence (Vecteezy, Shutterstock and similar) may not be committed, even when modified: those licences do not allow sharing files in a public repository. Keep it in `private-assets/`, which Git ignores.
 - No names, logos or content from existing games or motorcycle brands.

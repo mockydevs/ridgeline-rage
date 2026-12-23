@@ -53,7 +53,7 @@ func _init(spec: BikeSpec, look: BikeLook) -> void:
 	pivot = Vector3(0, rear_radius + 0.075, rear_axle.z - arm)
 	peg = Vector3(0.21, rear_radius + 0.065, pivot.z - 0.07)
 	var fork_top: Vector3 = fork_point(clamp_top_y)
-	grip = Vector3(look.bar_width * 0.5 - 0.062, clamp_top_y + 0.035 + look.bar_rise, fork_top.z + 0.05)
+	grip = Vector3(look.bar_width * 0.5 - 0.062, clamp_top_y + 0.035 + look.bar_rise, fork_top.z + (0.115 if look.bar_rise >= 0.11 else 0.05))
 	seat_point = Vector3(0, seat_height, pivot.z - 0.01)
 	seat_front_z = lerpf(head_z, pivot.z, 0.5)
 	tail_z = rear_axle.z + 0.08
