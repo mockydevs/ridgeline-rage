@@ -119,3 +119,45 @@ func test_lean_response() -> void:
 		check(peak < settled * 1.12, "overshoot at %.0f m/s" % speed)
 		check(settled > 0.3, "did not lean at %.0f m/s" % speed)
 	await rig.free_bike()
+
+
+func test_walking_pace_full_lock() -> void:
+	var rig := RideHarness.new(self)
+	rig.pave(&"hardpack")
+	for speed: float in [1.5, 3.0, 5.0]:
+		await rig.place(0.0, 100.0)
+		rig.input.steer = 0.0
+		rig.input.throttle = 0.0
+		rig.launch(speed)
+		rig.input.steer = -1.0
+		var turned: float = 0.0
+		var last: float = rig.heading()
+		var touched: int = 0
+		for i: int in 360:
+			rig.hold_speed(speed)
+			await rig.step()
+			turned += wrapf(rig.heading() - last, -PI, PI)
+			last = rig.heading()
+			touched += rig.bike.body_contacts
+		print("  full lock at %.1f m/s: turned %.0f deg in 3 s, lean %.1f, contacts %d" %
+				[speed, rad_to_deg(turned), rad_to_deg(rig.bike.lean_angle()), touched])
+		check(turned < -0.6, "barely turns at %.1f m/s" % speed)
+		check(not rig.bike.is_crashed, "fell over at %.1f m/s" % speed)
+		check(touched == 0, "chassis touched at %.1f m/s" % speed)
+	await rig.free_bike()
+
+
+func test_standard_tames_the_wheelie() -> void:
+	var rig := RideHarness.new(self)
+	await rig.place(0.0, 180.0)
+	rig.input.weight = -1.0
+	await rig.step(60)
+	rig.input.throttle = 1.0
+	var highest: float = 0.0
+	for i: int in 360:
+		await rig.step()
+		highest = maxf(highest, asin(clampf(-rig.bike.global_basis.z.y, -1.0, 1.0)))
+	print("  standard wheelie: peak pitch %.1f deg, crashed %s" % [rad_to_deg(highest), rig.bike.is_crashed])
+	check(rad_to_deg(highest) < 40.0, "loops out in STANDARD: %.1f" % rad_to_deg(highest))
+	check(not rig.bike.is_crashed, "crashed wheelying in STANDARD")
+	await rig.free_bike()

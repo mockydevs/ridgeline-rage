@@ -69,7 +69,10 @@ func test_state_round_trip() -> void:
 	rig.launch(15.0)
 	rig.input.steer = 0.5
 	rig.input.throttle = 0.5
-	await rig.step(120)
+	# Saved well clear of a gear change: BikeState has no shift timer, so a state taken mid-shift
+	# cannot replay exactly.
+	await rig.step(240)
+	check(rig.bike.drivetrain.gear >= 2, "should have settled into a higher gear")
 	var saved: BikeState = rig.bike.get_state()
 	await rig.step(120)
 	var later: Vector3 = rig.bike.global_position
@@ -84,7 +87,7 @@ func test_state_round_trip() -> void:
 	check_near(back.rear_wheel_speed, saved.rear_wheel_speed, 0.001, "rear wheel")
 	await rig.step(120)
 	print("  round trip: replay ends %.3f m from the original after 1 s" % rig.bike.global_position.distance_to(later))
-	check(rig.bike.global_position.distance_to(later) < 0.3, "restored ride diverges")
+	check(rig.bike.global_position.distance_to(later) < 0.1, "restored ride diverges")
 	await rig.free_bike()
 
 
