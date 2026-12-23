@@ -274,3 +274,21 @@ func _snapshot(resource: Resource) -> String:
 		if property["usage"] & PROPERTY_USAGE_STORAGE and name != "script" and not name.begins_with("resource_"):
 			values[name] = resource.get(name)
 	return var_to_str(values)
+
+
+func test_toughness_is_judged_against_weight() -> void:
+	var score: Dictionary = {}
+	for model: BikeModel in BikeCatalog.bikes():
+		score[model.id] = BikeBuild.stock(model.id).ratings()["toughness"]
+	check_between(score[&"tumaini_150"], 5.0, 6.0, "the boda boda is middling, not unbreakable")
+	check(score[&"mbuzi_300"] < score[&"tumaini_150"], "a light trials bike is less tough than the boda boda")
+	check_between(score[&"marsabit_900"], 8.5, 10.0, "the big adventure bike is very tough")
+	for id: StringName in score:
+		check(id == &"marsabit_900" or score[id] < score[&"marsabit_900"], "%s tougher than the big adventure bike" % id)
+		check_between(score[id], 2.0, 9.9, "%s has room above and below" % id)
+	var order: Array[StringName] = [&"ndama_125", &"mbuzi_300", &"kongoni_240", &"savanna_450", &"nyati_650",
+			&"chalbi_450", &"marsabit_900"]
+	for i: int in order.size() - 1:
+		check(score[order[i]] < score[order[i + 1]], "%s should be less tough than %s" % [order[i], order[i + 1]])
+	check(score[&"duma_450"] < score[&"savanna_450"], "a bare motocrosser is less tough than a guarded enduro")
+	check(score[&"tsavo_1000"] > score[&"tumaini_150"], "the heavy scrambler beats the boda boda")
