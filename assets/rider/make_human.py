@@ -29,6 +29,23 @@ SOLE = 0.025  # thickness of the boot sole under the foot
 BODY_MIX = {"african": 0.6, "caucasian": 0.25, "asian": 0.15}
 FACE_MIX = {"african": 0.95, "caucasian": 0.05, "asian": 0.0}
 
+# Sculpting of the resting face, as (target under data/targets, amount): a firmer chin and jaw, lids a
+# little more open, an easier brow, and enough unevenness that the two sides are not mirror images.
+SCULPT = {
+    "chin/chin-prominent-incr": 0.55,
+    "chin/chin-bones-incr": 0.40,
+    "expression/units/african/eye-left-opened-up": 0.38,
+    "expression/units/african/eye-right-opened-up": 0.32,
+    "expression/units/african/eyebrows-left-inner-up": 0.18,
+    "expression/units/african/eyebrows-right-inner-up": 0.10,
+    "expression/units/african/eyebrows-left-up": 0.12,
+    "expression/units/african/mouth-corner-puller": 0.10,
+    "expression/units/african/mouth-compression": 0.16,
+    "asym/asym-brown-1-l": 0.35,
+    "asym/asym-mouth-1-r": 0.35,
+    "asym/asym-nose-2-l": 0.30,
+}
+
 # Parts of the base mesh that are kept, in order: their number is stored per vertex.
 PARTS = [("body",), ("helper-l-eye",), ("helper-r-eye",),
          ("helper-l-eyelashes-1", "helper-l-eyelashes-2", "helper-r-eyelashes-1", "helper-r-eyelashes-2"),
@@ -36,8 +53,11 @@ PARTS = [("body",), ("helper-l-eye",), ("helper-r-eye",),
 
 # Face blend shapes, mixed from the CC0 expression units bundled with the add-on.
 FACES = {
-    "blink": {"eye-left-closure": 1.0, "eye-right-closure": 1.0},
-    "eyes_closed": {"eye-left-closure": 1.0, "eye-right-closure": 1.0, "eyebrows-left-down": 0.25,
+    # Closing has to undo the resting lids' extra opening as well.
+    "blink": {"eye-left-closure": 1.0, "eye-right-closure": 1.0, "eye-left-opened-up": -0.38,
+              "eye-right-opened-up": -0.32},
+    "eyes_closed": {"eye-left-closure": 1.0, "eye-right-closure": 1.0, "eye-left-opened-up": -0.38,
+                    "eye-right-opened-up": -0.32, "eyebrows-left-down": 0.25,
                     "eyebrows-right-down": 0.25},
     "jaw_open": {"mouth-open": 0.9},
     "smile": {"mouth-corner-puller": 0.9, "mouth-elevation": 0.25, "eye-left-slit": 0.25, "eye-right-slit": 0.25},
@@ -76,10 +96,9 @@ def generate(race):
     return body, rig, me
 
 
-def expression_delta(units, count):
-    """Sum of expression targets, in Blender axes before the turn to face +Y."""
-    folder = os.path.join(os.path.dirname(TargetService_file), "..", "data", "targets", "expression", "units",
-                          "african")
+def target_delta(units, count, group="expression/units/african"):
+    """Sum of morph targets, in Blender axes before the turn to face +Y."""
+    folder = os.path.join(os.path.dirname(TargetService_file), "..", "data", "targets", group)
     delta = np.zeros((count, 3))
     for name, amount in units.items():
         with gzip.open(os.path.join(folder, name + ".target.gz"), "rt") as handle:
@@ -131,6 +150,7 @@ def main():
     t = np.clip((verts[:, 2] - (neck[2] + 0.035)) / 0.06, 0.0, 1.0)
     fade = (t * t * (3 - 2 * t))[:, None]
     verts = verts + ((face_verts - face_head) - (verts - head)) * fade
+    verts = verts + target_delta(SCULPT, len(verts), "") * fade
 
     bones = {}
     for bone in rig.data.bones:
@@ -196,7 +216,7 @@ def main():
     faces = faces_out
     shapes = {}
     for name, units in FACES.items():
-        delta = expression_delta(units, len(verts)) * turn * scale
+        delta = target_delta(units, len(verts)) * turn * scale
         shapes["face_" + name] = delta[keep].astype(np.float32)
     np.savez_compressed(
         os.path.join(HERE, "human_base.npz"),

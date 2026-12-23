@@ -5,10 +5,12 @@ extends Resource
 ## A range of natural skin tones, light to deep.
 const SKIN_TONES: Array[Color] = [
 	Color(0.88, 0.70, 0.58), Color(0.78, 0.58, 0.44), Color(0.67, 0.47, 0.33),
-	Color(0.55, 0.37, 0.25), Color(0.45, 0.29, 0.20), Color(0.35, 0.22, 0.15),
-	Color(0.26, 0.16, 0.11),
+	Color(0.54, 0.39, 0.29), Color(0.43, 0.30, 0.22), Color(0.30, 0.205, 0.155),
+	Color(0.21, 0.145, 0.115),
 ]
 
+## Hair styles carried by the model, as meshes named Hair_<name>.
+const HAIR: PackedStringArray = ["shaved", "crop", "twists", "cornrows"]
 const LODS: int = 3
 const GROUPS: PackedStringArray = ["Rider", "Head", "Helmet", "Goggles"]
 const DUST := Color(0.42, 0.26, 0.15)
@@ -93,11 +95,13 @@ void fragment() {
 @export var boots: Color = Color(0.16, 0.16, 0.18)
 @export var rubber: Color = Color(0.045, 0.045, 0.05)
 @export var metal: Color = Color(0.62, 0.63, 0.65)
-@export var skin: Color = Color(0.36, 0.23, 0.16)
+@export var skin: Color = Color(0.30, 0.205, 0.155)
 @export_range(0, 999) var number: int = 0 ## 0 hides it
 @export_range(0.0, 1.0) var dirt: float = 0.25 ## 0 fresh kit, 1 caked
 @export var helmet_on: bool = true ## false shows the bare head; the helmet can then be carried or hung up
 @export_range(0.0, 1.0) var stubble: float = 0.7 ## short facial hair, 0 clean shaven
+@export_enum("shaved", "crop", "twists", "cornrows") var hair: String = "crop" ## tucked away under the helmet
+@export var hair_color: Color = Color(0.055, 0.038, 0.030)
 
 const SKIN_SHADER: String = """
 shader_type spatial;
@@ -118,7 +122,7 @@ void fragment() {
 	ROUGHNESS = surface.g;
 	SPECULAR = 0.3;
 	NORMAL_MAP = texture(pore_map, UV * 14.0).rgb;
-	NORMAL_MAP_DEPTH = 0.3;
+	NORMAL_MAP_DEPTH = 0.45;
 	SSS_STRENGTH = 0.25;
 }
 """
@@ -147,6 +151,20 @@ func apply_to(rider: Node3D) -> void:
 		var carried := rider.find_child(group, true, false) as Node3D
 		if carried != null:
 			carried.visible = helmet_on
+	for style: String in HAIR:
+		var mesh := rider.find_child("Hair_" + style, true, false) as MeshInstance3D
+		if mesh == null:
+			continue
+		for surface: int in mesh.mesh.get_surface_count():
+			var base := mesh.mesh.surface_get_material(surface) as BaseMaterial3D
+			var copy := base.duplicate() as BaseMaterial3D
+			# Keeps its own name; only the colour is the rider's.
+			copy.albedo_color = hair_color
+			copy.roughness = 1.0
+			copy.metallic_specular = 0.1
+			mesh.set_surface_override_material(surface, copy)
+		mesh.set_meta(&"worn", style == hair and not helmet_on)
+		mesh.visible = style == hair and not helmet_on
 	var skeletons: Array[Node] = rider.find_children("*", "Skeleton3D", true, false)
 	if not skeletons.is_empty() and skeletons[0].find_children("*", "RiderCorrectives", false, false).is_empty():
 		skeletons[0].add_child(RiderCorrectives.new())
@@ -158,6 +176,11 @@ static func set_detail(rider: Node3D, level: int) -> void:
 		var meshes: Array[MeshInstance3D] = _lods(rider, group)
 		for i: int in meshes.size():
 			meshes[i].visible = i == clampi(level, 0, LODS - 1)
+	# Hair is too fine to matter far off.
+	for style: String in HAIR:
+		var hair_mesh := rider.find_child("Hair_" + style, true, false) as MeshInstance3D
+		if hair_mesh != null:
+			hair_mesh.visible = level < 2 and hair_mesh.get_meta(&"worn", false)
 	for node: Node in rider.find_children("*", "RiderCorrectives", true, false):
 		(node as RiderCorrectives).active = level < 2
 
@@ -176,11 +199,11 @@ func _material(slot: String, base: BaseMaterial3D) -> Material:
 		return _number_material()
 	if slot == "skin":
 		return _skin_material(base)
-	if slot == "goggle_lens" or slot in ["eyes", "cornea", "lashes", "teeth", "mouth", "hair"]:
+	if slot == "goggle_lens" or slot in ["eyes", "cornea", "glint", "lashes", "teeth", "mouth", "brows"]:
 		var copy := base.duplicate() as BaseMaterial3D
 		if slot == "goggle_lens":
 			copy.albedo_color = Color(goggle_lens, base.albedo_color.a)
-		elif slot == "hair" or slot == "lashes":
+		elif slot == "brows" or slot == "lashes":
 			# Fine hair catches no sky; left shiny it reads as grey.
 			copy.roughness = 1.0
 			copy.metallic_specular = 0.1

@@ -398,6 +398,36 @@ func test_helmet_comes_off_to_show_a_whole_head() -> void:
 	other.free()
 
 
+func test_one_hair_style_shows_and_the_helmet_hides_it() -> void:
+	var rider: Node3D = _rider()
+	var look := RiderLook.new()
+	for style: String in RiderLook.HAIR:
+		look.hair = style
+		look.helmet_on = false
+		look.hair_color = Color(0.3, 0.1, 0.05)
+		look.apply_to(rider)
+		for other: String in RiderLook.HAIR:
+			var mesh := rider.find_child("Hair_" + other, true, false) as MeshInstance3D
+			check(mesh != null, "hair mesh " + other)
+			check(mesh.visible == (other == style), "%s worn: %s visible is %s" % [style, other, mesh.visible])
+		var worn := rider.find_child("Hair_" + style, true, false) as MeshInstance3D
+		check((worn.get_surface_override_material(0) as BaseMaterial3D).albedo_color.is_equal_approx(look.hair_color),
+				"hair takes the colour")
+		var box: AABB = worn.get_aabb()
+		check(box.end.y > _mesh(rider, 0, "Head").get_aabb().end.y - 0.002, style + " reaches the crown")
+		check(box.position.y > 1.60, style + " stays on the head")
+		RiderLook.set_detail(rider, 2)
+		check(not worn.visible, "no hair far off")
+		RiderLook.set_detail(rider, 0)
+		check(worn.visible, "hair returns close up")
+		look.helmet_on = true
+		look.apply_to(rider)
+		check(not worn.visible, style + " is hidden under the helmet")
+		RiderLook.set_detail(rider, 0)
+		check(not worn.visible, "and stays hidden when the level is set")
+	rider.free()
+
+
 func test_helmet_origin_sits_inside_it_and_it_covers_the_head() -> void:
 	var rider: Node3D = _rider()
 	var helmet: MeshInstance3D = _mesh(rider, 0, "Helmet")
