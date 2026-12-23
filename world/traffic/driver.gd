@@ -25,8 +25,9 @@ static func toward(v: float, wanted: float, accel: float, hardest: float, room: 
 static func wanted(kind: VehicleKinds.Kind, road: StringName, radius: float, grade: float) -> float:
 	var v: float = kind.pace * float(VehicleKinds.PACE.get(road, 0.5))
 	if grade > 0.0:
-		v *= 1.0 - minf(grade * 6.0 * kind.heavy, 0.55)
+		# No faster up the hill than the engine can lift the weight, rolling included.
+		v = minf(v, kind.power / (kind.gross * 9.81 * (grade + 0.012)))
 	else:
 		# This escarpment is taken carefully on the way down, most of all with a load behind.
-		v *= 1.0 - minf(-grade * (1.0 + 3.0 * kind.heavy), 0.4)
+		v *= 1.0 - minf(-grade * (1.0 + 3.0 * kind.descent), 0.4)
 	return minf(v, sqrt(kind.sideways * radius))

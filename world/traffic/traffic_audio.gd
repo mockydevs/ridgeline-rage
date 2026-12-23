@@ -62,12 +62,16 @@ func update(vehicles: Array, eye: Vector3, delta: float) -> void:
 		# Up through the gears: the note climbs and drops back as the speed rises.
 		var gear: float = fmod(v.speed, 7.0) / 7.0 if v.speed > 6.0 else v.speed / 7.0
 		_engines[i].pitch_scale = 0.75 + gear * 0.7 + clampf(v.accel, 0.0, 1.5) * 0.12
-		_engines[i].volume_db = -9.0 + clampf(v.accel, -1.0, 1.5) * 3.0 + v.kind.heavy * 4.0
+		_engines[i].volume_db = -9.0 + clampf(v.accel, -1.0, 1.5) * 3.0 + v.kind.descent * 4.0
+		if v.kind.engine == &"electric":
+			# A motor's whine climbs with the speed, and at a standstill there is nothing at all.
+			_engines[i].pitch_scale = 0.4 + v.speed / 14.0
+			_engines[i].volume_db = linear_to_db(clampf(v.speed / 6.0, 0.0001, 1.0)) - 17.0 + absf(v.accel) * 2.0
 		_tyres[i].volume_db = linear_to_db(clampf(v.speed / 25.0, 0.001, 1.0)) - 6.0
 		_tyres[i].pitch_scale = 0.7 + v.speed / 50.0
 		if v.horn > 0.0 and not _horns[i].playing:
 			_horns[i].stream = _stream(&"horn")
-			_horns[i].pitch_scale = 1.35 - v.kind.heavy * 0.55
+			_horns[i].pitch_scale = 1.35 - v.kind.descent * 0.55
 			_horns[i].play()
 		elif v.horn <= 0.0 and _horns[i].playing:
 			_horns[i].stop()
@@ -118,6 +122,11 @@ static func _stream(label: StringName) -> AudioStreamWAV:
 			_engine(out, rng, 46.0, 0.006, 0.45, 0.4)
 		&"big_diesel":
 			_engine(out, rng, 30.0, 0.012, 0.6, 0.5)
+		&"electric":
+			# Whole cycles in the second, so that it loops.
+			for i: int in out.size():
+				var t: float = float(i) / RATE
+				out[i] = sin(TAU * 420.0 * t) + 0.35 * sin(TAU * 1260.0 * t) + 0.15 * sin(TAU * 2110.0 * t)
 		&"tyre":
 			var low: float = 0.0
 			for i: int in out.size():
@@ -155,3 +164,9 @@ static func _engine(out: PackedFloat32Array, rng: RandomNumberGenerator, firing:
 			var fall: float = exp(-i / (decay * RATE))
 			tone = lerpf(tone, rng.randf_range(-1.0, 1.0), 0.5)
 			out[(start + i) % out.size()] += amp * fall * (sin(TAU * firing * 3.0 * i / RATE) + tone * clatter)
+
+
+## A sound still playing when its player is freed is held until the mixer lets go of it.
+func _exit_tree() -> void:
+	for player: AudioStreamPlayer3D in _engines + _tyres + _horns:
+		player.stop()

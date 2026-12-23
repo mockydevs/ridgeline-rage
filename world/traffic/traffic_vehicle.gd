@@ -32,6 +32,7 @@ var blocked: float = 0.0 ## s standing behind something that can be driven round
 var standing: float = 0.0 ## s standing at all
 var halt: float = 0.0 ## s for which the driver stays stopped, after touching a bike
 var passing_left: float = 0.0 ## m still to go before it may return to its lane
+var swerving: bool = false ## eased over to clear somebody
 var twin: int = -1 ## the lane the other way that it is intruding on
 var horn: float = 0.0 ## s the horn still sounds
 var horn_wait: float = 0.0

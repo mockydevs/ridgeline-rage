@@ -5,18 +5,20 @@ extends Node3D
 
 const LOD_NEAR: float = 45.0
 const LOD_FAR: float = 130.0
-const WHEELS_END: float = 220.0
+const WHEELS_END: float = LOD_FAR ## beyond it the far body has its own
 const MOVING_PARTS: float = 70.0 ## m within which wheels turn and the body sways
 const PAINT: Array[Color] = [Color(0.86, 0.86, 0.83), Color(0.70, 0.72, 0.74), Color(0.12, 0.13, 0.15),
 		Color(0.55, 0.07, 0.06), Color(0.08, 0.20, 0.48), Color(0.10, 0.35, 0.22), Color(0.85, 0.62, 0.06),
 		Color(0.80, 0.30, 0.06)]
 
 static var _materials: Dictionary = {}
+## Held on to: loading a model again while driving would stall a frame.
+static var _scenes: Dictionary = {}
 static var _parts: Dictionary = {} # kind id -> Dictionary of meshes
 
 var _sprung: Node3D
 var _wheels: Array = [] # [node, rest transform, front, radius]
-var _lamps: Dictionary = {&"light_brake": [], &"light_turn_L": [], &"light_turn_R": []} # [mesh instance, surface]
+var _lamps: Dictionary = {&"light_front": [], &"light_brake": [], &"light_turn_L": [], &"light_turn_R": []} # [mesh instance, surface]
 var _lit: Dictionary = {}
 var _trailer: Node3D
 var _trailer_wheels: Array = []
@@ -62,7 +64,9 @@ func _model(kind: VehicleKinds.Kind, into: Node3D, colour: int, wheels: Array) -
 	var path: String = VehicleKinds.DIR.path_join("%s.glb" % kind.id)
 	var root: Node3D
 	if ResourceLoader.exists(path):
-		root = (load(path) as PackedScene).instantiate()
+		if not _scenes.has(path):
+			_scenes[path] = load(path)
+		root = (_scenes[path] as PackedScene).instantiate()
 	else:
 		root = _stand_in(kind)
 	into.add_child(root)
@@ -115,7 +119,7 @@ static func _range(mesh: MeshInstance3D, from: float, to: float, shadows: bool) 
 
 
 static func _painted(base: Material, colour: int) -> Material:
-	var key: String = "paint_%d_%d" % [base.get_instance_id(), colour]
+	var key: String = "paint_%s_%d" % [base.resource_path, colour]
 	if not _materials.has(key):
 		var material: Material = base.duplicate()
 		if material is BaseMaterial3D:
@@ -127,7 +131,11 @@ static func _painted(base: Material, colour: int) -> Material:
 static func _lamp(label: StringName) -> StandardMaterial3D:
 	var key: String = "lit_%s" % label
 	if not _materials.has(key):
-		var colour := Color(1.0, 0.08, 0.04) if label == &"light_brake" else Color(1.0, 0.55, 0.05)
+		var colour := Color(1.0, 0.55, 0.05)
+		if label == &"light_brake":
+			colour = Color(1.0, 0.08, 0.04)
+		elif label == &"light_front":
+			colour = Color(1.0, 0.95, 0.8)
 		var material: StandardMaterial3D = _plain(key, colour, 0.4)
 		material.emission_enabled = true
 		material.emission = colour
@@ -142,6 +150,7 @@ func show_vehicle(v: TrafficVehicle, distance: float, shift: Vector3, delta: flo
 	if _trailer != null:
 		_trailer.transform = Transform3D(v.trailer_basis, v.trailer_position + shift)
 	var blink: bool = fmod(_time, 0.8) < 0.4
+	_light(&"light_front", v.kind.lamps_on)
 	_light(&"light_brake", v.braking)
 	_light(&"light_turn_L", v.indicator < 0 and blink)
 	_light(&"light_turn_R", v.indicator > 0 and blink)
@@ -269,6 +278,9 @@ static func _make_parts(kind: VehicleKinds.Kind) -> Dictionary:
 				["paint", -9.3, 2.2, h - 0.5, h - 0.15, w * 0.7, 0.3, 0.3],
 				["paint", -9.3, 2.2, 1.35, 1.6, w * 0.7, 0.0, 0.0],
 				["dark", -7.3, 2.5, 0.95, 1.35, w * 0.45, 0.0, 0.0]]
+	if blocks.is_empty():
+		# A kind whose model is still to come: a plain body of its size.
+		blocks = [["paint", -half, half, floor_y, h, w, 0.2, 0.1]]
 	var near := {}
 	var mid := {}
 	for block: Array in blocks:

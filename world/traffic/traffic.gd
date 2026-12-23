@@ -12,12 +12,14 @@ const HIDDEN_APPEAR: float = 120.0 ## m: closer than this nothing comes even beh
 const GONE: float = 450.0 ## m: further than this from everybody a vehicle is taken away
 const BODY_REACH: float = 60.0
 const THINK: float = 0.1 ## s between a driver's looks at the road
+const STOP_BACK: float = 3.5 ## m a driver waits short of a junction, clear of anyone swinging through it
 const NEAR: float = 90.0 ## m from anybody within which a vehicle moves every step
 const FAR_STEP: float = 0.033 ## s between moves of the others
 const POPULATE: float = 0.25
 const DENSITY: Dictionary = {&"trunk": 16.0, &"tertiary": 6.0, &"unclassified": 3.0} ## per km of road
 const SPAWN_EVERY: float = 20.0 ## m between the places a vehicle may start from
 const CRAB: float = 0.65 ## m sideways per m forward, at most
+const SWERVE: float = 0.8 ## m towards the verge at most, to clear somebody without stopping
 const COLOURS: int = 8
 const OVER_HITCH: float = 1.2 ## m of trailer ahead of its hitch
 const LAYER: int = 2 ## the bikes' layer, which they and thrown riders collide with
@@ -71,7 +73,8 @@ static func for_map(map: RideMap, share: float = 1.0, seed_value: int = 1) -> Tr
 	var traffic := Traffic.new()
 	traffic.name = "Traffic"
 	traffic.amount = share
-	traffic.setup(data["roads"], map.height_at, seed_value)
+	# Bound to the map's node: a Callable would not keep the RideMap itself alive.
+	traffic.setup(data["roads"], Callable(map.node, &"height_at"), seed_value)
 	var lines: Array[Curve3D] = [map.trail()]
 	lines.append_array(map.shortcuts())
 	for line: Curve3D in lines:
@@ -336,8 +339,8 @@ func spawn(kind_id: StringName, lane_id: int, s: float, speed: float = -1.0) -> 
 	v.colour = _rng.randi_range(0, COLOURS - 1)
 	v.eagerness = _rng.randf_range(0.85, 1.12)
 	v.headway = _rng.randf_range(1.1, 1.8)
-	if kind_id == &"truck":
-		v.trailer = VehicleKinds.of(&"trailer_box" if _rng.randf() < 0.6 else &"trailer_tank")
+	if not kind.tows.is_empty():
+		v.trailer = VehicleKinds.of(kind.tows[_rng.randi_range(0, kind.tows.size() - 1)])
 		v.fifth = kind.coupling
 		v.hitch = v.trailer.coupling
 		v.trailer_reach = v.trailer.wheelbase
@@ -348,7 +351,7 @@ func spawn(kind_id: StringName, lane_id: int, s: float, speed: float = -1.0) -> 
 	v.s = s
 	v.speed = speed if speed >= 0.0 else TrafficDriver.wanted(kind, lane.kind, lane.radius_at(s), lane.grade_at(s)) \
 			* v.eagerness
-	if kind_id in [&"matatu", &"minibus"]:
+	if kind.group in [&"matatu", &"bus"]:
 		v.stop_at = _rng.randf_range(120.0, 600.0)
 	_extend(v)
 	_pose(v)
@@ -471,6 +474,9 @@ func _think(v: TrafficVehicle, since: float) -> void:
 	var obstacle_room: float = INF ## to the nearest thing that could be driven round
 	var obstacle: Array = []
 	var offset: float = -v.s
+	var swerve: float = 0.0
+	var may_swerve: bool = v.trailer == null and v.passing_left <= 0.0 and v.stopping <= 0.0 and v.indicator == 0 \
+			and lane.node < 0
 	for lane_id: int in v.route:
 		if offset > look:
 			break
@@ -500,7 +506,17 @@ func _think(v: TrafficVehicle, since: float) -> void:
 				continue
 			var room: float = centre - block.half - v.front
 			var lat: float = v.lateral if room < 1.5 else v.lateral_target
-			if absf(block.lateral - lat) >= kind.width * 0.5 + block.width + 0.35:
+			var reach: float = kind.width * 0.5 + block.width + 0.35
+			# Somebody off to the right of the way: ease over towards the verge and go by gently.
+			var shift: float = reach - block.lateral
+			if may_swerve and lane_id == v.route[0] and shift <= SWERVE and block.lateral > 0.3 and room < 45.0 \
+					and centre + block.half > -v.back and block.speed > -0.5:
+				swerve = maxf(swerve, shift + 0.1)
+				if absf(block.lateral - v.lateral) >= reach - 0.1:
+					a = minf(a, TrafficDriver.toward(v.speed, maxf(block.speed + 5.0, 8.0), kind.accel, kind.brake,
+							INF, 0.0, v.headway, 2.0))
+					continue
+			elif absf(block.lateral - lat) >= reach:
 				continue
 			var response: float = TrafficDriver.toward(v.speed, wanted, kind.accel, kind.brake, room, block.speed,
 					v.headway, 4.5)
@@ -512,6 +528,13 @@ func _think(v: TrafficVehicle, since: float) -> void:
 				obstacle = [centre + block.half, block.lateral, block.width * 2.0]
 		offset += net.lanes[lane_id].length
 
+	if swerve > 0.0:
+		v.swerving = true
+		v.lateral_target = -swerve
+	elif v.swerving:
+		v.swerving = false
+		if may_swerve:
+			v.lateral_target = 0.0
 	a = minf(a, _junctions(v, wanted, look))
 	a = minf(a, _crossings(v, wanted, since))
 	a = minf(a, _passengers(v, wanted, since))
@@ -566,15 +589,20 @@ func _junctions(v: TrafficVehicle, wanted: float, look: float) -> float:
 			var room: float = offset - v.front
 			if room > minf(look, v.speed * v.speed / 4.0 + 14.0):
 				break
-			if not _request(v, lane):
-				return TrafficDriver.toward(v.speed, wanted, v.kind.accel, v.kind.brake, room + 0.4, 0.0, 0.3, 0.8)
+			if not _request(v, lane, v.route[k - 1]):
+				return TrafficDriver.toward(v.speed, wanted, v.kind.accel, v.kind.brake, room - STOP_BACK, 0.0, 0.3, 0.8)
 		offset += lane.length
 		if offset > look:
 			break
 	return INF
 
 
-func _request(v: TrafficVehicle, connector: RoadNet.Lane) -> bool:
+func _request(v: TrafficVehicle, connector: RoadNet.Lane, approach: int) -> bool:
+	# Never ahead of somebody in front in the same lane, or each would wait for the other.
+	for other: TrafficVehicle in _occupants[approach]:
+		if other != v and other.route[0] == approach and (v.route[0] != approach or other.s > v.s) \
+				and not other.holds.any(func(id: int) -> bool: return net.lanes[id].node == connector.node):
+			return false
 	var node: int = connector.node
 	var holders: Array = _holds.get_or_add(node, [])
 	var queue: Array = _queues.get_or_add(node, [])
@@ -683,6 +711,8 @@ func _passengers(v: TrafficVehicle, wanted: float, since: float) -> float:
 	if v.stopping > 0.0:
 		v.stopping -= since
 		v.indicator = -1 if v.stopping > 2.5 else 1
+		if v.stopping <= 0.0 and not _clear_to_pull_out(v):
+			v.stopping = 0.5
 		if v.stopping <= 0.0:
 			v.stopping = 0.0
 			v.lateral_target = 0.0
@@ -711,6 +741,24 @@ func _passengers(v: TrafficVehicle, wanted: float, since: float) -> float:
 	return TrafficDriver.toward(v.speed, wanted, v.kind.accel, v.kind.brake, v.stop_at + 0.5, 0.0, 0.3, 0.8)
 
 
+## Nobody alongside, going by or close behind at speed.
+func _clear_to_pull_out(v: TrafficVehicle) -> bool:
+	var lane_id: int = v.route[0]
+	for other: TrafficVehicle in _occupants[lane_id]:
+		if other == v:
+			continue
+		var span: Array = _span(other, lane_id)
+		if span.is_empty() or span[0] > v.s + v.front + 3.0:
+			continue
+		var behind: float = v.s - v.back - span[1]
+		if behind > 8.0 + other.speed * 2.0:
+			continue
+		if (other.passing_left > 0.0 and (other.speed > 0.5 or span[1] > v.s - v.back)) \
+				or (other.speed > 1.0 and span[1] > v.s - v.back - 8.0 - other.speed * 2.0):
+			return false
+	return true
+
+
 func _sound(v: TrafficVehicle, seconds: float) -> void:
 	v.horn = seconds
 	v.horn_wait = 4.0 + _rng.randf() * 3.0
@@ -723,7 +771,8 @@ func _start_passing(v: TrafficVehicle, obstacle: Array) -> void:
 		return
 	# Out to whichever side of it needs less: a matatu at the verge is passed on the right.
 	var side: float = obstacle[1] + (v.kind.width + obstacle[2]) * 0.5 + 0.55
-	if side > 2.0 * lane.offset + 0.4:
+	# It only moves sideways as it goes forward: there must be road enough to get out.
+	if side > 2.0 * lane.offset + 0.4 or absf(side - v.lateral) > maxf(v.gap - 0.3, 0.0) * CRAB:
 		return
 	var far: float = obstacle[0]
 	for block: Block in _blocks.get(v.route[0], []):
@@ -936,6 +985,7 @@ func _touching_bikes() -> void:
 					Vector3(v.trailer.width, v.trailer.height, v.trailer.length), at)):
 				if v.halt <= 0.0:
 					_sound(v, 1.2)
+					_throw(v, bike as RigidBody3D)
 				v.halt = 4.0
 				v.passing_left = 0.0
 				v.lateral_target = v.lateral
@@ -945,6 +995,19 @@ static func _overlaps(basis: Basis, position: Vector3, size: Vector3, at: Vector
 	var local: Vector3 = at - position
 	return absf(local.dot(basis.x)) < size.x * 0.5 + 0.45 and absf(local.dot(basis.z)) < size.z * 0.5 + 0.9 \
 			and local.y > -1.5 and local.y < size.y
+
+
+## A hard knock: the bike goes up and out of the vehicle's way, not under its wheels, and the
+## driver loses speed with the blow.
+func _throw(v: TrafficVehicle, bike: RigidBody3D) -> void:
+	if bike == null or (v.velocity - bike.linear_velocity).length() < 4.0:
+		return
+	var side: float = signf((bike.global_position - v.position).dot(v.basis.x))
+	var push: Vector3 = v.basis.x * (side if side != 0.0 else -1.0) * 3.0 + Vector3.UP * 1.8
+	# Run into from behind it is carried forward too; riding into a standing lorry only bounces off.
+	push += v.forward() * maxf(v.speed - maxf(bike.linear_velocity.dot(v.forward()), 0.0), 0.0) * 0.4
+	bike.apply_central_impulse(push * bike.mass)
+	v.speed *= 0.6
 
 
 func _update_bodies() -> void:
@@ -980,7 +1043,8 @@ func _body(kind: VehicleKinds.Kind, at: Transform3D, trailer: bool) -> Animatabl
 	body.collision_mask = 0
 	body.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	body.transform = at
-	var clearance: float = 0.9 if trailer else minf(kind.wheel_radius, 0.4)
+	# Low, or a bike lying down would slide in underneath.
+	var clearance: float = 0.9 if trailer else 0.12
 	var middle: float = trailer_middle(kind) if trailer else 0.0
 	_box(body, Vector3(kind.width, kind.height - clearance, kind.length), Vector3(0.0, (kind.height + clearance) * 0.5, middle))
 	if trailer:

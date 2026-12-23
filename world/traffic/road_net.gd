@@ -9,8 +9,8 @@ const STEP: float = 2.0 ## m between points, about: each lane divides its length
 ## Distance of a lane's middle from the centre line, by kind of road. Other kinds get no lanes.
 const OFFSETS: Dictionary = {&"trunk": 2.2, &"tertiary": 1.4, &"unclassified": 1.4}
 const JOIN: float = 4.0 ## m: road ends this close to a road are joined to it
-const TRIM: float = 9.0 ## m of road given over to the junction at each road that meets it
-const CLEAR: float = 2.8 ## m between connector middles below which two may not be used at once
+const TRIM: float = 11.0 ## m of road given over to the junction at each road that meets it
+const CLEAR: float = 3.6 ## m between connector middles below which two may not be used at once
 const WIDEN: float = 0.7 ## m at most that a lane moves outwards in a tight bend, as real roads do
 const CELL: float = 8.0
 
@@ -162,6 +162,9 @@ func _make_lanes(lines: Array) -> void:
 			for to: Lane in outgoing[node]:
 				var back: bool = to.id == from.twin
 				if back and node_degrees[node] > 1:
+					continue
+				# Nobody swings a lorry back round the point of a fork: there is another way.
+				if not back and node_degrees[node] > 2 and from.heading(from.length - 25.0).dot(to.heading(25.0)) < -0.5:
 					continue
 				var link: Lane = _connector(from, to, back)
 				link.node = node

@@ -1,6 +1,6 @@
-extends "res://tests/unit/test_traffic_soak.gd"
-## The other quarter of an hour, where the side road meets the highway.
+extends TestCase
+## The other ten minutes, where the side road meets the highway.
 
 
-func test_no_overlap_and_no_jam_at_the_junctions() -> void:
-	_soak(&"trunk", 9)
+func test_ten_minutes_beside_the_highway() -> void:
+	TrafficSoak.run(self, &"trunk", 9)
