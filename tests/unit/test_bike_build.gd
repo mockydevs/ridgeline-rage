@@ -211,6 +211,7 @@ func test_round_trip_through_json_text() -> void:
 
 
 func test_hostile_input() -> void:
+	var stock_number: int = BikeCatalog.bike(&"savanna_450").look.number
 	for data: Dictionary in [{}, {"model": "nothing"}, {"model": 7}, {"model": null}, {"model": [BIKE]},
 			{"model": "x".repeat(100000)}]:
 		check(BikeBuild.from_dict(data) == null, "no bike from %s" % str(data).left(60))
@@ -219,7 +220,7 @@ func test_hostile_input() -> void:
 		var build: BikeBuild = BikeBuild.from_dict({"model": "savanna_450", "parts": value, "paint": value,
 				"graphic": value, "number": value, "extra": value})
 		check(build != null and build.fitted.is_empty() and build.paint.is_empty()
-				and build.graphic == "" and build.number == 0, "stock from %s" % str(value).left(40))
+				and build.graphic == "" and build.number == stock_number, "stock from %s" % str(value).left(40))
 		var nested: BikeBuild = BikeBuild.from_dict({"model": "savanna_450",
 				"parts": {"tyres": value, "engine": value, value: value},
 				"paint": {"primary": value, "seat_color": value}})
@@ -230,10 +231,10 @@ func test_hostile_input() -> void:
 			"paint": {"primary": "red-ish", "secondary": "#00ff0000", "glow": "ff0000"}})
 	check(mixed.fitted.size() == 1 and mixed.fitted.get(&"brakes") == &"brake_bigbite", "only the valid part")
 	check(mixed.paint.size() == 1 and mixed.paint[&"secondary"] == Color(0, 1, 0, 1), "no invisible paint")
-	check(mixed.number == 0, "fractional number dropped")
+	check(mixed.number == stock_number, "fractional number dropped")
 	var huge: Variant = JSON.parse_string('{"model":"savanna_450","number":1e308}')
-	check(BikeBuild.from_dict(huge).number == 0, "enormous number from text")
-	check(BikeBuild.from_dict({"model": "savanna_450", "number": 1000}).number == 0, "number too large")
+	check(BikeBuild.from_dict(huge).number == stock_number, "enormous number from text")
+	check(BikeBuild.from_dict({"model": "savanna_450", "number": 1000}).number == stock_number, "number too large")
 
 
 func _check_rating(part_id: StringName, key: String, direction: int, category: String = "enduro") -> void:

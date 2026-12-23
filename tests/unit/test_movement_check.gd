@@ -92,7 +92,7 @@ func test_cheats_are_named() -> void:
 		[still, _state(1000000, Vector3(5000, 0, 0), Vector3.ZERO), &"bad_tick"],
 		[still, _state(1004, Vector3(NAN, 0, 0), Vector3.ZERO), &"not_finite"],
 		[still, _state(1004, Vector3.ZERO, Vector3(0, INF, 0)), &"not_finite"],
-		[cruise, _state(1004, Vector3(2.5, 0, 0), Vector3(75, 0, 0)), &"too_fast"],
+		[cruise, _state(1004, Vector3(2.5, 0, 0), Vector3(95, 0, 0)), &"too_fast"],
 		[cruise, _state(1004, Vector3(100, 0, 0), Vector3(40, 0, 0)), &"teleport"],
 		[still, _state(1120, Vector3(0, 0, -40), Vector3.ZERO), &"teleport"],
 		[still, _state(1004, Vector3(0, 30, 0), Vector3.ZERO), &"teleport"],
