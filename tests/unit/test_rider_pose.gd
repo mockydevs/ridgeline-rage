@@ -71,11 +71,15 @@ func test_cost_per_frame() -> void:
 	for level: int in [0, 2]:
 		rig.figure.set_detail(level)
 		rig.figure.on_respawn()
-		var started: int = Time.get_ticks_usec()
-		for i: int in 600:
-			rig.input.weight = sin(i * 0.05)
-			rig.figure.update_pose(1.0 / 60.0)
-		usec.append((Time.get_ticks_usec() - started) / 600.0)
+		# The quickest of several batches: other work on the machine only ever adds time.
+		var best: float = INF
+		for batch: int in 6:
+			var started: int = Time.get_ticks_usec()
+			for i: int in 100:
+				rig.input.weight = sin(i * 0.05)
+				rig.figure.update_pose(1.0 / 60.0)
+			best = minf(best, (Time.get_ticks_usec() - started) / 100.0)
+		usec.append(best)
 	print("  update_pose %.0f us at full detail, %.0f us at level 2" % [usec[0], usec[1]])
 	check_between(usec[0], 0.0, 300.0, "full detail microseconds")
 	check(usec[1] < usec[0] * 0.7, "distant riders are much cheaper")

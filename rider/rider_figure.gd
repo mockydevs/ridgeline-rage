@@ -18,7 +18,8 @@ const GRAVITY: float = 9.8
 
 var pose: RiderPose
 var ragdoll: RiderRagdoll
-var recovery: RiderRecovery = RiderRecovery.new()
+## What plays after a crash; replace it before recover_to_bike() to change the performance.
+var recovery: RiderRecovery = RiderMotionRecovery.new() if RiderMotionRecovery.available() else RiderRecovery.new()
 var intent: RiderPose.Intent = RiderPose.Intent.new()
 var reactions: RiderReactions = RiderReactions.new()
 
@@ -73,12 +74,12 @@ func setup(bike: Bike, visual: BikeVisual) -> void:
 func update_pose(delta: float) -> void:
 	if pose == null or not is_instance_valid(_visual):
 		return
+	if _recovering:
+		_recover(delta)
+		return
 	global_transform = _visual.global_transform
 	if ragdoll != null:
 		ragdoll.drive(pose, global_transform)
-		return
-	if _recovering:
-		_recover(delta)
 		return
 	if _detail >= 2 and not _fresh:
 		_waited += delta
@@ -141,22 +142,53 @@ func on_crash() -> void:
 	_bike.set_rider_collision(false)
 
 
+## True once a thrown rider has all but stopped moving.
+func is_at_rest() -> bool:
+	if ragdoll == null:
+		return false
+	for body: RigidBody3D in ragdoll.bodies:
+		if body.linear_velocity.length_squared() > 0.25:
+			return false
+	return true
+
+
 ## Gets up from wherever the ragdoll lies and onto the bike standing at bike_transform. Emits
-## `recovered` once seated; on_respawn() cuts it short.
+## `recovered` once seated; on_respawn() cuts it short. While it runs, get_bike_lift() says how
+## far the rider has heaved the bike up, for whoever is moving the fallen bike.
 func recover_to_bike(bike_transform: Transform3D) -> void:
 	if ragdoll == null:
 		return
+	global_transform = _visual.global_transform
 	ragdoll.drive(pose, global_transform)
-	var frame: Basis = global_basis.orthonormalized()
-	var turns: Array[Basis] = []
-	for slot: int in RiderPose.BONES:
-		turns.append((frame * pose.turn[slot]).orthonormalized())
-	var hips: Vector3 = global_transform * pose.joint[RiderPose.HIPS]
-	recovery.begin(pose, hips, turns, bike_transform, bike_transform * _seated_hips, get_world_3d().direct_space_state)
 	remove_child(ragdoll)
 	ragdoll.queue_free()
 	ragdoll = null
 	_recovering = true
+	recovery.begin(self, bike_transform, bike_transform * _seated_hips)
+
+
+func get_bike_lift() -> float:
+	return recovery.lift if _recovering else 1.0
+
+
+func detail() -> int:
+	return _detail
+
+
+## Poses the rider seated at rest on a bike standing at bike_transform and returns where the
+## figure is for that. For recoveries, which blend into it.
+func seat_now(bike_transform: Transform3D) -> Transform3D:
+	pose.skeleton.reset_bone_poses()
+	pose.set_fingers(1.0 if _detail < 2 else 0.0)
+	var still := RiderPose.Intent.new()
+	still.world_up = bike_transform.basis.orthonormalized().transposed() * Vector3.UP
+	for side: int in 2:
+		_mounts.grips[side] = _visual.grip_transform(side == 1)
+		_mounts.pegs[side] = _visual.peg_transform(side == 1).origin
+	_mounts.seat = _visual.seat_transform().origin
+	global_transform = bike_transform
+	pose.solve(still, _mounts)
+	return bike_transform
 
 
 func is_recovering() -> bool:
@@ -170,6 +202,8 @@ func on_respawn() -> void:
 	if is_instance_valid(_bike):
 		_bike.set_rider_collision(true)
 	if pose != null:
+		# A recovery poses bones the riding pose never touches.
+		pose.skeleton.reset_bone_poses()
 		pose.set_fingers(1.0 if _detail < 2 else 0.0)
 	_curl = PackedFloat32Array([1.0, 1.0])
 	_fresh = true
@@ -196,6 +230,8 @@ func set_detail(level: int) -> void:
 
 ## Where the rider is, for the camera.
 func get_ragdoll_position() -> Vector3:
+	if _recovering:
+		return recovery.hips_position()
 	if ragdoll != null:
 		return ragdoll.pelvis_position()
 	if pose == null:
@@ -204,13 +240,7 @@ func get_ragdoll_position() -> Vector3:
 
 
 func _recover(delta: float) -> void:
-	var done: bool = recovery.step(delta)
-	var to_figure: Basis = global_basis.orthonormalized().transposed()
-	for slot: int in RiderPose.BONES:
-		pose.turn[slot] = to_figure * recovery.turns[slot]
-	pose.joint[RiderPose.HIPS] = global_transform.affine_inverse() * recovery.hips
-	pose.apply()
-	if done:
+	if recovery.step(delta):
 		on_respawn()
 		recovered.emit()
 
