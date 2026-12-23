@@ -142,9 +142,10 @@ static func seat(kit: MeshKit, look: BikeLook, at: BikeLayout) -> void:
 				_st(zs, h - 0.075, h, 0.095, 0.075, 3.0), _st(zr - 0.1, h - 0.06, h + 0.012, 0.09, 0.07, 3.0),
 				_st(zr + 0.03, h - 0.035, h + 0.022, 0.06, 0.045, 2.6)]
 		"bench":
-			stations = [_st(zf, h - 0.085, h - 0.015, 0.07, 0.06), _st(zf + 0.08, h - 0.1, h + 0.002, 0.125, 0.115, 3.2),
-				_st(zs, h - 0.1, h, 0.135, 0.12, 3.2), _st(zr, h - 0.09, h + 0.008, 0.125, 0.11, 3.2),
-				_st(zr + 0.07, h - 0.07, h - 0.01, 0.07, 0.06)]
+			# Long and flat: room for a rider and a passenger.
+			stations = [_st(zf, h - 0.085, h - 0.015, 0.07, 0.06), _st(zf + 0.08, h - 0.1, h + 0.002, 0.125, 0.115, 3.4),
+				_st(zs, h - 0.1, h, 0.138, 0.125, 3.4), _st(zr + 0.09, h - 0.095, h + 0.002, 0.135, 0.122, 3.4),
+				_st(zr + 0.145, h - 0.075, h - 0.012, 0.09, 0.08, 3.0)]
 		"stepped":
 			stations = [_st(zf, h - 0.08, h - 0.01, 0.065, 0.05), _st(zs - 0.04, h - 0.09, h - 0.005, 0.135, 0.12, 3.0),
 				_st(zs + 0.08, h - 0.08, h + 0.012, 0.135, 0.12, 3.0), _st(zs + 0.15, h - 0.07, h + 0.088, 0.11, 0.09, 3.0),
@@ -315,15 +316,34 @@ static func windscreen(kit: MeshKit, look: BikeLook, at: BikeLayout) -> void:
 	var tower: bool = look.headlight == "tower"
 	var y: float = at.head_top_y + (0.09 if tower else 0.04)
 	var z: float = at.fork_point(at.head_top_y).z - (0.11 if tower else 0.13)
-	var tall: float = 0.2 if look.wind == "rally_screen" else 0.34
-	var wide: float = 0.2 if look.wind == "rally_screen" else 0.34
-	var path := PackedVector3Array([Vector3(0, y, z), Vector3(0, y + tall * 0.55, z + tall * 0.22), Vector3(0, y + tall, z + tall * 0.55)])
-	var smooth: PackedVector3Array = kit.curve(path, 4)
+	var tall: float = 0.19 if look.wind == "rally_screen" else 0.31
+	var wide: float = 0.21 if look.wind == "rally_screen" else 0.32
+	var drop: float = 0.065
+	# Curved sheet with a semicircular top edge.
+	var path := PackedVector3Array()
 	var widths := PackedFloat32Array()
-	for i: int in smooth.size():
-		var t: float = float(i) / (smooth.size() - 1)
-		widths.append(wide * (1.0 - 0.45 * t * t))
-	kit.shell(BikeMaterials.screen(), smooth, widths, 0.055, 0.004)
+	var steps: int = [12, 8, 4][kit.detail]
+	for i: int in steps + 1:
+		var t: float = float(i) / steps
+		path.append(Vector3(0, y + tall * t, z + tall * (0.3 * t + 0.25 * t * t)))
+		var round_off: float = 1.0 if t < 0.6 else sqrt(maxf(0.04, 1.0 - pow((t - 0.6) / 0.4, 2.0)))
+		widths.append(wide * (1.0 - 0.12 * t) * round_off)
+	kit.shell(BikeMaterials.screen(), path, widths, drop, 0.004, 10, false)
+	# Rubber edge trim all the way round, and two stays to the fairing.
+	var edge := PackedVector3Array()
+	for side: float in [-1.0, 1.0]:
+		for i: int in steps + 1:
+			var k: int = i if side < 0.0 else steps - i
+			var up: Vector3 = (path[mini(k + 1, steps)] - path[maxi(k - 1, 0)]).normalized().cross(Vector3.RIGHT).normalized()
+			if up.y < 0.0 or (absf(up.y) < 0.001 and up.z > 0.0):
+				up = -up
+			edge.append(path[k] + Vector3(side * widths[k] * 0.5, 0, 0) - up * drop)
+	if kit.detail < 2:
+		kit.tube(BikeMaterials.hose(), edge, PackedFloat32Array([0.0055]), 6)
+	for side: float in [-1.0, 1.0]:
+		var hold: Vector3 = edge[2] if side < 0.0 else edge[edge.size() - 3]
+		kit.rod(BikeMaterials.dark_metal(), hold, Vector3(side * 0.09, y - 0.05, z + 0.09), 0.009, 8)
+		kit.bolt(BikeMaterials.alloy(), hold + Vector3(side * 0.006, 0, 0), Vector3(side, 0, 0))
 	var paint: Material = BikeMaterials.body_paint(look)
 	if not tower and look.headlight != "twin":
 		kit.body(paint, [_st(z - 0.01, y - 0.055, y - 0.005, wide * 0.4, wide * 0.48), _st(z + 0.07, y - 0.09, y + 0.012, wide * 0.42, wide * 0.5)], 14)
@@ -342,32 +362,40 @@ static func luggage(kit: MeshKit, look: BikeLook, at: BikeLayout) -> void:
 	var h: float = at.seat_height
 	var b: Vector3 = at.rear_axle
 	var y: float = h + 0.035 + (0.055 if look.seat == "stepped" else 0.0)
-	var front: float = b.z - 0.02
-	var back: float = b.z + 0.25
+	var front: float = b.z + (0.12 if look.seat == "bench" else -0.02)
+	var back: float = front + (0.19 if look.seat == "bench" else 0.25)
 	var w: float = 0.11
 	kit.tube(tube, PackedVector3Array([Vector3(-w, y, front), Vector3(-w, y, back - 0.03), Vector3(-w + 0.03, y, back),
 		Vector3(w - 0.03, y, back), Vector3(w, y, back - 0.03), Vector3(w, y, front)]), PackedFloat32Array([0.011]), 8)
-	for i: int in (0 if kit.detail == 2 else 4):
+	for i: int in (0 if kit.detail == 2 else 3 if look.seat == "bench" else 4):
 		kit.rod(tube, Vector3(-w, y, front + 0.06 + 0.055 * i), Vector3(w, y, front + 0.06 + 0.055 * i), 0.007, 6)
 	for side: float in [-1.0, 1.0]:
 		kit.rod(tube, Vector3(side * w, y, front), Vector3(side * 0.085, h - 0.1, b.z - 0.12), 0.01, 6)
 		kit.rod(tube, Vector3(side * w, y, back - 0.05), Vector3(side * 0.085, h - 0.11, b.z - 0.04), 0.01, 6)
 	if look.luggage == "passenger_rack":
+		# Grab rail looping round the back of the seat, and passenger pegs.
+		kit.tube(BikeMaterials.chrome(), kit.curve(PackedVector3Array([Vector3(-0.15, h - 0.07, b.z - 0.17), Vector3(-0.165, h + 0.045, b.z - 0.02),
+			Vector3(-0.15, h + 0.06, front - 0.01), Vector3(0, h + 0.065, front + 0.035), Vector3(0.15, h + 0.06, front - 0.01),
+			Vector3(0.165, h + 0.045, b.z - 0.02), Vector3(0.15, h - 0.07, b.z - 0.17)]), 6), PackedFloat32Array([0.014]), 10)
 		for side: float in [-1.0, 1.0]:
-			# Grab rails and passenger pegs.
-			kit.tube(tube, kit.curve(PackedVector3Array([Vector3(side * w, y, front + 0.02), Vector3(side * 0.165, y + 0.02, front - 0.1),
-				Vector3(side * 0.16, y - 0.01, front - 0.24), Vector3(side * 0.09, h - 0.13, at.seat_point.z + 0.12)]), 4), PackedFloat32Array([0.012]), 8)
+			kit.rod(tube, Vector3(side * 0.152, h + 0.058, front - 0.01), Vector3(side * w, y, front), 0.01, 6)
 			var peg := Vector3(side * 0.19, at.peg.y + 0.1, at.pivot.z + 0.12)
 			kit.rod(tube, peg, Vector3(side * 0.09, h - 0.17, at.pivot.z + 0.16), 0.01, 6)
-			kit.rod(BikeMaterials.rubber(), peg + Vector3(-side * 0.04, 0, 0), peg + Vector3(side * 0.05, 0, 0), 0.016, 8)
+			kit.rod(BikeMaterials.hose(), peg + Vector3(-side * 0.04, 0, 0), peg + Vector3(side * 0.05, 0, 0), 0.016, 8)
 	if look.luggage == "panniers":
 		var shell_mat: Material = BikeMaterials.alloy()
 		var trim: Material = BikeMaterials.plastic(Color(0.04, 0.04, 0.045))
 		for side: float in [-1.0, 1.0]:
-			var c := Vector3(side * 0.31, h - 0.14, b.z + 0.04)
-			kit.box(shell_mat, c, Vector3(0.17, 0.27, 0.38), Basis.IDENTITY, 0.03)
-			kit.box(trim, c + Vector3(0, 0.145, 0), Vector3(0.182, 0.035, 0.39), Basis.IDENTITY, 0.012)
-			kit.box(trim, c + Vector3(side * 0.088, 0.09, 0), Vector3(0.012, 0.05, 0.07))
-			kit.box(BikeMaterials.plastic(look.primary), c + Vector3(side * 0.087, -0.04, 0), Vector3(0.006, 0.05, 0.3))
-			kit.rod(tube, c + Vector3(-side * 0.09, 0.08, -0.1), Vector3(side * w, y - 0.04, front), 0.011, 6)
-			kit.rod(tube, c + Vector3(-side * 0.09, -0.09, -0.1), Vector3(side * 0.095, at.pivot.y + 0.1, at.pivot.z + 0.05), 0.011, 6)
+			var c := Vector3(side * 0.305, h - 0.25, b.z - 0.015)
+			kit.box(shell_mat, c, Vector3(0.17, 0.29, 0.37), Basis.IDENTITY, 0.03)
+			kit.box(trim, c + Vector3(0, 0.155, 0), Vector3(0.182, 0.035, 0.38), Basis.IDENTITY, 0.012)
+			kit.box(trim, c + Vector3(side * 0.088, 0.095, 0), Vector3(0.012, 0.05, 0.07))
+			kit.box(BikeMaterials.plastic(look.primary), c + Vector3(side * 0.087, -0.04, 0), Vector3(0.006, 0.05, 0.29))
+			# Tube frame the case hangs on, stayed to the rack and the pivot.
+			var inner: float = side * 0.212
+			kit.tube(tube, PackedVector3Array([Vector3(inner, c.y + 0.12, c.z - 0.2), Vector3(inner, c.y + 0.12, c.z + 0.2),
+				Vector3(inner, c.y - 0.13, c.z + 0.17), Vector3(inner, c.y - 0.13, c.z - 0.19), Vector3(inner, c.y + 0.12, c.z - 0.2)]),
+				PackedFloat32Array([0.012]), 8)
+			kit.rod(tube, Vector3(inner, c.y + 0.12, c.z + 0.1), Vector3(side * w, y - 0.01, back - 0.06), 0.011, 6)
+			kit.rod(tube, Vector3(inner, c.y + 0.12, c.z - 0.2), Vector3(side * 0.09, h - 0.11, b.z - 0.2), 0.011, 6)
+			kit.rod(tube, Vector3(inner, c.y - 0.13, c.z - 0.19), Vector3(side * 0.1, at.pivot.y + 0.1, at.pivot.z + 0.05), 0.012, 6)

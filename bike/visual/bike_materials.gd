@@ -1,11 +1,28 @@
 class_name BikeMaterials
 extends RefCounted
-## Materials shared between all bikes; one instance per distinct kind and colour. Surface detail is
-## generated in one shader from bike space positions, so it keeps real world scale on every part.
+## Materials shared between all bikes; one instance per distinct kind and colour. One shader lays
+## photo scanned CC0 detail over each colour by bike space position, so grain keeps real world scale
+## on every part. Colour always comes from the look; the scans only give relief, gloss and shading.
 
 const GRAPHICS: PackedStringArray = ["plain", "stripe", "split", "fade", "chevron", "beadwork"]
 
 enum Kind { PAINT, MATTE, CAST, MACHINED, SATIN, PAINTED_METAL, EXHAUST, TYRE, VINYL, DISC, HOSE }
+
+const TEXTURE_DIR: String = "res://assets/textures/bike/"
+## Per kind: texture set, tile size in metres, relief strength, gloss variation, shade variation.
+const SCANS: Dictionary = {
+	Kind.PAINT: ["plastic_smooth", 0.35, 0.25, 0.5, 0.0],
+	Kind.MATTE: ["plastic_grain", 0.16, 0.8, 0.6, 0.35],
+	Kind.CAST: ["metal_aluminium", 0.22, 0.6, 0.8, 0.45],
+	Kind.MACHINED: ["metal_brushed", 0.2, 0.45, 0.8, 0.4],
+	Kind.SATIN: ["metal_brushed", 0.12, 0.15, 0.6, 0.2],
+	Kind.PAINTED_METAL: ["metal_dark_worn", 0.3, 0.35, 0.7, 0.3],
+	Kind.EXHAUST: ["metal_aged", 0.14, 0.35, 0.7, 0.6],
+	Kind.TYRE: ["rubber", 0.12, 0.7, 0.4, 0.45],
+	Kind.VINYL: ["seat_vinyl", 0.14, 1.0, 0.6, 0.4],
+	Kind.DISC: ["metal_brushed", 0.1, 0.3, 0.8, 0.35],
+	Kind.HOSE: ["rubber", 0.08, 0.4, 0.5, 0.3],
+}
 
 const SURFACE_SHADER: String = """
 shader_type spatial;
@@ -17,11 +34,20 @@ uniform int kind = 0;
 uniform int graphic = 0;
 uniform float metal = 0.0;
 uniform float rough = 0.3;
+uniform float tile = 0.2;
+uniform float relief = 0.5;
+uniform float gloss_vary = 0.5;
+uniform float shade_vary = 0.3;
+uniform sampler2D scan_color : source_color, hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D scan_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D scan_rough : hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D scuff_rough : hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
 instance uniform float dirt = 0.0;
 
 varying vec3 rest;
 varying vec3 local;
 varying float side_on;
+varying vec3 local_normal;
 varying float up_facing;
 varying float ao_in;
 varying float tag;
@@ -30,6 +56,7 @@ void vertex() {
 	rest = CUSTOM0.xyz;
 	local = VERTEX;
 	side_on = abs(NORMAL.x);
+	local_normal = NORMAL;
 	up_facing = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz).y;
 	ao_in = COLOR.r;
 	tag = COLOR.g;
@@ -85,7 +112,41 @@ vec4 livery(vec2 p) {
 	return vec4(c, decal);
 }
 
+// Tilts the normal by a tangent space normal map laid along uv. The frame comes from screen space
+// derivatives, so it holds on parts that steer and spin without stored tangents.
+vec3 tilted(vec3 normal, vec3 position, vec2 uv, vec2 tilt) {
+	vec3 dp1 = dFdx(position);
+	vec3 dp2 = dFdy(position);
+	vec2 duv1 = dFdx(uv);
+	vec2 duv2 = dFdy(uv);
+	vec3 dp2perp = cross(dp2, normal);
+	vec3 dp1perp = cross(normal, dp1);
+	float hand = sign(dot(dp1, dp2perp));
+	vec3 t = (dp2perp * duv1.x + dp1perp * duv2.x) * hand;
+	vec3 b = (dp2perp * duv1.y + dp1perp * duv2.y) * hand;
+	float longest = max(dot(t, t), dot(b, b));
+	if (longest < 1e-20) return vec3(0.0);
+	float scale = inversesqrt(longest);
+	return t * scale * tilt.x - b * scale * tilt.y;
+}
+
 void fragment() {
+	// Three flat projections, blended by which way the surface faces.
+	vec3 facing = pow(abs(local_normal), vec3(4.0));
+	facing /= facing.x + facing.y + facing.z;
+	vec2 uv_x = rest.zy / tile;
+	vec2 uv_y = rest.xz / tile;
+	vec2 uv_z = rest.xy / tile;
+	float scan_r = texture(scan_rough, uv_x).r * facing.x + texture(scan_rough, uv_y).r * facing.y + texture(scan_rough, uv_z).r * facing.z;
+	float mean_r = textureLod(scan_rough, vec2(0.5), 12.0).r;
+	const vec3 LUMA = vec3(0.299, 0.587, 0.114);
+	float scan_l = dot(texture(scan_color, uv_x).rgb * facing.x + texture(scan_color, uv_y).rgb * facing.y
+		+ texture(scan_color, uv_z).rgb * facing.z, LUMA);
+	float shade = scan_l / max(dot(textureLod(scan_color, vec2(0.5), 12.0).rgb, LUMA), 0.002);
+	vec2 tilt_x = texture(scan_normal, uv_x).rg * 2.0 - 1.0;
+	vec2 tilt_y = texture(scan_normal, uv_y).rg * 2.0 - 1.0;
+	vec2 tilt_z = texture(scan_normal, uv_z).rg * 2.0 - 1.0;
+
 	vec3 col = base_color;
 	float r = rough;
 	float m = metal;
@@ -172,6 +233,15 @@ void fragment() {
 		r = mix(r, 0.6, wear);
 	}
 
+	col *= mix(1.0, clamp(shade, 0.35, 2.0), shade_vary);
+	r *= mix(1.0, clamp(scan_r / max(mean_r, 0.02), 0.4, 1.9), gloss_vary);
+	if (kind == 0) {
+		// Low panels get scuffed by boots and stones.
+		float low = smoothstep(0.85, 0.45, rest.y) + smoothstep(0.55, 0.8, noise(rest * 7.0)) * 0.5;
+		r += texture(scuff_rough, rest.zy / 0.4).r * clamp(low, 0.0, 1.0) * 0.22;
+	}
+	float covered = 0.0;
+
 	if (dirt > 0.001) {
 		float n = noise(rest * 11.0) * 0.6 + noise(rest * 47.0) * 0.4;
 		float level = dirt * 1.05 + (n - 0.5) * 0.7;
@@ -182,6 +252,7 @@ void fragment() {
 		float cover = clamp(max(max(caked, splash), under) * min(dirt * 3.0, 1.0), 0.0, 1.0);
 		// A dusting lets the surface show through; only heavy mud hides it.
 		cover *= mix(0.65, 1.0, dirt);
+		covered = cover;
 		vec3 murram = mix(vec3(0.11, 0.03, 0.012), vec3(0.34, 0.12, 0.045), noise(rest * 23.0));
 		col = mix(col, murram, cover);
 		r = mix(r, 0.95, cover);
@@ -190,6 +261,11 @@ void fragment() {
 		CLEARCOAT *= 1.0 - cover;
 		RIM *= 1.0 - cover;
 	}
+
+	float strength = relief * (1.0 - covered * 0.7);
+	vec3 bend = tilted(NORMAL, VERTEX, uv_x, tilt_x) * facing.x + tilted(NORMAL, VERTEX, uv_y, tilt_y) * facing.y
+		+ tilted(NORMAL, VERTEX, uv_z, tilt_z) * facing.z;
+	NORMAL = normalize(NORMAL + bend * strength);
 
 	// Bump from screen space derivatives, so no tangents are needed.
 	vec3 dpdx = dFdx(VERTEX);
@@ -227,6 +303,14 @@ static func _surface(kind: Kind, color: Color, metallic: float, roughness: float
 		mat.set_shader_parameter(&"graphic", graphic)
 		mat.set_shader_parameter(&"metal", metallic)
 		mat.set_shader_parameter(&"rough", roughness)
+		var scan: Array = SCANS[kind]
+		mat.set_shader_parameter(&"tile", scan[1])
+		mat.set_shader_parameter(&"relief", scan[2])
+		mat.set_shader_parameter(&"gloss_vary", scan[3])
+		mat.set_shader_parameter(&"shade_vary", scan[4])
+		for map: String in ["color", "normal", "rough"]:
+			mat.set_shader_parameter("scan_" + map, load("%s%s_%s.jpg" % [TEXTURE_DIR, scan[0], map]))
+		mat.set_shader_parameter(&"scuff_rough", load(TEXTURE_DIR + "plastic_scuffed_rough.jpg"))
 		_cache[id] = mat
 	return _cache[id]
 
