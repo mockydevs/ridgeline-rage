@@ -217,6 +217,7 @@ func _start_ride(build: BikeBuild) -> void:
 	session.start_map = profile.map
 	session.start_mode = profile.mode
 	session.rival_skill = profile.rival_skill
+	session.catch_up = true
 	session.menu_requested.connect(_on_menu_requested)
 	session.garage_requested.connect(_on_garage_requested)
 	session.quit_requested.connect(quit_game)

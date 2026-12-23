@@ -172,3 +172,19 @@ func test_old_and_damaged_profiles_load() -> void:
 	file.close()
 	var profile: PlayerProfile = PlayerProfile.load_from(path)
 	check(profile.map == MapCatalog.TEST_PARK and profile.mode == &"free" and profile.rival_skill == &"normal", "junk is ignored")
+
+
+func test_a_race_is_shown_only_once_the_picture_has_settled() -> void:
+	var game: Game = await _start(_path("settle"))
+	game.menu.race_button.pressed.emit()
+	while game.session == null:
+		await tree.process_frame
+	var built: int = Time.get_ticks_msec()
+	var frames: int = 0
+	while game.busy:
+		await tree.process_frame
+		frames += 1
+	check(frames >= 5 or Time.get_ticks_msec() - built >= 2500, "shown after %d frames" % frames)
+	check(game.session.race.countdown > RivalRace.COUNT_SECONDS - 0.05,
+			"the whole countdown is seen: %.2f s left" % game.session.race.countdown)
+	await _end(game)

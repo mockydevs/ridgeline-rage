@@ -13,11 +13,14 @@ var target_speed: float = 0.0 ## m/s, what the rider is riding to now
 var finished: bool = false
 var lane: float = 0.0 ## m right of the line this rider means to be, to pass or start beside someone
 var speed_limit: float = INF ## m/s, while someone is in the way
+var risk: float = 0.5 ## 0..1: errs more often, and towards too fast; 0.5 is neither
+var effort: float = 1.0 ## of the speeds aimed for, for a race that helps whoever is behind
 var tune: Callable ## given the RacingLine.Limits before the speeds are worked out, for a harder trail
 
 var _input: RiderInput = RiderInput.new()
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 var _line: RacingLine
+var _profiles: Dictionary[RacingLine, PackedFloat32Array] = {}
 var _correction: float = 0.0 ## 1/m, the steering correction as the rider has reacted to it
 var _mistake_left: float = 0.0
 var _mistake_wait: float = 6.0
@@ -56,6 +59,7 @@ func prepare(bike: Bike, line: RacingLine) -> void:
 	if tune.is_valid():
 		tune.call(limits)
 	profile = line.speed_profile(limits)
+	_profiles[line] = profile
 	_line = line
 
 
@@ -69,7 +73,11 @@ func reset(at_progress: float) -> void:
 
 func sample(bike: Bike, line: RacingLine, dt: float) -> RiderInput:
 	if _line != line:
-		prepare(bike, line)
+		if _profiles.has(line):
+			_line = line
+			profile = _profiles[line]
+		else:
+			prepare(bike, line)
 	var position: Vector3 = bike.global_position
 	var basis_: Basis = bike.global_basis
 	var forward: Vector3 = -basis_.z
@@ -148,9 +156,9 @@ func _steer(bike: Bike, line: RacingLine, position: Vector3, forward: Vector3, v
 func _pedal(bike: Bike, line: RacingLine, speed: float, pitch: float, dt: float) -> void:
 	var spec: BikeSpec = bike.spec
 	var mass: float = spec.total_mass()
-	var now: float = line.speed_at(profile, progress + speed * 0.15) * _mistake_speed
+	var now: float = line.speed_at(profile, progress + speed * 0.15) * _mistake_speed * effort
 	var reach: float = maxf(speed * 0.5, 3.0)
-	var ahead: float = line.speed_at(profile, progress + reach) * _mistake_speed
+	var ahead: float = line.speed_at(profile, progress + reach) * _mistake_speed * effort
 	if finished:
 		now = 0.0
 		ahead = 0.0
@@ -218,11 +226,13 @@ func _pedal(bike: Bike, line: RacingLine, speed: float, pitch: float, dt: float)
 func _make_mistakes(dt: float) -> void:
 	_mistake_wait -= dt
 	if _mistake_wait <= 0.0:
-		_mistake_wait = _rng.randf_range(5.0, 12.0) * lerpf(1.0, 3.0, skill)
+		_mistake_wait = _rng.randf_range(5.0, 12.0) * lerpf(1.0, 3.0, skill) * (1.0 - 0.9 * (risk - 0.5))
 		_mistake_left = _rng.randf_range(0.6, 1.6)
 		var size: float = 1.0 - skill
 		_wander = _rng.randf_range(-0.9, 0.9) * size
 		_mistake_speed = 1.0 + _rng.randf_range(-0.16, 0.08) * size
+		if risk > 0.5:
+			_mistake_speed += _rng.randf() * (risk - 0.5) * 0.25
 	_mistake_left -= dt
 	if _mistake_left <= 0.0:
 		_mistake_speed = 1.0
@@ -236,3 +246,9 @@ static func _torque(spec: BikeSpec, rpm: float) -> float:
 		if rpm <= curve[i].x:
 			return remap(maxf(rpm, curve[i - 1].x), curve[i - 1].x, curve[i].x, curve[i - 1].y, curve[i].y)
 	return curve[curve.size() - 1].y
+
+
+## Other luck: when and how this rider errs.
+func set_seed(p_seed: int) -> void:
+	_rng.seed = p_seed
+	_mistake_wait = _rng.randf_range(3.0, 10.0)

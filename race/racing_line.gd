@@ -38,6 +38,7 @@ var _slope: PackedFloat32Array = PackedFloat32Array() ## rise per metre of trave
 var _grip: PackedFloat32Array = PackedFloat32Array()
 var _surface_ids: Array[StringName] = []
 var _marks: Array[Vector3] = [] ## from, to, speed
+var _caps: Array[Vector3] = [] ## the same, for set_speed_cap
 
 
 func _init(curve: Curve3D, p_ground: Object, p_closed: bool = false) -> void:
@@ -155,6 +156,11 @@ func set_speed_mark(from: float, to: float, speed: float) -> void:
 	_marks.append(Vector3(from, to, speed))
 
 
+## No faster than this between two progresses, whatever else allows it.
+func set_speed_cap(from: float, to: float, speed: float) -> void:
+	_caps.append(Vector3(from, to, speed))
+
+
 ## Target speed at every sample.
 func speed_profile(limits: Limits) -> PackedFloat32Array:
 	var speeds := PackedFloat32Array()
@@ -171,6 +177,10 @@ func speed_profile(limits: Limits) -> PackedFloat32Array:
 	for mark: Vector3 in _marks:
 		for i: int in range(maxi(floori(mark.x / spacing), 0), mini(ceili(mark.y / spacing) + 1, count)):
 			speeds[i] = mark.z
+
+	for cap: Vector3 in _caps:
+		for i: int in range(maxi(floori(cap.x / spacing), 0), mini(ceili(cap.y / spacing) + 1, count)):
+			speeds[i] = minf(speeds[i], cap.z)
 
 	var rounds: int = 2 if closed else 1
 	# Backwards: brake early enough for what is coming, on this slope and surface.

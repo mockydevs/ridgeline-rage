@@ -48,7 +48,7 @@ func _ready() -> void:
 		maps.add_child(button)
 		map_buttons[info.id] = button
 
-	column.add_child(_heading("Rival", 24))
+	column.add_child(_heading("Rivals", 24))
 	var skills := HBoxContainer.new()
 	skills.alignment = BoxContainer.ALIGNMENT_CENTER
 	skills.add_theme_constant_override("separation", 14)
@@ -63,7 +63,7 @@ func _ready() -> void:
 	column.add_child(_heading("", 8))
 	free_button = _action(column, "Free ride")
 	free_button.pressed.connect(_ride.bind(&"free"))
-	race_button = _action(column, "Ride against a rival")
+	race_button = _action(column, "Race three rivals")
 	race_button.pressed.connect(_ride.bind(&"race"))
 	garage_button = _action(column, "Garage: choose your bike")
 	garage_button.pressed.connect(func() -> void: garage_requested.emit())

@@ -15,6 +15,11 @@ const DOWN_SECONDS: float = 4.0 ## the longest a bike with no rider figure is le
 var bike: Bike
 var driver: RivalDriver
 var line: RacingLine
+var route: RivalRoute ## null when this rider has no line of their own
+var occupied: Callable ## (position) -> whether another rider is there; puts this one somewhere else
+var detail: int = 0 ## as set_detail
+var audio: BikeAudio
+var effects: BikeEffects
 var crashes: int = 0
 var placed_back: int = 0 ## times put on the line without having got there by riding or getting up
 var recoveries: int = 0 ## times the rider got up and back on
@@ -58,15 +63,79 @@ func setup(build: BikeBuild, p_line: RacingLine, skill: float, p_seed: int, show
 
 
 ## Stands the bike upright on the line at a progress, at rest.
-func place(at: float) -> void:
+func place(at: float, side: float = 0.0) -> void:
 	_recovering = false
 	bike.freeze = false
-	bike.reset_to(_pose_on_line(at))
+	bike.reset_to(_pose_on_line(at, side))
 	driver.reset(at)
+	driver.lane = side
 	_crash_time = -1.0
 	_slow_time = 0.0
 	if _rider != null:
 		_rider.on_respawn()
+	if effects != null:
+		effects.clear()
+
+
+## Stood back on the line by the race, after being stuck, lost or down too long.
+func _put_back() -> void:
+	var spot: Vector2 = _clear_spot(driver.progress)
+	place(spot.x, spot.y)
+
+
+## Where to stand near a progress: x the progress, y the metres right of the line. Never on top of
+## another rider.
+func _clear_spot(at: float) -> Vector2:
+	if occupied.is_valid():
+		for back: float in [0.0, 3.0, 6.0, 9.0, 12.0]:
+			for side: float in [0.0, -1.0, 1.0]:
+				var spot := Vector2(maxf(at - back, 0.0), side)
+				if not occupied.call(_pose_on_line(spot.x, spot.y).origin):
+					return spot
+	return Vector2(at, 0.0)
+
+
+## Sound and ground effects, as the player has.
+func add_extras(ground: Object, look: BikeLook) -> void:
+	audio = BikeAudio.new()
+	add_child(audio)
+	audio.setup(bike, look)
+	audio.set_detail(BikeAudio.Detail.LOW)
+	effects = BikeEffects.new()
+	add_child(effects)
+	effects.setup(bike, ground, look)
+	effects.set_detail(BikeEffects.Detail.LOW)
+
+
+## Cheaper looks and sound further off: 0 close, 1 near, 2 far (figure posed 30 times a second),
+## 3 distant (silent, no dust), 4 too far to see. How the bike is ridden never changes.
+func set_detail(level: int) -> void:
+	level = clampi(level, 0, 4)
+	if level == detail:
+		return
+	detail = level
+	if _visual != null:
+		_visual.set_detail(mini(level, 2))
+		_visual.visible = level < 4
+		# Without the small motions they are not missed; further off the figure is posed less often.
+		_rider.set_detail(1 if level < 2 else 2)
+		_rider.visible = level < 4
+	if audio != null:
+		audio.set_detail(BikeAudio.Detail.LOW if level < 3 else BikeAudio.Detail.OFF)
+		audio.set_process(level < 3)
+	if effects != null:
+		effects.set_detail(BikeEffects.Detail.LOW if level < 3 else BikeEffects.Detail.OFF)
+
+
+## Metres of trail, whichever line this rider takes.
+func main_progress() -> float:
+	var at: float = maxf(driver.progress, 0.0)
+	return at if route == null else route.main_at(at)
+
+
+## Where the rider is when off the bike, or null.
+func foot_position() -> Variant:
+	return _rider.get_ragdoll_position() if _rider != null and is_down() else null
 
 
 ## Colours of the rider figure, as PlayerProfile.rider. Nothing to do without a figure.
@@ -100,7 +169,7 @@ func _physics_process(delta: float) -> void:
 	if _slow_time > STUCK_SECONDS or away > LOST_DISTANCE or bike.global_position.y < \
 			line.point_at(driver.progress).y - LOST_DISTANCE:
 		placed_back += 1
-		place(driver.progress)
+		_put_back()
 
 
 func _fallen(delta: float) -> void:
@@ -117,10 +186,10 @@ func _fallen(delta: float) -> void:
 	if _rider == null:
 		if _crash_time > 0.5 and (bike.linear_velocity.length() < 0.5 or _crash_time > DOWN_SECONDS):
 			placed_back += 1
-			place(driver.progress)
+			_put_back()
 	elif _crash_time > GIVE_UP:
 		placed_back += 1
-		place(driver.progress)
+		_put_back()
 	elif not _recovering and _crash_time > REST_AFTER:
 		if (_rider.is_at_rest() and bike.linear_velocity.length() < 0.8) or _crash_time > REST_BY:
 			_get_up()
@@ -128,7 +197,10 @@ func _fallen(delta: float) -> void:
 
 ## Sends the rider to the bike, to be heaved upright on to the line.
 func _get_up() -> void:
-	_stand = _pose_on_line(driver.progress)
+	var spot: Vector2 = _clear_spot(driver.progress)
+	driver.progress = spot.x
+	driver.lane = spot.y
+	_stand = _pose_on_line(spot.x, spot.y)
 	_lying = bike.global_transform
 	bike.freeze = true
 	bike.reset_to(_stand)
@@ -151,8 +223,12 @@ func _on_recovered() -> void:
 	_slow_time = 0.0
 
 
-func _pose_on_line(at: float) -> Transform3D:
+func _pose_on_line(at: float, side: float = 0.0) -> Transform3D:
 	var point: Vector3 = line.point_at(at)
+	if side != 0.0:
+		var way: Vector3 = line.direction_at(at)
+		point += Vector3(-way.z, 0.0, way.x) * side
+		point.y = line.ground.call(&"height_at", point)
 	var up: Vector3 = line.ground.call(&"normal_at", point)
 	var ahead: Vector3 = line.direction_at(at)
 	var nose: Vector3 = (ahead - up * ahead.dot(up)).normalized()

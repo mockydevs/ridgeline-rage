@@ -77,7 +77,10 @@ func test_both_start_side_by_side_and_wait_for_go() -> void:
 		var s: float = race.line.nearest(bike.global_position)
 		check(absf(race.line.offset_at(bike.global_position, s)) < session.map.half_width(s) - 0.3, "on the trail")
 		check(s < 20.0, "at the top: %.0f m" % s)
-	check(race.rival.bike.get_node_or_null("Audio") == null and race.get_child_count() == 3, "the rival, its sound, its dust")
+	check(race.rivals.size() == 3 and race.get_child_count() == 3, "three rivals")
+	for one: Rival in race.rivals:
+		check(one.find_children("*", "BikeAudio", true, false).size() == 1
+				and one.find_children("*", "BikeEffects", true, false).size() == 1, "%s: one sound, one dust" % one.name)
 	var colour: Color = race.rival.bike.get_child(race.rival.bike.get_child_count() - 1).get("_look").primary
 	check(not colour.is_equal_approx(session.build.effective_look().primary), "the rival is a different colour")
 
@@ -102,16 +105,16 @@ func test_the_gap_and_place_follow_the_race() -> void:
 	stand.command.rear_brake = 1.0
 	await physics_steps(120 * 8)
 	await tree.process_frame
-	check(race.position_now() == 2, "second while standing still")
-	var first: float = race.gap()
+	check(race.position_now() == 4, "last while standing still")
+	var first: float = race.gap_to(1) # the one beside at the start
 	check_between(first, 5.0, 8.5, "seconds behind after 8 s")
 	await physics_steps(120 * 3)
 	await tree.process_frame
-	check_near(race.gap() - first, 3.0, 0.2, "and a second more each second")
+	check_near(race.gap_to(1) - first, 3.0, 0.2, "and a second more each second")
 	var text: String = _hud().status.text
-	check(text.contains("Position 2/2") and text.contains(" s behind") and text.contains("To go 4.7 km")
+	check(text.contains("Position 4/4") and text.contains("Ahead: ") and not text.contains("Behind: ") and text.contains("To go 4.7 km")
 			and text.contains("Time 0:11."), "HUD: %s" % text)
-	check(not session.bike.is_crashed and race.rival.crashes == 0, "nobody fell")
+	check(not session.bike.is_crashed and race.rivals.all(func(one: Rival) -> bool: return one.crashes == 0), "nobody fell")
 
 
 func test_the_rival_goes_round_a_player_stopped_in_the_way() -> void:

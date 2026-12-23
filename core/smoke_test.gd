@@ -72,15 +72,19 @@ func _race() -> void:
 		_problems.append("Mai Mahiu: no race")
 		return
 	_check(race.line.length > 4000.0, "Mai Mahiu: the trail is %.0f m long" % race.line.length)
-	var from: float = race.rival_progress()
+	var from: float = race.tracker.progress
+	var theirs: Array = range(race.rivals.size()).map(func(i: int) -> float: return race.rival_progress(i))
+	_check(race.rivals.size() == 3, "Mai Mahiu: %d rivals" % race.rivals.size())
 	Input.action_press(&"ride_throttle", 0.4)
 	await get_tree().create_timer(RivalRace.COUNT_SECONDS + 5.0, false, true).timeout
 	Input.action_release(&"ride_throttle")
-	var ridden: float = race.rival_progress() - from
+	var ridden: float = INF
+	for i: int in race.rivals.size():
+		ridden = minf(ridden, race.rival_progress(i) - theirs[i])
 	_check(race.state != RivalRace.State.COUNTDOWN, "Mai Mahiu: the race did not start")
-	_check(ridden > 5.0, "Mai Mahiu: the rival rode %.1f m" % ridden)
+	_check(ridden > 5.0, "Mai Mahiu: a rival rode %.1f m" % ridden)
 	_check(race.tracker.progress > from + 5.0, "Mai Mahiu: the player rode %.1f m" % (race.tracker.progress - from))
-	print("SMOKE Mai Mahiu: %.0f m of trail, the rival rode %.1f m" % [race.line.length, ridden])
+	print("SMOKE Mai Mahiu: %.0f m of trail, every rival rode %.1f m or more" % [race.line.length, ridden])
 
 
 func _screen() -> void:
