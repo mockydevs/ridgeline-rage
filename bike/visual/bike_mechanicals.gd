@@ -4,7 +4,7 @@ extends RefCounted
 
 
 static func frame(kit: MeshKit, look: BikeLook, at: BikeLayout) -> void:
-	var paint: Material = BikeMaterials.painted_metal(look.frame_color)
+	var paint: Material = BikeMaterials.role(&"frame")
 	var head_top: Vector3 = at.steer_point(at.head_top_y)
 	var head_bottom: Vector3 = at.steer_point(at.head_bottom_y)
 	kit.rod(paint, head_bottom, head_top, 0.038, 14)
@@ -23,6 +23,12 @@ static func frame(kit: MeshKit, look: BikeLook, at: BikeLayout) -> void:
 					Vector3(side * 0.13, lerpf(head_top.y, p.y, 0.25) - 0.02, lerpf(head_top.z, p.z, 0.45)),
 					Vector3(side * 0.12, lerpf(head_top.y, p.y, 0.62), p.z - 0.02),
 					Vector3(side * 0.105, p.y - 0.01, p.z)])
+				if not BikeSculpt.pick(&"tank", look).is_empty():
+					# Tucked in under the sculpted shrouds, the way a real frame sits.
+					var h: float = at.seat_height
+					spar = PackedVector3Array([at.steer_point(minf(at.head_top_y - 0.1, h + 0.0)) + x * 0.03,
+						Vector3(side * 0.1, h - 0.08, lerpf(head_top.z, p.z, 0.42)),
+						Vector3(side * 0.108, h - 0.19, p.z - 0.04), Vector3(side * 0.105, p.y - 0.01, p.z)])
 				_beam(kit, BikeMaterials.cast(), kit.curve(spar, 4), 0.021, 0.043, 0.026)
 				kit.tube(paint, kit.curve(PackedVector3Array([head_bottom + x * 0.02, Vector3(side * 0.04, low_front.y + 0.2, low_front.z - 0.03),
 					low_front + x * 0.085, low_back + x * 0.09, p + x * 0.095]), 4), PackedFloat32Array([0.019]), 8)
@@ -88,10 +94,17 @@ static func exhaust_ports(look: BikeLook, at: BikeLayout) -> PackedVector3Array:
 		"v_twin":
 			return PackedVector3Array([e + Vector3(0.07, 0.19, -0.21) * s, e + Vector3(0.09, 0.22, 0.12) * s])
 		_:
+			if not BikeSculpt.pick(&"engine", look).is_empty():
+				return PackedVector3Array([BikeSculpt.engine_point(at, Vector3(0.04, 0.23, -0.15))])
 			return PackedVector3Array([e + Vector3(0.04, 0.23, -0.15) * s])
 
 
 static func engine(kit: MeshKit, look: BikeLook, at: BikeLayout) -> void:
+	var part: String = BikeSculpt.pick(&"engine", look)
+	if not part.is_empty():
+		BikeSculpt.add(kit, part, at)
+		_radiators(kit, look, at)
+		return
 	var e: Vector3 = at.engine_centre
 	var s: float = at.engine_scale
 	var case_mat: Material = BikeMaterials.cast()
@@ -150,7 +163,7 @@ static func engine(kit: MeshKit, look: BikeLook, at: BikeLayout) -> void:
 			_st(e.z + 0.14 * s, e.y + 0.13, top, 0.085, 0.09, 4.0), _st(at.pivot.z + 0.06, e.y + 0.22, top, 0.07, 0.08, 4.0)], 16)
 		kit.rod(BikeMaterials.alloy(), e + Vector3(0, 0.2, 0.01), e + Vector3(0, 0.24, 0.12), 0.035, 12)
 	if not is_air_cooled(look):
-		_radiators(kit, at)
+		_radiators(kit, look, at)
 
 
 static func _st(z: float, yb: float, yt: float, wb: float, wt: float, power: float) -> PackedFloat32Array:
@@ -186,16 +199,21 @@ static func _cylinder(kit: MeshKit, look: BikeLook, base: Vector3, tilt: float, 
 	kit.rod(BikeMaterials.matte(), base + up * length * 1.0, base + up * (length * 1.08) + Vector3(half_w * 0.6, 0, -0.02), 0.014, 8)
 
 
-static func _radiators(kit: MeshKit, at: BikeLayout) -> void:
+static func _radiators(kit: MeshKit, look: BikeLook, at: BikeLayout) -> void:
 	var y: float = at.head_bottom_y - 0.1
+	var fins: Material = BikeMaterials.alloy()
+	# Behind sculpted shrouds they sit low enough to stay covered.
+	if not BikeSculpt.pick(&"tank", look).is_empty():
+		y = at.seat_height - 0.12
+		fins = BikeMaterials.dark_metal()
 	var z: float = at.steer_point(y).z + 0.12
 	for side: float in [-1.0, 1.0]:
-		var c := Vector3(side * 0.105, y, z)
+		var c := Vector3(side * 0.099, y, z)
 		var basis := Basis(Vector3.RIGHT, at.rake * 0.6)
 		kit.box(BikeMaterials.dark_metal(), c, Vector3(0.095, 0.21, 0.045), basis, 0.008)
 		if kit.detail == 0:
 			for i: int in 7:
-				kit.box(BikeMaterials.alloy(), c + basis * Vector3(0, -0.075 + 0.025 * i, -0.0215), Vector3(0.082, 0.006, 0.006), basis, 0.002)
+				kit.box(fins, c + basis * Vector3(0, -0.075 + 0.025 * i, -0.0215), Vector3(0.082, 0.006, 0.006), basis, 0.002)
 		kit.tube(BikeMaterials.hose(), kit.curve(PackedVector3Array([c + Vector3(-side * 0.02, -0.11, 0.0),
 			Vector3(side * 0.09, at.engine_centre.y + 0.14, z + 0.02), at.engine_centre + Vector3(side * 0.06, 0.07, -0.1)]), 4),
 			PackedFloat32Array([0.016]), 8)

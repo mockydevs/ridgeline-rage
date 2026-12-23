@@ -6,6 +6,9 @@ extends Resource
 @export_enum("single", "parallel_twin", "v_twin", "electric") var engine: String = "single"
 @export_enum("perimeter", "cradle", "trellis", "backbone") var frame: String = "perimeter"
 @export_enum("slim", "teardrop", "rally", "adventure", "none") var tank: String = "slim"
+## The family of bodywork on a slim tank and high fender, so bikes that share those choices still
+## have shapes of their own.
+@export_enum("modern", "soft_trail", "small", "two_stroke", "sharp_mx", "electric") var body_line: String = "modern"
 @export_enum("flat", "bench", "stepped", "trials") var seat: String = "flat"
 @export_enum("high", "low", "beak", "minimal") var front_fender: String = "high"
 @export_enum("plate", "mask", "round", "tower", "twin") var headlight: String = "mask"

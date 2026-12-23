@@ -6,6 +6,7 @@
 
 [sub_resource type="Resource" id="Resource_dyag5"]
 script = ExtResource("1_akkj5")
+body_line = "soft_trail"
 frame = "cradle"
 protection = "bash_plate"
 luggage = "tail_rack"
