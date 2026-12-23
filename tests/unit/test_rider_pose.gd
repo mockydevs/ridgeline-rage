@@ -1,0 +1,82 @@
+extends TestCase
+## The riding pose on every bike: hands on the grips, boots on the pegs, limbs bent like a person's.
+
+const Rig = preload("res://tests/unit/rider_rig.gd")
+
+
+func test_hands_and_boots_stay_on_all_bikes() -> void:
+	var worst_hand: float = 0.0
+	var worst_foot: float = 0.0
+	for model: BikeModel in BikeCatalog.bikes():
+		var rig: Rig = Rig.new(self, model.id)
+		var hand: float = 0.0
+		var foot: float = 0.0
+		for steer: float in [-0.6, -0.3, 0.0, 0.3, 0.6]:
+			for squash: float in [0.0, 0.5, 1.0]:
+				for stance: int in 3:
+					rig.pose_visual(steer, squash)
+					rig.input.weight = [0.0, 1.0, -1.0][stance]
+					rig.bike.air_time = 1.0 if stance == 2 else 0.0
+					rig.figure.on_respawn()
+					hand = maxf(hand, rig.hand_error())
+					foot = maxf(foot, rig.foot_error())
+					rig.check_joints("%s steer %.1f stance %d" % [model.id, steer, stance])
+		print("  %-13s hands %.1f mm, boots %.1f mm" % [model.id, hand * 1000.0, foot * 1000.0])
+		worst_hand = maxf(worst_hand, hand)
+		worst_foot = maxf(worst_foot, foot)
+		rig.free_all()
+	check_between(worst_hand, 0.0, 0.015, "hand to grip")
+	check_between(worst_foot, 0.0, 0.015, "boot to peg")
+
+
+func test_sits_on_calm_ground_and_stands_when_it_matters() -> void:
+	var rig: Rig = Rig.new(self, &"savanna_450")
+	rig.figure.on_respawn()
+	var seat: float = rig.bike_seat()
+	var seated: float = rig.hips().y
+	check_between(seated - seat, 0.07, 0.22, "seated hips above the seat")
+	rig.bike.air_time = 1.0
+	for i: int in 90:
+		rig.figure.update_pose(1.0 / 60.0)
+	check(rig.hips().y > seated + 0.12, "stands on the pegs in the air")
+	rig.bike.air_time = 0.0
+	rig.input.weight = -1.0
+	for i: int in 90:
+		rig.figure.update_pose(1.0 / 60.0)
+	var back: float = rig.hips().z
+	rig.input.weight = 1.0
+	for i: int in 90:
+		rig.figure.update_pose(1.0 / 60.0)
+	check(back - rig.hips().z > 0.2, "weight input moves the hips fore and aft")
+	rig.free_all()
+
+
+func test_same_pose_at_any_frame_rate() -> void:
+	var spots: Array[Vector3] = []
+	for rate: int in [30, 144]:
+		var rig: Rig = Rig.new(self, &"savanna_450")
+		rig.figure.on_respawn()
+		rig.input.weight = 1.0
+		rig.bike.air_time = 1.0
+		for i: int in rate / 3:
+			rig.figure.update_pose(1.0 / rate)
+		spots.append(rig.hips())
+		rig.free_all()
+	check_between(spots[0].distance_to(spots[1]), 0.0, 0.02, "hips after a third of a second")
+
+
+func test_cost_per_frame() -> void:
+	var rig: Rig = Rig.new(self, &"savanna_450")
+	var usec: Array[float] = []
+	for level: int in [0, 2]:
+		rig.figure.set_detail(level)
+		rig.figure.on_respawn()
+		var started: int = Time.get_ticks_usec()
+		for i: int in 600:
+			rig.input.weight = sin(i * 0.05)
+			rig.figure.update_pose(1.0 / 60.0)
+		usec.append((Time.get_ticks_usec() - started) / 600.0)
+	print("  update_pose %.0f us at full detail, %.0f us at level 2" % [usec[0], usec[1]])
+	check_between(usec[0], 0.0, 300.0, "full detail microseconds")
+	check(usec[1] < usec[0] * 0.7, "distant riders are much cheaper")
+	rig.free_all()

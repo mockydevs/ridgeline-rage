@@ -50,6 +50,7 @@ var _road_speed: float = 0.0 ## rear wheel rad/s over the ground, held while air
 var _previous_velocity: Vector3 = Vector3.ZERO
 var _has_previous: bool = false
 var _neutral: RiderInput = RiderInput.new()
+var _rider_shape: CollisionShape3D
 
 
 func setup(p_spec: BikeSpec) -> void:
@@ -149,6 +150,12 @@ func apply_state(state: BikeState) -> void:
 	air_time = 0.0
 	_has_previous = false
 	reset_physics_interpolation()
+
+
+## Switches the capsule that stands in for the rider, off while a ragdoll has taken over.
+func set_rider_collision(enabled: bool) -> void:
+	if _rider_shape != null:
+		_rider_shape.set_deferred(&"disabled", not enabled)
 
 
 ## Radians from vertical, right positive.
@@ -435,7 +442,7 @@ func _build_collision() -> void:
 	var torso := CapsuleShape3D.new()
 	torso.radius = 0.22
 	torso.height = 0.80
-	_add_shape(torso, Vector3(0.0, 1.35, 0.05))
+	_rider_shape = _add_shape(torso, Vector3(0.0, 1.35, 0.05))
 
 
 func _add_box(size: Vector3, at: Vector3) -> void:
@@ -444,8 +451,9 @@ func _add_box(size: Vector3, at: Vector3) -> void:
 	_add_shape(box, at)
 
 
-func _add_shape(shape: Shape3D, at: Vector3) -> void:
+func _add_shape(shape: Shape3D, at: Vector3) -> CollisionShape3D:
 	var node := CollisionShape3D.new()
 	node.shape = shape
 	node.position = at
 	add_child(node)
+	return node
