@@ -1,0 +1,308 @@
+class_name MeshKit
+extends RefCounted
+## Collects closed shapes into one surface per material. Everything is authored in bike space and
+## moved into the owning node's space at commit, so part builders never think about pivots.
+
+const SIDE_SCALE: Array[float] = [1.0, 0.56, 0.3]
+
+var detail: int = 0 ## 0 full, 1 medium, 2 distant
+
+var _verts: Dictionary[Material, PackedVector3Array] = {}
+var _normals: Dictionary[Material, PackedVector3Array] = {}
+var _uvs: Dictionary[Material, PackedVector2Array] = {}
+var _indices: Dictionary[Material, PackedInt32Array] = {}
+
+
+func _init(level: int = 0) -> void:
+	detail = level
+
+
+## Segment count for round shapes at the current detail.
+func sides(full: int, least: int = 3) -> int:
+	return maxi(least, roundi(full * SIDE_SCALE[detail]))
+
+
+## Adds a closed, consistently wound shape. Shared vertices shade smooth, duplicated ones give a
+## hard edge. Orientation is fixed from the enclosed volume, so callers need not care about it.
+func raw(mat: Material, verts: PackedVector3Array, tris: PackedInt32Array) -> void:
+	var count: int = verts.size()
+	if count < 3:
+		return
+	var centre := Vector3.ZERO
+	for v: Vector3 in verts:
+		centre += v
+	centre /= count
+	var normals := PackedVector3Array()
+	normals.resize(count)
+	var volume: float = 0.0
+	var kept := PackedInt32Array()
+	for t: int in range(0, tris.size(), 3):
+		var a: Vector3 = verts[tris[t]]
+		var b: Vector3 = verts[tris[t + 1]]
+		var c: Vector3 = verts[tris[t + 2]]
+		# Area weighted, so wide flat faces stay flat and only the narrow bevels round off.
+		var n: Vector3 = (b - a).cross(c - a)
+		if n.length_squared() < 1e-14:
+			continue
+		volume += (a - centre).dot((b - centre).cross(c - centre))
+		for k: int in 3:
+			normals[tris[t + k]] += n
+			kept.append(tris[t + k])
+	var flip: float = -1.0 if volume < 0.0 else 1.0
+	var lo := Vector3(INF, INF, INF)
+	var hi := -lo
+	for v: Vector3 in verts:
+		lo = lo.min(v)
+		hi = hi.max(v)
+	var span: Vector3 = (hi - lo).max(Vector3(0.001, 0.001, 0.001))
+	if not _verts.has(mat):
+		_verts[mat] = PackedVector3Array()
+		_normals[mat] = PackedVector3Array()
+		_uvs[mat] = PackedVector2Array()
+		_indices[mat] = PackedInt32Array()
+	var base: int = _verts[mat].size()
+	_verts[mat].append_array(verts)
+	for i: int in count:
+		var n: Vector3 = normals[i]
+		_normals[mat].append(n.normalized() * flip if n.length_squared() > 1e-20 else Vector3.UP)
+		# Side view position inside this shape's box: body graphics are drawn in this space.
+		_uvs[mat].append(Vector2((verts[i].z - lo.z) / span.z, (verts[i].y - lo.y) / span.y))
+	# Godot treats clockwise triangles as front faces.
+	var second: int = 2 if flip > 0.0 else 1
+	for t: int in range(0, kept.size(), 3):
+		_indices[mat].append(base + kept[t])
+		_indices[mat].append(base + kept[t + second])
+		_indices[mat].append(base + kept[t + 3 - second])
+
+
+## Skins a list of equally sized closed rings.
+func loft(mat: Material, rings: Array[PackedVector3Array], caps: bool = true) -> void:
+	var n: int = rings[0].size()
+	var verts := PackedVector3Array()
+	var tris := PackedInt32Array()
+	for ring: PackedVector3Array in rings:
+		verts.append_array(ring)
+	for r: int in rings.size() - 1:
+		for i: int in n:
+			var a: int = r * n + i
+			var b: int = r * n + (i + 1) % n
+			tris.append_array(PackedInt32Array([a, b, b + n, a, b + n, a + n]))
+	if caps:
+		for end: int in 2:
+			var ring: PackedVector3Array = rings[0] if end == 0 else rings[rings.size() - 1]
+			var base: int = verts.size()
+			var mid := Vector3.ZERO
+			for v: Vector3 in ring:
+				mid += v
+			verts.append_array(ring)
+			verts.append(mid / n)
+			for i: int in n:
+				var j: int = (i + 1) % n
+				if end == 0:
+					tris.append_array(PackedInt32Array([base + j, base + i, base + n]))
+				else:
+					tris.append_array(PackedInt32Array([base + i, base + j, base + n]))
+	raw(mat, verts, tris)
+
+
+## Round tube along a path. radii has one value, or one per path point.
+func tube(mat: Material, path: PackedVector3Array, radii: PackedFloat32Array, full_sides: int = 10) -> void:
+	var n: int = sides(full_sides)
+	var rings: Array[PackedVector3Array] = []
+	var side := Vector3.ZERO
+	for p: int in path.size():
+		var dir: Vector3 = (path[mini(p + 1, path.size() - 1)] - path[maxi(p - 1, 0)]).normalized()
+		if p == 0:
+			side = dir.cross(Vector3.UP if absf(dir.y) < 0.9 else Vector3.RIGHT)
+		# Carry the previous side vector forward so the tube does not twist.
+		side = (side - dir * side.dot(dir)).normalized()
+		var other: Vector3 = dir.cross(side)
+		var radius: float = radii[mini(p, radii.size() - 1)]
+		var ring := PackedVector3Array()
+		for i: int in n:
+			var a: float = TAU * i / n
+			ring.append(path[p] + (side * cos(a) + other * sin(a)) * radius)
+		rings.append(ring)
+	loft(mat, rings)
+
+
+func rod(mat: Material, a: Vector3, b: Vector3, radius: float, full_sides: int = 8) -> void:
+	tube(mat, PackedVector3Array([a, b]), PackedFloat32Array([radius]), full_sides)
+
+
+## Catmull-Rom through the control points, for pipes and frame bends.
+func curve(points: PackedVector3Array, steps: int = 5) -> PackedVector3Array:
+	var per: int = maxi(1, roundi(steps * SIDE_SCALE[detail]))
+	var out := PackedVector3Array()
+	var last: int = points.size() - 1
+	for i: int in last:
+		for s: int in per:
+			out.append(points[i].cubic_interpolate(points[i + 1], points[maxi(i - 1, 0)],
+				points[mini(i + 2, last)], float(s) / per))
+	out.append(points[last])
+	return out
+
+
+## Rounded body lofted front to back. Each station is [z, bottom y, top y, bottom half width,
+## top half width, roundness]; roundness 2 is an ellipse, higher is boxier.
+func body(mat: Material, stations: Array[PackedFloat32Array], full_segments: int = 20,
+		x_offset: float = 0.0) -> void:
+	var n: int = sides(full_segments, 6)
+	var rings: Array[PackedVector3Array] = []
+	for s: PackedFloat32Array in stations:
+		var ring := PackedVector3Array()
+		var e: float = 2.0 / s[5]
+		for i: int in n:
+			var a: float = TAU * (i + 0.5) / n
+			var cx: float = signf(cos(a)) * pow(absf(cos(a)), e)
+			var cy: float = signf(sin(a)) * pow(absf(sin(a)), e)
+			var up: float = (cy + 1.0) * 0.5
+			ring.append(Vector3(x_offset + cx * lerpf(s[3], s[4], up), lerpf(s[1], s[2], up), s[0]))
+		rings.append(ring)
+	loft(mat, rings)
+
+
+## Solid of revolution. profile is a closed loop of (distance along axis, radius).
+func revolve(mat: Material, centre: Vector3, axis: Vector3, profile: PackedVector2Array,
+		full_segments: int = 24) -> void:
+	var n: int = sides(full_segments, 6)
+	var w: Vector3 = axis.normalized()
+	var u: Vector3 = w.cross(Vector3.UP if absf(w.y) < 0.9 else Vector3.FORWARD).normalized()
+	var v: Vector3 = w.cross(u)
+	var m: int = profile.size()
+	var verts := PackedVector3Array()
+	var tris := PackedInt32Array()
+	for i: int in n:
+		var a: float = TAU * i / n
+		var radial: Vector3 = u * cos(a) + v * sin(a)
+		for p: Vector2 in profile:
+			verts.append(centre + w * p.x + radial * p.y)
+	for i: int in n:
+		for k: int in m:
+			var a: int = i * m + k
+			var b: int = i * m + (k + 1) % m
+			var c: int = ((i + 1) % n) * m + (k + 1) % m
+			var d: int = ((i + 1) % n) * m + k
+			tris.append_array(PackedInt32Array([a, b, c, a, c, d]))
+	raw(mat, verts, tris)
+
+
+## Short cylinder with bevelled rims.
+func disc(mat: Material, centre: Vector3, axis: Vector3, radius: float, width: float,
+		segments: int = 20) -> void:
+	var h: float = width * 0.5
+	var b: float = minf(h, radius) * 0.25
+	revolve(mat, centre, axis, PackedVector2Array([Vector2(-h, 0), Vector2(-h, radius - b),
+		Vector2(-h + b, radius), Vector2(h - b, radius), Vector2(h, radius - b), Vector2(h, 0)]), segments)
+
+
+## Bevelled box.
+func box(mat: Material, centre: Vector3, size: Vector3, basis: Basis = Basis.IDENTITY,
+		bevel: float = 0.012) -> void:
+	var h: Vector3 = size * 0.5
+	var b: float = minf(bevel, minf(h.x, minf(h.y, h.z)) * 0.6)
+	var rings: Array[PackedVector3Array] = []
+	for step: Vector2 in [Vector2(-h.z, b), Vector2(-h.z + b, 0), Vector2(h.z - b, 0), Vector2(h.z, b)]:
+		var x: float = h.x - step.y
+		var y: float = h.y - step.y
+		var ring := PackedVector3Array()
+		for p: Vector2 in [Vector2(x, y - b), Vector2(x - b, y), Vector2(-x + b, y), Vector2(-x, y - b),
+				Vector2(-x, -y + b), Vector2(-x + b, -y), Vector2(x - b, -y), Vector2(x, -y + b)]:
+			ring.append(centre + basis * Vector3(p.x, p.y, step.x))
+		rings.append(ring)
+	loft(mat, rings)
+
+
+## Side panel: a side view outline of (z, y) points with thickness and a domed outer face.
+## x is the inner face; side is +1 for the right of the bike and -1 for the left.
+func slab(mat: Material, outline: PackedVector2Array, x: float, side: float, thickness: float,
+		dome: float = 0.0) -> void:
+	var order: PackedInt32Array = Geometry2D.triangulate_polygon(outline)
+	if order.is_empty():
+		push_error("panel outline cannot be triangulated")
+		return
+	var n: int = outline.size()
+	var mid := Vector2.ZERO
+	for p: Vector2 in outline:
+		mid += p / n
+	var area: float = 0.0
+	for i: int in n:
+		area += outline[i].cross(outline[(i + 1) % n])
+	var back := PackedVector3Array()
+	var front := PackedVector3Array()
+	var crown := PackedVector3Array()
+	for p: Vector2 in outline:
+		back.append(Vector3(side * x, p.y, p.x))
+		front.append(Vector3(side * (x + thickness), p.y, p.x))
+		var q: Vector2 = p.lerp(mid, 0.22)
+		crown.append(Vector3(side * (x + thickness + dome), q.y, q.x))
+	var verts := PackedVector3Array()
+	var tris := PackedInt32Array()
+	for band: Array in [[back, front], [front, crown]]:
+		var base: int = verts.size()
+		verts.append_array(band[0])
+		verts.append_array(band[1])
+		for i: int in n:
+			var a: int = base + i
+			var b: int = base + (i + 1) % n
+			tris.append_array(PackedInt32Array([a, b, b + n, a, b + n, a + n]))
+	var crown_base: int = verts.size() - n
+	var back_base: int = verts.size()
+	verts.append_array(back)
+	for t: int in range(0, order.size(), 3):
+		var i: int = order[t]
+		var j: int = order[t + 1]
+		var k: int = order[t + 2]
+		if (outline[j] - outline[i]).cross(outline[k] - outline[i]) * area < 0.0:
+			var swap: int = j
+			j = k
+			k = swap
+		tris.append_array(PackedInt32Array([crown_base + i, crown_base + j, crown_base + k,
+			back_base + i, back_base + k, back_base + j]))
+	raw(mat, verts, tris)
+
+
+## Thin curved sheet swept along a centre line in the bike's mid plane (fenders, plates, screens).
+## Edges hang below the centre by drop.
+func shell(mat: Material, path: PackedVector3Array, widths: PackedFloat32Array, drop: float,
+		thickness: float = 0.008, full_across: int = 8) -> void:
+	var across: int = sides(full_across, 2)
+	var rings: Array[PackedVector3Array] = []
+	for p: int in path.size():
+		var dir: Vector3 = (path[mini(p + 1, path.size() - 1)] - path[maxi(p - 1, 0)]).normalized()
+		var up: Vector3 = dir.cross(Vector3.RIGHT).normalized()
+		if up.y < -0.001 or (absf(up.y) <= 0.001 and up.z > 0.0):
+			up = -up
+		var half: float = widths[mini(p, widths.size() - 1)] * 0.5
+		var ring := PackedVector3Array()
+		for i: int in across + 1:
+			var t: float = 2.0 * i / across - 1.0
+			ring.append(path[p] + Vector3(t * half, 0, 0) - up * (drop * t * t))
+		for i: int in across + 1:
+			var t: float = 1.0 - 2.0 * i / across
+			ring.append(path[p] + Vector3(t * half, 0, 0) - up * (drop * t * t + thickness))
+		rings.append(ring)
+	loft(mat, rings)
+
+
+func triangle_count() -> int:
+	var total: int = 0
+	for mat: Material in _indices:
+		total += _indices[mat].size() / 3
+	return total
+
+
+## One surface per material, expressed in the space of a node placed at rest.
+func commit(rest: Transform3D) -> ArrayMesh:
+	var mesh := ArrayMesh.new()
+	var into: Transform3D = rest.affine_inverse()
+	for mat: Material in _verts:
+		var arrays: Array = []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = into * _verts[mat]
+		arrays[Mesh.ARRAY_NORMAL] = Transform3D(into.basis) * _normals[mat]
+		arrays[Mesh.ARRAY_TEX_UV] = _uvs[mat]
+		arrays[Mesh.ARRAY_INDEX] = _indices[mat]
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		mesh.surface_set_material(mesh.get_surface_count() - 1, mat)
+	return mesh
