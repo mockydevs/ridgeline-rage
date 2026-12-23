@@ -216,45 +216,26 @@ def ridges(phase):
 
 def folds_jersey(p):
     x, y, z = np.abs(p[:, 0]), p[:, 1], p[:, 2]
-    # The two sides never crease alike: shift the phase and depth.
-    side = np.where(p[:, 0] > 0, 1.0, 0.0)
-    n1, n2 = vnoise(p, 14.0) + 0.75 * side, vnoise(p + 3.1, 23.0) - 0.5 * side
-    deep = 0.82 + 0.36 * side
-    arm = smooth01(0.21, 0.27, x)
-    torso = 1.0 - arm
-    around = np.arctan2(z - HAND_Z, y + 0.016)
-    inner = 0.55 + 0.45 * np.clip((y + 0.016) / 0.05, -1, 1)
-    d = arm * gauss(x, ELBOW_X, 0.075) * 0.0085 * inner * ridges(x * 2 * math.pi / 0.038 + 1.3 * np.sin(around) + 2.6 * n1)
-    d += arm * gauss(x, 0.645, 0.055) * 0.0050 * ridges(x * 2 * math.pi / 0.030 + 0.9 * np.cos(around) + 3.0 * n2)
-    d += arm * gauss(x, 0.305, 0.06) * 0.0050 * ridges((x + 0.035 * np.sin(around)) * 2 * math.pi / 0.05 + 2.2 * n1)
-    # Drape from the armpit across the chest and back.
-    pit = gauss(x, 0.165, 0.075) * gauss(z, 1.355, 0.085)
-    d += pit * 0.0085 * ridges((z - 0.75 * x) * 2 * math.pi / 0.048 + 2.5 * n1)
-    # Gathered at the waist, above the belt.
-    waist = torso * gauss(z, 1.09, 0.065)
-    d += waist * 0.0085 * ridges(z * 2 * math.pi / 0.040 + 3.2 * n1 + 14.0 * np.abs(x) * np.sign(y))
-    # Cloth blousing over the belt and hanging under the upper arm.
-    d += torso * gauss(z, 1.14, 0.045) * (0.006 + 0.004 * vnoise(p + 9.0, 9.0))
-    d += arm * gauss(x, 0.30, 0.10) * smooth01(0.0, -0.045, z - HAND_Z) * (0.006 + 0.003 * side)
-    # Hollow of the spine.
-    d -= torso * gauss(p[:, 0], 0.0, 0.016) * smooth01(-0.02, -0.07, y) * gauss(z, 1.25, 0.13) * 0.005
-    d = d * deep
-    d += 0.0028 * vnoise(p, 18.0) + 0.0012 * vnoise(p, 46.0)
+    d = creases(p, JERSEY_CREASES, 21)
+    # Plates of armour keep the cloth under them flat.
+    flat = smooth01(0.175, 0.125, x) * smooth01(1.175, 1.215, z)
+    d = d * (1.0 - 0.85 * flat)
+    guard = gauss(x, ELBOW_X + 0.035, 0.085) * smooth01(0.005, -0.03, y - ARM_Y) * smooth01(1.30, 1.36, z)
+    d = d * (1.0 - 0.85 * guard)
+    d += 0.0030 * vnoise(p, 14.0) + 0.0010 * vnoise(p, 41.0)
+    # Cloth blousing just above the kidney belt.
+    d += gauss(z, 1.165, 0.024) * smooth01(0.22, 0.17, x) * (0.006 + 0.004 * vnoise(p + 9.0, 9.0))
+    # Straps pull the cloth in.
+    d -= gauss(z, 1.122, 0.026) * smooth01(0.22, 0.17, x) * 0.008
+    d -= gauss(z, 1.248, 0.018) * smooth01(0.09, 0.12, x) * smooth01(0.21, 0.17, x) * 0.006
+    d -= gauss(x, 0.095, 0.018) * smooth01(1.36, 1.42, z) * 0.005
     return d
 
 
 def folds_trousers(p):
-    x, y, z = np.abs(p[:, 0]), p[:, 1], p[:, 2]
-    side = np.where(p[:, 0] > 0, 1.0, 0.0)
-    n1, n2 = vnoise(p + 1.7, 14.0) + 0.7 * side, vnoise(p + 5.2, 25.0) - 0.6 * side
-    back = smooth01(0.03, -0.035, y)
-    d = gauss(z, KNEE_Z, 0.07) * (0.003 + 0.0075 * back) * ridges(z * 2 * math.pi / 0.036 + 2.8 * n1 + 9.0 * (x - HIP_X))
-    d += gauss(z, 0.475, 0.04) * 0.0055 * ridges(z * 2 * math.pi / 0.028 + 3.0 * n2)
-    crotch = gauss(z, 0.875, 0.075) * gauss(x, 0.07, 0.085)
-    d += crotch * 0.0090 * ridges((z + 0.80 * x) * 2 * math.pi / 0.046 + 2.2 * n1)
-    d += gauss(z, 0.66, 0.11) * 0.0035 * ridges((z - 0.55 * x) * 2 * math.pi / 0.085 + 2.0 * n1)
-    d *= 1.15 - 0.3 * side
-    d += 0.0028 * vnoise(p, 17.0) + 0.0012 * vnoise(p, 44.0)
+    d = creases(p, TROUSER_CREASES, 34)
+    d *= 1.0 - 0.85 * gauss(p[:, 2], KNEE_Z + 0.02, 0.085) * smooth01(-0.005, 0.035, p[:, 1])
+    d += 0.0030 * vnoise(p + 1.7, 13.0) + 0.0010 * vnoise(p + 5.2, 39.0)
     return d
 
 
@@ -436,6 +417,7 @@ class Piece:
         self.uvs = uvs
         self.smooth_angle = smooth_angle
         self.use_ao = ao
+        self.bead = None
         self.shade = np.ones(len(self.verts))
 
 
@@ -656,7 +638,7 @@ def frame_from(normal, up=(0, 0, 1)):
 
 
 def patch(surf, ray_fn, nu, nv, offset, thick, mats, weight_fn, closed_u=False, crown=0.0, weight_base=True,
-          reach=0.4, **kw):
+          reach=0.4, relief=None, **kw):
     """Plate over a surface. ray_fn(u, v) -> (origins, directions) for u, v in [0, 1]."""
     u = np.linspace(0, 1, nu, endpoint=not closed_u)
     v = np.linspace(0, 1, nv)
@@ -668,6 +650,8 @@ def patch(surf, ray_fn, nu, nv, offset, thick, mats, weight_fn, closed_u=False, 
         lift = crown * np.sin(math.pi * np.clip(vv.ravel(), 0.02, 0.98))
         if not closed_u:
             lift *= np.sin(math.pi * np.clip(uu.ravel(), 0.02, 0.98))
+    if relief is not None:
+        lift = lift + relief(uu.ravel(), vv.ravel())
     base = surf.cast(o, d, 0.0, reach)
     top = base + d * (offset + lift)[:, None]
     if thick:
@@ -732,7 +716,7 @@ class Garment:
             p[low] += no[low] * (need - depth)[low, None]
         normals = vertex_normals(p, f)
         # Rigid armour rides on the cloth as it was before creasing, lifted clear of the creases.
-        self.smooth = Surface(p + normals * 0.005, f)
+        self.smooth = Surface(p + normals * 0.003, f)
         p = p + normals * folds(p)[:, None]
         # A crease must never sink into the skin.
         co, no, _i = body.surface.nearest(p)
@@ -745,14 +729,13 @@ class Garment:
     def finish(self):
         self.surface = Surface(self.verts, self.faces)
 
-    def trim(self, planes):
-        """Straight hems. planes: (point, normal, mask); what lies beyond the normal goes."""
+    def trim(self, fields):
+        """Smooth hems: whatever lies where a field is positive is cut off along its zero line."""
         v, f = self.verts, [list(map(int, x)) for x in triangles(self.faces)]
-        for co, no, mask in planes:
-            v, f = cut(v, f, [(co, no, mask)])
-            c = centres_of(v, f)
-            beyond = ((c - co) @ np.asarray(no, float) > 0) & mask(c)
-            _u, v, f = submesh(v, [x for x, b in zip(f, beyond) if not b])
+        for field in fields:
+            v, f = iso_split(v, f, field)
+            beyond = field(centres_of(v, f)) > 0
+            _used, v, f = submesh(v, [x for x, b in zip(f, beyond) if not b])
         self.verts, self.faces = v, f
 
     def level(self, target):
@@ -803,11 +786,14 @@ def hems(g, radius, mats, weight_fn, count, sides):
 def jersey_offset(v):
     x, z = np.abs(v[:, 0]), v[:, 2]
     arm = smooth01(0.21, 0.30, x)
-    off = 0.011 + 0.002 * arm
-    off += (1 - arm) * gauss(z, 1.10, 0.09) * 0.008   # loose at the waist
-    off += arm * gauss(x, ELBOW_X, 0.09) * 0.005       # and at the elbows
-    off -= smooth01(0.60, 0.69, x) * 0.008             # snug at the wrist
-    off -= smooth01(1.07, 1.02, z) * 0.006             # tucked into the trousers
+    off = 0.019 - 0.005 * arm
+    off += (1 - arm) * gauss(z, 1.14, 0.08) * 0.010     # loose at the waist
+    off += arm * gauss(x, ELBOW_X, 0.09) * 0.007        # and at the elbows
+    off += arm * gauss(x, 0.31, 0.07) * 0.004
+    off -= smooth01(0.60, 0.69, x) * 0.008              # snug at the wrist
+    # Over the waistband where it hangs out, inside it where tucked.
+    low = smooth01(1.10, 1.05, z)
+    off += low * (0.031 - off)
     return off
 
 
@@ -828,21 +814,22 @@ def glove_offset(v):
 
 
 def make_garments(body):
-    hand_bones = [b for b in BONES if any(k in b for k in ("Hand", "Thumb", "Index", "Middle", "Ring", "Little"))]
-    any_face = lambda v, f: True
-    jersey = Garment(body, body.select(lambda v, n: (v[:, 2] > 0.95) & (np.abs(v[:, 0]) < 0.73)
-                                       & (v[:, 2] < 1.57)), jersey_offset, folds_jersey)
-    everywhere = lambda c: np.ones(len(c), bool)
-    jersey.trim([((0, 0, 0.995), (0, 0, -1), everywhere),
-                 ((0, 0.0, 1.530), (0, 0.26, 1), lambda c: (np.abs(c[:, 0]) < 0.14) & (c[:, 2] > 1.40)),
-                 ((0.700, 0, 0), (1, 0, 0), everywhere), ((-0.700, 0, 0), (-1, 0, 0), everywhere)])
+    everywhere_below = lambda limit: (lambda p: p[:, 2] - limit)
+    jersey = Garment(body, body.select(lambda v, n: (v[:, 2] > 0.90) & (np.abs(v[:, 0]) < 0.74)
+                                       & (v[:, 2] < 1.58)), jersey_offset, folds_jersey, relax=40)
+    jersey.trim([
+        # The hem hangs lower at the back and rides up where it is tucked.
+        lambda p: (0.975 + 0.093 * tucked(p)) - p[:, 2],
+        # Neckline, higher behind than in front.
+        lambda p: np.where(np.abs(p[:, 0]) < 0.14, p[:, 2] + 0.26 * p[:, 1] - 1.530, -1.0),
+        lambda p: np.abs(p[:, 0]) - 0.700])
     trousers = Garment(body, body.select(lambda v, n: (v[:, 2] < 1.11) & (v[:, 2] > 0.27) & (np.abs(v[:, 0]) < 0.32)),
                        trousers_offset, folds_trousers, relax=22)
-    trousers.trim([((0, 0, 1.062), (0, 0, 1), everywhere), ((0, 0, 0.31), (0, 0, -1), everywhere)])
+    trousers.trim([lambda p: p[:, 2] - 1.062, lambda p: 0.31 - p[:, 2]])
     gloves = []
     for s in (1, -1):
         g = Garment(body, body.select(lambda v, n: (v[:, 0] * s > 0.66)), glove_offset, no_folds, relax=4, clear=0.85)
-        g.trim([((s * 0.688, 0, 0), (-s, 0, 0), everywhere)])
+        g.trim([lambda p, s=s: 0.688 - p[:, 0] * s])
         g.finish()
         gloves.append(g)
     jersey.finish()
@@ -851,17 +838,14 @@ def make_garments(body):
 
 
 def panel_jersey(v, f, detail):
-    planes = []
-    arm = lambda c: (np.abs(c[:, 0]) > 0.19) & (c[:, 2] > 1.3)
-    for sx in (-1, 1):
-        planes += [((sx * 0.555, 0, 0), (1, 0, 0), arm), ((sx * 0.590, 0, 0), (1, 0, 0), arm)]
-    planes += [((0, 0, 1.400), (0, 0, 1), lambda c: np.abs(c[:, 0]) < 0.27),
-               ((0.230, 0, 0), (1, 0, 0), lambda c: c[:, 2] > 1.3), ((-0.230, 0, 0), (1, 0, 0), lambda c: c[:, 2] > 1.3)]
+    ax = lambda p: np.abs(p[:, 0])
+    flank = lambda p: ax(p) - (0.095 + 0.16 * (p[:, 2] - 1.0))
+    fields = [lambda p: ax(p) - 0.555, lambda p: ax(p) - 0.590, lambda p: p[:, 2] - 1.400,
+              lambda p: ax(p) - 0.230, lambda p: p[:, 2] - 1.3]
+    fields += [flank, lambda p: p[:, 2] - 1.33]
     if detail < 2:
-        # Slanted flank panels.
-        flank = lambda s: (lambda c: (c[:, 0] * s > 0.03) & (np.abs(c[:, 0]) < 0.23) & (c[:, 2] < 1.33))
-        planes += [((0.095, 0, 1.0), (1, 0, -0.16), flank(1)), ((-0.095, 0, 1.0), (1, 0, 0.16), flank(-1))]
-    v, f = cut(v, f, planes)
+        fields += [lambda p: ax(p) - BEAD_FROM, lambda p: ax(p) - BEAD_TO]
+    v, f = split_along(v, f, fields)
     c = centres_of(v, f)
     x, z = np.abs(c[:, 0]), c[:, 2]
     accent = (x > 0.555) & (x < 0.590) & (z > 1.3)
@@ -871,16 +855,14 @@ def panel_jersey(v, f, detail):
 
 
 def panel_trousers(v, f, detail):
-    side = lambda s: (lambda c: (np.sign(c[:, 0]) == s) & (c[:, 2] < 1.0) & (c[:, 2] > 0.66))
-    planes = [((0, 0, 1.030), (0, 0, 1), lambda c: c[:, 2] > 0.9),
-              ((0, 0, 0.660), (0, 0, 1), lambda c: c[:, 2] < 0.8), ((0, 0, 0.700), (0, 0, 1), lambda c: c[:, 2] < 0.8)]
-    for s in (-1, 1):
-        planes += [((s * 0.165, 0, 0.96), (1, 0, s * 0.03), side(s))]
-    planes += [((0, -0.015, 0), (0, 1, 0), lambda c: (c[:, 2] < 1.0) & (c[:, 2] > 0.70) & (np.abs(c[:, 0]) > 0.13))]
-    v, f = cut(v, f, planes)
+    x_ = lambda p: np.abs(p[:, 0])
+    outer = lambda p: x_(p) - (0.165 - 0.03 * (p[:, 2] - 0.96))
+    fields = [lambda p: p[:, 2] - 1.030, lambda p: p[:, 2] - 0.660, lambda p: p[:, 2] - 0.700, outer,
+              lambda p: p[:, 1] + 0.015, lambda p: p[:, 2] - 1.0]
+    v, f = split_along(v, f, fields)
     c = centres_of(v, f)
     x, y, z = np.abs(c[:, 0]), c[:, 1], c[:, 2]
-    accent = (x > 0.165 - 0.03 * (z - 0.96)) & (y > -0.015) & (z < 1.0) & (z > 0.70)
+    accent = (outer(c) > 0) & (y > -0.015) & (z < 1.0) & (z > 0.70)
     accent |= (z > 0.660) & (z < 0.700)
     mats = np.where(accent, "trousers_accent", "trousers")
     mats = np.where(z > 1.030, "rubber", mats)
@@ -896,7 +878,9 @@ def garment_piece(g, target, panel, weight_fn, axis_fn, detail, mat=None):
     p = Piece(v, f, mats, weight_fn, smooth_angle=75.0)
     p.uvs = cylinder_uvs(v, f, axis_fn) if axis_fn else box_uvs(v, f)
     # Darken the valleys of the creases a little.
-    p.shade = np.clip(1.0 + g.folds(v) * 24.0, 0.80, 1.0)
+    p.shade = np.clip(1.0 + g.folds(v) * 20.0, 0.82, 1.0)
+    if panel is panel_jersey:
+        p.bead = bead_band(v, f)
     return p
 
 
@@ -926,34 +910,15 @@ def seam(g, rough, weight_fn, mat, radius=0.0035, closed=False, count=24, sides=
 
 def seams(jersey, trousers, detail):
     out = []
-    n = 30 if detail == 0 else 12
+    n = 34 if detail == 0 else 12
     sides = 4 if detail == 0 else 3
-    ju, tl = BODY.weight_fn("upper"), BODY.weight_fn("lower")
+    tl = BODY.weight_fn("lower")
+    lx = lambda z: float(leg_centre(z)[0])
     for s in (-1, 1):
-        # Along the top of the sleeve, and the set-in sleeve ring.
-        out.append(seam(jersey, [(s * x, -0.02, 1.56) for x in np.linspace(0.19, 0.67, 16)], ju,
-                        "jersey_accent", 0.0024, count=n, sides=sides))
-        ring = [(s * 0.215 + s * 0.02 * math.sin(a), 0.11 * math.cos(a), 1.405 + 0.11 * math.sin(a))
-                for a in np.linspace(0, 2 * math.pi, 16, endpoint=False)]
-        out.append(seam(jersey, ring, ju, "jersey", 0.0026, closed=True, count=n + 6, sides=sides))
-        lx = lambda z: float(leg_centre(z)[0])
-        out.append(seam(trousers, [(s * (lx(z) + 0.16), -0.02, z) for z in np.linspace(0.98, 0.66, 10)], tl,
+        out.append(seam(trousers, [(s * (lx(z) + 0.16), -0.02, z) for z in np.linspace(0.97, 0.68, 10)], tl,
                         "trousers", 0.0026, count=n, sides=sides))
-        out.append(seam(trousers, [(s * (lx(z) - 0.11), 0.0, z) for z in np.linspace(0.82, 0.47, 10)], tl,
-                        "trousers", 0.0024, count=n, sides=sides))
-        # Pocket zip.
-        out.append(seam(trousers, [(s * 0.07, 0.3, 0.985), (s * 0.12, 0.3, 0.915), (s * 0.155, 0.25, 0.875)], tl,
-                        "rubber", 0.0038, count=n // 2 + 2, sides=sides))
-        if detail == 0:
-            tip = surface_point(trousers, [(s * 0.07, 0.2, 0.982)], 0.006)[0]
-            out.append(slab(tip, (0.007, 0.005, 0.020), "metal", tl))
-    out.append(seam(trousers, [(0, 0.25, z) for z in np.linspace(1.02, 0.89, 6)], tl, "trousers", 0.0032,
-                    count=8, sides=sides))
-    out.append(seam(trousers, [(0, -0.25, z) for z in np.linspace(1.02, 0.90, 6)], tl, "trousers", 0.0026,
-                    count=8, sides=sides))
-    # Waist belt edge and buckle.
-    ring = [(0.3 * math.sin(a), 0.3 * math.cos(a), 1.030) for a in np.linspace(0, 2 * math.pi, 40, endpoint=False)]
-    out.append(seam(trousers, ring, tl, "trousers_accent", 0.0032, closed=True, count=3 * n, sides=sides))
+        out.append(seam(trousers, [(s * (lx(z) - 0.11), 0.0, z) for z in np.linspace(0.80, 0.49, 10)], tl,
+                        "trousers", 0.0022, count=n, sides=sides))
     front = surface_point(trousers, [(0, 0.2, 1.047)], 0.006)[0]
     out.append(slab(front, (0.050, 0.010, 0.028), "metal", tl))
     out.append(slab(front + (0, 0.006, 0), (0.030, 0.005, 0.015), "rubber", tl))
@@ -962,7 +927,7 @@ def chest_plate(jersey, detail, back):
     surf, wf = jersey.smooth, BODY.weight_fn("upper")
     nu, nv = [(23, 19), (11, 9), (5, 5)][detail]
     face = -1.0 if back else 1.0
-    low, high = (1.175, 1.445) if back else (1.215, 1.430)
+    low, high = (1.200, 1.445) if back else (1.240, 1.432)
 
     def rays(u, v):
         s = u * 2 - 1
@@ -972,37 +937,36 @@ def chest_plate(jersey, detail, back):
         z = z - 0.040 * np.maximum(v - 0.6, 0) / 0.4 * (1 - s * s) * (0.5 if back else 1.0)
         z = z - 0.028 * np.maximum(0.3 - v, 0) / 0.3 * (1 - np.abs(s))
         return spine_rays(0.035 * s, s * half * (0.98 if back else 0.90), z, face)
-    out = [patch(surf, rays, nu, nv, 0.012, 0.008, "armour", wf, crown=0.006, reach=0.30)]
-    if detail < 2 and not back:
-        def keel(u, v):
-            z = 1.225 + v * 0.155
-            x = (u - 0.5) * (0.066 - 0.028 * (1 - v))
-            return spine_rays(x, x * 3.0, z)
-        out.append(patch(surf, keel, 5 if detail else 7, 6 if detail else 10, 0.023, 0.009, "armour", wf,
-                         crown=0.005, reach=0.30))
-        for s in (-1, 1):
-            for k in range(3 if detail == 0 else 2):
-                def rib(u, v, s=s, k=k):
-                    z = 1.385 - 0.045 * k - 0.024 * u + (v - 0.5) * 0.015
-                    return spine_rays(np.full_like(u, 0.02 * s), s * (0.32 + 0.45 * u), z)
-                out.append(patch(surf, rib, 7 if detail == 0 else 4, 3, 0.022, 0.007, "armour", wf, reach=0.30))
+
+    def relief(u, v):
+        # A moulded keel with flutes beside it, all in one shell.
+        s = u * 2 - 1
+        swell = 0.007 * np.exp(-(s / 0.22) ** 2)
+        flutes = 0.0035 * np.clip(np.sin(v * 17.0), 0, 1) * smooth01(0.30, 0.45, np.abs(s)) \
+            * smooth01(0.85, 0.70, np.abs(s))
+        return (swell + flutes) * smooth01(0.04, 0.20, v) * smooth01(0.96, 0.82, v)
+    plate = patch(surf, rays, nu, nv, 0.0085, 0.0065, "armour", wf, crown=0.004, reach=0.30,
+                  relief=None if back or detail == 2 else relief)
+    out = [plate]
+    if detail < 2:
+        out.append(edge_trim(plate, nu, nv, 0.0042, "rubber", wf, 5 if detail == 0 else 3))
     if back and detail < 2:
         # Articulated spine segments below the number.
         for k in range(2):
             def seg(u, v, k=k):
-                z = 1.130 + k * 0.052 + v * 0.044 - 0.014 * np.abs(u - 0.5)
+                z = 1.138 + k * 0.040 + v * 0.034 - 0.012 * np.abs(u - 0.5)
                 x = (u - 0.5) * (0.080 + 0.008 * k)
                 return spine_rays(x, x * 2.5, z, -1.0)
-            out.append(patch(surf, seg, 7 if detail == 0 else 5, 3, 0.020, 0.008, "armour", wf, reach=0.30))
+            out.append(patch(surf, seg, 7 if detail == 0 else 5, 3, 0.011, 0.007, "armour", wf, reach=0.30))
     return out
 
 
 def number_panel(jersey):
     def rays(u, v):
-        x = (0.5 - u) * 0.21
-        z = 1.268 + v * 0.130
+        x = (u - 0.5) * 0.20
+        z = 1.275 + v * 0.120
         return spine_rays(x * 0.8, x * 1.2, z, -1.0)
-    p = patch(jersey.smooth, rays, 9, 7, 0.0195, 0.0, "number_panel", BODY.weight_fn("upper"), reach=0.30)
+    p = patch(jersey.smooth, rays, 9, 7, 0.0145, 0.0, "number_panel", BODY.weight_fn("upper"), reach=0.30)
     uu, vv = np.meshgrid(np.linspace(0, 1, 9), np.linspace(0, 1, 7))
     coords = np.stack([uu.ravel(), vv.ravel()], axis=1)
     p.uvs = [coords[f] for f in p.faces]
@@ -1011,78 +975,73 @@ def number_panel(jersey):
 
 def shoulder_caps(jersey, detail):
     surf, wf = jersey.smooth, BODY.weight_fn("upper")
-    nu, nv = [(17, 13), (8, 6), (5, 4)][detail]
+    nu, nv = [(19, 15), (8, 6), (5, 4)][detail]
     out = []
     for s in (-1, 1):
-        def rays(u, v, s=s, inner=0.165, outer=0.292, spread=1.0):
-            x = inner + u * (outer - inner)
-            ang = (v - 0.5) * 2 * (1.20 - 0.50 * u) * spread
+        def rays(u, v, s=s):
+            x = 0.165 + u * 0.160
+            ang = (v - 0.5) * 2 * (1.20 - 0.60 * u)
             o = np.stack([s * x, np.full_like(x, 0.012), np.full_like(x, HAND_Z - 0.01)], axis=1)
             d = np.stack([s * (0.30 - 0.55 * (1 - u)) * np.ones_like(x), np.sin(ang), np.cos(ang)], axis=1)
             return o, d
-        out.append(patch(surf, rays, nu, nv, 0.008, 0.006, "armour", wf, crown=0.008, reach=0.2))
-        if detail < 2:
-            def ridge(u, v, s=s):
-                return rays(u * 0.9 + 0.05, 0.5 + (v - 0.5) * 0.30, s)
-            out.append(patch(surf, ridge, nu, 3, 0.017, 0.007, "armour", wf, crown=0.008, reach=0.2))
 
-            def lower_edge(u, v, s=s):
-                return rays(u, v, s, 0.292, 0.330, 0.7)
-            out.append(patch(surf, lower_edge, 4, nv, 0.006, 0.004, "armour", wf, reach=0.2))
+        def relief(u, v):
+            return 0.006 * np.exp(-((v - 0.5) / 0.13) ** 2) * smooth01(0.0, 0.2, u) * smooth01(0.92, 0.72, u) \
+                - 0.0025 * gauss(u, 0.74, 0.035)
+        cap = patch(surf, rays, nu, nv, 0.006, 0.0055, "armour", wf, crown=0.006, reach=0.2, relief=relief)
+        out.append(cap)
+        if detail == 0:
+            out.append(edge_trim(cap, nu, nv, 0.0032, "rubber", wf, 4))
     return out
 
 
 def armour_straps(jersey, detail):
-    surf, wf = jersey.smooth, BODY.weight_fn("upper")
+    # Straps lie on the cloth itself, a millimetre sunk into it.
+    surf, wf = jersey.surface, BODY.weight_fn("upper")
     out = []
-    n = [21, 9, 5][detail]
+    n = [33, 11, 5][detail]
     for s in (-1, 1):
-        # Over the shoulder.
         def over(u, v, s=s):
             ang = (u - 0.5) * 2.5
-            x = s * (0.095 + (v - 0.5) * 0.040)
+            x = s * (0.095 + (v - 0.5) * 0.038)
             o = np.stack([x, axis_y(np.full_like(x, 1.36)), np.full_like(x, 1.36)], axis=1)
             d = np.stack([np.zeros_like(x), np.sin(ang), np.cos(ang)], axis=1)
             return o, d
-        out.append(patch(surf, over, n, 3, 0.0065, 0.004, "armour", wf, reach=0.22))
+        out.append(patch(surf, over, n, 3, 0.0045, 0.0055, "armour", wf, reach=0.22))
 
-        # Under the arm, front to back.
         def flank(u, v, s=s):
             ang = 0.70 + u * 1.75
-            z = 1.245 + (v - 0.5) * 0.038 + 0.012 * np.sin(ang)
+            z = 1.248 + (v - 0.5) * 0.034 + 0.008 * np.sin(ang)
             o = np.stack([np.zeros_like(u), axis_y(z), z], axis=1)
             d = np.stack([s * np.sin(ang), np.cos(ang), np.zeros_like(u)], axis=1)
             return o, d
-        out.append(patch(surf, flank, n, 3, 0.006, 0.004, "rubber", wf, reach=0.30))
+        out.append(patch(surf, flank, n, 3, 0.0045, 0.0055, "rubber", wf, reach=0.30))
         if detail < 2:
-            at = radial(surf, (0, axis_y(1.255), 1.255), (s, 0.15, 0), 0.010, reach=0.25)
-            out.append(slab(at, (0.034, 0.008, 0.028), "metal", wf, frame_from((s, 0.15, 0))))
+            at = radial(surf, (0, axis_y(1.255), 1.255), (s, 0.15, 0), 0.007, reach=0.25)
+            out.append(slab(at, (0.034, 0.007, 0.028), "metal", wf, frame_from((s, 0.15, 0))))
 
-    # Kidney belt round the waist.
     def belt(u, v):
         ang = u * 2 * math.pi
-        z = 1.130 + (v - 0.5) * 0.055
+        z = 1.122 + (v - 0.5) * 0.052
         o = np.stack([np.zeros_like(u), axis_y(z), z], axis=1)
         d = np.stack([np.sin(ang), np.cos(ang), np.zeros_like(u)], axis=1)
         return o, d
     if detail < 2:
-        out.append(patch(surf, belt, [64, 30, 12][detail], [5, 3, 3][detail], 0.008, 0.005, "rubber", wf,
-                         closed_u=True, reach=0.30, crown=0.002))
-        at = radial(surf, (0, axis_y(1.130), 1.130), (0, 1, 0), 0.014, reach=0.25)
+        out.append(patch(surf, belt, [96, 36][detail], [4, 3][detail], 0.0055, 0.0075, "rubber", wf,
+                         closed_u=True, reach=0.30))
+        at = radial(surf, (0, axis_y(1.122), 1.122), (0, 1, 0), 0.008, reach=0.25)
         out.append(slab(at, (0.058, 0.008, 0.036), "armour", wf))
     return out
 
 
 def collar(jersey, trousers, gloves_, detail):
-    """Thick edges at the neck, cuffs, waist and boot."""
-    ju, tl = BODY.weight_fn("upper"), BODY.weight_fn("lower")
+    """Thick edges at the neck, cuffs, hem and glove gauntlets."""
+    ju = BODY.weight_fn("upper")
     sides = [8, 5, 3][detail]
-    out = hems(jersey, 0.0055, lambda c: "jersey_accent", ju, [56, 24, 12][detail], sides)
-    # The bottom of the jersey is tucked in, so it gets no edge.
-    out = [p for p in out if p.verts[:, 2].mean() > 1.2]
+    out = hems(jersey, 0.0055, lambda c: "jersey_accent" if c[2] > 1.2 else "jersey", ju, [72, 30, 12][detail], sides)
     if detail < 2:
         for g in gloves_:
-            out += hems(g, 0.0032, lambda c: "rubber", BODY.weight_fn("hands"), [32, 14, 8][detail], sides)
+            out += hems(g, 0.0032, lambda c: "rubber", BODY.weight_fn("hands"), [32, 14][detail], sides)
     return out
 
 
@@ -1118,13 +1077,13 @@ def person(detail):
         eye.uvs = box_uvs(ev, ef)
         d = unit(ev - centre)
         angle = np.arccos(np.clip(d[:, 1], -1, 1))
-        eye.shade = np.where(angle < 0.14, 0.05, np.where(angle < 0.46, 0.20, 0.82))
+        eye.shade = np.full(len(ev), 0.80)
         eye.use_ao = False
         out.append(eye)
         # Iris and pupil: a shallow cap on the front of the eyeball.
         front = ev[:, 1].max()
         mid = (ev.max(axis=0) + ev.min(axis=0)) * 0.5
-        for radius, depth, tone in ((0.0062, 0.0004, 0.16), (0.0026, 0.0009, 0.02)):
+        for radius, depth, tone in ((0.0062, 0.0004, (0.12, 0.055, 0.025)), (0.0027, 0.0009, (0.008, 0.006, 0.005))):
             a = np.linspace(0, 2 * math.pi, 12 if detail == 0 else 6, endpoint=False)
             ring = np.stack([mid[0] + radius * np.cos(a), np.full_like(a, front + depth - 0.0006),
                              mid[2] + radius * np.sin(a)], axis=1)
@@ -1132,7 +1091,7 @@ def person(detail):
             cap = [[(i + 1) % len(a), i, len(a)] for i in range(len(a))]
             iris = Piece(verts, cap, "eyes", w_bone("Head"), smooth_angle=80.0)
             iris.uvs = box_uvs(verts, cap)
-            iris.shade = np.full(len(verts), tone)
+            iris.shade = np.tile(tone, (len(verts), 1))
             iris.use_ao = False
             out.append(iris)
     return out
@@ -1151,7 +1110,7 @@ def elbow_guards(jersey, detail):
             o = np.stack([s * x, np.full_like(x, ARM_Y), np.full_like(x, HAND_Z)], axis=1)
             d = np.stack([np.zeros_like(x), -np.cos(ang), np.sin(ang)], axis=1)
             return o, d
-        out.append(patch(surf, rays, nu, nv, 0.009, 0.006, "armour", wf, crown=0.008, reach=0.14))
+        out.append(patch(surf, rays, nu, nv, 0.011, 0.007, "armour", wf, crown=0.008, reach=0.14))
         if detail < 2:
             def cap(u, v, s=s):
                 return rays(u, v * 0.55, s, ELBOW_X - 0.025, ELBOW_X + 0.070, 0.55)
@@ -1170,34 +1129,60 @@ def elbow_guards(jersey, detail):
 
 def knee_guards(trousers, detail):
     surf, wf = trousers.smooth, BODY.weight_fn("lower")
-    nu, nv = [(19, 25), (8, 11), (5, 6)][detail]
+    nu, nv = [(27, 37), (11, 15), (5, 7)][detail]
     out = []
+    lo, hi = BOOT_TOP - 0.012, KNEE_Z + 0.105
+    mid = (KNEE_Z - lo) / (hi - lo)
 
     def around(s, z, ang):
         cx, cy = leg_centre(z)
         o = np.stack([s * cx, cy, z], axis=1)
         d = np.stack([np.sin(ang), np.cos(ang), np.zeros_like(z)], axis=1)
         return o, d
+
     for s in (-1, 1):
-        def rays(u, v, s=s, lo=BOOT_TOP - 0.01, hi=KNEE_Z + 0.095, spread=1.0):
+        def half(z):
+            return 0.70 + 0.55 * np.exp(-((z - KNEE_Z) / 0.052) ** 2) - 0.30 * np.clip((z - KNEE_Z - 0.06) / 0.045, 0, 1)
+
+        def rays(u, v, s=s):
             z = lo + v * (hi - lo)
-            half = (0.72 + 0.55 * np.exp(-((z - KNEE_Z) / 0.055) ** 2)
-                    - 0.30 * np.clip((z - KNEE_Z - 0.05) / 0.04, 0, 1)) * spread
-            return around(s, z, (u - 0.5) * 2 * half)
-        out.append(patch(surf, rays, nu, nv, 0.010, 0.007, "armour", wf, crown=0.008, reach=0.13))
+            return around(s, z, (u - 0.5) * 2 * half(z))
+
+        def relief(u, v):
+            # One shell: a domed cap, a hinge groove either side of it and a shin ridge below.
+            z = lo + v * (hi - lo)
+            a = u * 2 - 1
+            cap = 0.013 * np.exp(-((z - KNEE_Z) / 0.040) ** 2) * np.exp(-(a / 0.62) ** 2)
+            hinge = -0.0042 * (gauss(z, KNEE_Z - 0.047, 0.006) + gauss(z, KNEE_Z + 0.050, 0.006))
+            ridge = 0.005 * np.exp(-(a / 0.16) ** 2) * smooth01(KNEE_Z - 0.05, KNEE_Z - 0.07, z)
+            return cap + hinge + ridge
+        faces_u, faces_v = nu - 1, nv - 1
+
+        def paint(c, faces_u=faces_u, faces_v=faces_v):
+            # Colour by grid cell, so the edge of the cap follows a row of the mesh.
+            out_ = []
+            for k in range(len(c)):
+                i, j = k % faces_u, k // faces_u
+                u, v = (i + 0.5) / faces_u, (j + 0.5) / faces_v
+                z = lo + v * (hi - lo)
+                out_.append("trousers_accent" if abs(z - KNEE_Z) < 0.034 and abs(u - 0.5) < 0.22 else "armour")
+            return out_
+        guard = patch(surf, rays, nu, nv, 0.0095, 0.007, paint, wf, reach=0.13, relief=relief)
+        out.append(guard)
+        if detail == 0:
+            out.append(edge_trim(guard, nu, nv, 0.0036, "rubber", wf, 4))
         if detail < 2:
-            def cap(u, v, s=s):
-                return rays(u, v, s, KNEE_Z - 0.038, KNEE_Z + 0.048, 0.55)
-            out.append(patch(surf, cap, 11, 11, 0.022, 0.009, "trousers_accent", wf, crown=0.008, reach=0.13))
-            for k in range(2):
-                def rib(u, v, s=s, k=k):
-                    return rays(u, v, s, KNEE_Z - 0.078 + 0.026 * k, KNEE_Z - 0.064 + 0.026 * k, 0.60)
-                out.append(patch(surf, rib, 9, 3, 0.019, 0.007, "armour", wf, reach=0.13))
-        for z0 in (KNEE_Z - 0.060, KNEE_Z + 0.068):
+            for side in (-1, 1):
+                z = np.array([KNEE_Z])
+                o, d = around(s, z, np.array([side * half(z)[0] * 0.93]))
+                at = radial(surf, o[0], d[0], 0.014, reach=0.13)
+                out.append(tube([at - d[0] * 0.006, at + d[0] * 0.002], 0.012, 12 if detail == 0 else 6, "rubber",
+                                wf, up=(0, 0, 1)))
+        for z0 in (KNEE_Z - 0.066, KNEE_Z + 0.075):
             def strap(u, v, s=s, z0=z0):
                 return around(s, z0 + (v - 0.5) * 0.026, u * 2 * math.pi)
-            out.append(patch(surf, strap, [36, 16, 8][detail], 2 if detail else 3, 0.004, 0.0035, "rubber", wf,
-                             closed_u=True, reach=0.13))
+            out.append(patch(trousers.surface, strap, [48, 20, 8][detail], 2 if detail else 3, 0.004, 0.005,
+                             "rubber", wf, closed_u=True, reach=0.13))
     return out
 def boot_field(body):
     """Signed distance of the right boot and the footprint of its sole."""
@@ -1246,16 +1231,22 @@ def boots(garment, field, outline, shaft, detail):
     heel, toe = ys[0] - 0.006, ys[-1] + 0.008
     mid, length = (heel + toe) * 0.5, (toe - heel) * 0.5
     for s in (-1, 1):
-        n = [40, 20, 10][detail]
+        n = [72, 24, 10][detail]
         ang = np.linspace(0, 2 * math.pi, n, endpoint=False)
         y = mid + length * np.sign(np.cos(ang)) * np.abs(np.cos(ang)) ** 0.8
         cx = np.interp(y, ys, xs_mid)
         half = np.interp(y, ys, halves) + 0.004
         x = cx + half * np.sign(np.sin(ang)) * np.abs(np.sin(ang)) ** 0.6
+        # A separate heel block, a raised arch and lugs round the edge.
+        arch = 0.014 * smooth01(mid - 0.060, mid - 0.045, y) * smooth01(mid + 0.030, mid + 0.010, y)
+        lug = np.where(np.arange(n) % 3 == 0, -0.0028, 0.0) if detail == 0 else np.zeros(n)
+        heel_lift = 0.006 * smooth01(mid - 0.045, mid - 0.065, y)
         rings = []
-        for z, grow in ((0.0, -0.006), (0.006, 0.0), (0.030, 0.0015), (0.042, -0.008)):
-            rings.append(np.stack([s * (cx + (x - cx) * (1 + grow / 0.06)), mid + (y - mid) * (1 + grow / 0.16),
-                                   np.full(n, z)], axis=1))
+        for z, grow, tread in ((0.0, -0.002, 1.0), (0.010, 0.002, 1.0), (0.030, -0.001, 0.0), (0.042, -0.008, 0.0)):
+            g = grow + lug * tread
+            zz = arch + z if z < 0.02 else z + heel_lift + arch * 0.3
+            rings.append(np.stack([s * (cx + (x - cx) * (1 + g / 0.06)), mid + (y - mid) * (1 + g / 0.16),
+                                   np.broadcast_to(zz, (n,))], axis=1))
         verts = np.concatenate(rings)
         faces = grid_faces(n, 4, closed_u=True)
         faces.append(list(range(n)))
@@ -1294,13 +1285,13 @@ def boots(garment, field, outline, shaft, detail):
                 out.append(slab(at, (0.048, 0.009, 0.024), "boots", wf, axes))
                 out.append(slab(at + axes[1] * 0.006, (0.024, 0.006, 0.014), "metal", wf, axes))
                 out.append(slab(at + axes[1] * 0.005 - axes[0] * 0.028 * s, (0.011, 0.008, 0.018), "metal", wf, axes))
-        out.append(round_boot(0.275, 0.280, 0.0085, 0.007, "boots", arc=(-0.80, 0.80), crown=0.007,
+        out.append(round_boot(0.300, 0.260, 0.0085, 0.008, "armour", arc=(-0.72, 0.72), crown=0.009,
                               nu=[11, 7, 5][detail], nv=[17, 8, 4][detail]))
         if detail < 2:
             out.append(round_boot(0.21, 0.17, 0.006, 0.005, "boots", arc=(math.pi - 0.75, math.pi + 0.75),
                                   crown=0.004, nu=9, nv=8))
             # Toe cap and instep strap, wrapped round the foot.
-            for y0, depth, off, mat in ((toe - 0.050, 0.055, 0.005, "boots"), (mid + 0.010, 0.026, 0.008, "rubber")):
+            for y0, depth, off, mat in ((toe - 0.050, 0.060, 0.0055, "armour"), (mid + 0.010, 0.026, 0.008, "rubber")):
                 def wrap(u, v, y0=y0, depth=depth, s=s):
                     a = (u - 0.5) * 3.8
                     y_ = y0 + (v - 0.5) * depth
@@ -1459,12 +1450,18 @@ def helmet_shell(detail):
     remap = {old: new for new, old in enumerate(used)}
     verts = verts[used]
     out_faces = [[remap[i] for i in f] for f in out_faces]
-    painted = lambda c: np.linalg.norm(c - HC, axis=1) > 0.1
     if detail < 2:
-        planes = [(HC + (0, 0, -0.062), (0, 0.42, 1), painted), (HC + (0, 0, -0.028), (0, 0.42, 1), painted),
-                  (HC + (0.026, 0, 0), (1, 0, 0), painted), (HC + (-0.026, 0, 0), (1, 0, 0), painted),
-                  (HC + (0, 0, -0.085), (0, 0, 1), painted)]
-        verts, out_faces, mats = cut(verts, out_faces, planes, mats)
+        tris, tags = [], []
+        for f, m in zip(out_faces, mats):
+            for t in triangles([f]):
+                tris.append(list(t))
+                tags.append(m)
+        out_faces, mats = tris, tags
+        sweep_at = lambda p: (p - HC)[:, 2] + 0.42 * (p - HC)[:, 1] + 0.062
+        for field in (sweep_at, lambda p: sweep_at(p) - 0.034, lambda p: np.abs(p[:, 0]) - 0.055,
+                      lambda p: np.abs(p[:, 0]) - 0.026, lambda p: (p - HC)[:, 2] - 0.06,
+                      lambda p: (p - HC)[:, 2] + 0.085):
+            verts, out_faces, mats = iso_split(verts, out_faces, field, mats)
     c = centres_of(verts, out_faces) - HC
     side = np.abs(c[:, 0])
     sweep = c[:, 2] + 0.42 * c[:, 1] + 0.062
@@ -1596,14 +1593,14 @@ MATERIALS = {
     # name: (sRGB colour, roughness, metallic, weave)
     "helmet": ((0.90, 0.90, 0.88), 0.28, 0.0, None),
     "helmet_accent": ((0.80, 0.16, 0.08), 0.28, 0.0, None),
-    "goggle_lens": ((0.34, 0.45, 0.58), 0.05, 0.55, None),
+    "goggle_lens": ((0.46, 0.43, 0.40), 0.05, 0.55, None),
     "jersey": ((0.76, 0.14, 0.08), 0.82, 0.0, "knit"),
     "jersey_accent": ((0.88, 0.88, 0.85), 0.80, 0.0, "knit"),
-    "armour": ((0.09, 0.09, 0.10), 0.38, 0.0, None),
+    "armour": ((0.09, 0.09, 0.10), 0.66, 0.0, None),
     "trousers": ((0.14, 0.15, 0.17), 0.70, 0.0, "ripstop"),
     "trousers_accent": ((0.72, 0.13, 0.08), 0.68, 0.0, "ripstop"),
     "gloves": ((0.12, 0.12, 0.13), 0.68, 0.0, "twill"),
-    "boots": ((0.30, 0.31, 0.33), 0.45, 0.0, None),
+    "boots": ((0.16, 0.16, 0.18), 0.45, 0.0, None),
     "rubber": ((0.045, 0.045, 0.05), 0.72, 0.0, None),
     "metal": ((0.62, 0.63, 0.65), 0.36, 0.9, None),
     "number_panel": ((0.95, 0.95, 0.95), 0.75, 0.0, None),
@@ -1647,9 +1644,8 @@ def weave_normal(kind, size=256):
         # Fine plain weave with the heavier reinforcing grid of riding nylon.
         n = 64
         h = 0.45 * np.sin(2 * math.pi * x * n) * np.sin(2 * math.pi * y * n)
-        for c in (x, y):
-            h = h + 0.5 * np.exp(-(((c * 16) % 1.0 - 0.5) / 0.09) ** 2)
-        strength = 0.40
+        h = h + 0.5 * value_noise2(x, y, 48, 9)
+        strength = 0.22
     else:
         h = value_noise2(x, y, 64, 3) + 0.6 * value_noise2(x, y, 128, 5)
         strength = 0.30
@@ -1692,7 +1688,7 @@ def make_materials():
             links.new(tex.outputs["Color"], split.inputs["Color"])
             links.new(split.outputs["Green"], bsdf.inputs["Roughness"])
         if name == "goggle_lens":
-            bsdf.inputs["Alpha"].default_value = 0.55
+            bsdf.inputs["Alpha"].default_value = 0.45
             m.blend_method = "BLEND"
         if name == "number_panel":
             # Invisible until RiderLook paints a number on it.
@@ -1724,12 +1720,13 @@ def bake_ao(piece):
 def dirt_mask(v, names):
     """Where mud and wear collect: boots, knees, seat, elbows and the chin."""
     x, y, z = np.abs(v[:, 0]), v[:, 1], v[:, 2]
-    m = smooth01(0.34, 0.02, z) * 1.0
+    m = smooth01(0.34, 0.02, z) * 0.75
     m += gauss(z, KNEE_Z, 0.10) * smooth01(-0.02, 0.05, y) * 0.85
     m += gauss(z, 0.91, 0.085) * smooth01(-0.03, -0.10, y) * 0.8
     m += gauss(x, ELBOW_X + 0.015, 0.075) * smooth01(0.01, -0.04, y) * (z > 1.3) * 0.75
     m += gauss(z, 0.74, 0.20) * smooth01(0.02, 0.08, y) * 0.3
     m += gauss(z, 1.60, 0.035) * smooth01(0.10, 0.17, y) * 0.35
+    m += smooth01(0.11, 0.16, y) * smooth01(0.12, 0.05, z) * 0.9   # scuffed toes
     m *= np.clip(0.25 + 1.5 * (0.5 + 0.5 * vnoise(v, 26.0)) + 0.5 * vnoise(v, 90.0) - 0.25, 0, 1.4)
     m[np.isin(names, ["skin", "eyes", "goggle_lens", "number_panel"])] = 0
     return np.clip(m, 0, 1)
@@ -1829,7 +1826,7 @@ def breathe_delta(v, weights):
 
 def assemble(name, pieces, mats, arm_ob, target, shapes):
     order = [m for m in MATERIALS if any(m in p.mats for p in pieces)]
-    verts, faces, face_mat, uvs, shade, weights, vert_mat = [], [], [], [], [], [], []
+    verts, faces, face_mat, uvs, shade, weights, vert_mat, bead = [], [], [], [], [], [], [], []
     sharp_angle = []
     offset = 0
     for p in pieces:
@@ -1837,8 +1834,10 @@ def assemble(name, pieces, mats, arm_ob, target, shapes):
         faces += [[i + offset for i in f] for f in p.faces]
         face_mat += [order.index(m) for m in p.mats]
         uvs += p.uvs
-        s = p.shade * (bake_ao(p) if p.use_ao else 1.0)
+        s = p.shade if p.shade.ndim == 2 else np.repeat(p.shade[:, None], 3, axis=1)
+        s = s * (bake_ao(p)[:, None] if p.use_ao else 1.0)
         shade.append(np.clip(s, 0.0, 1.0))
+        bead += p.bead if p.bead is not None else [np.zeros(len(f)) for f in p.faces]
         weights.append(p.weights)
         sharp_angle += [p.smooth_angle] * len(p.faces)
         owner = np.empty(len(p.verts), dtype="<U16")
@@ -1863,10 +1862,12 @@ def assemble(name, pieces, mats, arm_ob, target, shapes):
     loop_vert = np.array([i for f in faces for i in f])
     second = np.zeros((len(loop_vert), 2), np.float32)
     second[:, 0] = dirt[loop_vert]
+    # Godot reads V downwards, the exporter flips it, so write it flipped.
+    second[:, 1] = 1.0 - np.concatenate(bead)
     me.uv_layers.new(name="Dirt").data.foreach_set("uv", second.ravel())
     col = me.color_attributes.new("Col", "FLOAT_COLOR", "POINT")
     rgba = np.ones((len(verts), 4), np.float32)
-    rgba[:, :3] = shade[:, None]
+    rgba[:, :3] = shade
     col.data.foreach_set("color", rgba.ravel())
     me.color_attributes.active_color = col
     me.update()
@@ -1953,7 +1954,7 @@ def main():
     jersey, trousers, glove_cloth = make_garments(BODY)
     TORSO_AXIS = torso_axis(jersey)
     field, outline, shaft = boot_field(BODY)
-    boot = SdfGarment(field, (-0.24, -0.16, 0.01), (0.24, 0.25, BOOT_TOP + 0.02), 0.005)
+    boot = SdfGarment(field, (-0.24, -0.16, 0.01), (0.24, 0.25, BOOT_TOP + 0.02), 0.005, boot_folds)
     helmet_proxy = helmet_shell(1)
     occ_v = [jersey.verts, trousers.verts, boot.surface.v, helmet_proxy.verts, BODY.verts]
     occ_f = [jersey.faces, trousers.faces, boot.surface.tri, helmet_proxy.faces, BODY.faces]
@@ -1975,6 +1976,9 @@ def main():
         if detail < 2:
             pieces += seams(jersey, trousers, detail)
         pieces.append(number_panel(jersey))
+        if detail == 2:
+            pieces = [p for p in pieces if not (set(p.mats) == {"rubber"} and np.ptp(p.verts[:, 2]) < 0.09
+                                                and p.verts[:, 2].min() > 0.15 and p.verts[:, 2].max() < 1.5)]
         cloth = share_budget(pieces, jersey, trousers, detail)
         pieces += cloth
         assemble("Rider_LOD%d" % detail, pieces, mats, arm_ob, int(TARGETS[detail] * 0.985), detail < 2)
@@ -2011,7 +2015,7 @@ def spine_rays(x, ang, z, face=1.0):
 class SdfGarment:
     """A boot: a surface made from a distance field."""
 
-    def __init__(self, sdf, lo, hi, voxel):
+    def __init__(self, sdf, lo, hi, voxel, folds):
         v, f = surface_nets(sdf, lo, hi, voxel)
         edges = np.concatenate([f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 3]], f[:, [3, 0]]])
         deg = np.bincount(edges[:, 0], minlength=len(v)) + np.bincount(edges[:, 1], minlength=len(v))
@@ -2020,7 +2024,9 @@ class SdfGarment:
             np.add.at(acc, edges[:, 0], v[edges[:, 1]])
             np.add.at(acc, edges[:, 1], v[edges[:, 0]])
             v = v + 0.6 * (acc / deg[:, None] - v)
-        self.verts, self.faces, self.folds = v, f, no_folds
+        normals = vertex_normals(v, f)
+        v = v + normals * folds(v)[:, None]
+        self.verts, self.faces, self.folds = v, f, folds
         self.surface = Surface(v, f)
 
     def level(self, target):
@@ -2031,14 +2037,21 @@ def triangle_count(pieces):
     return sum(len(f) - 2 for p in pieces for f in p.faces)
 
 
-def reduce_piece(p, ratio):
-    """Cuts down a part of one colour. Colour borders never move, so panels stay straight."""
-    if len(set(p.mats)) != 1 or triangle_count([p]) < 24 or p.mats[0] in ("number_panel", "eyes"):
+def reduce_piece(p, ratio, mixed=False):
+    """Cuts down a hard part. Parts of one colour always; two-colour ones only for distant levels."""
+    if (len(set(p.mats)) != 1 and not mixed) or triangle_count([p]) < 24 or p.mats[0] in ("number_panel", "eyes"):
         return
     v, f = decimate(p.verts, p.faces, max(12, int(triangle_count([p]) * ratio)))
+    if len(f) == 0:
+        return
     old = p.verts
     near = np.array([np.argmin(((old - q) ** 2).sum(axis=1)) for q in v])
-    p.verts, p.faces, p.mats = v, f, [p.mats[0]] * len(f)
+    if len(set(p.mats)) == 1:
+        p.mats = [p.mats[0]] * len(f)
+    else:
+        centres = centres_of(old, p.faces)
+        p.mats = [p.mats[int(np.argmin(((centres - c) ** 2).sum(axis=1)))] for c in centres_of(v, f)]
+    p.verts, p.faces = v, f
     p.weights, p.shade = p.weights[near], p.shade[near]
     p.uvs = box_uvs(v, f)
 
@@ -2046,26 +2059,188 @@ def reduce_piece(p, ratio):
 def share_budget(pieces, jersey, trousers, detail):
     """Gives the cloth what the hard gear leaves, trimming the gear first if it takes too much."""
     total = int(TARGETS[detail] * 0.982)
-    least = [18000, 4200, 900][detail]
-    for _ in range(3):
+    least = [17000, 4300, 950][detail]
+    for attempt in range(4):
         hard = triangle_count(pieces)
         if hard <= total - least:
             break
-        single = triangle_count([p for p in pieces if len(set(p.mats)) == 1])
-        ratio = max(0.15, (total - least - (hard - single)) / single)
-        for p in pieces:
-            reduce_piece(p, ratio)
+        mixed = detail > 0
+        chosen = [p for p in pieces if mixed or len(set(p.mats)) == 1]
+        amount = triangle_count(chosen)
+        ratio = max(0.2, (total - least - (hard - amount)) / amount)
+        for p in chosen:
+            reduce_piece(p, ratio, mixed)
     spare = total - triangle_count(pieces)
     print("  hard gear", triangle_count(pieces), "cloth budget", spare)
     ask = 0.92
     while True:
         cloth = [
-            garment_piece(jersey, int(spare * ask * 0.63), panel_jersey, BODY.weight_fn("upper"), upper_axis, detail),
-            garment_piece(trousers, int(spare * ask * 0.37), panel_trousers, BODY.weight_fn("lower"), lower_axis,
+            garment_piece(jersey, int(spare * ask * 0.62), panel_jersey, BODY.weight_fn("upper"), upper_axis, detail),
+            garment_piece(trousers, int(spare * ask * 0.38), panel_trousers, BODY.weight_fn("lower"), lower_axis,
                           detail)]
-        if triangle_count(cloth) <= spare or ask < 0.5:
+        if triangle_count(cloth) <= spare or ask < 0.45:
             return cloth
         ask -= 0.07
+
+
+BEAD_FROM, BEAD_TO = 0.335, 0.405
+JERSEY_CREASES = [
+    # Inside of the elbow.
+    ((0.445, 0.055, 1.430), (1, 0, 0.3), 0.009, 0.045, 0.008),
+    ((0.478, 0.055, 1.415), (1, 0, -0.2), 0.010, 0.050, 0.009),
+    ((0.505, 0.040, 1.440), (1, 0.2, 0.5), 0.009, 0.040, 0.007),
+    ((0.462, -0.01, 1.375), (1, 0, 0.4), 0.010, 0.045, 0.007),
+    # Pulled from the shoulder toward the elbow.
+    ((0.285, 0.040, 1.445), (0.75, 0, 0.65), 0.012, 0.080, 0.008),
+    ((0.335, -0.01, 1.485), (0.65, 0.3, 0.7), 0.012, 0.075, 0.007),
+    ((0.370, 0.045, 1.400), (0.6, 0, -0.8), 0.013, 0.085, 0.009),
+    ((0.300, -0.07, 1.420), (0.8, 0, 0.6), 0.012, 0.075, 0.007),
+    ((0.400, -0.05, 1.450), (0.7, 0.2, 0.7), 0.011, 0.060, 0.006),
+    # Slack gathered above the cuff.
+    ((0.640, 0.010, 1.440), (1, 0, 0.25), 0.008, 0.050, 0.006),
+    ((0.668, 0.000, 1.430), (1, 0.2, -0.2), 0.007, 0.050, 0.006),
+    # Out of the armpit.
+    ((0.175, 0.075, 1.320), (0.55, 0, -0.85), 0.013, 0.085, 0.011),
+    ((0.145, 0.095, 1.270), (0.65, 0, -0.75), 0.013, 0.085, 0.009),
+    ((0.170, -0.090, 1.330), (0.55, 0, -0.85), 0.013, 0.085, 0.009),
+    ((0.120, -0.110, 1.270), (0.45, 0, -0.90), 0.014, 0.090, 0.008),
+    # Gathered at the waist.
+    ((0.070, 0.110, 1.175), (0.15, 0, 1), 0.012, 0.085, 0.010),
+    ((0.135, 0.050, 1.075), (-0.3, 0, 1), 0.012, 0.080, 0.011),
+    ((0.150, -0.02, 1.180), (0.35, 0, 1), 0.012, 0.075, 0.010),
+    ((0.065, 0.100, 1.060), (0.3, 0, 1), 0.011, 0.070, 0.008),
+    ((0.085, -0.115, 1.065), (0.2, 0, 1), 0.012, 0.085, 0.011),
+    ((0.050, -0.105, 1.180), (-0.25, 0, 1), 0.012, 0.075, 0.009),
+    ((0.120, -0.090, 1.015), (0.45, 0, 1), 0.012, 0.070, 0.009),
+]
+
+TROUSER_CREASES = [
+    # Gathered behind the knee.
+    ((0.125, -0.055, 0.505), (0.15, 0, 1), 0.009, 0.060, 0.009),
+    ((0.120, -0.055, 0.540), (-0.2, 0, 1), 0.010, 0.062, 0.010),
+    ((0.128, -0.055, 0.578), (0.3, 0, 1), 0.009, 0.055, 0.008),
+    # Hip creases running from the crotch out to the side.
+    ((0.085, 0.085, 0.905), (-0.55, 0, 0.85), 0.011, 0.085, 0.009),
+    ((0.060, 0.085, 0.865), (-0.40, 0, 0.90), 0.010, 0.065, 0.008),
+    ((0.135, 0.060, 0.935), (-0.70, 0, 0.70), 0.011, 0.070, 0.007),
+    # Under the seat.
+    ((0.090, -0.130, 0.875), (0.25, 0, 1), 0.012, 0.080, 0.009),
+    ((0.110, -0.115, 0.835), (-0.3, 0, 1), 0.011, 0.060, 0.007),
+    # Twist down the thigh.
+    ((0.110, 0.080, 0.765), (0.5, 0, 0.87), 0.014, 0.075, 0.007),
+    ((0.160, 0.020, 0.820), (-0.2, 0.5, 0.85), 0.014, 0.070, 0.007),
+    # Bunched over the top of the boot.
+    ((0.120, 0.060, 0.475), (0.2, 0, 1), 0.008, 0.055, 0.008),
+    ((0.160, -0.01, 0.490), (-0.3, 0, 1), 0.008, 0.055, 0.007),
+    ((0.090, -0.03, 0.468), (0.25, 0, 1), 0.008, 0.055, 0.007),
+]
+
+
+def iso_split(v, faces, field, tags=None):
+    """Splits triangles exactly where field(points) crosses zero, so a design line stays a line."""
+    v = [np.asarray(p, float) for p in v]
+    value = field(np.array(v))
+    value = np.where(np.abs(value) < 2e-4, 0.0, value)
+    made = {}
+    out, out_tags = [], []
+
+    def crossing(a, b):
+        key = (min(a, b), max(a, b))
+        if key not in made:
+            t = value[a] / (value[a] - value[b])
+            made[key] = len(v)
+            v.append(v[a] + (v[b] - v[a]) * t)
+        return made[key]
+    for k, f in enumerate(faces):
+        signs = [np.sign(value[i]) for i in f]
+        if max(signs) <= 0 or min(signs) >= 0:
+            pieces = [list(f)]
+        else:
+            low, high = [], []
+            for i in range(3):
+                a, b = f[i], f[(i + 1) % 3]
+                if value[a] <= 0:
+                    low.append(a)
+                if value[a] >= 0:
+                    high.append(a)
+                if value[a] * value[b] < 0:
+                    m = crossing(a, b)
+                    low.append(m)
+                    high.append(m)
+            pieces = []
+            for poly in (low, high):
+                pieces += [[poly[0], poly[j], poly[j + 1]] for j in range(1, len(poly) - 1)]
+        out += pieces
+        out_tags += [0 if tags is None else tags[k]] * len(pieces)
+    return (np.array(v), out) if tags is None else (np.array(v), out, out_tags)
+
+
+def split_along(v, f, fields):
+    f = [list(map(int, x)) for x in triangles(f)]
+    for field in fields:
+        v, f = iso_split(v, f, field)
+    return v, f
+
+
+def bead_band(v, faces):
+    """Second-channel value per face corner: 1 to 2 across the beadwork band on each sleeve, else 0."""
+    out = []
+    for face in faces:
+        c = v[face].mean(axis=0)
+        inside = BEAD_FROM < abs(c[0]) < BEAD_TO and c[2] > 1.3
+        t = 1.0 + np.clip((np.abs(v[face, 0]) - BEAD_FROM) / (BEAD_TO - BEAD_FROM), 0.0, 1.0)
+        out.append(t if inside else np.zeros(len(face)))
+    return out
+
+
+def crease(p, centre, across, width, length, height):
+    """One soft ridge of gathered cloth: a short line with a shallow valley beside it."""
+    n = np.asarray(across, float)
+    n = n / np.linalg.norm(n)
+    rel = p - np.asarray(centre, float)
+    s = rel @ n
+    t = np.linalg.norm(rel - s[:, None] * n, axis=1)
+    ridge = np.exp(-(s / width) ** 2) - 0.45 * np.exp(-((s - 1.7 * width) / width) ** 2)
+    return height * ridge * np.exp(-(t / length) ** 4)
+
+
+def creases(p, table, seed):
+    """Lays the table on both sides of the body, never quite the same way twice."""
+    rng = np.random.default_rng(seed)
+    d = np.zeros(len(p))
+    for s in (-1.0, 1.0):
+        for centre, across, width, length, height in table:
+            jitter = rng.uniform(-0.011, 0.011, 3)
+            tilt = rng.uniform(-0.18, 0.18, 3)
+            c = np.array([s * centre[0], centre[1], centre[2]]) + jitter
+            n = np.array([s * across[0], across[1], across[2]]) + tilt
+            d += crease(p, c, n, width, length, height * rng.uniform(0.7, 1.25))
+    return d
+
+
+def boot_folds(p):
+    """Creases across the front of the ankle."""
+    front = smooth01(-0.02, 0.04, p[:, 1])
+    d = 0.0
+    for z, height in ((0.128, 0.0045), (0.152, 0.0055), (0.178, 0.004)):
+        d = d + height * (gauss(p[:, 2], z + 0.006 * vnoise(p, 30.0), 0.006)
+                          - 0.7 * gauss(p[:, 2], z - 0.010, 0.005))
+    return d * front
+
+
+def tucked(v):
+    """1 where the jersey is tucked into the trousers: the right front."""
+    angle = np.arctan2(v[:, 0], v[:, 1])
+    return smooth01(-0.65, -0.25, angle) * smooth01(1.20, 0.80, angle)
+
+
+def edge_trim(piece, nu, nv, radius, mat, weight_fn, sides=5):
+    """Foam edging round the outline of a plate."""
+    top = piece.verts[:nu * nv]
+    ring = np.concatenate([top[0:nu], top[nu - 1::nu][1:-1], top[(nv - 1) * nu:][::-1], top[0::nu][::-1][1:-1]])
+    centre = ring.mean(axis=0)
+    up = np.linalg.svd(ring - centre)[2][2]
+    return tube(ring, radius, sides, mat, weight_fn, closed=True, up=up)
 
 
 main()
