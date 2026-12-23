@@ -16,6 +16,9 @@ const ENGINE_INERTIA: float = 0.009 ## kg m^2 at the crank, felt by the wheel th
 const STOP_RATE: float = 130000.0 ## N/m past full travel: metal on metal plus the rider's legs
 const STOP_RETURN: float = 0.25 ## share of that force given back on the way out
 const RIDER_SHIFT_RATE: float = 4.0 ## full stick units per second
+const DIG_IN_SPEED: float = 3.0 ## m/s below which a fallen bike catches on the ground
+const DIG_IN_RATE: float = 4.0 ## 1/s, just before it stops
+const CRASHED_LOAD: float = 2.0 ## most a wheel of a crashed bike pushes with, in bike weights
 const INERTIA: Vector3 = Vector3(55.0, 36.0, 27.0) ## pitch, yaw, roll for REFERENCE_MASS
 const REFERENCE_MASS: float = 185.0
 
@@ -51,6 +54,7 @@ var _road_speed: float = 0.0 ## rear wheel rad/s over the ground, held while air
 var _previous_velocity: Vector3 = Vector3.ZERO
 var _has_previous: bool = false
 var _neutral: RiderInput = RiderInput.new()
+var _rider_shape: CollisionShape3D
 
 
 func setup(p_spec: BikeSpec) -> void:
@@ -155,6 +159,12 @@ func apply_state(state: BikeState) -> void:
 	reset_physics_interpolation()
 
 
+## Switches the capsule that stands in for the rider, off while a ragdoll has taken over.
+func set_rider_collision(enabled: bool) -> void:
+	if _rider_shape != null:
+		_rider_shape.set_deferred(&"disabled", not enabled)
+
+
 ## Radians from vertical, right positive.
 func lean_angle() -> float:
 	var b: Basis = global_basis
@@ -200,7 +210,9 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 	var reference_accel: float = balance.update_target(dt, 0.0 if is_crashed else rider.steer,
 			absf(speed), grip, assist, spec.wheelbase)
 	var steer: float = balance.steer_angle
-	if not is_crashed:
+	if is_crashed:
+		_dig_in(state, dt)
+	else:
 		steer = balance.update_steer(dt, rider.steer, speed, lean, yaw_rate, spec.wheelbase)
 
 	var front_forward: Vector3 = forward.rotated(up, -steer)
@@ -318,6 +330,11 @@ func _wheel(state: PhysicsDirectBodyState3D, wheel: WheelProbe, heading: Vector3
 		var past: float = wheel.compression - wheel.travel
 		if past > 0.0:
 			load += STOP_RATE * past * (1.0 if wheel.compression_velocity >= 0.0 else STOP_RETURN)
+		if is_crashed:
+			# Lying on its side the probe can meet the ground deep in the travel all at once. The springs
+			# only push the way they point, and never hard enough to throw the bike.
+			load = minf(load, mass * Balance.GRAVITY * CRASHED_LOAD) \
+					* smoothstep(0.2, 0.6, state.transform.basis.y.dot(wheel.normal))
 		wheel.load = load
 		var surface: SurfaceSpec = _surface(wheel.point)
 		wheel.surface_id = surface.id
@@ -397,6 +414,16 @@ func _check_crash(state: PhysicsDirectBodyState3D, lean: float, up: Vector3, for
 	crashed.emit.call_deferred(speed_change)
 
 
+## A fallen bike slides freely while fast, then bars, pegs and levers catch the ground: without this
+## it glides on for ever upside down, or rolls away on its wheels.
+func _dig_in(state: PhysicsDirectBodyState3D, dt: float) -> void:
+	var speed: float = state.linear_velocity.length()
+	if speed < DIG_IN_SPEED and state.get_contact_count() + int(front_wheel.contact) + int(rear_wheel.contact) > 0:
+		var keep: float = exp(-DIG_IN_RATE * (1.0 - speed / DIG_IN_SPEED) * dt)
+		state.linear_velocity *= keep
+		state.angular_velocity *= keep
+
+
 func _surface(at: Vector3) -> SurfaceSpec:
 	if ground != null:
 		return ground.call(&"surface_at", at)
@@ -439,7 +466,7 @@ func _build_collision() -> void:
 	var torso := CapsuleShape3D.new()
 	torso.radius = 0.22
 	torso.height = 0.80
-	_add_shape(torso, Vector3(0.0, 1.35, 0.05))
+	_rider_shape = _add_shape(torso, Vector3(0.0, 1.35, 0.05))
 
 
 func _add_box(size: Vector3, at: Vector3) -> void:
@@ -448,8 +475,9 @@ func _add_box(size: Vector3, at: Vector3) -> void:
 	_add_shape(box, at)
 
 
-func _add_shape(shape: Shape3D, at: Vector3) -> void:
+func _add_shape(shape: Shape3D, at: Vector3) -> CollisionShape3D:
 	var node := CollisionShape3D.new()
 	node.shape = shape
 	node.position = at
 	add_child(node)
+	return node

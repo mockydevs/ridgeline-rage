@@ -42,7 +42,16 @@ uniform sampler2D scan_color : source_color, hint_default_white, filter_linear_m
 uniform sampler2D scan_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D scan_rough : hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D scuff_rough : hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
+// Sculpted parts only: normal xy and occlusion baked from the high detail model, laid out on UV.
+// Their graphics coordinates are then in UV2.
+uniform bool baked = false;
+uniform sampler2D bake_map : filter_linear_mipmap_anisotropic, repeat_disable;
+uniform float beads = 48.0;
+uniform float band_low = 0.28;
+uniform float band_height = 0.44;
 instance uniform float dirt = 0.0;
+// Folds the whole surface to a point: how a number plate with no number goes away.
+uniform bool hidden = false;
 
 varying vec3 rest;
 varying vec3 local;
@@ -53,6 +62,7 @@ varying float ao_in;
 varying float tag;
 
 void vertex() {
+	if (hidden) VERTEX = vec3(0.0);
 	rest = CUSTOM0.xyz;
 	local = VERTEX;
 	side_on = abs(NORMAL.x);
@@ -92,9 +102,9 @@ vec4 livery(vec2 p) {
 		if (v < 0.34 && p.x > 0.15) { c = accent_color; decal = 1.0; }
 	} else if (graphic == 5) {
 		// Rows of beads in bands of triangles and diamonds, after East African beadwork.
-		float band = (p.y - 0.28) / 0.44;
+		float band = (p.y - band_low) / band_height;
 		if (band > 0.0 && band < 1.0) {
-			vec2 bead = floor(vec2(p.x * 48.0, band * 15.0));
+			vec2 bead = floor(vec2(p.x * beads, band * 15.0));
 			float row = bead.y;
 			float tri = abs(mod(bead.x, 12.0) - 6.0);
 			vec3 white = vec3(0.75, 0.73, 0.68);
@@ -104,8 +114,8 @@ vec4 livery(vec2 p) {
 			else if (row < 6.0) c = tri < row - 1.0 ? accent_color : vec3(0.01, 0.08, 0.3);
 			else if (row < 9.0) c = tri + abs(row - 7.0) * 2.0 < 4.0 ? vec3(0.8, 0.38, 0.01) : black;
 			else c = tri < 13.0 - row ? accent_color : vec3(0.01, 0.16, 0.05);
-			vec2 cell = fract(vec2(p.x * 48.0, band * 15.0)) - 0.5;
-			c *= 1.0 - smoothstep(0.3, 0.5, length(cell)) * 0.45;
+			vec2 cell = fract(vec2(p.x * beads, band * 15.0)) - 0.5;
+			c *= 1.0 - smoothstep(0.3, 0.5, length(cell)) * 0.45 * clamp(1.5 - length(fwidth(p * vec2(beads, 15.0 / band_height))), 0.0, 1.0);
 			decal = 1.0;
 		}
 	}
@@ -157,7 +167,7 @@ void fragment() {
 	float mid = clamp(1.6 - pixel / 0.006, 0.0, 1.0);
 
 	if (kind == 0) {
-		vec4 l = livery(UV);
+		vec4 l = livery(baked ? UV2 : UV);
 		col = l.rgb;
 		h = (noise(rest * 160.0) - 0.5) * 0.00012 * mid + l.a * 0.00018;
 		float scratch = smoothstep(0.78, 0.9, noise(vec3(rest.x * 60.0, rest.y * 900.0 + rest.z * 120.0, rest.z * 25.0))) * noise(rest * 9.0);
@@ -276,10 +286,18 @@ void fragment() {
 	vec3 slope = sign(det) * (dFdx(h) * r1 + dFdy(h) * r2);
 	if (abs(det) > 1e-12) NORMAL = normalize(abs(det) * NORMAL - slope);
 
-	ALBEDO = col * mix(1.0, ao_in, 0.45);
+	float occlusion = ao_in;
+	vec3 moulded = vec3(0.5, 0.5, 1.0);
+	if (baked) {
+		vec3 bake = texture(bake_map, UV).rgb;
+		moulded.rg = bake.rg;
+		occlusion *= bake.b;
+	}
+	NORMAL_MAP = moulded;
+	ALBEDO = col * mix(1.0, occlusion, 0.45);
 	METALLIC = m;
 	ROUGHNESS = clamp(r, 0.04, 1.0);
-	AO = ao_in;
+	AO = occlusion;
 	AO_LIGHT_AFFECT = 0.4;
 }
 """
@@ -413,3 +431,165 @@ static func screen() -> Material:
 	var mat: StandardMaterial3D = _standard("screen", Color(0.3, 0.38, 0.45, 0.3), 0.3, 0.04)
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	return mat
+
+
+## Cast magnesium covers: a warm grey that sets them apart from the black cases.
+static func magnesium() -> Material:
+	return _surface(Kind.CAST, Color(0.3, 0.295, 0.29), 0.72, 0.4)
+
+
+static func _clear_lens() -> Material:
+	var mat: StandardMaterial3D = _standard("lens", Color(0.85, 0.9, 0.95, 0.16), 0.25, 0.02)
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.clearcoat_enabled = true
+	return mat
+
+
+static func _reflector() -> Material:
+	var mat: StandardMaterial3D = _standard("reflector", Color(0.93, 0.94, 0.95), 1.0, 0.06)
+	mat.emission_enabled = true
+	mat.emission = Color(0.6, 0.6, 0.55)
+	mat.emission_energy_multiplier = 0.12
+	return mat
+
+
+## A stand in for a material whose colour comes from the look. MeshKit swaps it for the real one
+## and remembers the role, so a repaint only has to swap materials.
+static func role(name: StringName) -> Material:
+	var id: String = "role " + name
+	if not _cache.has(id):
+		var mat := StandardMaterial3D.new()
+		mat.resource_name = name
+		mat.set_meta(&"role", name)
+		_cache[id] = mat
+	return _cache[id]
+
+
+## The material for a role in this look's colours. bake is the sculpted part's baked map, if any.
+static func resolve(name: StringName, look: BikeLook, bake: String = "") -> Material:
+	var mat: Material = null
+	match name:
+		&"body":
+			mat = body_paint(look)
+		&"primary":
+			mat = plastic(look.primary)
+		&"secondary":
+			mat = plastic(look.secondary)
+		&"plate":
+			mat = plastic(look.secondary) if look.number > 0 else _hidden(plastic(look.primary))
+		&"primary_metal":
+			mat = painted_metal(look.primary)
+		&"frame":
+			mat = painted_metal(look.frame_color)
+		&"rim":
+			mat = painted_metal(look.rim_color)
+		&"seat":
+			mat = vinyl(look.seat_color)
+		&"seat_plastic":
+			mat = plastic(look.seat_color)
+		&"spring":
+			mat = painted_metal(look.secondary if look.secondary.s > 0.3 else Color(0.8, 0.62, 0.05))
+	assert(mat != null, "unknown material role " + name)
+	return mat if bake.is_empty() else baked(mat, bake)
+
+
+## The role a sculpted surface's Blender material name stands for, or "" for a fixed material.
+static func sculpted_role(name: String) -> StringName:
+	match name:
+		"body", "primary", "secondary", "primary_metal", "frame":
+			return StringName(name)
+		"plate":
+			return &"plate"
+		"seat", "seat_top":
+			return &"seat"
+		"frame":
+			return &"frame"
+	return &""
+
+
+static func sculpted(name: String) -> Material:
+	match name:
+		"trim", "matte":
+			return matte()
+		"cast":
+			return cast()
+		"magnesium":
+			return magnesium()
+		"alloy":
+			return alloy()
+		"steel":
+			return chrome()
+		"dark_metal":
+			return dark_metal()
+		"hose":
+			return hose()
+		"seat_piping":
+			return stitch()
+		"tail_lamp":
+			return tail_lamp()
+		"reflector":
+			return _reflector()
+		"lens":
+			return _clear_lens()
+		"lamp":
+			return lamp()
+		"chrome":
+			return chrome()
+		"screen":
+			return screen()
+		"grey":
+			return plastic_matte(Color(0.085, 0.09, 0.098))
+		"amber":
+			return plastic(Color(0.9, 0.4, 0.01))
+		"oil":
+			return painted_metal(Color(0.55, 0.3, 0.03))
+		"polished":
+			return _surface(Kind.SATIN, Color(0.8, 0.81, 0.83), 1.0, 0.1)
+		"black_paint":
+			return _surface(Kind.PAINTED_METAL, Color(0.035, 0.035, 0.04), 0.35, 0.36)
+		"bronze":
+			return _surface(Kind.CAST, Color(0.47, 0.33, 0.15), 0.8, 0.42)
+		"brass":
+			return _surface(Kind.MACHINED, Color(0.72, 0.56, 0.28), 0.95, 0.34)
+		"braid":
+			return _surface(Kind.MACHINED, Color(0.36, 0.37, 0.39), 0.8, 0.42)
+		"ceramic":
+			return plastic(Color(0.86, 0.85, 0.8))
+		"orange":
+			return plastic(Color(0.95, 0.36, 0.02))
+		"pack":
+			return _surface(Kind.MATTE, Color(0.075, 0.08, 0.09), 0.2, 0.5)
+	push_error("sculpted part uses an unknown material " + name)
+	return matte()
+
+
+## The same material reading a part's baked map. Plain materials are returned unchanged.
+static func baked(base: Material, bake: String) -> Material:
+	var source := base as ShaderMaterial
+	if source == null:
+		return base
+	var id: String = "%d %s" % [base.get_instance_id(), bake]
+	if not _cache.has(id):
+		var mat: ShaderMaterial = source.duplicate()
+		mat.set_shader_parameter(&"baked", true)
+		mat.set_shader_parameter(&"bake_map", load(bake))
+		mat.set_shader_parameter(&"beads", BikeSculpt.BEADS)
+		mat.set_shader_parameter(&"band_height", BikeSculpt.BAND_HEIGHT)
+		mat.set_shader_parameter(&"band_low", 0.5 - BikeSculpt.BAND_HEIGHT * 0.5)
+		_cache[id] = mat
+	return _cache[id]
+
+
+## Textured unpainted plastic in a colour of its own.
+static func plastic_matte(color: Color) -> Material:
+	return _surface(Kind.MATTE, color, 0.0, 0.6)
+
+
+## A copy of a paint that draws nothing, leaving whatever it was standing on whole.
+static func _hidden(base: Material) -> Material:
+	var id: String = "hidden %d" % base.get_instance_id()
+	if not _cache.has(id):
+		var mat: ShaderMaterial = (base as ShaderMaterial).duplicate()
+		mat.set_shader_parameter(&"hidden", true)
+		_cache[id] = mat
+	return _cache[id]

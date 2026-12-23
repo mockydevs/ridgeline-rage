@@ -13,7 +13,14 @@ const SAFE_HISTORY: int = 80 ## samples kept: 20 s
 const SAFE_AGE: float = 1.0 ## a respawn spot must be at least this long before the crash
 const UPRIGHT_COS: float = 0.94 ## cosine of the most lean allowed relative to the ground normal
 const STUCK_DISTANCE: float = 3.0 ## closer than this to the last respawn means the bike is stuck
-const CRASH_RESPAWN_SECONDS: float = 4.0
+const CRASH_RESPAWN_SECONDS: float = 4.0 ## for a ride whose rider cannot get up again
+## A rider who can get up does: these bound the wait before the session gives in and respawns.
+const CRASH_LIMIT_SECONDS: float = 14.0
+const REST_AFTER: float = 0.8 ## s before a thrown rider may be judged to have stopped
+const REST_BY: float = 5.0 ## s after which they get up however they are twitching
+const RUN_REACH: float = 35.0 ## m, further than this to the bike is not worth running
+const STAND_SLOPE: float = 0.906 ## cosine of the steepest ground a bike is picked up on, 25 degrees
+const EAGER: float = 0.3 ## of throttle or steering, newly given, hurries the remount
 const MESSAGE_SECONDS: float = 3.0
 const STARTING_MODEL: StringName = &"savanna_450"
 const ASSIST_NAMES: PackedStringArray = ["ARCADE", "STANDARD", "SIMULATION"]
@@ -24,7 +31,10 @@ const RIDER_PATH: String = "res://rider/rider_figure.gd"
 const AUDIO_PATH: String = "res://audio/bike_audio.gd"
 const EFFECTS_PATH: String = "res://vfx/bike_effects.gd"
 
+enum Crash { NONE, THROWN, RECOVERING }
+
 var bike: Bike
+var crash_stage: Crash = Crash.NONE
 var player_input: PlayerInput
 var profile: PlayerProfile ## set before adding to the tree; null rides stock bikes and saves nothing
 var start_build: BikeBuild ## set before adding to the tree; null is the stock starting bike
@@ -53,6 +63,10 @@ var _spots: Array[SafeSpot] = []
 var _last_spot_time: float = -INF
 var _respawn_origin: Vector3 = Vector3.ZERO
 var _crash_started: float = -1.0
+var _stand: Transform3D ## the ground pose the fallen bike is being stood up on
+var _lying: Transform3D
+var _upright: Transform3D
+var _asking: bool = false ## throttle or steering was already held
 var _message_left: float = 0.0
 ## Visual pose at the last two physics steps: steer (rad), front and rear compression (m),
 ## front and rear wheel spin angle (rad). Interpolated in sync_visual.
@@ -193,12 +207,16 @@ func spawn_bike(p_build: BikeBuild) -> void:
 
 ## Takes the session up again after the garage: the profile's bike and assist, where it was left.
 func resume(p_profile: PlayerProfile) -> void:
+	# A ragdoll or a run cannot be picked up where it was left: get the rider back on.
+	if crash_stage != Crash.NONE:
+		respawn()
 	_camera.make_current()
 	_assist = p_profile.assist as Bike.Assist
 	bike.assist = _assist
 	var wanted: BikeBuild = p_profile.build_for(p_profile.selected)
 	if wanted != null and wanted.to_dict() != build.to_dict():
 		spawn_bike(wanted)
+	_dress_rider()
 
 
 ## Puts the bike back on the ground: at the last safe spot, or at the spawn point when there is
@@ -240,6 +258,12 @@ func set_paused(value: bool) -> void:
 func sync_visual() -> void:
 	if bike == null or _visual == null:
 		return
+	if crash_stage == Crash.RECOVERING:
+		# The bike is held and moved by hand, so there is nothing to interpolate.
+		var lift: float = _rider.call(&"get_bike_lift")
+		bike.global_transform = _lying.interpolate_with(_upright, lift)
+		_visual.global_transform = bike.global_transform
+		return
 	var t: float = Engine.get_physics_interpolation_fraction()
 	_visual.global_transform = bike.get_global_transform_interpolated()
 	var prev: PackedFloat32Array = _pose_previous
@@ -259,6 +283,8 @@ func _physics_process(delta: float) -> void:
 	bike.input = _current_input
 	if _current_input.reset:
 		respawn()
+	elif crash_stage == Crash.RECOVERING:
+		_watch_impatience()
 	_track_crash()
 	_record_safe_spot()
 
@@ -270,6 +296,7 @@ func _process(delta: float) -> void:
 		return
 	_hud.show_state(bike.get_state(), _current_input.throttle, _current_input.front_brake, _surface_id())
 	_hint.visible = bike.is_crashed
+	_hint.text = "Backspace / Back to skip" if crash_stage == Crash.RECOVERING else "Backspace / Back to get up"
 	if _message_left > 0.0:
 		_message_left -= delta
 		if _message_left <= 0.0:
@@ -339,7 +366,8 @@ func _current_model_index(models: Array[BikeModel]) -> int:
 	return 0
 
 
-## Remembers upright, grounded spots, and detects the crash.
+## Remembers when the crash happened and takes the rider through it: thrown, at rest, up, back
+## on the bike. Anything that goes wrong on the way ends in an ordinary respawn.
 func _track_crash() -> void:
 	if not bike.is_crashed:
 		_crash_started = -1.0
@@ -347,8 +375,126 @@ func _track_crash() -> void:
 	if _crash_started < 0.0:
 		_crash_started = _sim_time
 		_begin_crash_view()
-	elif _sim_time - _crash_started >= CRASH_RESPAWN_SECONDS:
+		return
+	var waited: float = _sim_time - _crash_started
+	if crash_stage == Crash.NONE:
+		if waited >= CRASH_RESPAWN_SECONDS:
+			respawn()
+	elif waited >= CRASH_LIMIT_SECONDS:
 		respawn()
+	elif crash_stage == Crash.THROWN and waited >= REST_AFTER:
+		var still: bool = _rider.call(&"is_at_rest") and bike.linear_velocity.length() < 0.8
+		if (still or waited >= REST_BY) and not _start_recovery():
+			respawn()
+
+
+## Stands the bike where it can be picked up and sends the rider to it. False if nowhere will do.
+func _start_recovery() -> bool:
+	var spot: Variant = _find_stand()
+	if spot == null:
+		return false
+	_stand = spot
+	_lying = bike.global_transform
+	bike.freeze = true
+	# The loaded height and pitch are the bike's own business: ask it, then lay it down again.
+	bike.reset_to(_stand)
+	_upright = bike.global_transform
+	bike.is_crashed = true
+	bike.global_transform = _lying
+	_pose_previous = _pose_now()
+	_pose_current = _pose_previous
+	_visual.pose(0.0, bike.front_wheel.compression, bike.rear_wheel.compression, 0.0, 0.0)
+	_asking = _wants_to_go()
+	crash_stage = Crash.RECOVERING
+	_rider.call(&"recover_to_bike", _upright)
+	return true
+
+
+## A ground pose near the fallen bike that is flat enough, clear, and reachable on foot; else null.
+func _find_stand() -> Variant:
+	var from: Vector3 = _rider.call(&"get_ragdoll_position")
+	var at: Vector3 = bike.global_position
+	if from.distance_to(at) > RUN_REACH or _park.normal_at(at).y < STAND_SLOPE:
+		return null
+	var forward: Vector3 = -bike.global_basis.z
+	if Vector2(forward.x, forward.z).length() < 0.3:
+		forward = -_crash_target.global_basis.z
+	forward = Vector3(forward.x, 0.0, forward.z).normalized()
+	var space: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
+	for ring: int in 3:
+		for step: int in (1 if ring == 0 else 8):
+			var round_: float = TAU * step / 8.0
+			var pose: Transform3D = _ground_pose(at + Vector3(cos(round_), 0.0, sin(round_)) * 1.3 * ring, forward)
+			if _can_stand(space, pose) and _can_walk(space, from, pose * Vector3(-0.62, 0.0, 0.12)):
+				return pose
+	return null
+
+
+## Room for the bike and for its rider on the left of it, with both wheels on the ground.
+func _can_stand(space: PhysicsDirectSpaceState3D, pose: Transform3D) -> bool:
+	if pose.basis.y.y < STAND_SLOPE:
+		return false
+	for end: float in [-0.5, 0.5]:
+		var wheel: Vector3 = pose * Vector3(0.0, 0.0, bike.spec.wheelbase * end)
+		if absf(_park.height_at(wheel) - wheel.y) > 0.15:
+			return false
+	var room := BoxShape3D.new()
+	room.size = Vector3(1.5, 1.0, 2.1)
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = room
+	query.transform = pose * Transform3D(Basis.IDENTITY, Vector3(-0.35, 0.95, 0.0))
+	query.collision_mask = 3
+	query.exclude = [bike.get_rid()]
+	return space.intersect_shape(query, 1).is_empty()
+
+
+## Walks the straight line in metre steps: nothing in the way at knee or chest height, no drops.
+func _can_walk(space: PhysicsDirectSpaceState3D, from: Vector3, to: Vector3) -> bool:
+	var steps: int = maxi(ceili(Vector2(to.x - from.x, to.z - from.z).length()), 1)
+	var last := Vector3(from.x, _park.height_at(from), from.z)
+	for i: int in range(1, steps + 1):
+		var next: Vector3 = from.lerp(to, float(i) / steps)
+		next.y = _park.height_at(next)
+		if absf(next.y - last.y) > 0.8:
+			return false
+		for height: float in [0.6, 1.3]:
+			var ray := PhysicsRayQueryParameters3D.create(last + Vector3.UP * height, next + Vector3.UP * height, 3,
+					[bike.get_rid()])
+			if not space.intersect_ray(ray).is_empty():
+				return false
+		last = next
+	return true
+
+
+func _wants_to_go() -> bool:
+	return _current_input.throttle > EAGER or absf(_current_input.steer) > EAGER
+
+
+## Only a fresh touch counts: a throttle still pinned from before the crash says nothing.
+func _watch_impatience() -> void:
+	var wants: bool = _wants_to_go()
+	if wants and not _asking:
+		_rider.call(&"hurry")
+	_asking = wants
+
+
+## The rider is on: let the bike go from exactly where it stands.
+func _on_recovered() -> void:
+	if crash_stage != Crash.RECOVERING:
+		return
+	_let_go_of_bike()
+	bike.reset_to(_stand)
+	_crash_started = -1.0
+	_pose_previous = _pose_now()
+	_pose_current = _pose_previous
+	_camera.target = bike
+	sync_visual()
+	_rider.call(&"on_respawn")
+
+
+func _let_go_of_bike() -> void:
+	crash_stage = Crash.NONE
+	bike.freeze = false
 
 
 func _record_safe_spot() -> void:
@@ -374,6 +520,7 @@ func _spot_before(time: float) -> SafeSpot:
 
 ## Resets the bike to target and starts a fresh history, so no later respawn jumps back over it.
 func _place(target: Transform3D) -> void:
+	_let_go_of_bike()
 	bike.reset_to(target)
 	_spots.clear()
 	_last_spot_time = -INF
@@ -480,12 +627,21 @@ func _add_extras(look: BikeLook) -> void:
 	if rider_script != null:
 		_rider = _add_extra(rider_script, "Rider")
 		_rider.call(&"setup", bike, _visual)
+		if _rider.has_signal(&"recovered"):
+			_rider.connect(&"recovered", _on_recovered)
+		_dress_rider()
 	if audio_script != null:
 		_audio = _add_extra(audio_script, "Audio")
 		_audio.call(&"setup", bike, look)
 	if effects_script != null:
 		_effects = _add_extra(effects_script, "Effects")
 		_effects.call(&"setup", bike, _park, look)
+
+
+func _dress_rider() -> void:
+	if _rider != null and _rider.has_method(&"set_appearance"):
+		var saved: Dictionary = profile.rider if profile != null else {}
+		_rider.call(&"set_appearance", saved)
 
 
 func _add_extra(script: Script, node_name: String) -> Node3D:
@@ -502,6 +658,7 @@ func _drop_extras() -> void:
 			remove_child(node)
 			node.queue_free()
 	_rider = null
+	crash_stage = Crash.NONE
 	_audio = null
 	_effects = null
 
@@ -512,15 +669,27 @@ func _update_extras(delta: float) -> void:
 		return
 	_rider.call(&"update_pose", delta)
 	if _camera.target == _crash_target:
-		_crash_target.global_position = _rider.call(&"get_ragdoll_position")
+		var at: Vector3 = _rider.call(&"get_ragdoll_position")
+		if crash_stage != Crash.NONE:
+			# Aim at the ground under the rider, as at a bike, so the view does not jump at either end.
+			at.y -= clampf(at.y - _park.height_at(at), 0.0, 0.9)
+		if crash_stage == Crash.RECOVERING:
+			var behind: Basis = Basis.looking_at(Vector3(-_upright.basis.z.x, 0.0, -_upright.basis.z.z).normalized())
+			_crash_target.global_basis = _crash_target.global_basis.orthonormalized().slerp(behind, 1.0 - exp(-1.5 * delta))
+		_crash_target.global_position = at
 
 
 func _begin_crash_view() -> void:
 	if _rider == null:
 		return
 	_rider.call(&"on_crash")
-	_crash_target.global_transform = Transform3D(bike.global_basis, _rider.call(&"get_ragdoll_position"))
+	var heading: Vector3 = Vector3(-bike.global_basis.z.x, 0.0, -bike.global_basis.z.z)
+	if heading.length() < 0.1:
+		heading = Vector3.FORWARD
+	_crash_target.global_transform = Transform3D(Basis.looking_at(heading.normalized()), _rider.call(&"get_ragdoll_position"))
 	_camera.target = _crash_target
+	if _rider.has_method(&"recover_to_bike"):
+		crash_stage = Crash.THROWN
 
 
 func _reset_extras() -> void:

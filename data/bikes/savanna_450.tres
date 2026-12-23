@@ -8,6 +8,7 @@
 script = ExtResource("1_ip6vk")
 wind = "hand_guards"
 protection = "bash_plate"
+engine_form = "liquid_450"
 primary = Color(0.8509804, 0.2509804, 0.101960786, 1)
 secondary = Color(0.9490196, 0.9490196, 0.92941177, 1)
 graphic = "beadwork"
