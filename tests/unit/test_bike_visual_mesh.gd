@@ -157,3 +157,28 @@ func test_full_detail_builds_in_time() -> void:
 		best = minf(best, (Time.get_ticks_usec() - start) / 1000.0)
 		bike.free()
 	check(best < 400.0, "full detail build took %.0f ms" % best)
+
+
+func test_scanned_textures_are_present_and_within_memory() -> void:
+	var bytes: Dictionary[String, int] = {}
+	for look: BikeLook in [BikeLook.new(), _loaded_look()]:
+		var bike := BikeVisual.new()
+		bike.set_detail(2)
+		bike.build(BikeSpec.new(), look)
+		for node: MeshInstance3D in _meshes(bike):
+			for s: int in node.mesh.get_surface_count():
+				var mat: ShaderMaterial = node.mesh.surface_get_material(s) as ShaderMaterial
+				if mat == null:
+					continue
+				for map: String in ["scan_color", "scan_normal", "scan_rough", "scuff_rough"]:
+					var texture: Texture2D = mat.get_shader_parameter(map) as Texture2D
+					check(texture != null, "%s is loaded" % map)
+					if texture != null:
+						# Block compressed with mipmaps: two channel normal maps take twice the others.
+						var per_pixel: float = 1.0 if map == "scan_normal" else 0.5
+						bytes[texture.resource_path] = int(texture.get_width() * texture.get_height() * per_pixel * 4.0 / 3.0)
+		bike.free()
+	var total: int = 0
+	for path: String in bytes:
+		total += bytes[path]
+	check_between(total / 1048576.0, 1.0, 60.0, "texture memory in MB, shared by all bikes")
