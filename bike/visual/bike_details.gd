@@ -152,11 +152,6 @@ static func sidewall(kit: MeshKit, centre: Vector3, rim: float, wall: float, wid
 	var mat: Material = BikeMaterials.lettering()
 	var h: float = width * 0.5
 	for side: float in [-1.0, 1.0]:
-		for ring: Array in [[0.22, 0.93], [0.86, 0.95]]:
-			var r: float = rim + wall * ring[0]
-			var x: float = side * h * ring[1]
-			kit.revolve(BikeMaterials.rubber(), centre, Vector3.RIGHT, PackedVector2Array([Vector2(x - 0.002, r - 0.002),
-				Vector2(x - 0.002, r + 0.002), Vector2(x + 0.002, r + 0.002), Vector2(x + 0.002, r - 0.002)]), 48)
 		var radius: float = rim + wall * 0.58
 		var height: float = wall * 0.24
 		for start: float in [0.35, 3.5]:
