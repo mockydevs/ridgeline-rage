@@ -681,8 +681,6 @@ func _place(target: Transform3D) -> void:
 	_camera.snap()
 	sync_visual()
 	_reset_extras()
-	if race != null:
-		race.player_placed()
 
 
 ## Upright on the ground at the xz of at, with the nose along forward (projected on the ground).

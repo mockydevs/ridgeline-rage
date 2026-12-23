@@ -10,7 +10,6 @@ const START_AT: float = 10.0 ## m along the trail
 const SIDE: float = 0.8 ## m either side of the middle at the start
 const FINISH_BEFORE_END: float = 25.0 ## m of trail left to stop in
 const PASS_ROOM: float = 1.5 ## m the rival tries to keep between itself and the player
-const TOUCHING: float = 1.6 ## m: bikes this close after one was stood up pass through each other
 const SEED: int = 5
 ## What each rival rides to on a real trail, tried over its whole length: the driver's own limits
 ## are for smoother courses and drop it in most corners here.
@@ -38,9 +37,6 @@ var _audio: BikeAudio
 var _effects: BikeEffects
 var _player_marks: PackedFloat32Array = PackedFloat32Array() ## clock when each metre was first reached
 var _rival_marks: PackedFloat32Array = PackedFloat32Array()
-var _excepted: bool = false
-var _rival_recoveries: int = 0
-var _rival_placed: int = 0
 var _finish_width: float = 4.0
 
 
@@ -91,7 +87,6 @@ func setup(map: RideMap, player: Bike, build: BikeBuild, p_skill: StringName) ->
 ## The player has spawned a new bike.
 func set_player(player: Bike) -> void:
 	_player = player
-	_excepted = false
 
 
 ## Both back on the start, side by side, and count down again.
@@ -101,7 +96,6 @@ func restart() -> void:
 	clock = 0.0
 	player_time = -1.0
 	rival_time = -1.0
-	_part()
 	rival.held = true
 	rival.place(START_AT)
 	rival.driver.finished = false
@@ -111,8 +105,6 @@ func restart() -> void:
 	rival.crashes = 0
 	rival.placed_back = 0
 	rival.recoveries = 0
-	_rival_recoveries = 0
-	_rival_placed = 0
 	rival.bike.input = RiderInput.new()
 	rival.bike.reset_to(_start_pose(SIDE))
 	rival.bike.freeze = true
@@ -186,7 +178,6 @@ func _physics_process(delta: float) -> void:
 	if rival_time < 0.0 and rival_progress() >= finish_at:
 		rival_time = clock
 	_give_way()
-	_separate()
 
 
 ## The rival keeps to one side of a player it is beside or coming up on, and waits where there is
@@ -209,40 +200,6 @@ func _give_way() -> void:
 			limit = maxf(pace + (ahead - 3.0), 2.5)
 	driver.lane = move_toward(driver.lane, lane, 1.5 / Engine.physics_ticks_per_second)
 	driver.speed_limit = limit
-
-
-## A bike stood up on top of the other would be thrown apart by the solver: until there is daylight
-## between them, they pass through each other.
-func _separate() -> void:
-	var apart: float = rival.bike.global_position.distance_to(_player.global_position)
-	var stood: bool = rival.recoveries != _rival_recoveries or rival.placed_back != _rival_placed
-	_rival_recoveries = rival.recoveries
-	_rival_placed = rival.placed_back
-	if stood and apart < TOUCHING:
-		pass_through()
-	elif _excepted and apart > TOUCHING + 0.8:
-		_part()
-
-
-## Lets the two bikes overlap until they are clear of each other.
-func pass_through() -> void:
-	if not _excepted:
-		_excepted = true
-		rival.bike.add_collision_exception_with(_player)
-		_player.add_collision_exception_with(rival.bike)
-
-
-## Call after the player has been put somewhere.
-func player_placed() -> void:
-	if rival.bike.global_position.distance_to(_player.global_position) < TOUCHING:
-		pass_through()
-
-
-func _part() -> void:
-	if _excepted and is_instance_valid(_player):
-		rival.bike.remove_collision_exception_with(_player)
-		_player.remove_collision_exception_with(rival.bike)
-	_excepted = false
 
 
 func _start_pose(side: float) -> Transform3D:
