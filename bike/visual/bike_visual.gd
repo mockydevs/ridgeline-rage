@@ -9,6 +9,7 @@ var _spec: BikeSpec
 var _look: BikeLook
 var _layout: BikeLayout
 var _detail: int = 0
+var _dirt: float = 0.15 ## a used bike, not a showroom one
 var _meshes: Array[Dictionary] = [{}, {}, {}] ## per detail level: part name to ArrayMesh
 var _parts: Dictionary[StringName, MeshInstance3D] = {}
 var _rest: Dictionary[StringName, Transform3D] = {} ## node transforms in bike space at rest
@@ -57,9 +58,17 @@ func build(spec: BikeSpec, look: BikeLook) -> void:
 	_shock = _add_part(&"shock", self)
 	_apply_meshes()
 	_apply_pose()
+	set_dirt(_dirt)
 
 
-## 0 full, 1 about a third of the triangles, 2 about 3k for distant riders. Meshes are kept once
+## Red murram and mud, 0 clean to 1 caked, building from the ground up.
+func set_dirt(amount: float) -> void:
+	_dirt = clampf(amount, 0.0, 1.0)
+	for part: StringName in _parts:
+		_parts[part].set_instance_shader_parameter(&"dirt", _dirt)
+
+
+## 0 full, 1 about a third of the triangles, 2 under 4k for distant riders. Meshes are kept once
 ## made, so switching back and forth is cheap.
 func set_detail(level: int) -> void:
 	_detail = clampi(level, 0, 2)
@@ -111,10 +120,17 @@ func _add_part(part: StringName, parent: Node3D, parent_part: StringName = &"cha
 func _apply_meshes() -> void:
 	var cache: Dictionary = _meshes[_detail]
 	if cache.is_empty():
+		var kits: Dictionary[StringName, MeshKit] = {}
+		var cells := PackedByteArray()
+		cells.resize(MeshKit.AO_SIZE.x * MeshKit.AO_SIZE.y * MeshKit.AO_SIZE.z)
 		for part: StringName in _parts:
 			var kit := MeshKit.new(_detail)
 			_build_part(part, kit)
-			cache[part] = kit.commit(_rest[part])
+			if _detail < 2:
+				kit.occupy(cells)
+			kits[part] = kit
+		for part: StringName in _parts:
+			cache[part] = kits[part].commit(_rest[part], cells)
 	for part: StringName in _parts:
 		_parts[part].mesh = cache[part]
 
@@ -128,7 +144,9 @@ func _build_part(part: StringName, kit: MeshKit) -> void:
 			BikeMechanicals.frame(kit, _look, at)
 			BikeMechanicals.engine(kit, _look, at)
 			BikeMechanicals.exhaust(kit, _look, at)
-			BikeMechanicals.controls(kit, at)
+			if kit.detail < 2:
+				BikeMechanicals.controls(kit, at)
+			BikeDetails.chassis(kit, _look, at)
 			BikeMechanicals.protection(kit, _look, at)
 			BikeBodywork.tank(kit, _look, at)
 			BikeBodywork.seat(kit, _look, at)

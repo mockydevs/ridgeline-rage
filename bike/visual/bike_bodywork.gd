@@ -29,10 +29,16 @@ static func tank(kit: MeshKit, look: BikeLook, at: BikeLayout) -> void:
 				_st(z1 + 0.09, h - 0.055, h - 0.02, 0.035, 0.025, 2.0)], 24)
 			kit.disc(BikeMaterials.chrome(), Vector3(0, h + 0.098, zm - 0.03), Vector3.UP, 0.035, 0.02, 16)
 		"slim":
-			kit.body(paint, [_st(z0, h - 0.09, h + 0.025, 0.055, 0.04, 3.0), _st(z0 + 0.07, h - 0.14, h + 0.08, 0.12, 0.085, 3.0),
-				_st(zm, h - 0.13, h + 0.065, 0.135, 0.085, 3.0), _st(z1 + 0.02, h - 0.1, h + 0.018, 0.11, 0.07, 3.0),
-				_st(z1 + 0.11, h - 0.08, h - 0.025, 0.08, 0.055, 3.0)], 20)
-			kit.disc(BikeMaterials.alloy(), Vector3(0, h + 0.076, zm - 0.05), Vector3.UP, 0.03, 0.022, 12)
+			kit.body(paint, [_st(z0, h - 0.09, h + 0.025, 0.07, 0.065, 3.0), _st(z0 + 0.07, h - 0.14, h + 0.07, 0.125, 0.135, 4.0),
+				_st(zm, h - 0.13, h + 0.06, 0.14, 0.135, 4.0), _st(z1 + 0.02, h - 0.1, h + 0.018, 0.115, 0.105, 3.5),
+				_st(z1 + 0.11, h - 0.08, h - 0.025, 0.085, 0.065, 3.0)], 24)
+			kit.disc(BikeMaterials.matte(), Vector3(0, h + 0.07, zm - 0.05), Vector3.UP, 0.04, 0.012, 20)
+			kit.disc(BikeMaterials.alloy(), Vector3(0, h + 0.08, zm - 0.05), Vector3.UP, 0.029, 0.016, 20)
+			if kit.detail == 0:
+				for i: int in 10:
+					var a: float = TAU * i / 10.0
+					kit.rod(BikeMaterials.alloy(), Vector3(cos(a) * 0.029, h + 0.074, zm - 0.05 + sin(a) * 0.029),
+						Vector3(cos(a) * 0.029, h + 0.087, zm - 0.05 + sin(a) * 0.029), 0.004, 5)
 		"rally":
 			kit.body(paint, [_st(z0 - 0.01, h - 0.1, h + 0.06, 0.075, 0.06, 3.0), _st(z0 + 0.08, h - 0.23, h + 0.105, 0.175, 0.095, 3.0),
 				_st(zm + 0.03, h - 0.24, h + 0.075, 0.17, 0.085, 3.0), _st(z1 + 0.02, h - 0.15, h - 0.015, 0.095, 0.06, 2.8),
@@ -54,9 +60,11 @@ static func tank(kit: MeshKit, look: BikeLook, at: BikeLayout) -> void:
 		if look.tank == "slim" or look.tank == "rally":
 			var out: float = 0.148 if look.tank == "slim" else 0.172
 			var low: float = h - (0.31 if look.tank == "slim" else 0.36)
-			kit.slab(paint, _poly([[z0 - 0.085, h - 0.015], [z0 + 0.02, h + 0.06], [zm + 0.03, h + 0.035], [z1 + 0.07, h - 0.025],
+			var shroud: PackedVector3Array = kit.slab(paint, _poly([[z0 - 0.085, h - 0.015], [z0 + 0.02, h + 0.06], [zm + 0.03, h + 0.035], [z1 + 0.07, h - 0.025],
 				[p.z - 0.04, h - 0.07], [z1 + 0.1, h - 0.11], [zm + 0.04, h - 0.155], [z0 + 0.09, low], [z0 + 0.0, low + 0.02],
 				[z0 - 0.05, h - 0.18]]), out - 0.008, side, 0.012, 0.022)
+			for corner: int in [1, 3, 7]:
+				kit.bolt(BikeMaterials.dark_metal(), shroud[corner] + Vector3(-side * 0.001, 0, 0), Vector3(side, 0, 0))
 			# Black vent and lower trim.
 			kit.slab(BikeMaterials.matte(), _poly([[z0 + 0.0, h - 0.11], [z0 + 0.13, h - 0.14], [z0 + 0.07, low + 0.07], [z0 + 0.005, low + 0.09]]),
 				out + 0.025, side, 0.004, 0.002)
@@ -64,7 +72,9 @@ static func tank(kit: MeshKit, look: BikeLook, at: BikeLayout) -> void:
 			kit.slab(trim, _poly([[z0 - 0.07, h + 0.04], [z0 + 0.1, h - 0.03], [z0 + 0.12, h - 0.22], [z0 + 0.04, h - 0.28], [z0 - 0.04, h - 0.17]]),
 				0.175, side, 0.012, 0.022)
 		if look.tank != "none":
-			kit.slab(paint, _cover_outline(look, at), 0.108, side, 0.01, 0.02)
+			var cover: PackedVector3Array = kit.slab(paint, _cover_outline(look, at), 0.108, side, 0.01, 0.02)
+			for corner: int in [0, 5]:
+				kit.bolt(BikeMaterials.dark_metal(), cover[corner] + Vector3(-side * 0.001, 0, 0), Vector3(side, 0, 0))
 			# Number panel under the seat.
 			kit.slab(trim, _poly([[p.z - 0.035, h - 0.092], [p.z + 0.19, h - 0.085], [p.z + 0.14, h - 0.2], [p.z + 0.005, h - 0.215]]),
 				0.136, side, 0.005, 0.003)
@@ -74,7 +84,7 @@ static func tank(kit: MeshKit, look: BikeLook, at: BikeLayout) -> void:
 			var basis := Basis(Vector3(0, 0, -side), Vector3.UP, Vector3(side, 0, 0))
 			if look.tank == "none":
 				kit.box(trim, centre - Vector3(side * 0.006, 0, 0), Vector3(0.14, 0.095, 0.01), basis, 0.004)
-			digits(kit, look.number, centre, basis, 0.072)
+			digits(kit, look.number, centre, basis, 0.072, _ink(look.secondary if look.tank != "none" else look.secondary))
 
 
 ## Side cover below the seat, running back to the tip of the tail.
@@ -87,8 +97,16 @@ static func _cover_outline(look: BikeLook, at: BikeLayout) -> PackedVector2Array
 		[b - 0.06, h - 0.115], [z + 0.17, h - 0.215], [z + 0.03, h - 0.255], [z - 0.06, h - 0.19]])
 
 
+## Black or white, whichever reads on the plate.
+static func _ink(plate: Color) -> Material:
+	return BikeMaterials.plastic(Color(0.02, 0.02, 0.02) if plate.get_luminance() > 0.3 else Color(0.93, 0.93, 0.9))
+
+
 ## Block digits on a plate. basis.x reads left to right, basis.z faces the viewer.
-static func digits(kit: MeshKit, number: int, centre: Vector3, basis: Basis, height: float) -> void:
+static func digits(kit: MeshKit, number: int, centre: Vector3, basis: Basis, height: float,
+		mat: Material = null) -> void:
+	if kit.detail > 1:
+		return
 	# Seven segments as bits: top, upper right, lower right, bottom, lower left, upper left, middle.
 	const SEGMENTS: PackedInt32Array = [0x3f, 0x06, 0x5b, 0x4f, 0x66, 0x6d, 0x7d, 0x07, 0x7f, 0x6f]
 	# x and y place the segment, z is 1 for the upright ones.
@@ -107,39 +125,41 @@ static func digits(kit: MeshKit, number: int, centre: Vector3, basis: Basis, hei
 			var spot: Vector3 = PLACE[k]
 			var pos: Vector3 = origin + basis.x * (spot.x * (w - stroke) * 0.5) + basis.y * (spot.y * (height - stroke) * 0.5)
 			var size := Vector3(stroke, height * 0.5, 0.004) if spot.z > 0.5 else Vector3(w, stroke, 0.004)
-			kit.box(BikeMaterials.plastic(Color(0.02, 0.02, 0.02)), pos, size, basis, 0.001)
+			kit.box(BikeMaterials.plastic(Color(0.02, 0.02, 0.02)) if mat == null else mat, pos, size, basis, 0.001)
 
 
 static func seat(kit: MeshKit, look: BikeLook, at: BikeLayout) -> void:
-	var mat: Material = BikeMaterials.vinyl(look.seat_color)
 	var h: float = at.seat_height
 	var zf: float = at.seat_front_z
 	var zs: float = at.seat_point.z
 	var zr: float = at.rear_axle.z - 0.03
+	var stations: Array[PackedFloat32Array] = []
 	match look.seat:
 		"flat":
 			# Long narrow motocross saddle that climbs up onto the tank.
 			var front: float = lerpf(zf, at.head_z, 0.4)
-			kit.body(mat, [_st(front, h - 0.0, h + 0.035, 0.035, 0.025), _st(zf, h - 0.07, h + 0.012, 0.075, 0.055, 3.0),
+			stations = [_st(front, h - 0.0, h + 0.035, 0.035, 0.025), _st(zf, h - 0.07, h + 0.012, 0.075, 0.055, 3.0),
 				_st(zs, h - 0.075, h, 0.095, 0.075, 3.0), _st(zr - 0.1, h - 0.06, h + 0.012, 0.09, 0.07, 3.0),
-				_st(zr + 0.03, h - 0.035, h + 0.022, 0.06, 0.045, 2.6)], 20)
+				_st(zr + 0.03, h - 0.035, h + 0.022, 0.06, 0.045, 2.6)]
 		"bench":
-			kit.body(mat, [_st(zf, h - 0.085, h - 0.015, 0.07, 0.06), _st(zf + 0.08, h - 0.1, h + 0.002, 0.125, 0.115, 3.2),
+			stations = [_st(zf, h - 0.085, h - 0.015, 0.07, 0.06), _st(zf + 0.08, h - 0.1, h + 0.002, 0.125, 0.115, 3.2),
 				_st(zs, h - 0.1, h, 0.135, 0.12, 3.2), _st(zr, h - 0.09, h + 0.008, 0.125, 0.11, 3.2),
-				_st(zr + 0.07, h - 0.07, h - 0.01, 0.07, 0.06)], 22)
+				_st(zr + 0.07, h - 0.07, h - 0.01, 0.07, 0.06)]
 		"stepped":
-			kit.body(mat, [_st(zf, h - 0.08, h - 0.01, 0.065, 0.05), _st(zs - 0.04, h - 0.09, h - 0.005, 0.135, 0.12, 3.0),
+			stations = [_st(zf, h - 0.08, h - 0.01, 0.065, 0.05), _st(zs - 0.04, h - 0.09, h - 0.005, 0.135, 0.12, 3.0),
 				_st(zs + 0.08, h - 0.08, h + 0.012, 0.135, 0.12, 3.0), _st(zs + 0.15, h - 0.07, h + 0.088, 0.11, 0.09, 3.0),
-				_st(zr, h - 0.05, h + 0.092, 0.095, 0.08, 3.0), _st(zr + 0.07, h - 0.02, h + 0.07, 0.05, 0.04)], 22)
+				_st(zr, h - 0.05, h + 0.092, 0.095, 0.08, 3.0), _st(zr + 0.07, h - 0.02, h + 0.07, 0.05, 0.04)]
 		"trials":
-			kit.body(mat, [_st(zs - 0.09, h - 0.035, h - 0.01, 0.035, 0.03), _st(zs, h - 0.035, h, 0.065, 0.05),
-				_st(zs + 0.13, h - 0.03, h - 0.004, 0.055, 0.04), _st(zs + 0.2, h - 0.025, h - 0.008, 0.02, 0.015)], 16)
+			stations = [_st(zs - 0.09, h - 0.035, h - 0.01, 0.035, 0.03), _st(zs, h - 0.035, h, 0.065, 0.05),
+				_st(zs + 0.13, h - 0.03, h - 0.004, 0.055, 0.04), _st(zs + 0.2, h - 0.025, h - 0.008, 0.02, 0.015)]
+	kit.body(BikeMaterials.vinyl(look.seat_color), stations, 24)
+	BikeDetails.stitching(kit, stations)
 
 
 ## Rear fender, tail light and plate.
 static func tail(kit: MeshKit, look: BikeLook, at: BikeLayout) -> void:
 	var paint: Material = BikeMaterials.plastic(look.primary)
-	var h: float = at.seat_height
+	var h: float = maxf(at.seat_height, at.rear_radius * 2.0 + 0.14)
 	var zs: float = at.seat_point.z
 	var b: Vector3 = at.rear_axle
 	var lamp_at: Vector3
@@ -167,8 +187,19 @@ static func tail(kit: MeshKit, look: BikeLook, at: BikeLayout) -> void:
 			lamp_at = Vector3(0, h - 0.08, b.z + 0.14)
 	kit.box(BikeMaterials.tail_lamp(), lamp_at, Vector3(0.07, 0.032, 0.035))
 	if look.headlight != "plate":
-		kit.box(BikeMaterials.plastic(Color(0.9, 0.9, 0.86)), lamp_at + Vector3(0, -0.085, 0.035), Vector3(0.1, 0.085, 0.008), Basis(Vector3.RIGHT, -0.25), 0.003)
-		kit.rod(BikeMaterials.dark_metal(), lamp_at, lamp_at + Vector3(0, -0.07, 0.03), 0.008, 6)
+		# Plate and lamp on one black bracket.
+		var basis := Basis(Vector3.RIGHT, -0.22)
+		var plate_at: Vector3 = lamp_at + Vector3(0, -0.085, 0.04)
+		kit.box(BikeMaterials.matte(), plate_at - basis.z * 0.008, Vector3(0.125, 0.105, 0.008), basis, 0.003)
+		kit.box(BikeMaterials.plastic(Color(0.9, 0.9, 0.86)), plate_at, Vector3(0.108, 0.088, 0.006), basis, 0.002)
+		for side: float in [-1.0, 1.0]:
+			kit.rod(BikeMaterials.matte(), lamp_at + Vector3(side * 0.035, -0.008, -0.01), plate_at + Vector3(side * 0.035, 0.035, -0.012), 0.008, 6)
+			kit.bolt(BikeMaterials.alloy(), plate_at + basis * Vector3(side * 0.044, 0.032, 0.003), basis.z, 0.004)
+		# Indicators.
+		for side: float in ([] if kit.detail > 1 else [-1.0, 1.0]):
+			var stalk: Vector3 = lamp_at + Vector3(side * 0.035, -0.025, -0.005)
+			kit.rod(BikeMaterials.matte(), stalk, stalk + Vector3(side * 0.055, 0, 0.005), 0.006, 6)
+			kit.rod(BikeMaterials.plastic(Color(0.9, 0.4, 0.01)), stalk + Vector3(side * 0.055, 0, 0.005), stalk + Vector3(side * 0.088, 0, 0.007), 0.012, 10)
 
 
 ## Front fender parts that steer with the clamps.
@@ -240,7 +271,8 @@ static func headlight_steering(kit: MeshKit, look: BikeLook, at: BikeLayout) -> 
 		var basis := Basis(Vector3.LEFT, Vector3.UP, Vector3.FORWARD)
 		if look.headlight == "mask":
 			kit.box(BikeMaterials.plastic(Color(0.94, 0.94, 0.91)), number_at + Vector3(0, 0, 0.008), Vector3(0.13, 0.078, 0.01), basis, 0.003)
-		digits(kit, look.number, number_at, basis, 0.1 if look.headlight == "plate" else 0.06)
+		digits(kit, look.number, number_at, basis, 0.1 if look.headlight == "plate" else 0.06,
+			_ink(look.secondary if look.headlight == "plate" else Color.WHITE))
 
 
 ## Fairing mounted lights that stay with the frame while the bars turn.
@@ -315,7 +347,7 @@ static func luggage(kit: MeshKit, look: BikeLook, at: BikeLayout) -> void:
 	var w: float = 0.11
 	kit.tube(tube, PackedVector3Array([Vector3(-w, y, front), Vector3(-w, y, back - 0.03), Vector3(-w + 0.03, y, back),
 		Vector3(w - 0.03, y, back), Vector3(w, y, back - 0.03), Vector3(w, y, front)]), PackedFloat32Array([0.011]), 8)
-	for i: int in 4:
+	for i: int in (0 if kit.detail == 2 else 4):
 		kit.rod(tube, Vector3(-w, y, front + 0.06 + 0.055 * i), Vector3(w, y, front + 0.06 + 0.055 * i), 0.007, 6)
 	for side: float in [-1.0, 1.0]:
 		kit.rod(tube, Vector3(side * w, y, front), Vector3(side * 0.085, h - 0.1, b.z - 0.12), 0.01, 6)

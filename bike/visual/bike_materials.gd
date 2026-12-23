@@ -1,29 +1,68 @@
 class_name BikeMaterials
 extends RefCounted
-## Materials shared between all bikes; one instance per distinct kind and colour.
+## Materials shared between all bikes; one instance per distinct kind and colour. Surface detail is
+## generated in one shader from bike space positions, so it keeps real world scale on every part.
 
 const GRAPHICS: PackedStringArray = ["plain", "stripe", "split", "fade", "chevron", "beadwork"]
 
-## UV is the side view position inside each panel (x front to back, y bottom to top).
-const PAINT_SHADER: String = """
+enum Kind { PAINT, MATTE, CAST, MACHINED, SATIN, PAINTED_METAL, EXHAUST, TYRE, VINYL, DISC, HOSE }
+
+const SURFACE_SHADER: String = """
 shader_type spatial;
+render_mode cull_back;
+
 uniform vec3 base_color : source_color;
 uniform vec3 accent_color : source_color;
+uniform int kind = 0;
 uniform int graphic = 0;
+uniform float metal = 0.0;
+uniform float rough = 0.3;
+instance uniform float dirt = 0.0;
 
-void fragment() {
-	vec2 p = UV;
+varying vec3 rest;
+varying vec3 local;
+varying float side_on;
+varying float up_facing;
+varying float ao_in;
+varying float tag;
+
+void vertex() {
+	rest = CUSTOM0.xyz;
+	local = VERTEX;
+	side_on = abs(NORMAL.x);
+	up_facing = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz).y;
+	ao_in = COLOR.r;
+	tag = COLOR.g;
+}
+
+float hash(vec3 p) {
+	p = fract(p * 0.3183099 + vec3(0.71, 0.113, 0.419));
+	p *= 17.0;
+	return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+}
+
+float noise(vec3 x) {
+	vec3 i = floor(x);
+	vec3 f = fract(x);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(mix(hash(i), hash(i + vec3(1, 0, 0)), f.x), mix(hash(i + vec3(0, 1, 0)), hash(i + vec3(1, 1, 0)), f.x), f.y),
+		mix(mix(hash(i + vec3(0, 0, 1)), hash(i + vec3(1, 0, 1)), f.x), mix(hash(i + vec3(0, 1, 1)), hash(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+}
+
+// Returns the colour; w is 1 on the applied decal so it can be given a raised edge.
+vec4 livery(vec2 p) {
 	vec3 c = base_color;
+	float decal = 0.0;
 	if (graphic == 1) {
 		float d = p.y - 0.62 + (p.x - 0.5) * 0.35;
-		if (abs(d) < 0.09 || abs(d + 0.19) < 0.035) c = accent_color;
+		if (abs(d) < 0.09 || abs(d + 0.19) < 0.035) { c = accent_color; decal = 1.0; }
 	} else if (graphic == 2) {
-		if (p.y < 0.56 - (p.x - 0.5) * 0.45) c = accent_color;
+		if (p.y < 0.56 - (p.x - 0.5) * 0.45) { c = accent_color; decal = 1.0; }
 	} else if (graphic == 3) {
 		c = mix(base_color, accent_color, smoothstep(0.2, 0.85, p.x));
 	} else if (graphic == 4) {
 		float v = fract(p.x * 3.0 + abs(p.y - 0.5) * 1.8);
-		if (v < 0.34 && p.x > 0.15) c = accent_color;
+		if (v < 0.34 && p.x > 0.15) { c = accent_color; decal = 1.0; }
 	} else if (graphic == 5) {
 		// Rows of beads in bands of triangles and diamonds, after East African beadwork.
 		float band = (p.y - 0.28) / 0.44;
@@ -31,29 +70,232 @@ void fragment() {
 			vec2 bead = floor(vec2(p.x * 48.0, band * 15.0));
 			float row = bead.y;
 			float tri = abs(mod(bead.x, 12.0) - 6.0);
-			vec3 white = vec3(0.92, 0.9, 0.85);
-			vec3 black = vec3(0.02);
+			vec3 white = vec3(0.75, 0.73, 0.68);
+			vec3 black = vec3(0.012);
 			if (row < 1.0 || row > 13.0) c = white;
 			else if (row < 2.0 || row > 12.0) c = black;
-			else if (row < 6.0) c = tri < row - 1.0 ? accent_color : vec3(0.03, 0.25, 0.55);
-			else if (row < 9.0) c = tri + abs(row - 7.0) * 2.0 < 4.0 ? vec3(0.95, 0.65, 0.04) : black;
-			else c = tri < 13.0 - row ? accent_color : vec3(0.05, 0.38, 0.14);
+			else if (row < 6.0) c = tri < row - 1.0 ? accent_color : vec3(0.01, 0.08, 0.3);
+			else if (row < 9.0) c = tri + abs(row - 7.0) * 2.0 < 4.0 ? vec3(0.8, 0.38, 0.01) : black;
+			else c = tri < 13.0 - row ? accent_color : vec3(0.01, 0.16, 0.05);
 			vec2 cell = fract(vec2(p.x * 48.0, band * 15.0)) - 0.5;
 			c *= 1.0 - smoothstep(0.3, 0.5, length(cell)) * 0.45;
+			decal = 1.0;
 		}
 	}
-	ALBEDO = c;
-	ROUGHNESS = 0.26;
-	RIM = 0.22;
-	RIM_TINT = 0.4;
-	SPECULAR = 0.5;
-	CLEARCOAT = 0.5;
-	CLEARCOAT_ROUGHNESS = 0.2;
+	return vec4(c, decal);
+}
+
+void fragment() {
+	vec3 col = base_color;
+	float r = rough;
+	float m = metal;
+	float h = 0.0;
+	// Fine relief fades out before it can shimmer.
+	float pixel = length(fwidth(rest));
+	float fine = clamp(1.6 - pixel / 0.0012, 0.0, 1.0);
+	float mid = clamp(1.6 - pixel / 0.006, 0.0, 1.0);
+
+	if (kind == 0) {
+		vec4 l = livery(UV);
+		col = l.rgb;
+		h = (noise(rest * 160.0) - 0.5) * 0.00012 * mid + l.a * 0.00018;
+		float scratch = smoothstep(0.78, 0.9, noise(vec3(rest.x * 60.0, rest.y * 900.0 + rest.z * 120.0, rest.z * 25.0))) * noise(rest * 9.0);
+		r += scratch * 0.3 * fine + (noise(rest * 22.0) - 0.5) * 0.08;
+		CLEARCOAT = 0.55;
+		CLEARCOAT_ROUGHNESS = 0.12 + scratch * 0.3;
+		RIM = 0.15;
+		RIM_TINT = 0.4;
+	} else if (kind == 1) {
+		h = noise(rest * 700.0) * 0.00035 * fine;
+		r += (noise(rest * 30.0) - 0.5) * 0.12;
+	} else if (kind == 2) {
+		float grain = noise(rest * 650.0);
+		float mottle = noise(rest * 35.0);
+		h = grain * 0.00045 * fine + noise(rest * 120.0) * 0.0004 * mid;
+		col *= 0.82 + mottle * 0.3 + (grain - 0.5) * 0.2 * fine;
+		r += (mottle - 0.5) * 0.25;
+	} else if (kind == 3) {
+		float brush = noise(vec3(rest.x * 45.0, rest.y * 1400.0, rest.z * 45.0));
+		r += (brush - 0.5) * 0.3 * fine + (noise(rest * 14.0) - 0.5) * 0.1;
+		col *= 0.93 + brush * 0.12;
+		h = brush * 0.00008 * fine;
+	} else if (kind == 4) {
+		r += (noise(rest * 40.0) - 0.5) * 0.14;
+		col *= 0.94 + noise(rest * 220.0) * 0.1;
+	} else if (kind == 5) {
+		h = (noise(rest * 260.0) - 0.5) * 0.00012 * mid;
+		r += (noise(rest * 25.0) - 0.5) * 0.14;
+	} else if (kind == 6) {
+		float t = clamp(tag + (noise(rest * 28.0) - 0.5) * 0.22, 0.0, 1.0);
+		col = mix(col, vec3(0.44, 0.29, 0.1), smoothstep(0.25, 0.7, t));
+		col = mix(col, vec3(0.24, 0.13, 0.12), smoothstep(0.72, 0.9, t));
+		col = mix(col, vec3(0.1, 0.13, 0.25), smoothstep(0.9, 1.0, t));
+		r += (noise(rest * 90.0) - 0.5) * 0.22;
+	} else if (kind == 7) {
+		float radius = length(local.yz);
+		if (side_on > 0.6) {
+			// Ribs vanish well before they reach the pixel pitch, or they ring.
+			float ribs = 1.0 - smoothstep(0.0005, 0.0012, pixel);
+			h = sin(radius * 1500.0) * 0.0003 * ribs * step(0.5, fract(radius * 38.0));
+		}
+		h += noise(rest * 500.0) * 0.00025 * fine;
+		// Block edges and crowns pick up grey scuffing.
+		col = mix(col, col * 2.3 + vec3(0.012), tag * smoothstep(0.35, 0.8, noise(rest * 160.0)));
+		r -= tag * 0.1;
+	} else if (kind == 8) {
+		vec2 g = vec2(rest.x + rest.z, rest.x - rest.z) * 760.0;
+		h = abs(sin(g.x) * sin(g.y)) * 0.0007 * fine;
+		r += (noise(rest * 45.0) - 0.5) * 0.18;
+		col *= 0.9 + noise(rest * 18.0) * 0.25;
+	} else if (kind == 9) {
+		float radius = length(local.yz);
+		float ring = floor(radius / 0.017);
+		float a = atan(local.z, local.y);
+		float du = (fract(a * 26.0 / TAU + ring * 0.37) - 0.5) * TAU * radius / 26.0;
+		float dv = (fract(radius / 0.017) - 0.5) * 0.017;
+		if (mod(ring, 2.0) < 0.5 && length(vec2(du, dv)) < 0.0042) discard;
+		float wear = noise(vec3(radius * 900.0, 0.0, 0.0));
+		r += (wear - 0.5) * 0.35;
+		col *= 0.75 + wear * 0.4;
+	} else {
+		h = noise(rest * 400.0) * 0.0002 * fine;
+	}
+
+	if (kind == 0 || kind == 1 || kind == 5) {
+		// Panels are never one even colour: slow fading, patchy gloss and rubbed edges.
+		float patch = noise(rest * 9.0) * 0.65 + noise(rest * 31.0) * 0.35;
+		col *= 0.9 + patch * 0.2;
+		r += (noise(rest * 14.0 + 5.0) - 0.5) * 0.18;
+		float curve = length(fwidth(normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz))) / max(length(fwidth(VERTEX)), 1e-6);
+		float wear = smoothstep(35.0, 110.0, curve) * smoothstep(0.45, 0.75, noise(rest * 55.0)) * (1.0 - smoothstep(0.001, 0.005, pixel));
+		col = mix(col, col * 1.5 + vec3(0.05), wear * 0.7);
+		r = mix(r, 0.6, wear);
+	}
+
+	if (dirt > 0.001) {
+		float n = noise(rest * 11.0) * 0.6 + noise(rest * 47.0) * 0.4;
+		float level = dirt * 1.05 + (n - 0.5) * 0.7;
+		float caked = clamp((level - rest.y) * 2.6, 0.0, 1.0);
+		float splash = smoothstep(0.74 - dirt * 0.25, 0.9, noise(rest * 160.0)) * 0.75 * clamp((level + 0.3 - rest.y) * 2.0, 0.0, 1.0);
+		float under = clamp(-up_facing * 1.4, 0.0, 1.0) * dirt * n;
+		if (kind == 7) caked = smoothstep(1.0 - dirt, 1.35 - dirt, n) + (1.0 - tag) * dirt * 0.55;
+		float cover = clamp(max(max(caked, splash), under) * min(dirt * 3.0, 1.0), 0.0, 1.0);
+		// A dusting lets the surface show through; only heavy mud hides it.
+		cover *= mix(0.65, 1.0, dirt);
+		vec3 murram = mix(vec3(0.11, 0.03, 0.012), vec3(0.34, 0.12, 0.045), noise(rest * 23.0));
+		col = mix(col, murram, cover);
+		r = mix(r, 0.95, cover);
+		m = mix(m, 0.0, cover);
+		h += cover * (noise(rest * 130.0) * 0.0022 + 0.0006) * mid;
+		CLEARCOAT *= 1.0 - cover;
+		RIM *= 1.0 - cover;
+	}
+
+	// Bump from screen space derivatives, so no tangents are needed.
+	vec3 dpdx = dFdx(VERTEX);
+	vec3 dpdy = dFdy(VERTEX);
+	vec3 r1 = cross(dpdy, NORMAL);
+	vec3 r2 = cross(NORMAL, dpdx);
+	float det = dot(dpdx, r1);
+	vec3 slope = sign(det) * (dFdx(h) * r1 + dFdy(h) * r2);
+	if (abs(det) > 1e-12) NORMAL = normalize(abs(det) * NORMAL - slope);
+
+	ALBEDO = col * mix(1.0, ao_in, 0.45);
+	METALLIC = m;
+	ROUGHNESS = clamp(r, 0.04, 1.0);
+	AO = ao_in;
+	AO_LIGHT_AFFECT = 0.4;
 }
 """
 
 static var _cache: Dictionary[String, Material] = {}
 static var _shader: Shader = null
+
+
+static func _surface(kind: Kind, color: Color, metallic: float, roughness: float,
+		accent: Color = Color.BLACK, graphic: int = 0) -> ShaderMaterial:
+	var id: String = "%d %s %s %d %.2f %.2f" % [kind, color.to_html(), accent.to_html(), graphic, metallic, roughness]
+	if not _cache.has(id):
+		if _shader == null:
+			_shader = Shader.new()
+			_shader.code = SURFACE_SHADER
+		var mat := ShaderMaterial.new()
+		mat.shader = _shader
+		mat.set_shader_parameter(&"kind", kind)
+		mat.set_shader_parameter(&"base_color", color)
+		mat.set_shader_parameter(&"accent_color", accent)
+		mat.set_shader_parameter(&"graphic", graphic)
+		mat.set_shader_parameter(&"metal", metallic)
+		mat.set_shader_parameter(&"rough", roughness)
+		_cache[id] = mat
+	return _cache[id]
+
+
+static func body_paint(look: BikeLook) -> ShaderMaterial:
+	return _surface(Kind.PAINT, look.primary, 0.0, 0.24, look.secondary, maxi(0, GRAPHICS.find(look.graphic)))
+
+
+## Glossy moulded bodywork in a paint colour.
+static func plastic(color: Color) -> Material:
+	return _surface(Kind.PAINT, color, 0.0, 0.3)
+
+
+## Unpainted black trim: guards, mudflaps, covers.
+static func matte() -> Material:
+	return _surface(Kind.MATTE, Color(0.045, 0.045, 0.05), 0.0, 0.68)
+
+
+## Sand cast aluminium: engine cases, frame spars.
+static func cast() -> Material:
+	return _surface(Kind.CAST, Color(0.42, 0.43, 0.44), 0.75, 0.55)
+
+
+static func alloy() -> Material:
+	return _surface(Kind.MACHINED, Color(0.74, 0.75, 0.77), 0.95, 0.3)
+
+
+static func chrome() -> Material:
+	return _surface(Kind.SATIN, Color(0.83, 0.84, 0.86), 1.0, 0.17)
+
+
+## Black coated castings.
+static func dark_metal() -> Material:
+	return _surface(Kind.CAST, Color(0.13, 0.13, 0.14), 0.55, 0.5)
+
+
+static func painted_metal(color: Color) -> Material:
+	return _surface(Kind.PAINTED_METAL, color, 0.4, 0.34)
+
+
+static func exhaust_steel() -> Material:
+	return _surface(Kind.EXHAUST, Color(0.5, 0.48, 0.45), 0.92, 0.33)
+
+
+## Tyre rubber.
+static func rubber() -> Material:
+	return _surface(Kind.TYRE, Color(0.025, 0.025, 0.027), 0.0, 0.88)
+
+
+## Grips, hoses and cables.
+static func hose() -> Material:
+	return _surface(Kind.HOSE, Color(0.02, 0.02, 0.022), 0.0, 0.55)
+
+
+## Raised lettering on a sidewall.
+static func lettering() -> Material:
+	return _surface(Kind.HOSE, Color(0.09, 0.09, 0.095), 0.0, 0.7)
+
+
+static func stitch() -> Material:
+	return _surface(Kind.HOSE, Color(0.33, 0.32, 0.29), 0.0, 0.8)
+
+
+static func vinyl(color: Color) -> Material:
+	return _surface(Kind.VINYL, color, 0.0, 0.62)
+
+
+static func brake_disc() -> Material:
+	return _surface(Kind.DISC, Color(0.62, 0.62, 0.64), 0.95, 0.32)
 
 
 static func _standard(key: String, color: Color, metallic: float, roughness: float) -> StandardMaterial3D:
@@ -67,89 +309,23 @@ static func _standard(key: String, color: Color, metallic: float, roughness: flo
 	return _cache[id]
 
 
-static func body_paint(look: BikeLook) -> ShaderMaterial:
-	var graphic: int = maxi(0, GRAPHICS.find(look.graphic))
-	var id: String = "body%s%s%d" % [look.primary.to_html(), look.secondary.to_html(), graphic]
-	if not _cache.has(id):
-		if _shader == null:
-			_shader = Shader.new()
-			_shader.code = PAINT_SHADER
-		var mat := ShaderMaterial.new()
-		mat.shader = _shader
-		mat.set_shader_parameter(&"base_color", look.primary)
-		mat.set_shader_parameter(&"accent_color", look.secondary)
-		mat.set_shader_parameter(&"graphic", graphic)
-		_cache[id] = mat
-	return _cache[id]
-
-
-## Glossy moulded bodywork in a paint colour.
-static func plastic(color: Color) -> Material:
-	var mat: StandardMaterial3D = _standard("plastic", color, 0.0, 0.26)
-	mat.clearcoat_enabled = true
-	mat.clearcoat = 0.5
-	mat.clearcoat_roughness = 0.15
-	mat.rim_enabled = true
-	mat.rim = 0.22
-	mat.rim_tint = 0.4
-	return mat
-
-
-## Unpainted black trim: guards, mudflaps, covers.
-static func matte() -> Material:
-	return _standard("matte", Color(0.035, 0.035, 0.04), 0.0, 0.78)
-
-
-## Sand cast aluminium: engine cases, frame spars.
-static func cast() -> Material:
-	return _standard("cast", Color(0.38, 0.39, 0.41), 0.65, 0.62)
-
-
-static func painted_metal(color: Color) -> Material:
-	return _standard("paintedmetal", color, 0.45, 0.3)
-
-
-static func alloy() -> Material:
-	return _standard("alloy", Color(0.76, 0.77, 0.8), 0.95, 0.24)
-
-
-static func chrome() -> Material:
-	return _standard("chrome", Color(0.85, 0.86, 0.88), 1.0, 0.14)
-
-
-static func dark_metal() -> Material:
-	return _standard("darkmetal", Color(0.13, 0.13, 0.14), 0.55, 0.55)
-
-
-static func exhaust_steel() -> Material:
-	return _standard("exhaust", Color(0.5, 0.43, 0.33), 0.9, 0.34)
-
-
-static func rubber() -> Material:
-	return _standard("rubber", Color(0.028, 0.028, 0.03), 0.0, 0.92)
-
-
-static func vinyl(color: Color) -> Material:
-	return _standard("vinyl", color, 0.0, 0.68)
-
-
 static func lamp() -> Material:
-	var mat: StandardMaterial3D = _standard("lamp", Color(0.95, 0.96, 0.9), 0.1, 0.08)
+	var mat: StandardMaterial3D = _standard("lamp", Color(0.82, 0.84, 0.86), 0.7, 0.07)
+	mat.clearcoat_enabled = true
 	mat.emission_enabled = true
 	mat.emission = Color(0.9, 0.9, 0.8)
-	mat.emission_energy_multiplier = 0.35
+	mat.emission_energy_multiplier = 0.08
 	return mat
 
 
 static func tail_lamp() -> Material:
-	var mat: StandardMaterial3D = _standard("tail", Color(0.6, 0.02, 0.02), 0.1, 0.15)
+	var mat: StandardMaterial3D = _standard("tail", Color(0.45, 0.01, 0.01), 0.2, 0.1)
 	mat.emission_enabled = true
-	mat.emission = Color(0.5, 0.0, 0.0)
+	mat.emission = Color(0.35, 0.0, 0.0)
 	return mat
 
 
 static func screen() -> Material:
-	var mat: StandardMaterial3D = _standard("screen", Color(0.35, 0.45, 0.52, 0.34), 0.2, 0.05)
+	var mat: StandardMaterial3D = _standard("screen", Color(0.3, 0.38, 0.45, 0.3), 0.3, 0.04)
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.cull_mode = BaseMaterial3D.CULL_BACK
 	return mat
