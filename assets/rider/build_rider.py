@@ -2832,6 +2832,18 @@ def build_head(head, mats, arm_ob):
         v = np.vstack([ring, spot + (0, 0.0001, 0)])
         f = [[(i + 1) % len(a), i, len(a)] for i in range(len(a))]
         add(v, f, box_uvs(v, f), "glint", np.ones(len(v)), head_weight(v), None)
+    # The back of the mouth, so an open jaw shows dark rather than the scenery behind the head.
+    lower = head.base_verts[sorted({i for face in head.parts[5][0] for i in face})]
+    middle = np.array([0.0, lower[:, 1].min() - 0.006, lower[:, 2].max() - 0.004])
+    u, w_ = np.meshgrid(np.linspace(-1.45, 1.45, 9), np.linspace(-1.35, 1.2, 8))
+    u, w_ = u.ravel(), w_.ravel()
+    v = middle + np.stack([0.027 * np.sin(u) * np.cos(w_), 0.026 * (1.0 - np.cos(u) * np.cos(w_)),
+                           0.026 * np.sin(w_)], axis=1)
+    f = grid_faces(9, 8)
+    normal = np.cross(v[f[27][2]] - v[f[27][0]], v[f[27][3]] - v[f[27][1]])
+    if normal[1] < 0:
+        f = [face[::-1] for face in f]
+    add(v, f, box_uvs(v, f), "mouth", np.full(len(v), 0.22), head_weight(v), None)
     skinned_object("Head_LOD0", np.concatenate(verts), all_faces, all_uvs, face_mats, np.concatenate(shade),
                    np.concatenate(weights), mats, arm_ob, {k: np.concatenate(p) for k, p in shape_parts.items()})
 
