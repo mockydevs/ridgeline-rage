@@ -41,7 +41,8 @@ function grade(y, pin, maxDown, maxUp) {
 		for (let j = 1; j < out.length; j++) {
 			const i = pass % 2 ? out.length - j : j;
 			const d = out[i] - out[i - 1];
-			const excess = d > maxUp ? d - maxUp : d < -maxDown ? d + maxDown : 0;
+			const down = Array.isArray(maxDown) ? maxDown[i] : maxDown;
+			const excess = d > maxUp ? d - maxUp : d < -down ? d + down : 0;
 			if (excess === 0) continue;
 			const a = pin[i - 1] !== null, b = pin[i] !== null;
 			if (a && b) continue;
@@ -68,17 +69,22 @@ function design(line, ground, road, options) {
 			pin[i] = value;
 		}
 	}
-	y = grade(y, pin, options.maxDown || MAX_DOWN, options.maxUp || MAX_UP);
+	// Tight bends are flatter than the straights, so that there is room to brake and turn.
+	const steepest = options.maxDown || MAX_DOWN;
+	const bends = blur(curvature(points).map(v => smooth(0.03, 0.06, Math.abs(v))), 6);
+	y = grade(y, pin, bends.map(v => steepest * (1 - 0.4 * v)), options.maxUp || MAX_UP);
 	const soft = blur(y, 4);
 	y = y.map((v, i) => pin[i] === null ? soft[i] : v);
 	const k = curvature(points);
+	// Banking builds and fades over several metres, so that a bike is not tipped out of it.
+	const banks = blur(k.map((v, i) => clamp(Math.abs(v) * 4.5, 0, 0.19) * smooth(14, 40, Math.min(i, n - 1 - i))), 5);
 	return points.map((p, i) => {
 		const turn = Math.abs(k[i]);
 		return {
 			x: p[0], z: p[1], y: y[i], k: k[i], s: i,
 			w: options.half + (options.half > 1.5 ? 0.4 * smooth(0.02, 0.06, turn) + 0.12 * noise(i / 60, 0.5, options.seed) : 0),
 			// Cross slope, rise per metre towards the outside of the bend.
-			bank: clamp(turn * 4.5, 0, 0.2) * smooth(14, 40, Math.min(i, n - 1 - i)),
+			bank: banks[i],
 			road: pin[i] !== null,
 		};
 	});
@@ -106,6 +112,8 @@ function jumpSites(t, avoid, count) {
 		if (Math.abs(turn) > 0.5) return false;
 		const g = (t[i + 30].y - t[i - 20].y) / 50;
 		if (g > 0.02 || g < -0.2) return false;
+		// Not in a hollow or over a crest, which would swallow the jump or double it.
+		if (Math.abs(t[i].y - (t[i - 10].y * 15 + t[i + 15].y * 10) / 25) > 0.12) return false;
 		return !avoid.some(([a, b]) => Math.abs(i - a) < 60 || Math.abs(i - b) < 60);
 	};
 	const candidates = [];
@@ -129,8 +137,8 @@ function features(t, avoid, count) {
 		for (const p of t) p.y += jumpShape(p.s - jump.s, jump.height);
 	}
 	const dips = [];
-	for (let s = 170; s < t.length - 80; s += 190) {
-		for (let at = s; at < s + 80; at += 5) {
+	for (let s = 150; s < t.length - 80; s += 125) {
+		for (let at = s; at < s + 60; at += 5) {
 			const clear = jumps.every(j => Math.abs(j.s - at) > 45) && !t[at].road && Math.abs(t[at].k) < 0.03
 				&& avoid.every(([a, b]) => Math.abs(at - a) > 20 && Math.abs(at - b) > 20);
 			if (!clear) continue;

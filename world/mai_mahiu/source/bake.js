@@ -39,6 +39,7 @@ const height = upsample(base);
 const before = height.slice();
 const control = new Uint32Array(N * N);
 const clearOf = new Float32Array(N * N).fill(99); // metres beyond the edge of any road, rail or trail
+const roadBed = new Uint8Array(N * N); // the carriageway itself
 const patched = new Uint8Array(N * N); // repairs on the tarmac, 0..255 darker
 
 const cellX = x => clamp(Math.round(x + HALF), 0, N - 1);
@@ -147,6 +148,7 @@ for (const rank of [...new Set(roadLines.map(r => r.spec.half))].sort((a, b) => 
 		const { a, b, t, line } = near.at(i);
 		const d = near.dist[i], half = line.spec.half;
 		clearOf[i] = Math.min(clearOf[i], d - half);
+		if (!line.spec.paint && d <= half) roadBed[i] = 1;
 		if (!line.spec.paint) {
 			const y = lerp(a.y, b.y, t);
 			if (Number.isNaN(onRoad[i]) || d <= half + 0.6) height[i] = bench(height[i], y, d, half + 0.6, 1.1, 0.8);
@@ -212,7 +214,11 @@ function carve(lines, rough) {
 		const outward = -Math.sign(k) * offset;
 		const road = !Number.isNaN(onRoad[i]);
 		clearOf[i] = Math.min(clearOf[i], d - half);
-		if (road && d <= half + 4) continue;
+		if (road && d <= half + 4) {
+			// A crossing: the road keeps its shape, and the trail runs on up to its edge.
+			if (!roadBed[i] && d <= half) control[i] = pack(HARD, HARD, 0);
+			continue;
+		}
 		y += bank * clamp(outward, -half, half + 0.4);
 		if (d <= half + 0.3) {
 			// Two ruts worn either side of the crown, wandering a little.
@@ -378,14 +384,20 @@ write('cover.bin', cover);
 write('far.bin', far);
 
 const r2 = v => Math.round(v * 100) / 100;
-const path3 = t => t.filter((_, i) => i % 2 === 0 || i === t.length - 1)
-	.map(p => [r2(p.x), r2(sample(height, N, 1, 0, p.x, p.z)), r2(p.z), r2(p.w)]);
+const path3 = t => t.map(p => [r2(p.x), r2(sample(height, N, 1, 0, p.x, p.z)), r2(p.z), r2(p.w)]);
+// Distances in the file are along the curve itself, slopes included.
+function along(t, index) {
+	const p = path3(t.slice(0, index + 1));
+	let sum = 0;
+	for (let i = 1; i < p.length; i++) sum += Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1], p[i][2] - p[i - 1][2]);
+	return Math.round(sum * 10) / 10;
+}
 const info = {
 	sea_level_of_y0: geo.E0, origin_lat_lon: [geo.LAT0, geo.LON0],
 	surfaces: SURFACES, base_size: BASE, size: N, block: BLOCK, tint_size: TINT, far: FAR,
 	trail: path3(main),
 	shortcuts: shortcuts.map((t, n) => ({ from: plan.shortcuts[n].from, to: plan.shortcuts[n].to, points: path3(t) })),
-	jumps: extras.jumps, dips: extras.dips,
+	jumps: extras.jumps.map(j => ({ s: along(main, j.s), height: j.height })), dips: extras.dips.map(s => along(main, s)),
 	roads: roadLines.filter(r => !r.spec.paint).map(r => ({
 		kind: r.kind,
 		points: r.points.filter(p => Math.abs(p.x) < HALF && Math.abs(p.z) < HALF).map(p => [r2(p.x), r2(p.z)]),

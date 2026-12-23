@@ -16,7 +16,10 @@ const HALF: int = 2048
 const BASE: int = 2048
 const TINT: int = 512
 const TILE: int = 256 ## metres per side of one collision tile
-const TILES: int = 16
+## Tiles start this far apart, so that they overlap by a metre: a ray straight down the shared edge
+## of two height maps can slip between them.
+const TILE_STEP: int = 255
+const TILES: int = 17
 const TILES_PER_STEP: int = 6 ## collision tiles away from every line, built after loading
 const SPAWN_AT: float = 10.0 ## metres along the trail
 
@@ -267,12 +270,16 @@ func _load_heights() -> Image:
 ## Collision under every line a bike is meant to follow is built at once; the rest of the square,
 ## a few tiles each physics step, within half a second.
 func _build_collision(heights: Image) -> void:
-	# One row and column more than the grid, so that the last tiles have an edge to share.
-	_collision_source = Image.create_empty(SIZE + 1, SIZE + 1, false, Image.FORMAT_RF)
+	# The last tiles reach past the grid: its edge posts are repeated out to them.
+	var reach: int = (TILES - 1) * TILE_STEP + TILE + 1
+	_collision_source = Image.create_empty(reach, reach, false, Image.FORMAT_RF)
 	_collision_source.blit_rect(heights, Rect2i(0, 0, SIZE, SIZE), Vector2i.ZERO)
-	_collision_source.blit_rect(heights, Rect2i(0, SIZE - 1, SIZE, 1), Vector2i(0, SIZE))
-	_collision_source.blit_rect(_collision_source.get_region(Rect2i(SIZE - 1, 0, 1, SIZE + 1)),
-			Rect2i(0, 0, 1, SIZE + 1), Vector2i(SIZE, 0))
+	var last_row: Image = heights.get_region(Rect2i(0, SIZE - 1, SIZE, 1))
+	for row: int in range(SIZE, reach):
+		_collision_source.blit_rect(last_row, Rect2i(0, 0, SIZE, 1), Vector2i(0, row))
+	var last_column: Image = _collision_source.get_region(Rect2i(SIZE - 1, 0, 1, reach))
+	for column: int in range(SIZE, reach):
+		_collision_source.blit_rect(last_column, Rect2i(0, 0, 1, reach), Vector2i(column, 0))
 	_ground = Node3D.new()
 	_ground.name = "Ground"
 	add_child(_ground)
@@ -294,7 +301,7 @@ func _build_collision(heights: Image) -> void:
 
 
 static func _tile_of(x: float, z: float) -> Vector2i:
-	return Vector2i(clampi(int((x + HALF) / TILE), 0, TILES - 1), clampi(int((z + HALF) / TILE), 0, TILES - 1))
+	return Vector2i(clampi(int((x + HALF) / TILE_STEP), 0, TILES - 1), clampi(int((z + HALF) / TILE_STEP), 0, TILES - 1))
 
 
 ## Builds whatever collision is still to come, for those who cannot wait for it.
@@ -317,7 +324,7 @@ func _physics_process(_delta: float) -> void:
 func _add_tile(tile: Vector2i) -> void:
 	# A HeightMapShape3D splits its cells along the other diagonal from the drawn terrain.
 	# Turned a quarter turn, with its posts turned back to match, the two agree.
-	var region: Image = _collision_source.get_region(Rect2i(tile * TILE, Vector2i(TILE + 1, TILE + 1)))
+	var region: Image = _collision_source.get_region(Rect2i(tile * TILE_STEP, Vector2i(TILE + 1, TILE + 1)))
 	region.rotate_90(CLOCKWISE)
 	var shape := HeightMapShape3D.new()
 	shape.map_width = TILE + 1
@@ -331,8 +338,9 @@ func _add_tile(tile: Vector2i) -> void:
 	body.name = "Tile_%d_%d" % [tile.x, tile.y]
 	body.collision_layer = 1
 	body.collision_mask = 0
-	body.transform = Transform3D(Basis(Vector3.UP, PI * 0.5),
-			Vector3(-HALF + tile.x * TILE + TILE * 0.5, 0.0, -HALF + tile.y * TILE + TILE * 0.5))
+	# Exactly a quarter turn: rounding would open a hair's gap between tiles.
+	body.transform = Transform3D(Basis(Vector3(0, 0, -1), Vector3.UP, Vector3(1, 0, 0)),
+			Vector3(-HALF + tile.x * TILE_STEP + TILE * 0.5, 0.0, -HALF + tile.y * TILE_STEP + TILE * 0.5))
 	body.add_child(collider)
 	_ground.add_child(body)
 
