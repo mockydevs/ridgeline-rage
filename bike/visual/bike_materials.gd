@@ -50,6 +50,8 @@ uniform float beads = 48.0;
 uniform float band_low = 0.28;
 uniform float band_height = 0.44;
 instance uniform float dirt = 0.0;
+// Folds the whole surface to a point: how a number plate with no number goes away.
+uniform bool hidden = false;
 
 varying vec3 rest;
 varying vec3 local;
@@ -60,6 +62,7 @@ varying float ao_in;
 varying float tag;
 
 void vertex() {
+	if (hidden) VERTEX = vec3(0.0);
 	rest = CUSTOM0.xyz;
 	local = VERTEX;
 	side_on = abs(NORMAL.x);
@@ -472,6 +475,8 @@ static func resolve(name: StringName, look: BikeLook, bake: String = "") -> Mate
 			mat = plastic(look.primary)
 		&"secondary":
 			mat = plastic(look.secondary)
+		&"plate":
+			mat = plastic(look.secondary) if look.number > 0 else _hidden(plastic(look.primary))
 		&"primary_metal":
 			mat = painted_metal(look.primary)
 		&"frame":
@@ -494,7 +499,7 @@ static func sculpted_role(name: String) -> StringName:
 		"body", "primary", "secondary", "primary_metal", "frame":
 			return StringName(name)
 		"plate":
-			return &"secondary"
+			return &"plate"
 		"seat", "seat_top":
 			return &"seat"
 	return &""
@@ -560,3 +565,13 @@ static func baked(base: Material, bake: String) -> Material:
 ## Textured unpainted plastic in a colour of its own.
 static func plastic_matte(color: Color) -> Material:
 	return _surface(Kind.MATTE, color, 0.0, 0.6)
+
+
+## A copy of a paint that draws nothing, leaving whatever it was standing on whole.
+static func _hidden(base: Material) -> Material:
+	var id: String = "hidden %d" % base.get_instance_id()
+	if not _cache.has(id):
+		var mat: ShaderMaterial = (base as ShaderMaterial).duplicate()
+		mat.set_shader_parameter(&"hidden", true)
+		_cache[id] = mat
+	return _cache[id]

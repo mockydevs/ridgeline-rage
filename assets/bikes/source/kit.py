@@ -449,8 +449,28 @@ def triangles(obj):
     return len(obj.data.loop_triangles)
 
 
+def split_off(obj, mat_name):
+    """Moves the faces of one material into an object of their own, or returns None."""
+    index = [i for i, m in enumerate(obj.data.materials) if m.name == mat_name]
+    if not index:
+        return None
+    activate(obj)
+    bpy.ops.object.mode_set(mode="EDIT")
+    bpy.ops.mesh.select_all(action="DESELECT")
+    obj.active_material_index = index[0]
+    bpy.ops.object.material_slot_select()
+    bpy.ops.mesh.separate(type="SELECTED")
+    bpy.ops.object.mode_set(mode="OBJECT")
+    others = [o for o in bpy.context.selected_objects if o != obj]
+    return others[0] if others else None
+
+
 def bake(low, high, size, path, ao_distance=0.12, extrusion=0.0025):
     """Normal and ambient occlusion of high onto low, packed as RG = normal xy, B = occlusion."""
+    # A number plate can be taken away in the game, so it must leave no shadow baked under it.
+    plates = split_off(high, "plate")
+    if plates:
+        plates.visible_shadow = plates.visible_diffuse = plates.visible_glossy = False
     scene = bpy.context.scene
     scene.render.engine = "CYCLES"
     scene.cycles.device = "CPU"
@@ -472,6 +492,9 @@ def bake(low, high, size, path, ao_distance=0.12, extrusion=0.0025):
             nodes.active = node
         bpy.ops.object.select_all(action="DESELECT")
         high.select_set(True)
+        if plates:
+            plates.hide_set(False)
+            plates.select_set(True)
         low.select_set(True)
         bpy.context.view_layer.objects.active = low
         scene.cycles.samples = 4 if kind == "NORMAL" else 48
@@ -526,7 +549,8 @@ def build_part(name, builder, mounts, out_dir, livery=None, size=1024, ao_distan
                 o.hide_render = o not in (low, high)
             high.hide_set(False)
             bake(low, high, size, os.path.join(out_dir, name + "_bake.png"), ao_distance)
-            bpy.data.objects.remove(high, do_unlink=True)
+            for o in [o for o in bpy.context.scene.objects if o.name.startswith("high")]:
+                bpy.data.objects.remove(o, do_unlink=True)
         low.hide_set(True)
         low.hide_render = True
         lods.append(low)

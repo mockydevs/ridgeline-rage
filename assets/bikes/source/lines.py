@@ -14,15 +14,31 @@ livery = bodywork.livery
 
 
 def shroud_set(lod, s):
-    """A shroud from the line's own table, with its lip, vents and fixings."""
+    """A shroud from the line's own table, with its lip, vents and fixings. A "gap" splits it
+    along its lower line into two panels with a dark slot between them."""
     cuts = []
     if lod == 0:
         cuts = [bodywork.slot(z0, H + y0, z1, H + y1, w) for z0, y0, z1, y1, w in s.get("vents", [])]
-    obj = kit.panel("shroud", "body", bodywork.cols(s["shroud"]), lod, s.get("creases"), s.get("edge", 0.55),
-                    corners=s.get("corners", ()), cuts=cuts, end_crease=s.get("end", 0.3))
-    parts = [obj]
+    table = s["shroud"]
+    creases = s.get("creases")
+    pieces = []
+    if "gap" in s and lod < 2:
+        half = s["gap"] * 0.5
+        lower = [[c[0], (c[1][0], c[1][1] - half, c[1][2])] for c in table]
+        upper = [[(c[1][0], c[1][1] + half, c[1][2])] + c[2:] for c in table]
+        pieces.append(kit.panel("shroud", "body", bodywork.cols(upper), lod, {1: creases[2]}, s.get("edge", 0.55), end_crease=s.get("end", 0.3)))
+        pieces.append(kit.panel("shroud_low", "body", bodywork.cols(lower), lod, None, s.get("edge", 0.55), end_crease=s.get("end", 0.3)))
+        backing = [[(c[1][0], c[1][1] - 0.018, c[1][2] - 0.010), (c[1][0], c[1][1], c[1][2] - 0.008), (c[1][0], c[1][1] + 0.018, c[1][2] - 0.010)] for c in table]
+        pieces.append(kit.panel("shroud_back", "matte", bodywork.cols(backing), lod, None, 0.5, thickness=0.0))
+    else:
+        pieces.append(kit.panel("shroud", "body", bodywork.cols(table), lod, creases, s.get("edge", 0.55),
+                                corners=s.get("corners", ()), cuts=cuts, end_crease=s.get("end", 0.3)))
+    parts = list(pieces)
     for z, dy in s.get("bolts", []):
-        parts += kit.recessed_bolt(obj, z, H + dy, 1.0, lod, "body")
+        target = pieces[0]
+        if len(pieces) > 1 and dy < -0.18:
+            target = pieces[1]
+        parts += kit.recessed_bolt(target, z, H + dy, 1.0, lod, "body")
     depths = s.get("lip")
     if depths:
         lip = []
@@ -58,8 +74,8 @@ def line_tank(lod, s):
     for extra in s.get("extras", []):
         one += extra(lod)
     if "on_shroud" in s:
-        shell = next(o for o in one if o.name.startswith("shroud"))
-        one += s["on_shroud"](lod, shell)
+        shells = [o for o in one if o.name.startswith("shroud") and not o.name.startswith("shroud_back")]
+        one += s["on_shroud"](lod, shells)
     return bodywork.both(one) + centre, []
 
 
@@ -231,24 +247,25 @@ def charge_lid(lod):
     return [kit.lathe("port", "trim", (0.0, H + 0.084, -0.205), (0, 0.98, -0.2), [(-0.006, 0.040), (0.004, 0.039), (0.006, 0.030), (0.0045, 0.0)], 0, 32, 0.001)]
 
 
-def on_shell(shell, z, y):
-    hit = kit.surface_hit(shell, (0.6, H + y, z), (-1, 0, 0))
-    return (hit[0] + hit[1] * 0.0012, hit[1]) if hit else None
+def on_shell(shells, z, y):
+    for shell in shells:
+        hit = kit.surface_hit(shell, (0.6, H + y, z), (-1, 0, 0))
+        if hit:
+            return (hit[0] + hit[1] * 0.0012, hit[1])
+    return None
 
 
-def shell_details(lod, shell):
-    """A second panel line, a cooling vent and the flap over the charge port."""
+def shell_details(lod, shells):
+    """A cooling vent and the flap over the charge port."""
     parts = []
     if lod > 0:
         return parts
-    line = [on_shell(shell, z, y) for z, y in [(-0.385, -0.150), (-0.300, -0.200), (-0.200, -0.250), (-0.100, -0.262), (0.000, -0.235), (0.075, -0.190)]]
-    parts.append(kit.tube("panel_line", "matte", [p for p, _n in filter(None, line)], 0.0040, 0, 8, 6))
     for i in range(4):
-        ends = [on_shell(shell, -0.310 + i * 0.008, -0.300 - i * 0.022), on_shell(shell, -0.200 + i * 0.008, -0.288 - i * 0.022)]
+        ends = [on_shell(shells, -0.310 + i * 0.008, -0.300 - i * 0.022), on_shell(shells, -0.200 + i * 0.008, -0.288 - i * 0.022)]
         if all(ends):
             parts.append(kit.tube("vent", "matte", [p for p, _n in ends], 0.0062, 0, 8, 1, False))
             parts.append(kit.tube("vent_lip", "grey", [p + Vector((0.002, 0.009, 0)) for p, _n in ends], 0.0028, 0, 6, 1, False))
-    port = on_shell(shell, -0.165, -0.005)
+    port = on_shell(shells, -0.165, -0.005)
     if port:
         p, n = port
         parts.append(kit.lathe("flap_seat", "matte", p, n, [(-0.006, 0.034), (0.002, 0.034)], 0, 28))
@@ -259,6 +276,7 @@ def shell_details(lod, shell):
 
 
 ELECTRIC = {
+    "gap": 0.007,
     "shroud": [
         [(-0.405, -0.250, 0.140), (-0.428, -0.160, 0.170), (-0.448, -0.055, 0.180), (-0.430, -0.008, 0.170), (-0.398, 0.014, 0.146)],
         [(-0.352, -0.385, 0.136), (-0.368, -0.230, 0.188), (-0.372, -0.070, 0.210), (-0.356, 0.016, 0.186), (-0.330, 0.054, 0.134)],
@@ -267,7 +285,7 @@ ELECTRIC = {
         [(-0.010, -0.370, 0.134), (0.000, -0.255, 0.164), (0.010, -0.160, 0.178), (-0.020, -0.006, 0.146), (-0.040, 0.024, 0.098)],
         [(0.085, -0.240, 0.130), (0.110, -0.195, 0.140), (0.130, -0.140, 0.146), (0.090, -0.058, 0.138), (0.050, -0.030, 0.106)]],
     "creases": {2: [0.7, 0.8, 0.8, 0.6, 0.2]}, "edge": 0.35, "end": 0.0,
-    "bolts": [(-0.385, -0.190), (-0.060, -0.320)],
+    "bolts": [(-0.385, -0.110), (-0.060, -0.320)],
     "side": [
         [(0.120, -0.190, 0.132), (0.110, -0.130, 0.148), (0.100, -0.068, 0.120)],
         [(0.200, -0.215, 0.136), (0.200, -0.140, 0.158), (0.200, -0.068, 0.122)],

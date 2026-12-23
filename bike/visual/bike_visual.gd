@@ -12,7 +12,6 @@ var _detail: int = 0
 var _dirt: float = 0.15 ## a used bike, not a showroom one
 var _meshes: Array[Dictionary] = [{}, {}, {}] ## per detail level: part name to ArrayMesh
 var _parts: Dictionary[StringName, MeshInstance3D] = {}
-var _numbers: Array[MeshInstance3D] = [] ## race number meshes, remade on their own by repaint
 var _rest: Dictionary[StringName, Transform3D] = {} ## node transforms in bike space at rest
 
 var _steer: Node3D
@@ -34,7 +33,6 @@ func build(spec: BikeSpec, look: BikeLook) -> void:
 		remove_child(child)
 		child.free()
 	_parts.clear()
-	_numbers.clear()
 	_rest.clear()
 	_meshes = [{}, {}, {}]
 	_spec = spec
@@ -63,13 +61,16 @@ func build(spec: BikeSpec, look: BikeLook) -> void:
 	set_dirt(_dirt)
 
 
+## The look last built or repainted; null before the first build.
+func look() -> BikeLook:
+	return _look
+
+
 ## Red murram and mud, 0 clean to 1 caked, building from the ground up.
 func set_dirt(amount: float) -> void:
 	_dirt = clampf(amount, 0.0, 1.0)
 	for part: StringName in _parts:
 		_parts[part].set_instance_shader_parameter(&"dirt", _dirt)
-	for node: MeshInstance3D in _numbers:
-		node.set_instance_shader_parameter(&"dirt", _dirt)
 
 
 ## New colours, graphics and number from this look, at once and without remaking the shapes. The
@@ -156,31 +157,24 @@ func _apply_meshes() -> void:
 	_apply_numbers()
 
 
-## The numbers are meshes of their own, so changing them leaves every other mesh alone.
+## The race number is the last surfaces of the frame's mesh and of the bars' mesh, so it can be
+## redrawn while every other surface stays as it is, and the bike keeps the same nodes.
 func _apply_numbers() -> void:
-	for node: MeshInstance3D in _numbers:
-		node.get_parent().remove_child(node)
-		node.free()
-	_numbers.clear()
-	if _look.number <= 0 or _detail > 1:
-		return
-	for on_bars: bool in [false, true]:
+	for part: StringName in [&"chassis", &"steering"]:
+		var mesh := _parts[part].mesh as ArrayMesh
+		var shapes: int = (mesh.get_meta(&"roles") as Array).size()
+		while mesh.get_surface_count() > shapes:
+			mesh.surface_remove(mesh.get_surface_count() - 1)
+		if _look.number <= 0 or _detail > 1:
+			continue
 		var kit := MeshKit.new(_detail)
 		kit.look = _look
-		if on_bars:
+		if part == &"steering":
 			BikeNumbers.steering(kit, _look, _layout)
 		else:
 			BikeNumbers.chassis(kit, _look, _layout)
-		if kit.triangle_count() == 0:
-			continue
-		var parent: Node3D = _steer if on_bars else self
-		var rest: Transform3D = _rest[&"steering" if on_bars else &"chassis"]
-		var node := MeshInstance3D.new()
-		node.name = "NumberFront" if on_bars else "NumberSides"
-		node.mesh = kit.commit(rest)
-		node.set_instance_shader_parameter(&"dirt", _dirt)
-		parent.add_child(node)
-		_numbers.append(node)
+		if kit.triangle_count() > 0:
+			kit.commit(_rest[part], PackedByteArray(), mesh)
 
 
 func _build_part(part: StringName, kit: MeshKit) -> void:

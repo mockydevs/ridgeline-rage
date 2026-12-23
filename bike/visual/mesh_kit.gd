@@ -407,8 +407,7 @@ static func _openness(cells: PackedByteArray, cell: int, facing: int, side: int,
 
 ## One surface per material, expressed in the space of a node placed at rest. CUSTOM0 keeps the
 ## bike space position and COLOR holds baked occlusion and the per shape tag.
-func commit(rest: Transform3D, cells: PackedByteArray = PackedByteArray()) -> ArrayMesh:
-	var mesh := ArrayMesh.new()
+func commit(rest: Transform3D, cells: PackedByteArray = PackedByteArray(), mesh: ArrayMesh = ArrayMesh.new()) -> ArrayMesh:
 	var into: Transform3D = rest.affine_inverse()
 	var cache: Dictionary[int, float] = {}
 	var steps: PackedInt32Array = [1, AO_SIZE.x, AO_SIZE.x * AO_SIZE.y]
@@ -451,7 +450,8 @@ func commit(rest: Transform3D, cells: PackedByteArray = PackedByteArray()) -> Ar
 		roles.append([name, ""])
 	for surface: Dictionary in _sculpted:
 		roles.append(_commit_sculpted(mesh, into, surface))
-	mesh.set_meta(&"roles", roles)
+	if not mesh.has_meta(&"roles"):
+		mesh.set_meta(&"roles", roles)
 	return mesh
 
 

@@ -65,15 +65,6 @@ SHROUD = [
     [(0.040, -0.140, 0.148), (0.045, -0.126, 0.154), (0.095, -0.090, 0.157), (0.052, -0.058, 0.142), (0.030, -0.036, 0.104)],
 ]
 
-# The lower lip of the shroud: it follows the shroud's own edge across a shadow gap, stepped in,
-# and thins away towards the rear.
-LIP_DEPTH = [0.030, 0.044, 0.032, 0.020, 0.008]
-SPOILER = []
-for column, depth in zip(SHROUD[:5], LIP_DEPTH):
-    z, dy, x = column[0]
-    SPOILER.append([(z, dy - 0.004, x - 0.004), (z + 0.006, dy - 0.004 - depth * 0.55, x - 0.001), (z + 0.016, dy - 0.004 - depth, x - 0.012)])
-
-
 def radiator_tops(lod):
     """What shows between the shrouds beside the steering head: header tanks, cap and hose."""
     parts = []
@@ -186,11 +177,9 @@ def side_panel(lod):
 
 
 def tank_slim(lod):
-    sides = shroud(lod) + [kit.panel("spoiler", "secondary", cols(SPOILER), lod, {1: [0.5, 0.7, 0.6, 0.3]}, 0.75, levels=(2, 1, 0))]
+    sides = shroud(lod)
     sides += radiator_side(lod) + side_panel(lod)
     extra = radiator_tops(lod)
-    if lod == 0:
-        sides += kit.hex_bolt((0.160, H - 0.262, -0.352), (1, 0, 0), 0.0048, 0)
     centre = tank_cap(lod) + (filler(lod) if lod < 2 else [])
     detail = []
     return both(sides) + centre + extra, detail

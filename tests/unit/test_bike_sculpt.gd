@@ -121,7 +121,9 @@ func test_repaint_changes_colours_and_number_without_new_meshes() -> void:
 	var chassis: MeshInstance3D = bike.get_node("Chassis")
 	var mesh: ArrayMesh = chassis.mesh
 	var before: PackedVector3Array = mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
-	var numbers: Mesh = (bike.get_node("NumberSides") as MeshInstance3D).mesh
+	var surfaces: int = mesh.get_surface_count()
+	var drawn: Array = _extra_surfaces(mesh)
+	var nodes: int = bike.find_children("*", "Node3D", true, false).size()
 	var look: BikeLook = original.duplicate()
 	look.primary = Color(0.1, 0.9, 0.2)
 	look.graphic = "stripe"
@@ -131,13 +133,14 @@ func test_repaint_changes_colours_and_number_without_new_meshes() -> void:
 	check(mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX] == before, "its shape is untouched")
 	check(not _has_colour(bike, original.primary), "nothing keeps the old colour")
 	check(_count_colour(bike, look.primary) >= 3, "bodywork, fender and guards take the new one")
-	check((bike.get_node("NumberSides") as MeshInstance3D).mesh != numbers, "new number drawn")
+	check(_extra_surfaces(mesh) != drawn, "new number drawn")
 	look.number = 0
 	bike.repaint(look)
-	check(bike.find_child("NumberSides", true, false) == null, "number can be removed")
+	check(mesh.get_surface_count() < surfaces and _extra_surfaces(mesh).is_empty(), "number can be removed")
 	look.number = 123
 	bike.repaint(look)
-	check(bike.find_child("NumberSides", true, false) != null, "and put back")
+	check(not _extra_surfaces(mesh).is_empty(), "and put back")
+	check(bike.find_children("*", "Node3D", true, false).size() == nodes, "no nodes come or go")
 	bike.free()
 
 
@@ -209,3 +212,46 @@ func test_a_second_build_of_a_bike_is_quick() -> void:
 		best = minf(best, (Time.get_ticks_usec() - start) / 1000.0)
 		bike.free()
 	check(best < 400.0, "build took %.0f ms" % best)
+
+
+## Vertex data of the surfaces after the shapes: the race number.
+func _extra_surfaces(mesh: ArrayMesh) -> Array:
+	var out: Array = []
+	for s: int in range((mesh.get_meta(&"roles") as Array).size(), mesh.get_surface_count()):
+		out.append(mesh.surface_get_arrays(s)[Mesh.ARRAY_VERTEX])
+	return out
+
+
+## Surfaces that draw nothing: number plates on a bike without a number.
+func _hidden_surfaces(bike: BikeVisual) -> int:
+	var count: int = 0
+	for node: MeshInstance3D in bike.find_children("*", "MeshInstance3D", true, false):
+		for s: int in node.mesh.get_surface_count():
+			var mat := node.mesh.surface_get_material(s) as ShaderMaterial
+			if mat != null and mat.get_shader_parameter(&"hidden") == true:
+				count += 1
+	return count
+
+
+func test_number_plates_go_away_with_the_number() -> void:
+	for id: StringName in [&"kongoni_240", &"marsabit_900", &"savanna_450"]:
+		var bike: BikeVisual = _build(id)
+		var look: BikeLook = BikeCatalog.bike(id).look.duplicate()
+		look.number = 0
+		bike.repaint(look)
+		check(_hidden_surfaces(bike) >= 1, "%s shows a blank plate" % id)
+		look.number = 21
+		bike.repaint(look)
+		check(_hidden_surfaces(bike) == 0, "%s hides the plate under its number" % id)
+		check(bike.look() == look, "%s reports the look last painted" % id)
+		bike.free()
+
+
+func test_look_is_the_one_last_built() -> void:
+	var bike := BikeVisual.new()
+	check(bike.look() == null, "nothing built yet")
+	var look: BikeLook = BikeCatalog.bike(&"duma_450").look
+	bike.set_detail(2)
+	bike.build(BikeCatalog.bike(&"duma_450").spec, look)
+	check(bike.look() == look, "the built look")
+	bike.free()
