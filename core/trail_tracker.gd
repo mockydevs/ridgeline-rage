@@ -7,6 +7,7 @@ extends RefCounted
 const SLACK: float = 6.0 ## m beyond the trail's edge at which the rider still counts as on it
 const LEAP_BACK: float = 300.0 ## m: how far a rider who rejoins the trail may be from where they left
 const LEAP_ON: float = 60.0
+const LOOK_STEPS: int = 30 ## physics steps between searches of the whole trail, which are slow
 const MOUTH: float = 40.0 ## m of trail either side of a shortcut's start at which it can be taken
 
 var map: RideMap
@@ -17,6 +18,7 @@ var branch: int = -1 ## the shortcut being ridden, or -1
 var along: float = 0.0 ## m along the line being ridden
 var anywhere: bool = false ## free riding: the trail may be joined wherever the rider meets it
 
+var _until_look: int = 0
 var _spans: Array[Vector2] = [] ## progress along the main line at each shortcut's two ends
 
 
@@ -68,7 +70,12 @@ func update(at: Vector3) -> void:
 	if off <= map.half_width(near) + SLACK:
 		progress = near
 		along = near
-	if off > map.half_width(near) + 1.0:
+	if off <= map.half_width(near) + 1.0:
+		_until_look = 0
+		return
+	_until_look -= 1
+	if _until_look < 0:
+		_until_look = LOOK_STEPS
 		var found: float = main.nearest(at)
 		var gain: float = found - progress
 		if _flat(at, main.point_at(found)) <= map.half_width(found) + 1.0 \
