@@ -8,14 +8,18 @@ func _pass_by(seconds: float, what: String) -> void:
 	var closest: float = INF
 	var steps: int = 0
 	var through: bool = false
+	var knocks: int = 0
 	while steps < int(seconds * 120.0) and not through:
 		await tree.physics_frame
 		steps += 1
 		through = true
+		if race.rivals.any(func(one: Rival) -> bool: return one.bike.body_contacts > 0):
+			knocks += 1
 		for one: Rival in race.rivals:
 			closest = minf(closest, one.bike.global_position.distance_to(session.bike.global_position))
 			through = through and one.main_progress() > race.tracker.progress + 15.0
-	print("  %-14s all by after %.1f s, closest %.1f m" % [what, steps / 120.0, closest])
+	print("  %-14s all by after %.1f s, closest %.1f m, touching for %d steps" % [what, steps / 120.0, closest, knocks])
+	check(knocks < 30, "%s: ridden into for %d steps" % [what, knocks])
 	check(through, "%s: not all by: player %.0f, rivals %s" % [what, race.tracker.progress,
 			race.rivals.map(func(one: Rival) -> int: return int(one.main_progress()))])
 	for one: Rival in race.rivals:

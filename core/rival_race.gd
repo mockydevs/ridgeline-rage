@@ -27,7 +27,7 @@ const SEED: int = 5
 const SKILLS: Dictionary = {
 	&"easy": {"skill": 0.2, "lateral": 0.32, "brake": 0.32, "top": 13.0, "landing": 2.4},
 	&"normal": {"skill": 0.5, "lateral": 0.37, "brake": 0.37, "top": 14.8, "landing": 2.5},
-	&"hard": {"skill": 0.9, "lateral": 0.42, "brake": 0.42, "top": 17.0, "landing": 2.8},
+	&"hard": {"skill": 0.9, "lateral": 0.40, "brake": 0.40, "top": 17.0, "landing": 2.6},
 }
 
 
@@ -315,7 +315,7 @@ func _physics_process(delta: float) -> void:
 	if state == State.RACING and (player_time >= 0.0 or timed_out()):
 		state = State.DONE
 	_call_passes()
-	_give_way(delta)
+	pass
 	if catch_up:
 		_help()
 
