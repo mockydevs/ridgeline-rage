@@ -19,6 +19,8 @@ const GROUND: Dictionary = {
 	&"wet_murram": [0.0, 0.80, 0.040, 0.8, 0.60, 0.30, Color(0.4, 0.2, 0.12), Color(0.34, 0.10, 0.055), 0.9],
 	&"mud": [0.0, 1.00, 0.044, 1.0, 0.75, 0.20, Color(0.46, 0.27, 0.17), Color(0.32, 0.145, 0.08), 1.0],
 	&"snow": [0.90, 0.55, 0.034, 0.3, 0.55, 0.30, Color(0.95, 0.96, 0.99), Color(0.56, 0.62, 0.72), 1.0],
+	# Nothing to throw up; only a sliding tyre leaves rubber behind.
+	&"tarmac": [0.0, 0.0, 0.012, 0.0, 0.0, 0.55, Color(0.45, 0.45, 0.45), Color(0.025, 0.025, 0.028), 0.0],
 }
 const DUST_RATE: float = 85.0 ## puffs per second from a fully spinning wheel on the dustiest ground
 const CLOD_RATE: float = 340.0

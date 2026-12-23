@@ -19,8 +19,10 @@ const ROLLING: Dictionary = {
 	&"dry_murram": [&"tyre_dirt", 0.75], &"loose_dirt": [&"tyre_dirt", 0.9], &"gravel": [&"tyre_gravel", 0.9],
 	&"grass": [&"tyre_grass", 0.6], &"wet_murram": [&"tyre_mud", 0.6], &"mud": [&"tyre_mud", 1.0],
 	&"snow": [&"tyre_snow", 0.8],
+	# Road: the quiet hum of the smoothest dirt loop, and a squeal when it slides.
+	&"tarmac": [&"tyre_dirt", 0.2],
 }
-const HARD: Array[StringName] = [&"hardpack", &"dry_rock", &"wet_rock"]
+const HARD: Array[StringName] = [&"hardpack", &"dry_rock", &"wet_rock", &"tarmac"]
 
 var kind: StringName = &"single"
 var detail: int = Detail.FULL

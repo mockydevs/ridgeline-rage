@@ -13,6 +13,7 @@ var fade_seconds: float = 0.2
 
 var profile: PlayerProfile
 var garage: Garage
+var menu: StartMenu ## the start screen, over the garage
 ## The ride in progress. Out of the tree while the garage is open from its pause menu.
 var session: RideSession
 var busy: bool = false ## true while changing screens
@@ -25,7 +26,7 @@ var _build_ms: Dictionary[StringName, float] = {} ## how long each screen took t
 func _ready() -> void:
 	_build_fade()
 	profile = PlayerProfile.load_from(profile_path)
-	_change(&"garage", _open_garage)
+	_change(&"garage", _open_menu)
 
 
 func quit_game() -> void:
@@ -44,7 +45,8 @@ func _on_ride_requested(build: BikeBuild) -> void:
 	profile.store(build)
 	if not profile.path.is_empty():
 		profile.save_to(profile.path)
-	_change(&"ride", _start_ride.bind(build))
+	# Each map takes its own time to build, so each has its own say on the loading message.
+	_change(StringName("ride_" + profile.map), _start_ride.bind(build))
 
 
 func _on_garage_requested() -> void:
@@ -58,7 +60,67 @@ func _on_garage_closed() -> void:
 	if session == null:
 		quit_game()
 	else:
-		_change(&"ride", _resume_ride)
+		_change(&"resume", _resume_ride)
+
+
+## Leaves the ride for good and goes back to the start screen.
+func _on_menu_requested() -> void:
+	if not busy:
+		_change(&"menu", _leave_ride)
+
+
+func _leave_ride() -> void:
+	if session != null:
+		session.set_paused(false)
+		session.free()
+		session = null
+	_open_menu()
+
+
+func _open_menu() -> void:
+	_open_garage()
+	menu = StartMenu.new()
+	menu.map_id = profile.map if profile.has_ridden_choice else MapCatalog.MAI_MAHIU
+	menu.mode = profile.mode
+	menu.skill = profile.rival_skill
+	menu.ride_chosen.connect(_on_menu_ride)
+	menu.garage_requested.connect(_on_menu_garage)
+	menu.quit_requested.connect(quit_game)
+	# The garage's own panels would take the focus from under the menu.
+	garage.ui.root.visible = false
+	add_child(menu)
+
+
+func _keep_choice() -> void:
+	profile.map = menu.map_id
+	profile.mode = menu.mode
+	profile.rival_skill = menu.skill
+	profile.has_ridden_choice = true
+	if not profile.path.is_empty():
+		profile.save_to(profile.path)
+
+
+func _on_menu_ride() -> void:
+	if busy:
+		return
+	_keep_choice()
+	garage.ui.ride_button.pressed.emit()
+
+
+func _on_menu_garage() -> void:
+	if busy:
+		return
+	_keep_choice()
+	_close_menu()
+	garage.ui.root.visible = true
+	garage.ui.show_tab(0)
+
+
+func _close_menu() -> void:
+	if menu != null:
+		remove_child(menu)
+		menu.queue_free()
+		menu = null
 
 
 ## Fades to black, lets `build` swap the screens, and fades back in.
@@ -105,6 +167,7 @@ func _open_garage() -> void:
 
 
 func _close_garage() -> void:
+	_close_menu()
 	remove_child(garage)
 	garage.queue_free()
 	garage = null
@@ -118,6 +181,10 @@ func _start_ride(build: BikeBuild) -> void:
 	session.name = "Ride"
 	session.profile = profile
 	session.start_build = build
+	session.start_map = profile.map
+	session.start_mode = profile.mode
+	session.rival_skill = profile.rival_skill
+	session.menu_requested.connect(_on_menu_requested)
 	session.garage_requested.connect(_on_garage_requested)
 	session.quit_requested.connect(quit_game)
 	add_child(session)
