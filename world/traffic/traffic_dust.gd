@@ -26,7 +26,7 @@ func _ready() -> void:
 	grow_texture.curve = grow
 	process.scale_curve = grow_texture
 	var fade := Gradient.new()
-	fade.set_color(0, Color(0.66, 0.42, 0.28, 0.30))
+	fade.set_color(0, Color(0.66, 0.42, 0.28, 0.45))
 	fade.set_color(1, Color(0.70, 0.52, 0.38, 0.0))
 	var fade_texture := GradientTexture1D.new()
 	fade_texture.gradient = fade
@@ -48,12 +48,12 @@ func _ready() -> void:
 	material.vertex_color_use_as_albedo = true
 	material.albedo_texture = soft
 	var quad := QuadMesh.new()
-	quad.size = Vector2(2.6, 2.6)
+	quad.size = Vector2(3.4, 3.4)
 	quad.material = material
 	for i: int in CLOUDS:
 		var cloud := GPUParticles3D.new()
-		cloud.amount = 28
-		cloud.lifetime = 1.8
+		cloud.amount = 36
+		cloud.lifetime = 2.4
 		cloud.local_coords = false
 		cloud.emitting = false
 		cloud.process_material = process

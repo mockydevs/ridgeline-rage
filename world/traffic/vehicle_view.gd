@@ -139,14 +139,13 @@ static func _lamp(label: StringName) -> StandardMaterial3D:
 		var material: StandardMaterial3D = _plain(key, colour, 0.4)
 		material.emission_enabled = true
 		material.emission = colour
-		material.emission_energy_multiplier = 3.0
+		material.emission_energy_multiplier = 1.0 if label == &"light_front" else 3.0
 	return _materials[key]
 
 
 func show_vehicle(v: TrafficVehicle, distance: float, shift: Vector3, delta: float) -> void:
 	_time += delta
-	position = v.position + shift
-	basis = v.basis
+	transform = Transform3D(v.basis, v.position + shift)
 	if _trailer != null:
 		_trailer.transform = Transform3D(v.trailer_basis, v.trailer_position + shift)
 	var blink: bool = fmod(_time, 0.8) < 0.4

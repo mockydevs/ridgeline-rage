@@ -10,11 +10,12 @@ extends Node3D
 const APPEAR: float = 350.0 ## m: closer than this nothing comes or goes in view
 const HIDDEN_APPEAR: float = 120.0 ## m: closer than this nothing comes even behind a hill
 const GONE: float = 450.0 ## m: further than this from everybody a vehicle is taken away
-const BODY_REACH: float = 60.0
+const BODY_REACH: float = 40.0 ## m from a bike within which a vehicle can be touched
 const THINK: float = 0.1 ## s between a driver's looks at the road
 const STOP_BACK: float = 3.5 ## m a driver waits short of a junction, clear of anyone swinging through it
-const NEAR: float = 90.0 ## m from anybody within which a vehicle moves every step
-const FAR_STEP: float = 0.033 ## s between moves of the others
+const NEAR: float = 90.0 ## m from anybody within which a vehicle moves often
+const NEAR_STEP: float = 0.016 ## s between its moves; one with a body moves every step
+const FAR_STEP: float = 0.05 ## s between moves of the others
 const POPULATE: float = 0.25
 const DENSITY: Dictionary = {&"trunk": 16.0, &"tertiary": 6.0, &"unclassified": 3.0} ## per km of road
 const SPAWN_EVERY: float = 20.0 ## m between the places a vehicle may start from
@@ -173,15 +174,16 @@ func step(dt: float) -> void:
 	var gone: Array[TrafficVehicle] = []
 	for v: TrafficVehicle in vehicles:
 		v.age += dt
-		if not v.near and v.age < FAR_STEP - 0.001:
+		if v.body == null and v.age < (NEAR_STEP if v.near else FAR_STEP) - 0.001:
 			continue
 		var h: float = v.age
 		v.age = 0.0
 		v.think_in -= h
 		if v.think_in <= 0.001:
-			var since: float = maxf(THINK, h)
-			v.think_in = THINK
+			var since: float = maxf(THINK if v.near else THINK * 2.0, h)
 			v.near = _nearest_eye(v.position) < NEAR
+			# Far off, half as often.
+			v.think_in = THINK if v.near else THINK * 2.0
 			_think(v, since)
 			if spawning and _wants_to_go(v):
 				gone.append(v)
