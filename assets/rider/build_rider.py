@@ -1,6 +1,6 @@
-"""Builds the off-road rider and exports assets/rider/rider.glb.
+"""Builds the off-road riders and exports assets/rider/rider.glb or, with "woman", rider_woman.glb.
 
-    blender --background --factory-startup --python assets/rider/build_rider.py
+    blender --background --factory-startup --python assets/rider/build_rider.py [-- woman]
 
 Blender space here: +X is the rider's right, +Y is forward, +Z is up. The glTF exporter turns that
 into Godot's -Z forward, +Y up.
@@ -9,9 +9,13 @@ The body comes from human_base.npz (see make_human.py). Cloth is that body offse
 taut across its hollows, creased and given a hem; gloves are the hands themselves, a few millimetres
 proud. Armour and straps are projected onto the finished cloth, so they sit on it. Skin weights are
 read from the body underneath, so a garment and whatever is worn over it move together.
+
+The gear is modelled for the joints of human_base.npz. The woman is dressed with her joints moved to
+those heights and reaches; at the end everything returns to her own proportions and height.
 """
 import math
 import os
+import sys
 
 import bmesh
 import bpy
@@ -20,17 +24,80 @@ from mathutils import Matrix, Quaternion, Vector
 from mathutils.bvhtree import BVHTree
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-OUT = os.path.join(HERE, "rider.glb")
+WOMAN = "--" in sys.argv and "woman" in sys.argv[sys.argv.index("--") + 1:]
+OUT = os.path.join(HERE, "rider_woman.glb" if WOMAN else "rider.glb")
+SIZE = 1.68 / 1.755 if WOMAN else 1.0  # her height barefoot over the one both bodies are shaped at
 TARGETS = [60000, 12000, 3000]
 
 
 UV_PER_METRE = 4.0
+# How far cloth is evened out before it is creased. Riding kit hangs straight over a narrower waist
+# and wider hips instead of following them, which takes more.
+JERSEY_RELAX, TROUSERS_RELAX, SLACK = (170, 110, 0.007) if WOMAN else (40, 22, 0.0)
 
 # --------------------------------------------------------------------------------------------
 # The body and its skeleton
 
-BASE = dict(np.load(os.path.join(HERE, "human_base.npz")))
+BASE = dict(np.load(os.path.join(HERE, "human_woman.npz" if WOMAN else "human_base.npz")))
 BONES = [str(n) for n in BASE["bones"]]
+
+
+class Fit:
+    """Moves a body's joints to those the gear is modelled for, and back again. Heights are matched
+    everywhere, reaches only along the arms; the head just moves, so no face or helmet is stretched."""
+
+    def __init__(self, base, model):
+        bone = lambda data, name, axis: float(data["heads"][BONES.index(name)][axis])
+        pairs = lambda names, axis: [(bone(base, n, axis), bone(model, n, axis)) for n in names]
+        z = pairs(("RightFoot", "RightLowerLeg", "RightUpperLeg", "RightUpperArm", "Head"), 2)
+        self.z = self.table([(-0.1, -0.1), (0.0, 0.0)] + z, 2.2)
+        x = pairs(("RightUpperArm", "RightLowerArm", "RightHand"), 0)
+        # Half of the shoulder's difference, so the chest keeps its own breadth.
+        x[0] = (x[0][0], (x[0][0] + x[0][1]) * 0.5)
+        self.x = self.table([(0.0, 0.0), (0.12, 0.12)] + x, 1.2)
+
+    @staticmethod
+    def table(stations, end):
+        a, b = stations[-1]
+        a, b = np.array(stations + [(a + 0.05, b + 0.05), (end, b + end - a)]).T
+        fine = np.linspace(a[0], end, 4000)
+        eased = np.interp(fine, a, b)
+        for _ in range(3):  # round off the corners between stations
+            wide = np.pad(eased, 20, mode="reflect", reflect_type="odd")
+            eased = np.convolve(wide, np.ones(41) / 41, mode="valid")
+        return fine, eased
+
+    @staticmethod
+    def arm(z):
+        t = np.clip((z - 1.22) / 0.14, 0.0, 1.0)
+        return t * t * (3 - 2 * t)
+
+    def to_model(self, p):
+        out = np.array(p, float)
+        out[:, 2] = np.interp(out[:, 2], *self.z)
+        reach = np.sign(out[:, 0]) * np.interp(np.abs(out[:, 0]), *self.x)
+        out[:, 0] += (reach - out[:, 0]) * self.arm(out[:, 2])
+        return out
+
+    def to_body(self, p):
+        out = np.array(p, float)
+        # The reach at each height is a blend of two tables, so solve for it by halving.
+        blend, want = self.arm(out[:, 2]), np.abs(out[:, 0])
+        low, high = np.zeros(len(out)), np.full(len(out), 1.2)
+        for _ in range(26):
+            mid = (low + high) * 0.5
+            over = mid + (np.interp(mid, *self.x) - mid) * blend > want
+            low, high = np.where(over, low, mid), np.where(over, mid, high)
+        out[:, 0] = np.sign(out[:, 0]) * (low + high) * 0.5
+        out[:, 2] = np.interp(out[:, 2], self.z[1], self.z[0])
+        return out
+
+
+FIT = None
+if WOMAN:
+    FIT = Fit(BASE, dict(np.load(os.path.join(HERE, "human_base.npz"))))
+    for _key in ("verts", "heads", "tails"):
+        BASE[_key] = FIT.to_model(BASE[_key])
 BI = {n: i for i, n in enumerate(BONES)}
 HEADS = {n: BASE["heads"][i].astype(float) for i, n in enumerate(BONES)}
 TAILS = {n: BASE["tails"][i].astype(float) for i, n in enumerate(BONES)}
@@ -787,19 +854,20 @@ def jersey_offset(v):
     arm = smooth01(0.21, 0.30, x)
     off = 0.019 - 0.005 * arm
     off += (1 - arm) * gauss(z, 1.14, 0.08) * 0.010     # loose at the waist
+    off += (1 - arm) * gauss(z, 1.13, 0.13) * SLACK
     off += arm * gauss(x, ELBOW_X, 0.09) * 0.007        # and at the elbows
     off += arm * gauss(x, 0.31, 0.07) * 0.004
     off -= smooth01(0.60, 0.69, x) * 0.008              # snug at the wrist
     # Over the waistband where it hangs out, inside it where tucked.
     low = smooth01(1.10, 1.05, z)
-    off += low * (0.031 - off)
+    off += low * (0.031 + SLACK - off)
     return off
 
 
 def trousers_offset(v):
     x, y, z = np.abs(v[:, 0]), v[:, 1], v[:, 2]
     off = np.full(len(v), 0.012)
-    off += gauss(z, 1.04, 0.05) * 0.008
+    off += gauss(z, 1.04, 0.05) * 0.008 + gauss(z, 0.92, 0.09) * SLACK * 0.7
     off += gauss(z, KNEE_Z, 0.09) * 0.006
     off += gauss(z, 0.86, 0.07) * gauss(x, 0.05, 0.07) * 0.006
     off += gauss(z, 0.70, 0.13) * 0.004
@@ -815,7 +883,7 @@ def glove_offset(v):
 def make_garments(body):
     everywhere_below = lambda limit: (lambda p: p[:, 2] - limit)
     jersey = Garment(body, body.select(lambda v, n: (v[:, 2] > 0.90) & (np.abs(v[:, 0]) < 0.74)
-                                       & (v[:, 2] < 1.58)), jersey_offset, folds_jersey, relax=40)
+                                       & (v[:, 2] < 1.58)), jersey_offset, folds_jersey, relax=JERSEY_RELAX)
     jersey.trim([
         # The hem hangs lower at the back and rides up where it is tucked.
         lambda p: (0.975 + 0.093 * tucked(p)) - p[:, 2],
@@ -827,7 +895,7 @@ def make_garments(body):
     co, no, _i = body.surface.nearest(v)
     jersey.verts = v + (co + no * 0.0045 - v) * near[:, None]
     trousers = Garment(body, body.select(lambda v, n: (v[:, 2] < 1.11) & (v[:, 2] > 0.27) & (np.abs(v[:, 0]) < 0.32)),
-                       trousers_offset, folds_trousers, relax=22)
+                       trousers_offset, folds_trousers, relax=TROUSERS_RELAX)
     trousers.trim([lambda p: p[:, 2] - 1.062, lambda p: 0.31 - p[:, 2]])
     gloves = []
     for s in (1, -1):
@@ -1944,12 +2012,47 @@ def main():
             else:
                 assemble("%s_LOD%d" % (group, detail), mine, mats, arm_ob, share, False, carried[group])
 
+    if FIT:
+        own_proportions(arm_ob, carried)
     bpy.ops.export_scene.gltf(
         filepath=OUT, export_format="GLB", export_yup=True, export_apply=False,
         export_skins=True, export_animations=False, export_morph=True, export_morph_normal=True,
         export_try_sparse_sk=True, export_vertex_color="ACTIVE", export_all_vertex_colors=False,
         export_tangents=True, export_texcoords=True, export_image_format="AUTO", export_def_bones=False)
     print("wrote", OUT, os.path.getsize(OUT))
+
+
+def own_proportions(arm_ob, carried):
+    """Takes the dressed rider from the shape the gear is modelled for back to their own."""
+    def move(data):
+        co = np.empty(len(data) * 3, np.float32)
+        data.foreach_get("co", co)
+        data.foreach_set("co", (FIT.to_body(co.reshape(-1, 3)) * SIZE).astype(np.float32).ravel())
+    done = set()
+    for ob in bpy.data.objects:
+        if ob.type != "MESH" or ob.data.name in done or not ob.users_scene:
+            continue
+        done.add(ob.data.name)
+        if ob.parent in carried.values():
+            ob.data.transform(Matrix.Scale(SIZE, 4))
+            continue
+        if ob.data.shape_keys:
+            for key in ob.data.shape_keys.key_blocks:
+                move(key.data)
+        move(ob.data.vertices)
+        ob.data.update()
+    origins = {ob: FIT.to_body([ob.matrix_world.translation])[0] * SIZE for ob in carried.values()}
+    bpy.context.view_layer.objects.active = arm_ob
+    bpy.ops.object.mode_set(mode="EDIT")
+    for bone in arm_ob.data.edit_bones:
+        ends = FIT.to_body([bone.head, bone.tail]) * SIZE
+        bone.head, bone.tail = ends[0], ends[1]
+        bone.align_roll(Vector((0, 1, 0)) if abs(bone.vector.normalized().y) < 0.9 else Vector((0, 0, 1)))
+    bpy.ops.object.mode_set(mode="OBJECT")
+    bpy.context.view_layer.update()
+    for ob, origin in origins.items():
+        ob.matrix_world = Matrix.Translation(Vector(origin))
+    bpy.context.view_layer.update()
 
 
 def axis_y(z):

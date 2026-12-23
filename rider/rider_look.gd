@@ -82,6 +82,8 @@ void fragment() {
 }
 """
 
+## Which rider this is; each has their own model. The woman comes with darker kit of her own.
+@export_enum("man", "woman") var body: String = "man"
 @export_enum("plain", "stripe", "beadwork") var design: String = "stripe"
 @export var helmet: Color = Color(0.90, 0.90, 0.88)
 @export var helmet_accent: Color = Color(0.80, 0.16, 0.08)
@@ -131,7 +133,28 @@ static var _shader: Shader
 static var _skin_shader: Shader
 
 
-## Paints this look onto an instance of rider.glb.
+## A rider in the kit they come with.
+static func for_body(which: String) -> RiderLook:
+	var made := RiderLook.new()
+	if which == "woman":
+		made.body = "woman"
+		made.design = "plain"
+		made.helmet = Color(0.86, 0.85, 0.80)
+		made.helmet_accent = Color(0.13, 0.40, 0.27)
+		made.jersey = Color(0.17, 0.175, 0.185)
+		made.jersey_accent = Color(0.13, 0.40, 0.27)
+		made.armour = Color(0.05, 0.05, 0.055)
+		made.trousers = Color(0.21, 0.215, 0.225)
+		made.trousers_accent = Color(0.12, 0.36, 0.245)
+		made.gloves = Color(0.07, 0.07, 0.075)
+		made.boots = Color(0.075, 0.075, 0.08)
+		made.skin = Color(0.36, 0.235, 0.17)
+		made.stubble = 0.0
+		made.hair = "cornrows"
+	return made
+
+
+## Paints this look onto an instance of either rider's model.
 func apply_to(rider: Node3D) -> void:
 	var made: Dictionary[String, Material] = {}
 	for group: String in GROUPS:

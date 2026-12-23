@@ -234,7 +234,10 @@ func solve(intent: Intent, mounts: Mounts) -> void:
 	# High, wide bars turned far: the shoulders follow round to give the inner arm room.
 	var reach := PackedFloat32Array([0.0, 0.0])
 	_reach(hips, _fit_pitch(hips, pitch, yaw, roll, wrists, near, far), yaw, roll, wrists, reach)
-	yaw += signf(intent.steer) * clampf((FOLDED_REACH - minf(reach[0], reach[1])) * 2.0, 0.0, 0.25)
+	var folded: float = FOLDED_REACH - minf(reach[0], reach[1])
+	yaw += signf(intent.steer) * clampf(folded * 2.0, 0.0, 0.25)
+	# And the outer arm straightens before the chest is brought down onto the inner hand.
+	far = maxf(far, lerpf(far, 0.965, clampf((folded + 0.04) * 12.0, 0.0, 1.0)))
 	for attempt: int in 3:
 		var bend: float = _fit_pitch(hips, pitch, yaw, roll, wrists, near, far)
 		_torso(hips, bend + intent.sway.x, yaw + intent.sway.y, roll + intent.sway.z, intent.breath)

@@ -1,9 +1,9 @@
-"""Makes the body the rider's gear is built around and saves it to human_base.npz.
+"""Makes the bodies the riders' gear is built around: human_base.npz and human_woman.npz.
 
 Only needed to change the body itself; build_rider.py reads the saved file. Requires the MPFB add-on
 (MakeHuman for Blender, its base mesh and targets are CC0):
 
-    blender --background --python assets/rider/make_human.py
+    blender --background --python assets/rider/make_human.py [-- woman]
 
 The body is turned to face +Y, its arms are straightened into a T-pose, palms down, and it is scaled
 so the crown of the head is HEIGHT above its soles, which sit SOLE above the ground.
@@ -11,6 +11,7 @@ so the crown of the head is HEIGHT above its soles, which sit SOLE above the gro
 import gzip
 import math
 import os
+import sys
 
 import bpy
 import numpy as np
@@ -24,10 +25,19 @@ TargetService_file = targetservice.__file__
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 HEIGHT = 1.755  # barefoot, crown to ground
+WOMAN = "woman" in sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else False
 SOLE = 0.025  # thickness of the boot sole under the foot
 
 BODY_MIX = {"african": 0.6, "caucasian": 0.25, "asian": 0.15}
 FACE_MIX = {"african": 0.95, "caucasian": 0.05, "asian": 0.0}
+
+# Both are shaped at the same height, which the gear is modelled for; build_rider.py brings the woman
+# to her own height afterwards.
+BUILD = {"gender": 1.0, "age": 0.52, "muscle": 0.68, "weight": 0.52, "proportions": 0.75, "height": 0.6}
+if WOMAN:
+    # An athletic adult: narrower shoulders and waist, wider hips.
+    BUILD = {"gender": 0.0, "age": 0.52, "muscle": 0.62, "weight": 0.50, "proportions": 0.70, "height": 0.6,
+             "cupsize": 0.45, "firmness": 0.6}
 
 # Sculpting of the resting face, as (target under data/targets, amount): a firmer chin and jaw, lids a
 # little more open, an easier brow, and enough unevenness that the two sides are not mirror images.
@@ -45,6 +55,9 @@ SCULPT = {
     "asym/asym-mouth-1-r": 0.35,
     "asym/asym-nose-2-l": 0.30,
 }
+
+if WOMAN:
+    SCULPT = {k: v for k, v in SCULPT.items() if not k.startswith("chin/")}
 
 # Parts of the base mesh that are kept, in order: their number is stored per vertex.
 PARTS = [("body",), ("helper-l-eye",), ("helper-r-eye",),
@@ -84,8 +97,7 @@ def generate(race):
     for ob in list(bpy.data.objects):
         bpy.data.objects.remove(ob)
     macro = TargetService.get_default_macro_info_dict()
-    macro.update({"gender": 1.0, "age": 0.52, "muscle": 0.68, "weight": 0.52, "proportions": 0.75,
-                  "height": 0.6, "race": race})
+    macro.update({**BUILD, "race": race})
     body = HumanService.create_human(mask_helpers=True, detailed_helpers=True, extra_vertex_groups=True,
                                      feet_on_ground=True, scale=0.1, macro_detail_dict=macro)
     rig = HumanService.add_builtin_rig(body, "game_engine", import_weights=True)
@@ -219,7 +231,7 @@ def main():
         delta = target_delta(units, len(verts)) * turn * scale
         shapes["face_" + name] = delta[keep].astype(np.float32)
     np.savez_compressed(
-        os.path.join(HERE, "human_base.npz"),
+        os.path.join(HERE, "human_woman.npz" if WOMAN else "human_base.npz"),
         verts=verts[keep].astype(np.float32), faces=quads.astype(np.int32), uvs=uvs.astype(np.float32),
         part=part[keep].astype(np.int8), weights=weights[keep].astype(np.float32), bones=np.array(order),
         parents=np.array([bones[n][2] for n in order]),
