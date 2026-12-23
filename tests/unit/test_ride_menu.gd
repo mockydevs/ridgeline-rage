@@ -143,6 +143,18 @@ func test_pause_garage_and_quit_on_the_real_map() -> void:
 	await _end(game)
 
 
+func test_back_from_the_garage_returns_to_the_start_screen() -> void:
+	_quits.clear()
+	var game: Game = await _start(_path("garage_back"))
+	game.menu.garage_button.pressed.emit()
+	await tree.process_frame
+	check(game.menu == null and game.garage.ui.root.visible, "in the garage")
+	_pad(game, JOY_BUTTON_B)
+	await _settle(game)
+	check(game.menu != null and not game.garage.ui.root.visible and _quits.is_empty(), "back at the start screen")
+	await _end(game)
+
+
 func test_old_and_damaged_profiles_load() -> void:
 	var path: String = _path("old")
 	# As written before maps could be chosen.

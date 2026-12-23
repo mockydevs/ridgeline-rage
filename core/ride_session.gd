@@ -220,6 +220,14 @@ func _prepare_trail() -> void:
 	restart_race()
 
 
+func _end_race() -> void:
+	for node: Node in [race, _race_hud]:
+		remove_child(node)
+		node.queue_free()
+	race = null
+	_race_hud = null
+
+
 ## Both riders back to the start of the race.
 func restart_race() -> void:
 	if race == null:
@@ -279,8 +287,10 @@ func resume(p_profile: PlayerProfile) -> void:
 	var wanted: BikeBuild = p_profile.build_for(p_profile.selected)
 	if wanted != null and wanted.to_dict() != build.to_dict():
 		spawn_bike(wanted)
-		# A different bike half way down is not the same race.
-		restart_race()
+		# A different bike half way down is not the same race, and the rival's is chosen to match it.
+		if race != null:
+			_end_race()
+			_prepare_trail()
 	_dress_rider()
 
 
@@ -560,6 +570,9 @@ func _find_stand() -> Variant:
 	if Vector2(forward.x, forward.z).length() < 0.3:
 		forward = -_crash_target.global_basis.z
 	forward = Vector3(forward.x, 0.0, forward.z).normalized()
+	# By a trail the bike is picked up pointing down it, however it came to rest.
+	if tracker != null and tracker.distance(at) <= map.half_width(tracker.progress) + 1.5:
+		forward = tracker.line().direction_at(tracker.along)
 	var space: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
 	for ring: int in 3:
 		for step: int in (1 if ring == 0 else 8):

@@ -14,6 +14,7 @@ var fade_seconds: float = 0.2
 var profile: PlayerProfile
 var garage: Garage
 var menu: StartMenu ## the start screen, over the garage
+var _from_menu: bool = false ## the garage was opened from the start screen, so Back goes there
 ## The ride in progress. Out of the tree while the garage is open from its pause menu.
 var session: RideSession
 var busy: bool = false ## true while changing screens
@@ -57,7 +58,9 @@ func _on_garage_requested() -> void:
 func _on_garage_closed() -> void:
 	if busy:
 		return
-	if session == null:
+	if session == null and _from_menu:
+		_show_menu()
+	elif session == null:
 		quit_game()
 	else:
 		_change(&"resume", _resume_ride)
@@ -79,6 +82,12 @@ func _leave_ride() -> void:
 
 func _open_menu() -> void:
 	_open_garage()
+	_show_menu()
+
+
+func _show_menu() -> void:
+	_from_menu = false
+	garage.can_return = false
 	menu = StartMenu.new()
 	menu.map_id = profile.map if profile.has_ridden_choice else MapCatalog.MAI_MAHIU
 	menu.mode = profile.mode
@@ -112,6 +121,8 @@ func _on_menu_garage() -> void:
 		return
 	_keep_choice()
 	_close_menu()
+	_from_menu = true
+	garage.can_return = true
 	garage.ui.root.visible = true
 	garage.ui.show_tab(0)
 
@@ -168,6 +179,7 @@ func _open_garage() -> void:
 
 func _close_garage() -> void:
 	_close_menu()
+	_from_menu = false
 	remove_child(garage)
 	garage.queue_free()
 	garage = null

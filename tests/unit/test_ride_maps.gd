@@ -106,6 +106,8 @@ func test_a_fall_the_rider_gets_up_from_ends_by_the_trail() -> void:
 		scripted.command.throttle = 0.0
 		var state: BikeState = session.bike.get_state()
 		state.angular_velocity = -session.bike.global_basis.z * 7.0
+		# Spun round as it goes over, to come to rest pointing any way.
+		state.angular_velocity += Vector3.UP * 6.0
 		session.bike.apply_state(state)
 		var steps: int = 0
 		while steps < 120 * 16 and (steps < 60 or session.bike.is_crashed):
@@ -118,6 +120,7 @@ func test_a_fall_the_rider_gets_up_from_ends_by_the_trail() -> void:
 				session.bike.global_position.z - line.point_at(got).z).length()
 		print("  fall at %.0f m: riding after %.1f s, %.1f m off the trail at %.0f m" % [s, steps / 120.0, off, got])
 		check(off < session.map.half_width(got) + 1.6, "%.1f m off the trail" % off)
+		check((-session.bike.global_basis.z).dot(line.direction_at(got)) > 0.7, "facing down the trail")
 		check_between(got, s - 20.0, s + 60.0, "near where the fall was")
 
 

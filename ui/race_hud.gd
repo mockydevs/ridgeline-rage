@@ -82,8 +82,9 @@ func show_race(race: RivalRace, delta: float) -> void:
 		count.text = "GO!"
 	count.visible = counting or _go_left > 0.0
 	var gap: float = race.gap()
-	status.text = "Position %d/2     Gap %s     To go %s     Time %s" % [race.position_now(),
-			"%+.1f s" % -gap if absf(gap) >= 0.05 else "0.0 s", distance_text(race.to_go()),
+	var apart: String = "level" if absf(gap) < 0.05 else "%.1f s %s" % [absf(gap), "behind" if gap > 0.0 else "ahead"]
+	status.text = "Position %d/2     Gap %s     To go %s     Time %s" % [race.position_now(), apart,
+			distance_text(race.to_go()),
 			time_text(race.player_time if race.player_time >= 0.0 else race.clock)]
 	var done: bool = race.state == RivalRace.State.DONE
 	if not done:

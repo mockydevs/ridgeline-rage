@@ -109,7 +109,7 @@ func test_the_gap_and_place_follow_the_race() -> void:
 	await tree.process_frame
 	check_near(race.gap() - first, 3.0, 0.2, "and a second more each second")
 	var text: String = _hud().status.text
-	check(text.contains("Position 2/2") and text.contains("Gap -") and text.contains("To go 4.7 km")
+	check(text.contains("Position 2/2") and text.contains(" s behind") and text.contains("To go 4.7 km")
 			and text.contains("Time 0:11."), "HUD: %s" % text)
 	check(not session.bike.is_crashed and race.rival.crashes == 0, "nobody fell")
 
@@ -149,6 +149,20 @@ func test_respawn_in_a_race_returns_to_the_place_reached() -> void:
 	check_between(race.tracker.progress, reached - 8.0, reached + 3.0, "back where the fall was")
 	var s: float = race.line.nearest(session.bike.global_position)
 	check(absf(race.line.offset_at(session.bike.global_position, s)) < 0.5, "on the trail")
+
+
+func test_a_new_bike_from_the_garage_starts_the_race_again() -> void:
+	await _ride()
+	await _go()
+	await physics_steps(240)
+	var profile := PlayerProfile.new()
+	profile.selected = &"nyati_650"
+	session.resume(profile)
+	var race: RivalRace = session.race
+	var nyati: float = BikeCatalog.bike(&"nyati_650").spec.wheelbase
+	check(race.state == RivalRace.State.COUNTDOWN and race.clock == 0.0, "counting down again")
+	check(session.bike.spec.wheelbase == nyati and race.rival.bike.spec.wheelbase == nyati, "both on the new model")
+	check(session.get_children().filter(func(node: Node) -> bool: return node is RivalRace).size() == 1, "one race")
 
 
 func test_leave() -> void:
