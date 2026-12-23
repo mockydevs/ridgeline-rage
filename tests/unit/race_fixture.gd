@@ -33,6 +33,7 @@ func _ride() -> RideSession:
 		session.start_map = MapCatalog.MAI_MAHIU
 		session.start_mode = &"race"
 		tree.root.add_child(session)
+		share(session)
 		var stand := Stand.new()
 		stand.session = session
 		session.add_child(stand)

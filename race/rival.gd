@@ -144,12 +144,6 @@ func dress(colours: Dictionary) -> void:
 		_rider.set_appearance(colours)
 
 
-## Colours of the rider figure, as PlayerProfile.rider. Nothing to do without a figure.
-func dress(colours: Dictionary) -> void:
-	if _rider != null:
-		_rider.set_appearance(colours)
-
-
 func is_down() -> bool:
 	return bike.is_crashed or _recovering
 
