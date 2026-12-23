@@ -3,7 +3,7 @@ extends Node3D
 ## Plants a map around whoever is there to see or hit it: tiles from MapPlanting are made on worker
 ## threads ahead of the camera and the bikes, turned into MultiMeshes a little each frame, and
 ## dropped once left behind. Trunks and boulders get bodies near bikes through a PlantField.
-## Stand it at the map's origin.
+## Stand it at the map's origin. What it draws it draws straight on the rendering server.
 
 ## Metres around the camera within which big and small tiles are kept, and the slack before a tile
 ## is dropped again.
@@ -15,9 +15,10 @@ const BIKE_REACH: float = 110.0
 const MUST_REACH: float = 45.0 ## tiles this close to a bike are waited for
 ## Seconds of travel made ahead of a moving camera.
 const LEAD: float = 2.0
-const MAX_TASKS: int = 5
-## Microseconds of node building a frame.
-const FRAME_BUDGET: int = 1000
+const MAX_TASKS: int = 3
+## Microseconds a frame for planning and building together.
+const FRAME_BUDGET: int = 1400
+const SCAN_BUDGET: int = 600 ## of it, for finding the cells that have come into range
 ## Cell meshes are made this far before they can be seen, and dropped this far after.
 const CELL_AHEAD: float = 28.0
 ## The far end of each class's far level is ragged by this much, so that it draws no ring.
@@ -29,6 +30,11 @@ var _tiles: Dictionary = {} # Vector3i(x, z, 1 big / 0 small) -> _Record
 var _waiting: Array[Vector3i] = [] ## wanted and not yet started, nearest last
 var _running: int = 0
 var _jobs: Array[Callable] = []
+var _dead: Array[RID] = [] ## instances waiting to be freed
+var _multimeshes: Dictionary = {} # instance RID -> its MultiMesh
+var _cells_due: bool = false
+var _scan: Array = [] ## records still to look through for cells
+var _fresh: Array = [] ## [distance, record, cell key] found so far
 var _bikes: Array[Node3D] = []
 var _eye: Vector3 = Vector3.ZERO
 var _has_eye: bool = false
@@ -46,8 +52,9 @@ class _Record:
 	var task: int = -1
 	var data: Dictionary = {} ## set by the worker
 	var live: bool = false ## data taken over by the main thread
-	var nodes: Array[Node] = []
-	var cells: Dictionary = {} # Vector3i(cell x, cell z, class) -> Array[Node]
+	var drawn: Array[RID] = [] ## instances of the whole tile
+	var cells: Dictionary = {} # Vector3i(cell x, cell z, class) -> Array of instance RID
+	var groups: Dictionary = {} # cell -> Array of classes
 
 
 func setup(p_planting: MapPlanting) -> void:
@@ -67,6 +74,9 @@ func _exit_tree() -> void:
 	get_tree().node_added.disconnect(_on_node_added)
 	for record: _Record in _tiles.values():
 		_wait(record)
+		_drop(record)
+	_jobs.clear()
+	_free_dead(1 << 60)
 
 
 func _on_node_added(node: Node) -> void:
@@ -89,6 +99,11 @@ func has_tile(tile: Vector2i, big: bool) -> bool:
 	return record != null and record.live
 
 
+## MultiMeshes drawn at the moment.
+func drawn_count() -> int:
+	return _multimeshes.size()
+
+
 ## Makes everything wanted around a spot and waits for it: for loading screens and cameras that jump.
 func prime(world_position: Vector3, reach: float = BIG_REACH) -> void:
 	_big_reach = reach
@@ -103,7 +118,8 @@ func prime(world_position: Vector3, reach: float = BIG_REACH) -> void:
 			if record.task >= 0:
 				_wait(record)
 				_take(record)
-	_plan_cells()
+	_begin_cells()
+	_plan_cells(1 << 60)
 	_run_jobs(1 << 60)
 	_big_reach = BIG_REACH
 	_planned_at = Vector3.INF
@@ -137,6 +153,7 @@ func _need(key: Vector3i, big: bool) -> void:
 
 
 func _process(delta: float) -> void:
+	var started: int = Time.get_ticks_usec()
 	var camera: Camera3D = get_viewport().get_camera_3d()
 	_has_eye = camera != null
 	if camera != null:
@@ -146,18 +163,23 @@ func _process(delta: float) -> void:
 			# A camera that cuts somewhere else is not travelling.
 			_velocity = Vector3.ZERO if moved.length() > 90.0 else _velocity.lerp(moved, minf(delta * 4.0, 1.0))
 		_last_eye = _eye
-	_since_plan += delta
-	if _since_plan > 0.25 or _planned_at.distance_to(_eye) > 12.0:
-		_plan()
 	for record: _Record in _tiles.values():
 		if record.task >= 0 and WorkerThreadPool.is_task_completed(record.task):
 			_wait(record)
 			_take(record)
 			break
+	# One kind of planning a frame.
+	_since_plan += delta
+	if _since_plan > 0.25 or _planned_at.distance_to(_eye) > 12.0:
+		_plan()
+	else:
+		if _scan.is_empty() and (_cells_due or _cells_at.distance_to(_eye) > 4.0):
+			_begin_cells()
+		_plan_cells(SCAN_BUDGET)
 	_start_tasks(MAX_TASKS)
-	if _cells_at.distance_to(_eye) > 4.0:
-		_plan_cells()
-	_run_jobs(FRAME_BUDGET)
+	var left: int = FRAME_BUDGET - (Time.get_ticks_usec() - started)
+	_run_jobs(maxi(left, 300))
+	_free_dead(200)
 
 
 func _bike_positions() -> PackedVector3Array:
@@ -272,6 +294,11 @@ func _take(record: _Record) -> void:
 	if record.live or record.data.is_empty():
 		return
 	record.live = true
+	for cell: Vector2i in record.data["cells"]:
+		var groups: Dictionary = {}
+		for key: int in record.data["cells"][cell]:
+			groups[key & 15] = true
+		record.groups[cell] = groups.keys()
 	if not (record.data["solids"] as Array).is_empty():
 		solids.add_solids(record.key, record.data["solids"])
 	var bounds: AABB = record.data["bounds"]
@@ -279,58 +306,75 @@ func _take(record: _Record) -> void:
 		_jobs.append(_add_cards.bind(record, group, record.data["cards"][group], bounds))
 	for key: int in record.data["far"]:
 		_jobs.append(_add_far.bind(record, key, record.data["far"][key], bounds))
-	_cells_at = Vector3.INF
+	_cells_due = true
 
 
 func _drop(record: _Record) -> void:
 	_tiles.erase(record.key)
 	solids.remove_solids(record.key)
 	record.live = false
-	for node: Node in record.nodes:
-		node.queue_free()
+	_hide(record.drawn)
 	for cell: Vector3i in record.cells:
-		for node: Node in record.cells[cell]:
-			node.queue_free()
-	record.nodes.clear()
+		_hide(record.cells[cell])
+	record.drawn.clear()
 	record.cells.clear()
 
 
-## Queues the cell meshes that have come into range and drops those left behind.
-func _plan_cells() -> void:
+## Gone from sight at once, freed a few at a time.
+func _hide(instances: Array) -> void:
+	for instance: RID in instances:
+		RenderingServer.instance_set_visible(instance, false)
+		_dead.append(instance)
+
+
+func _free_dead(most: int) -> void:
+	while most > 0 and not _dead.is_empty():
+		var instance: RID = _dead.pop_back()
+		RenderingServer.free_rid(instance)
+		_multimeshes.erase(instance) # the MultiMesh goes with its last reference
+		most -= 1
+
+
+func _begin_cells() -> void:
 	_cells_at = _eye
-	if not _has_eye:
+	_cells_due = false
+	_fresh.clear()
+	_scan = _tiles.values() if _has_eye else []
+
+
+## Queues the cell meshes that have come into range and drops those left behind, a few tiles a frame.
+func _plan_cells(budget: int) -> void:
+	if _scan.is_empty():
 		return
+	var started: int = Time.get_ticks_usec()
 	var eye: Vector2 = Vector2(_eye.x, _eye.z)
-	var fresh: Array = [] # [distance, record, cell key]
-	for record: _Record in _tiles.values():
+	while not _scan.is_empty() and Time.get_ticks_usec() - started < budget:
+		var record: _Record = _scan.pop_back()
 		if not record.live or _distance(record.rect, eye) > 190.0:
 			if not record.cells.is_empty():
 				for cell: Vector3i in record.cells:
-					for node: Node in record.cells[cell]:
-						node.queue_free()
+					_hide(record.cells[cell])
 				record.cells.clear()
 			continue
-		var cells: Dictionary = record.data["cells"]
-		for cell: Vector2i in cells:
+		for cell: Vector2i in record.groups:
 			var distance: float = _distance(Rect2(cell * MapPlanting.CELL, Vector2(MapPlanting.CELL, MapPlanting.CELL)), eye)
-			var groups: Dictionary = {}
-			for key: int in cells[cell]:
-				groups[key & 15] = true
-			for group: int in groups:
+			for group: int in record.groups[cell]:
 				var at: Vector3i = Vector3i(cell.x, cell.y, group)
 				var limit: float = float(MapPlanting.RANGES[group][1]) + CELL_AHEAD
 				if distance < limit:
 					if not record.cells.has(at):
-						fresh.append([distance, record, at])
+						_fresh.append([distance, record, at])
 				elif distance > limit + 24.0 and record.cells.has(at):
-					for node: Node in record.cells[at]:
-						node.queue_free()
+					_hide(record.cells[at])
 					record.cells.erase(at)
-	fresh.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	if not _scan.is_empty():
+		return
+	_fresh.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
 	# Cells go ahead of the far cards: they are what is nearest.
 	var jobs: Array[Callable] = []
-	for entry: Array in fresh:
+	for entry: Array in _fresh:
 		jobs.append(_add_cell.bind(entry[1], entry[2]))
+	_fresh.clear()
 	for job: Callable in _jobs:
 		if job.get_method() != &"_add_cell":
 			jobs.append(job)
@@ -360,7 +404,7 @@ func _add_cell(record: _Record, at: Vector3i) -> void:
 			Vector3(MapPlanting.CELL + 8.0, spread.y - spread.x + 4.0, MapPlanting.CELL + 8.0))
 	# Godot measures a node's range from the middle of its box: allow for its far corners.
 	var slack: float = bounds.size.length() * 0.5
-	var nodes: Array = []
+	var made: Array = []
 	for key: int in lists:
 		if key & 15 != group:
 			continue
@@ -371,24 +415,19 @@ func _add_cell(record: _Record, at: Vector3i) -> void:
 		var lumps: bool = group == MapPlanting.BUSH or group == MapPlanting.TREE
 		var casts: bool = group == MapPlanting.ROCK_BIG or group == MapPlanting.SHRUB \
 				or group == MapPlanting.ROCK_SMALL
-		var level0: MultiMeshInstance3D = _node(PlantLibrary.ranged_mesh(meshes[0], Vector3(0.0, near, 0.0)),
-				buffer, bounds, casts)
-		level0.visibility_range_end = near + slack
-		var level1: MultiMeshInstance3D = _node(PlantLibrary.ranged_mesh(meshes[1], Vector3(near, middle, 0.0)),
-				buffer, bounds, group == MapPlanting.ROCK_BIG)
-		level1.visibility_range_end = middle + slack
-		level1.visibility_range_begin = maxf(near - slack, 0.0)
-		nodes.append(level0)
-		nodes.append(level1)
+		made.append(_draw(PlantLibrary.ranged_mesh(meshes[0], Vector3(0.0, near, 0.0)), buffer, bounds, casts,
+				0.0, near + slack))
+		made.append(_draw(PlantLibrary.ranged_mesh(meshes[1], Vector3(near, middle, 0.0)), buffer, bounds,
+				group == MapPlanting.ROCK_BIG, maxf(near - slack, 0.0), middle + slack))
 		if lumps:
 			# Alpha-tested leaves are dear in every shadow cascade: a small solid lump casts instead,
 			# for bush only close by.
-			var lump: MultiMeshInstance3D = _node(PlantLibrary.shadow_mesh(kind, 0.0 if group == MapPlanting.BUSH else 0.38),
-					buffer, bounds, true)
-			lump.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
-			lump.visibility_range_end = (near + 8.0 if group == MapPlanting.BUSH else middle) + slack
-			nodes.append(lump)
-	record.cells[at] = nodes
+			var lump: RID = _draw(PlantLibrary.shadow_mesh(kind, 0.0 if group == MapPlanting.BUSH else 0.38),
+					buffer, bounds, true, 0.0, (near + 8.0 if group == MapPlanting.BUSH else middle) + slack)
+			RenderingServer.instance_geometry_set_cast_shadows_setting(lump,
+					RenderingServer.SHADOW_CASTING_SETTING_SHADOWS_ONLY)
+			made.append(lump)
+	record.cells[at] = made
 
 
 ## One card mesh of a tile for every class: the far level of all its kinds in one draw.
@@ -399,7 +438,7 @@ func _add_cards(record: _Record, group: int, buffer: PackedFloat32Array, bounds:
 	var mesh: ArrayMesh = PlantLibrary.ranged_mesh(PlantLibrary.card_mesh(),
 			Vector3(ranges[1], ranges[2], RAGGED[group]))
 	mesh.custom_aabb = AABB()
-	record.nodes.append(_node(mesh, buffer, bounds, false))
+	record.drawn.append(_draw(mesh, buffer, bounds, false))
 
 
 ## Rocks and ground cover have a mesh for their far level.
@@ -409,11 +448,14 @@ func _add_far(record: _Record, key: int, buffer: PackedFloat32Array, bounds: AAB
 	var group: int = key & 15
 	var ranges: Array = MapPlanting.RANGES[group]
 	var meshes: Array[Mesh] = PlantLibrary.scene_info(planting.kind_name(key >> 4))["meshes"]
-	record.nodes.append(_node(PlantLibrary.ranged_mesh(meshes[2], Vector3(ranges[1], ranges[2], RAGGED[group])),
+	record.drawn.append(_draw(PlantLibrary.ranged_mesh(meshes[2], Vector3(ranges[1], ranges[2], RAGGED[group])),
 			buffer, bounds, false))
 
 
-func _node(mesh: Mesh, buffer: PackedFloat32Array, bounds: AABB, casts: bool) -> MultiMeshInstance3D:
+## A MultiMesh straight on the rendering server: a node each would take ten times as long to make.
+## near and far are the node's own coarse range; the shader cuts each instance exactly.
+func _draw(mesh: Mesh, buffer: PackedFloat32Array, bounds: AABB, casts: bool, near: float = 0.0,
+		far: float = 0.0) -> RID:
 	var many: MultiMesh = MultiMesh.new()
 	many.transform_format = MultiMesh.TRANSFORM_3D
 	many.use_custom_data = true
@@ -422,10 +464,14 @@ func _node(mesh: Mesh, buffer: PackedFloat32Array, bounds: AABB, casts: bool) ->
 	@warning_ignore("integer_division")
 	many.instance_count = buffer.size() / MapPlanting.STRIDE
 	many.buffer = buffer
-	var node: MultiMeshInstance3D = MultiMeshInstance3D.new()
-	node.multimesh = many
-	node.custom_aabb = bounds
-	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if casts \
-			else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(node)
-	return node
+	var instance: RID = RenderingServer.instance_create()
+	RenderingServer.instance_set_base(instance, many.get_rid())
+	RenderingServer.instance_set_custom_aabb(instance, bounds)
+	RenderingServer.instance_set_transform(instance, global_transform)
+	RenderingServer.instance_set_scenario(instance, get_world_3d().scenario)
+	RenderingServer.instance_geometry_set_visibility_range(instance, near, far, 0.0, 0.0,
+			RenderingServer.VISIBILITY_RANGE_FADE_DISABLED)
+	RenderingServer.instance_geometry_set_cast_shadows_setting(instance, RenderingServer.SHADOW_CASTING_SETTING_ON
+			if casts else RenderingServer.SHADOW_CASTING_SETTING_OFF)
+	_multimeshes[instance] = many
+	return instance
