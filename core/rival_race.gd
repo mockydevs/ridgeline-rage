@@ -12,7 +12,7 @@ const ROW_GAP: float = 4.0 ## m between rows of the grid
 const FILE_GAP: float = 1.6 ## m between riders side by side on it
 const FINISH_BEFORE_END: float = 25.0 ## m of trail left to stop in
 const FINISH_WAIT: float = 90.0 ## s after the winner before whoever is left has not finished
-const EDGE_ROOM: float = 0.35 ## m kept from the edge of the trail when moving across it
+const EDGE_ROOM: float = 0.45 ## m kept from the edge of the trail when moving across it
 const SHORTCUT_ROOM: float = 0.8 ## m either side of the middle of a shortcut
 const SHORTCUTS_TAKEN: Array[int] = [1] ## the map's shortcuts that the riders can ride
 const PASSED_BY: float = 1.5 ## m clear before a pass is called
@@ -121,8 +121,8 @@ func setup(map: RideMap, player: Bike, build: BikeBuild, p_skill: StringName) ->
 static func tune_for(set_: Dictionary, risk: float) -> Callable:
 	var bold: float = risk - 0.45
 	return func(limits: RacingLine.Limits) -> void:
-		limits.lateral_use = float(set_["lateral"]) * (1.0 + 0.16 * bold)
-		limits.brake_use = float(set_["brake"]) * (1.0 + 0.3 * bold)
+		limits.lateral_use = float(set_["lateral"]) * (1.0 + 0.1 * bold)
+		limits.brake_use = float(set_["brake"]) * (1.0 + 0.2 * bold)
 		limits.top_speed = minf(limits.top_speed, float(set_["top"]) * (1.0 + 0.1 * bold))
 		limits.landing_speed = float(set_["landing"]) * (1.0 + 0.1 * bold)
 

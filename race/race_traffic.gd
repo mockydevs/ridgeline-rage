@@ -108,7 +108,8 @@ static func _free(seen: Array[Seen], lane: float, prefer: float, room: float) ->
 	for place: float in places:
 		if absf(place) > room + 0.001 or seen.any(func(one: Seen) -> bool: return absf(place - one.offset) < one.need - 0.01):
 			continue
-		var this: float = absf(place - lane) + 0.6 * absf(place - prefer)
+		# Staying put counts for something, but less than getting back to where this rider would rather be.
+		var this: float = absf(place - lane) + 1.5 * absf(place - prefer)
 		if this < cost:
 			cost = this
 			best = place
