@@ -15,3 +15,4 @@ var rear_wheel_speed: float = 0.0
 var rpm: float = 0.0
 var gear: int = 1
 var crashed: bool = false
+var throttle: float = 0.0 ## 0..1

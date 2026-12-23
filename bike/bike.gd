@@ -39,6 +39,7 @@ var front_wheel: WheelProbe
 var rear_wheel: WheelProbe
 var drivetrain: Drivetrain
 var balance: Balance = Balance.new()
+var throttle: float = 0.0 ## as last applied, or as received for a remote rider
 var air_time: float = 0.0
 var body_contacts: int = 0 ## chassis collisions this step; zero in normal riding
 var last_step_usec: int = 0
@@ -92,6 +93,7 @@ func reset_to(ground_transform: Transform3D) -> void:
 	linear_velocity = Vector3.ZERO
 	angular_velocity = Vector3.ZERO
 	is_crashed = false
+	throttle = 0.0
 	linear_damp = 0.0
 	angular_damp = 0.0
 	_rider = 0.0
@@ -125,6 +127,7 @@ func get_state() -> BikeState:
 	state.rpm = drivetrain.rpm
 	state.gear = drivetrain.gear
 	state.crashed = is_crashed
+	state.throttle = throttle
 	return state
 
 
@@ -145,6 +148,7 @@ func apply_state(state: BikeState) -> void:
 	balance.reset(lean_angle(), state.steer * Balance.MAX_BAR)
 	balance.lean_rate_target = state.angular_velocity.dot(-global_basis.z)
 	is_crashed = state.crashed
+	throttle = state.throttle
 	_tick = state.tick
 	air_time = 0.0
 	_has_previous = false
@@ -207,7 +211,7 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 	var grounded: bool = front_wheel.contact or rear_wheel.contact
 
 	# Forces from the wheels.
-	var throttle: float = 0.0 if is_crashed else clampf(rider.throttle, 0.0, 1.0)
+	throttle = 0.0 if is_crashed else clampf(rider.throttle, 0.0, 1.0)
 	var front_brake: float = 0.0 if is_crashed else clampf(rider.front_brake, 0.0, 1.0)
 	var rear_brake: float = 0.0 if is_crashed else clampf(rider.rear_brake, 0.0, 1.0)
 	if grounded:

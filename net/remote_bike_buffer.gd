@@ -91,6 +91,7 @@ func _interpolate(a: BikeState, b: BikeState, render_tick: float) -> BikeState:
 	out.front_wheel_speed = lerpf(a.front_wheel_speed, b.front_wheel_speed, t)
 	out.rear_wheel_speed = lerpf(a.rear_wheel_speed, b.rear_wheel_speed, t)
 	out.rpm = lerpf(a.rpm, b.rpm, t)
+	out.throttle = lerpf(a.throttle, b.throttle, t)
 	return out
 
 
@@ -120,4 +121,5 @@ static func _copy(state: BikeState) -> BikeState:
 	out.rpm = state.rpm
 	out.gear = state.gear
 	out.crashed = state.crashed
+	out.throttle = state.throttle
 	return out
