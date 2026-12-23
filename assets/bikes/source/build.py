@@ -11,12 +11,13 @@ sys.path.insert(0, HERE)
 sys.dont_write_bytecode = True
 
 import bodywork  # noqa: E402
+import classic  # noqa: E402
 import engine  # noqa: E402
 import front  # noqa: E402
 import kit  # noqa: E402
 
 PARTS = {}
-for module in (bodywork, front, engine):
+for module in (bodywork, front, engine, classic):
     PARTS.update(module.PARTS)
 
 wanted = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []

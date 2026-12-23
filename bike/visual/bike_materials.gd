@@ -491,7 +491,7 @@ static func resolve(name: StringName, look: BikeLook, bake: String = "") -> Mate
 ## The role a sculpted surface's Blender material name stands for, or "" for a fixed material.
 static func sculpted_role(name: String) -> StringName:
 	match name:
-		"body", "primary", "secondary":
+		"body", "primary", "secondary", "primary_metal", "frame":
 			return StringName(name)
 		"plate":
 			return &"secondary"
@@ -526,6 +526,12 @@ static func sculpted(name: String) -> Material:
 			return _clear_lens()
 		"lamp":
 			return lamp()
+		"chrome":
+			return chrome()
+		"screen":
+			return screen()
+		"amber":
+			return plastic(Color(0.9, 0.4, 0.01))
 		"oil":
 			return painted_metal(Color(0.55, 0.3, 0.03))
 	push_error("sculpted part uses an unknown material " + name)

@@ -482,6 +482,7 @@ def bake(low, high, size, path, ao_distance=0.12, extrusion=0.0025):
     # Occlusion is lifted a little: thin shells otherwise go black where panels overlap.
     packed[..., 2] = 0.25 + 0.75 * images["AO"][..., 0]
     out.pixels.foreach_set(packed.ravel())
+    out.scale(size // 2, size // 2)
     out.filepath_raw = path
     out.file_format = "PNG"
     out.save()
@@ -506,6 +507,9 @@ def build_part(name, builder, mounts, out_dir, livery=None, size=1024, ao_distan
             high.hide_set(True)
             HIGH = False
         objects, _detail = builder(lod)
+        # Only the bake needs the fine extras.
+        for o in _detail:
+            bpy.data.objects.remove(o, do_unlink=True)
         low = join(objects, "lod%d" % lod)
         activate(low)
         mod = low.modifiers.new("tri", "TRIANGULATE")
@@ -536,3 +540,41 @@ def build_part(name, builder, mounts, out_dir, livery=None, size=1024, ao_distan
                               export_yup=True, export_tangents=False, export_materials="EXPORT",
                               export_normals=True, export_texcoords=True, export_animations=False)
     print("PART %s: %s triangles" % (name, [triangles(o) for o in lods]))
+
+
+def blob(name, mat, rings, lod, creases=(), levels=(2, 1, 0), bevel_width=0.0):
+    """A smooth closed body from a coarse cage of rings, for steel tanks, boxes and lamp shells.
+
+    creases lists (ring index or None for all, point index, value) for edges running front to back.
+    """
+    n = len(rings[0])
+    verts = [p for r in rings for p in r]
+    faces = []
+    for k in range(len(rings) - 1):
+        for i in range(n):
+            a, b = k * n + i, k * n + (i + 1) % n
+            faces.append((a, b, b + n, a + n))
+    faces.append(tuple(range(n)))
+    faces.append(tuple(range(len(rings) * n - 1, (len(rings) - 1) * n - 1, -1)))
+    obj = new_object(name, verts, faces, mat)
+    recalc_outward(obj)
+    me = obj.data
+    if creases:
+        index = {tuple(sorted(e.vertices)): e.index for e in me.edges}
+        attr = me.attributes.new("crease_edge", "FLOAT", "EDGE")
+        values = [0.0] * len(me.edges)
+        for ring, point, value in creases:
+            for k in range(len(rings) - 1) if ring is None else []:
+                values[index[tuple(sorted((k * n + point, (k + 1) * n + point)))]] = value
+            if ring is not None:
+                for i in range(n):
+                    values[index[tuple(sorted((ring % len(rings) * n + i, ring % len(rings) * n + (i + 1) % n)))]] = value
+        attr.data.foreach_set("value", values)
+    level = levels[lod] + (1 if HIGH else 0)
+    if level > 0:
+        sub = obj.modifiers.new("sub", "SUBSURF")
+        sub.levels = sub.render_levels = level
+        sub.use_creases = True
+        apply_modifier(obj, sub)
+    finish(obj, lod, bevel_width)
+    return obj

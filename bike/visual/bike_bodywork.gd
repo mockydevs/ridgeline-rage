@@ -139,7 +139,7 @@ static func tail(kit: MeshKit, look: BikeLook, at: BikeLayout) -> void:
 	var sculpted: bool = _sculpted(kit, &"tail", look, at)
 	var fender: String = "sculpted" if sculpted else look.front_fender
 	if sculpted:
-		lamp_at = Vector3(0, h - 0.028, b.z + 0.215)
+		lamp_at = BikeSculpt.mount(BikeSculpt.pick(&"tail", look), "lamp", at)
 	match fender:
 		"sculpted":
 			pass
@@ -184,7 +184,7 @@ static func tail(kit: MeshKit, look: BikeLook, at: BikeLayout) -> void:
 
 ## Front fender parts that steer with the clamps.
 static func front_fender_fixed(kit: MeshKit, look: BikeLook, at: BikeLayout) -> void:
-	if _sculpted(kit, &"front_fender", look, at):
+	if look.front_fender != "low" and _sculpted(kit, &"front_fender", look, at):
 		return
 	var paint: Material = BikeMaterials.role(&"primary")
 	var y: float = at.clamp_bottom_y - 0.035
@@ -201,6 +201,10 @@ static func front_fender_fixed(kit: MeshKit, look: BikeLook, at: BikeLayout) -> 
 
 ## Fender parts carried by the sliding fork legs, so they follow the wheel.
 static func front_fender_sliding(kit: MeshKit, look: BikeLook, at: BikeLayout) -> void:
+	# The beak carries a small road guard under it, in the second colour.
+	if look.front_fender != "high" and ResourceLoader.exists(BikeSculpt.DIR + "front_fender_low.glb"):
+		BikeSculpt.add(kit, "front_fender_low", at, {"primary": "secondary"} if look.front_fender == "beak" else {})
+		return
 	if look.front_fender == "high":
 		return
 	var low: bool = look.front_fender == "low"
@@ -219,7 +223,7 @@ static func front_fender_sliding(kit: MeshKit, look: BikeLook, at: BikeLayout) -
 
 ## Lights mounted on the fork.
 static func headlight_steering(kit: MeshKit, look: BikeLook, at: BikeLayout) -> void:
-	if _sculpted(kit, &"headlight", look, at):
+	if look.headlight != "tower" and look.headlight != "twin" and _sculpted(kit, &"headlight", look, at):
 		return
 	var y: float = at.head_top_y - 0.075
 	var z: float = at.fork_point(y).z - 0.085
@@ -254,6 +258,8 @@ static func headlight_steering(kit: MeshKit, look: BikeLook, at: BikeLayout) -> 
 static func headlight_frame(kit: MeshKit, look: BikeLook, at: BikeLayout) -> void:
 	if look.headlight != "tower" and look.headlight != "twin":
 		return
+	if _sculpted(kit, &"headlight", look, at):
+		return
 	var paint: Material = BikeMaterials.role(&"body")
 	var y: float = at.head_top_y - 0.04
 	var z: float = at.fork_point(y).z - 0.135
@@ -286,6 +292,8 @@ static func headlight_frame(kit: MeshKit, look: BikeLook, at: BikeLayout) -> voi
 
 static func windscreen(kit: MeshKit, look: BikeLook, at: BikeLayout) -> void:
 	if look.wind != "rally_screen" and look.wind != "full_screen":
+		return
+	if _sculpted(kit, &"screen", look, at):
 		return
 	var tower: bool = look.headlight == "tower"
 	var y: float = at.head_top_y + (0.09 if tower else 0.04)
@@ -359,12 +367,14 @@ static func luggage(kit: MeshKit, look: BikeLook, at: BikeLayout) -> void:
 	if look.luggage == "panniers":
 		var shell_mat: Material = BikeMaterials.alloy()
 		var trim: Material = BikeMaterials.plastic(Color(0.04, 0.04, 0.045))
+		var cases: bool = _sculpted(kit, &"panniers", look, at)
 		for side: float in [-1.0, 1.0]:
 			var c := Vector3(side * 0.305, h - 0.25, b.z - 0.015)
-			kit.box(shell_mat, c, Vector3(0.17, 0.29, 0.37), Basis.IDENTITY, 0.03)
-			kit.box(trim, c + Vector3(0, 0.155, 0), Vector3(0.182, 0.035, 0.38), Basis.IDENTITY, 0.012)
-			kit.box(trim, c + Vector3(side * 0.088, 0.095, 0), Vector3(0.012, 0.05, 0.07))
-			kit.box(BikeMaterials.role(&"primary"), c + Vector3(side * 0.087, -0.04, 0), Vector3(0.006, 0.05, 0.29))
+			if not cases:
+				kit.box(shell_mat, c, Vector3(0.17, 0.29, 0.37), Basis.IDENTITY, 0.03)
+				kit.box(trim, c + Vector3(0, 0.155, 0), Vector3(0.182, 0.035, 0.38), Basis.IDENTITY, 0.012)
+				kit.box(trim, c + Vector3(side * 0.088, 0.095, 0), Vector3(0.012, 0.05, 0.07))
+				kit.box(BikeMaterials.role(&"primary"), c + Vector3(side * 0.087, -0.04, 0), Vector3(0.006, 0.05, 0.29))
 			# Tube frame the case hangs on, stayed to the rack and the pivot.
 			var inner: float = side * 0.212
 			kit.tube(tube, PackedVector3Array([Vector3(inner, c.y + 0.12, c.z - 0.2), Vector3(inner, c.y + 0.12, c.z + 0.2),

@@ -6,6 +6,7 @@
 
 [sub_resource type="Resource" id="Resource_b46wp"]
 script = ExtResource("1_5yi38")
+body_line = "small"
 frame = "cradle"
 headlight = "plate"
 seat_height = 0.8

@@ -254,15 +254,20 @@ def seat_section(top, bottom, w):
             (w * 1.04, top - t * 0.62), (w * 0.98, bottom + t * 0.08), (w * 0.62, bottom), (0.0, bottom)]
 
 
-def seat_columns(rows):
-    return [[(x, H + dy, z) for x, dy in seat_section(top, bottom, w)[rows]] for z, top, bottom, w in SEAT]
+def seat_columns(rows, table):
+    return [[(x, H + dy, z) for x, dy in seat_section(top, bottom, w)[rows]] for z, top, bottom, w in table]
 
 
 def seat_flat(lod):
-    top = [[(-x, y, z) for x, y, z in reversed(col[1:])] + col for col in seat_columns(slice(0, 4))]
+    return saddle(lod, SEAT, (-0.12, 0.66))
+
+
+def saddle(lod, table, ribbed):
+    """Gripper top, sides, closed ends, piping seam and baked ribs from (z, top, bottom, half width)."""
+    top = [[(-x, y, z) for x, y, z in reversed(col[1:])] + col for col in seat_columns(slice(0, 4), table)]
     parts = [kit.panel("gripper", "seat_top", top, lod, None, 0.3, thickness=0.0, outward=(0, 1, 0), levels=(2, 1, 0))]
     for sign in (1.0, -1.0):
-        side = [[(sign * x, y, z) for x, y, z in col] for col in seat_columns(slice(3, 8))]
+        side = [[(sign * x, y, z) for x, y, z in col] for col in seat_columns(slice(3, 8), table)]
         parts.append(kit.panel("seat_side", "seat", side, lod, None, 0.3, thickness=0.0,
                                outward=(sign, -0.2, 0)))
     # Ends closed so the foam never looks hollow.

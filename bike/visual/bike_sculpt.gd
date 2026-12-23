@@ -8,6 +8,7 @@ const DIR: String = "res://assets/bikes/parts/"
 ## The layout every part is authored for; kit.py holds the same numbers.
 const REF_RAKE: float = 27.0
 const REF_FRONT_RADIUS: float = 0.34
+const REF_REAR_RADIUS: float = 0.33
 const REF_CYLINDER: float = 0.315 ## room the cylinder has above the crank case
 const CYLINDER_BASE: float = 0.07
 ## Beadwork on the bodywork: 5 mm beads, fifteen rows. kit.py lays 1.6 m along and 0.26 m across.
@@ -25,17 +26,29 @@ static func pick(slot: StringName, look: BikeLook) -> String:
 	var part: String = ""
 	match slot:
 		&"tank":
-			part = "tank_" + look.tank
+			part = _in_line("tank_" + look.tank, look)
 		&"tail":
-			# Shaped to run on from the sculpted side panels.
-			if look.tank == "slim":
+			# Shaped to run on from the sculpted side panels, so only with a sculpted tank.
+			if pick(&"tank", look).is_empty():
+				return ""
+			if look.front_fender == "low" or look.front_fender == "beak":
 				part = "tail_" + look.front_fender
+			elif look.tank == "rally":
+				part = "tail_rally"
+			elif look.tank == "none":
+				part = "tail_trials"
+			else:
+				part = _in_line("tail_" + look.front_fender, look) if look.tank == "slim" else "tail_" + look.front_fender
 		&"seat":
 			part = "seat_" + look.seat
 		&"front_fender":
 			part = "front_fender_" + look.front_fender
 		&"headlight":
 			part = "headlight_" + look.headlight
+		&"screen":
+			part = "screen_" + look.wind
+		&"panniers":
+			part = "luggage_" + look.luggage
 		&"engine":
 			if not BikeMechanicals.is_air_cooled(look):
 				part = "engine_" + look.engine
@@ -45,6 +58,12 @@ static func pick(slot: StringName, look: BikeLook) -> String:
 	if part.is_empty() or not ResourceLoader.exists(DIR + part + ".glb"):
 		return ""
 	return part
+
+
+## The body line's own version of a part, or the plain one.
+static func _in_line(part: String, look: BikeLook) -> String:
+	var own: String = part + "_" + look.body_line
+	return own if look.body_line != "modern" and ResourceLoader.exists(DIR + own + ".glb") else part
 
 
 ## Where a mount point of the part ends up on this layout.
@@ -61,8 +80,12 @@ static func engine_point(at: BikeLayout, rel: Vector3) -> Vector3:
 	return at.engine_centre + rel * at.engine_scale
 
 
-static func add(kit: MeshKit, part: String, at: BikeLayout) -> void:
+## swap renames materials, for a part used in another colour.
+static func add(kit: MeshKit, part: String, at: BikeLayout, swap: Dictionary = {}) -> void:
 	for surface: Dictionary in _fit(part, kit.detail, at):
+		if swap.has(surface["material"]):
+			surface = surface.duplicate()
+			surface["material"] = swap[surface["material"]]
 		kit.sculpted(surface)
 
 
@@ -129,7 +152,29 @@ static func _fit_point(part: String, mounts: Dictionary, point: Vector3, at: Bik
 static func _warp(part: String, mounts: Dictionary, verts: PackedVector3Array, normals: PackedVector3Array,
 		at: BikeLayout) -> void:
 	var count: int = verts.size()
-	if _is_body(part):
+	if mounts.has("frontaxle") or mounts.has("rearaxle"):
+		# Guards that hug a wheel grow with it.
+		var front: bool = mounts.has("frontaxle")
+		var from: Vector3 = mounts["frontaxle" if front else "rearaxle"]
+		var to: Vector3 = at.front_axle if front else at.rear_axle
+		var k: float = ((at.front_radius if front else at.rear_radius) + 0.05) / ((REF_FRONT_RADIUS if front else REF_REAR_RADIUS) + 0.05)
+		for i: int in count:
+			var d: Vector3 = verts[i] - from
+			verts[i] = to + Vector3(d.x, d.y * k, d.z * k)
+	elif mounts.has("luggage"):
+		var from: Vector3 = mounts["luggage"]
+		var to := Vector3(0, at.seat_height, at.rear_axle.z)
+		for i: int in count:
+			verts[i] += to - from
+	elif mounts.has("steer"):
+		# Lamps and screens keep their place against the fork, and lean with it.
+		var from: Vector3 = mounts["steer"]
+		var to: Vector3 = at.fork_point(at.head_top_y)
+		var lean := Basis(Vector3.RIGHT, at.rake - deg_to_rad(REF_RAKE))
+		for i: int in count:
+			verts[i] = to + lean * (verts[i] - from)
+			normals[i] = lean * normals[i]
+	elif _is_body(part):
 		# Stretched piece by piece between the steering head, seat nose, pivot and rear axle.
 		var from := PackedFloat32Array()
 		for name: String in ["head", "seat_front", "pivot", "axle"]:
@@ -168,15 +213,6 @@ static func _warp(part: String, mounts: Dictionary, verts: PackedVector3Array, n
 			verts[i] = to + Vector3(d.x, d.y, d.z * k)
 			var n: Vector3 = normals[i]
 			normals[i] = Vector3(n.x, n.y, n.z / k).normalized()
-	elif part.begins_with("headlight_"):
-		# Carried by the fork, so it leans with the rake.
-		var from: Vector3 = mounts["lamp"]
-		var y: float = at.head_top_y - 0.008
-		var to: Vector3 = at.fork_point(y) + at.ahead * 0.082
-		var lean := Basis(Vector3.RIGHT, at.rake - deg_to_rad(REF_RAKE))
-		for i: int in count:
-			verts[i] = to + lean * (verts[i] - from)
-			normals[i] = lean * normals[i]
 	elif part.begins_with("wind_"):
 		var move: Vector3 = at.grip - (mounts["grip"] as Vector3)
 		for i: int in count:

@@ -215,6 +215,6 @@ def vec(v):
 PARTS = {
     "front_fender_high": {"builder": front_fender_high, "mounts": {"fender": vec(FENDER_AT)}, "size": 1024},
     "headlight_mask": {"builder": headlight_mask,
-                       "mounts": {"lamp": vec(MASK_AT), "number_front": at_mask(0.0, 0.062, 0.0305)}, "size": 1024},
+                       "mounts": {"lamp": vec(MASK_AT), "steer": vec(REF.fork_point(REF.head_top_y)), "number_front": at_mask(0.0, 0.062, 0.0305)}, "size": 1024},
     "wind_hand_guards": {"builder": wind_hand_guards, "mounts": {"grip": vec(GRIP)}, "size": 1024, "ao_distance": 0.05},
 }
