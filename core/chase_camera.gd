@@ -32,6 +32,7 @@ var _has_last_origin: bool = false
 
 func _ready() -> void:
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	doppler_tracking = Camera3D.DOPPLER_TRACKING_IDLE_STEP
 
 
 func _process(delta: float) -> void:

@@ -17,3 +17,4 @@ Every third-party asset is listed here before it enters the project.
 | assets/textures/bike/rubber_*.jpg | https://ambientcg.com/a/Rubber004 | ambientCG | CC0 1.0 | Resized to 1024 px; colour, normal (OpenGL) and roughness |
 | assets/textures/bike/seat_vinyl_*.jpg | https://ambientcg.com/a/Leather026 | ambientCG | CC0 1.0 | Resized to 1024 px; colour, normal (OpenGL) and roughness |
 | assets/textures/bike/seat_stitched_*.jpg | https://ambientcg.com/a/Leather034C | ambientCG | CC0 1.0 | Resized to 1024 px; colour, normal (OpenGL) and roughness |
+| assets/audio/*.wav | `audio/build_sounds.gd` | Made for this project | Project licence | Synthesised in code; no recordings or samples used |

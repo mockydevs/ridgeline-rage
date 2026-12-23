@@ -20,6 +20,7 @@ func _random_state(rng: RandomNumberGenerator) -> BikeState:
 	s.rpm = rng.randf_range(0.0, 11000.0)
 	s.gear = rng.randi_range(0, 5)
 	s.crashed = rng.randf() < 0.5
+	s.throttle = rng.randf()
 	return s
 
 
@@ -42,6 +43,7 @@ func _check_close(a: BikeState, b: BikeState, label: String) -> void:
 	check_near(b.front_wheel_speed, a.front_wheel_speed, 0.05, label + " front wheel")
 	check_near(b.rear_wheel_speed, a.rear_wheel_speed, 0.05, label + " rear wheel")
 	check_near(b.rpm, a.rpm, 1.0, label + " rpm")
+	check_near(b.throttle, a.throttle, 0.004, label + " throttle")
 	check(b.gear == a.gear and b.crashed == a.crashed, label + " gear/crashed")
 
 
@@ -90,6 +92,7 @@ func test_out_of_range_and_non_finite_values_are_clamped() -> void:
 	s.rear_wheel_speed = NAN
 	s.rpm = INF
 	s.gear = 99
+	s.throttle = 5.0
 	var b: BikeState = BikeStateCodec.decode(BikeStateCodec.encode(s))
 	check(b != null, "clamped state rejected")
 	if b == null:
@@ -105,6 +108,9 @@ func test_out_of_range_and_non_finite_values_are_clamped() -> void:
 	check_near(b.front_wheel_speed, 400.0, 0.05, "front wheel")
 	check_near(b.rear_wheel_speed, 0.0, 0.05, "rear wheel")
 	check(is_finite(b.rpm) and b.gear <= 15, "rpm/gear")
+	check_near(b.throttle, 1.0, 0.001, "throttle")
+	s.throttle = NAN
+	check(BikeStateCodec.decode(BikeStateCodec.encode(s)).throttle == 0.0, "NaN throttle")
 
 
 func test_wrong_length_or_version_is_rejected() -> void:
@@ -120,6 +126,14 @@ func test_wrong_length_or_version_is_rejected() -> void:
 			var other: PackedByteArray = good.duplicate()
 			other[0] = version
 			check(BikeStateCodec.decode(other) == null, "version %d" % version)
+
+
+## Packets from before throttle was sent are refused, not read short or padded.
+func test_version_1_is_rejected() -> void:
+	var old: PackedByteArray = BikeStateCodec.encode(BikeState.new())
+	old[0] = 1
+	check(BikeStateCodec.decode(old) == null, "version 1 accepted at the new length")
+	check(BikeStateCodec.decode(old.slice(0, 42)) == null, "version 1 packet accepted")
 
 
 func test_impossible_content_is_rejected() -> void:

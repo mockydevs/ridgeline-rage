@@ -2,8 +2,8 @@ class_name BikeStateCodec
 extends RefCounted
 ## Fixed-size network form of BikeState. Input to decode() comes from strangers.
 
-const VERSION: int = 1
-const SIZE: int = 42
+const VERSION: int = 2
+const SIZE: int = 43
 
 const MAX_HORIZONTAL: float = 8000.0
 const MAX_HEIGHT: float = 4000.0
@@ -43,6 +43,7 @@ static func encode(state: BikeState) -> PackedByteArray:
 	data.encode_s16(37, _quantize(state.rear_wheel_speed, MAX_WHEEL_SPEED, _WHEEL_STEP))
 	data.encode_u16(39, _quantize(maxf(state.rpm, 0.0), MAX_RPM, 1.0))
 	data.encode_u8(41, clampi(state.gear, 0, MAX_GEAR) | (0x10 if state.crashed else 0))
+	data.encode_u8(42, _quantize(maxf(state.throttle, 0.0), 1.0, 1.0 / 255.0))
 	return data
 
 
@@ -113,6 +114,7 @@ static func decode(data: PackedByteArray) -> BikeState:
 	state.rpm = float(rpm)
 	state.gear = flags & 0x0F
 	state.crashed = (flags & 0x10) != 0
+	state.throttle = data.decode_u8(42) / 255.0
 	return state
 
 
