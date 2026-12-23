@@ -133,7 +133,8 @@ static func steering(kit: MeshKit, look: BikeLook, at: BikeLayout) -> void:
 			return
 		var lean := Basis(Vector3.RIGHT, at.rake)
 		var spot: Vector3 = BikeSculpt.mount(sculpt, "number_front", at)
-		var height: float = 0.064 * minf(1.0, 0.115 / width(look.number, 0.064))
+		var tall: float = 0.1 if look.headlight == "plate" else 0.064
+		var height: float = tall * minf(1.0, (0.17 if look.headlight == "plate" else 0.115) / width(look.number, tall))
 		digits(kit, look.number, spot, lean * basis, height, ink(look.secondary))
 		return
 	var y: float = at.head_top_y - 0.075
