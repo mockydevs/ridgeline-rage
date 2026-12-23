@@ -322,19 +322,17 @@ class Body:
     def __init__(self):
         self.verts = BASE["verts"].astype(float)
         self.weights = BASE["weights"].astype(float)
-        self.eye = BASE["eye"]
+        part = BASE["part"]
         faces = [[int(i) for i in f if i >= 0] for f in BASE["faces"]]
-        self.eye_faces = [[f for f in faces if all(self.eye[i] == k for i in f)] for k in (1, 2)]
-        faces = [f for f in faces if all(self.eye[i] == 0 for i in f)]
+        faces = [f for f in faces if all(part[i] == 0 for i in f)]
         used = sorted({i for f in faces for i in f})
         remap = {old: new for new, old in enumerate(used)}
-        self.eye_verts = self.verts
         v, w = self.verts[used], self.weights[used]
         self.verts, self.faces, self.weights = smoothed(v, [[remap[i] for i in f] for f in faces], w)
         self.normals = vertex_normals(self.verts, self.faces)
         self.dom = np.argmax(self.weights, axis=1)
         self.surface = Surface(self.verts, self.faces)
-        eyes = [self.eye_verts[self.eye == k].mean(axis=0) for k in (1, 2)]
+        eyes = [BASE["verts"][part == k].mean(axis=0).astype(float) for k in (1, 2)]
         self.eyes = sorted(eyes, key=lambda e: e[0])
         self._regions = {}
 
@@ -418,6 +416,7 @@ class Piece:
         self.smooth_angle = smooth_angle
         self.use_ao = ao
         self.bead = None
+        self.group = "Rider"
         self.shade = np.ones(len(self.verts))
 
 
@@ -823,6 +822,10 @@ def make_garments(body):
         # Neckline, higher behind than in front.
         lambda p: np.where(np.abs(p[:, 0]) < 0.14, p[:, 2] + 0.26 * p[:, 1] - 1.530, -1.0),
         lambda p: np.abs(p[:, 0]) - 0.700])
+    v = jersey.verts
+    near = smooth01(-0.045, -0.004, v[:, 2] + 0.26 * v[:, 1] - 1.530) * (np.abs(v[:, 0]) < 0.14)
+    co, no, _i = body.surface.nearest(v)
+    jersey.verts = v + (co + no * 0.0045 - v) * near[:, None]
     trousers = Garment(body, body.select(lambda v, n: (v[:, 2] < 1.11) & (v[:, 2] > 0.27) & (np.abs(v[:, 0]) < 0.32)),
                        trousers_offset, folds_trousers, relax=22)
     trousers.trim([lambda p: p[:, 2] - 1.062, lambda p: 0.31 - p[:, 2]])
@@ -1038,62 +1041,10 @@ def collar(jersey, trousers, gloves_, detail):
     """Thick edges at the neck, cuffs, hem and glove gauntlets."""
     ju = BODY.weight_fn("upper")
     sides = [8, 5, 3][detail]
-    out = hems(jersey, 0.0055, lambda c: "jersey_accent" if c[2] > 1.2 else "jersey", ju, [72, 30, 12][detail], sides)
+    out = hems(jersey, 0.0045, lambda c: "jersey_accent" if c[2] > 1.2 else "jersey", ju, [72, 30, 12][detail], sides)
     if detail < 2:
         for g in gloves_:
             out += hems(g, 0.0032, lambda c: "rubber", BODY.weight_fn("hands"), [32, 14][detail], sides)
-    return out
-
-
-def person(detail):
-    out = []
-    v, faces = BODY.verts, BODY.faces
-    eye_z = BODY.eyes[0][2]
-
-    def seen(p, n):
-        neck = (p[:, 2] > 1.47) & (p[:, 2] < eye_z - 0.085) & (np.abs(p[:, 0]) < 0.10)
-        face = (np.abs(p[:, 2] - eye_z + 0.015) < 0.075) & (p[:, 1] > HC[1] + 0.035) & (np.abs(p[:, 0]) < 0.085)
-        return neck | face | ((p[:, 2] >= eye_z - 0.085) & (p[:, 2] < eye_z - 0.05) & (p[:, 1] > HC[1])
-                              & (np.abs(p[:, 0]) < 0.085))
-    _used, sv, sf = submesh(v, BODY.select(seen))
-    sv, sf = decimate(sv, sf, [4200, 1100, 250][detail])
-    piece = Piece(sv, sf, "skin", BODY.weight_fn("neck"), smooth_angle=75.0)
-    piece.uvs = box_uvs(sv, sf)
-    x = np.abs(sv[:, 0])
-    ex = abs(BODY.eyes[0][0])
-    brow = gauss(sv[:, 2], eye_z + 0.021 - 3.0 * (x - ex) ** 2, 0.0038) * smooth01(0.006, 0.016, x) * smooth01(0.064, 0.052, x)
-    brow *= smooth01(HC[1] + 0.06, HC[1] + 0.08, sv[:, 1])
-    lash = gauss(sv[:, 2], eye_z + 0.006, 0.0030) * gauss(x, ex, 0.012)
-    shade = (1.0 - 0.70 * brow) * (1.0 - 0.35 * lash) * (0.93 + 0.07 * vnoise(sv, 90.0))
-    # Shaded by the chin guard above and the collar below.
-    piece.shade = shade * (1.0 - 0.28 * gauss(sv[:, 2], 1.60, 0.045))
-    piece.use_ao = False
-    out.append(piece)
-    if detail == 2:
-        return out
-    for eye_faces, centre in zip(BODY.eye_faces, (BASE_EYES[0], BASE_EYES[1])):
-        _u, ev, ef = submesh(BODY.eye_verts, eye_faces)
-        eye = Piece(ev, ef, "eyes", w_bone("Head"), smooth_angle=80.0)
-        eye.uvs = box_uvs(ev, ef)
-        d = unit(ev - centre)
-        angle = np.arccos(np.clip(d[:, 1], -1, 1))
-        eye.shade = np.full(len(ev), 0.80)
-        eye.use_ao = False
-        out.append(eye)
-        # Iris and pupil: a shallow cap on the front of the eyeball.
-        front = ev[:, 1].max()
-        mid = (ev.max(axis=0) + ev.min(axis=0)) * 0.5
-        for radius, depth, tone in ((0.0062, 0.0004, (0.12, 0.055, 0.025)), (0.0027, 0.0009, (0.008, 0.006, 0.005))):
-            a = np.linspace(0, 2 * math.pi, 12 if detail == 0 else 6, endpoint=False)
-            ring = np.stack([mid[0] + radius * np.cos(a), np.full_like(a, front + depth - 0.0006),
-                             mid[2] + radius * np.sin(a)], axis=1)
-            verts = np.vstack([ring, [mid[0], front + depth, mid[2]]])
-            cap = [[(i + 1) % len(a), i, len(a)] for i in range(len(a))]
-            iris = Piece(verts, cap, "eyes", w_bone("Head"), smooth_angle=80.0)
-            iris.uvs = box_uvs(verts, cap)
-            iris.shade = np.tile(tone, (len(verts), 1))
-            iris.use_ao = False
-            out.append(iris)
     return out
 
 
@@ -1604,8 +1555,6 @@ MATERIALS = {
     "rubber": ((0.045, 0.045, 0.05), 0.72, 0.0, None),
     "metal": ((0.62, 0.63, 0.65), 0.36, 0.9, None),
     "number_panel": ((0.95, 0.95, 0.95), 0.75, 0.0, None),
-    "skin": ((0.45, 0.29, 0.20), 0.52, 0.0, "pores"),
-    "eyes": ((0.86, 0.83, 0.80), 0.12, 0.0, None),
 }
 
 
@@ -1655,15 +1604,8 @@ def weave_normal(kind, size=256):
     return packed_image("weave_" + kind, nrm * 0.5 + 0.5)
 
 
-def skin_roughness(size=256):
-    y, x = np.mgrid[0:size, 0:size] / size
-    r = 0.52 + 0.20 * (value_noise2(x, y, 7, 11) - 0.5) + 0.12 * (value_noise2(x, y, 40, 13) - 0.5)
-    return packed_image("skin_roughness", np.stack([r, r, np.zeros_like(r)], axis=-1))
-
-
 def make_materials():
-    weaves = {k: weave_normal(k) for k in ("knit", "ripstop", "twill", "pores")}
-    rough_map = skin_roughness()
+    weaves = {k: weave_normal(k) for k in ("knit", "ripstop", "twill")}
     mats = {}
     for name, (colour, rough, metal, weave) in MATERIALS.items():
         m = bpy.data.materials.new(name)
@@ -1681,12 +1623,6 @@ def make_materials():
             nm.inputs["Strength"].default_value = 0.7
             links.new(tex.outputs["Color"], nm.inputs["Color"])
             links.new(nm.outputs["Normal"], bsdf.inputs["Normal"])
-        if name == "skin":
-            tex = nodes.new("ShaderNodeTexImage")
-            tex.image = rough_map
-            split = nodes.new("ShaderNodeSeparateColor")
-            links.new(tex.outputs["Color"], split.inputs["Color"])
-            links.new(split.outputs["Green"], bsdf.inputs["Roughness"])
         if name == "goggle_lens":
             bsdf.inputs["Alpha"].default_value = 0.45
             m.blend_method = "BLEND"
@@ -1824,7 +1760,7 @@ def breathe_delta(v, weights):
     return delta
 
 
-def assemble(name, pieces, mats, arm_ob, target, shapes):
+def assemble(name, pieces, mats, arm_ob, target, shapes, carrier=None):
     order = [m for m in MATERIALS if any(m in p.mats for p in pieces)]
     verts, faces, face_mat, uvs, shade, weights, vert_mat, bead = [], [], [], [], [], [], [], []
     sharp_angle = []
@@ -1911,9 +1847,17 @@ def assemble(name, pieces, mats, arm_ob, target, shapes):
             shape = ob.shape_key_add(name=key, from_mix=False)
             shape.data.foreach_set("co", (v + delta).astype(np.float32).ravel())
 
-    ob.parent = arm_ob
-    mod = ob.modifiers.new("skin", "ARMATURE")
-    mod.object = arm_ob
+    if carrier is None:
+        ob.parent = arm_ob
+        mod = ob.modifiers.new("skin", "ARMATURE")
+        mod.object = arm_ob
+    else:
+        # Rigid: no skin, placed about the carrier's origin.
+        ob.vertex_groups.clear()
+        me.transform(Matrix.Translation(-carrier.matrix_world.translation))
+        ob.parent = carrier
+        bpy.context.view_layer.update()
+        ob.matrix_world = Matrix.Translation(carrier.matrix_world.translation)
     print("%s: %d triangles, %d vertices" % (name, len(me.polygons), len(me.vertices)))
 
 
@@ -1964,14 +1908,22 @@ def main():
         offset += len(v)
     BODY_OCCLUDER = Surface(np.concatenate(occ_v), faces)
 
+    carried = {name: attachment(name, HC, arm_ob) for name in ("Helmet", "Goggles")}
+    build_head(Head(), mats, arm_ob)
+
     for detail in range(3):
         print("level", detail)
         pieces = boots(boot, field, outline, shaft, detail) + gloves(glove_cloth, detail)
-        pieces.append(helmet_shell(detail))
-        pieces += helmet_details(detail) + goggles(detail)
+        helmet = [helmet_shell(detail)] + helmet_details(detail) + helmet_liner(detail)
+        eyewear = goggles(detail)
+        for p in helmet:
+            p.group = "Helmet"
+        for p in eyewear:
+            p.group = "Goggles"
+        pieces += helmet + eyewear
         pieces += chest_plate(jersey, detail, False) + chest_plate(jersey, detail, True)
         pieces += shoulder_caps(jersey, detail) + armour_straps(jersey, detail)
-        pieces += collar(jersey, trousers, glove_cloth, detail) + person(detail)
+        pieces += collar(jersey, trousers, glove_cloth, detail)
         pieces += elbow_guards(jersey, detail) + knee_guards(trousers, detail)
         if detail < 2:
             pieces += seams(jersey, trousers, detail)
@@ -1981,7 +1933,15 @@ def main():
                                                 and p.verts[:, 2].min() > 0.15 and p.verts[:, 2].max() < 1.5)]
         cloth = share_budget(pieces, jersey, trousers, detail)
         pieces += cloth
-        assemble("Rider_LOD%d" % detail, pieces, mats, arm_ob, int(TARGETS[detail] * 0.985), detail < 2)
+        total = max(triangle_count(pieces), 1)
+        limit = int(TARGETS[detail] * 0.99)
+        for group in ("Rider", "Helmet", "Goggles"):
+            mine = [p for p in pieces if p.group == group]
+            share = min(limit * triangle_count(mine) // total, triangle_count(mine))
+            if group == "Rider":
+                assemble("Rider_LOD%d" % detail, mine, mats, arm_ob, share, detail < 2)
+            else:
+                assemble("%s_LOD%d" % (group, detail), mine, mats, arm_ob, share, False, carried[group])
 
     bpy.ops.export_scene.gltf(
         filepath=OUT, export_format="GLB", export_yup=True, export_apply=False,
@@ -2241,6 +2201,492 @@ def edge_trim(piece, nu, nv, radius, mat, weight_fn, sides=5):
     centre = ring.mean(axis=0)
     up = np.linalg.svd(ring - centre)[2][2]
     return tube(ring, radius, sides, mat, weight_fn, closed=True, up=up)
+
+
+HEAD_CUT = 1.47
+SKIN_TONE = (0.36, 0.23, 0.16)  # the default: deep brown
+
+
+class Head:
+    """The head as the base mesh made it: full, with every expression."""
+
+    def __init__(self):
+        v = BASE["verts"].astype(float)
+        part = BASE["part"]
+        faces = [[int(i) for i in f if i >= 0] for f in BASE["faces"]]
+        uvs = BASE["uvs"]
+        self.base_verts = v
+        wanted = {0: lambda i: v[i, 2] > HEAD_CUT and abs(v[i, 0]) < 0.14}
+        self.parts = {}
+        for number in (0, 3, 4, 5, 6):
+            test = wanted.get(number, lambda i: True)
+            chosen = [k for k, f in enumerate(faces) if all(part[i] == number and test(i) for i in f)]
+            self.parts[number] = ([faces[k] for k in chosen], [uvs[k][:len(faces[k])] for k in chosen])
+        self.eyes = []
+        for number in (1, 2):
+            e = v[part == number]
+            centre = (e.max(axis=0) + e.min(axis=0)) * 0.5
+            self.eyes.append((centre, float((e[:, 0].max() - e[:, 0].min()) * 0.5)))
+        self.eyes.sort(key=lambda item: item[0][0])
+        self.shapes = {k[5:]: BASE[k].astype(float) for k in BASE if k.startswith("face_")}
+
+
+def occlusion(verts, faces, rays=64, reach=0.035):
+    """How enclosed each vertex is: darkens nostrils, ears, lids and the inside of the mouth."""
+    normals = vertex_normals(verts, faces)
+    bvh = Surface(verts, faces).bvh
+    rng = np.random.default_rng(4)
+    dirs = unit(rng.normal(size=(rays * 2, 3)))
+    out = np.ones(len(verts))
+    for i, (p, n) in enumerate(zip(verts, normals)):
+        upward = dirs[dirs @ n > 0.15][:rays]
+        start = Vector(p + n * 0.0006)
+        hits = sum(bvh.ray_cast(start, Vector(d), reach)[0] is not None for d in upward)
+        out[i] = 1.0 - 0.6 * (hits / max(len(upward), 1)) ** 1.6
+    # Even out the sampling, or each vertex shows as a patch.
+    tri = np.array(triangles(faces))
+    edges = np.concatenate([tri[:, [0, 1]], tri[:, [1, 2]], tri[:, [2, 0]]])
+    degree = np.maximum(np.bincount(edges[:, 0], minlength=len(verts)), 1)
+    for _ in range(3):
+        acc = np.bincount(edges[:, 0], weights=out[edges[:, 1]], minlength=len(verts))
+        out = 0.5 * out + 0.5 * np.where(np.bincount(edges[:, 0], minlength=len(verts)) > 0, acc / degree, out)
+    return out
+
+
+def raster(size, tris_uv, tris_value):
+    """Spreads per-corner values over a texture: (image, covered)."""
+    image = np.zeros((size, size, tris_value.shape[2]))
+    covered = np.zeros((size, size), bool)
+    for uv, value in zip(tris_uv * (size - 1), tris_value):
+        lo = np.maximum(np.floor(uv.min(axis=0)).astype(int) - 1, 0)
+        hi = np.minimum(np.ceil(uv.max(axis=0)).astype(int) + 1, size - 1)
+        xs, ys = np.meshgrid(np.arange(lo[0], hi[0] + 1), np.arange(lo[1], hi[1] + 1))
+        a, b, c = uv
+        den = (b[1] - c[1]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[1] - c[1])
+        if abs(den) < 1e-9:
+            continue
+        w0 = ((b[1] - c[1]) * (xs - c[0]) + (c[0] - b[0]) * (ys - c[1])) / den
+        w1 = ((c[1] - a[1]) * (xs - c[0]) + (a[0] - c[0]) * (ys - c[1])) / den
+        w2 = 1 - w0 - w1
+        inside = (w0 >= -0.02) & (w1 >= -0.02) & (w2 >= -0.02)
+        pixel = w0[..., None] * value[0] + w1[..., None] * value[1] + w2[..., None] * value[2]
+        image[ys[inside], xs[inside]] = pixel[inside]
+        covered[ys[inside], xs[inside]] = True
+    return image, covered
+
+
+def bleed(image, covered, rounds=8):
+    """Grows the painted islands outward so their edges never show."""
+    for _ in range(rounds):
+        for axis, step in ((0, 1), (0, -1), (1, 1), (1, -1)):
+            near = np.roll(covered, step, axis) & ~covered
+            image[near] = np.roll(image, step, axis)[near]
+            covered = covered | near
+    image[~covered] = image[covered].mean(axis=0)
+    return image
+
+
+def rgb_image(name, rgb, colour=True):
+    h, w = rgb.shape[:2]
+    rgba = np.ones((h, w, 4), np.float32)
+    rgba[..., :rgb.shape[2]] = np.clip(rgb, 0, 1)
+    img = bpy.data.images.new(name, w, h, alpha=True)
+    if not colour:
+        img.colorspace_settings.name = "Non-Color"
+    img.pixels.foreach_set(rgba.ravel())
+    img.pack()
+    return img
+
+
+def paint_skin(head, atlas, size=1024):
+    """Colour, roughness and stubble of the face, painted from where each texel sits on the head."""
+    faces, _uvs = head.parts[0]
+    v = head.base_verts
+    masks = np.stack([BASE["mask_lips"], BASE["mask_eyelids"], BASE["mask_ears"]], axis=1)
+    tris_uv, tris_value = [], []
+    for f, uv in zip(faces, atlas):
+        for k in range(1, len(f) - 1):
+            ids = [f[0], f[k], f[k + 1]]
+            tris_uv.append([uv[0], uv[k], uv[k + 1]])
+            tris_value.append(np.concatenate([v[ids], masks[ids]], axis=1))
+    image, covered = raster(size, np.array(tris_uv), np.array(tris_value))
+    p = image[covered][:, :3]
+    lips, lids, ears = [np.clip(image[covered][:, 3 + i], 0, 1) for i in range(3)]
+    x, y, z = np.abs(p[:, 0]), p[:, 1], p[:, 2]
+    eye, radius = head.eyes[1]
+    ex, ey, ez = abs(eye[0]), eye[1], eye[2]
+    front = smooth01(ey - 0.045, ey - 0.02, y)
+    tone = np.ones((len(p), 3))
+
+    def mix(amount, colour):
+        tone[:] *= 1 - amount[:, None] + amount[:, None] * np.asarray(colour)
+    # Uneven colour at three sizes: blotches, mottling, pores.
+    tone *= (1.0 + 0.09 * vnoise(p, 45.0) + 0.05 * vnoise(p + 3.0, 160.0) + 0.07 * vnoise(p + 7.0, 620.0))[:, None]
+    mix(np.clip(vnoise(p + 11.0, 70.0), 0, 1) * 0.6, (1.05, 0.94, 0.90))
+    # Warmer nose, cheeks and ears; darker around the eyes and at the hairline.
+    nose = np.exp(-((x / 0.022) ** 2 + ((z - ez + 0.042) / 0.018) ** 2)) * front
+    cheek = np.exp(-(((x - 0.045) / 0.022) ** 2 + ((z - ez + 0.038) / 0.022) ** 2)) * front
+    mix(np.clip(nose + 0.7 * cheek + 0.8 * ears, 0, 1), (1.06, 0.90, 0.87))
+    socket = np.exp(-(((x - ex) / 0.022) ** 2 + ((z - ez) / 0.017) ** 2)) * front
+    mix(socket * 0.8, (0.86, 0.82, 0.82))
+    mix(lids * 0.7, (0.90, 0.84, 0.84))
+    mix(lips, (0.96, 0.80, 0.80))
+    # Lower lip a touch lighter, creases across both.
+    mix(lips * np.clip(vnoise(p * np.array([4.0, 1.0, 1.0]), 160.0), 0, 1), (0.92, 0.90, 0.90))
+    # Brows: many short hairs along an arch.
+    arch = ez + 0.0215 - 5.0 * (x - ex - 0.004) ** 2
+    band = np.exp(-((z - arch) / 0.0042) ** 4) * smooth01(0.008, 0.017, x) * smooth01(0.062, 0.050, x) * front
+    lean = z - 0.55 * x
+    strands = vnoise(np.stack([x * 260.0, lean * 1100.0, y * 100.0], axis=1), 1.0)
+    brow = band * smooth01(-0.35, 0.25, strands + 0.25 * vnoise(p, 900.0))
+    mix(np.clip(brow * 0.35 + band * 0.3, 0, 1), (0.45, 0.40, 0.38))
+    # Lash line.
+    lash = np.exp(-((np.hypot(x - ex, (z - ez) * 2.1) - 0.0135) / 0.0022) ** 2) * front * smooth01(ey, ey + 0.008, y)
+    mix(lash * 0.6 * smooth01(ez - 0.004, ez + 0.002, z), (0.4, 0.37, 0.36))
+    # Stubble over the jaw, chin and upper lip.
+    jaw = smooth01(ez - 0.050, ez - 0.066, z) * smooth01(HEAD_CUT + 0.075, HEAD_CUT + 0.10, z) * front
+    dots = smooth01(-0.25, 0.55, vnoise(p, 1500.0))
+    stubble = jaw * (1 - smooth01(0.1, 0.5, lips)) * (0.30 + 0.35 * dots)
+    rough = 0.56 + 0.04 * vnoise(p, 110.0) + 0.02 * vnoise(p, 500.0)
+    rough -= 0.05 * np.exp(-((z - ez - 0.05) / 0.04) ** 2) * front + 0.07 * nose + 0.05 * lips
+    colour = np.zeros((size, size, 3))
+    colour[covered] = tone * 0.88
+    surface = np.zeros((size, size, 3))
+    surface[covered] = np.stack([np.zeros(len(p)), rough, stubble], axis=1)
+    return (rgb_image("skin_colour", bleed(colour, covered.copy())),
+            rgb_image("skin_surface", bleed(surface, covered.copy()), colour=False))
+
+
+def iris_image(size=256):
+    y, x = (np.mgrid[0:size, 0:size] + 0.5) / size * 2 - 1
+    r = np.hypot(x, y)
+    a = np.arctan2(y, x)
+    p = np.stack([x.ravel(), y.ravel(), np.zeros(x.size)], axis=1)
+    white = np.zeros((size, size, 3)) + (0.78, 0.74, 0.70)
+    veins = np.clip(vnoise(p, 14.0).reshape(size, size) * 2 - 0.5, 0, 1) * smooth01(0.55, 0.95, r)
+    white += veins[..., None] * np.array([0.0, -0.22, -0.22])
+    white *= (1 - 0.25 * smooth01(0.6, 1.0, r))[..., None]
+    fibre = vnoise(np.stack([(a * 14).ravel(), (r * 5).ravel(), np.zeros(x.size)], axis=1), 1.0).reshape(size, size)
+    iris = np.zeros((size, size, 3)) + (0.17, 0.075, 0.030)
+    iris *= (1 + 0.55 * fibre + 0.9 * np.exp(-((r - 0.24) / 0.07) ** 2))[..., None]
+    iris *= (1 - 0.7 * smooth01(0.41, 0.50, r))[..., None]
+    out = np.where((r < 0.50)[..., None], iris, white)
+    edge = np.exp(-((r - 0.50) / 0.025) ** 2)[..., None]
+    out = out * (1 - edge * 0.55)
+    out = np.where((r < 0.19)[..., None], np.array([0.006, 0.004, 0.004]), out)
+    return rgb_image("iris", out)
+
+
+def lash_image(width=256, height=64):
+    y, x = np.mgrid[0:height, 0:width] + 0.5
+    x, y = x / width, y / height
+    rng = np.random.default_rng(12)
+    alpha = np.zeros((height, width))
+    for k in range(70):
+        root = (k + rng.uniform(-0.3, 0.3)) / 70
+        length = rng.uniform(0.6, 1.0)
+        bend = rng.uniform(-0.03, 0.03) + (root - 0.5) * 0.10
+        line = root + bend * (y / length) ** 2
+        alpha = np.maximum(alpha, (np.abs(x - line) < 0.0042 * (1.1 - y / length)) * (y < length))
+    alpha = np.maximum(alpha, y < 0.12)
+    rgba = np.zeros((height, width, 4), np.float32)
+    rgba[..., :3] = 0.02
+    rgba[..., 3] = alpha
+    img = bpy.data.images.new("lashes", width, height, alpha=True)
+    img.pixels.foreach_set(rgba.ravel())
+    img.pack()
+    return img
+
+
+def textured_material(name, image, roughness, tint=(1, 1, 1), alpha=None):
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    nodes, links = m.node_tree.nodes, m.node_tree.links
+    bsdf = next(n for n in nodes if n.type == "BSDF_PRINCIPLED")
+    bsdf.inputs["Roughness"].default_value = roughness
+    bsdf.inputs["Base Color"].default_value = srgb_to_linear(tint) + (1,)
+    m.use_backface_culling = alpha is None
+    if image is not None:
+        tex = nodes.new("ShaderNodeTexImage")
+        tex.image = image
+        if tint != (1, 1, 1):
+            mix = nodes.new("ShaderNodeMix")
+            mix.data_type = "RGBA"
+            mix.blend_type = "MULTIPLY"
+            mix.inputs["Factor"].default_value = 1.0
+            mix.inputs[7].default_value = srgb_to_linear(tint) + (1,)
+            links.new(tex.outputs["Color"], mix.inputs[6])
+            links.new(mix.outputs[2], bsdf.inputs["Base Color"])
+        else:
+            links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
+        if alpha == "clip":
+            cut_off = nodes.new("ShaderNodeMath")
+            cut_off.operation = "GREATER_THAN"
+            cut_off.inputs[1].default_value = 0.5
+            links.new(tex.outputs["Alpha"], cut_off.inputs[0])
+            links.new(cut_off.outputs[0], bsdf.inputs["Alpha"])
+    return m
+
+
+def head_materials(mats, colour, surface):
+    skin = textured_material("skin", colour, 0.55, tint=SKIN_TONE)
+    nodes, links = skin.node_tree.nodes, skin.node_tree.links
+    bsdf = next(n for n in nodes if n.type == "BSDF_PRINCIPLED")
+    tex = nodes.new("ShaderNodeTexImage")
+    tex.image = surface
+    split = nodes.new("ShaderNodeSeparateColor")
+    links.new(tex.outputs["Color"], split.inputs["Color"])
+    links.new(split.outputs["Green"], bsdf.inputs["Roughness"])
+    links.new(split.outputs["Blue"], bsdf.inputs["Metallic"])
+    mats["skin"] = skin
+    mats["eyes"] = textured_material("eyes", iris_image(), 0.25)
+    cornea = textured_material("cornea", None, 0.02, tint=(0.02, 0.02, 0.02))
+    bsdf = next(n for n in cornea.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
+    bsdf.inputs["Alpha"].default_value = 0.08
+    cornea.blend_method = "BLEND"
+    mats["cornea"] = cornea
+    mats["lashes"] = textured_material("lashes", lash_image(), 0.6, alpha="clip")
+    mats["hair"] = textured_material("hair", None, 0.75, tint=(0.05, 0.04, 0.035))
+    mats["teeth"] = textured_material("teeth", None, 0.3, tint=(0.80, 0.74, 0.64))
+    mats["mouth"] = textured_material("mouth", None, 0.4, tint=(0.40, 0.14, 0.14))
+
+
+def skinned_object(name, verts, faces, corner_uvs, face_mats, shade, weights, mats, arm_ob, shapes):
+    order = []
+    for m in face_mats:
+        if m not in order:
+            order.append(m)
+    me = bpy.data.meshes.new(name)
+    me.from_pydata([tuple(v) for v in verts], [], faces)
+    for m in order:
+        me.materials.append(mats[m])
+    me.polygons.foreach_set("material_index", np.array([order.index(m) for m in face_mats], np.int32))
+    me.polygons.foreach_set("use_smooth", np.ones(len(faces), bool))
+    flat = np.concatenate([np.asarray(u) for u in corner_uvs]).astype(np.float32)
+    me.uv_layers.new(name="UVMap").data.foreach_set("uv", flat.ravel())
+    col = me.color_attributes.new("Col", "FLOAT_COLOR", "POINT")
+    rgba = np.ones((len(verts), 4), np.float32)
+    rgba[:, :3] = shade if np.ndim(shade) == 2 else np.asarray(shade)[:, None]
+    col.data.foreach_set("color", rgba.ravel())
+    me.color_attributes.active_color = col
+    me.update()
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    bmesh.ops.triangulate(bm, faces=bm.faces)
+    bm.to_mesh(me)
+    bm.free()
+    ob = bpy.data.objects.new(name, me)
+    bpy.context.scene.collection.objects.link(ob)
+    write_weights(ob, weights)
+    if shapes:
+        ob.shape_key_add(name="Basis", from_mix=False)
+        for key, delta in shapes.items():
+            shape = ob.shape_key_add(name=key, from_mix=False)
+            shape.data.foreach_set("co", (verts + delta).astype(np.float32).ravel())
+    ob.parent = arm_ob
+    ob.modifiers.new("skin", "ARMATURE").object = arm_ob
+    tris = sum(len(f) - 2 for f in faces)
+    print("%s: %d triangles" % (name, tris))
+    return ob
+
+
+def eyeball(centre, radius):
+    """A ball with the iris on the front, and the clear dome over it."""
+    out = []
+    for mat, nu, nv, reach, swell in (("eyes", 24, 17, math.pi, 0.0), ("cornea", 16, 6, 0.62, 0.0011)):
+        uu, vv = np.meshgrid(np.linspace(0, 1, nu, endpoint=False), np.linspace(0, 1, nv))
+        az = uu.ravel() * 2 * math.pi
+        polar = vv.ravel() ** (1.4 if mat == "eyes" else 1.0) * (reach - 0.02) + 0.01
+        d = np.stack([np.sin(polar) * np.cos(az), np.cos(polar), np.sin(polar) * np.sin(az)], axis=1)
+        r = radius + 0.0001 + swell * np.clip(np.cos(polar / reach * math.pi * 0.5), 0, 1) if swell else radius
+        verts = centre + d * (np.asarray(r)[..., None] if swell else r)
+        faces = grid_faces(nu, nv, closed_u=True)
+        f0 = faces[len(faces) // 2]
+        if np.dot(np.cross(verts[f0[2]] - verts[f0[0]], verts[f0[3]] - verts[f0[1]]), d[f0[0]]) < 0:
+            faces = [f[::-1] for f in faces]
+        uv = np.stack([d[:, 0] * 0.5 + 0.5, d[:, 2] * 0.5 + 0.5], axis=1)
+        # The back of the ball only ever shows white.
+        uv[d[:, 1] < 0] = 0.03
+        out.append((mat, verts, faces, [uv[f] for f in faces]))
+    return out
+
+
+def refine(verts, faces, corner_uvs, region):
+    """Splits the faces of a region once more, curving them, for a round skull and clean ears."""
+    bm = bmesh.new()
+    bverts = [bm.verts.new(p) for p in verts]
+    layer = bm.loops.layers.uv.new("UVMap")
+    chosen = []
+    for f, uv, inside in zip(faces, corner_uvs, region):
+        face = bm.faces.new([bverts[i] for i in f])
+        for loop, value in zip(face.loops, uv):
+            loop[layer].uv = value
+        if inside:
+            chosen.append(face)
+    bm.normal_update()
+    edges = list({e for f in chosen for e in f.edges})
+    bmesh.ops.subdivide_edges(bm, edges=edges, cuts=1, use_grid_fill=True, smooth=0.8)
+    bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 4])
+    bm.normal_update()
+    bm.verts.index_update()
+    out_v = np.array([p.co[:] for p in bm.verts])
+    out_f = [[p.index for p in f.verts] for f in bm.faces]
+    out_uv = [np.array([loop[layer].uv[:] for loop in f.loops]) for f in bm.faces]
+    bm.free()
+    # The first vertices are the originals; new ones take the nearest original's binding.
+    near = np.arange(len(out_v))
+    for i in range(len(verts), len(out_v)):
+        near[i] = np.argmin(((verts - out_v[i]) ** 2).sum(axis=1))
+    return out_v, out_f, out_uv, near
+
+
+def brows(head, surface):
+    """Eyebrows as many fine hairs lying along the arch, each a tapered blade."""
+    rng = np.random.default_rng(31)
+    verts, faces = [], []
+    ez = head.eyes[1][0][2]
+    for centre, _radius in head.eyes:
+        s = 1.0 if centre[0] > 0 else -1.0
+        for _ in range(230):
+            t = rng.random()
+            x = 0.011 + t * 0.044
+            arch = ez + 0.0188 - 5.0 * (x - abs(centre[0]) - 0.004) ** 2
+            z = arch + rng.normal(0, 0.0022) * (1.0 - 0.6 * t)
+            # Hairs stand up at the nose end and sweep outward along the rest.
+            angle = 1.25 * max(0.0, 1.0 - t * 3.0) + 0.12 - 0.5 * max(0.0, t - 0.55) + rng.normal(0, 0.12)
+            length = rng.uniform(0.0055, 0.0095) * (1.0 - 0.45 * t)
+            path = []
+            for k in range(3):
+                u = k / 2.0
+                p = np.array([s * (x + math.cos(angle) * length * u), 0.3, z + math.sin(angle) * length * u])
+                hit = surface.cast(p[None, :], np.array([[0.0, -1.0, 0.0]]), 0.0, 0.3)
+                hit = surface.bvh.ray_cast(Vector(p), Vector((0, -1, 0)), 0.4)[0]
+                if hit is None:
+                    break
+                path.append(np.array(hit) + np.array([0, 0.0004 + 0.0005 * u, 0]))
+            # Round the temple a ray can land far behind: no hair that long.
+            if len(path) < 3 or max(np.linalg.norm(path[1] - path[0]), np.linalg.norm(path[2] - path[1])) > 0.006:
+                continue
+            side = np.array([-math.sin(angle) * s, 0.0, math.cos(angle)]) * 0.00022
+            base = len(verts)
+            verts += [path[0] - side, path[0] + side, path[1] - side * 0.7, path[1] + side * 0.7, path[2]]
+            for tri in ((0, 1, 3), (0, 3, 2), (2, 3, 4)):
+                face = [base + i for i in tri]
+                n = np.cross(verts[face[1]] - verts[face[0]], verts[face[2]] - verts[face[0]])
+                faces.append(face if n[1] > 0 else face[::-1])
+    return np.array(verts), faces
+
+
+def build_head(head, mats, arm_ob):
+    faces, uvs = head.parts[0]
+    everything = np.concatenate(uvs)
+    low, span = everything.min(axis=0), np.ptp(everything, axis=0)
+    atlas = [(u - low) / span * 0.99 + 0.005 for u in uvs]
+    colour, surface = paint_skin(head, atlas)
+    head_materials(mats, colour, surface)
+
+    verts, all_faces, all_uvs, face_mats, shade, weights = [], [], [], [], [], []
+    shape_parts = {k: [] for k in head.shapes}
+    offset = 0
+
+    def add(v, f, uv, mat, s, w, deltas):
+        nonlocal offset
+        verts.append(v)
+        all_faces.extend([[i + offset for i in face] for face in f])
+        all_uvs.extend(uv)
+        face_mats.extend([mat] * len(f))
+        shade.append(np.repeat(s[:, None], 3, axis=1))
+        weights.append(w)
+        for k in shape_parts:
+            shape_parts[k].append(deltas[k] if deltas else np.zeros((len(v), 3)))
+        offset += len(v)
+
+    base_weights = BASE["weights"].astype(float)
+    for number, mat in ((0, "skin"), (3, "lashes"), (4, "teeth"), (5, "teeth"), (6, "mouth")):
+        part_faces, _u = head.parts[number]
+        used, v, f = submesh(head.base_verts, part_faces)
+        w = base_weights[used]
+        deltas = {k: d[used] for k, d in head.shapes.items()}
+        if number == 0:
+            # Where no expression moves the skin and the outline shows: crown, back and ears.
+            still = sum(np.abs(d).sum(axis=1) for d in deltas.values()) < 1e-5
+            eye_z = head.eyes[0][0][2]
+            wanted = still & ((v[:, 2] > eye_z + 0.035) | (np.abs(v[:, 0]) > 0.064) | (v[:, 1] < 0.0))
+            region = [bool(wanted[list(face)].all()) for face in f]
+            v2, f, uv, near = refine(v, f, atlas, region)
+            deltas = {k: np.where((np.arange(len(v2)) < len(v))[:, None], d[near], 0.0) for k, d in deltas.items()}
+            v, w = v2, w[near]
+            s = occlusion(v, f)
+            skin_surface = Surface(v, f)
+        elif number == 3:
+            # Root to tip across the strip, corner to corner along the lid.
+            uv = []
+            across = np.zeros(len(v))
+            along = np.zeros(len(v))
+            for centre, radius in head.eyes:
+                mine = np.abs(v[:, 0] - centre[0]) < 0.03
+                d = np.linalg.norm(v[mine] - centre, axis=1)
+                across[mine] = (d - d.min()) / max(d.max() - d.min(), 1e-6)
+                along[mine] = (v[mine, 0] - centre[0]) / 0.036 + 0.5
+            coords = np.stack([along, across], axis=1)
+            uv = [coords[face] for face in f]
+            s = np.ones(len(v))
+        else:
+            uv = [u for u in box_uvs(v, f)]
+            s = occlusion(v, f, rays=12, reach=0.02) * (0.75 if number != 6 else 0.9)
+            # Set back so nothing shows through closed lips; the jaw shape still carries them.
+            v = v - np.array([0.0, 0.009, 0.0])
+        add(v, f, uv, mat, s, w, deltas)
+    head_weight = w_bone("Head")
+    hair_v, hair_f = brows(head, skin_surface)
+    add(hair_v, hair_f, box_uvs(hair_v, hair_f), "hair", np.ones(len(hair_v)), head_weight(hair_v), None)
+    for centre, radius in head.eyes:
+        for mat, v, f, uv in eyeball(centre, radius):
+            # The lids cast shade over the top of the eye.
+            s = 1.0 - 0.45 * smooth01(centre[2], centre[2] + radius * 0.7, v[:, 2])
+            add(v, f, uv, mat, s, head_weight(v), None)
+    skinned_object("Head_LOD0", np.concatenate(verts), all_faces, all_uvs, face_mats, np.concatenate(shade),
+                   np.concatenate(weights), mats, arm_ob, {k: np.concatenate(p) for k, p in shape_parts.items()})
+
+    used, v, f = submesh(head.base_verts, faces)
+    for level, target in ((1, 2400), (2, 420)):
+        lv, lf = decimate(v, f, target)
+        near = np.array([np.argmin(((v - q) ** 2).sum(axis=1)) for q in lv])
+        corner = np.zeros((len(v), 2))
+        for face, u in zip(f, atlas):
+            corner[face] = u
+        skinned_object("Head_LOD%d" % level, lv, lf, [corner[near[face]] for face in lf], ["skin"] * len(lf),
+                       np.ones(len(lv)), base_weights[used][near], mats, arm_ob, None)
+
+
+def helmet_liner(detail):
+    """Padding seen when the helmet is held or hung up."""
+    out = []
+    head = w_bone("Head")
+    n = [13, 7, 4][detail]
+    for az0, az1, el0, el1 in ((0.95, 2.05, -0.62, -0.20), (-2.05, -0.95, -0.62, -0.20), (2.3, 3.98, -0.42, -0.02),
+                               (-0.6, 0.6, -0.62, -0.50)):
+        u, v = np.meshgrid(np.linspace(0, 1, n), np.linspace(0, 1, 5 if detail < 2 else 3))
+        a = az0 + u.ravel() * (az1 - az0)
+        e = el0 + v.ravel() * (el1 - el0)
+        puff = 0.006 * np.sin(math.pi * u.ravel()) ** 0.5 * np.sin(math.pi * v.ravel()) ** 0.5
+        top = helmet_cast(a, e, -0.0145) - helmet_dirs(a, e) * puff[:, None]
+        under = helmet_cast(a, e, -0.012)
+        out.append(shell(top, under, n, 5 if detail < 2 else 3, "rubber", head))
+    return out
+
+
+def attachment(name, origin, arm_ob):
+    """An empty carried by the head bone: the thing a game picks up, carries or hangs on the bike."""
+    ob = bpy.data.objects.new(name, None)
+    bpy.context.scene.collection.objects.link(ob)
+    ob.parent = arm_ob
+    ob.parent_type = "BONE"
+    ob.parent_bone = "Head"
+    bpy.context.view_layer.update()
+    ob.matrix_world = Matrix.Translation(Vector(origin))
+    bpy.context.view_layer.update()
+    return ob
 
 
 main()
