@@ -69,8 +69,7 @@ jobs:
             /tmp/godot/godot --headless --path . --export-release "$1" "$2" 2>&1 | tee /tmp/export.log
             if grep -E "SCRIPT ERROR|Parse Error|^ERROR" /tmp/export.log; then echo "ERRORS WHILE EXPORTING"; exit 1; fi
             test -s "$2"
-            cp LICENSE "$(dirname "$2")/LICENSE.txt"
-            cp ASSET_LICENSES.md "$(dirname "$2")/ASSET_LICENSES.md"
+            /tmp/godot/godot --headless --path . --script res://installer/licences.gd -- "$PWD/$(dirname "$2")/licences"
           done
           ls -lR build
       - name: Ride every bike in the Linux build

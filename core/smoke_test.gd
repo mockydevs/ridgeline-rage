@@ -34,6 +34,7 @@ func _run() -> void:
 	_check(_game.garage != null, "the garage did not open")
 	for model: BikeModel in BikeCatalog.bikes():
 		await _ride(model.id)
+	await _real_map()
 	_finish()
 
 
@@ -55,6 +56,22 @@ func _ride(id: StringName) -> void:
 	print("SMOKE %s rode %.1f m" % [id, moved])
 	_game.session.garage_requested.emit()
 	await _screen()
+
+
+## The map is baked data that an export leaves out unless it is told to take it along.
+func _real_map() -> void:
+	var map := MaiMahiu.new()
+	add_child(map)
+	await get_tree().physics_frame
+	map.finish_collision()
+	await get_tree().physics_frame
+	var length: float = map.trail().get_baked_length()
+	_check(length > 4000.0, "Mai Mahiu: the trail is %.0f m long" % length)
+	var top: Vector3 = map.trail().get_point_position(0)
+	var ray := PhysicsRayQueryParameters3D.create(top + Vector3.UP * 20.0, top + Vector3.DOWN * 20.0)
+	_check(not map.get_world_3d().direct_space_state.intersect_ray(ray).is_empty(), "Mai Mahiu: no ground to ride on")
+	print("SMOKE Mai Mahiu has %.0f m of trail" % length)
+	map.queue_free()
 
 
 func _screen() -> void:
