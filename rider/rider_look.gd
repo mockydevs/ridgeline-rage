@@ -5,11 +5,14 @@ extends Resource
 ## A range of natural skin tones, light to deep.
 const SKIN_TONES: Array[Color] = [
 	Color(0.88, 0.70, 0.58), Color(0.78, 0.58, 0.44), Color(0.67, 0.47, 0.33),
-	Color(0.55, 0.37, 0.25), Color(0.45, 0.29, 0.20), Color(0.35, 0.22, 0.15),
-	Color(0.26, 0.16, 0.11),
+	Color(0.54, 0.39, 0.29), Color(0.43, 0.30, 0.22), Color(0.30, 0.205, 0.155),
+	Color(0.21, 0.145, 0.115),
 ]
 
+## Hair styles carried by the model, as meshes named Hair_<name>.
+const HAIR: PackedStringArray = ["shaved", "crop", "twists", "cornrows"]
 const LODS: int = 3
+const GROUPS: PackedStringArray = ["Rider", "Head", "Helmet", "Goggles"]
 const DUST := Color(0.42, 0.26, 0.15)
 const TEXTURES := "res://assets/textures/bike/"
 ## slot: [texture set, tiling, normal depth]. Slots not listed keep the weave baked into the model.
@@ -92,27 +95,77 @@ void fragment() {
 @export var boots: Color = Color(0.16, 0.16, 0.18)
 @export var rubber: Color = Color(0.045, 0.045, 0.05)
 @export var metal: Color = Color(0.62, 0.63, 0.65)
-@export var skin: Color = Color(0.45, 0.29, 0.20)
+@export var skin: Color = Color(0.30, 0.205, 0.155)
 @export_range(0, 999) var number: int = 0 ## 0 hides it
 @export_range(0.0, 1.0) var dirt: float = 0.25 ## 0 fresh kit, 1 caked
+@export var helmet_on: bool = true ## false shows the bare head; the helmet can then be carried or hung up
+@export_range(0.0, 1.0) var stubble: float = 0.7 ## short facial hair, 0 clean shaven
+@export_enum("shaved", "crop", "twists", "cornrows") var hair: String = "crop" ## tucked away under the helmet
+@export var hair_color: Color = Color(0.115, 0.075, 0.052)
+
+const SKIN_SHADER: String = """
+shader_type spatial;
+render_mode cull_back, depth_draw_opaque;
+
+uniform vec4 tint : source_color;
+uniform sampler2D colour_map : source_color, filter_linear_mipmap_anisotropic;
+uniform sampler2D surface_map : hint_default_white, filter_linear_mipmap;
+uniform sampler2D pore_map : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform float stubble = 1.0;
+
+void fragment() {
+	vec3 painted = texture(colour_map, UV).rgb;
+	vec3 surface = texture(surface_map, UV).rgb;
+	// The painted map sits below white so that it can brighten as well as darken.
+	vec3 base = tint.rgb * painted * 1.32;
+	ALBEDO = mix(base, vec3(0.012, 0.009, 0.008), surface.b * stubble * 0.85) * COLOR.rgb;
+	ROUGHNESS = surface.g;
+	SPECULAR = 0.3;
+	NORMAL_MAP = texture(pore_map, UV * 14.0).rgb;
+	NORMAL_MAP_DEPTH = 0.45;
+	SSS_STRENGTH = 0.25;
+}
+"""
 
 static var _shader: Shader
+static var _skin_shader: Shader
 
 
 ## Paints this look onto an instance of rider.glb.
 func apply_to(rider: Node3D) -> void:
 	var made: Dictionary[String, Material] = {}
-	var meshes: Array[MeshInstance3D] = _lods(rider)
-	for mesh: MeshInstance3D in meshes:
+	for group: String in GROUPS:
+		var meshes: Array[MeshInstance3D] = _lods(rider, group)
+		# A fresh instance shows all three levels on top of each other.
+		if meshes.size() == LODS and meshes.all(func(m: MeshInstance3D) -> bool: return m.visible):
+			for i: int in LODS:
+				meshes[i].visible = i == 0
+		for mesh: MeshInstance3D in meshes:
+			for surface: int in mesh.mesh.get_surface_count():
+				var base: Material = mesh.mesh.surface_get_material(surface)
+				var slot: String = base.resource_name
+				if not made.has(slot):
+					made[slot] = _material(slot, base as BaseMaterial3D)
+				mesh.set_surface_override_material(surface, made[slot])
+	for group: String in ["Helmet", "Goggles"]:
+		var carried := rider.find_child(group, true, false) as Node3D
+		if carried != null:
+			carried.visible = helmet_on
+	for style: String in HAIR:
+		var mesh := rider.find_child("Hair_" + style, true, false) as MeshInstance3D
+		if mesh == null:
+			continue
 		for surface: int in mesh.mesh.get_surface_count():
-			var base: Material = mesh.mesh.surface_get_material(surface)
-			var slot: String = base.resource_name
-			if not made.has(slot):
-				made[slot] = _material(slot, base as BaseMaterial3D)
-			mesh.set_surface_override_material(surface, made[slot])
-	# A fresh instance shows all three levels on top of each other.
-	if meshes.size() == LODS and meshes.all(func(m: MeshInstance3D) -> bool: return m.visible):
-		set_detail(rider, 0)
+			var base := mesh.mesh.surface_get_material(surface) as BaseMaterial3D
+			var copy := base.duplicate() as BaseMaterial3D
+			# Keeps its own name; only the colour is the rider's.
+			copy.albedo_color = hair_color
+			# A soft sheen, short of looking wet.
+			copy.roughness = 0.75
+			copy.metallic_specular = 0.18
+			mesh.set_surface_override_material(surface, copy)
+		mesh.set_meta(&"worn", style == hair and not helmet_on)
+		mesh.visible = style == hair and not helmet_on
 	var skeletons: Array[Node] = rider.find_children("*", "Skeleton3D", true, false)
 	if not skeletons.is_empty() and skeletons[0].find_children("*", "RiderCorrectives", false, false).is_empty():
 		skeletons[0].add_child(RiderCorrectives.new())
@@ -120,17 +173,23 @@ func apply_to(rider: Node3D) -> void:
 
 ## Shows one level: 0 close up, 1 nearby, 2 far off (which also stops the joint correction).
 static func set_detail(rider: Node3D, level: int) -> void:
-	var meshes: Array[MeshInstance3D] = _lods(rider)
-	for i: int in meshes.size():
-		meshes[i].visible = i == clampi(level, 0, LODS - 1)
+	for group: String in GROUPS:
+		var meshes: Array[MeshInstance3D] = _lods(rider, group)
+		for i: int in meshes.size():
+			meshes[i].visible = i == clampi(level, 0, LODS - 1)
+	# Hair is too fine to matter far off.
+	for style: String in HAIR:
+		var hair_mesh := rider.find_child("Hair_" + style, true, false) as MeshInstance3D
+		if hair_mesh != null:
+			hair_mesh.visible = level < 2 and hair_mesh.get_meta(&"worn", false)
 	for node: Node in rider.find_children("*", "RiderCorrectives", true, false):
 		(node as RiderCorrectives).active = level < 2
 
 
-static func _lods(rider: Node3D) -> Array[MeshInstance3D]:
+static func _lods(rider: Node3D, group: String) -> Array[MeshInstance3D]:
 	var out: Array[MeshInstance3D] = []
 	for i: int in LODS:
-		var mesh := rider.find_child("Rider_LOD%d" % i, true, false) as MeshInstance3D
+		var mesh := rider.find_child("%s_LOD%d" % [group, i], true, false) as MeshInstance3D
 		if mesh != null:
 			out.append(mesh)
 	return out
@@ -139,15 +198,16 @@ static func _lods(rider: Node3D) -> Array[MeshInstance3D]:
 func _material(slot: String, base: BaseMaterial3D) -> Material:
 	if slot == "number_panel":
 		return _number_material()
-	if slot == "goggle_lens" or slot == "skin" or slot == "eyes":
+	if slot == "skin":
+		return _skin_material(base)
+	if slot == "goggle_lens" or slot in ["eyes", "cornea", "glint", "lashes", "teeth", "mouth", "brows"]:
 		var copy := base.duplicate() as BaseMaterial3D
 		if slot == "goggle_lens":
 			copy.albedo_color = Color(goggle_lens, base.albedo_color.a)
-		elif slot == "skin":
-			copy.albedo_color = skin
-			copy.subsurf_scatter_enabled = true
-			copy.subsurf_scatter_strength = 0.2
-			copy.subsurf_scatter_skin_mode = true
+		elif slot == "brows" or slot == "lashes":
+			# Fine hair catches no sky; left shiny it reads as grey.
+			copy.roughness = 1.0
+			copy.metallic_specular = 0.1
 		return copy
 	if _shader == null:
 		_shader = Shader.new()
@@ -171,6 +231,21 @@ func _material(slot: String, base: BaseMaterial3D) -> Material:
 	elif base.normal_texture != null:
 		material.set_shader_parameter(&"normal_map", base.normal_texture)
 		material.set_shader_parameter(&"normal_depth", base.normal_scale)
+	return material
+
+
+func _skin_material(base: BaseMaterial3D) -> ShaderMaterial:
+	if _skin_shader == null:
+		_skin_shader = Shader.new()
+		_skin_shader.code = SKIN_SHADER
+	var material := ShaderMaterial.new()
+	material.resource_name = "skin"
+	material.shader = _skin_shader
+	material.set_shader_parameter(&"tint", skin)
+	material.set_shader_parameter(&"stubble", stubble)
+	material.set_shader_parameter(&"colour_map", base.albedo_texture)
+	material.set_shader_parameter(&"surface_map", base.roughness_texture)
+	material.set_shader_parameter(&"pore_map", load(TEXTURES + "seat_vinyl_normal.jpg"))
 	return material
 
 
