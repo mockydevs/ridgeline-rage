@@ -17,7 +17,7 @@ const LIMITS: Dictionary[StringName, Vector2] = {
 	&"front_radius": Vector2(0.2, 0.45), &"rear_radius": Vector2(0.2, 0.45),
 	&"front_inertia": Vector2(0.1, 3.0), &"rear_inertia": Vector2(0.1, 3.0),
 	&"front_travel": Vector2(0.08, 0.45), &"rear_travel": Vector2(0.08, 0.45),
-	&"spring_rate": Vector2(3000.0, 30000.0), &"compression_damping": Vector2(100.0, 4000.0),
+	&"spring_rate": Vector2(3000.0, 45000.0), &"compression_damping": Vector2(100.0, 4000.0),
 	&"rebound_damping": Vector2(100.0, 4000.0), &"bump_stop_start": Vector2(0.4, 0.95),
 	&"bump_stop_rate": Vector2(10000.0, 400000.0), &"grip_front": Vector2(0.4, 1.8),
 	&"grip_rear": Vector2(0.4, 1.8), &"peak_slip_ratio": Vector2(0.04, 0.4),

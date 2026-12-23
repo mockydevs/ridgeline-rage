@@ -1,0 +1,66 @@
+[gd_resource type="Resource" script_class="BikeModel" format=3]
+
+[ext_resource type="Script" path="res://data/bike_look.gd" id="1_5u1fv"]
+[ext_resource type="Script" path="res://data/bike_model.gd" id="2_uea6g"]
+[ext_resource type="Script" path="res://data/bike_spec.gd" id="3_osbij"]
+
+[sub_resource type="Resource" id="Resource_wpqd8"]
+script = ExtResource("1_5u1fv")
+engine = "parallel_twin"
+frame = "cradle"
+tank = "teardrop"
+front_fender = "low"
+headlight = "round"
+exhaust = "high_twin"
+protection = "bash_plate"
+tyre_tread = "standard"
+seat_height = 0.85
+rake_deg = 26.0
+bar_width = 0.84
+bar_rise = 0.11
+front_tyre_width = 0.1
+rear_tyre_width = 0.15
+primary = Color(0.35686275, 0.12156863, 0.101960786, 1)
+secondary = Color(0.8509804, 0.7882353, 0.6392157, 1)
+rim_color = Color(0.72156864, 0.7372549, 0.7607843, 1)
+seat_color = Color(0.3529412, 0.22745098, 0.13333334, 1)
+graphic = "stripe"
+
+[sub_resource type="Resource" id="Resource_hykv4"]
+script = ExtResource("3_osbij")
+bike_mass = 222.0
+wheelbase = 1.5
+com_height = 0.82
+com_to_front = 0.775
+rider_shift = 0.15
+front_radius = 0.33
+rear_radius = 0.32
+front_inertia = 0.72
+rear_inertia = 0.98
+front_travel = 0.17
+rear_travel = 0.15
+spring_rate = 27600.0
+compression_damping = 1210.0
+rebound_damping = 2020.0
+bump_stop_rate = 276000.0
+grip_front = 0.93
+grip_rear = 0.91
+torque_curve = PackedVector2Array(1100, 68, 3500, 90, 4500, 92, 7000, 80, 8000, 62)
+idle_rpm = 1100.0
+redline_rpm = 8000.0
+overall_ratios = PackedFloat32Array(13, 9.5, 7.6, 6.4, 5.5, 4.95)
+engine_brake_torque = 20.0
+shift_time = 0.18
+front_brake_torque = 720.0
+rear_brake_torque = 300.0
+
+[resource]
+script = ExtResource("2_uea6g")
+id = &"tsavo_1000"
+display_name = "Tsavo 1000 Heritage"
+category = "scrambler"
+description = "Old-style looks, big twin shove. Chrome, spokes and red dust: lovely on a murram road, a handful over deep ruts."
+tier = 4
+price = 12500
+spec = SubResource("Resource_hykv4")
+look = SubResource("Resource_wpqd8")

@@ -6,7 +6,7 @@ extends RefCounted
 
 const TICKS_PER_SECOND: float = 120.0
 const MAX_GAP_TICKS: int = 600 ## 5 s; a longer gap would excuse almost any jump
-const MAX_SPEED: float = 60.0 ## horizontal, m/s
+const MAX_SPEED: float = 80.0 ## horizontal, m/s; the fastest tuned bike does about 63 on the flat
 const MAX_VERTICAL_SPEED: float = 80.0
 const GRAVITY: float = 9.81
 const MAX_DRIVE_ACCELERATION: float = 10.0 ## tyres and engine, with margin

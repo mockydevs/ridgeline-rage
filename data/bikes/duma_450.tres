@@ -1,0 +1,60 @@
+[gd_resource type="Resource" script_class="BikeModel" format=3]
+
+[ext_resource type="Script" path="res://data/bike_look.gd" id="1_4e44i"]
+[ext_resource type="Script" path="res://data/bike_model.gd" id="2_3w7q1"]
+[ext_resource type="Script" path="res://data/bike_spec.gd" id="3_eq1is"]
+
+[sub_resource type="Resource" id="Resource_337km"]
+script = ExtResource("1_4e44i")
+headlight = "plate"
+seat_height = 0.96
+rake_deg = 27.2
+bar_width = 0.82
+front_tyre_width = 0.08
+rear_tyre_width = 0.12
+primary = Color(0.9098039, 0.6392157, 0.09019608, 1)
+secondary = Color(0.078431375, 0.06666667, 0.05882353, 1)
+frame_color = Color(0.7882353, 0.79607844, 0.8156863, 1)
+graphic = "chevron"
+number = 254
+
+[sub_resource type="Resource" id="Resource_t8wme"]
+script = ExtResource("3_eq1is")
+bike_mass = 111.0
+wheelbase = 1.485
+com_height = 0.92
+com_to_front = 0.735
+rider_shift = 0.23
+front_radius = 0.35
+rear_radius = 0.34
+front_inertia = 0.52
+rear_inertia = 0.7
+front_travel = 0.31
+rear_travel = 0.3
+spring_rate = 10300.0
+compression_damping = 780.0
+rebound_damping = 1210.0
+bump_stop_rate = 103000.0
+grip_front = 1.08
+grip_rear = 1.08
+torque_curve = PackedVector2Array(2000, 32, 4000, 43, 7000, 52, 9500, 44, 11500, 33)
+idle_rpm = 2000.0
+redline_rpm = 11500.0
+overall_ratios = PackedFloat32Array(23, 18, 14.8, 12.6, 10.9)
+engine_brake_torque = 10.0
+shift_time = 0.07
+front_brake_torque = 580.0
+rear_brake_torque = 280.0
+drag_area = 0.66
+
+[resource]
+script = ExtResource("2_3w7q1")
+id = &"duma_450"
+display_name = "Duma 450"
+category = "motocross"
+description = "Cheetah by name. Hits hard, revs high and soaks up big jumps. No lights, no rack, no patience."
+tier = 4
+price = 11000
+spec = SubResource("Resource_t8wme")
+look = SubResource("Resource_337km")
+blocked_slots = Array[StringName]([&"luggage", &"headlight", &"wind"])

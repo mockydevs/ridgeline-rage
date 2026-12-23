@@ -1,0 +1,63 @@
+[gd_resource type="Resource" script_class="BikeModel" format=3]
+
+[ext_resource type="Script" path="res://data/bike_look.gd" id="1_b5qfd"]
+[ext_resource type="Script" path="res://data/bike_model.gd" id="2_05yv3"]
+[ext_resource type="Script" path="res://data/bike_spec.gd" id="3_sn0m6"]
+
+[sub_resource type="Resource" id="Resource_sme4s"]
+script = ExtResource("1_b5qfd")
+tank = "none"
+seat = "trials"
+headlight = "plate"
+exhaust = "low_single"
+protection = "bash_plate"
+tyre_tread = "trials"
+seat_height = 0.67
+rake_deg = 23.5
+bar_width = 0.85
+bar_rise = 0.14
+front_tyre_width = 0.07
+rear_tyre_width = 0.1
+primary = Color(0.18431373, 0.49019608, 0.30980393, 1)
+secondary = Color(0.9137255, 0.9372549, 0.9019608, 1)
+number = 3
+
+[sub_resource type="Resource" id="Resource_d5i6x"]
+script = ExtResource("3_sn0m6")
+bike_mass = 74.0
+wheelbase = 1.31
+com_height = 0.8
+com_to_front = 0.69
+rider_shift = 0.28
+front_radius = 0.35
+front_inertia = 0.36
+rear_inertia = 0.45
+front_travel = 0.17
+rear_travel = 0.175
+spring_rate = 12800.0
+compression_damping = 530.0
+rebound_damping = 860.0
+bump_stop_rate = 128000.0
+grip_front = 1.15
+grip_rear = 1.15
+torque_curve = PackedVector2Array(1300, 21, 2500, 25, 4200, 24, 6000, 20, 8000, 14)
+idle_rpm = 1300.0
+redline_rpm = 8000.0
+overall_ratios = PackedFloat32Array(44, 35, 28, 19, 14, 11)
+engine_brake_torque = 6.0
+shift_time = 0.1
+front_brake_torque = 320.0
+rear_brake_torque = 170.0
+drag_area = 0.55
+
+[resource]
+script = ExtResource("2_05yv3")
+id = &"mbuzi_300"
+display_name = "Mbuzi 300"
+category = "trials"
+description = "Climbs like a goat. No seat worth the name, tiny tank, endless balance. Slow and steady over the silliest rocks."
+tier = 2
+price = 6000
+spec = SubResource("Resource_d5i6x")
+look = SubResource("Resource_sme4s")
+blocked_slots = Array[StringName]([&"luggage", &"headlight", &"wind", &"seat"])

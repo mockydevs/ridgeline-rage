@@ -1,0 +1,59 @@
+[gd_resource type="Resource" script_class="BikeModel" format=3]
+
+[ext_resource type="Script" path="res://data/bike_look.gd" id="1_uagma"]
+[ext_resource type="Script" path="res://data/bike_model.gd" id="2_dlpva"]
+[ext_resource type="Script" path="res://data/bike_spec.gd" id="3_mqm78"]
+
+[sub_resource type="Resource" id="Resource_0av3k"]
+script = ExtResource("1_uagma")
+frame = "cradle"
+tank = "teardrop"
+seat = "stepped"
+wind = "hand_guards"
+protection = "bash_plate"
+luggage = "tail_rack"
+tyre_tread = "standard"
+seat_height = 0.89
+rake_deg = 29.0
+bar_width = 0.84
+rear_tyre_width = 0.13
+primary = Color(0.16862746, 0.1764706, 0.19215687, 1)
+secondary = Color(0.7607843, 0.34117648, 0.101960786, 1)
+graphic = "stripe"
+
+[sub_resource type="Resource" id="Resource_3p8aa"]
+script = ExtResource("3_mqm78")
+bike_mass = 166.0
+wheelbase = 1.49
+com_height = 0.91
+com_to_front = 0.76
+rider_shift = 0.18
+front_inertia = 0.62
+rear_inertia = 0.85
+front_travel = 0.26
+rear_travel = 0.26
+spring_rate = 13800.0
+compression_damping = 770.0
+rebound_damping = 1190.0
+bump_stop_rate = 138000.0
+grip_front = 0.97
+grip_rear = 0.97
+torque_curve = PackedVector2Array(1300, 40, 3000, 50, 4600, 54, 6400, 47.8, 7500, 36)
+idle_rpm = 1300.0
+redline_rpm = 7500.0
+overall_ratios = PackedFloat32Array(15.5, 11, 8.6, 7, 5.85)
+engine_brake_torque = 14.0
+shift_time = 0.2
+rear_brake_torque = 250.0
+drag_area = 0.75
+
+[resource]
+script = ExtResource("2_dlpva")
+id = &"nyati_650"
+display_name = "Nyati 650"
+category = "dual_sport"
+description = "Stubborn as a buffalo. An old-school big single that pulls from low down and will carry your bags to the far side of the county."
+tier = 3
+price = 7500
+spec = SubResource("Resource_3p8aa")
+look = SubResource("Resource_0av3k")
