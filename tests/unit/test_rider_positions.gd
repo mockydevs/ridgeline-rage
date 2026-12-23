@@ -1,0 +1,94 @@
+extends TestCase
+## Each riding situation reads as its own posture, and hands and boots stay put in all of them.
+
+const Rig = preload("res://tests/unit/rider_rig.gd")
+
+
+## Puts the frozen bike into a situation and lets the rider settle into it.
+func _ride(rig: Rig, speed: float, pitch: float, lean: float, front: bool, rear: bool, brake: float, weight: float) -> void:
+	rig.bike.basis = Basis(Vector3.BACK, -lean) * Basis(Vector3.RIGHT, pitch)
+	rig.visual.global_transform = rig.bike.global_transform
+	rig.bike.front_wheel.contact = front
+	rig.bike.rear_wheel.contact = rear
+	rig.bike.linear_velocity = -rig.bike.basis.z * speed
+	rig.input.front_brake = brake
+	rig.input.weight = weight
+	rig.bike.air_time = 0.0 if front or rear else 1.0
+	rig.figure.on_respawn()
+	for i: int in 60:
+		rig.figure.update_pose(1.0 / 60.0)
+
+
+func _spot(rig: Rig, bone: String) -> Vector3:
+	return rig.figure.global_transform.affine_inverse() * rig.bone(bone).origin
+
+
+func _sample(rig: Rig, label: String) -> Dictionary:
+	check_between(rig.hand_error(), 0.0, 0.015, label + " hands")
+	if label != "corner":
+		check_between(rig.foot_error(), 0.0, 0.015, label + " boots")
+	rig.check_joints(label)
+	var hips: Vector3 = _spot(rig, "Hips")
+	var chest: Vector3 = _spot(rig, "Neck")
+	# Lean of the trunk from true vertical, forwards positive.
+	var world: Vector3 = rig.figure.global_basis * (chest - hips)
+	return {"hips": hips, "trunk": atan2(-world.z, world.y), "right_elbow": _spot(rig, "RightLowerArm"),
+			"right_foot": _spot(rig, "RightFoot")}
+
+
+func test_postures_differ_the_way_riders_do() -> void:
+	var rig: Rig = Rig.new(self, &"savanna_450")
+	_ride(rig, 8.0, 0.0, 0.0, true, true, 0.0, 0.0)
+	var cruise: Dictionary = _sample(rig, "cruise")
+	_ride(rig, 8.0, 0.55, 0.0, false, true, 0.0, -0.6)
+	var wheelie: Dictionary = _sample(rig, "wheelie")
+	_ride(rig, 7.0, 0.5, 0.0, true, true, 0.0, 0.6)
+	var climb: Dictionary = _sample(rig, "climb")
+	_ride(rig, 7.0, -0.45, 0.0, true, true, 0.0, -0.8)
+	var descent: Dictionary = _sample(rig, "descent")
+	_ride(rig, 14.0, 0.0, 0.0, true, true, 1.0, -0.6)
+	var braking: Dictionary = _sample(rig, "braking")
+	_ride(rig, 14.0, 0.0, 0.0, false, false, 0.0, 0.0)
+	var flight: Dictionary = _sample(rig, "flight")
+	_ride(rig, 16.0, 0.0, 0.6, true, true, 0.0, 0.0)
+	var corner: Dictionary = _sample(rig, "corner")
+
+	check(wheelie["hips"].z - cruise["hips"].z > 0.03 and wheelie["hips"].y - cruise["hips"].y > 0.1,
+			"wheelie: up and back %s from %s" % [wheelie["hips"], cruise["hips"]])
+	check(climb["trunk"] - wheelie["trunk"] > 0.15, "climb: chest goes forward %.2f against %.2f" % [climb["trunk"], wheelie["trunk"]])
+	check(climb["trunk"] > 0.15, "climb: trunk ahead of vertical %.2f" % climb["trunk"])
+	check(descent["hips"].z - cruise["hips"].z > 0.3, "descent: hips far back")
+	check(braking["hips"].z - cruise["hips"].z > 0.12, "braking: weight back")
+	check(flight["hips"].y - cruise["hips"].y > 0.1, "flight: standing")
+	check(corner["right_foot"].z < cruise["right_foot"].z - 0.2, "fast corner: inside leg forward")
+	check(corner["right_foot"].y > 0.2, "fast corner: inside boot clear of the ground")
+	rig.free_all()
+
+
+func test_upright_bikes_sit_up_and_motocrossers_attack() -> void:
+	var trunk: Dictionary = {}
+	for id: StringName in [&"tumaini_150", &"duma_450"]:
+		var rig: Rig = Rig.new(self, id)
+		_ride(rig, 10.0, 0.0, 0.0, true, true, 0.0, 0.0)
+		trunk[id] = _sample(rig, String(id))["trunk"]
+		rig.free_all()
+	check(trunk[&"duma_450"] - trunk[&"tumaini_150"] > 0.08, "motocross leans further forward: %.2f, boda %.2f"
+			% [trunk[&"duma_450"], trunk[&"tumaini_150"]])
+
+
+func test_hands_and_feet_can_let_go() -> void:
+	var rig: Rig = Rig.new(self, &"savanna_450")
+	_ride(rig, 10.0, 0.0, 0.0, false, false, 0.0, 0.0)
+	var intent: RiderPose.Intent = rig.figure.intent
+	var mounts: RiderPose.Mounts = rig.figure._mounts
+	var hand: Vector3 = mounts.grips[1].origin + Vector3(0.15, 0.2, 0.1)
+	var foot: Vector3 = mounts.pegs[0] + Vector3(-0.3, 0.25, 0.1)
+	intent.hand_free = Vector2(0.0, 1.0)
+	intent.hand_at[1] = hand
+	intent.foot_free = Vector2(1.0, 0.0)
+	intent.foot_at[0] = foot
+	rig.figure.pose.solve(intent, mounts)
+	check_between(rig.figure.pose.palm_point(1).distance_to(hand), 0.0, 0.02, "free hand goes where sent")
+	check_between(rig.figure.pose.sole_point(0).distance_to(foot), 0.0, 0.02, "free boot goes where sent")
+	check_between(rig.figure.pose.palm_point(0).distance_to(mounts.grips[0].origin), 0.0, 0.015, "the other hand holds on")
+	rig.free_all()

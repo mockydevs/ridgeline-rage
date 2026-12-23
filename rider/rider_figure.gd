@@ -1,0 +1,463 @@
+class_name RiderFigure
+extends Node3D
+## The person on one bike: poses them while riding, throws them as a ragdoll in a crash and brings
+## them back.
+##
+## Add it to the tree (anywhere in the bike's world), call setup() once the visual is built, then
+## update_pose() every frame after the visual is posed. It places itself on the visual, so its
+## parent does not matter. One per bike: nothing here assumes a single player.
+
+signal recovered
+
+const MODEL_PATH: String = "res://assets/rider/rider.glb"
+const FAR_INTERVAL: float = 1.0 / 30.0 ## s between pose updates at detail 2
+const ABSORB_STEP: float = 1.0 / 240.0
+const ABSORB_STIFFNESS: float = 310.0 ## 1/s^2, legs as a spring at about 2.8 Hz
+const ABSORB_DAMPING: float = 19.0 ## 1/s
+const GRAVITY: float = 9.8
+
+var pose: RiderPose
+var ragdoll: RiderRagdoll
+## What plays after a crash; replace it before recover_to_bike() to change the performance.
+var recovery: RiderRecovery = RiderMotionRecovery.new() if RiderMotionRecovery.available() else RiderRecovery.new()
+var intent: RiderPose.Intent = RiderPose.Intent.new()
+var reactions: RiderReactions = RiderReactions.new()
+
+var _bike: Bike
+var _visual: BikeVisual
+var _model: Node3D
+var _mounts: RiderPose.Mounts = RiderPose.Mounts.new()
+var _detail: int = 0
+var _stands_always: float = 0.0 ## trials bikes have nowhere to sit
+var _upright: float = 0.0
+var _recovering: bool = false
+var _seated_hips: Vector3 = Vector3.ZERO ## where the hips were on the bike, in bike space
+
+var _fresh: bool = true ## the next update snaps to its targets
+var _waited: float = 0.0
+var _velocity: Vector3 = Vector3.ZERO ## last velocity sampled while riding
+var _accel: Vector3 = Vector3.ZERO ## smoothed, world space
+var _velocity_age: float = 0.0
+var _compression: Vector2 = Vector2.ZERO
+var _rough: float = 0.0
+var _stand_lag: float = 0.0
+var _absorb_speed: float = 0.0
+var _pitch: float = 0.0
+var _pitch_rate: float = 0.0
+var _jolt: Vector3 = Vector3.ZERO
+var _curl: PackedFloat32Array = [1.0, 1.0] ## how closed each hand is
+
+
+func setup(bike: Bike, visual: BikeVisual) -> void:
+	_drop_ragdoll()
+	_recovering = false
+	_bike = bike
+	_visual = visual
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	if _model == null:
+		_load_model()
+	var look: BikeLook = visual.get(&"_look") as BikeLook
+	_mounts.knee_width = 0.19
+	_stands_always = 0.0
+	_upright = 0.0
+	if look != null:
+		_mounts.knee_width = {"slim": 0.18, "rally": 0.205, "adventure": 0.23, "teardrop": 0.185, "none": 0.15}.get(look.tank, 0.19)
+		_stands_always = 0.85 if look.seat == "trials" else 0.0
+		# Benches and stepped seats are for sitting up; a bare motocrosser is for attacking.
+		if look.seat == "bench" or look.seat == "stepped":
+			_upright = 1.0
+		elif look.seat == "flat" and look.wind == "none" and look.luggage == "none":
+			_upright = -1.0
+	_fresh = true
+
+
+func update_pose(delta: float) -> void:
+	if pose == null or not is_instance_valid(_visual):
+		return
+	if _recovering:
+		_recover(delta)
+		return
+	global_transform = _visual.global_transform
+	if ragdoll != null:
+		ragdoll.drive(pose, global_transform)
+		return
+	if _detail >= 2 and not _fresh:
+		_waited += delta
+		if _waited < FAR_INTERVAL:
+			return
+		delta = _waited
+	_waited = 0.0
+	for side: int in 2:
+		_mounts.grips[side] = _visual.grip_transform(side == 1)
+		_mounts.pegs[side] = _visual.peg_transform(side == 1).origin
+	_mounts.seat = _visual.seat_transform().origin
+	_think(clampf(delta, 0.0, 0.1))
+	pose.solve(intent, _mounts)
+	for side: int in 2:
+		# A slipping hand only half opens, and no faster than fingers can.
+		var curl: float = move_toward(_curl[side], 1.0 - 0.7 * smoothstep(0.1, 0.8, intent.hand_free[side]), 3.0 * delta)
+		if _detail < 2 and absf(curl - _curl[side]) > 0.001:
+			_curl[side] = curl
+			pose.set_fingers(curl, side)
+	_fresh = false
+
+
+## A blow to the rider: a kick, another bike, a branch. `impulse` is in N s, both in world space.
+func apply_hit(world_point: Vector3, impulse: Vector3) -> void:
+	if pose == null:
+		return
+	if ragdoll != null:
+		var nearest: RigidBody3D = ragdoll.bodies[0]
+		for body: RigidBody3D in ragdoll.bodies:
+			if body.global_position.distance_squared_to(world_point) < nearest.global_position.distance_squared_to(world_point):
+				nearest = body
+		nearest.apply_impulse(impulse, world_point - nearest.global_position)
+		return
+	if _recovering:
+		return
+	var to_figure: Transform3D = global_transform.affine_inverse()
+	reactions.hit(to_figure * world_point, to_figure.basis * impulse, pose.joint[RiderPose.HIPS],
+			_bike.forward_speed())
+
+
+## Lets go of the bike. Call when the bike crashes.
+func on_crash() -> void:
+	if pose == null or ragdoll != null or not is_inside_tree() or not is_instance_valid(_bike):
+		return
+	_recovering = false
+	if _fresh:
+		update_pose(0.0)
+	var velocity: Vector3 = _bike.linear_velocity
+	# Hitting something stops the bike at once; the rider carries on.
+	if _velocity.length() > velocity.length() + 2.0:
+		velocity = _velocity
+	ragdoll = RiderRagdoll.new()
+	_seated_hips = Vector3(0.0, _mounts.seat.y + 0.12 * pose.size, _mounts.seat.z + 0.08)
+	ragdoll.name = "Ragdoll"
+	add_child(ragdoll)
+	var centre: Vector3 = _bike.global_transform * _bike.center_of_mass
+	ragdoll.start(pose, global_transform, velocity, _bike.angular_velocity, centre, _bike)
+	pose.set_fingers(0.0)
+	_curl = PackedFloat32Array([0.0, 0.0])
+	_bike.set_rider_collision(false)
+
+
+## True once a thrown rider has all but stopped moving.
+func is_at_rest() -> bool:
+	if ragdoll == null:
+		return false
+	for body: RigidBody3D in ragdoll.bodies:
+		if body.linear_velocity.length_squared() > 0.25:
+			return false
+	return true
+
+
+## Gets up from wherever the ragdoll lies and onto the bike standing at bike_transform. Emits
+## `recovered` once seated; on_respawn() cuts it short. While it runs, get_bike_lift() says how
+## far the rider has heaved the bike up, for whoever is moving the fallen bike.
+func recover_to_bike(bike_transform: Transform3D) -> void:
+	if ragdoll == null:
+		return
+	global_transform = _visual.global_transform
+	ragdoll.drive(pose, global_transform)
+	remove_child(ragdoll)
+	ragdoll.queue_free()
+	ragdoll = null
+	_recovering = true
+	recovery.begin(self, bike_transform, bike_transform * _seated_hips)
+
+
+func get_bike_lift() -> float:
+	return recovery.lift if _recovering else 1.0
+
+
+func detail() -> int:
+	return _detail
+
+
+## Poses the rider seated at rest on a bike standing at bike_transform and returns where the
+## figure is for that. For recoveries, which blend into it.
+func seat_now(bike_transform: Transform3D) -> Transform3D:
+	pose.skeleton.reset_bone_poses()
+	pose.set_fingers(1.0 if _detail < 2 else 0.0)
+	var still := RiderPose.Intent.new()
+	still.world_up = bike_transform.basis.orthonormalized().transposed() * Vector3.UP
+	for side: int in 2:
+		_mounts.grips[side] = _visual.grip_transform(side == 1)
+		_mounts.pegs[side] = _visual.peg_transform(side == 1).origin
+	_mounts.seat = _visual.seat_transform().origin
+	global_transform = bike_transform
+	pose.solve(still, _mounts)
+	return bike_transform
+
+
+func is_recovering() -> bool:
+	return _recovering
+
+
+## Back on the bike. Call after the bike has been reset and the visual posed there.
+func on_respawn() -> void:
+	_drop_ragdoll()
+	_recovering = false
+	if is_instance_valid(_bike):
+		_bike.set_rider_collision(true)
+	if pose != null:
+		# A recovery poses bones the riding pose never touches.
+		pose.skeleton.reset_bone_poses()
+		pose.set_fingers(1.0 if _detail < 2 else 0.0)
+	_curl = PackedFloat32Array([1.0, 1.0])
+	_fresh = true
+	update_pose(0.0)
+
+
+## 0 full, 1 without the small motions, 2 for distant riders: no fingers, 30 Hz, no layers that
+## cannot be seen.
+func set_detail(level: int) -> void:
+	_detail = clampi(level, 0, 2)
+	if pose == null:
+		return
+	pose.set_fingers(1.0 if _detail < 2 else 0.0)
+	_curl = PackedFloat32Array([1.0, 1.0])
+	for node: Node in _model.find_children("*", "MeshInstance3D", true, false):
+		var mesh: MeshInstance3D = node
+		# A model may carry its own levels of detail, one of which shows.
+		var lod: int = String(mesh.name).find("_LOD")
+		if lod >= 0:
+			mesh.visible = String(mesh.name).substr(lod + 4).to_int() == _detail
+		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if _detail >= 2 \
+				else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+
+
+## Where the rider is, for the camera.
+func get_ragdoll_position() -> Vector3:
+	if _recovering:
+		return recovery.hips_position()
+	if ragdoll != null:
+		return ragdoll.pelvis_position()
+	if pose == null:
+		return global_position
+	return global_transform * pose.joint[RiderPose.HIPS]
+
+
+func _recover(delta: float) -> void:
+	if recovery.step(delta):
+		on_respawn()
+		recovered.emit()
+
+
+func _drop_ragdoll() -> void:
+	if ragdoll == null:
+		return
+	remove_child(ragdoll)
+	ragdoll.queue_free()
+	ragdoll = null
+	if is_instance_valid(_bike):
+		_bike.set_rider_collision(true)
+
+
+func _load_model() -> void:
+	if ResourceLoader.exists(MODEL_PATH):
+		var scene: PackedScene = load(MODEL_PATH) as PackedScene
+		if scene != null:
+			_model = scene.instantiate() as Node3D
+			if _find_skeleton(_model) == null or not RiderPose.has_all_bones(_find_skeleton(_model)):
+				push_warning("%s lacks the humanoid bones; using the stand-in rider." % MODEL_PATH)
+				_model.free()
+				_model = null
+	if _model == null:
+		_model = RiderStandIn.build()
+	add_child(_model)
+	var skeleton: Skeleton3D = _find_skeleton(_model)
+	var to_figure: Transform3D = _relative(skeleton)
+	# A model made facing +Z is turned round.
+	var foot: int = skeleton.find_bone("LeftFoot")
+	var toes: int = skeleton.find_bone("LeftToes")
+	if toes >= 0 and (to_figure * skeleton.get_bone_global_rest(toes).origin).z \
+			> (to_figure * skeleton.get_bone_global_rest(foot).origin).z:
+		_model.transform = Transform3D(Basis(Vector3.UP, PI), Vector3.ZERO) * _model.transform
+		to_figure = _relative(skeleton)
+	pose = RiderPose.new()
+	pose.bind(skeleton, to_figure)
+	set_detail(_detail)
+
+
+func _relative(node: Node3D) -> Transform3D:
+	var result: Transform3D = node.transform
+	var above: Node = node.get_parent()
+	while above != self and above is Node3D:
+		result = (above as Node3D).transform * result
+		above = above.get_parent()
+	return result
+
+
+static func _find_skeleton(root: Node) -> Skeleton3D:
+	if root is Skeleton3D:
+		return root
+	var found: Array[Node] = root.find_children("*", "Skeleton3D", true, false)
+	return null if found.is_empty() else found[0]
+
+
+static func _ease(value: float, target: float, rate: float, dt: float) -> float:
+	return lerpf(value, target, 1.0 - exp(-rate * dt))
+
+
+## Turns what the bike is doing into what the body should do, smoothed at rates per second.
+func _think(dt: float) -> void:
+	var bike: Bike = _bike
+	var snap: bool = _fresh
+	var basis_: Basis = _visual.global_basis.orthonormalized()
+	var velocity: Vector3 = bike.linear_velocity
+	var speed: float = velocity.dot(-basis_.z)
+	var forward: Vector3 = -basis_.z
+	var pitch: float = asin(clampf(forward.y, -1.0, 1.0))
+	var compression := Vector2(bike.front_wheel.compression, bike.rear_wheel.compression)
+	if snap:
+		_velocity = velocity
+		_compression = compression
+		_accel = Vector3.ZERO
+		_velocity_age = 0.0
+		_rough = 0.0
+		_absorb_speed = 0.0
+		_pitch = pitch
+		_pitch_rate = 0.0
+
+	# The bike moves in physics steps, frames do not: measure over the time between changes.
+	_velocity_age += dt
+	_jolt = Vector3.ZERO
+	if velocity != _velocity or _velocity_age > 0.05:
+		if _velocity_age > 0.0:
+			var change: Vector3 = velocity - _velocity
+			_jolt = basis_.transposed() * (change - _accel * _velocity_age)
+			_accel = _accel.lerp((change / _velocity_age).limit_length(60.0), 1.0 - exp(-30.0 * _velocity_age))
+			var shaking: float = (absf(compression.x - _compression.x) + absf(compression.y - _compression.y)) / _velocity_age
+			_rough = _ease(_rough, minf(shaking, 3.0), 3.0, _velocity_age)
+		_velocity = velocity
+		_compression = compression
+		_velocity_age = 0.0
+	if dt > 0.0:
+		_pitch_rate = _ease(_pitch_rate, clampf((pitch - _pitch) / dt, -4.0, 4.0), 10.0, dt)
+		_pitch = pitch
+
+	var input: RiderInput = bike.input
+	var across: Vector3 = _mounts.grips[1].basis.x
+	var steer: float = atan2(across.z, across.x)
+	var lean: float = atan2(-basis_.x.y, basis_.y.y)
+	var load_: float = (_accel.y + GRAVITY) / GRAVITY
+	var airborne: bool = bike.air_time > 0.12 or load_ < 0.25
+	var moving: float = smoothstep(0.5, 2.5, absf(speed))
+
+	var decel: float = -_accel.dot(forward) * signf(speed)
+	var brake: float = smoothstep(2.5, 7.5, decel)
+	if input != null:
+		brake = maxf(brake, input.front_brake)
+	brake *= smoothstep(1.0, 4.0, speed)
+	var weight: float = clampf(input.weight, -1.0, 1.0) if input != null else 0.0
+
+	# A wheel in the air and the nose up on the other is a wheelie; both wheels on a slope is a climb or a drop.
+	var wheelie: float = 0.0
+	if not airborne and bike.rear_wheel.contact and not bike.front_wheel.contact:
+		wheelie = smoothstep(0.1, 0.28, pitch) * moving
+	var climb: float = 0.0 if airborne else smoothstep(0.17, 0.4, pitch) * moving * (1.0 - wheelie)
+	var descent: float = 0.0 if airborne else smoothstep(0.15, 0.36, -pitch) * moving
+	# The face of a jump: the nose swings up fast at speed.
+	var preload_: float = 0.0 if airborne else smoothstep(0.25, 0.9, _pitch_rate) * smoothstep(6.0, 10.0, speed) * (1.0 - wheelie)
+	var corner: float = 0.0 if airborne else smoothstep(8.0, 12.0, speed) * smoothstep(0.25, 0.5, absf(lean)) * signf(lean)
+
+	var stand: float = smoothstep(0.18, 0.5, _rough) * moving
+	stand = maxf(stand, 1.0 if airborne else 0.0)
+	stand = maxf(stand, _stands_always * moving)
+	stand = maxf(stand, maxf(wheelie, maxf(descent, 0.75 * climb)))
+	stand = maxf(stand, 0.6 * brake * smoothstep(6.0, 12.0, speed))
+	stand = maxf(stand, preload_)
+	stand *= 1.0 - 0.8 * absf(corner)
+
+	var tight: float = maxf(smoothstep(0.2, 0.4, absf(steer)), smoothstep(0.3, 0.5, absf(lean)))
+	var slow: float = smoothstep(0.8, 1.8, speed) * (1.0 - smoothstep(6.0, 9.0, speed))
+	var side: float = signf(lean) if absf(lean) > 0.12 else signf(steer)
+	var foot_out: float = 0.0 if airborne else side * tight * slow
+
+	var tuck: float = smoothstep(19.0, 27.0, speed) * (1.0 - brake) * (1.0 - 0.6 * stand)
+	# Eyes go to the corner before the bike does.
+	var asked: float = input.steer if input != null else 0.0
+	var look: float = clampf(steer * 0.8 + lean * 0.5 + asked * 0.45, -0.9, 0.9)
+	var absorb: float = clampf((1.0 - load_) * 0.075, -0.17, 0.05)
+
+	if snap:
+		reactions.reset(int(get_instance_id() % 100003), lean)
+		_stand_lag = stand
+		intent.stand = stand
+		intent.weight = weight
+		intent.tuck = tuck
+		intent.brake = brake
+		intent.lean = lean
+		intent.chest_lean = lean
+		intent.steer = steer
+		intent.foot_out = foot_out
+		intent.look = look
+		intent.absorb = absorb
+		intent.wheelie = wheelie
+		intent.climb = climb
+		intent.descent = descent
+		intent.takeoff = preload_
+		intent.flight = 1.0 if airborne else 0.0
+		intent.corner = corner
+	else:
+		# Quick to rise, slower to sit back down; twice smoothed so it never starts with a jolt.
+		_stand_lag = _ease(_stand_lag, stand, 9.0 if stand > _stand_lag else 2.0, dt)
+		intent.stand = _ease(intent.stand, _stand_lag, 8.0, dt)
+		intent.weight = _ease(intent.weight, weight, 7.0, dt)
+		intent.tuck = _ease(intent.tuck, tuck, 3.0, dt)
+		intent.brake = _ease(intent.brake, brake, 7.0, dt)
+		# Head first, then chest, then hips.
+		intent.look = _ease(intent.look, look, 8.0, dt)
+		intent.chest_lean = _ease(intent.chest_lean, lean, 14.0, dt)
+		intent.lean = _ease(intent.lean, lean, 8.0, dt)
+		intent.steer = _ease(intent.steer, steer, 10.0, dt)
+		intent.foot_out = _ease(intent.foot_out, foot_out, 4.5, dt)
+		intent.wheelie = _ease(intent.wheelie, wheelie, 6.0, dt)
+		intent.climb = _ease(intent.climb, climb, 4.0, dt)
+		intent.descent = _ease(intent.descent, descent, 4.0, dt)
+		intent.takeoff = _ease(intent.takeoff, preload_, 10.0, dt)
+		intent.flight = _ease(intent.flight, 1.0 if airborne else 0.0, 7.0, dt)
+		intent.corner = _ease(intent.corner, corner, 4.0, dt)
+		var steps: int = ceili(dt / ABSORB_STEP)
+		for i: int in steps:
+			var h: float = dt / steps
+			_absorb_speed += (ABSORB_STIFFNESS * (absorb - intent.absorb) - ABSORB_DAMPING * _absorb_speed) * h
+			intent.absorb = clampf(intent.absorb + _absorb_speed * h, -0.19, 0.07)
+
+	intent.upright = _upright * (1.0 - intent.stand)
+	intent.world_up = basis_.transposed() * Vector3.UP
+	_react(dt, lean, speed, load_, airborne)
+
+
+func _react(dt: float, lean: float, speed: float, load_: float, airborne: bool) -> void:
+	if _detail >= 2:
+		intent.sway = Vector3.ZERO
+		intent.nod = Vector2.ZERO
+		intent.hand_free = Vector2.ZERO
+		intent.dab = 0.0
+		intent.breath = 0.0
+		intent.buzz = Vector3.ZERO
+		return
+	reactions.update(dt, lean, speed, _jolt, load_, _rough, not airborne, pose.joint[RiderPose.HIPS])
+	intent.sway = reactions.sway
+	intent.nod = reactions.nod
+	intent.dab = reactions.dab
+	intent.hand_free = reactions.hand_off
+	for side: int in 2:
+		var s: float = -1.0 if side == 0 else 1.0
+		intent.hand_at[side] = _mounts.grips[side].origin + Vector3(s * 0.08, 0.12, 0.07)
+	var small: bool = _detail == 0
+	intent.droop = reactions.droop if small else Vector2.ZERO
+	intent.foot_shift = reactions.foot_shift if small else Vector2.ZERO
+	intent.shrug = reactions.shrug if small else 0.0
+	intent.bias = reactions.bias if small else 0.0
+	intent.breath = reactions.breath if small else 0.0
+	if small:
+		intent.look += reactions.glance * dt * 4.0
+		var revs: float = clampf(_bike.drivetrain.rpm / maxf(_bike.spec.redline_rpm, 1.0), 0.0, 1.0)
+		var t: float = Time.get_ticks_msec() * 0.001
+		intent.buzz = Vector3.ZERO if _fresh else Vector3(sin(t * 47.0), sin(t * 61.0), 0.0) * (0.0004 + 0.0016 * revs)
+	else:
+		intent.buzz = Vector3.ZERO
