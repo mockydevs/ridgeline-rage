@@ -6,11 +6,14 @@ extends RefCounted
 # right after a shift can never trigger the opposite shift.
 const UPSHIFT_AT: float = 0.96
 const DOWNSHIFT_AT: float = 0.50
+const LIMITED_AT: float = 0.98
+const LIMITED_ROAD: float = 0.80
 
 var spec: BikeSpec
 var gear: int = 1
 var rpm: float
 var automatic: bool = true
+var hold: bool = false ## set while airborne: the automatic box leaves the gear alone
 
 var _shift_left: float = 0.0
 
@@ -24,16 +27,20 @@ func reset() -> void:
 	gear = 1
 	rpm = spec.idle_rpm
 	_shift_left = 0.0
+	hold = false
 
 
 ## Torque at the rear wheel in Nm, positive drives forward. rear_wheel_speed is in rad/s.
-func step(dt: float, throttle: float, gear_up: bool, gear_down: bool, rear_wheel_speed: float) -> float:
+## road_wheel_speed is the speed over the ground as rear wheel rad/s: automatic shifting uses it
+## so that a spinning wheel cannot fool the gearbox. Left out, the wheel is taken as rolling.
+func step(dt: float, throttle: float, gear_up: bool, gear_down: bool, rear_wheel_speed: float,
+		road_wheel_speed: float = NAN) -> float:
 	var shifting: bool = _shift_left > 0.0
 	_shift_left = maxf(_shift_left - dt, 0.0)
 
 	if automatic:
-		if not shifting:
-			_auto_shift(rear_wheel_speed)
+		if not shifting and not hold:
+			_auto_shift(rear_wheel_speed if is_nan(road_wheel_speed) else road_wheel_speed, rear_wheel_speed)
 	elif gear_up != gear_down:
 		_shift_to(gear + (1 if gear_up else -1))
 
@@ -56,9 +63,12 @@ func step(dt: float, throttle: float, gear_up: bool, gear_down: bool, rear_wheel
 	return crank * spec.overall_ratios[gear - 1]
 
 
-func _auto_shift(wheel_speed: float) -> void:
-	var now: float = _coupled_rpm(wheel_speed, gear)
-	if now >= UPSHIFT_AT * spec.redline_rpm:
+func _auto_shift(road_speed: float, wheel_speed: float) -> void:
+	var now: float = _coupled_rpm(road_speed, gear)
+	# A little slip can park the wheel on the limiter before the road speed reaches the shift point.
+	var limited: bool = _coupled_rpm(wheel_speed, gear) >= LIMITED_AT * spec.redline_rpm \
+			and now >= LIMITED_ROAD * spec.redline_rpm
+	if now >= UPSHIFT_AT * spec.redline_rpm or limited:
 		_shift_to(gear + 1)
 	elif gear > 1 and now < DOWNSHIFT_AT * spec.redline_rpm:
 		_shift_to(gear - 1)

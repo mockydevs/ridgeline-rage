@@ -101,3 +101,86 @@ class Paving:
 
 	func surface_at(_at: Vector3) -> SurfaceSpec:
 		return Surfaces.get_surface(id)
+
+
+## Every bike in the range side by side on one surface. They pass through each other.
+static func line_up(p_case: TestCase, surface: StringName, assist: Bike.Assist) -> Array[RideHarness]:
+	var rigs: Array[RideHarness] = []
+	for model: BikeModel in BikeCatalog.bikes():
+		var rig := RideHarness.new(p_case, assist)
+		rig.bike.setup(model.spec)
+		rig.bike.name = String(model.id)
+		rig.bike.collision_mask = 1
+		rig.pave(surface)
+		rigs.append(rig)
+	for i: int in rigs.size():
+		var at := Vector3(-25.0 + 4.5 * i, 0.0, 190.0)
+		at.y = park.height_at(at)
+		rigs[i].bike.reset_to(Transform3D(Basis.IDENTITY, at))
+	await p_case.physics_steps(120)
+	return rigs
+
+
+## Peak engine power within the rev range.
+static func peak_kw(spec: BikeSpec) -> float:
+	var best: float = 0.0
+	for point: Vector2 in spec.torque_curve:
+		best = maxf(best, point.y * minf(point.x, spec.redline_rpm) * TAU / 60.0 / 1000.0)
+	return best
+
+
+## Slip of the driven wheel as it really is now, in multiples of the tyre's peak.
+func rear_slip(surface: StringName) -> float:
+	var v: float = bike.forward_speed()
+	var slip: float = (bike.rear_wheel.spin * bike.spec.rear_radius - v) / maxf(absf(v), 3.0)
+	return slip / (bike.spec.peak_slip_ratio * Surfaces.get_surface(surface).slip_scale)
+
+
+## Full throttle for five seconds. Returns one dictionary of measurements per bike.
+static func launch_all(p_case: TestCase, surface: StringName, assist: Bike.Assist) -> Array[Dictionary]:
+	var rigs: Array[RideHarness] = await line_up(p_case, surface, assist)
+	var results: Array[Dictionary] = []
+	var lines: PackedFloat32Array = []
+	var slips: Array[PackedFloat32Array] = []
+	for rig: RideHarness in rigs:
+		results.append({"name": String(rig.bike.name), "kw": peak_kw(rig.bike.spec), "downshifts": 0,
+				"loaded": 0, "pitch": 0.0, "up": 0, "longest_up": 0, "gears": PackedInt32Array([1])})
+		lines.append(rig.bike.global_position.x)
+		slips.append(PackedFloat32Array())
+		rig.input.throttle = 1.0
+	for i: int in 600:
+		for n: int in rigs.size():
+			rigs[n].hold_line(lines[n])
+		await p_case.physics_steps(1)
+		for n: int in rigs.size():
+			var rig: RideHarness = rigs[n]
+			var r: Dictionary = results[n]
+			var gears: PackedInt32Array = r["gears"]
+			var gear: int = rig.bike.drivetrain.gear
+			if gear != gears[gears.size() - 1]:
+				if gear < gears[gears.size() - 1]:
+					r["downshifts"] += 1
+				gears.append(gear)
+				r["gears"] = gears
+			slips[n].append(rig.rear_slip(surface))
+			r["pitch"] = maxf(r["pitch"], rad_to_deg(asin(clampf(-rig.bike.global_basis.z.y, -1.0, 1.0))))
+			r["up"] = 0 if rig.bike.front_wheel.contact else r["up"] + 1
+			r["longest_up"] = maxi(r["longest_up"], r["up"])
+			if i >= 240 and rig.bike.front_wheel.load > 0.0:
+				r["loaded"] += 1
+	for n: int in rigs.size():
+		var sorted: PackedFloat32Array = slips[n].duplicate()
+		sorted.sort()
+		var r: Dictionary = results[n]
+		r["kmh"] = rigs[n].speed() * 3.6
+		r["crashed"] = rigs[n].bike.is_crashed
+		@warning_ignore("integer_division")
+		r["median_slip"] = sorted[sorted.size() / 2]
+		r["most_slip"] = sorted[sorted.size() - 1]
+		r["loaded_share"] = r["loaded"] / 360.0
+		print("  %-13s %-10s %4.0f kW %4.0f km/h, gears %s, slip x%.1f (max x%.1f), pitch %.1f, front loaded %.0f%%" %
+				[r["name"], surface, r["kw"], r["kmh"], r["gears"], r["median_slip"], r["most_slip"], r["pitch"],
+				r["loaded_share"] * 100.0])
+		rigs[n].bike.queue_free()
+	await p_case.physics_steps(1)
+	return results
