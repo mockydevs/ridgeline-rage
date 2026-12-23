@@ -28,12 +28,15 @@ void fragment() {
 	float fine = noise(at.xz / 57.0) * 0.6 + noise(at.xz / 17.0) * 0.4;
 	float steep = 1.0 - normalize(facing).y;
 	vec3 grass = vec3(0.50, 0.41, 0.25);
-	vec3 soil = vec3(0.42, 0.25, 0.16);
+	vec3 soil = vec3(0.45, 0.32, 0.20);
 	vec3 rock = vec3(0.52, 0.39, 0.28);
 	vec3 ground = pow(mix(grass, soil, smoothstep(0.45, 0.7, broad)), vec3(2.2));
 	// Bush: thick on slopes, patchy on the flats, thinnest on the floor of the valley.
 	float cover = 0.12 + smoothstep(0.004, 0.035, steep) * 0.85 + (broad - 0.5) * 1.1 + (fine - 0.5) * 0.7;
 	cover -= (1.0 - smoothstep(130.0, 230.0, at.y)) * 0.45;
+	// The escarpment carries on as thick bush beyond the edge of the square.
+	float outside = max(abs(at.x), abs(at.z)) - 2048.0;
+	cover += 0.55 * (1.0 - smoothstep(200.0, 2200.0, outside)) * smoothstep(150.0, 230.0, at.y);
 	vec3 bush = texture(canopy, at.xz / 260.0).rgb * (0.75 + 0.6 * noise(at.xz / 310.0));
 	vec3 colour = mix(ground * (0.8 + 0.4 * fine), bush, clamp(cover, 0.0, 1.0));
 	colour = mix(colour, pow(rock, vec3(2.2)), smoothstep(0.24, 0.36, steep + (fine - 0.5) * 0.14));

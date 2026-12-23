@@ -304,10 +304,10 @@ for (let z = 0; z < N; z++) {
 		cover[i * 2] = Math.round(c * 15) * 17;
 		cover[i * 2 + 1] = patched[i];
 		// Bare soil does not show under thick bush: leaf litter does.
-		const under = control[i] >>> 27;
-		if (clearOf[i] > 2.3 && Math.abs(height[i] - before[i]) <= 0.8 && (under === MURRAM || under === GRASS)
-				&& ((control[i] >>> 22) & 31) !== ROCK) {
-			control[i] = pack(GRASS, MURRAM, Math.round(215 * (1 - smooth(0.05, 0.6, c))));
+		const under = control[i] >>> 27, over = (control[i] >>> 22) & 31;
+		if (clearOf[i] > 2.3 && Math.abs(height[i] - before[i]) <= 0.8 && (under === MURRAM || under === GRASS)) {
+			if (over !== ROCK) control[i] = pack(GRASS, MURRAM, Math.round(150 * (1 - smooth(0.0, 0.35, c))));
+			else if (c > 0.15) control[i] = pack(GRASS, ROCK, (control[i] >>> 14) & 0xf0);
 		}
 	}
 }

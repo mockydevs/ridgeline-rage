@@ -10,7 +10,10 @@ const MX = 111320 * Math.cos(0.98 * Math.PI / 180), MY = 110574;
 const N = 3601;
 
 // The private source folder is never committed; pass it as the first argument.
-const geoDir = () => process.argv[2] || 'C:/Users/caong/Documents/mocky-digital/RidgelineRage/data/geo';
+const geoDir = () => {
+	if (!process.argv[2]) throw new Error('usage: node bake.js <folder with S01E036.hgt and mai_mahiu.json>');
+	return process.argv[2];
+};
 const tiles = {};
 
 function tile(lat, lon) {

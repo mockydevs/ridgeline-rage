@@ -167,7 +167,8 @@ func _build_rocks(map: MaiMahiu) -> void:
 		var mesh: ArrayMesh = _rock_mesh(rng)
 		mesh.surface_set_material(0, stone)
 		meshes.append(mesh)
-		hulls.append(mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX])
+		# A few dozen points: the full mesh takes several milliseconds to make solid, boulder by boulder.
+		hulls.append(mesh.create_convex_shape(true, true).points)
 
 	var trail: Curve3D = map.trail()
 	var lines: Array[Curve3D] = map.shortcuts()
