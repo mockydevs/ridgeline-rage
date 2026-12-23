@@ -18,8 +18,8 @@ const BLOCK = 64;
 const QUANTUM = 32; // height steps per metre, so the files compress
 
 // Texture and surface numbers are the same thing.
-const HARD = 0, MURRAM = 1, GRAVEL = 2, GRASS = 3, ROCK = 4, TARMAC = 5, DUST = 6;
-const SURFACES = ['hardpack', 'dry_murram', 'gravel', 'grass', 'dry_rock', 'tarmac', 'loose_dirt'];
+const HARD = 0, MURRAM = 1, GRAVEL = 2, GRASS = 3, ROCK = 4, TARMAC = 5, DUST = 6, LEDGE = 7;
+const SURFACES = ['hardpack', 'dry_murram', 'gravel', 'grass', 'dry_rock', 'tarmac', 'loose_dirt', 'dry_rock'];
 
 const ROADS = {
 	trunk: { half: 4.6, surface: TARMAC }, trunk_link: { half: 3, surface: TARMAC }, tertiary: { half: 3.4, surface: TARMAC },
@@ -38,6 +38,8 @@ const base = nat.height.map(v => Math.round(v * QUANTUM) / QUANTUM);
 const height = upsample(base);
 const before = height.slice();
 const control = new Uint32Array(N * N);
+const clearOf = new Float32Array(N * N).fill(99); // metres beyond the edge of any road, rail or trail
+const patched = new Uint8Array(N * N); // repairs on the tarmac, 0..255 darker
 
 const cellX = x => clamp(Math.round(x + HALF), 0, N - 1);
 const groundAt = (x, z) => sample(height, N, 1, 0, x, z);
@@ -53,7 +55,7 @@ for (let z = 0; z < N; z++) {
 		const slope = Math.hypot(east, south) / 2 + 0.12 * fbm(wx / 9, wz / 9, 61);
 		const patch = fbm(wx / 70, wz / 70, 63, 4) + 0.35 * fbm(wx / 13, wz / 13, 64);
 		let under = GRASS, over = MURRAM;
-		let blend = smooth(0.02, 0.3, patch + 0.5 * nat.slope[j] - 0.05);
+		let blend = 0.75 * smooth(0.0, 0.6, patch + 0.5 * nat.slope[j] - 0.1);
 		if (nat.gully[j] > 1.1 && slope < 0.55) {
 			over = DUST;
 			blend = smooth(1.1, 2.4, nat.gully[j]);
@@ -67,6 +69,11 @@ for (let z = 0; z < N; z++) {
 			under = blend > 0.5 ? GRAVEL : MURRAM;
 			over = ROCK;
 			blend = smooth(0.66, 0.92, slope);
+			if (slope > 0.88) {
+				under = ROCK;
+				over = LEDGE;
+				blend = smooth(-0.15, 0.25, fbm(wx / 17, wz / 17, 66));
+			}
 		}
 		control[i] = pack(under, over, Math.round(blend * 255));
 	}
@@ -139,6 +146,7 @@ for (const rank of [...new Set(roadLines.map(r => r.spec.half))].sort((a, b) => 
 	for (const i of near.touched) {
 		const { a, b, t, line } = near.at(i);
 		const d = near.dist[i], half = line.spec.half;
+		clearOf[i] = Math.min(clearOf[i], d - half);
 		if (!line.spec.paint) {
 			const y = lerp(a.y, b.y, t);
 			if (Number.isNaN(onRoad[i]) || d <= half + 0.6) height[i] = bench(height[i], y, d, half + 0.6, 1.1, 0.8);
@@ -146,6 +154,16 @@ for (const rank of [...new Set(roadLines.map(r => r.spec.half))].sort((a, b) => 
 		}
 		if (d <= half) control[i] = pack(line.spec.surface, line.spec.surface, 0);
 		else if (d < half + 1) control[i] = pack((control[i] >>> 27), line.spec.surface, Math.round(120 * (half + 1 - d)));
+		if (line.spec.surface === TARMAC && d < half + 1.6) {
+			const x = (i % N) - HALF, z = ((i / N) | 0) - HALF;
+			// The edge of old tarmac breaks up into the gravel shoulder.
+			const ragged = half - 0.7 + 0.9 * fbm(x / 2.7, z / 2.7, 91) + 0.5 * noise(x / 9, z / 9, 92);
+			if (d > ragged) control[i] = pack(d > half + 0.7 ? (control[i] >>> 27) : GRAVEL, GRAVEL, 200);
+			else {
+				const patch = noise(x / 4.2, z / 4.2, 93) + 0.5 * noise(x / 1.7, z / 1.7, 94);
+				patched[i] = patch > 0.55 ? 150 : patch < -0.7 ? 70 : 0;
+			}
+		}
 	}
 }
 log(`${roadLines.length} roads`);
@@ -193,6 +211,7 @@ function carve(lines, rough) {
 		// Outside of the bend is higher. A right bend (k > 0) has its outside on the left.
 		const outward = -Math.sign(k) * offset;
 		const road = !Number.isNaN(onRoad[i]);
+		clearOf[i] = Math.min(clearOf[i], d - half);
 		if (road && d <= half + 4) continue;
 		y += bank * clamp(outward, -half, half + 0.4);
 		if (d <= half + 0.3) {
@@ -217,21 +236,23 @@ function carve(lines, rough) {
 			let under = HARD;
 			// Stony stretches, mostly where the trail is steep or on a shortcut.
 			const stony = noise(s / 55, 9.5, 77) + Math.max(0, -(b.y - a.y) - 0.12) * 4 + (rough - 1) * 0.4;
-			if (stony > 0.55) {
+			const speckle = 0.35 * noise(x / 3.1, z / 3.1, 80);
+			const dusty = noise(s / 70, 11.5, 78) + speckle * 0.5;
+			if (stony + speckle > 0.55) {
 				under = GRAVEL;
 				over = stony > 0.9 ? ROCK : HARD;
-				blend = 100;
-			} else if (noise(s / 70, 11.5, 78) > 0.55) {
-				under = DUST;
-				over = HARD;
-				blend = 90;
+				blend = clamp(Math.round(115 - (stony + speckle - 0.55) * 200), 0, 115);
+			} else if (dusty > 0.35) {
+				under = HARD;
+				over = DUST;
+				blend = clamp(Math.round((dusty - 0.35) * 500), 0, 200);
 			}
 			control[i] = pack(under, over, blend);
 		} else if (d < half + 1.3 && !road) {
 			control[i] = pack(control[i] >>> 27, HARD, Math.round(127 * (half + 1.3 - d) / 1.3));
 		} else if (Math.abs(h - before[i]) > 0.6) {
 			// Fresh cut and spill are bare.
-			control[i] = pack(MURRAM, h < before[i] - 2.5 ? ROCK : GRAVEL, Math.round(255 * smooth(0, 0.7, fbm(x / 8, z / 8, 79) + 0.3)));
+			control[i] = pack(MURRAM, h < before[i] - 2.5 ? ROCK : GRAVEL, Math.round(235 * smooth(-0.1, 0.8, fbm(x / 8, z / 8, 79) + 0.2)));
 		}
 	}
 }
@@ -239,6 +260,52 @@ carve(shortcuts, 1.8);
 carve([main], 1.0);
 log('carved');
 for (let i = 0; i < N * N; i++) height[i] = Math.round(height[i] * QUANTUM * 4) / (QUANTUM * 4);
+
+// --- bush cover ---
+// How much of the ground sits under bush: thick on the slopes and in the gullies, thin on rock,
+// scree, shelves and the dry valley floor, none on anything built.
+const buildings = geo.osm().filter(w => w.tags.building).map(w => {
+	const p = w.geometry.map(q => geo.toGame(q.lat, q.lon));
+	return [Math.round(p.reduce((s, q) => s + q[0], 0) / p.length), Math.round(p.reduce((s, q) => s + q[1], 0) / p.length)];
+}).filter(p => Math.abs(p[0]) < HALF + 200 && Math.abs(p[1]) < HALF + 200);
+const plot = new Uint8Array(N * N);
+for (const [bx, bz] of buildings) {
+	for (let z = bz - 14; z <= bz + 14; z++) {
+		for (let x = bx - 14; x <= bx + 14; x++) {
+			if (Math.hypot(x - bx, z - bz) <= 14 && Math.abs(x) < HALF && Math.abs(z) < HALF) plot[(z + HALF) * N + x + HALF] = 1;
+		}
+	}
+}
+const cover = Buffer.alloc(N * N * 2);
+for (let z = 0; z < N; z++) {
+	for (let x = 0; x < N; x++) {
+		const i = z * N + x, wx = x - HALF, wz = z - HALF;
+		const j = (z >> 1) * BASE + (x >> 1);
+		const slope = nat.slope[j] + 0.05 * fbm(wx / 30, wz / 30, 95);
+		const clumps = fbm(wx / 55, wz / 55, 96, 4) + 0.4 * fbm(wx / 14, wz / 14, 97);
+		let c = 0.42 + 0.55 * smooth(0.07, 0.24, slope) + 0.3 * smooth(0.5, 1.8, nat.gully[j]) + 0.55 * clumps;
+		// Bare rock and the loose stone under it.
+		const east = height[z * N + Math.min(x + 1, N - 1)] - height[z * N + Math.max(x - 1, 0)];
+		const south = height[Math.min(z + 1, N - 1) * N + x] - height[Math.max(z - 1, 0) * N + x];
+		c -= 0.9 * smooth(0.85, 1.35, Math.hypot(east, south) / 2);
+		// The valley floor, below about 1930 m, is dry open ground.
+		const floor = (1 - smooth(150, 215, height[i])) * (1 - smooth(0.08, 0.2, slope));
+		c = lerp(c, 0.12 + 0.3 * clumps, floor);
+		c = clamp(c, 0, 1);
+		c *= smooth(1.5, 4, clearOf[i]);
+		if (clearOf[i] <= 2.3 || plot[i]) c = 0;
+		if (Math.abs(height[i] - before[i]) > 0.8) c *= 0.15; // fresh cut and spill
+		cover[i * 2] = Math.round(c * 15) * 17;
+		cover[i * 2 + 1] = patched[i];
+		// Bare soil does not show under thick bush: leaf litter does.
+		const under = control[i] >>> 27;
+		if (clearOf[i] > 2.3 && Math.abs(height[i] - before[i]) <= 0.8 && (under === MURRAM || under === GRASS)
+				&& ((control[i] >>> 22) & 31) !== ROCK) {
+			control[i] = pack(GRASS, MURRAM, Math.round(215 * (1 - smooth(0.05, 0.6, c))));
+		}
+	}
+}
+log('bush cover');
 
 // --- blocks that the 2 m grid cannot reproduce ---
 const plain = upsample(base);
@@ -277,7 +344,7 @@ for (let z = 0; z < TINT; z++) {
 		const wx = -HALF + x * 8 + 4, wz = -HALF + z * 8 + 4;
 		const j = (z * 4) * BASE + x * 4;
 		const warm = fbm(wx / 300, wz / 300, 81, 4), pale = fbm(wx / 110, wz / 110, 83, 3);
-		const shade = 1 - 0.09 * clamp(nat.gully[j] / 2, 0, 1) + 0.16 * fbm(wx / 45, wz / 45, 85);
+		const shade = 1 - 0.14 * smooth(0.12, 0.45, fbm(wx / 95, wz / 95, 87)) - 0.09 * clamp(nat.gully[j] / 2, 0, 1) + 0.16 * fbm(wx / 45, wz / 45, 85);
 		const colour = [0.9 + 0.16 * warm + 0.08 * pale, 0.89 + 0.02 * warm + 0.1 * pale, 0.86 - 0.1 * warm + 0.07 * pale];
 		colour.forEach((c, k) => tint[(z * TINT + x) * 4 + k] = Math.round(clamp(c * shade, 0, 1) * 255));
 		tint[(z * TINT + x) * 4 + 3] = 128;
@@ -307,15 +374,12 @@ write('base.bin', bytes(base));
 write('patches.bin', patches);
 write('control.bin', bytes(control));
 write('tint.bin', tint);
+write('cover.bin', cover);
 write('far.bin', far);
 
 const r2 = v => Math.round(v * 100) / 100;
 const path3 = t => t.filter((_, i) => i % 2 === 0 || i === t.length - 1)
 	.map(p => [r2(p.x), r2(sample(height, N, 1, 0, p.x, p.z)), r2(p.z), r2(p.w)]);
-const buildings = geo.osm().filter(w => w.tags.building).map(w => {
-	const p = w.geometry.map(q => geo.toGame(q.lat, q.lon));
-	return [Math.round(p.reduce((s, q) => s + q[0], 0) / p.length), Math.round(p.reduce((s, q) => s + q[1], 0) / p.length)];
-}).filter(p => Math.abs(p[0]) < HALF + 200 && Math.abs(p[1]) < HALF + 200);
 const info = {
 	sea_level_of_y0: geo.E0, origin_lat_lon: [geo.LAT0, geo.LON0],
 	surfaces: SURFACES, base_size: BASE, size: N, block: BLOCK, tint_size: TINT, far: FAR,

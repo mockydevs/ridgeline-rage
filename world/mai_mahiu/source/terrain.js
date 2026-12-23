@@ -72,9 +72,9 @@ function natural() {
 			gully[i] = d;
 			let h = srtm[i] - d;
 			// Lava flows weather into ledges: flat shelves and short walls on the steep faces.
-			const rocky = smooth(0.36, 0.6, s + 0.12 * fbm(wx / 60, wz / 60, 5)) * smooth(-0.25, 0.15, fbm(wx / 130, wz / 130, 9));
+			const rocky = smooth(0.4, 0.64, s + 0.14 * fbm(wx / 60, wz / 60, 5)) * smooth(-0.1, 0.25, fbm(wx / 48, wz / 48, 9) + 0.3 * noise(wx / 17, wz / 17, 10));
 			if (rocky > 0) {
-				const period = 6.5, warp = 3.5 * fbm(wx / 45, wz / 45, 13) + 0.8 * noise(wx / 7, wz / 7, 14);
+				const period = 8, warp = 9 * fbm(wx / 70, wz / 70, 13) + 3 * noise(wx / 19, wz / 19, 14) + 1.2 * noise(wx / 7, wz / 7, 16);
 				const t = (h + warp) / period, f = t - Math.floor(t);
 				const step = (Math.floor(t) + smooth(0.4, 0.68, f)) * period - warp;
 				h = lerp(h, step, rocky * 0.85);
