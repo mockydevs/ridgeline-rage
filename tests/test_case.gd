@@ -6,10 +6,20 @@ var tree: SceneTree
 var checks: int = 0
 var failures: PackedStringArray = []
 
+static var _shared: Array = [] # may hold nodes that a test has freed already
 
-## Runs once after the last test of the file: free here whatever its tests share.
+
+## Keeps a node for all tests of a file; it is freed after the last one.
+static func share(node: Node) -> void:
+	_shared.append(node)
+
+
+## Runs once after the last test of a file.
 func after_file() -> void:
-	pass
+	for node: Variant in _shared:
+		if is_instance_valid(node):
+			node.free()
+	_shared.clear()
 
 
 func check(condition: bool, message: String) -> void:

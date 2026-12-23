@@ -10,8 +10,7 @@ static var made: Dictionary = {} # Vector3i(x, z, big) -> tile
 
 
 func after_file() -> void:
-	if is_instance_valid(shared):
-		shared.free()
+	super()
 	made.clear()
 
 
@@ -19,6 +18,7 @@ func _map() -> MaiMahiu:
 	if not is_instance_valid(shared):
 		shared = MaiMahiu.new()
 		tree.root.add_child(shared)
+		share(shared)
 		shared.finish_collision()
 		await physics_steps(2)
 	return shared
