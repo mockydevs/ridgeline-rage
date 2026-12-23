@@ -56,6 +56,7 @@ const _PAINT: String = """
 		float dirt = cover.b * (255.0 / 32.0) - 4.0;
 		float tar = cover.a * (255.0 / 32.0) - 4.0;
 		if (dirt < 1.3 && tar > 0.1) {
+
 			// Dusty brown earth, paler where wheels have packed it, loose stone along the sides.
 			float on = 1.0 - smoothstep(0.0, 0.5, dirt);
 			float lum = dot(mat.albedo_height.rgb, vec3(0.3, 0.6, 0.1));
@@ -66,16 +67,17 @@ const _PAINT: String = """
 			mat.albedo_height.rgb = mix(mat.albedo_height.rgb, mat.albedo_height.rgb * 1.3 + vec3(0.05, 0.035, 0.015), wheel);
 			normal_map = mix(normal_map, vec3(0.5, 0.5, 1.0), wheel * 0.6);
 			float crown = (1.0 - smoothstep(-2.0, -1.65, dirt)) * smoothstep(0.35, 0.65, ragged);
+			// The slope of this very triangle: the smoothed normal is too gentle at the foot of a cut.
+			float bank = smoothstep(0.08, 0.2, 1.0 - abs(normalize(cross(dFdx(v_vertex), dFdy(v_vertex))).y));
 			float side = smoothstep(-0.85, -0.45, dirt + (grain - 0.5) * 0.9) * on;
-			float stones = max(side, crown * 0.6) * smoothstep(0.3, 0.6, grain);
+			float stones = max(side, crown * 0.6) * smoothstep(0.3, 0.6, grain) * (1.0 - bank);
 			mat.albedo_height.rgb = mix(mat.albedo_height.rgb, ground_sample(2, at, 2.6, dx, dy) * vec3(0.95, 0.88, 0.8), stones);
 			// Grass creeps in from the sides; on a cut bank it is bare earth instead.
 			float creep = smoothstep(-0.3, 0.3, dirt + (grain - 0.55) * 1.3 + (ragged - 0.5) * 0.9 - 0.08);
-			float bank = smoothstep(0.1, 0.25, 1.0 - w_normal.y);
 			vec3 grass = ground_sample(3, at, 3.2, dx, dy) * mix(vec3(1.0), vec3(0.72, 0.95, 0.55), cover.r * 0.8);
-			vec3 earth = ground_sample(1, at, 3.0, dx, dy) * vec3(0.95, 0.9, 0.82);
-			float verge = creep * (1.0 - smoothstep(0.7, 1.3, dirt));
-			mat.albedo_height.rgb = mix(mat.albedo_height.rgb, mix(grass, earth, bank), verge);
+			// (A bank keeps the terrain material, which is projected along it and does not streak.)
+			float verge = creep * (1.0 - smoothstep(0.7, 1.3, dirt)) * (1.0 - bank);
+			mat.albedo_height.rgb = mix(mat.albedo_height.rgb, grass, verge);
 		}
 		if (tar < 2.4 && tar > -1.5) {
 			vec3 road = ground_sample(5, at, 5.0, dx, dy) * (1.0 - 0.45 * cover.g);
@@ -101,6 +103,8 @@ static func paint_cover(material: Terrain3DMaterial, cover: ImageTexture, scale:
 	var code: String = shader.code
 	code = code.replace("struct material {", _UNIFORMS)
 	code = code.replace("// Macro variation. 2 lookups", _PAINT)
+	# Textures are laid along a face from 30 degrees up, not only from 45: cut banks streaked.
+	code = code.replace("i_normal.y <= 0.7071067811865475", "i_normal.y <= 0.866")
 	shader.code = code
 	material.shader_override = shader
 	material.set_shader_param(&"cover_map", cover)

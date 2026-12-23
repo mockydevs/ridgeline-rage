@@ -59,7 +59,8 @@ void fragment() {
 	float away = max(length(max(abs(at.xz) - 2048.0, vec2(0.0))), 0.0) + (broad - 0.5) * 500.0;
 	float near = 1.0 - smoothstep(0.0, 900.0, away);
 	if (near > 0.0) {
-		cover = mix(cover, smoothstep(0.12, 0.6, edge_cover(at.xz) + (fine - 0.5) * 0.35), near);
+		vec2 warp = (vec2(noise(at.xz / 140.0), noise(at.xz / 140.0 + 37.0)) - 0.5) * 420.0;
+		cover = mix(cover, smoothstep(0.12, 0.6, edge_cover(at.xz + warp) + (fine - 0.5) * 0.7), near);
 		ground = mix(ground, pow(vec3(0.36, 0.34, 0.17), vec3(2.2)), near);
 	}
 	vec3 colour = mix(ground * (0.8 + 0.4 * fine), bush, cover);
