@@ -1,0 +1,808 @@
+{
+ "kinds": [
+  {
+   "kind": "acacia_a",
+   "category": "tree",
+   "height": 6.159,
+   "radius": 5.239,
+   "triangles": [
+    3482,
+    881,
+    6
+   ],
+   "distances": [
+    45.0,
+    130.0,
+    900.0
+   ],
+   "density": 0.25,
+   "collision": {
+    "type": "cylinder",
+    "radius": 0.24,
+    "height": 3.7
+   }
+  },
+  {
+   "kind": "acacia_b",
+   "category": "tree",
+   "height": 7.605,
+   "radius": 6.209,
+   "triangles": [
+    5218,
+    1310,
+    6
+   ],
+   "distances": [
+    45.0,
+    130.0,
+    900.0
+   ],
+   "density": 0.2,
+   "collision": {
+    "type": "cylinder",
+    "radius": 0.3,
+    "height": 4.56
+   }
+  },
+  {
+   "kind": "acacia_c",
+   "category": "tree",
+   "height": 8.946,
+   "radius": 6.672,
+   "triangles": [
+    6478,
+    1614,
+    6
+   ],
+   "distances": [
+    45.0,
+    130.0,
+    900.0
+   ],
+   "density": 0.15,
+   "collision": {
+    "type": "cylinder",
+    "radius": 0.34,
+    "height": 5.37
+   }
+  },
+  {
+   "kind": "whistling_thorn",
+   "category": "shrub",
+   "height": 2.6,
+   "radius": 1.263,
+   "triangles": [
+    1592,
+    648,
+    6
+   ],
+   "distances": [
+    30.0,
+    80.0,
+    400.0
+   ],
+   "density": 2.0,
+   "collision": {
+    "type": "none"
+   }
+  },
+  {
+   "kind": "thorn_scrub",
+   "category": "shrub",
+   "height": 1.681,
+   "radius": 1.017,
+   "triangles": [
+    2321,
+    935,
+    6
+   ],
+   "distances": [
+    30.0,
+    80.0,
+    400.0
+   ],
+   "density": 2.5,
+   "collision": {
+    "type": "none"
+   }
+  },
+  {
+   "kind": "euphorbia_a",
+   "category": "tree",
+   "height": 5.478,
+   "radius": 2.098,
+   "triangles": [
+    5620,
+    1932,
+    6
+   ],
+   "distances": [
+    45.0,
+    130.0,
+    900.0
+   ],
+   "density": 0.15,
+   "collision": {
+    "type": "cylinder",
+    "radius": 0.26,
+    "height": 3.29
+   }
+  },
+  {
+   "kind": "euphorbia_b",
+   "category": "tree",
+   "height": 7.55,
+   "radius": 2.653,
+   "triangles": [
+    5920,
+    2036,
+    6
+   ],
+   "distances": [
+    45.0,
+    130.0,
+    900.0
+   ],
+   "density": 0.1,
+   "collision": {
+    "type": "cylinder",
+    "radius": 0.34,
+    "height": 4.53
+   }
+  },
+  {
+   "kind": "leleshwa_a",
+   "category": "shrub",
+   "height": 2.628,
+   "radius": 1.671,
+   "triangles": [
+    1572,
+    421,
+    6
+   ],
+   "distances": [
+    30.0,
+    80.0,
+    400.0
+   ],
+   "density": 2.0,
+   "collision": {
+    "type": "none"
+   }
+  },
+  {
+   "kind": "leleshwa_b",
+   "category": "shrub",
+   "height": 3.604,
+   "radius": 2.333,
+   "triangles": [
+    2284,
+    607,
+    6
+   ],
+   "distances": [
+    30.0,
+    80.0,
+    400.0
+   ],
+   "density": 1.0,
+   "collision": {
+    "type": "none"
+   }
+  },
+  {
+   "kind": "aloe",
+   "category": "shrub",
+   "height": 1.521,
+   "radius": 0.669,
+   "triangles": [
+    784,
+    438,
+    6
+   ],
+   "distances": [
+    30.0,
+    80.0,
+    400.0
+   ],
+   "density": 1.0,
+   "collision": {
+    "type": "none"
+   }
+  },
+  {
+   "kind": "sisal",
+   "category": "shrub",
+   "height": 1.425,
+   "radius": 1.359,
+   "triangles": [
+    1165,
+    428,
+    6
+   ],
+   "distances": [
+    30.0,
+    80.0,
+    400.0
+   ],
+   "density": 1.0,
+   "collision": {
+    "type": "none"
+   }
+  },
+  {
+   "kind": "sisal_pole",
+   "category": "shrub",
+   "height": 5.862,
+   "radius": 1.335,
+   "triangles": [
+    1663,
+    800,
+    6
+   ],
+   "distances": [
+    30.0,
+    80.0,
+    400.0
+   ],
+   "density": 0.3,
+   "collision": {
+    "type": "none"
+   }
+  },
+  {
+   "kind": "prickly_pear",
+   "category": "shrub",
+   "height": 1.081,
+   "radius": 0.863,
+   "triangles": [
+    2848,
+    1392,
+    6
+   ],
+   "distances": [
+    30.0,
+    80.0,
+    400.0
+   ],
+   "density": 0.5,
+   "collision": {
+    "type": "none"
+   }
+  },
+  {
+   "kind": "grass_red_oat",
+   "category": "grass",
+   "height": 0.842,
+   "radius": 0.707,
+   "triangles": [
+    120,
+    24,
+    4
+   ],
+   "distances": [
+    25.0,
+    55.0,
+    120.0
+   ],
+   "density": 70.0,
+   "collision": {
+    "type": "none"
+   }
+  },
+  {
+   "kind": "grass_straw",
+   "category": "grass",
+   "height": 0.578,
+   "radius": 0.506,
+   "triangles": [
+    108,
+    24,
+    4
+   ],
+   "distances": [
+    25.0,
+    55.0,
+    120.0
+   ],
+   "density": 90.0,
+   "collision": {
+    "type": "none"
+   }
+  },
+  {
+   "kind": "grass_tuft",
+   "category": "grass",
+   "height": 0.304,
+   "radius": 0.373,
+   "triangles": [
+    80,
+    24,
+    4
+   ],
+   "distances": [
+    25.0,
+    55.0,
+    120.0
+   ],
+   "density": 120.0,
+   "collision": {
+    "type": "none"
+   }
+  },
+  {
+   "kind": "grass_dry",
+   "category": "grass",
+   "height": 0.381,
+   "radius": 0.4,
+   "triangles": [
+    66,
+    16,
+    4
+   ],
+   "distances": [
+    25.0,
+    55.0,
+    120.0
+   ],
+   "density": 50.0,
+   "collision": {
+    "type": "none"
+   }
+  },
+  {
+   "kind": "fallen_branch",
+   "category": "wood",
+   "height": 0.53,
+   "radius": 1.562,
+   "triangles": [
+    780,
+    280,
+    6
+   ],
+   "distances": [
+    30.0,
+    80.0,
+    250.0
+   ],
+   "density": 0.4,
+   "collision": {
+    "type": "none"
+   }
+  },
+  {
+   "kind": "dead_tree",
+   "category": "tree",
+   "height": 5.918,
+   "radius": 3.346,
+   "triangles": [
+    3562,
+    1148,
+    6
+   ],
+   "distances": [
+    45.0,
+    130.0,
+    900.0
+   ],
+   "density": 0.05,
+   "collision": {
+    "type": "cylinder",
+    "radius": 0.28,
+    "height": 3.55
+   }
+  },
+  {
+   "kind": "tea_a",
+   "category": "crop",
+   "height": 1.005,
+   "radius": 1.404,
+   "triangles": [
+    986,
+    346,
+    6
+   ],
+   "distances": [
+    30.0,
+    80.0,
+    600.0
+   ],
+   "density": 24.0,
+   "collision": {
+    "type": "none"
+   }
+  },
+  {
+   "kind": "tea_b",
+   "category": "crop",
+   "height": 1.103,
+   "radius": 1.417,
+   "triangles": [
+    986,
+    346,
+    6
+   ],
+   "distances": [
+    30.0,
+    80.0,
+    600.0
+   ],
+   "density": 24.0,
+   "collision": {
+    "type": "none"
+   }
+  },
+  {
+   "kind": "tea_c",
+   "category": "crop",
+   "height": 1.102,
+   "radius": 1.414,
+   "triangles": [
+    986,
+    346,
+    6
+   ],
+   "distances": [
+    30.0,
+    80.0,
+    600.0
+   ],
+   "density": 24.0,
+   "collision": {
+    "type": "none"
+   }
+  },
+  {
+   "kind": "tea_d",
+   "category": "crop",
+   "height": 0.955,
+   "radius": 1.379,
+   "triangles": [
+    986,
+    346,
+    6
+   ],
+   "distances": [
+    30.0,
+    80.0,
+    600.0
+   ],
+   "density": 24.0,
+   "collision": {
+    "type": "none"
+   }
+  },
+  {
+   "kind": "eucalyptus_a",
+   "category": "tree",
+   "height": 18.985,
+   "radius": 3.496,
+   "triangles": [
+    2412,
+    788,
+    6
+   ],
+   "distances": [
+    45.0,
+    130.0,
+    900.0
+   ],
+   "density": 0.5,
+   "collision": {
+    "type": "cylinder",
+    "radius": 0.34,
+    "height": 6.0
+   }
+  },
+  {
+   "kind": "eucalyptus_b",
+   "category": "tree",
+   "height": 23.474,
+   "radius": 3.949,
+   "triangles": [
+    2802,
+    921,
+    6
+   ],
+   "distances": [
+    45.0,
+    130.0,
+    900.0
+   ],
+   "density": 0.4,
+   "collision": {
+    "type": "cylinder",
+    "radius": 0.42,
+    "height": 6.0
+   }
+  },
+  {
+   "kind": "eucalyptus_c",
+   "category": "tree",
+   "height": 27.329,
+   "radius": 5.172,
+   "triangles": [
+    3270,
+    1079,
+    6
+   ],
+   "distances": [
+    45.0,
+    130.0,
+    900.0
+   ],
+   "density": 0.3,
+   "collision": {
+    "type": "cylinder",
+    "radius": 0.48,
+    "height": 6.0
+   }
+  },
+  {
+   "kind": "grevillea",
+   "category": "tree",
+   "height": 12.489,
+   "radius": 3.201,
+   "triangles": [
+    2478,
+    820,
+    6
+   ],
+   "distances": [
+    45.0,
+    130.0,
+    900.0
+   ],
+   "density": 0.3,
+   "collision": {
+    "type": "cylinder",
+    "radius": 0.26,
+    "height": 6.0
+   }
+  },
+  {
+   "kind": "napier",
+   "category": "shrub",
+   "height": 2.525,
+   "radius": 1.487,
+   "triangles": [
+    1288,
+    406,
+    6
+   ],
+   "distances": [
+    30.0,
+    80.0,
+    400.0
+   ],
+   "density": 6.0,
+   "collision": {
+    "type": "none"
+   }
+  },
+  {
+   "kind": "banana",
+   "category": "shrub",
+   "height": 4.263,
+   "radius": 2.17,
+   "triangles": [
+    912,
+    438,
+    6
+   ],
+   "distances": [
+    30.0,
+    80.0,
+    400.0
+   ],
+   "density": 1.0,
+   "collision": {
+    "type": "cylinder",
+    "radius": 0.14,
+    "height": 2.56
+   }
+  },
+  {
+   "kind": "tree_fern",
+   "category": "tree",
+   "height": 4.65,
+   "radius": 2.514,
+   "triangles": [
+    736,
+    288,
+    6
+   ],
+   "distances": [
+    45.0,
+    130.0,
+    900.0
+   ],
+   "density": 0.5,
+   "collision": {
+    "type": "cylinder",
+    "radius": 0.2,
+    "height": 2.79
+   }
+  },
+  {
+   "kind": "hedge",
+   "category": "crop",
+   "height": 1.694,
+   "radius": 1.567,
+   "triangles": [
+    1050,
+    358,
+    6
+   ],
+   "distances": [
+    30.0,
+    80.0,
+    600.0
+   ],
+   "density": 30.0,
+   "collision": {
+    "type": "none"
+   }
+  },
+  {
+   "kind": "boulder_a",
+   "category": "rock",
+   "height": 0.206,
+   "radius": 0.196,
+   "triangles": [
+    1280,
+    320,
+    48
+   ],
+   "distances": [
+    40.0,
+    140.0,
+    900.0
+   ],
+   "density": 2.0,
+   "collision": {
+    "type": "none"
+   }
+  },
+  {
+   "kind": "boulder_b",
+   "category": "rock",
+   "height": 0.401,
+   "radius": 0.387,
+   "triangles": [
+    1280,
+    320,
+    48
+   ],
+   "distances": [
+    40.0,
+    140.0,
+    900.0
+   ],
+   "density": 1.0,
+   "collision": {
+    "type": "convex"
+   }
+  },
+  {
+   "kind": "boulder_c",
+   "category": "rock",
+   "height": 0.652,
+   "radius": 0.728,
+   "triangles": [
+    1280,
+    320,
+    48
+   ],
+   "distances": [
+    40.0,
+    140.0,
+    900.0
+   ],
+   "density": 0.6,
+   "collision": {
+    "type": "convex"
+   }
+  },
+  {
+   "kind": "boulder_d",
+   "category": "rock",
+   "height": 1.299,
+   "radius": 1.371,
+   "triangles": [
+    1280,
+    320,
+    48
+   ],
+   "distances": [
+    40.0,
+    140.0,
+    900.0
+   ],
+   "density": 0.25,
+   "collision": {
+    "type": "convex"
+   }
+  },
+  {
+   "kind": "boulder_e",
+   "category": "rock",
+   "height": 1.686,
+   "radius": 2.014,
+   "triangles": [
+    1280,
+    320,
+    48
+   ],
+   "distances": [
+    40.0,
+    140.0,
+    900.0
+   ],
+   "density": 0.1,
+   "collision": {
+    "type": "convex"
+   }
+  },
+  {
+   "kind": "rock_slab",
+   "category": "rock",
+   "height": 0.527,
+   "radius": 1.572,
+   "triangles": [
+    1280,
+    320,
+    48
+   ],
+   "distances": [
+    40.0,
+    140.0,
+    900.0
+   ],
+   "density": 0.3,
+   "collision": {
+    "type": "convex"
+   }
+  },
+  {
+   "kind": "stones",
+   "category": "rock",
+   "height": 0.114,
+   "radius": 0.75,
+   "triangles": [
+    1120,
+    280,
+    48
+   ],
+   "distances": [
+    40.0,
+    140.0,
+    900.0
+   ],
+   "density": 3.0,
+   "collision": {
+    "type": "none"
+   }
+  },
+  {
+   "kind": "outcrop",
+   "category": "rock",
+   "height": 8.13,
+   "radius": 4.469,
+   "triangles": [
+    3200,
+    560,
+    56
+   ],
+   "distances": [
+    40.0,
+    140.0,
+    900.0
+   ],
+   "density": 0.02,
+   "collision": {
+    "type": "trimesh"
+   }
+  }
+ ]
+}

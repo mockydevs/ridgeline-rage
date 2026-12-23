@@ -1,0 +1,660 @@
+"""The plants. Each grower builds one plant at level 0 (near) or 1 (middle).
+
+The random stream is the same at both levels, so the middle level keeps the
+near level's skeleton with fewer sides and fewer, larger leaves.
+"""
+import math
+
+import numpy as np
+
+from common import UP, Builder, bezier, lerp, norm, path_at, rotate, seeded, side_of, v
+
+ACACIA, EUCALYPT, DEAD, SHRUB_BARK, EUPHORBIA, SUCCULENT, CACTUS, FIBRE = range(8)
+(C_ACACIA, C_THORN, C_LELESHWA, C_EUCALYPT, C_GREVILLEA, C_TEA, C_HEDGE, C_OAT, C_STRAW,
+ C_SHORT, C_NAPIER, C_BANANA, C_FERN, C_FLOWER, C_BLOOMS, C_DENSE) = range(16)
+
+
+class Plant:
+    def __init__(self, name, lod, bend=0.0):
+        self.lod = lod
+        self.b = Builder(bend)
+        self.r = seeded(name)
+        self.cards = []
+
+    # -------- random helpers
+    def u(self, a, b):
+        return self.r.uniform(a, b)
+
+    def around(self):
+        a = self.u(0, 2 * math.pi)
+        return v(math.cos(a), 0, math.sin(a))
+
+    # -------- geometry helpers
+    def tube(self, points, r0, r1, sides, column, height, branch=(0.0, 0.0), phase=0.0,
+             repeats=1, swell=1.0, **kwargs):
+        if self.lod == 1:
+            sides = max(3, sides // 2 + 1)
+            if len(points) > 4:
+                points = points[::2] if len(points) % 2 else points[:-2:2] + [points[-1]]
+        n = len(points)
+        radii = [lerp(r0, r1, i / (n - 1)) for i in range(n)]
+        radii[0] *= swell
+        wind = [(trunk_weight(p[1], height), lerp(branch[0], branch[1], i / (n - 1))) for i, p in enumerate(points)]
+        self.b.tube(points, radii, sides, column, wind=wind, phase=phase, repeats=repeats, **kwargs)
+
+    def leaf(self, *args, **kwargs):
+        self.cards.append((args, kwargs))
+
+    def flush_cards(self, keep=3, grow=1.65):
+        """Emits the leaf cards; the middle level keeps one in `keep`, enlarged."""
+        for i, (args, kwargs) in enumerate(self.cards):
+            base, along, across, length, width = args[:5]
+            if self.lod == 1:
+                if i % keep:
+                    continue
+                base = base - norm(along) * length * (grow - 1) * 0.5
+                length *= grow
+                width *= grow
+                kwargs = dict(kwargs, segments=max(1, kwargs.get("segments", 1) // 2))
+            self.b.card(base, along, across, length, width, *args[5:], **kwargs)
+        self.cards = []
+
+
+def trunk_weight(y, height):
+    return min(max(y / max(height, 0.1), 0.0), 1.0) ** 2 * min(height / 10.0, 1.0)
+
+
+def bent(p, direction, length, pull, steps, wobble=0.0, r=None):
+    """A branch path that turns towards `pull` as it grows."""
+    points = [p]
+    d = norm(direction)
+    for _ in range(steps):
+        jitter = v(r.uniform(-1, 1), r.uniform(-1, 1), r.uniform(-1, 1)) * wobble if r else 0
+        d = norm(d + (pull - d) * 0.25 + jitter)
+        points.append(points[-1] + d * (length / steps))
+    return points
+
+
+def sunflower(count, i, phase=0.0):
+    radius = math.sqrt((i + 0.5) / count)
+    angle = i * 2.39996 + phase
+    return radius * math.cos(angle), radius * math.sin(angle)
+
+
+# ------------------------------------------------------------------ Mai Mahiu
+
+def acacia(plant, height, spread, limbs):
+    """Umbrella thorn: short bole, ascending limbs, flat layered crown."""
+    p, r = plant, plant.r
+    base = v(0, -0.15, 0)
+    fork = v(p.u(-0.3, 0.3), height * p.u(0.18, 0.27), p.u(-0.3, 0.3))
+    trunk_r = 0.035 * height
+    trunk = bezier(base, lerp(base, fork, 0.35) + v(p.u(-0.2, 0.2), 0, p.u(-0.2, 0.2)),
+                   lerp(base, fork, 0.7), fork, 6)
+    p.tube(trunk, trunk_r, trunk_r * 0.8, 9, ACACIA, height, swell=1.5, repeats=2, v_scale=0.45, cap=False)
+    pads = []
+    top_count = int(spread * spread * 1.25)
+    turn = p.u(0, 6.28)
+    for i in range(top_count):
+        x, z = sunflower(top_count, i, turn)
+        x = x * spread * p.u(0.9, 1.08)
+        z = z * spread * p.u(0.9, 1.08)
+        d2 = (x * x + z * z) / spread ** 2
+        pads.append((v(x, height - 0.25 - height * 0.09 * d2 + p.u(-0.2, 0.2), z), 1.0))
+    for i in range(int(top_count * 0.3)):
+        angle = i * 2.2 + p.u(-0.4, 0.4)
+        radius = spread * p.u(0.45, 0.95)
+        pads.append((v(math.cos(angle) * radius, height * p.u(0.68, 0.76), math.sin(angle) * radius), 0.8))
+    sector = 2 * math.pi / limbs
+    offset = p.u(0, sector)
+    groups = [[] for _ in range(limbs)]
+    for pad in pads:
+        angle = (math.atan2(pad[0][2], pad[0][0]) - offset) % (2 * math.pi)
+        groups[int(angle / sector) % limbs].append(pad)
+    for g, group in enumerate(groups):
+        if not group:
+            continue
+        mean = sum(pad[0] for pad in group) / len(group)
+        hub = v(mean[0] * 0.72, height * p.u(0.62, 0.72), mean[2] * 0.72)
+        start = path_at(trunk, p.u(0.75, 0.99))[0]
+        out = v(hub[0] - start[0], 0, hub[2] - start[2])
+        limb = bezier(start, start + out * 0.12 + v(0, (hub[1] - start[1]) * 0.55, 0),
+                      lerp(start, hub, 0.65) + v(p.u(-0.4, 0.4), p.u(-0.1, 0.4), p.u(-0.4, 0.4)), hub, 9)
+        limb_r = trunk_r * p.u(0.5, 0.62)
+        p.tube(limb, limb_r, limb_r * 0.45, 6, ACACIA, height, (0.0, 0.35), g * 1.7, v_scale=0.5)
+        for k, (pad, density) in enumerate(sorted(group, key=lambda item: -np.linalg.norm(item[0] - hub))):
+            t = p.u(0.45, 1.0)
+            origin, direction = path_at(limb, t)
+            end = pad - v(0, 0.22, 0)
+            mid = lerp(origin, end, 0.5)
+            sub = bezier(origin, lerp(origin, mid, 0.6) + direction * 0.25 + v(0, 0.1, 0),
+                         v(mid[0], end[1] - p.u(0.15, 0.55), mid[2]) + p.around() * 0.25, end, 6)
+            sub_r = limb_r * lerp(0.5, 0.3, t)
+            phase = g * 1.7 + k * 0.37
+            p.tube(sub, sub_r, sub_r * 0.3, 4, ACACIA, height, (0.35 * t, 0.7), phase)
+            for n in range(3):
+                reach = p.around() * p.u(0.5, 0.95) + v(0, p.u(0.05, 0.25), 0)
+                start = path_at(sub, p.u(0.7, 1.0))[0]
+                twig = [start, lerp(start, pad + reach, 0.5) + v(0, p.u(-0.05, 0.12), 0), pad + reach * 0.9]
+                if p.lod == 0:
+                    p.tube(twig, sub_r * 0.3, 0.008, 3, ACACIA, height, (0.7, 0.9), phase, cap=False)
+            acacia_pad(p, pad, density, height, spread, phase)
+    p.flush_cards(keep=3, grow=1.75)
+
+
+def acacia_pad(p, pad, density, height, spread, phase):
+    """One flat cushion of foliage."""
+    def normal(q):
+        return norm(v(q[0] / spread * 0.9, 0.85 + (q[1] - pad[1]) * 0.8, q[2] / spread * 0.9))
+
+    for i in range(int(24 * density)):
+        x, z = sunflower(int(24 * density), i, phase)
+        outward = norm(v(x, 0, z) + p.around() * 0.5)
+        rise = p.u(-0.18, 0.3)
+        along = norm(outward + v(0, rise, 0))
+        across = rotate(side_of(along), along, p.u(-0.55, 0.55))
+        size = p.u(0.6, 0.85)
+        lift = p.u(-0.16, 0.2)
+        base = pad + v(x * 0.85, lift, z * 0.85) - along * size * 0.45
+        ao = min(1.0, 0.55 + 0.45 * (lift + 0.16) / 0.36 + 0.3 * (x * x + z * z))
+        if density < 1.0:
+            ao *= 0.8
+        p.leaf(base, along, across, size, size, C_ACACIA, normal,
+               wind=(trunk_weight(pad[1], height), 0.9, 1.0), phase=phase + i * 0.6, ao=ao)
+
+
+def thorn_shrub(p, height, stems, spread, leaf_count, galls):
+    """Whistling thorn and low thorn scrub: many dark stems and sparse foliage."""
+    for s in range(stems):
+        direction = norm(p.around() * p.u(0.25, spread) + UP)
+        base = p.around() * p.u(0.0, 0.18) + v(0, -0.08, 0)
+        stem = bent(base, direction, height * p.u(0.7, 1.05), norm(direction + UP), 5, 0.22, p.r)
+        phase = s * 1.3
+        p.tube(stem, 0.028 * height ** 0.6, 0.007, 5, SHRUB_BARK, height, (0.0, 0.7), phase)
+        for k in range(6):
+            origin, d = path_at(stem, p.u(0.25, 0.95))
+            twig_dir = norm(rotate(d, p.around(), p.u(0.6, 1.3)) + UP * 0.3)
+            twig = bent(origin, twig_dir, height * p.u(0.18, 0.36), UP, 3, 0.3, p.r)
+            if p.lod == 0 or k % 2 == 0:
+                p.tube(twig, 0.012, 0.004, 3, SHRUB_BARK, height, (0.4, 0.9), phase, cap=False)
+            for n in range(leaf_count):
+                point, d2 = path_at(twig, p.u(0.1, 1.0))
+                along = norm(d2 + p.around() * 0.9 + UP * p.u(-0.2, 0.6))
+                size = p.u(0.2, 0.34) * (1.0 if galls else 1.15)
+                p.leaf(point, along, rotate(side_of(along), along, p.u(-1.4, 1.4)), size, size, C_THORN,
+                       norm(v(point[0], height * 0.55, point[2])),
+                       wind=(0.0, 0.9, 1.0), phase=phase + n, ao=0.55 + 0.45 * min(point[1] / height, 1.0))
+    p.flush_cards(keep=3, grow=1.6)
+
+
+def euphorbia(p, height, arms):
+    """Candelabra tree: a woody bole under a dome of upswept, four-angled arms."""
+    fork = v(p.u(-0.15, 0.15), height * p.u(0.3, 0.38), p.u(-0.15, 0.15))
+    p.tube(bezier(v(0, -0.15, 0), v(0, height * 0.12, 0), lerp(v(0, 0, 0), fork, 0.7), fork, 6),
+           0.042 * height, 0.034 * height, 10, ACACIA, height, swell=1.3, repeats=2)
+
+    def arm(start, out, reach, top, radius, phase, level):
+        elbow = start + out * reach + v(0, (top - start[1]) * 0.12, 0)
+        path = bezier(start, lerp(start, elbow, 0.9) + out * reach * 0.15, elbow + out * 0.15
+                      + v(0, (top - start[1]) * 0.45, 0), v(elbow[0], top, elbow[2]) + out * p.u(-0.1, 0.25), 13)
+        joints = p.u(2.4, 3.4)
+        radii = [radius * (1.0 - 0.38 * max(0.0, math.cos(2 * math.pi * joints * i / 12)) ** 8)
+                 * (1.0 - 0.25 * (i / 12) ** 3) for i in range(13)]
+        repeats, sides = (4, 3) if p.lod == 0 else (4, 2)
+        step = 1 if p.lod == 0 else 2
+        wind = [(trunk_weight(q[1], height), 0.2 * i / 12) for i, q in enumerate(path)]
+        ao = [0.55 + 0.45 * min(i / 8, 1.0) for i in range(13)]
+        p.b.tube(path[::step], radii[::step], sides, EUPHORBIA, wind=wind[::step], phase=phase,
+                 repeats=repeats, ribs=0.42, ao=ao[::step], v_scale=0.7)
+        if level == 0 and p.r.random() < 0.65:
+            origin = path[5]
+            side = norm(rotate(out, UP, p.u(0.7, 1.4) * p.r.choice((-1, 1))))
+            arm(origin, side, reach * 0.45, top - p.u(0.2, 0.9), radius * 0.78, phase + 1, 1)
+
+    for i in range(arms):
+        angle = i * 2.39996 + p.u(-0.2, 0.2)
+        ring = math.sqrt((i + 0.6) / arms)
+        out = v(math.cos(angle), 0, math.sin(angle))
+        reach = height * 0.33 * ring
+        start = fork + v(0, p.u(-0.25, 0.35), 0)
+        top = height - height * 0.2 * ring * ring + p.u(-0.3, 0.2)
+        arm(start, out, reach, top, 0.017 * height, i * 0.9, 0)
+
+
+def leleshwa(p, height, stems):
+    """Camphor bush: a rounded, many-stemmed silver-grey shrub."""
+    width = height * 0.55
+    centre = v(0, height * 0.55, 0)
+    tips = []
+    for s in range(stems):
+        direction = norm(p.around() * p.u(0.3, 1.0) + UP)
+        stem = bent(p.around() * p.u(0, 0.15) + v(0, -0.08, 0), direction, height * p.u(0.6, 0.85),
+                    UP, 5, 0.18, p.r)
+        p.tube(stem, 0.02 * height, 0.008, 4, SHRUB_BARK, height, (0.0, 0.6), s)
+        tips.append(stem[-1])
+    count = int(36 * height)
+    for i in range(count):
+        y = 1 - 2 * (i + 0.5) / count
+        angle = i * 2.39996
+        ring = math.sqrt(1 - y * y)
+        lump = p.u(0.72, 1.12)
+        q = centre + v(math.cos(angle) * ring * width, y * height * 0.45, math.sin(angle) * ring * width) * 1.0
+        q = centre + (q - centre) * lump
+        outward = norm(q - centre)
+        for n in range(8):
+            along = norm(outward + p.around() * 0.8 + UP * p.u(0.0, 0.9))
+            size = p.u(0.34, 0.5)
+            base = q + v(p.u(-0.2, 0.2), p.u(-0.2, 0.2), p.u(-0.2, 0.2)) - along * size * 0.6
+            if base[1] < 0.05:
+                base[1] = 0.05
+            p.leaf(base, along, rotate(side_of(along), along, p.u(-1.4, 1.4)), size, size * 0.9, C_LELESHWA,
+                   norm(outward + UP * 0.5), wind=(0.0, 0.8, 1.0), phase=i * 0.7 + n,
+                   ao=min(1.0, 0.42 + 0.35 * lump * lump * (0.6 + 0.6 * max(outward[1], 0.0)) + 0.1 * y))
+    p.flush_cards(keep=4, grow=1.9)
+
+
+def blade(p, base, heading, length, width, rise, droop, column, segments=6, fold=0.45, wind=0.2,
+          phase=0.0, ao=1.0, spine=False, twist=0.0):
+    """A thick, V-folded succulent leaf growing from a rosette."""
+    if p.lod == 1:
+        segments = max(2, segments // 2)
+    side = norm(np.cross(heading, UP))
+    direction = norm(heading * math.cos(rise) + UP * math.sin(rise))
+    point = np.array(base, float)
+    rows, normals, uvs, colours = [], [], [], []
+    for s in range(segments + 1):
+        t = s / segments
+        if s:
+            direction = norm(direction - UP * droop / segments)
+            point = point + direction * (length / segments)
+        w = width * (0.55 + 0.45 * math.sin(math.pi * min(t * 1.5, 1.0) * 0.5)) * max(1.0 - t ** 2.2, 0.03)
+        across = rotate(side, direction, twist * t)
+        above = norm(np.cross(across, direction))
+        lift = above * w * fold
+        rows.append([point - across * w * 0.5 + lift, point, point + across * w * 0.5 + lift])
+        normals.append([norm(above + across * 0.5), above, norm(above - across * 0.5)])
+        u0, u1 = (column + 0.01) / 8, (column + 0.99) / 8
+        uvs.append([(u0, t * length * 0.6), ((u0 + u1) / 2, t * length * 0.6), (u1, t * length * 0.6)])
+        colours.append([(0.0, wind * t, 0.0, ao * (0.55 + 0.45 * min(t * 2, 1)))] * 3)
+    p.b.grid(rows, normals, uvs, colours, material="solid", uv2=(phase, p.b.bend))
+    if spine and p.lod == 0:
+        p.tube([point - direction * 0.02, point + direction * 0.07], 0.008, 0.001, 3, ACACIA, 1.0, cap=False)
+
+
+def aloe(p):
+    for i in range(24):
+        angle = i * 2.39996
+        age = i / 24
+        heading = v(math.cos(angle), 0, math.sin(angle))
+        blade(p, v(0, 0.06 + 0.2 * age, 0) + heading * 0.05, heading, p.u(0.45, 0.68) * (1.05 - 0.3 * age),
+              p.u(0.13, 0.17), lerp(0.25, 1.25, age), lerp(0.2, -0.5, age), SUCCULENT, fold=0.7,
+              phase=i, ao=0.7 + 0.3 * age)
+    for s in range(2):
+        stalk = bent(v(0, 0.2, 0), norm(UP + p.around() * 0.25), p.u(0.85, 1.15), UP, 5, 0.05, p.r)
+        p.tube(stalk, 0.014, 0.007, 4, SHRUB_BARK, 1.3, (0.0, 0.7), s)
+        heads = [(stalk[-1], UP)]
+        for k in range(2):
+            origin = path_at(stalk, p.u(0.6, 0.8))[0]
+            branch = bent(origin, norm(p.around() + UP * 0.8), p.u(0.22, 0.34), UP, 3)
+            p.tube(branch, 0.008, 0.005, 3, SHRUB_BARK, 1.3, (0.4, 0.9), s + k)
+            heads.append((branch[-1], UP))
+        for point, up in heads:
+            for n in range(3):
+                across = rotate(v(1, 0, 0), UP, n * math.pi / 3)
+                p.b.card(point - up * 0.08, up, across, 0.36, 0.22, C_FLOWER, norm(UP + p.around()),
+                         wind=(0.0, 0.8, 0.2), phase=s, ao=1.0)
+
+
+def sisal(p, pole):
+    for i in range(52):
+        angle = i * 2.39996
+        age = i / 52
+        heading = v(math.cos(angle), 0, math.sin(angle))
+        blade(p, v(0, 0.12 + 0.35 * age, 0) + heading * 0.08, heading, p.u(0.95, 1.3) * (1.0 - 0.25 * age),
+              p.u(0.1, 0.13), lerp(0.2, 1.4, age ** 0.8), lerp(0.12, -0.05, age), SUCCULENT,
+              segments=4, fold=0.5, phase=i, ao=0.65 + 0.35 * age, spine=True, wind=0.08)
+    p.tube([v(0, -0.05, 0), v(0, 0.45, 0)], 0.17, 0.11, 7, FIBRE, 1.0)
+    if not pole:
+        return
+    top = 5.6
+    stalk = bezier(v(0, 0.3, 0), v(0.03, 2, 0), v(0.12, 4, 0.05), v(0.1, top, 0.05), 10)
+    p.tube(stalk, 0.075, 0.03, 6, FIBRE, top)
+    for k in range(16):
+        t = 0.55 + 0.43 * k / 16
+        origin = path_at(stalk, t)[0]
+        out = rotate(v(1, 0, 0), UP, k * 2.39996)
+        reach = lerp(1.0, 0.3, (t - 0.55) / 0.45)
+        branch = bent(origin, norm(out + UP * 0.25), reach, UP, 3)
+        p.tube(branch, 0.018, 0.008, 3, FIBRE, top, (0.2, 0.6), k, cap=False)
+        for n in range(3):
+            across = rotate(out, UP, n * math.pi / 3 + 0.4)
+            p.leaf(branch[-1] - v(0, 0.18, 0), UP, across, 0.42, 0.42, C_BLOOMS, norm(out + UP),
+                   wind=(trunk_weight(origin[1], top), 0.6, 0.5), phase=k)
+    p.flush_cards(keep=2, grow=1.3)
+
+
+def pad_disc(p, base, up, face, length, width, column, phase, ao):
+    """A flat oval cactus pad with a little thickness."""
+    around, rows_n = (10, 5) if p.lod == 0 else (6, 4)
+    across = norm(np.cross(up, face))
+    face = norm(np.cross(across, up))
+    rows, normals, uvs, colours = [], [], [], []
+    for i in range(rows_n + 1):
+        t = i / rows_n
+        half = width * 0.5 * math.sin(math.pi * (0.04 + 0.92 * t)) ** 0.7
+        thick = 0.045 * math.sin(math.pi * (0.06 + 0.88 * t))
+        centre = base + up * length * t
+        row, ns, ts, cs = [], [], [], []
+        for k in range(around + 1):
+            a = 2 * math.pi * k / around
+            row.append(centre + across * math.cos(a) * half + face * math.sin(a) * thick)
+            ns.append(norm(across * math.cos(a) / max(half, 0.01) * 0.04 + face * math.sin(a) + up * (t - 0.5) * 0.6))
+            ts.append(((column + 0.01 + 0.98 * abs(2 * k / around - 1)) / 8, t * length))
+            cs.append((0.0, 0.03, 0.0, ao * (0.75 + 0.25 * t)))
+        rows.append(row)
+        normals.append(ns)
+        uvs.append(ts)
+        colours.append(cs)
+    p.b.grid(rows, normals, uvs, colours, material="solid", uv2=(phase, p.b.bend))
+
+
+def prickly_pear(p):
+    def grow(base, up, face, size, depth, phase):
+        pad_disc(p, base, up, face, size, size * 0.72, CACTUS, phase, 0.6 + 0.13 * depth)
+        tip = base + up * size * 0.94
+        if depth >= 2:
+            if p.r.random() < 0.7:
+                p.b.card(tip - up * 0.03, up, norm(np.cross(up, face)), 0.14, 0.14, C_BLOOMS, up, phase=phase)
+                p.b.card(tip - up * 0.03, up, face, 0.14, 0.14, C_BLOOMS, up, phase=phase)
+            return
+        for n in range(2 if depth < 1 or p.r.random() < 0.75 else 1):
+            new_up = norm(up + p.around() * p.u(0.45, 0.95) + UP * 0.35)
+            new_face = rotate(face, new_up, p.u(-1.2, 1.2))
+            grow(base + up * size * p.u(0.72, 0.92), new_up, new_face, size * p.u(0.76, 0.92), depth + 1,
+                 phase + n + 1)
+
+    for s in range(4):
+        angle = s * 1.57 + p.u(-0.4, 0.4)
+        out = v(math.cos(angle), 0, math.sin(angle))
+        grow(out * 0.22 + v(0, -0.06, 0), norm(UP + out * p.u(0.15, 0.6)), rotate(out, UP, p.u(-0.8, 0.8)),
+             p.u(0.4, 0.52), 0, s * 3)
+
+
+def grass(p, cell, height, spread, cards, segments, lean):
+    """A tuft of curved blade cards fanned about the root."""
+    count = cards if p.lod == 0 else max(4, cards // 3)
+    for i in range(cards):
+        angle = i * 2.39996 + p.u(-0.3, 0.3)
+        out = v(math.cos(angle), 0, math.sin(angle))
+        ring = math.sqrt((i + 0.3) / cards)
+        tall = height * p.u(0.72, 1.12) * (1.0 - 0.2 * ring)
+        tilt = p.u(0.3, 1.0) * lean * ring
+        droop = p.u(0.1, 0.45) * lean
+        width = height * p.u(0.55, 0.8) * (1.0 if p.lod == 0 else 1.5)
+        if i >= count:
+            continue
+        across = rotate(v(-out[2], 0, out[0]), UP, p.u(-0.5, 0.5))
+        p.b.card(out * ring * spread + v(0, -0.02, 0), norm(UP + out * tilt), across, tall, width, cell,
+                 norm(UP + out * 0.45 * ring), wind=(0.0, min(tall, 1.0), 0.25), phase=i * 0.9,
+                 ao=0.8 + 0.2 * ring, segments=segments if p.lod == 0 else 2, droop=droop)
+
+
+def fallen_branch(p):
+    def limb(start, direction, length, radius, depth):
+        path = bent(start, direction, length, norm(v(direction[0], 0.0, direction[2])), 6, 0.3, p.r)
+        for q in path:
+            q[1] = max(q[1], radius * 0.4)
+        p.tube(path, radius, radius * 0.45, 6, DEAD, 1.0, v_scale=0.6)
+        if depth < 2:
+            for _ in range(3 - depth):
+                origin, d = path_at(path, p.u(0.2, 0.9))
+                side = norm(rotate(d, UP, p.u(0.6, 1.3) * p.r.choice((-1, 1))) + UP * p.u(0.0, 0.5))
+                limb(origin, side, length * p.u(0.3, 0.5), radius * 0.5, depth + 1)
+
+    limb(v(-1.4, 0.09, 0), v(1, 0.02, 0.1), 2.8, 0.11, 0)
+
+
+def dead_tree(p):
+    height = 6.0
+
+    def limb(start, direction, length, radius, depth, phase):
+        path = bent(start, direction, length, norm(direction + UP * 0.5), 6, 0.26, p.r)
+        p.tube(path, radius, radius * 0.42, 7 if depth == 0 else 5, DEAD, height, (0.0, 0.1 * depth), phase,
+               repeats=2 if depth == 0 else 1, swell=1.5 if depth == 0 else 1.0)
+        if depth < 3:
+            for n in range(4 if depth == 0 else 3):
+                origin, d = path_at(path, p.u(0.4, 0.98))
+                side = norm(rotate(d, p.around(), p.u(0.6, 1.2)) + UP * 0.25)
+                limb(origin, side, length * p.u(0.45, 0.68), radius * 0.45, depth + 1, phase + n)
+
+    limb(v(0, -0.15, 0), v(0.06, 1, 0.0), height * 0.62, 0.24, 0, 0)
+
+
+# ------------------------------------------------------------------ highlands
+
+def tea(p, height):
+    """One 2.4 m length of a plucked row: flat table top, dense sides."""
+    length, width = 2.4, 1.2
+    core_box(p, length - 0.04, height - 0.14, width - 0.3, 0.04)
+    p.tube([v(-0.6, -0.05, 0), v(-0.6, 0.45, 0)], 0.035, 0.02, 4, SHRUB_BARK, 1.0)
+    p.tube([v(0.6, -0.05, 0), v(0.6, 0.45, 0)], 0.035, 0.02, 4, SHRUB_BARK, 1.0)
+    for layer in (0, 1):
+        for ix in range(17):
+            for iz in range(8):
+                x = -length / 2 + (ix + 0.5) * length / 17 + p.u(-0.07, 0.07)
+                z = -width / 2 + (iz + 0.5) * width / 8 + p.u(-0.07, 0.07)
+                edge = abs(z) / (width / 2)
+                y = height - 0.09 - 0.1 * edge ** 4 + p.u(-0.025, 0.02) - 0.07 * layer
+                along = norm(p.around() + UP * p.u(0.05, 0.45))
+                size = p.u(0.24, 0.32)
+                p.leaf(v(x, y, z) - along * size * 0.45, along, rotate(side_of(along), along, p.u(-0.4, 0.4)),
+                       size, size, C_TEA, norm(v(x * 0.05, 1.0, z * 0.5)),
+                       wind=(0.0, 0.12, 0.6), phase=ix + iz * 0.4, ao=1.0 - 0.3 * layer)
+    for sign in (-1, 1):
+        for ix in range(17):
+            for iy in range(6):
+                x = -length / 2 + (ix + 0.5) * length / 17 + p.u(-0.06, 0.06)
+                y = 0.06 + iy * (height - 0.3) / 5 + p.u(-0.05, 0.05)
+                z = sign * (width / 2 - 0.13 + 0.05 * iy / 5)
+                along = norm(v(p.u(-0.6, 0.6), 0.8, sign * p.u(0.2, 0.8)))
+                p.leaf(v(x, y, z), along, rotate(side_of(along), along, p.u(-0.5, 0.5)), 0.27, 0.27, C_TEA,
+                       norm(v(0, 0.55, sign)), wind=(0.0, 0.08, 0.5), phase=ix + iy,
+                       ao=0.35 + 0.55 * y / height)
+    p.flush_cards(keep=3, grow=1.6)
+
+
+def core_box(p, length, height, width, bottom):
+    """The opaque leafy inside of a clipped bush."""
+    x, z = length / 2, width / 2
+    faces = [((-x, -z), (x, -z), v(0, 0.4, -1)), ((x, z), (-x, z), v(0, 0.4, 1)),
+             ((x, -z), (x, z), v(1, 0.4, 0)), ((-x, z), (-x, -z), v(-1, 0.4, 0))]
+    u0, u1, v0, v1 = 0.76, 0.99, 0.76, 0.99  # cell 15 of the leaf atlas
+    for a, b, n in faces:
+        rows = [[v(a[0], bottom, a[1]), v(b[0], bottom, b[1])], [v(a[0], height, a[1]), v(b[0], height, b[1])]]
+        p.b.grid(rows, [[norm(n)] * 2] * 2, [[(u0, v1), (u1, v1)], [(u0, v0), (u1, v0)]],
+                 [[(0, 0, 0, 0.45)] * 2, [(0, 0, 0, 0.85)] * 2])
+    rows = [[v(-x, height, -z), v(x, height, -z)], [v(-x, height, z), v(x, height, z)]]
+    p.b.grid(rows, [[UP] * 2] * 2, [[(u0, v0), (u1, v0)], [(u0, v1), (u1, v1)]], [[(0, 0, 0, 0.9)] * 2] * 2)
+
+
+def hedge(p):
+    length, width, height = 2.5, 1.0, 1.5
+    core_box(p, length - 0.02, height - 0.16, width - 0.28, 0.0)
+    for i in range(520):
+        face = i % 5
+        x = p.u(-length / 2, length / 2)
+        y = p.u(0.05, height - 0.2)
+        if face < 2:
+            sign = 1 if face == 0 else -1
+            base, n = v(x, y - 0.1, sign * (width / 2 - 0.14)), v(0, 0.35, sign)
+        elif face < 4:
+            base, n = v(x, height - 0.22, p.u(-width / 2, width / 2) * 0.8), UP
+        else:
+            sign = p.r.choice((-1, 1))
+            base, n = v(sign * (length / 2 - 0.05), y - 0.1, p.u(-width / 2, width / 2) * 0.7), v(sign, 0.3, 0)
+        along = norm(norm(n) * p.u(0.1, 0.7) + UP * 0.7 + p.around() * 0.5)
+        size = p.u(0.26, 0.38)
+        p.leaf(base, along, rotate(side_of(along), along, p.u(-1.4, 1.4)), size, size, C_HEDGE, norm(n + UP * 0.2),
+               wind=(0.0, 0.1, 0.5), phase=i, ao=0.5 + 0.5 * min(base[1] / height, 1.0))
+    p.flush_cards(keep=3, grow=1.6)
+
+
+def eucalyptus(p, height):
+    base = v(0, -0.2, 0)
+    top = v(p.u(-0.5, 0.5), height, p.u(-0.5, 0.5))
+    trunk = bezier(base, lerp(base, top, 0.33) + v(p.u(-0.3, 0.3), 0, p.u(-0.3, 0.3)),
+                   lerp(base, top, 0.66), top, 14)
+    r0 = 0.016 * height
+    p.tube(trunk, r0, 0.03, 10, EUCALYPT, height, swell=1.35, repeats=2, v_scale=0.3)
+    count = int(height * 1.35)
+    for k in range(count):
+        t = 0.48 + 0.51 * k / count
+        origin = path_at(trunk, t)[0]
+        out = rotate(v(1, 0, 0), UP, k * 2.39996 + p.u(-0.4, 0.4))
+        reach = height * 0.17 * math.sin(math.pi * (0.18 + 0.72 * (1 - (t - 0.48) / 0.52))) * p.u(0.6, 1.2)
+        branch = bent(origin, norm(out + UP * p.u(0.6, 1.3)), reach, norm(out + UP * 0.2), 5, 0.14, p.r)
+        phase = k * 0.8
+        p.tube(branch, r0 * 0.28 * (1.15 - t), 0.012, 4, EUCALYPT, height, (0.0, 0.7), phase)
+        for n in range(17):
+            point, d = path_at(branch, p.u(0.35, 1.0))
+            point = point + p.around() * p.u(0, 0.75) + v(0, p.u(-0.35, 0.45), 0)
+            along = norm(v(0, -1, 0) + p.around() * 0.55)
+            size = p.u(0.75, 1.1)
+            p.leaf(point + v(0, 0.35, 0), along, rotate(side_of(along), along, p.u(-1.5, 1.5)), size, size * 0.8,
+                   C_EUCALYPT, norm(out * 0.7 + UP * 0.7), wind=(trunk_weight(point[1], height), 0.9, 1.0),
+                   phase=phase + n, ao=0.55 + 0.45 * t * p.u(0.7, 1.2))
+    p.flush_cards(keep=3, grow=1.7)
+
+
+def grevillea(p, height=12.0):
+    trunk = bent(v(0, -0.2, 0), UP, height, UP, 10, 0.05, p.r)
+    p.tube(trunk, 0.22, 0.03, 9, SHRUB_BARK, height, swell=1.3, repeats=2)
+    for k in range(30):
+        t = 0.24 + 0.74 * k / 30
+        origin = path_at(trunk, t)[0]
+        out = rotate(v(1, 0, 0), UP, k * 2.39996)
+        reach = height * 0.27 * (1.1 - t) * p.u(0.8, 1.2) + 0.5
+        branch = bent(origin, norm(out + UP * 0.5), reach, norm(out * 0.4 + UP), 5, 0.1, p.r)
+        phase = k * 0.7
+        p.tube(branch, 0.07 * (1.1 - t), 0.008, 4, SHRUB_BARK, height, (0.0, 0.7), phase)
+        for n in range(13):
+            point = path_at(branch, p.u(0.3, 1.0))[0] + p.around() * p.u(0, 0.35) + v(0, p.u(-0.2, 0.25), 0)
+            along = norm(out + p.around() * 0.9 + UP * p.u(-0.1, 0.8))
+            size = p.u(0.6, 0.9)
+            p.leaf(point - along * size * 0.4, along, rotate(side_of(along), along, p.u(-0.8, 0.8)), size, size,
+                   C_GREVILLEA, norm(out * 0.8 + UP * 0.7), wind=(trunk_weight(point[1], height), 0.9, 1.0),
+                   phase=phase + n, ao=0.55 + 0.45 * t)
+    p.flush_cards(keep=3, grow=1.7)
+
+
+def napier(p):
+    """Elephant grass: a clump of canes with long arching blades."""
+    for c in range(14):
+        out = rotate(v(1, 0, 0), UP, c * 2.39996)
+        base = out * p.u(0.05, 0.35)
+        cane = bent(base + v(0, -0.05, 0), norm(UP + out * p.u(0.05, 0.25)), p.u(1.5, 2.6), UP, 4)
+        p.tube(cane, 0.017, 0.008, 4, SUCCULENT, 2.5, (0.0, 0.6), c)
+        for n in range(7):
+            t = 0.2 + 0.78 * n / 7
+            point = path_at(cane, t)[0]
+            heading = rotate(out, UP, p.u(-2.2, 2.2))
+            p.leaf(point, norm(heading * p.u(0.4, 0.9) + UP), norm(np.cross(heading, UP)), p.u(0.8, 1.25),
+                   p.u(0.3, 0.42), C_NAPIER, norm(UP + heading * 0.4), wind=(0.0, 0.9, 0.7),
+                   phase=c + n, ao=0.5 + 0.5 * t, segments=4, droop=p.u(0.9, 1.6))
+    p.flush_cards(keep=2, grow=1.3)
+
+
+def frond(p, base, heading, length, width, rise, droop, cell, wind, phase, segments=7, fold=0.18):
+    """A long leaf or frond as a bent sheet showing the whole atlas cell."""
+    if p.lod == 1:
+        segments = 3
+    side = norm(np.cross(heading, UP))
+    direction = norm(heading * math.cos(rise) + UP * math.sin(rise))
+    point = np.array(base, float)
+    cx, cy = cell % 4, cell // 4
+    rows, normals, uvs, colours = [], [], [], []
+    for s in range(segments + 1):
+        t = s / segments
+        if s:
+            direction = norm(direction - UP * droop / segments)
+            point = point + direction * (length / segments)
+        above = norm(np.cross(side, direction))
+        lift = above * width * fold
+        rows.append([point - side * width * 0.5 - lift, point, point + side * width * 0.5 - lift])
+        normals.append([norm(UP + above - side * 0.4), norm(above + UP), norm(UP + above + side * 0.4)])
+        tv = (cy + min(max(1 - t, 0.005), 0.995)) / 4
+        uvs.append([((cx + 0.005) / 4, tv), ((cx + 0.5) / 4, tv), ((cx + 0.995) / 4, tv)])
+        colours.append([(wind[0], wind[1] * t, wind[2] * t, 0.6 + 0.4 * min(t * 2, 1))] * 3)
+    p.b.grid(rows, normals, uvs, colours, uv2=(phase, p.b.bend))
+
+
+def banana(p):
+    height = 2.4
+    for s, (offset, tall) in enumerate(((v(0, 0, 0), 2.4), (v(0.6, 0, 0.25), 1.6), (v(-0.3, 0, 0.55), 0.9))):
+        stem = [offset + v(0, -0.1, 0), offset + v(0.02, tall * 0.5, 0), offset + v(0.05, tall, 0.02)]
+        p.tube(stem, 0.13 * tall / 2.4 + 0.03, 0.06, 8, FIBRE, height, repeats=2)
+        for n in range(10 - 2 * s):
+            angle = n * 2.39996 + s
+            age = n / (10 - 2 * s)
+            heading = v(math.cos(angle), 0, math.sin(angle))
+            frond(p, stem[-1] - v(0, 0.25 * (1 - age), 0), heading, p.u(1.6, 2.2) * (0.5 + 0.5 * tall / 2.4),
+                  p.u(0.7, 0.95) * (0.55 + 0.45 * tall / 2.4), lerp(0.35, 1.45, age), lerp(1.5, 0.5, age),
+                  C_BANANA, (0.3, 0.8, 0.6), s * 3 + n, fold=0.12)
+
+
+def tree_fern(p):
+    height = 3.6
+    trunk = bent(v(0, -0.15, 0), norm(v(0.08, 1, 0.03)), height, UP, 6, 0.04, p.r)
+    p.tube(trunk, 0.17, 0.11, 10, FIBRE, height, swell=1.5, repeats=2, v_scale=0.7)
+    crown = trunk[-1]
+    for n in range(17):
+        angle = n * 2.39996
+        age = n / 17
+        heading = v(math.cos(angle), 0, math.sin(angle))
+        frond(p, crown - v(0, 0.15 * (1 - age), 0), heading, p.u(1.9, 2.5), p.u(0.75, 0.95),
+              lerp(0.1, 1.2, age), lerp(1.0, 1.2, age), C_FERN, (trunk_weight(height, height), 0.9, 0.6), n)
+
+
+# ------------------------------------------------------------------ catalogue
+
+# name: (grower, arguments, category, bend, collision radius, density per 100 m2)
+PLANTS = {
+    "acacia_a": (acacia, (6.0, 3.8, 4), "tree", 0.0, 0.24, 0.25),
+    "acacia_b": (acacia, (7.4, 4.8, 5), "tree", 0.0, 0.30, 0.2),
+    "acacia_c": (acacia, (8.8, 5.4, 5), "tree", 0.0, 0.34, 0.15),
+    "whistling_thorn": (thorn_shrub, (2.3, 8, 0.6, 3, True), "shrub", 0.6, 0.0, 2.0),
+    "thorn_scrub": (thorn_shrub, (1.2, 11, 1.3, 4, False), "shrub", 0.8, 0.0, 2.5),
+    "euphorbia_a": (euphorbia, (5.6, 10), "tree", 0.0, 0.26, 0.15),
+    "euphorbia_b": (euphorbia, (7.6, 11), "tree", 0.0, 0.34, 0.1),
+    "leleshwa_a": (leleshwa, (2.2, 7), "shrub", 0.5, 0.0, 2.0),
+    "leleshwa_b": (leleshwa, (3.3, 9), "shrub", 0.3, 0.0, 1.0),
+    "aloe": (aloe, (), "shrub", 0.3, 0.0, 1.0),
+    "sisal": (sisal, (False,), "shrub", 0.1, 0.0, 1.0),
+    "sisal_pole": (sisal, (True,), "shrub", 0.1, 0.0, 0.3),
+    "prickly_pear": (prickly_pear, (), "shrub", 0.1, 0.0, 0.5),
+    "grass_red_oat": (grass, (C_OAT, 0.82, 0.16, 20, 3, 0.8), "grass", 1.0, 0.0, 70.0),
+    "grass_straw": (grass, (C_STRAW, 0.6, 0.14, 18, 3, 0.9), "grass", 1.0, 0.0, 90.0),
+    "grass_tuft": (grass, (C_SHORT, 0.32, 0.13, 20, 2, 1.0), "grass", 1.0, 0.0, 120.0),
+    "grass_dry": (grass, (C_STRAW, 0.42, 0.09, 11, 3, 1.3), "grass", 1.0, 0.0, 50.0),
+    "fallen_branch": (fallen_branch, (), "wood", 0.0, 0.0, 0.4),
+    "dead_tree": (dead_tree, (), "tree", 0.0, 0.28, 0.05),
+    "tea_a": (tea, (0.95,), "crop", 0.4, 0.0, 24.0),
+    "tea_b": (tea, (1.0,), "crop", 0.4, 0.0, 24.0),
+    "tea_c": (tea, (1.05,), "crop", 0.4, 0.0, 24.0),
+    "tea_d": (tea, (0.9,), "crop", 0.4, 0.0, 24.0),
+    "eucalyptus_a": (eucalyptus, (18.0,), "tree", 0.0, 0.34, 0.5),
+    "eucalyptus_b": (eucalyptus, (22.0,), "tree", 0.0, 0.42, 0.4),
+    "eucalyptus_c": (eucalyptus, (26.0,), "tree", 0.0, 0.48, 0.3),
+    "grevillea": (grevillea, (), "tree", 0.0, 0.26, 0.3),
+    "napier": (napier, (), "shrub", 0.7, 0.0, 6.0),
+    "banana": (banana, (), "shrub", 0.1, 0.14, 1.0),
+    "tree_fern": (tree_fern, (), "tree", 0.0, 0.2, 0.5),
+    "hedge": (hedge, (), "crop", 0.2, 0.0, 30.0),
+}
+
+
+def grow(name, lod):
+    grower, args, _, bend, _, _ = PLANTS[name]
+    plant = Plant(name, lod, bend)
+    grower(plant, *args)
+    return plant.b

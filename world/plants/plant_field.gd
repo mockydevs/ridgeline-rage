@@ -1,0 +1,247 @@
+class_name PlantField
+extends Node3D
+## Draws many plants and rocks: MultiMesh chunks with three distance levels, and collision for
+## trees and boulders only near bikes.
+##
+## Setup: add the node, call set_instances() once per kind, then set_bikes() with the bike nodes
+## (or put them in the "bikes" group). Transforms are in this node's space, y up, uniform scale.
+
+const COLLISION_RADIUS: float = 30.0
+const COLLISION_KEEP: float = 40.0
+const HASH_CELL: float = 16.0
+const PUSH_RADIUS: float = 1.3
+const COLLISION_INTERVAL: float = 0.2
+const LEVEL_MARGIN: float = 2.0
+
+## Multiplies every level distance; lower it for weak machines.
+@export var detail_scale: float = 1.0
+## Turn off on a headless server or for a purely decorative backdrop.
+@export var collision_enabled: bool = true
+
+var _bikes: Array[Node3D] = []
+var _nodes: Dictionary = {} # kind -> Array[MultiMeshInstance3D]
+var _solids: Dictionary = {} # Vector2i cell -> Array of [kind, index, Transform3D]
+var _bodies: Dictionary = {} # [kind, index] -> StaticBody3D
+var _shapes: Dictionary = {} # [kind, scale step] -> Shape3D
+var _timer: float = 0.0
+
+
+func set_bikes(bikes: Array[Node3D]) -> void:
+	_bikes = bikes.duplicate()
+
+
+## colours: rgb multiplies the plant's colour, alpha 1 is clean and 0 is fully dusty.
+## Without colours each plant gets a small variation that depends only on where it stands.
+func set_instances(kind: StringName, transforms: Array[Transform3D], colours := PackedColorArray()) -> void:
+	_clear_kind(kind)
+	var info: Dictionary = PlantLibrary.scene_info(kind)
+	if info.is_empty() or transforms.is_empty():
+		return
+	var category: StringName = info["category"]
+	var chunk: float = _chunk_size(category)
+	var groups: Dictionary = {}
+	for i: int in transforms.size():
+		var origin: Vector3 = transforms[i].origin
+		var key: Vector2i = Vector2i(floori(origin.x / chunk), floori(origin.z / chunk))
+		if not groups.has(key):
+			groups[key] = PackedInt32Array()
+		var members: PackedInt32Array = groups[key]
+		members.append(i)
+		groups[key] = members
+	var meshes: Array[Mesh] = info["meshes"]
+	var distances: Array[float] = info["distances"]
+	var created: Array[MultiMeshInstance3D] = []
+	for key: Vector2i in groups:
+		var members: PackedInt32Array = groups[key]
+		var height: float = 0.0
+		for i: int in members:
+			height += transforms[i].origin.y
+		var centre: Vector3 = Vector3((key.x + 0.5) * chunk, height / members.size(), (key.y + 0.5) * chunk)
+		var begin: float = 0.0
+		for level: int in 3:
+			var multimesh: MultiMesh = MultiMesh.new()
+			multimesh.transform_format = MultiMesh.TRANSFORM_3D
+			multimesh.use_custom_data = true
+			multimesh.mesh = meshes[level]
+			multimesh.instance_count = members.size()
+			for n: int in members.size():
+				var i: int = members[n]
+				var local: Transform3D = transforms[i]
+				local.origin -= centre
+				multimesh.set_instance_transform(n, local)
+				var colour: Color = colours[i] if i < colours.size() else default_colour(transforms[i].origin)
+				multimesh.set_instance_custom_data(n,
+						Color(colour.r - 1.0, colour.g - 1.0, colour.b - 1.0, 1.0 - colour.a))
+			var node: MultiMeshInstance3D = MultiMeshInstance3D.new()
+			node.name = "%s_%d_%d_%s" % [kind, key.x, key.y, PlantLibrary.LEVELS[level]]
+			node.multimesh = multimesh
+			node.position = centre
+			node.visibility_range_begin = begin
+			node.visibility_range_end = distances[level] * detail_scale
+			node.visibility_range_begin_margin = LEVEL_MARGIN if level > 0 else 0.0
+			node.visibility_range_end_margin = LEVEL_MARGIN
+			node.cast_shadow = _shadow(category, level)
+			begin = node.visibility_range_end
+			add_child(node)
+			created.append(node)
+	_nodes[kind] = created
+	var collision: Dictionary = info["collision"]
+	if collision["shape"] != null:
+		for i: int in transforms.size():
+			var origin: Vector3 = transforms[i].origin
+			var cell: Vector2i = Vector2i(floori(origin.x / HASH_CELL), floori(origin.z / HASH_CELL))
+			if not _solids.has(cell):
+				_solids[cell] = []
+			(_solids[cell] as Array).append([kind, i, transforms[i]])
+
+
+static func default_colour(origin: Vector3) -> Color:
+	var a: float = fposmod(sin(origin.x * 12.9898 + origin.z * 78.233) * 43758.5453, 1.0)
+	var b: float = fposmod(sin(origin.x * 39.3468 + origin.z * 11.135) * 24634.6345, 1.0)
+	var light: float = 0.86 + 0.26 * a
+	var warm: float = (b - 0.5) * 0.14
+	return Color(light * (1.0 + warm), light, light * (1.0 - warm), 1.0)
+
+
+## Creates and removes collision bodies around the given points (in global space).
+func refresh_collision(points: PackedVector3Array) -> void:
+	if not collision_enabled:
+		return
+	var here: PackedVector3Array = PackedVector3Array()
+	var inverse: Transform3D = global_transform.affine_inverse() if is_inside_tree() else transform.affine_inverse()
+	for point: Vector3 in points:
+		here.append(inverse * point)
+	var reach: int = ceili(COLLISION_RADIUS / HASH_CELL)
+	for point: Vector3 in here:
+		var home: Vector2i = Vector2i(floori(point.x / HASH_CELL), floori(point.z / HASH_CELL))
+		for x: int in range(home.x - reach, home.x + reach + 1):
+			for y: int in range(home.y - reach, home.y + reach + 1):
+				for entry: Array in _solids.get(Vector2i(x, y), []):
+					var at: Transform3D = entry[2]
+					var key: Array = [entry[0], entry[1]]
+					if not _bodies.has(key) and _flat_distance(at.origin, point) <= COLLISION_RADIUS:
+						_bodies[key] = _make_body(entry[0], at)
+	for key: Array in _bodies.keys():
+		var body: StaticBody3D = _bodies[key]
+		var wanted: bool = false
+		for point: Vector3 in here:
+			if _flat_distance(body.position, point) <= COLLISION_KEEP:
+				wanted = true
+				break
+		if not wanted:
+			body.queue_free()
+			_bodies.erase(key)
+
+
+func body_count() -> int:
+	return _bodies.size()
+
+
+func _physics_process(delta: float) -> void:
+	_timer -= delta
+	if _timer > 0.0:
+		return
+	_timer = COLLISION_INTERVAL
+	var points: PackedVector3Array = PackedVector3Array()
+	for bike: Node3D in _tracked():
+		points.append(bike.global_position)
+	refresh_collision(points)
+
+
+func _process(_delta: float) -> void:
+	var camera: Camera3D = get_viewport().get_camera_3d()
+	if camera == null:
+		return
+	var bikes: Array[Node3D] = _tracked()
+	if bikes.is_empty():
+		return
+	# Only the four bikes nearest the viewer bend the grass.
+	var eye: Vector3 = camera.global_position
+	bikes.sort_custom(func(a: Node3D, b: Node3D) -> bool:
+		return a.global_position.distance_squared_to(eye) < b.global_position.distance_squared_to(eye))
+	var pushers: PackedVector4Array = PackedVector4Array()
+	for i: int in mini(bikes.size(), PlantLibrary.MAX_PUSHERS):
+		var at: Vector3 = bikes[i].global_position
+		pushers.append(Vector4(at.x, at.y, at.z, PUSH_RADIUS))
+	PlantLibrary.set_pushers(pushers)
+
+
+func _tracked() -> Array[Node3D]:
+	var list: Array[Node3D] = []
+	for bike: Node3D in _bikes:
+		if is_instance_valid(bike) and bike.is_inside_tree():
+			list.append(bike)
+	if _bikes.is_empty() and is_inside_tree():
+		for node: Node in get_tree().get_nodes_in_group(&"bikes"):
+			if node is Node3D:
+				list.append(node)
+	return list
+
+
+func _make_body(kind: StringName, at: Transform3D) -> StaticBody3D:
+	var collision: Dictionary = PlantLibrary.scene_info(kind)["collision"]
+	var size: float = at.basis.get_scale().y
+	var step: int = maxi(1, roundi(size * 20.0))
+	var key: Array = [kind, step]
+	if not _shapes.has(key):
+		_shapes[key] = _scaled_shape(collision["shape"], step / 20.0)
+	var body: StaticBody3D = StaticBody3D.new()
+	body.collision_layer = 1
+	body.collision_mask = 0
+	body.transform = Transform3D(at.basis.orthonormalized(), at.origin)
+	var node: CollisionShape3D = CollisionShape3D.new()
+	node.shape = _shapes[key]
+	node.position = (collision["offset"] as Vector3) * (step / 20.0)
+	body.add_child(node)
+	add_child(body)
+	return body
+
+
+## Physics engines dislike scaled collision nodes, so the shape itself is resized.
+static func _scaled_shape(shape: Shape3D, size: float) -> Shape3D:
+	if shape is CylinderShape3D:
+		var cylinder: CylinderShape3D = CylinderShape3D.new()
+		cylinder.radius = (shape as CylinderShape3D).radius * size
+		cylinder.height = (shape as CylinderShape3D).height * size
+		return cylinder
+	var scaling: Transform3D = Transform3D(Basis.from_scale(Vector3.ONE * size), Vector3.ZERO)
+	if shape is ConvexPolygonShape3D:
+		var convex: ConvexPolygonShape3D = ConvexPolygonShape3D.new()
+		convex.points = scaling * (shape as ConvexPolygonShape3D).points
+		return convex
+	var trimesh: ConcavePolygonShape3D = ConcavePolygonShape3D.new()
+	trimesh.set_faces(scaling * (shape as ConcavePolygonShape3D).get_faces())
+	return trimesh
+
+
+func _clear_kind(kind: StringName) -> void:
+	for node: MultiMeshInstance3D in _nodes.get(kind, []):
+		remove_child(node)
+		node.queue_free()
+	_nodes.erase(kind)
+	for cell: Vector2i in _solids:
+		_solids[cell] = (_solids[cell] as Array).filter(func(entry: Array) -> bool: return entry[0] != kind)
+	for key: Array in _bodies.keys():
+		if key[0] == kind:
+			(_bodies[key] as StaticBody3D).queue_free()
+			_bodies.erase(key)
+
+
+static func _flat_distance(a: Vector3, b: Vector3) -> float:
+	return Vector2(a.x - b.x, a.z - b.z).length()
+
+
+static func _chunk_size(category: StringName) -> float:
+	match category:
+		&"grass":
+			return 16.0
+		&"tree", &"rock":
+			return 40.0
+		_:
+			return 24.0
+
+
+static func _shadow(category: StringName, level: int) -> GeometryInstance3D.ShadowCastingSetting:
+	var casts: bool = level == 0 and category != &"grass"
+	casts = casts or (level == 1 and (category == &"tree" or category == &"rock"))
+	return GeometryInstance3D.SHADOW_CASTING_SETTING_ON if casts else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
