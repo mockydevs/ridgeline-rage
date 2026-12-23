@@ -241,7 +241,8 @@ func box(mat: Material, centre: Vector3, size: Vector3, basis: Basis = Basis.IDE
 	var h: Vector3 = size * 0.5
 	var b: float = minf(bevel, minf(h.x, minf(h.y, h.z)) * 0.6)
 	var rings: Array[PackedVector3Array] = []
-	if detail == 2:
+	# Bevels narrower than a couple of millimetres never show, and cost most of a small box.
+	if detail == 2 or bevel < 0.0025:
 		for z: float in [-h.z, h.z]:
 			rings.append(PackedVector3Array([centre + basis * Vector3(h.x, h.y, z), centre + basis * Vector3(-h.x, h.y, z),
 				centre + basis * Vector3(-h.x, -h.y, z), centre + basis * Vector3(h.x, -h.y, z)]))
