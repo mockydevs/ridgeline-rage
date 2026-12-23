@@ -185,13 +185,23 @@ def mirrored(obj):
 # --- shapes ----------------------------------------------------------------------------------
 
 def panel(name, mat, columns, lod, creases=None, edge_crease=0.55, corners=(), thickness=0.0026,
-          outward=(1.0, 0.0, 0.0), levels=(2, 1, 0), cuts=()):
+          outward=(1.0, 0.0, 0.0), levels=(2, 1, 0), cuts=(), tips=None, end_crease=None):
     """A moulded plastic panel from a control grid: columns[i][j] = (x, y, z), j across the panel.
 
     creases maps a row j to one value per column segment, so a character line can fade out.
     cuts are slot prisms subtracted at full detail.
     """
     nc, nr = len(columns), len(columns[0])
+    if tips:
+        # Pull the edges of an end column back so the panel finishes in a round nose, not a point.
+        columns = [list(c) for c in columns]
+        for i, amount in tips.items():
+            for j in range(nr):
+                s = abs(2.0 * j / (nr - 1) - 1.0)
+                x, y, z = columns[i][j]
+                columns[i][j] = (x, y, z + amount * s ** 2.2)
+    if end_crease is None:
+        end_crease = edge_crease
     verts = [p for col in columns for p in col]
     faces = []
     for i in range(nc - 1):
@@ -217,8 +227,8 @@ def panel(name, mat, columns, lod, creases=None, edge_crease=0.55, corners=(), t
         mark(i * nr, (i + 1) * nr, edge_crease)
         mark(i * nr + nr - 1, (i + 1) * nr + nr - 1, edge_crease)
     for j in range(nr - 1):
-        mark(j, j + 1, edge_crease)
-        mark((nc - 1) * nr + j, (nc - 1) * nr + j + 1, edge_crease)
+        mark(j, j + 1, end_crease)
+        mark((nc - 1) * nr + j, (nc - 1) * nr + j + 1, end_crease)
     for row, list_ in (creases or {}).items():
         for i, value in enumerate(list_):
             mark(i * nr + row, (i + 1) * nr + row, value)
@@ -239,7 +249,7 @@ def panel(name, mat, columns, lod, creases=None, edge_crease=0.55, corners=(), t
         solid = obj.modifiers.new("solid", "SOLIDIFY")
         solid.thickness = thickness
         solid.offset = -1.0
-        solid.use_even_offset = True
+        solid.use_even_offset = False
         solid.thickness_clamp = 1.0
         apply_modifier(obj, solid)
     if lod == 0:

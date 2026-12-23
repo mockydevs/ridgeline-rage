@@ -8,12 +8,30 @@ from kit import REF
 
 H = REF.seat_height
 
-# The character line the graphics follow, as (z, height against the seat).
-GUIDE = [(-0.45, -0.085), (-0.25, -0.07), (0.0, -0.08), (0.2, -0.125), (0.42, -0.11), (0.74, -0.075), (1.03, -0.035)]
+# The character line the graphics follow, as (z, height against the seat, how far out it runs).
+GUIDE = [(-0.45, -0.085, 0.176), (-0.25, -0.070, 0.202), (0.0, -0.080, 0.166), (0.2, -0.125, 0.156), (0.42, -0.110, 0.146),
+         (0.74, -0.070, 0.136), (1.03, -0.010, 0.074)]
+RUN = 1.6  # metres of that line across the full width of the livery
+BAND = 0.26  # metres across it
+
+
+def arc_to(z):
+    """Distance along the guide line to the station z."""
+    total = 0.0
+    for a, b in zip(GUIDE, GUIDE[1:]):
+        length = math.dist(a, b)
+        if z <= b[0]:
+            return total + length * max(0.0, (z - a[0]) / (b[0] - a[0]))
+        total += length
+    return total
 
 
 def livery(p):
-    return ((p.z + 0.45) / 1.5, 0.5 + (p.y - H - kit.interp(GUIDE, p.z)) / 0.26)
+    height = kit.interp([(g[0], g[1]) for g in GUIDE], p.z)
+    out = kit.interp([(g[0], g[2]) for g in GUIDE], p.z)
+    # Where a panel turns in over the top, the distance inwards counts as distance across.
+    across = p.y - H - height + max(0.0, out - abs(p.x) - 0.012)
+    return (arc_to(p.z) / RUN, 0.5 + across / BAND)
 
 
 def cols(table, sign=1.0):
@@ -47,14 +65,28 @@ SHROUD = [
     [(0.040, -0.140, 0.148), (0.045, -0.126, 0.154), (0.095, -0.090, 0.157), (0.052, -0.058, 0.142), (0.030, -0.036, 0.104)],
 ]
 
-# A second layer: the lower spoiler sitting just under the shroud's bottom edge.
-SPOILER = [
-    [(-0.408, -0.162, 0.150), (-0.400, -0.188, 0.155), (-0.386, -0.210, 0.146)],
-    [(-0.374, -0.222, 0.158), (-0.362, -0.265, 0.166), (-0.346, -0.300, 0.140)],
-    [(-0.300, -0.258, 0.160), (-0.290, -0.310, 0.160), (-0.282, -0.338, 0.136)],
-    [(-0.214, -0.228, 0.156), (-0.208, -0.276, 0.152), (-0.204, -0.308, 0.132)],
-    [(-0.110, -0.172, 0.152), (-0.108, -0.204, 0.146), (-0.110, -0.232, 0.130)],
-]
+# The lower lip of the shroud: it follows the shroud's own edge across a shadow gap, stepped in,
+# and thins away towards the rear.
+LIP_DEPTH = [0.030, 0.044, 0.032, 0.020, 0.008]
+SPOILER = []
+for column, depth in zip(SHROUD[:5], LIP_DEPTH):
+    z, dy, x = column[0]
+    SPOILER.append([(z, dy - 0.004, x - 0.004), (z + 0.006, dy - 0.004 - depth * 0.55, x - 0.001), (z + 0.016, dy - 0.004 - depth, x - 0.012)])
+
+
+def radiator_tops(lod):
+    """What shows between the shrouds beside the steering head: header tanks, cap and hose."""
+    parts = []
+    if lod > 1:
+        return parts
+    for side in (1.0, -1.0):
+        parts.append(kit.box("header_tank", "alloy", (side * 0.090, H + 0.006, -0.292), (0.072, 0.026, 0.046), (0.25, 0, 0), lod, 0.008))
+        parts.append(kit.tube("rad_hose", "hose", [(side * 0.070, H + 0.012, -0.284), (side * 0.048, H + 0.030, -0.270),
+                                                   (side * 0.030, H + 0.012, -0.240), (side * 0.028, H - 0.045, -0.215)], 0.011, lod, 10, 6))
+        if lod == 0:
+            parts.append(kit.lathe("clip", "alloy", (side * 0.066, H + 0.015, -0.282), (-side, 0.8, 0.6), [(0.0, 0.0124), (0.007, 0.0124)], 0, 20, 0.0005))
+    parts.append(kit.lathe("rad_cap", "alloy", (0.096, H + 0.020, -0.296), (0, 1, 0.25), [(-0.004, 0.015), (0.008, 0.015), (0.011, 0.009), (0.012, 0.0)], lod, 24, 0.001))
+    return parts
 
 
 def shroud(lod):
@@ -154,54 +186,55 @@ def side_panel(lod):
 
 
 def tank_slim(lod):
-    sides = shroud(lod) + [kit.panel("spoiler", "secondary", cols(SPOILER), lod, {1: [0.5, 0.7, 0.6, 0.3]}, 0.65, levels=(2, 1, 0))]
+    sides = shroud(lod) + [kit.panel("spoiler", "secondary", cols(SPOILER), lod, {1: [0.5, 0.7, 0.6, 0.3]}, 0.75, levels=(2, 1, 0))]
     sides += radiator_side(lod) + side_panel(lod)
+    extra = radiator_tops(lod)
     if lod == 0:
-        sides += kit.hex_bolt((0.165, H - 0.232, -0.350), (1, 0, 0), 0.0055, 0)
+        sides += kit.hex_bolt((0.160, H - 0.262, -0.352), (1, 0, 0), 0.0048, 0)
     centre = tank_cap(lod) + (filler(lod) if lod < 2 else [])
     detail = []
-    return both(sides) + centre, detail
+    return both(sides) + centre + extra, detail
 
 
 # --- tail ------------------------------------------------------------------------------------
 
-#  z, top, half width, flank depth
-TAIL = [(0.300, -0.085, 0.098, 0.066), (0.420, -0.058, 0.112, 0.076), (0.560, -0.040, 0.126, 0.096),
-        (0.690, -0.022, 0.128, 0.098), (0.800, -0.002, 0.114, 0.076), (0.900, 0.016, 0.094, 0.054),
-        (0.975, 0.024, 0.072, 0.034), (1.035, 0.022, 0.042, 0.016)]
+#  z, top, half width, flank depth, lip height beside the seat
+TAIL = [(0.300, -0.080, 0.104, 0.070, 0.004), (0.420, -0.062, 0.116, 0.080, 0.018), (0.560, -0.052, 0.130, 0.090, 0.028),
+        (0.690, -0.036, 0.132, 0.096, 0.030), (0.800, -0.006, 0.118, 0.086, 0.008), (0.900, 0.014, 0.100, 0.064, 0.004),
+        (0.970, 0.022, 0.082, 0.046, 0.002), (1.025, 0.022, 0.062, 0.028, 0.000)]
 
 
 def tail_shell(lod):
     columns = []
-    for z, top, w, depth in TAIL:
-        half = [(0.0, top), (w * 0.36, top - 0.001), (w * 0.60, top - 0.007), (w * 0.70, top + 0.001), (w * 0.93, top - 0.012),
-                (w * 1.06, top - depth * 0.55), (w * 0.96, top - depth)]
+    for z, top, w, depth, lip in TAIL:
+        half = [(0.0, top), (w * 0.40, top - 0.002), (w * 0.66, top - 0.004), (w * 0.79, top + lip), (w * 0.97, top + lip * 0.5 - 0.010),
+                (w * 1.05, top - depth * 0.55), (w * 0.94, top - depth)]
         columns.append([(-x, H + dy, z) for x, dy in reversed(half[1:])] + [(x, H + dy, z) for x, dy in half])
-    edge = [0.3, 0.6, 0.8, 0.85, 0.85, 0.7, 0.4]
-    ridge = [0.0, 0.3, 0.6, 0.7, 0.6, 0.4, 0.2]
-    return kit.panel("tail", "body", columns, lod, {2: edge, 10: edge, 3: ridge, 9: ridge, 1: ridge, 11: ridge},
-                     0.6, outward=(0, 1, 0))
+    edge = [0.3, 0.6, 0.8, 0.85, 0.85, 0.6, 0.2]
+    ridge = [0.0, 0.3, 0.6, 0.7, 0.6, 0.3, 0.0]
+    return kit.panel("tail", "body", columns, lod, {2: ridge, 10: ridge, 3: edge, 9: edge, 1: ridge, 11: ridge},
+                     0.6, outward=(0, 1, 0), tips={-1: -0.045}, end_crease=0.15)
 
 
 def tail_high(lod):
     shell = tail_shell(lod)
     parts = [shell]
-    for z, dy in [(0.60, -0.088)]:
-        for side in (1.0, -1.0):
-            parts += kit.recessed_bolt(shell, z, H + dy, side, lod, "body")
-    # Black liner and mud flap underneath, carrying the lamp.
-    liner = [[(x * s, H + dy, z) for s, x, dy in [(-1, 0.078, a), (-1, 0.045, b), (1, 0.0, b), (1, 0.045, b), (1, 0.078, a)]]
-             for z, a, b in [(0.56, -0.112, -0.076), (0.72, -0.096, -0.054), (0.86, -0.052, -0.022), (0.965, -0.022, -0.004)]]
-    parts.append(kit.panel("liner", "trim", liner, lod, None, 0.7, outward=(0, 1, 0), levels=(1, 1, 0)))
+    for side in (1.0, -1.0):
+        parts += kit.recessed_bolt(shell, 0.60, H - 0.098, side, lod, "body")
+    # The fender's underside: a black inner guard over the wheel, carrying the lamp.
+    liner = [[(x * s, H + dy, z) for s, x, dy in [(-1, w, a), (-1, w * 0.62, b), (1, 0.0, b), (1, w * 0.62, b), (1, w, a)]]
+             for z, w, a, b in [(0.47, 0.100, -0.150, -0.098), (0.62, 0.110, -0.138, -0.084), (0.76, 0.100, -0.104, -0.058),
+                                (0.88, 0.078, -0.056, -0.024), (0.975, 0.052, -0.026, -0.004)]]
+    parts.append(kit.panel("liner", "trim", liner, lod, None, 0.6, outward=(0, -1, 0), levels=(1, 1, 0), tips={-1: -0.02}))
     if lod < 2:
         parts.append(kit.loft("lens", "tail_lamp", [
-            [(x, H - 0.014 + dy, z) for x, dy in [(-0.036, -0.016), (0.036, -0.016), (0.040, 0.0), (0.028, 0.012), (-0.028, 0.012), (-0.040, 0.0)]]
-            for z in (0.955, 0.992)], lod, True, 0.004))
+            [(x, H - 0.016 + dy, z) for x, dy in [(-0.032, -0.016), (0.032, -0.016), (0.036, 0.0), (0.026, 0.012), (-0.026, 0.012), (-0.036, 0.0)]]
+            for z in (0.952, 0.990)], lod, True, 0.004))
     if lod == 0:
         # Moulded grip rails under the tail's flanks.
         for side in (1.0, -1.0):
-            parts.append(kit.tube("rail", "trim", [(side * 0.104, H - 0.118, 0.56), (side * 0.122, H - 0.098, 0.68),
-                                                   (side * 0.102, H - 0.052, 0.81), (side * 0.070, H - 0.022, 0.92)], 0.0055, 0, 10))
+            parts.append(kit.tube("rail", "trim", [(side * 0.116, H - 0.136, 0.56), (side * 0.124, H - 0.122, 0.68),
+                                                   (side * 0.108, H - 0.080, 0.81), (side * 0.082, H - 0.040, 0.91)], 0.0058, 0, 10))
     return parts, []
 
 

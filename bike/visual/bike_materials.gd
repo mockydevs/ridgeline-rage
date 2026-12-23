@@ -47,6 +47,8 @@ uniform sampler2D scuff_rough : hint_default_white, filter_linear_mipmap_anisotr
 uniform bool baked = false;
 uniform sampler2D bake_map : filter_linear_mipmap_anisotropic, repeat_disable;
 uniform float beads = 48.0;
+uniform float band_low = 0.28;
+uniform float band_height = 0.44;
 instance uniform float dirt = 0.0;
 
 varying vec3 rest;
@@ -97,7 +99,7 @@ vec4 livery(vec2 p) {
 		if (v < 0.34 && p.x > 0.15) { c = accent_color; decal = 1.0; }
 	} else if (graphic == 5) {
 		// Rows of beads in bands of triangles and diamonds, after East African beadwork.
-		float band = (p.y - 0.28) / 0.44;
+		float band = (p.y - band_low) / band_height;
 		if (band > 0.0 && band < 1.0) {
 			vec2 bead = floor(vec2(p.x * beads, band * 15.0));
 			float row = bead.y;
@@ -110,7 +112,7 @@ vec4 livery(vec2 p) {
 			else if (row < 9.0) c = tri + abs(row - 7.0) * 2.0 < 4.0 ? vec3(0.8, 0.38, 0.01) : black;
 			else c = tri < 13.0 - row ? accent_color : vec3(0.01, 0.16, 0.05);
 			vec2 cell = fract(vec2(p.x * beads, band * 15.0)) - 0.5;
-			c *= 1.0 - smoothstep(0.3, 0.5, length(cell)) * 0.45;
+			c *= 1.0 - smoothstep(0.3, 0.5, length(cell)) * 0.45 * clamp(1.5 - length(fwidth(p * vec2(beads, 15.0 / band_height))), 0.0, 1.0);
 			decal = 1.0;
 		}
 	}
@@ -541,5 +543,7 @@ static func baked(base: Material, bake: String) -> Material:
 		mat.set_shader_parameter(&"baked", true)
 		mat.set_shader_parameter(&"bake_map", load(bake))
 		mat.set_shader_parameter(&"beads", BikeSculpt.BEADS)
+		mat.set_shader_parameter(&"band_height", BikeSculpt.BAND_HEIGHT)
+		mat.set_shader_parameter(&"band_low", 0.5 - BikeSculpt.BAND_HEIGHT * 0.5)
 		_cache[id] = mat
 	return _cache[id]

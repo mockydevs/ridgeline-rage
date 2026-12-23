@@ -10,7 +10,9 @@ const REF_RAKE: float = 27.0
 const REF_FRONT_RADIUS: float = 0.34
 const REF_CYLINDER: float = 0.315 ## room the cylinder has above the crank case
 const CYLINDER_BASE: float = 0.07
-const BEADS: float = 144.0 ## beadwork repeats along the whole body, not along one panel
+## Beadwork on the bodywork: 5 mm beads, fifteen rows. kit.py lays 1.6 m along and 0.26 m across.
+const BEADS: float = 320.0
+const BAND_HEIGHT: float = 0.075 / 0.26
 ## Fitted meshes kept for bikes that share a layout.
 const FIT_LIMIT: int = 96
 
