@@ -317,7 +317,15 @@ def vec(v):
     return (v.x, v.y, v.z)
 
 
-PARTS = {
-    "engine_single": {"builder": engine_single, "size": 2048, "ao_distance": 0.07,
-                      "mounts": {"engine": vec(E), "cylinder": vec(BASE), "seat": (0, REF.seat_height, E.z)}},
-}
+def mounts():
+    port = Vector((E.x + 0.04, E.y + 0.23, E.z - 0.15))
+    out = Vector((0.05, -0.02, -0.06)).normalized()
+    found = {"engine": vec(E), "cylinder": vec(BASE), "seat": (0, REF.seat_height, E.z), "top": (0, E.y + 0.335, E.z),
+             "port": vec(port + out * 0.012), "port_out": vec(port + out * 0.072)}
+    for name, (z, y, half) in [("lug_front", (-0.160, 0.070, 0.098)), ("lug_low", (-0.150, -0.102, 0.098)),
+                               ("lug_rear", (0.180, 0.045, 0.098)), ("lug_head", (-0.040, 0.292, 0.064))]:
+        found[name] = (half, E.y + y, E.z + z)
+    return found
+
+
+PARTS = {"engine_single": {"builder": engine_single, "size": 2048, "final": 1024, "ao_distance": 0.07, "mounts": mounts()}}

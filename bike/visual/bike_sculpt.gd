@@ -35,8 +35,7 @@ static func pick(slot: StringName, look: BikeLook) -> String:
 		&"headlight":
 			part = "headlight_" + look.headlight
 		&"engine":
-			if not BikeMechanicals.is_air_cooled(look):
-				part = "engine_" + look.engine
+			part = BikeMechanicals.engine_part(look)
 		&"guards":
 			if look.wind == "hand_guards" or look.wind == "rally_screen" or look.protection == "full":
 				part = "wind_hand_guards"
@@ -59,9 +58,52 @@ static func engine_point(at: BikeLayout, rel: Vector3) -> Vector3:
 	return at.engine_centre + rel * at.engine_scale
 
 
-static func add(kit: MeshKit, part: String, at: BikeLayout) -> void:
+## swap renames materials, for parts that come in more than one finish.
+static func add(kit: MeshKit, part: String, at: BikeLayout, swap: Dictionary = {}) -> void:
 	for surface: Dictionary in _fit(part, kit.detail, at):
+		if swap.has(surface["material"]):
+			surface = surface.duplicate()
+			surface["material"] = swap[surface["material"]]
 		kit.sculpted(surface)
+
+
+## A part authored along +Z (mounts from, end and rim) laid from one point to another and made this
+## thick. Used for silencers.
+static func add_along(kit: MeshKit, part: String, from: Vector3, to: Vector3, radius: float) -> void:
+	var key: String = "%s %d %v %v %.4f" % [part, kit.detail, from, to, radius]
+	if _fitted.has(key):
+		for surface: Dictionary in _fitted[key]:
+			kit.sculpted(surface)
+		return
+	var out: Array = []
+	var file: Dictionary = _load(part)
+	var mounts: Dictionary = file["mounts"]
+	var wide: float = radius / (mounts["rim"] as Vector3).x
+	var z: Vector3 = (to - from).normalized()
+	var x: Vector3 = Vector3.UP.cross(z).normalized()
+	var basis := Basis(x * wide, z.cross(x) * wide, z * (from.distance_to(to) / (mounts["end"] as Vector3).z))
+	var turn: Basis = basis.inverse().transposed()
+	for source: Dictionary in file["lods"][kit.detail]:
+		var arrays: Array = source["arrays"]
+		var verts: PackedVector3Array = Transform3D(basis, from) * (arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array)
+		var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL].duplicate()
+		for i: int in normals.size():
+			normals[i] = (turn * normals[i]).normalized()
+		var tangents: Variant = arrays[Mesh.ARRAY_TANGENT]
+		if tangents != null:
+			tangents = (tangents as PackedFloat32Array).duplicate()
+			for i: int in range(0, tangents.size(), 4):
+				var t: Vector3 = (basis * Vector3(tangents[i], tangents[i + 1], tangents[i + 2])).normalized()
+				tangents[i] = t.x
+				tangents[i + 1] = t.y
+				tangents[i + 2] = t.z
+		out.append({"material": source["material"], "verts": verts, "normals": normals, "tangents": tangents,
+			"uv": arrays[Mesh.ARRAY_TEX_UV], "uv2": arrays[Mesh.ARRAY_TEX_UV2], "index": arrays[Mesh.ARRAY_INDEX],
+			"bake": file["bake"] if kit.detail == 0 else ""})
+		kit.sculpted(out[out.size() - 1])
+	if _fitted.size() >= FIT_LIMIT:
+		_fitted.clear()
+	_fitted[key] = out
 
 
 static func _cylinder_stretch(at: BikeLayout) -> float:
@@ -180,10 +222,18 @@ static func _warp(part: String, mounts: Dictionary, verts: PackedVector3Array, n
 		for i: int in count:
 			var v: Vector3 = verts[i]
 			verts[i] = Vector3(v.x + signf(v.x) * move.x, v.y + move.y, v.z + move.z)
+	elif part == "frame_pivot":
+		var move: Vector3 = at.pivot - (mounts["pivot"] as Vector3)
+		for i: int in count:
+			verts[i] += move
 	elif part.begins_with("engine_"):
 		var from: Vector3 = mounts["engine"]
-		var k: float = _cylinder_stretch(at)
 		var s: float = at.engine_scale
+		var k: float = _cylinder_stretch(at)
+		if part != "engine_single" and part != "engine_electric":
+			# The others keep their own proportions, squashed only where the tank would be in the way.
+			var height: float = (mounts["top"] as Vector3).y - from.y - CYLINDER_BASE
+			k = clampf((at.seat_height - 0.09 - at.engine_centre.y - CYLINDER_BASE * s) / (height * s), 0.7, 1.0)
 		for i: int in count:
 			var d: Vector3 = verts[i] - from
 			if d.y > CYLINDER_BASE:
