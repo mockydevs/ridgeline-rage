@@ -115,7 +115,7 @@ func _physics_process(_delta: float) -> void:
 		for big: int in 2:
 			for tile: Vector2i in _around(point, MUST_REACH, big == 1):
 				_need(Vector3i(tile.x, tile.y, big), big == 1)
-	solids.set_bikes(_bikes.filter(func(b: Node3D) -> bool: return is_instance_valid(b)))
+	solids.set_bikes(_bikes)
 
 
 ## A bike is here: the trunks and boulders of this tile must exist now. Small tiles have none.
@@ -162,8 +162,11 @@ func _process(delta: float) -> void:
 
 func _bike_positions() -> PackedVector3Array:
 	var list: PackedVector3Array = []
+	for i: int in range(_bikes.size() - 1, -1, -1):
+		if not is_instance_valid(_bikes[i]):
+			_bikes.remove_at(i)
 	for bike: Node3D in _bikes:
-		if is_instance_valid(bike) and bike.is_inside_tree():
+		if bike.is_inside_tree():
 			list.append(to_local(bike.global_position))
 	return list
 
