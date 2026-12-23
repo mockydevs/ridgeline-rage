@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="BikePart" format=3]
+
+[ext_resource type="Script" path="res://data/bike_part.gd" id="1_ysjgd"]
+
+[resource]
+script = ExtResource("1_ysjgd")
+id = &"seat_sliver"
+slot = &"seat"
+display_name = "Sliver Trials Saddle"
+description = "Barely a seat: light and out of your way. Keeps you standing tall."
+price = 500
+tier = 3
+multiply = Dictionary[StringName, float]({
+&"rider_shift": 1.15
+})
+add = Dictionary[StringName, float]({
+&"bike_mass": -3.0,
+&"com_height": 0.02
+})
+look = Dictionary[StringName, Variant]({
+&"seat": "trials"
+})

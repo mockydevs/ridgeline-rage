@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="BikePart" format=3]
+
+[ext_resource type="Script" path="res://data/bike_part.gd" id="1_dpwsl"]
+
+[resource]
+script = ExtResource("1_dpwsl")
+id = &"wind_fullscreen"
+slot = &"wind"
+display_name = "Highland Full Screen"
+description = "Big fairing for open roads. Heavy, high and cramps your movement."
+price = 950
+tier = 3
+categories = Array[StringName]([&"utility", &"dual_sport", &"scrambler", &"adventure", &"electric", &"rally"])
+multiply = Dictionary[StringName, float]({
+&"drag_area": 0.84,
+&"rider_shift": 0.9
+})
+add = Dictionary[StringName, float]({
+&"bike_mass": 7.0,
+&"com_height": 0.028
+})
+look = Dictionary[StringName, Variant]({
+&"wind": "full_screen"
+})

@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="BikePart" format=3]
+
+[ext_resource type="Script" path="res://data/bike_part.gd" id="1_65kdf"]
+
+[resource]
+script = ExtResource("1_65kdf")
+id = &"engine_surge"
+slot = &"engine"
+display_name = "Surge Motor Controller"
+description = "More current for more shove. The bigger controller adds weight and weakens regen."
+price = 2400
+tier = 4
+categories = Array[StringName]([&"electric"])
+multiply = Dictionary[StringName, float]({
+&"engine_brake_torque": 0.75,
+&"torque": 1.18
+})
+add = Dictionary[StringName, float]({
+&"bike_mass": 3.0
+})

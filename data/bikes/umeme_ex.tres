@@ -1,0 +1,53 @@
+[gd_resource type="Resource" script_class="BikeModel" format=3]
+
+[ext_resource type="Script" path="res://data/bike_look.gd" id="1_q1u0k"]
+[ext_resource type="Script" path="res://data/bike_model.gd" id="2_bxiu3"]
+[ext_resource type="Script" path="res://data/bike_spec.gd" id="3_5uupp"]
+
+[sub_resource type="Resource" id="Resource_om08e"]
+script = ExtResource("1_q1u0k")
+engine = "electric"
+exhaust = "none"
+wind = "hand_guards"
+protection = "bash_plate"
+seat_height = 0.93
+rake_deg = 26.8
+primary = Color(0.9137255, 0.9254902, 0.9372549, 1)
+secondary = Color(0.039215688, 0.64705884, 0.627451, 1)
+frame_color = Color(0.22745098, 0.24705882, 0.27450982, 1)
+graphic = "fade"
+number = 99
+
+[sub_resource type="Resource" id="Resource_si217"]
+script = ExtResource("3_5uupp")
+bike_mass = 122.0
+com_height = 0.91
+rider_shift = 0.22
+front_radius = 0.35
+front_inertia = 0.52
+rear_travel = 0.3
+spring_rate = 10100.0
+compression_damping = 640.0
+rebound_damping = 1040.0
+bump_stop_rate = 101000.0
+torque_curve = PackedVector2Array(0, 58, 6500, 58, 8500, 45, 12000, 29)
+idle_rpm = 0.0
+redline_rpm = 12000.0
+overall_ratios = PackedFloat32Array(11.95)
+engine_brake_torque = 8.0
+shift_time = 0.0
+front_brake_torque = 550.0
+rear_brake_torque = 270.0
+drag_area = 0.68
+
+[resource]
+script = ExtResource("2_bxiu3")
+id = &"umeme_ex"
+display_name = "Umeme EX"
+category = "electric"
+description = "Umeme means electricity. Silent, instant shove, one gear and no clutch: point it up the hill and twist."
+tier = 4
+price = 13500
+spec = SubResource("Resource_si217")
+look = SubResource("Resource_om08e")
+blocked_slots = Array[StringName]([&"exhaust", &"gearing"])

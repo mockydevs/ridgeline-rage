@@ -1,0 +1,30 @@
+[gd_resource type="Resource" script_class="BikePart" format=3]
+
+[ext_resource type="Script" path="res://data/bike_part.gd" id="1_bj143"]
+
+[resource]
+script = ExtResource("1_bj143")
+id = &"tyre_rally_duo"
+slot = &"tyres"
+display_name = "Longhaul Rally"
+description = "Hard-wearing rally tread for gravel and murram roads. Clogs in deep mud."
+price = 1100
+tier = 3
+add = Dictionary[StringName, float]({
+&"bike_mass": 2.0
+})
+surface_grip = Dictionary[StringName, float]({
+&"dry_murram": 1.1,
+&"dry_rock": 1.02,
+&"grass": 0.98,
+&"gravel": 1.15,
+&"hardpack": 1.08,
+&"loose_dirt": 0.98,
+&"mud": 0.85,
+&"snow": 0.9,
+&"wet_murram": 0.92,
+&"wet_rock": 0.98
+})
+look = Dictionary[StringName, Variant]({
+&"tyre_tread": "rally"
+})

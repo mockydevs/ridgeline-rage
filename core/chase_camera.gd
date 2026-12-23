@@ -1,0 +1,136 @@
+class_name ChaseCamera
+extends Camera3D
+## Third-person camera behind a bike. Follows heading and direction of travel, never the lean,
+## so the horizon stays level while the rider leans into corners.
+
+const BASE_DISTANCE: float = 4.2 ## metres behind the bike at rest
+const SPEED_DISTANCE_GAIN: float = 0.8 ## extra metres at full speed
+const HEIGHT: float = 1.9 ## metres above the bike origin
+const LOOK_AHEAD: float = 6.0 ## the view aims this far ahead of the bike
+const LOOK_HEIGHT: float = 1.0
+const FOV_REST: float = 68.0
+const FOV_FULL_SPEED: float = 84.0
+const FULL_EFFECT_SPEED: float = 40.0 ## m/s at which distance and field of view reach their far value
+const BLEND_START_SPEED: float = 1.0 ## below this the camera uses heading only
+const BLEND_FULL_SPEED: float = 5.0 ## above this the camera uses direction of travel only
+const OFFSET_RATE: float = 6.0 ## per second; how quickly the offset from the bike eases
+const DIRECTION_RATE: float = 4.0
+const FOV_RATE: float = 2.5
+const PIVOT_HEIGHT: float = 1.0 ## the line of sight to the camera starts here
+const WALL_CLEARANCE: float = 0.4 ## metres kept from geometry the camera ray hits
+const GROUND_CLEARANCE: float = 0.6
+const GROUND_SEARCH: float = 50.0
+
+var target: Node3D
+
+var _has_state: bool = false
+var _direction: Vector3 = Vector3.FORWARD ## smoothed horizontal direction the camera sits behind
+var _offset: Vector3 = Vector3.ZERO ## smoothed camera offset from the bike origin
+var _last_origin: Vector3 = Vector3.ZERO
+var _has_last_origin: bool = false
+
+
+func _ready() -> void:
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+
+
+func _process(delta: float) -> void:
+	advance(delta)
+
+
+## Jumps straight to the ideal spot, for example after a respawn.
+func snap() -> void:
+	_has_state = false
+	_has_last_origin = false
+	advance(0.0)
+
+
+## Moves the camera one frame. dt in seconds; called from _process and from tests.
+func advance(dt: float) -> void:
+	if target == null or not is_inside_tree():
+		return
+
+	var xform: Transform3D = target.get_global_transform_interpolated()
+	var origin: Vector3 = xform.origin
+	var velocity: Vector3 = _target_velocity(origin, dt)
+	var speed: float = Vector3(velocity.x, 0.0, velocity.z).length()
+
+	var heading: Vector3 = _horizontal(-xform.basis.z, Vector3.FORWARD)
+	var travel: Vector3 = _horizontal(velocity, heading)
+	var wanted: Vector3 = heading
+	var blend: float = smoothstep(BLEND_START_SPEED, BLEND_FULL_SPEED, speed)
+	if blend > 0.0 and travel.dot(heading) > 0.0:
+		wanted = heading.lerp(travel, blend).normalized()
+
+	var fraction: float = clampf(speed / FULL_EFFECT_SPEED, 0.0, 1.0)
+	var distance: float = BASE_DISTANCE + SPEED_DISTANCE_GAIN * fraction
+	var fov_wanted: float = lerpf(FOV_REST, FOV_FULL_SPEED, fraction)
+	var ideal_offset: Vector3 = -wanted * distance + Vector3.UP * HEIGHT
+
+	if _has_state:
+		var k_dir: float = 1.0 - exp(-DIRECTION_RATE * dt)
+		var k_offset: float = 1.0 - exp(-OFFSET_RATE * dt)
+		var k_fov: float = 1.0 - exp(-FOV_RATE * dt)
+		_direction = _horizontal(_direction.lerp(wanted, k_dir), wanted)
+		_offset = _offset.lerp(-_direction * distance + Vector3.UP * HEIGHT, k_offset)
+		fov = lerpf(fov, fov_wanted, k_fov)
+	else:
+		_direction = wanted
+		_offset = ideal_offset
+		fov = fov_wanted
+		_has_state = true
+
+	var desired: Vector3 = origin + _offset
+	var clear: Vector3 = _clear_of_geometry(origin + Vector3.UP * PIVOT_HEIGHT, desired)
+	var final_position: Vector3 = _clear_of_ground(clear)
+
+	global_position = final_position
+	look_at(origin + _direction * LOOK_AHEAD + Vector3.UP * LOOK_HEIGHT, Vector3.UP)
+
+
+## Horizontal unit vector; returns fallback when v has no horizontal part.
+static func _horizontal(v: Vector3, fallback: Vector3) -> Vector3:
+	var flat: Vector3 = Vector3(v.x, 0.0, v.z)
+	if flat.length_squared() < 1e-8:
+		return fallback
+	return flat.normalized()
+
+
+func _target_velocity(origin: Vector3, dt: float) -> Vector3:
+	if target is RigidBody3D:
+		return (target as RigidBody3D).linear_velocity
+	var velocity: Vector3 = Vector3.ZERO
+	if _has_last_origin and dt > 0.0:
+		velocity = (origin - _last_origin) / dt
+	_last_origin = origin
+	_has_last_origin = true
+	return velocity
+
+
+func _excluded_bodies() -> Array[RID]:
+	var exclude: Array[RID] = []
+	if target is CollisionObject3D:
+		exclude.append((target as CollisionObject3D).get_rid())
+	return exclude
+
+
+## Pulls the camera in front of any geometry between the bike and the ideal spot.
+func _clear_of_geometry(from: Vector3, desired: Vector3) -> Vector3:
+	var query: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(from, desired, 1, _excluded_bodies())
+	var hit: Dictionary = get_world_3d().direct_space_state.intersect_ray(query)
+	if hit.is_empty():
+		return desired
+	var hit_position: Vector3 = hit["position"]
+	var hit_normal: Vector3 = hit["normal"]
+	return hit_position + hit_normal * WALL_CLEARANCE
+
+
+## Lifts the camera onto the first surface below it, so it never sits in a hill.
+func _clear_of_ground(p: Vector3) -> Vector3:
+	var query: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(
+		p + Vector3.UP * GROUND_SEARCH, p + Vector3.DOWN * GROUND_SEARCH, 1, _excluded_bodies())
+	var hit: Dictionary = get_world_3d().direct_space_state.intersect_ray(query)
+	if hit.is_empty():
+		return p
+	var ground_y: float = (hit["position"] as Vector3).y
+	return Vector3(p.x, maxf(p.y, ground_y + GROUND_CLEARANCE), p.z)

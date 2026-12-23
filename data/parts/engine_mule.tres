@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="BikePart" format=3]
+
+[ext_resource type="Script" path="res://data/bike_part.gd" id="1_xivfp"]
+
+[resource]
+script = ExtResource("1_xivfp")
+id = &"engine_mule"
+slot = &"engine"
+display_name = "Mule Heavy Flywheel"
+description = "Steady, stubborn drive for slow climbs. Slow to rev."
+price = 700
+tier = 2
+categories = Array[StringName]([&"utility", &"trail", &"enduro", &"motocross", &"trials", &"rally", &"dual_sport", &"scrambler", &"adventure"])
+multiply = Dictionary[StringName, float]({
+&"rear_inertia": 1.25,
+&"torque": 1.05
+})
+add = Dictionary[StringName, float]({
+&"bike_mass": 2.0,
+&"idle_rpm": -150.0,
+&"redline_rpm": -700.0
+})

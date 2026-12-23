@@ -1,0 +1,55 @@
+[gd_resource type="Resource" script_class="BikeModel" format=3]
+
+[ext_resource type="Script" path="res://data/bike_look.gd" id="1_akkj5"]
+[ext_resource type="Script" path="res://data/bike_model.gd" id="2_6wbtw"]
+[ext_resource type="Script" path="res://data/bike_spec.gd" id="3_f8hty"]
+
+[sub_resource type="Resource" id="Resource_dyag5"]
+script = ExtResource("1_akkj5")
+frame = "cradle"
+protection = "bash_plate"
+luggage = "tail_rack"
+seat_height = 0.87
+rake_deg = 26.5
+bar_width = 0.79
+front_tyre_width = 0.08
+rear_tyre_width = 0.11
+primary = Color(0.6509804, 0.3529412, 0.16470589, 1)
+secondary = Color(0.94509804, 0.8901961, 0.7764706, 1)
+graphic = "split"
+
+[sub_resource type="Resource" id="Resource_rwvjj"]
+script = ExtResource("3_f8hty")
+bike_mass = 115.0
+wheelbase = 1.38
+com_height = 0.86
+com_to_front = 0.71
+rider_shift = 0.19
+rear_radius = 0.31
+front_inertia = 0.48
+rear_inertia = 0.6
+front_travel = 0.24
+rear_travel = 0.22
+spring_rate = 12700.0
+compression_damping = 660.0
+rebound_damping = 1100.0
+bump_stop_rate = 127000.0
+torque_curve = PackedVector2Array(1500, 14, 3500, 19, 6000, 21.5, 7500, 20.4, 9500, 14.5)
+idle_rpm = 1500.0
+overall_ratios = PackedFloat32Array(29, 20.5, 15.8, 12.8, 10.8, 9.25)
+engine_brake_torque = 5.0
+shift_time = 0.16
+front_brake_torque = 380.0
+rear_brake_torque = 200.0
+drag_area = 0.65
+
+[resource]
+script = ExtResource("2_6wbtw")
+id = &"kongoni_240"
+display_name = "Kongoni 240"
+category = "trail"
+description = "An easy-going trail bike named for the hartebeest. Light, friendly and happy to plod up a track or trot home on it."
+tier = 2
+price = 4200
+spec = SubResource("Resource_rwvjj")
+look = SubResource("Resource_dyag5")
