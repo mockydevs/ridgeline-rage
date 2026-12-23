@@ -295,8 +295,8 @@ func _strike() -> void:
 		strength = minf(reduced * (tuning.shove_push_speed + closing * tuning.shove_closing_gain), tuning.shove_max)
 	var point: Vector3 = _contact(target, kind)
 	var impulse: Vector3 = target._receive(self, kind, way * strength, point)
-	var hip: Vector3 = bike.global_transform * _origin_of(RiderInput.Attack.KICK)
-	bike.apply_impulse(-impulse * tuning.recoil, hip - bike.global_position)
+	# Braced for it: the reaction moves the attacker over but does not tip the bike.
+	bike.apply_central_impulse(-impulse * tuning.recoil)
 	landed.emit(target, kind, impulse)
 
 
@@ -324,9 +324,12 @@ func _receive(attacker: Fighter, blow: RiderInput.Attack, impulse: Vector3, poin
 	var unready: float = _shaken if since_hit < tuning.stack_window else 0.0
 	var lean: float = bike.lean_angle()
 	var way: float = push
+	var share_of: float = 1.0
 	if push * lean < 0.0:
-		way = lerpf(push, signf(lean), smoothstep(tuning.lowside_from, tuning.lowside_full, absf(lean)))
-	_stagger = way * strength * per_impulse * (1.0 + tuning.stack_gain * unready)
+		var over: float = smoothstep(tuning.lowside_from, tuning.lowside_full, absf(lean))
+		way = lerpf(push, signf(lean), over)
+		share_of = lerpf(1.0, tuning.lowside_share, over)
+	_stagger = way * share_of * strength * per_impulse * (1.0 + tuning.stack_gain * unready)
 	_stagger_left = tuning.stagger_seconds
 	_shaken = minf(strength / tuning.kick_impulse, 1.0)
 	since_hit = 0.0

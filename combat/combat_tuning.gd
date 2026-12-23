@@ -1,6 +1,7 @@
 class_name CombatTuning
 extends Resource
-## Every number for fighting. SI units. The values in use are in combat_tuning.tres.
+## Every number for fighting. SI units. The values in use are in combat_tuning.tres, which lists
+## every one of them; the defaults here are only what a new resource starts with.
 ## "Stagger" is the rider being knocked off balance: a roll torque on the bike for a moment after
 ## the blow, on top of the blow's own impulse.
 
@@ -26,7 +27,7 @@ const DEFAULT_PATH: String = "res://combat/combat_tuning.tres"
 @export var kick_reach: float = 1.35 ## m sideways from the hip
 @export var kick_impulse: float = 130.0
 @export var kick_height: float = 0.6 ## between footpeg and seat
-@export var kick_stagger: float = 5.6
+@export var kick_stagger: float = 6.3
 
 @export_group("Shove")
 @export var shove_wind: float = 0.08
@@ -56,11 +57,12 @@ const DEFAULT_PATH: String = "res://combat/combat_tuning.tres"
 @export var recoil: float = 0.35 ## share of the impulse the attacker feels back
 @export var stagger_seconds: float = 0.3
 @export var stack_window: float = 1.3 ## s after a blow within which the next one finds the rider unready
-@export var stack_gain: float = 1.3 ## extra stagger from a second blow straight after a full kick
+@export var stack_gain: float = 0.9 ## extra stagger from a second blow straight after a full kick
 ## A blow that pushes a leaning bike out from under its rider drops it further the way it leans,
 ## blending in between these two lean angles.
 @export var lowside_from: float = 0.27 ## rad
 @export var lowside_full: float = 0.5 ## rad
+@export var lowside_share: float = 0.8 ## of the stagger, for a rider dropped rather than pushed upright
 
 @export_group("Block")
 @export var block_punch: float = 0.25 ## share of the impulse that still gets through

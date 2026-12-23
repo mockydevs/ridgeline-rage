@@ -214,6 +214,12 @@ func solve(intent: Intent, mounts: Mounts) -> void:
 		wrists[side] = grip.origin - hand_turn[side] * _palm[side]
 		wrists[side] = wrists[side].lerp(intent.hand_at[side] - hand_turn[side] * _palm[side], intent.hand_free[side])
 
+	# A striking hand is not one the trunk has to reach with: the body is fitted as if it still held on.
+	var held: Array[Vector3] = [wrists[0], wrists[1]]
+	for side: int in 2:
+		if intent.strike_hand[side] > 0.0:
+			var on_grip: Vector3 = mounts.grips[side].origin - hand_turn[side] * _palm[side]
+			held[side] = wrists[side].lerp(on_grip, intent.strike_hand[side])
 	var hips: Vector3 = _place_hips(intent, mounts, feet)
 	var pitch: float = lerpf(0.3, 0.8, intent.stand)
 	pitch = lerpf(pitch, 1.0, intent.tuck)
@@ -239,13 +245,13 @@ func solve(intent: Intent, mounts: Mounts) -> void:
 	var far: float = lerpf(0.9, 0.96, braced)
 	# High, wide bars turned far: the shoulders follow round to give the inner arm room.
 	var reach := PackedFloat32Array([0.0, 0.0])
-	_reach(hips, _fit_pitch(hips, pitch, yaw, roll, wrists, near, far), yaw, roll, wrists, reach)
+	_reach(hips, _fit_pitch(hips, pitch, yaw, roll, held, near, far), yaw, roll, held, reach)
 	var folded: float = FOLDED_REACH - minf(reach[0], reach[1])
 	yaw += signf(intent.steer) * clampf(folded * 2.0, 0.0, 0.25)
 	# And the outer arm straightens before the chest is brought down onto the inner hand.
 	far = maxf(far, lerpf(far, 0.965, clampf((folded + 0.04) * 12.0, 0.0, 1.0)))
 	for attempt: int in 3:
-		var bend: float = _fit_pitch(hips, pitch, yaw, roll, wrists, near, far)
+		var bend: float = _fit_pitch(hips, pitch, yaw, roll, held, near, far)
 		_torso(hips, bend + intent.sway.x, yaw + intent.sway.y, roll + intent.sway.z, intent.breath)
 		for side: int in 2:
 			# Shoulders up towards the ears.
@@ -256,8 +262,8 @@ func solve(intent: Intent, mounts: Mounts) -> void:
 		var short: float = 0.0
 		var pull := Vector3.ZERO
 		for side: int in 2:
-			var to: Vector3 = wrists[side] - joint[L_UPPER_ARM + side]
-			var over: float = (to.length() - arm_length(side) * MAX_REACH) * (1.0 - intent.strike_hand[side])
+			var to: Vector3 = held[side] - joint[L_UPPER_ARM + side]
+			var over: float = to.length() - arm_length(side) * MAX_REACH
 			if over > short:
 				short = over
 				pull = to.normalized()
@@ -457,7 +463,8 @@ func _arm(side: int, s: float, wrist: Vector3, intent: Intent) -> void:
 	# Outside elbow high through a fast corner.
 	raise += 0.6 * clampf(-intent.corner * s, 0.0, 1.0)
 	var pole: Vector3 = turn[UPPER_CHEST] * Vector3(s * 1.0, lerpf(raise, -0.45, intent.tuck), 0.35 + s * intent.bias * 0.12)
-	pole.x = s * maxf(s * pole.x, 0.4)
+	# The arm left holding on while the other one strikes keeps its elbow out as the trunk turns away.
+	pole.x = s * maxf(s * pole.x, 0.4 + 0.7 * intent.strike_hand[1 - side])
 	pole = pole.lerp(Vector3(s * 0.45, -1.0, 0.3), intent.elbow_drop[side])
 	_two_bone(upper, lower, hand, wrist, pole, Vector3.BACK)
 
