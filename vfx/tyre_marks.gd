@@ -7,6 +7,9 @@ const SPACING: float = 0.25 ## metres between points
 const BROKEN: float = 3.0 ## a longer step is a jump or a respawn, not a track
 const LIFT: float = 0.012 ## above the ground, against flicker
 const LIFETIME: float = 60.0 ## seconds until a mark has faded away
+const SHOULDER: float = 1.6 ## ribbon width over tyre width, leaving room for thrown-up soil
+const RAMP: int = 4 ## segments over which a new track comes up to full depth
+const TREADS: Array[String] = ["standard", "knobby", "rally", "road", "trials"]
 
 static var _shader: Shader
 
@@ -22,6 +25,10 @@ var _has_last: bool = false
 var _point: Vector3 = Vector3.ZERO
 var _half: Vector3 = Vector3.ZERO
 var _strength: float = 0.0
+var _along: float = 0.0 ## metres of track laid, for the tread pattern
+var _run: int = 0 ## segments since the track last started
+var _tail: int = -1 ## the newest segment of the unbroken track
+var _tail_data: Color
 var _bounds: AABB
 var _material: ShaderMaterial
 
@@ -41,6 +48,11 @@ func _init(p_capacity: int = 0, lumps: Texture2D = null) -> void:
 	resize(p_capacity)
 
 
+## Which tread pattern it prints: one of BikeLook.tyre_tread.
+func set_tread(tread: String) -> void:
+	_material.set_shader_parameter(&"tread", maxi(TREADS.find(tread), 0))
+
+
 ## Sets how many segments are kept. Clears the track.
 func resize(p_capacity: int) -> void:
 	capacity = p_capacity
@@ -50,6 +62,7 @@ func resize(p_capacity: int) -> void:
 	mesh.use_custom_data = true
 	mesh.mesh = _quad()
 	mesh.instance_count = capacity
+	_material.set_shader_parameter(&"kept", maxf(capacity * SPACING, 1.0))
 	mesh.visible_instance_count = 0
 	multimesh = mesh
 	clear()
@@ -59,14 +72,25 @@ func clear() -> void:
 	segment_count = 0
 	_next = 0
 	_has_last = false
+	_tail = -1
+	_along = 0.0
 	_bounds = AABB()
 	if multimesh != null:
 		multimesh.visible_instance_count = 0
 
 
-## Ends the track here; the next point starts a new one.
+## Strength written at the far end of the newest segment.
+func end_strength() -> float:
+	return _tail_data.b
+
+
+## Ends the track here, thinning out its last segment; the next point starts a new one.
 func lift() -> void:
 	_has_last = false
+	if _tail >= 0:
+		_tail_data.b = 0.0
+		multimesh.set_instance_custom_data(_tail, _tail_data)
+		_tail = -1
 
 
 func advance(delta: float) -> void:
@@ -76,13 +100,15 @@ func advance(delta: float) -> void:
 
 ## Lays the track through point. colour is the churned ground, strength 0..1 how much it shows.
 func add_point(point: Vector3, normal: Vector3, heading: Vector3, width: float, strength: float,
-		colour: Color, wetness: float) -> void:
+		colour: Color, wetness: float, softness: float) -> void:
 	if capacity == 0:
 		return
 	var at: Vector3 = point + normal * LIFT
-	var half: Vector3 = heading.cross(normal).normalized() * width * 0.5
+	var half: Vector3 = heading.cross(normal).normalized() * width * 0.5 * SHOULDER
 	if not _has_last or at.distance_to(_point) > BROKEN:
+		lift()
 		_has_last = true
+		_run = 0
 		_point = at
 		_half = half
 		_strength = 0.0
@@ -91,13 +117,21 @@ func add_point(point: Vector3, normal: Vector3, heading: Vector3, width: float, 
 	if step.length() < SPACING:
 		return
 	# Sideways to the way the wheel really went, which in a slide is not the way it points.
-	half = step.cross(normal).normalized() * width * 0.5
+	half = step.cross(normal).normalized() * width * 0.5 * SHOULDER
 	if half.dot(_half) < 0.0:
 		half = -half
 	var xform := Transform3D(Basis(_half, step, half - _half), _point)
 	multimesh.set_instance_transform(_next, xform)
+	_run += 1
+	strength *= minf(float(_run) / RAMP, 1.0)
+	colour.a = _along
 	multimesh.set_instance_color(_next, colour)
-	multimesh.set_instance_custom_data(_next, Color(_clock, _strength, strength, wetness))
+	# Softness in tenths and wetness below one share a channel.
+	_tail_data = Color(_clock, _strength, strength, floorf(softness * 10.0) + clampf(wetness, 0.0, 1.0) * 0.9)
+	_tail = _next
+	multimesh.set_instance_custom_data(_next, _tail_data)
+	_along += step.length()
+	_material.set_shader_parameter(&"head", _along)
 	_next = (_next + 1) % capacity
 	segment_count = mini(segment_count + 1, capacity)
 	total_segments += 1

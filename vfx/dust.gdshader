@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode blend_mix, depth_draw_never, cull_disabled, shadows_disabled, specular_disabled;
+render_mode blend_mix, depth_draw_never, cull_disabled, shadows_disabled, specular_disabled, skip_vertex_transform;
 // A soft, ragged puff of dust facing the camera, shaded like a small round cloud by the sun.
 
 uniform sampler2D lumps : filter_linear_mipmap, repeat_enable;
@@ -15,9 +15,7 @@ void vertex() {
 	float turn = seed * 6.28 + age * (seed - 0.5) * 1.5;
 	vec2 corner = mat2(vec2(cos(turn), sin(turn)), vec2(-sin(turn), cos(turn))) * VERTEX.xy;
 	vec4 centre = VIEW_MATRIX * vec4(MODEL_MATRIX[3].xyz, 1.0);
-	// Dust settles flatter than it is wide.
-	VERTEX = (MODELVIEW_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
-	POSITION = PROJECTION_MATRIX * (centre + vec4(corner * size, 0.0, 0.0));
+	// Written in view space: the engine must not transform it a second time.
 	VERTEX = centre.xyz + vec3(corner * size, 0.0);
 	NORMAL = vec3(0.0, 0.0, 1.0);
 }
@@ -33,9 +31,9 @@ void fragment() {
 	vec4 behind = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, depth, 1.0);
 	// Soft where it meets the ground, and thinned in front of the camera so it can see.
 	float soft = clamp((VERTEX.z - behind.z / behind.w) / 0.35, 0.0, 1.0);
-	float near_camera = smoothstep(0.5, 3.2, -VERTEX.z);
+	float near_camera = smoothstep(0.4, 2.4, -VERTEX.z);
 	ALPHA = shape * fade * soft * near_camera * COLOR.a * (0.55 + b * 0.8);
-	ALBEDO = pow(COLOR.rgb, vec3(2.2)) * (0.72 + a * 0.3);
+	ALBEDO = pow(COLOR.rgb, vec3(2.2)) * (0.74 + a * 0.3);
 	ROUGHNESS = 1.0;
 	// A round cloud: the side towards the sun is brighter.
 	vec3 round_normal = vec3(p.x, -p.y, sqrt(max(1.0 - dot(p, p), 0.0)));

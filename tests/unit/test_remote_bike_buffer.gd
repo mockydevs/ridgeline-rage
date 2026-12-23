@@ -55,12 +55,17 @@ func test_rotation_and_discrete_fields() -> void:
 	b.gear = 3
 	b.crashed = true
 	b.rpm = 4000.0
+	a.throttle = 0.2
+	b.throttle = 1.0
 	buffer.push(a)
 	buffer.push(b)
 	var mid: BikeState = buffer.sample(6.0)
 	check(mid.rotation.angle_to(Quaternion(Vector3.UP, 0.5)) < 0.001, "slerp")
 	check(mid.gear == 1 and not mid.crashed, "discrete from earlier")
 	check_near(mid.rpm, 2000.0, 0.01, "rpm lerp")
+	check_near(mid.throttle, 0.6, 0.001, "throttle lerp")
+	check_near(buffer.sample(12.0).throttle, 1.0, 0.001, "throttle at later state")
+	check_near(buffer.sample(20.0).throttle, 1.0, 0.001, "throttle while predicting")
 	check(buffer.sample(12.0).gear == 3 and buffer.sample(12.0).crashed, "discrete at later state")
 
 

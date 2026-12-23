@@ -175,7 +175,6 @@ func _rig(id: StringName = &"savanna_450") -> Dictionary:
 	var bike := Bike.new()
 	bike.setup(model.spec)
 	bike.freeze = true
-	bike.input = RiderInput.new()
 	tree.root.add_child(bike)
 	var audio := BikeAudio.new()
 	bike.add_child(audio)
@@ -206,7 +205,7 @@ func test_engine_follows_rpm_and_throttle_with_a_short_lag() -> void:
 	_run(audio, 0.5)
 	check(_engine_power(audio, false) > 0.3 and _engine_power(audio, true) < 0.01, "idle is the off-throttle loop")
 	bike.drivetrain.rpm = 6500.0
-	bike.input.throttle = 1.0
+	bike.throttle = 1.0
 	audio.update(DT)
 	check(audio.rpm > 2000.0 and audio.rpm < 6000.0, "rpm jumps or does not move: %d" % int(audio.rpm))
 	_run(audio, 0.5)
@@ -224,7 +223,7 @@ func test_gear_change_cuts_the_engine_briefly() -> void:
 	var bike: Bike = rig["bike"]
 	var audio: BikeAudio = rig["audio"]
 	bike.drivetrain.rpm = 6500.0
-	bike.input.throttle = 1.0
+	bike.throttle = 1.0
 	_run(audio, 0.5)
 	var full: float = _engine_power(audio, true)
 	bike.drivetrain.gear = 2
@@ -239,7 +238,7 @@ func test_limiter_stutters_only_at_the_top_on_throttle() -> void:
 	var rig: Dictionary = _rig()
 	var bike: Bike = rig["bike"]
 	var audio: BikeAudio = rig["audio"]
-	bike.input.throttle = 1.0
+	bike.throttle = 1.0
 	for rpm: float in [6500.0, bike.spec.redline_rpm]:
 		bike.drivetrain.rpm = rpm
 		_run(audio, 0.4)
@@ -268,7 +267,7 @@ func test_pops_on_a_closed_throttle_at_high_revs_only() -> void:
 	_run(audio, 3.0)
 	check(audio.shot_count(&"pop") >= 3, "no pops on overrun")
 	var popped: int = audio.shot_count(&"pop")
-	bike.input.throttle = 1.0
+	bike.throttle = 1.0
 	_run(audio, 0.3)
 	popped = audio.shot_count(&"pop")
 	_run(audio, 2.0)
@@ -362,7 +361,7 @@ func test_buses_and_detail_levels() -> void:
 		check(AudioServer.get_bus_index(bus) >= 0, "no bus " + bus)
 	audio.set_detail(BikeAudio.Detail.LOW)
 	bike.drivetrain.rpm = 5000.0
-	bike.input.throttle = 0.5
+	bike.throttle = 0.5
 	_ride(bike, &"gravel", 20.0, 6.0)
 	_run(audio, 0.5)
 	check(_engine_power(audio, true) > 0.1, "distant engine is silent")
@@ -376,6 +375,23 @@ func test_buses_and_detail_levels() -> void:
 	_run(audio, 0.2)
 	for child: Node in audio.get_children():
 		check(not (child as AudioStreamPlayer3D).playing, "plays when off")
+	bike.queue_free()
+
+
+## The throttle of a remote rider arrives in BikeState and nowhere else.
+func test_remote_rider_is_heard_on_their_throttle() -> void:
+	var rig: Dictionary = _rig()
+	var bike: Bike = rig["bike"]
+	var audio: BikeAudio = rig["audio"]
+	var state := BikeState.new()
+	state.rpm = 6500.0
+	for sent: float in [1.0, 0.0]:
+		state.throttle = sent
+		bike.apply_state(BikeStateCodec.decode(BikeStateCodec.encode(state)))
+		_run(audio, 0.5)
+		check(_engine_power(audio, true) > 0.7 if sent > 0.5 else _engine_power(audio, true) < 0.01,
+				"throttle %.0f not heard" % sent)
+		check(is_equal_approx(bike.get_state().throttle, sent), "state does not carry it on")
 	bike.queue_free()
 
 
@@ -396,25 +412,21 @@ func test_electric_whine_follows_wheel_speed() -> void:
 
 
 func test_twelve_bikes_leave_nothing_behind() -> void:
-	# The audio server frees playbacks on its own schedule, so the count wobbles: take the highest
-	# of a few rounds and see that further rounds do not climb above it.
-	var highest: float = 0.0
-	for round_index: int in 3:
-		await _twelve()
-		highest = maxf(highest, Performance.get_monitor(Performance.OBJECT_COUNT))
+	await _twelve() # loads the streams and catalogues once
+	await _let_audio_settle()
+	var objects: float = Performance.get_monitor(Performance.OBJECT_COUNT)
 	var nodes: float = Performance.get_monitor(Performance.OBJECT_NODE_COUNT)
 	var dead: Array[WeakRef] = []
-	for round_index: int in 5:
+	for round_index: int in 3:
 		dead.append_array(await _twelve())
 	check(Performance.get_monitor(Performance.OBJECT_NODE_COUNT) == nodes, "nodes left behind")
 	for ref: WeakRef in dead:
 		check(ref.get_ref() == null, "a bike's audio or player outlived it")
 	# The weak references are objects themselves. One left per bike would add 60.
 	dead.clear()
-	await tree.create_timer(1.0).timeout
-	await physics_steps(2)
+	await _let_audio_settle()
 	var after: float = Performance.get_monitor(Performance.OBJECT_COUNT)
-	check(after <= highest + 45.0, "objects climbed from %d to %d" % [int(highest), int(after)])
+	check(after <= objects + 3.0, "objects climbed from %d to %d" % [int(objects), int(after)])
 
 
 func _twelve() -> Array[WeakRef]:
@@ -433,7 +445,13 @@ func _twelve() -> Array[WeakRef]:
 	for bike: Bike in bikes:
 		bike.queue_free()
 	await physics_steps(2)
-	# Playbacks are released by the audio server a little after their players.
-	await tree.create_timer(0.15).timeout
-	await physics_steps(2)
+	await _let_audio_settle()
 	return refs
+
+
+## The audio thread releases stopped playbacks in its own time, which the fixed game step outruns.
+## Without this they, and their streams, are still held when the run ends.
+func _let_audio_settle() -> void:
+	for i: int in 12:
+		OS.delay_msec(15)
+		await tree.process_frame

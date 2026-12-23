@@ -4,7 +4,7 @@ extends Node3D
 ## One per bike; add it anywhere and call setup. It only reads the bike, so it works for riders
 ## driven by physics and for riders placed from BikeState.
 
-enum Detail { OFF, LOW, FULL } ## OFF is silent; LOW is engine and crash only, for distant riders
+enum Detail { FULL, LOW, OFF } ## as BikeVisual: 0 is nearest. LOW is engine and crash only; OFF silent
 
 const DIR: String = "res://assets/audio/"
 const BUSES: Array[StringName] = [&"Engine", &"Ground", &"Impacts", &"Wind"]
@@ -45,8 +45,6 @@ var _airborne: float = 0.0
 var _clunk_wait: float = 0.0
 var _rough: float = 0.0
 var _was_crashed: bool = false
-var _last_speed: float = 0.0
-var _last_rpm: float = 0.0
 
 
 func setup(bike: Bike, look: BikeLook) -> void:
@@ -56,7 +54,6 @@ func setup(bike: Bike, look: BikeLook) -> void:
 	rpm = bike.drivetrain.rpm
 	_gear = bike.drivetrain.gear
 	_was_crashed = bike.is_crashed
-	_last_rpm = rpm
 	_rng.seed = bike.get_instance_id()
 	for i: int in 3:
 		var shot := _player(&"Impacts", 6.0, 160.0)
@@ -64,7 +61,7 @@ func setup(bike: Bike, look: BikeLook) -> void:
 
 
 func set_detail(level: int) -> void:
-	detail = clampi(level, Detail.OFF, Detail.FULL)
+	detail = clampi(level, Detail.FULL, Detail.OFF)
 	if detail == Detail.OFF:
 		for name: StringName in _voices:
 			(_voices[name] as AudioStreamPlayer3D).stop()
@@ -141,27 +138,23 @@ func update(delta: float) -> void:
 		global_position = _bike.global_transform * Vector3(0.0, 0.55, 0.0)
 	_targets.clear()
 	var speed: float = _bike.linear_velocity.length()
-	_update_engine(delta, speed)
+	_update_engine(delta)
 	_update_impacts(delta)
 	if detail == Detail.FULL:
 		_update_ground(delta, speed)
 	_apply(delta)
-	_last_speed = speed
 
 
-func _update_engine(delta: float, speed: float) -> void:
+func _update_engine(delta: float) -> void:
 	var spec: BikeSpec = _bike.spec
 	var wanted: float = 0.0
 	if _bike.is_crashed:
 		wanted = 0.0
-	elif _bike.input != null:
+	elif _bike.input != null and not _bike.freeze:
 		wanted = clampf(_bike.input.throttle, 0.0, 1.0)
 	else:
-		# Riders seen over the network send no throttle: guess it from whether they are pulling.
-		var rising: float = (_bike.drivetrain.rpm - _last_rpm) / delta / 3000.0
-		var pulling: float = (speed - _last_speed) / delta / 2.0 + speed / 40.0
-		wanted = clampf(maxf(rising, pulling), 0.0, 1.0)
-	_last_rpm = _bike.drivetrain.rpm
+		# A remote rider's bike is not simulated; BikeState brought its throttle.
+		wanted = clampf(_bike.throttle, 0.0, 1.0)
 	throttle = lerpf(throttle, wanted, 1.0 - exp(-delta / THROTTLE_LAG))
 	rpm = lerpf(rpm, _bike.drivetrain.rpm, 1.0 - exp(-delta / RPM_LAG))
 

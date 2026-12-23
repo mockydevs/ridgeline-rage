@@ -8,6 +8,8 @@ render_mode disable_force, disable_velocity, keep_data;
 uniform bool tumble = false; // clods: spin and shrink at the end. Otherwise dust: grow.
 uniform float growth = 3.6;
 uniform vec3 wind = vec3(0.7, 0.1, 0.35);
+uniform vec3 frame_velocity = vec3(0.0); // of the bike, which the camera follows
+uniform float shutter = 0.007; // seconds of movement a fast lump is smeared over
 
 void start() {
 	if (RESTART_POSITION) {
@@ -72,6 +74,16 @@ void process() {
 		TRANSFORM[0] = vec4(turn[0] * s, 0.0);
 		TRANSFORM[1] = vec4(turn[1] * s, 0.0);
 		TRANSFORM[2] = vec4(turn[2] * s, 0.0);
+		// Motion blur: a lump moving fast past the camera is drawn as a short streak.
+		vec3 past = VELOCITY - frame_velocity;
+		float smear = min(length(past) * shutter, s * 3.5);
+		if (smear > s) {
+			vec3 along = normalize(past);
+			vec3 side = normalize(cross(abs(along.y) < 0.95 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0), along));
+			TRANSFORM[0] = vec4(side * s * 0.85, 0.0);
+			TRANSFORM[1] = vec4(cross(along, side) * s * 0.85, 0.0);
+			TRANSFORM[2] = vec4(along * smear, 0.0);
+		}
 	} else {
 		s *= 1.0 + growth * sqrt(clamp(f, 0.0, 1.0));
 		TRANSFORM[0] = vec4(s, 0.0, 0.0, 0.0);

@@ -73,6 +73,12 @@ func test_roost_follows_slip_and_surface() -> void:
 	for wet: StringName in [&"wet_murram", &"mud", &"wet_rock", &"grass"]:
 		check(_thrown(wet, 12.0, 4.0).x == 0, "dust on " + wet)
 	check(_thrown(&"mud", 6.0, 5.0).y > 150, "mud does not spatter")
+	for surface: StringName in [&"mud", &"wet_murram", &"wet_rock", &"dry_murram"]:
+		var rig: Dictionary = _rig()
+		_ride(rig, surface, 12.0, 3.0, 1.0)
+		var drops: int = (rig["fx"] as BikeEffects).emitted_spray
+		check(drops > 50 if surface in [&"mud", &"wet_murram"] else drops == 0, "%d drops of spray on %s" % [drops, surface])
+		_end(rig)
 	check(_thrown(&"dry_murram", 12.0, 4.0).x > _thrown(&"hardpack", 12.0, 4.0).x * 2, "murram is not dustier")
 
 
@@ -81,6 +87,49 @@ func test_roost_needs_load_and_the_front_throws_less() -> void:
 	var rear: Vector2 = BikeEffects.roost(&"gravel", 4.0, 900.0, 10.0, false)
 	var front: Vector2 = BikeEffects.roost(&"gravel", 4.0, 900.0, 10.0, true)
 	check(front.x < rear.x * 0.5 and front.y < rear.y * 0.3 and front.x > 0.0, "front %s rear %s" % [front, rear])
+
+
+func test_crumbs_are_small() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 3
+	for surface: float in [0.018, 0.032, 0.044]:
+		var small: int = 0
+		var largest: float = 0.0
+		for i: int in 2000:
+			var size: float = BikeEffects.clod_size(surface, rng)
+			check(size >= 0.002, "a crumb of %.4f m" % size)
+			largest = maxf(largest, size)
+			if size <= 0.014:
+				small += 1
+		check(largest <= 0.026 and largest >= 0.012, "largest %.3f m" % largest)
+		check(small > 1800, "only %d of 2000 are small" % small)
+
+
+## Dust must hang about the bike where a chase camera sees it, not only far behind.
+func test_dust_under_power_is_much_stronger() -> void:
+	var rig: Dictionary = _rig()
+	var bike: Bike = rig["bike"]
+	var fx: BikeEffects = rig["fx"]
+	_ride(rig, &"dry_murram", 15.0, 0.0, 1.0)
+	var cruising: int = fx.emitted_dust
+	bike.throttle = 1.0
+	_ride(rig, &"dry_murram", 15.0, 5.0, 1.0)
+	var driving: int = fx.emitted_dust - cruising
+	check(cruising > 40, "cruising dust %d" % cruising)
+	check(driving > cruising * 2, "power and slip: %d against %d" % [driving, cruising])
+	_end(rig)
+
+
+func test_tracks_thin_out_at_their_end() -> void:
+	var rig: Dictionary = _rig()
+	var fx: BikeEffects = rig["fx"]
+	_ride(rig, &"mud", 10.0, 0.0, 1.0)
+	var marks: TyreMarks = fx.rear_marks
+	var newest: int = marks.segment_count - 1
+	_ride(rig, &"wet_rock", 10.0, 0.0, 0.2)
+	# Headless rendering keeps no instance data, so ask the marks what they wrote.
+	check(marks.end_strength() == 0.0 and newest > 4, "the track stops dead: %.2f" % marks.end_strength())
+	_end(rig)
 
 
 func test_tracks_follow_the_surface() -> void:
