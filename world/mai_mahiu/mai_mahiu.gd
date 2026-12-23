@@ -33,10 +33,6 @@ const TEXTURES: Array[Array] = [
 const CANOPY_SLOT: int = 8
 
 ## Places along the trail, in metres from the start.
-const _ZONE_OFFSETS: Dictionary = {
-	&"start": 10.0, &"wall": 270.0, &"hairpin": 480.0, &"main_wall_foot": 930.0, &"shelf": 1750.0,
-	&"ravines": 2700.0, &"fast": 3700.0, &"scarp": 4450.0, &"finish": 4670.0,
-}
 
 var _heights: PackedFloat32Array = PackedFloat32Array() ## row-major, [j * SIZE + i]
 var _control: PackedInt32Array = PackedInt32Array() ## Terrain3D control words, same layout
@@ -146,7 +142,7 @@ func spawn_transform() -> Transform3D:
 
 func zones() -> Array[StringName]:
 	var result: Array[StringName] = []
-	result.assign(_ZONE_OFFSETS.keys())
+	result.assign((_info["zones"] as Dictionary).keys())
 	result.append(&"highway")
 	return result
 
@@ -155,8 +151,8 @@ func zone_center(zone: StringName) -> Vector3:
 	var at: Vector3
 	if zone == &"highway":
 		at = _highway
-	elif _ZONE_OFFSETS.has(zone):
-		at = _trail.sample_baked(_ZONE_OFFSETS[zone])
+	elif (_info["zones"] as Dictionary).has(String(zone)):
+		at = _trail.sample_baked(_info["zones"][String(zone)])
 	else:
 		push_warning("Unknown zone '%s'" % zone)
 		return spawn_transform().origin

@@ -459,6 +459,7 @@ function along(t, index) {
 	return Math.round(sum * 10) / 10;
 }
 const info = {
+	zones: plan.zones,
 	sea_level_of_y0: geo.E0, origin_lat_lon: [geo.LAT0, geo.LON0],
 	surfaces: SURFACES, base_size: BASE, size: N, block: BLOCK, tint_size: TINT, far: FAR,
 	trail: path3(main),

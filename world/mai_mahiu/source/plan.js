@@ -11,6 +11,12 @@ function zig(from, to, amplitude) {
 }
 
 module.exports = {
+	// Named places for tests and tools, by distance along the baked trail in metres. Check them after
+	// the trail changes.
+	zones: {
+		start: 10, wall: 270, hairpin: 500, main_wall_foot: 1200, shelf: 1750,
+		ravines: 2700, fast: 3700, scarp: 4450, finish: 4670,
+	},
 	trail: [
 		[1452, -1215], // the rim, on the lip of the main wall
 		...zig([1361, -884], [1132, -1041], 28), // switchbacks on the main wall
