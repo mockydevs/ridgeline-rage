@@ -47,6 +47,8 @@ static func attach(p_bike: Bike, p_figure: RiderFigure = null) -> Fighter:
 		fighter.name = NODE_NAME
 		fighter.bike = p_bike
 		p_bike.add_child(fighter)
+		# First among the children: whatever else is on the bike keeps its place after it.
+		p_bike.move_child(fighter, 0)
 	fighter.figure = p_figure
 	if p_figure != null:
 		p_figure.overlay = StrikePose.new(fighter)
