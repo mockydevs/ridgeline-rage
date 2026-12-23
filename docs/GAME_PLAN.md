@@ -44,11 +44,12 @@ You race enduro bikes down mountain trails against rivals who punch, kick and sh
 - **Wild danger zones** with breakdowns, predators and survival (section 7C)
 - **Mid-air tricks** that earn money and points, with a real risk of crashing (section 6A)
 - Mountain patrol who chase and can arrest you
+- **Map packs:** new maps can be added after release, by us or by players (section 8A)
 - Gamepad and keyboard, remappable; graphics presets; saves
 
 ### Not in 1.0
 - Very large online worlds (hundreds of players in one place), voice chat, ranked seasons
-- Consoles and phones, one giant seamless world, long story cutscenes, track editor
+- Consoles and phones, one giant seamless world, long story cutscenes, in-game track editor (the map kit in section 8A runs in the Godot editor)
 
 ### Honest quality target
 Large-studio games are made by hundreds of people over years. We can match them on **handling, physics and responsiveness**, because those come from engineering and tuning. Characters will also show their faces when the helmet is off, which is the hardest thing to make convincing. We will not match them on the amount of hand-made art, motion capture or facial animation. The plan therefore puts effort into physics and movement, and uses choices that look realistic at low cost: photo-scanned materials, good lighting, and riders in full helmets and goggles, which avoids unconvincing faces.
@@ -406,7 +407,20 @@ Ideas worth keeping that are not planned yet: photo safaris paid by a wildlife m
 
 ## 8. World
 
-**Setting: Kenya.** Tracks are inspired by these places, not exact copies.
+**Setting: the real Kenya.** A Kenyan who knows the place should recognise it: the shape of the hills, the bend in the road, the view, the plants and the light. Land and roads come from real map data; only the racing trails are designed, on ground that is really there.
+
+**What makes a place feel real**
+
+| Part | Source | How close |
+|---|---|---|
+| Hills, valleys, lakes | Satellite height data | Real shape; small bumps and ledges are added, because the data has one point about every 30 m |
+| Roads, tracks, railway, rivers | OpenStreetMap | Real position and course |
+| Towns | OpenStreetMap building outlines, where mapped | Real layout; the buildings are our own designs in the local style |
+| Names | OpenStreetMap | Real names of towns, roads, rivers, lakes and hills, on signs and the map. No real names of businesses, homes, schools or churches |
+| Plants, soil, rock | Photos of the place | The kinds and colours that really grow there |
+| Life | Local people | Boda bodas, matatus, stalls, clothes, Swahili and local greetings, sounds of the area |
+
+Every map is compared side by side with real photos, and someone who knows the place checks it before release. Where OpenStreetMap is thin, we can improve it there first, which helps everyone who uses the map.
 
 | Region | Character | Riding challenge |
 |---|---|---|
@@ -419,7 +433,7 @@ People, villages and wildlife are shown with respect: no racing through homes, n
 **Real land:** regions are built from OpenStreetMap roads, rivers and land use, and from satellite height data, then shaped for riding. The game credits both. Map-derived data is shared under the ODbL, separate from the code. Homes, shops, schools and churches get made-up designs and no real names.
 
 ### Places to add
-Version 1.0 has three large regions plus Karura. The others follow as free updates, chosen by how different they feel to ride and how well the land is mapped.
+Version 1.0 has three large regions plus Karura. The others follow as map packs (section 8A), chosen by how different they feel to ride and how well the land is mapped.
 
 | Place | Why it is special | How you ride there |
 |---|---|---|
@@ -446,6 +460,55 @@ Version 1.0 has three large regions plus Karura. The others follow as free updat
 **Trail rules:** something to decide every 5-8 seconds; hazards visible at least 2 seconds ahead at race speed; at least 2 shortcuts per trail; every jump tested at low, target and high speed.
 
 **Conditions:** clear, rain, highland mist, dust, light snow near the summit; dawn, midday, sunset, night. Rain lowers grip and makes mud.
+
+## 8A. Map packs
+
+**Goal:** real places in Kenya, one after another. The base game ships with its own maps, and new ones can be added at any time, by us or by players, the way truck simulators grow through add-ons and community maps. Someone who loves Turkana, Kisumu or Nairobi should be able to build it, share it, and see others ride it.
+
+| Kind | Made by | How players get it |
+|---|---|---|
+| Base maps | The project | Inside the game |
+| Official packs | The project | Downloaded as an add-on; free or paid is undecided |
+| Community packs | Anyone | Shared as a file, placed in a `maps` folder or added from the menu; always free |
+
+**One format for all three.** Mai Mahiu is built as the first pack, so the format is proven by a real map before anyone else uses it. A pack is one `.zip`:
+
+| In the pack | What it holds |
+|---|---|
+| `map.json` | Id, name, author, version, pack format version, size, location, licences and credits |
+| Ground | Heights, surface and cover maps |
+| Lines | Trails, shortcuts, roads and railway, with start, finish and jumps |
+| Planting | Which of the game's plant sets grow where, and how densely |
+| Places | Landmarks, mission points, danger zones, spawn points |
+| Look | Light, sky, haze and weather range |
+| Own art (optional) | Extra textures and models |
+
+**Rules**
+- **Packs hold data, never code.** The game reads only known file types and checks every value and size. Godot's own scene, resource and `.pck` files can carry scripts, so they are refused. A map from a stranger must never be able to harm a computer.
+- Bikes, physics, surfaces and plants come from the game. A pack chooses surfaces but cannot change grip, so every map is fair and works with every bike.
+- A broken or outdated pack is skipped with a clear message; it never stops the game or touches the save.
+- A career remembers progress per map. If a pack is removed, that progress waits until it returns.
+- Online, everyone needs the same pack and version. The server compares a fingerprint of the pack and tells players which one is missing.
+- Credits and licences in the pack are shown in the game. OpenStreetMap data stays under the ODbL.
+- Section 8's rules on real places apply: no real homes, schools or company names, and care with protected and sacred places.
+
+**Map kit for builders**
+1. Choose a real place in OpenStreetMap; the kit turns height data and OpenStreetMap roads into ground (the tool that already made Mai Mahiu)
+2. Draw trails, choose plant sets, and place jumps and landmarks in the Godot editor
+3. Press **Check**: size, gaps in the ground, trail rules, frame time, missing credits. A computer rival then rides every trail and reports where it fell
+4. Press **Pack** to get one file to share
+
+A guide and a small example map come with the kit. An in-game editor is not planned.
+
+**First ideas**
+
+| Pack | Why it is special |
+|---|---|
+| **Turkana** | The jade-green desert lake, black lava fields, fierce wind and heat; long, lonely riding where fuel matters |
+| **Kisumu** | Lake Victoria shore, fishing beaches, papyrus, sunset over the water; busy boda boda work |
+| **Nairobi** | City streets, matatus, markets and murram edges; delivery missions and getaways rather than trail races |
+
+A city needs far more buildings and traffic than a trail, so Nairobi comes after the first town (milestone 3E) has proved that crowds run well.
 
 ## 9. Graphics
 
@@ -578,6 +641,7 @@ Each ends with something you can run. We do not start the next until its test pa
 | 5C | Wild danger zones | One forest zone with breakdowns, hyenas, snake bite and player rescue | Section 7C checks pass |
 | 6 | Content | 3 regions, 12 trails, 12 bikes, 12 rivals | Everything in and finishable |
 | 6B | Hard tricks | Superman, flips, trick contests | Works on all 12 bikes, offline and online |
+| 6C | **Map packs** | The pack format, the map kit with its guide, and a second map built only with the kit | Someone outside the project builds and shares a small map using only the guide; damaged and hostile packs are refused safely |
 | 7 | Polish | Weather, effects, sound, music, accessibility | Release bar met on Windows |
 | 7B | Online beta | Free roam, online races, moderation | 64 connected test clients for 2 hours; privacy review done; moderators have working tools |
 | 8 | Three systems | Tested Windows, macOS and Linux builds | Launch, controller, save and full race pass on each |
@@ -622,6 +686,8 @@ Godot can export, sign and notarize for Mac from Windows. A Windows-made `.app` 
 | Missions add too much work and testing | High | Start with two types, build from templates, add more only when they are fun |
 | Chat is used to harass people | High | Quick phrases first; filter, mute, block, report and limits before text chat opens |
 | Too few players online at launch | Medium | AI fills races; the full game works offline |
+| A downloaded map harms a player's computer | Medium | Packs are data only, strictly checked; no scenes, resources or scripts are loaded from them |
+| Community maps contain stolen or hurtful content | Medium | Licences and credits required, report button, the project lists only maps it has reviewed |
 | Terrain3D problem on 4.8 | Low | Checked in Milestone 0; fall back to 4.7 or a mesh terrain |
 
 ## 18. Decisions
@@ -637,6 +703,8 @@ Current defaults.
 | Can players kill wild animals? | Decided: yes, predators, in self-defence only, without gore or reward | Done |
 | Final name | Ridgeline Rage as placeholder | Milestone 5 |
 | Mac for testing | Borrow or rent | Milestone 8 |
+| Community map packs | Free, data only | Milestone 6C |
+| Official map packs: free or paid | Undecided | Milestone 6C |
 | Sell or free | Undecided | Milestone 9 |
 
 ## Sources
