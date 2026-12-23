@@ -17,6 +17,7 @@ const NAMES: PackedStringArray = ["Hips", "Spine", "Chest", "UpperChest", "Neck"
 	"LeftFoot", "RightFoot"]
 
 const MAX_REACH: float = 0.97 ## share of a limb's length; straighter looks locked and jitters
+const FOLDED_REACH: float = 0.36 ## share of arm length; closer than this folds the elbow too far
 const PITCH_MIN: float = -0.15
 const PITCH_MAX: float = 1.25
 ## Share of the torso's bend taken by hips, spine, chest and upper chest, cumulative.
@@ -230,6 +231,10 @@ func solve(intent: Intent, mounts: Mounts) -> void:
 	# A wheelie hangs off all but straight arms.
 	near = lerpf(near, 0.92, intent.wheelie)
 	var far: float = lerpf(0.9, 0.96, braced)
+	# High, wide bars turned far: the shoulders follow round to give the inner arm room.
+	var reach := PackedFloat32Array([0.0, 0.0])
+	_reach(hips, _fit_pitch(hips, pitch, yaw, roll, wrists, near, far), yaw, roll, wrists, reach)
+	yaw += signf(intent.steer) * clampf((FOLDED_REACH - minf(reach[0], reach[1])) * 2.0, 0.0, 0.25)
 	for attempt: int in 3:
 		var bend: float = _fit_pitch(hips, pitch, yaw, roll, wrists, near, far)
 		_torso(hips, bend + intent.sway.x, yaw + intent.sway.y, roll + intent.sway.z, intent.breath)

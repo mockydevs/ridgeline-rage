@@ -11,7 +11,10 @@ const JOINTS: int = 11
 const PER_SIDE: int = 4
 
 const BRACE_SECONDS: float = 0.18
-const HARD_HIT: float = 3.5 ## m/s of sudden change that stuns
+## An impact is spread over several steps and body parts, so it is added up over about this long.
+const IMPACT_SECONDS: float = 0.06
+const HARD_HIT: float = 4.5 ## m/s lost in one impact before it stuns
+const KNOCKOUT_HIT: float = 12.0 ## m/s that stuns completely
 const DAZE_RECOVERY: float = 0.55 ## per second
 const TUMBLING: float = 6.5 ## rad/s past which the arms protect the head
 
@@ -32,6 +35,8 @@ var _rest_arm: Array[Vector3] = []
 var _phase: float = 0.0
 var _last_chest: Vector3 = Vector3.ZERO
 var _last_head: Vector3 = Vector3.ZERO
+var _chest_impact: Vector3 = Vector3.ZERO
+var _head_impact: Vector3 = Vector3.ZERO
 var _mode_time: float = 0.0
 
 
@@ -45,6 +50,8 @@ func start(braced: Array[Basis], arm_directions: Array[Vector3], velocity: Vecto
 	effort.fill(1.0)
 	_last_chest = velocity
 	_last_head = velocity
+	_chest_impact = Vector3.ZERO
+	_head_impact = Vector3.ZERO
 	_phase = float(seed_ % 1000) * 0.0063
 	time = 0.0
 	daze = 0.0
@@ -72,12 +79,14 @@ func update(dt: float, pelvis: RigidBody3D, chest: RigidBody3D, head: RigidBody3
 func _feel(dt: float, chest: RigidBody3D, head: RigidBody3D) -> void:
 	daze = maxf(daze - DAZE_RECOVERY * dt, 0.0)
 	var gravity := Vector3(0.0, -9.8 * dt, 0.0)
-	var hit: float = maxf((chest.linear_velocity - _last_chest - gravity).length(),
-			1.3 * (head.linear_velocity - _last_head - gravity).length())
+	var fade: float = exp(-dt / IMPACT_SECONDS)
+	_chest_impact = _chest_impact * fade + chest.linear_velocity - _last_chest - gravity
+	_head_impact = _head_impact * fade + head.linear_velocity - _last_head - gravity
+	var hit: float = maxf(_chest_impact.length(), _head_impact.length())
 	_last_chest = chest.linear_velocity
 	_last_head = head.linear_velocity
 	if hit > HARD_HIT:
-		daze = maxf(daze, clampf(hit / 10.0, 0.0, 1.0))
+		daze = maxf(daze, clampf(remap(hit, HARD_HIT, KNOCKOUT_HIT, 0.4, 1.0), 0.0, 1.0))
 
 
 func _look_down(pelvis: RigidBody3D) -> void:

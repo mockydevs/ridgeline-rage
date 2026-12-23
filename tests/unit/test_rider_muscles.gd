@@ -161,3 +161,36 @@ func test_a_hard_hit_dazes_and_wears_off() -> void:
 	check_near(rig.figure.ragdoll.reflexes.daze, 0.0, 0.01, "strength returns")
 	rig.free_all()
 	ground.free()
+
+
+## Whether a fall stuns must depend on how hard it is, not on which bike or which physics step.
+func test_only_hard_falls_daze_on_any_bike() -> void:
+	var ground := StaticBody3D.new()
+	var shape := CollisionShape3D.new()
+	shape.shape = BoxShape3D.new()
+	(shape.shape as BoxShape3D).size = Vector3(400.0, 4.0, 200.0)
+	ground.add_child(shape)
+	ground.position = Vector3(0.0, HEIGHT - 2.0, 0.0)
+	tree.root.add_child(ground)
+	var models: Array[BikeModel] = BikeCatalog.bikes()
+	var rigs: Array = []
+	var worst: Array[float] = []
+	for drop: float in [0.3, 4.0]:
+		for i: int in models.size():
+			var rig: Rig = Rig.new(self, models[i].id, Vector3(i * 14.0 - 77.0, HEIGHT + drop, 40.0 if drop > 1.0 else -40.0))
+			rig.bike.collision_layer = 0
+			rig.figure.update_pose(0.0)
+			rig.figure.on_crash()
+			rigs.append(rig)
+			worst.append(0.0)
+	for step: int in 200:
+		await physics_steps(1)
+		for i: int in rigs.size():
+			worst[i] = maxf(worst[i], (rigs[i] as Rig).figure.ragdoll.reflexes.daze)
+	for i: int in models.size():
+		check(worst[i] < 0.01, "%s: a tumble from standstill does not stun: %.2f" % [models[i].id, worst[i]])
+		check(worst[i + models.size()] > 0.3, "%s: a 4 m fall stuns: %.2f" % [models[i].id, worst[i + models.size()]])
+	for rig: Rig in rigs:
+		rig.free_all()
+	await physics_steps(2)
+	ground.free()
