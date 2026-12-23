@@ -502,6 +502,8 @@ static func sculpted_role(name: String) -> StringName:
 			return &"plate"
 		"seat", "seat_top":
 			return &"seat"
+		"frame":
+			return &"frame"
 	return &""
 
 
@@ -541,6 +543,22 @@ static func sculpted(name: String) -> Material:
 			return plastic(Color(0.9, 0.4, 0.01))
 		"oil":
 			return painted_metal(Color(0.55, 0.3, 0.03))
+		"polished":
+			return _surface(Kind.SATIN, Color(0.8, 0.81, 0.83), 1.0, 0.1)
+		"black_paint":
+			return _surface(Kind.PAINTED_METAL, Color(0.035, 0.035, 0.04), 0.35, 0.36)
+		"bronze":
+			return _surface(Kind.CAST, Color(0.47, 0.33, 0.15), 0.8, 0.42)
+		"brass":
+			return _surface(Kind.MACHINED, Color(0.72, 0.56, 0.28), 0.95, 0.34)
+		"braid":
+			return _surface(Kind.MACHINED, Color(0.36, 0.37, 0.39), 0.8, 0.42)
+		"ceramic":
+			return plastic(Color(0.86, 0.85, 0.8))
+		"orange":
+			return plastic(Color(0.95, 0.36, 0.02))
+		"pack":
+			return _surface(Kind.MATTE, Color(0.075, 0.08, 0.09), 0.2, 0.5)
 	push_error("sculpted part uses an unknown material " + name)
 	return matte()
 

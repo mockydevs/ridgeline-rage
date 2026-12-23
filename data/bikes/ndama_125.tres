@@ -15,6 +15,7 @@ bar_width = 0.73
 bar_rise = 0.1
 front_tyre_width = 0.07
 rear_tyre_width = 0.095
+engine_form = "small_air"
 primary = Color(0.08, 0.35, 0.75, 1)
 secondary = Color(0.95, 0.95, 0.93, 1)
 graphic = "split"

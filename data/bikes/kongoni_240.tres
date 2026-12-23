@@ -15,6 +15,7 @@ rake_deg = 26.5
 bar_width = 0.79
 front_tyre_width = 0.08
 rear_tyre_width = 0.11
+engine_form = "trail_air"
 primary = Color(0.6509804, 0.3529412, 0.16470589, 1)
 secondary = Color(0.94509804, 0.8901961, 0.7764706, 1)
 graphic = "split"
