@@ -1,0 +1,292 @@
+extends SceneTree
+## Renders every sound of the game into assets/audio/. All of it is synthesised here, so the files
+## are our own. Run: godot --headless --path . --script res://audio/build_sounds.gd [-- <name part>]
+
+const OUT: String = "res://assets/audio/"
+const R: int = EngineSynth.RATE
+
+var _filter: String = ""
+var _rng := RandomNumberGenerator.new()
+
+
+func _initialize() -> void:
+	var args: PackedStringArray = OS.get_cmdline_user_args()
+	_filter = args[0] if args.size() > 0 else ""
+	DirAccess.make_dir_recursive_absolute(OUT)
+	for kind: StringName in EngineSynth.KINDS:
+		for anchor: int in EngineSynth.ANCHORS.size():
+			for on: bool in [true, false]:
+				var name: String = EngineSynth.file_name(kind, anchor, on)
+				if _wanted(name):
+					_save(name, EngineSynth.engine_loop(kind, EngineSynth.ANCHORS[anchor], on,
+							hash([kind, anchor, on])))
+	_make("electric_motor.wav", _electric_motor)
+	_make("electric_gears.wav", _electric_gears)
+	_make("tyre_gravel.wav", _gravel)
+	_make("tyre_dirt.wav", _dirt)
+	_make("tyre_grass.wav", _grass)
+	_make("tyre_mud.wav", _mud)
+	_make("tyre_snow.wav", _snow)
+	_make("tyre_skid.wav", _skid)
+	_make("wind.wav", _wind)
+	_make("chain.wav", _chain)
+	_make("clunk.wav", _clunk)
+	_make("thump.wav", _thump)
+	_make("crash.wav", _crash)
+	for n: int in 3:
+		if _wanted("pop_%d.wav" % n):
+			_rng.seed = 900 + n
+			_save("pop_%d.wav" % n, _pop())
+	quit()
+
+
+func _wanted(name: String) -> bool:
+	return _filter.is_empty() or name.contains(_filter)
+
+
+func _make(name: String, source: Callable) -> void:
+	if not _wanted(name):
+		return
+	_rng.seed = hash(name)
+	_save(name, source.call())
+
+
+func _save(name: String, samples: PackedFloat32Array) -> void:
+	var error: Error = EngineSynth.save_wav(OUT + name, samples)
+	print("%s %.2f s %s" % [name, float(samples.size()) / R, error_string(error)])
+
+
+static func _empty(seconds: float) -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	out.resize(int(seconds * R))
+	return out
+
+
+## Adds a decaying tone, sliding from hz to hz_end, wrapped round the loop.
+func _tone(into: PackedFloat32Array, at: int, hz: float, hz_end: float, decay: float, amp: float) -> void:
+	var phase: float = 0.0
+	var count: int = mini(int(decay * R * 5.0), into.size())
+	for i: int in count:
+		phase += TAU * lerpf(hz, hz_end, float(i) / count) / R
+		var attack: float = minf(i / (0.002 * R), 1.0)
+		into[posmod(at + i, into.size())] += amp * attack * exp(-i / (decay * R)) * sin(phase)
+
+
+## Scatters grains of filtered noise: stones, clods, crumbs.
+func _grains(into: PackedFloat32Array, count: int, low: float, high: float, q: float,
+		seconds: float, amp: float) -> void:
+	for n: int in count:
+		var length: int = int(seconds * _rng.randf_range(0.5, 1.6) * R * 4.0) + 64
+		var grain := _empty(float(length) / R)
+		var tau: float = length / 4.0
+		for i: int in grain.size():
+			grain[i] = _rng.randf_range(-1.0, 1.0) * exp(-i / tau) * minf(i / 8.0, 1.0)
+		var f: PackedFloat32Array = EngineSynth.band_pass(exp(_rng.randf_range(log(low), log(high))), q)
+		var x1: float = 0.0
+		var x2: float = 0.0
+		var y1: float = 0.0
+		var y2: float = 0.0
+		var at: int = _rng.randi_range(0, into.size() - 1)
+		# Many quiet grains and a few loud ones.
+		var loud: float = amp * pow(_rng.randf(), 2.5)
+		for i: int in grain.size():
+			var y: float = f[0] * grain[i] + f[2] * x2 - f[3] * y1 - f[4] * y2
+			x2 = x1
+			x1 = grain[i]
+			y2 = y1
+			y1 = y
+			into[(at + i) % into.size()] += y * loud
+
+
+func _bed(seconds: float, filters: Array[PackedFloat32Array]) -> PackedFloat32Array:
+	var out: PackedFloat32Array = EngineSynth.noise(int(seconds * R), _rng)
+	for f: PackedFloat32Array in filters:
+		out = EngineSynth.biquad(out, f)
+	return out
+
+
+## Adds b to a at the given loudness relative to 1.
+static func _mix(a: PackedFloat32Array, b: PackedFloat32Array, level: float) -> void:
+	var gain: float = level / maxf(EngineSynth.rms(b), 1e-9)
+	for i: int in a.size():
+		a[i] += b[i % b.size()] * gain
+
+
+## Slow random swell, periodic over the loop.
+func _swell(x: PackedFloat32Array, depth: float, waves: int) -> void:
+	var p1: float = _rng.randf() * TAU
+	var p2: float = _rng.randf() * TAU
+	for i: int in x.size():
+		var t: float = TAU * i / x.size()
+		x[i] *= 1.0 + depth * 0.6 * sin(t * waves + p1) + depth * 0.4 * sin(t * (waves * 2 + 1) + p2)
+
+
+func _gravel() -> PackedFloat32Array:
+	var out := _empty(2.0)
+	var stones := _empty(2.0)
+	_grains(stones, 620, 900.0, 6500.0, 2.5, 0.004, 1.0)
+	_mix(out, stones, 1.0)
+	_mix(out, _bed(2.0, [EngineSynth.low_pass(320.0, 0.7), EngineSynth.high_pass(45.0, 0.7)]), 0.45)
+	_mix(out, _bed(2.0, [EngineSynth.band_pass(2500.0, 0.8)]), 0.25)
+	return EngineSynth.master(out, -18.0)
+
+
+func _dirt() -> PackedFloat32Array:
+	var out := _empty(2.0)
+	var crumbs := _empty(2.0)
+	_grains(crumbs, 260, 300.0, 1800.0, 1.6, 0.006, 1.0)
+	_mix(out, crumbs, 0.55)
+	_mix(out, _bed(2.0, [EngineSynth.low_pass(450.0, 0.9), EngineSynth.high_pass(50.0, 0.7)]), 1.0)
+	_mix(out, _bed(2.0, [EngineSynth.band_pass(1500.0, 0.7)]), 0.15)
+	_swell(out, 0.25, 7)
+	return EngineSynth.master(out, -20.0)
+
+
+func _grass() -> PackedFloat32Array:
+	var out := _bed(2.0, [EngineSynth.high_pass(1200.0, 0.7), EngineSynth.low_pass(5500.0, 0.7)])
+	_swell(out, 0.4, 9)
+	_mix(out, _bed(2.0, [EngineSynth.low_pass(200.0, 0.7), EngineSynth.high_pass(40.0, 0.7)]), EngineSynth.rms(out) * 0.8)
+	return EngineSynth.master(out, -23.0)
+
+
+func _mud() -> PackedFloat32Array:
+	var out := _empty(2.0)
+	for n: int in 46:
+		var from: float = _rng.randf_range(110.0, 420.0)
+		_tone(out, _rng.randi_range(0, out.size() - 1), from, from * _rng.randf_range(1.6, 2.8),
+				_rng.randf_range(0.012, 0.04), _rng.randf_range(0.2, 0.8))
+	var slurp: PackedFloat32Array = _bed(2.0, [EngineSynth.band_pass(650.0, 1.4)])
+	_swell(slurp, 0.7, 11)
+	_mix(out, slurp, EngineSynth.rms(out) * 1.2)
+	_grains(out, 180, 1200.0, 4000.0, 3.0, 0.003, 0.25)
+	_mix(out, _bed(2.0, [EngineSynth.low_pass(260.0, 0.8), EngineSynth.high_pass(40.0, 0.7)]), EngineSynth.rms(out) * 0.6)
+	return EngineSynth.master(out, -20.0)
+
+
+func _snow() -> PackedFloat32Array:
+	var out := _empty(2.0)
+	_grains(out, 900, 700.0, 2600.0, 3.5, 0.005, 1.0)
+	_swell(out, 0.45, 13)
+	_mix(out, _bed(2.0, [EngineSynth.low_pass(500.0, 0.7), EngineSynth.high_pass(60.0, 0.7)]), EngineSynth.rms(out) * 0.6)
+	return EngineSynth.master(out, -21.0)
+
+
+func _skid() -> PackedFloat32Array:
+	var out: PackedFloat32Array = _bed(1.5, [EngineSynth.band_pass(1100.0, 2.2)])
+	_mix(out, _bed(1.5, [EngineSynth.band_pass(2600.0, 3.0)]), EngineSynth.rms(out) * 0.6)
+	# Rubber catching and letting go many times a second.
+	var grab: PackedFloat32Array = _bed(1.5, [EngineSynth.low_pass(60.0, 0.7)])
+	var scale: float = 0.6 / maxf(EngineSynth.rms(grab), 1e-9)
+	for i: int in out.size():
+		out[i] *= maxf(1.0 + grab[i] * scale, 0.05)
+	_grains(out, 120, 1500.0, 5000.0, 2.0, 0.003, 0.3)
+	return EngineSynth.master(out, -18.0)
+
+
+func _wind() -> PackedFloat32Array:
+	var out: PackedFloat32Array = _bed(4.0, [EngineSynth.low_pass(380.0, 0.6), EngineSynth.high_pass(70.0, 0.7)])
+	_mix(out, _bed(4.0, [EngineSynth.band_pass(850.0, 0.8)]), EngineSynth.rms(out) * 0.45)
+	_swell(out, 0.35, 5)
+	return EngineSynth.master(out, -19.0)
+
+
+func _chain() -> PackedFloat32Array:
+	var out := _empty(1.5)
+	for n: int in 34:
+		var at: int = int((n + _rng.randf_range(-0.45, 0.45)) * out.size() / 34.0)
+		var amp: float = _rng.randf_range(0.2, 1.0)
+		for hit: int in _rng.randi_range(1, 3):
+			var when: int = at + hit * _rng.randi_range(90, 300)
+			_tone(out, when, _rng.randf_range(2100.0, 2400.0), 2200.0, 0.006, amp)
+			_tone(out, when, _rng.randf_range(3500.0, 4100.0), 3700.0, 0.004, amp * 0.6)
+			_tone(out, when, 640.0, 600.0, 0.008, amp * 0.5)
+			amp *= 0.5
+	_grains(out, 110, 1800.0, 5200.0, 2.0, 0.002, 0.3)
+	return EngineSynth.master(out, -24.0)
+
+
+## One-shots must start and end at silence.
+static func _shot(x: PackedFloat32Array, peak: float) -> PackedFloat32Array:
+	var high: float = 0.0
+	for v: float in x:
+		high = maxf(high, absf(v))
+	var fade: int = int(0.04 * R)
+	for i: int in x.size():
+		x[i] *= peak / maxf(high, 1e-9) * minf(i / 32.0, 1.0) * minf(float(x.size() - 1 - i) / fade, 1.0)
+	return x
+
+
+func _knock(out: PackedFloat32Array, at: int, hz: float, decay: float, amp: float, click: float) -> void:
+	_tone(out, at, hz, hz * 0.8, decay, amp)
+	for i: int in mini(int(0.02 * R), out.size() - at):
+		out[at + i] += _rng.randf_range(-1.0, 1.0) * click * exp(-i / (0.004 * R))
+
+
+func _clunk() -> PackedFloat32Array:
+	var out := _empty(0.35)
+	_knock(out, 0, 140.0, 0.05, 1.0, 0.7)
+	_tone(out, 0, 430.0, 400.0, 0.03, 0.6)
+	_tone(out, 40, 1130.0, 1100.0, 0.02, 0.3)
+	return _shot(EngineSynth.biquad(out, EngineSynth.low_pass(3000.0, 0.7)), 0.8)
+
+
+func _thump() -> PackedFloat32Array:
+	var out := _empty(0.55)
+	_tone(out, 0, 95.0, 48.0, 0.09, 1.0)
+	_knock(out, int(0.015 * R), 190.0, 0.04, 0.4, 0.5)
+	var soil: PackedFloat32Array = _bed(0.55, [EngineSynth.low_pass(900.0, 0.7)])
+	for i: int in out.size():
+		out[i] += soil[i] * 0.8 * exp(-i / (0.07 * R))
+	return _shot(out, 0.85)
+
+
+func _crash() -> PackedFloat32Array:
+	var out := _empty(1.6)
+	var scrape: PackedFloat32Array = _bed(1.6, [EngineSynth.band_pass(1400.0, 0.9)])
+	for i: int in out.size():
+		var t: float = float(i) / R
+		out[i] = scrape[i] * 0.5 * smoothstep(0.05, 0.2, t) * (1.0 - smoothstep(0.5, 1.3, t))
+	# The bike hits, bounces and settles: each knock smaller and closer to the last.
+	var amp: float = 1.0
+	for at: float in [0.0, 0.21, 0.47, 0.66, 0.86, 1.0]:
+		var i: int = int(at * R)
+		_knock(out, i, _rng.randf_range(70.0, 120.0), 0.07, amp, amp * 0.6)
+		_tone(out, i + 60, _rng.randf_range(300.0, 520.0), 300.0, 0.035, amp * 0.5) # plastic
+		_tone(out, i + 90, _rng.randf_range(1500.0, 2600.0), 1500.0, 0.05, amp * 0.18) # metal
+		amp *= 0.68
+	return _shot(out, 0.89)
+
+
+## A lump of unburnt fuel going off in the pipe.
+func _pop() -> PackedFloat32Array:
+	var out := _empty(0.22)
+	var noise: PackedFloat32Array = _bed(0.22, [EngineSynth.low_pass(2400.0, 0.7)])
+	var tau: float = _rng.randf_range(0.006, 0.016) * R
+	for i: int in int(0.06 * R):
+		out[i] = noise[i] * exp(-i / tau)
+	var delay: int = int(_rng.randf_range(0.0042, 0.0058) * R)
+	for i: int in range(delay, out.size()):
+		out[i] -= out[i - delay] * 0.6
+	_tone(out, 0, _rng.randf_range(100.0, 150.0), 80.0, 0.02, 0.5)
+	return _shot(out, 0.7)
+
+
+## Electric tones: whole numbers of hertz in a one second loop, so they join up.
+func _electric_motor() -> PackedFloat32Array:
+	var out := _empty(1.0)
+	for partial: Array in [[388, 0.30], [776, 1.0], [779, 0.5], [1552, 0.35], [2328, 0.22], [2331, 0.15], [4656, 0.07]]:
+		var phase: float = _rng.randf() * TAU
+		for i: int in out.size():
+			out[i] += sin(TAU * partial[0] * i / R + phase) * partial[1]
+	_mix(out, _bed(1.0, [EngineSynth.band_pass(3000.0, 0.8)]), 0.08)
+	return EngineSynth.master(out, -21.0)
+
+
+func _electric_gears() -> PackedFloat32Array:
+	var out: PackedFloat32Array = _bed(1.0, [EngineSynth.band_pass(620.0, 2.0)])
+	for i: int in out.size():
+		out[i] *= 1.0 + 0.8 * sin(TAU * 312 * i / R) + 0.3 * sin(TAU * 27 * i / R)
+	var scale: float = 0.5 / EngineSynth.rms(out)
+	for i: int in out.size():
+		out[i] = out[i] * scale + 0.35 * sin(TAU * 312 * i / R) + 0.2 * sin(TAU * 624 * i / R)
+	return EngineSynth.master(out, -23.0)
