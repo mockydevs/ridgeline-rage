@@ -149,6 +149,10 @@ func test_rebuilding_leaks_no_nodes_and_keeps_the_pose() -> void:
 
 
 func test_full_detail_builds_in_time() -> void:
+	# The first build also compiles the shader and fills the material cache.
+	var warm := BikeVisual.new()
+	warm.build(BikeSpec.new(), BikeLook.new())
+	warm.free()
 	var best: float = INF
 	for i: int in 3:
 		var bike := BikeVisual.new()
