@@ -18,6 +18,12 @@ const _DATA: Dictionary = {
 	&"snow": [0.30, 0.78, 2.0, 0.080, Color(0.90, 0.92, 0.96)],
 }
 
+## Made surfaces that only real maps have, same columns. Kept apart from ids(), which the test park
+## lays out as strips.
+const _PAVED: Dictionary = {
+	&"tarmac": [0.95, 0.82, 0.8, 0.012, Color(0.22, 0.22, 0.23)],
+}
+
 static var _cache: Dictionary = {}
 
 
@@ -27,12 +33,18 @@ static func ids() -> Array[StringName]:
 	return result
 
 
+static func paved_ids() -> Array[StringName]:
+	var result: Array[StringName] = []
+	result.assign(_PAVED.keys())
+	return result
+
+
 static func get_surface(id: StringName) -> SurfaceSpec:
-	if not _DATA.has(id):
+	if not _DATA.has(id) and not _PAVED.has(id):
 		push_warning("Unknown surface '%s', using %s" % [id, FALLBACK])
 		id = FALLBACK
 	if not _cache.has(id):
-		var row: Array = _DATA[id]
+		var row: Array = _DATA[id] if _DATA.has(id) else _PAVED[id]
 		var spec := SurfaceSpec.new()
 		spec.id = id
 		spec.grip = row[0]
