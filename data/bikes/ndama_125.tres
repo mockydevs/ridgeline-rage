@@ -1,0 +1,56 @@
+[gd_resource type="Resource" script_class="BikeModel" format=3]
+
+[ext_resource type="Script" path="res://data/bike_look.gd" id="1_5yi38"]
+[ext_resource type="Script" path="res://data/bike_model.gd" id="2_vnn28"]
+[ext_resource type="Script" path="res://data/bike_spec.gd" id="3_4kt25"]
+
+[sub_resource type="Resource" id="Resource_b46wp"]
+script = ExtResource("1_5yi38")
+frame = "cradle"
+headlight = "plate"
+seat_height = 0.8
+rake_deg = 28.0
+bar_width = 0.73
+bar_rise = 0.1
+front_tyre_width = 0.07
+rear_tyre_width = 0.095
+primary = Color(0.9490196, 0.7176471, 0.019607844, 1)
+secondary = Color(0.1254902, 0.14901961, 0.18039216, 1)
+graphic = "chevron"
+number = 7
+
+[sub_resource type="Resource" id="Resource_tvgku"]
+script = ExtResource("3_4kt25")
+bike_mass = 90.0
+wheelbase = 1.27
+com_height = 0.78
+com_to_front = 0.66
+rider_shift = 0.17
+front_radius = 0.3
+rear_radius = 0.27
+front_inertia = 0.3
+rear_inertia = 0.36
+front_travel = 0.17
+rear_travel = 0.165
+spring_rate = 15100.0
+compression_damping = 670.0
+rebound_damping = 1070.0
+bump_stop_rate = 151000.0
+torque_curve = PackedVector2Array(1700, 6.5, 4000, 9, 6500, 10, 8500, 8, 10000, 6)
+redline_rpm = 10000.0
+overall_ratios = PackedFloat32Array(36, 25, 19, 15, 12)
+engine_brake_torque = 3.0
+shift_time = 0.18
+front_brake_torque = 210.0
+rear_brake_torque = 120.0
+drag_area = 0.58
+
+[resource]
+script = ExtResource("2_vnn28")
+id = &"ndama_125"
+display_name = "Ndama 125"
+category = "trail"
+description = "Little calf, big heart. Low seat and gentle power, so you can put a foot down and learn without fear."
+price = 2200
+spec = SubResource("Resource_tvgku")
+look = SubResource("Resource_b46wp")

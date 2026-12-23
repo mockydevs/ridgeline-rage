@@ -1,0 +1,66 @@
+[gd_resource type="Resource" script_class="BikeModel" format=3]
+
+[ext_resource type="Script" path="res://data/bike_look.gd" id="1_l8fnx"]
+[ext_resource type="Script" path="res://data/bike_model.gd" id="2_on5v7"]
+[ext_resource type="Script" path="res://data/bike_spec.gd" id="3_7brd2"]
+
+[sub_resource type="Resource" id="Resource_6b2yv"]
+script = ExtResource("1_l8fnx")
+frame = "backbone"
+tank = "teardrop"
+seat = "bench"
+front_fender = "low"
+headlight = "round"
+exhaust = "low_single"
+protection = "crash_bars"
+luggage = "passenger_rack"
+tyre_tread = "standard"
+seat_height = 0.81
+rake_deg = 26.5
+bar_width = 0.75
+bar_rise = 0.12
+front_tyre_width = 0.07
+rear_tyre_width = 0.09
+primary = Color(0.7019608, 0.07058824, 0.11372549, 1)
+secondary = Color(0.9098039, 0.89411765, 0.85490197, 1)
+frame_color = Color(0.10980392, 0.10980392, 0.11764706, 1)
+graphic = "stripe"
+
+[sub_resource type="Resource" id="Resource_ovsrx"]
+script = ExtResource("3_7brd2")
+bike_mass = 122.0
+wheelbase = 1.29
+com_height = 0.8
+com_to_front = 0.69
+rider_shift = 0.14
+front_radius = 0.3
+rear_radius = 0.3
+front_inertia = 0.36
+rear_inertia = 0.48
+front_travel = 0.12
+rear_travel = 0.11
+spring_rate = 28000.0
+compression_damping = 930.0
+rebound_damping = 1490.0
+bump_stop_rate = 280000.0
+grip_front = 0.9
+grip_rear = 0.9
+torque_curve = PackedVector2Array(1400, 8.5, 3000, 11.2, 5000, 12.5, 7500, 11.3, 9000, 8)
+idle_rpm = 1400.0
+redline_rpm = 9000.0
+overall_ratios = PackedFloat32Array(30.5, 20.5, 15.2, 11.8, 9.7)
+engine_brake_torque = 4.0
+shift_time = 0.25
+front_brake_torque = 260.0
+rear_brake_torque = 160.0
+drag_area = 0.68
+
+[resource]
+script = ExtResource("2_on5v7")
+id = &"tumaini_150"
+display_name = "Tumaini 150"
+category = "utility"
+description = "The town's hardest-working taxi. Long seat, strong rack, sips fuel and never complains. Slow, soft and cheap: everyone starts somewhere."
+price = 1500
+spec = SubResource("Resource_ovsrx")
+look = SubResource("Resource_6b2yv")
