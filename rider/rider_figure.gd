@@ -496,7 +496,7 @@ func _react(dt: float, lean: float, speed: float, load_: float, airborne: bool) 
 	if small:
 		intent.look += reactions.glance * dt * 4.0
 		var revs: float = clampf(_bike.drivetrain.rpm / maxf(_bike.spec.redline_rpm, 1.0), 0.0, 1.0)
-		var t: float = Time.get_ticks_msec() * 0.001
+		var t: float = reactions.buzz_time
 		intent.buzz = Vector3.ZERO if _fresh else Vector3(sin(t * 47.0), sin(t * 61.0), 0.0) * (0.0004 + 0.0016 * revs)
 	else:
 		intent.buzz = Vector3.ZERO

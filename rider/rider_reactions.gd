@@ -23,6 +23,7 @@ var foot_shift: Vector2 = Vector2.ZERO ## m along each peg
 var shrug: float = 0.0
 var glance: float = 0.0 ## rad
 var bias: float = 0.0 ## -1..1, this rider never sits quite square
+var buzz_time: float = 0.0 ## s of riding, for the engine's shake
 
 var _sway_speed: Vector3 = Vector3.ZERO
 var _nod_speed: Vector2 = Vector2.ZERO
@@ -73,6 +74,7 @@ func reset(seed_: int, lean: float) -> void:
 	_wobble = 0.0
 	_landing = false
 	_clock = 0.0
+	buzz_time = 0.0
 	_next_fidget = _random.randf_range(0.6, 2.0)
 
 
@@ -120,6 +122,10 @@ func update(dt: float, lean: float, speed: float, jolt: Vector3, load_: float, r
 	# Against a wobble the trunk is thrown the other way, hard.
 	var fight: float = smoothstep(0.25, 0.8, _wobble)
 	var target := Vector3(0.05 * fight, 0.0, clampf(-_lean_rate * 0.12, -0.25, 0.25) * fight)
+	# Nobody holds still: the trunk drifts on rhythms that never line up again.
+	target += Vector3(0.011 * sin(_clock * 0.83) + 0.007 * sin(_clock * 2.17 + bias), 0.009 * sin(_clock * 0.47 + 2.0 * bias),
+			0.008 * sin(_clock * 1.31) * sin(_clock * 0.29))
+	buzz_time = _clock
 
 	var steps: int = maxi(ceili(dt * 240.0), 1)
 	var h: float = dt / steps
