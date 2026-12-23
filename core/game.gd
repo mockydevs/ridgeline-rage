@@ -23,6 +23,8 @@ var _build_ms: Dictionary[StringName, float] = {} ## how long each screen took t
 
 
 func _ready() -> void:
+	if SmokeTest.wanted():
+		add_child.call_deferred(SmokeTest.new(self))
 	_build_fade()
 	profile = PlayerProfile.load_from(profile_path)
 	_change(&"garage", _open_garage)

@@ -76,3 +76,4 @@ some clips sped up.
 | world/mai_mahiu/textures/canopy_*.webp | `world/mai_mahiu/source/pack_textures.gd` | Made for this project | Project licence | Generated in code: a stand-in for bush seen from above |
 | assets/rider/human_base.npz, human_woman.npz (and the bodies inside assets/rider/rider.glb, rider_woman.glb) | https://extensions.blender.org/add-ons/mpfb/ (MPFB 2.0.18) | MakeHuman community | CC0 1.0 | Base mesh, shape targets, rig and weights bundled with MPFB, mixed and re-posed by assets/rider/make_human.py; the add-on's GPL code is not shipped. Terms: https://github.com/makehumancommunity/mpfb2/blob/master/LICENSE.md |
 | assets/rider/rider.glb, rider_woman.glb | Made for this project by assets/rider/build_rider.py | Ridgeline Rage contributors | MIT | Riding gear, helmet, boots and generated fabric textures; body as above |
+| assets/icon.svg, installer/icon.ico | Drawn for this project | Ridgeline Rage contributors | MIT | Game icon |
