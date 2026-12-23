@@ -18,6 +18,8 @@ static func cockpit(kit: MeshKit, look: BikeLook, at: BikeLayout) -> void:
 	var half: float = look.bar_width * 0.5
 	var black: Material = BikeMaterials.matte()
 	var throat: Vector3 = at.steer_point(at.head_bottom_y - 0.03) + at.ahead * 0.055
+	## Cables drop behind the headlight or number plate, never across its face.
+	var behind: float = at.fork_point(at.clamp_top_y).z - 0.035
 	for side: float in [-1.0, 1.0]:
 		var perch := Vector3(side * (half - 0.147), g.y, g.z - 0.004)
 		kit.box(black, perch + Vector3(-side * 0.026, 0, 0), Vector3(0.028, 0.042, 0.046), Basis.IDENTITY, 0.01)
@@ -33,15 +35,15 @@ static func cockpit(kit: MeshKit, look: BikeLook, at: BikeLayout) -> void:
 		PackedFloat32Array([master.z + 0.022, master.y - 0.012, master.y + 0.016, 0.026, 0.026, 4.0])], 14, master.x)
 	kit.disc(BikeMaterials.alloy(), master + Vector3(0, 0.018, 0), Vector3.UP, 0.017, 0.006, 14)
 	# Clutch cable, twin throttle cables and the front brake line.
-	_cable(kit, [Vector3(-half + 0.13, g.y - 0.006, g.z - 0.03), Vector3(-0.17, g.y - 0.02, g.z - 0.12),
-		Vector3(-0.07, at.clamp_top_y - 0.05, throat.z - 0.07), throat + Vector3(-0.025, 0, 0)])
+	_cable(kit, [Vector3(-half + 0.13, g.y - 0.006, g.z - 0.03), Vector3(-0.17, g.y - 0.02, g.z - 0.08),
+		Vector3(-0.07, at.clamp_top_y - 0.03, behind), throat + Vector3(-0.025, 0, 0)])
 	for i: int in 2:
 		var o: float = 0.012 * i
 		_cable(kit, [Vector3(half - 0.135, g.y - 0.018, g.z + 0.006), Vector3(0.19 - o, g.y - 0.05 + o, g.z - 0.075 - o),
-			Vector3(0.06, at.clamp_top_y - 0.02, throat.z - 0.05), throat + Vector3(0.02 + o, 0, 0)], 0.0032)
+			Vector3(0.06, at.clamp_top_y - 0.01, behind + 0.01), throat + Vector3(0.02 + o, 0, 0)], 0.0032)
 	var split: Vector3 = at.fork_along(at.fork_split)
-	_cable(kit, [master + Vector3(-0.02, 0, -0.025), Vector3(0.14, g.y - 0.03, g.z - 0.15),
-		Vector3(0.0, at.clamp_top_y - 0.03, throat.z - 0.09), Vector3(-0.09, at.clamp_bottom_y - 0.06, throat.z - 0.04),
+	_cable(kit, [master + Vector3(-0.02, 0, -0.025), Vector3(0.14, g.y - 0.02, g.z - 0.09),
+		Vector3(0.02, at.clamp_top_y - 0.01, behind - 0.005), Vector3(-0.115, at.clamp_bottom_y - 0.05, behind - 0.02),
 		split + Vector3(-0.127, 0.02, -0.03), split + Vector3(-0.127, -0.05, -0.012)], 0.0055)
 	# Pinch bolts and the stem nut, seated on the tilted clamp faces.
 	var tilt := Basis(Vector3.RIGHT, at.rake)
