@@ -140,7 +140,7 @@ static func chain(kit: MeshKit, loop: PackedVector3Array) -> void:
 		var wide: float = 0.0062 if n % 2 == 0 else 0.0048
 		for side: float in [-1.0, 1.0]:
 			kit.box(BikeMaterials.dark_metal(), at + Vector3(side * wide, 0, 0), Vector3(0.0022, 0.0105, pitch * 1.08), basis, 0.0)
-		kit.rod(BikeMaterials.alloy(), at - dir * pitch * 0.5 + Vector3(-0.0072, 0, 0), at - dir * pitch * 0.5 + Vector3(0.0072, 0, 0), 0.0042, 5)
+		kit.rod(BikeMaterials.alloy(), at - dir * pitch * 0.5 + Vector3(-0.0072, 0, 0), at - dir * pitch * 0.5 + Vector3(0.0072, 0, 0), 0.0042, 4)
 
 
 ## Raised size lettering and moulding lines on both sidewalls. No maker's name.
