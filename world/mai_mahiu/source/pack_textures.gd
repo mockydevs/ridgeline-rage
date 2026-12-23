@@ -51,63 +51,7 @@ func _initialize() -> void:
 		_save(colour, "%s_albedo" % entry[0])
 		_save(normal, "%s_normal" % entry[0])
 		print("packed ", entry[0])
-	_canopy()
 	quit()
-
-
-## A stand-in for the plants' top-down picture of the bush: rounded crowns in mid and deep greens,
-## tiling every 32 m. Replace the two canopy files with real ones of the same size and packing.
-func _canopy() -> void:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 5
-	var colour := PackedByteArray()
-	var normal := PackedByteArray()
-	var height := PackedFloat32Array()
-	var shade := PackedFloat32Array()
-	height.resize(SIZE * SIZE)
-	shade.resize(SIZE * SIZE)
-	shade.fill(0.6)
-	for n: int in 1500:
-		var cx: int = rng.randi_range(0, SIZE - 1)
-		var cz: int = rng.randi_range(0, SIZE - 1)
-		var radius: int = rng.randi_range(14, 58)
-		var tone: float = rng.randf_range(0.7, 1.25)
-		var lift: float = rng.randf_range(0.5, 1.0) * radius / 58.0 + 0.25
-		for dz: int in range(-radius, radius + 1):
-			for dx: int in range(-radius, radius + 1):
-				var q: float = 1.0 - float(dx * dx + dz * dz) / float(radius * radius)
-				if q <= 0.0:
-					continue
-				var i: int = posmod(cz + dz, SIZE) * SIZE + posmod(cx + dx, SIZE)
-				var h: float = lift * sqrt(q)
-				if h > height[i]:
-					height[i] = h
-					shade[i] = tone
-	var noise := FastNoiseLite.new()
-	noise.seed = 9
-	noise.frequency = 0.09
-	var leaves: PackedByteArray = noise.get_seamless_image(SIZE, SIZE).get_data()
-	colour.resize(SIZE * SIZE * 4)
-	normal.resize(SIZE * SIZE * 4)
-	for z: int in SIZE:
-		for x: int in SIZE:
-			var i: int = z * SIZE + x
-			var leaf: float = leaves[i] / 255.0
-			var light: float = shade[i] * (0.55 + 0.6 * height[i]) * (0.7 + 0.6 * leaf)
-			var green: Color = Color8(46, 62, 30).lerp(Color8(88, 108, 44), clampf(shade[i] - 0.6, 0.0, 1.0))
-			colour[i * 4] = clampi(int(green.r8 * light), 0, 255)
-			colour[i * 4 + 1] = clampi(int(green.g8 * light), 0, 255)
-			colour[i * 4 + 2] = clampi(int(green.b8 * light), 0, 255)
-			colour[i * 4 + 3] = clampi(int(height[i] * 200.0), 0, 255)
-			var east: float = height[z * SIZE + (x + 3) % SIZE] - height[z * SIZE + (x - 3 + SIZE) % SIZE]
-			var south: float = height[((z + 3) % SIZE) * SIZE + x] - height[((z - 3 + SIZE) % SIZE) * SIZE + x]
-			var facing: Vector3 = Vector3(-east * 4.0, south * 4.0, 1.0).normalized()
-			normal[i * 4] = int(facing.x * 127.0 + 128.0)
-			normal[i * 4 + 1] = int(facing.y * 127.0 + 128.0)
-			normal[i * 4 + 2] = int(facing.z * 127.0 + 128.0)
-			normal[i * 4 + 3] = 235
-	_save(colour, "canopy_albedo")
-	_save(normal, "canopy_normal")
 
 
 func _bytes(folder: String, id: String, map: String) -> PackedByteArray:

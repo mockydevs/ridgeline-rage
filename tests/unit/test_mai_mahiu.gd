@@ -17,6 +17,7 @@ func _map() -> MaiMahiu:
 		shared = MaiMahiu.new()
 		var start: int = Time.get_ticks_msec()
 		tree.root.add_child(shared)
+		share(shared)
 		print("     Mai Mahiu load: %d ms" % (Time.get_ticks_msec() - start))
 		shared.finish_collision()
 		await physics_steps(2)

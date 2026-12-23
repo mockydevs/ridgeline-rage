@@ -2,8 +2,8 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://do5k84ghq3e5i"
-path.bptc="res://.godot/imported/canopy_normal.webp-d425d837c50f28162bb1fa0ea17697b1.bptc.ctex"
+uid="uid://bij45jvc8hpq4"
+path.s3tc="res://.godot/imported/tex_solid_normal.png-cac6ea8fffc8f1cf94a4b7ac0bb7ba7c.s3tc.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc"],
 "vram_texture": true
@@ -11,19 +11,19 @@ metadata={
 
 [deps]
 
-source_file="res://world/mai_mahiu/textures/canopy_normal.webp"
-dest_files=["res://.godot/imported/canopy_normal.webp-d425d837c50f28162bb1fa0ea17697b1.bptc.ctex"]
+source_file="res://assets/plants/tex_solid_normal.png"
+dest_files=["res://.godot/imported/tex_solid_normal.png-cac6ea8fffc8f1cf94a4b7ac0bb7ba7c.s3tc.ctex"]
 
 [params]
 
 compress/mode=2
-compress/high_quality=true
+compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
-compress/normal_map=2
+compress/normal_map=1
 compress/channel_pack=0
 mipmaps/generate=true
 mipmaps/limit=-1
