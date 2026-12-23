@@ -437,7 +437,8 @@ static func exhaust(kit: MeshKit, look: BikeLook, at: BikeLayout) -> void:
 			_heat_guard(kit, left, -1.0, 0.020, true)
 			_can(kit, at, "exhaust_road", left[left.size() - 1], Vector3(-0.158, high + 0.01, b.z + 0.10), 0.042, -1.0)
 		"low_single":
-			var path: PackedVector3Array = _low_path(at, port, aim)
+			# Inside the trials bike's side covers until it is below them.
+			var path: PackedVector3Array = _low_path(at, port, aim, look.tank == "none")
 			_header(kit, path, 0.0195, port)
 			_can(kit, at, "exhaust_road", path[path.size() - 1], Vector3(0.190, b.y + 0.085, b.z + 0.05), 0.040, 1.0)
 			if two:
@@ -475,13 +476,14 @@ static func _high_path(at: BikeLayout, port: Vector3, aim: Vector3, x: float) ->
 
 
 ## Down beside the front of the engine, along under it and back below the pegs.
-static func _low_path(at: BikeLayout, port: Vector3, aim: Vector3) -> PackedVector3Array:
+static func _low_path(at: BikeLayout, port: Vector3, aim: Vector3, tucked: bool) -> PackedVector3Array:
 	var e: Vector3 = at.engine_centre
 	var s: float = at.engine_scale
 	var p: Vector3 = at.pivot
 	var low: float = maxf(e.y - 0.145 * s, 0.205)
 	return PackedVector3Array([port, port + aim * 0.05,
-		Vector3(0.096, e.y + 0.022, minf(port.z - 0.02, e.z - 0.178 * s)), Vector3(0.158, e.y - 0.095 * s, e.z - 0.165 * s),
+		Vector3(0.062 if tucked else 0.096, e.y + 0.022, minf(port.z - 0.02, e.z - 0.178 * s) - (0.015 if tucked else 0.0)),
+		Vector3(0.162 if tucked else 0.158, e.y - (0.060 if tucked else 0.095) * s, e.z - 0.150 * s),
 		Vector3(0.180, low, e.z - 0.05 * s), Vector3(0.182, low + 0.008, e.z + 0.12 * s),
 		Vector3(0.176, maxf(low + 0.03, at.rear_radius - 0.03), p.z + 0.05), Vector3(0.175, at.rear_radius + 0.005, p.z + 0.15)])
 
