@@ -1,0 +1,166 @@
+class_name Rival
+extends Node3D
+## One computer rider: the bike, its model and rider figure, and the driver that works the controls.
+## A fall is ridden out like the player's, when there is a rider figure to do it: thrown, at rest,
+## up and back on. The bike is then stood on the racing line beside where it fell.
+
+const STUCK_SPEED: float = 1.0 ## m/s
+const STUCK_SECONDS: float = 4.0
+const LOST_DISTANCE: float = 12.0 ## m from the line at which the rider is put back
+const REST_AFTER: float = 0.8 ## s before a thrown rider may be judged to have stopped
+const REST_BY: float = 5.0
+const GIVE_UP: float = 14.0 ## s for the whole of a crash
+const DOWN_SECONDS: float = 4.0 ## the longest a bike with no rider figure is left to slide
+
+var bike: Bike
+var driver: RivalDriver
+var line: RacingLine
+var crashes: int = 0
+var placed_back: int = 0 ## times put on the line without having got there by riding or getting up
+var recoveries: int = 0 ## times the rider got up and back on
+var time: float = 0.0 ## s of riding, crashes included, until the finish
+var driver_usec: int = 0 ## total spent in the driver
+var driver_steps: int = 0
+
+var _visual: BikeVisual
+var _rider: RiderFigure
+var _crash_time: float = -1.0
+var _recovering: bool = false
+var _slow_time: float = 0.0
+var _stand: Transform3D
+var _lying: Transform3D
+var _upright: Transform3D
+
+
+## Call once, after adding to the tree. `shown` false rides bare physics, with no model or figure.
+func setup(build: BikeBuild, p_line: RacingLine, skill: float, p_seed: int, shown: bool = true,
+		start: float = 0.0) -> void:
+	line = p_line
+	var spec: BikeSpec = build.effective_spec()
+	bike = Bike.new()
+	bike.name = "Bike"
+	bike.setup(spec)
+	bike.ground = line.ground
+	add_child(bike)
+	if shown:
+		_visual = BikeVisual.new()
+		_visual.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+		bike.add_child(_visual)
+		_visual.build(spec, build.effective_look())
+		_rider = RiderFigure.new()
+		add_child(_rider)
+		_rider.setup(bike, _visual)
+		_rider.recovered.connect(_on_recovered)
+	driver = RivalDriver.new(skill, p_seed)
+	driver.prepare(bike, line)
+	place(start)
+
+
+## Stands the bike upright on the line at a progress, at rest.
+func place(at: float) -> void:
+	_recovering = false
+	bike.freeze = false
+	bike.reset_to(_pose_on_line(at))
+	driver.reset(at)
+	_crash_time = -1.0
+	_slow_time = 0.0
+	if _rider != null:
+		_rider.on_respawn()
+
+
+func is_down() -> bool:
+	return bike.is_crashed or _recovering
+
+
+func _physics_process(delta: float) -> void:
+	if bike == null:
+		return
+	if driver.finished:
+		# The race is over: whatever happens now is not part of the score.
+		if not is_down():
+			bike.input = driver.sample(bike, line, delta)
+		return
+	time += delta
+	if is_down():
+		_fallen(delta)
+		return
+	var started: int = Time.get_ticks_usec()
+	bike.input = driver.sample(bike, line, delta)
+	driver_usec += Time.get_ticks_usec() - started
+	driver_steps += 1
+	_slow_time = _slow_time + delta if bike.linear_velocity.length() < STUCK_SPEED else 0.0
+	var away: float = absf(line.offset_at(bike.global_position, driver.progress))
+	if _slow_time > STUCK_SECONDS or away > LOST_DISTANCE or bike.global_position.y < \
+			line.point_at(driver.progress).y - LOST_DISTANCE:
+		placed_back += 1
+		place(driver.progress)
+
+
+func _fallen(delta: float) -> void:
+	if _crash_time < 0.0:
+		_crash_time = 0.0
+		crashes += 1
+		if _rider != null:
+			_rider.on_crash()
+		return
+	_crash_time += delta
+	# Keep up with a sliding bike, so it is put back beside where it came to rest.
+	if not _recovering:
+		driver.progress = line.nearest(bike.global_position, driver.progress)
+	if _rider == null:
+		if _crash_time > 0.5 and (bike.linear_velocity.length() < 0.5 or _crash_time > DOWN_SECONDS):
+			placed_back += 1
+			place(driver.progress)
+	elif _crash_time > GIVE_UP:
+		placed_back += 1
+		place(driver.progress)
+	elif not _recovering and _crash_time > REST_AFTER:
+		if (_rider.is_at_rest() and bike.linear_velocity.length() < 0.8) or _crash_time > REST_BY:
+			_get_up()
+
+
+## Sends the rider to the bike, to be heaved upright on to the line.
+func _get_up() -> void:
+	_stand = _pose_on_line(driver.progress)
+	_lying = bike.global_transform
+	bike.freeze = true
+	bike.reset_to(_stand)
+	_upright = bike.global_transform
+	bike.is_crashed = true
+	bike.global_transform = _lying
+	_recovering = true
+	_rider.recover_to_bike(_upright)
+
+
+func _on_recovered() -> void:
+	if not _recovering:
+		return
+	_recovering = false
+	recoveries += 1
+	bike.freeze = false
+	bike.reset_to(_stand)
+	driver.reset(driver.progress)
+	_crash_time = -1.0
+	_slow_time = 0.0
+
+
+func _pose_on_line(at: float) -> Transform3D:
+	var point: Vector3 = line.point_at(at)
+	var up: Vector3 = line.ground.call(&"normal_at", point)
+	var ahead: Vector3 = line.direction_at(at)
+	var nose: Vector3 = (ahead - up * ahead.dot(up)).normalized()
+	return Transform3D(Basis(nose.cross(up), up, -nose), point)
+
+
+func _process(delta: float) -> void:
+	if _visual == null:
+		return
+	if _recovering:
+		# The bike is held, and lifted as far as the rider has heaved it.
+		bike.global_transform = _lying.interpolate_with(_upright, _rider.get_bike_lift())
+		_visual.global_transform = bike.global_transform
+	else:
+		_visual.global_transform = bike.get_global_transform_interpolated()
+		_visual.pose(bike.balance.steer_angle, bike.front_wheel.compression, bike.rear_wheel.compression,
+				bike.front_wheel.spin_angle, bike.rear_wheel.spin_angle)
+	_rider.update_pose(delta)
