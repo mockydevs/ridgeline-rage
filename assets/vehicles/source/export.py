@@ -71,13 +71,13 @@ def empty(name, at):
     bpy.context.scene.collection.objects.link(obj)
 
 
-def write(path):
+def write(path, glass=0.66):
     bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", export_materials="EXPORT", export_animations=False,
                               export_yup=True, export_tangents=False, export_normals=True, export_texcoords=True)
-    patch(path)
+    patch(path, glass)
 
 
-def patch(path):
+def patch(path, glass):
     """Gives every material the shared atlas, referred to by file name so it is stored only once."""
     with open(path, "rb") as handle:
         raw = handle.read()
@@ -99,7 +99,7 @@ def patch(path):
         material["pbrMetallicRoughness"] = {"baseColorTexture": {"index": 0}, "metallicRoughnessTexture": {"index": 1},
                                             "metallicFactor": 1.0, "roughnessFactor": 1.0}
         if name == "glass":
-            material["pbrMetallicRoughness"]["baseColorFactor"] = [1.0, 1.0, 1.0, 0.66]
+            material["pbrMetallicRoughness"]["baseColorFactor"] = [1.0, 1.0, 1.0, glass]
             material["alphaMode"] = "BLEND"
     body = json.dumps(doc, separators=(",", ":")).encode()
     body += b" " * (-len(body) % 4)

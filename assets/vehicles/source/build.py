@@ -15,13 +15,15 @@ sys.dont_write_bytecode = True
 
 import atlas  # noqa: E402
 import export  # noqa: E402
+import kit  # noqa: E402
+import modern  # noqa: E402
 import parts  # noqa: E402
 from kit import Mesh, V  # noqa: E402
 
 OUT = os.path.dirname(HERE)
 
 VEHICLES = {}
-for name in ("cars", "vans", "goods"):
+for name in ("cars", "vans", "goods", "modern_trucks", "modern_cars", "modern_buses"):
     if os.path.exists(os.path.join(HERE, name + ".py")):
         VEHICLES.update(importlib.import_module(name).VEHICLES)
 
@@ -54,6 +56,7 @@ def overhang_fit(mesh, meta):
 
 def build(kind):
     make, meta = VEHICLES[kind]
+    kit.SHARED = make.__module__.startswith("modern_")
     export.clear()
     main = meta.get("main", "paint")
     triangles = []
@@ -75,7 +78,10 @@ def build(kind):
         # divisible by four, with a tread block at the very bottom
         segments = 16 if w["r"] < 0.25 else (24 if w["r"] < 0.4 else 32)
         side = 1 if w["x"] >= 0 else -1
-        mesh = parts.wheel(w["r"], w["width"], w["rim"], side, segments, w.get("dual", False))
+        if "style" in w:
+            mesh = modern.wheel(w["r"], w["width"], w["rim"], side, w["style"], w.get("dual", False))
+        else:
+            mesh = parts.wheel(w["r"], w["width"], w["rim"], side, segments, w.get("dual", False))
         wheel_triangles += mesh.triangles()
         export.to_object(w["name"], mesh, offset=(0, 0, 0)).location = (w["x"], -w["z"], w["r"])
     for name, at in meta.get("empties", {}).items():
@@ -83,7 +89,7 @@ def build(kind):
     meta["headlights"] = [[p[0], p[1], round(fit(p[2]), 3)] for p in meta["headlights"]]
     if meta["exhaust"]:
         meta["exhaust"] = [meta["exhaust"][0], meta["exhaust"][1], round(fit(meta["exhaust"][2]), 3)]
-    export.write(os.path.join(OUT, kind + ".glb"))
+    export.write(os.path.join(OUT, kind + ".glb"), meta.get("glass", 0.66))
     print("BUILT %s body %s wheels %d" % (kind, triangles, wheel_triangles))
 
 

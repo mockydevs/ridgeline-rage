@@ -64,6 +64,21 @@ MORE = {
     "tank": ((0.70, 0.71, 0.72), 0.3, 0.75, 0.8, 0.04),
     "red": ((0.62, 0.07, 0.05), 0.35, 0.0, 0.7, 0.02),
 }
+# Modern finishes, in the strip right of the second row and below the stickers.
+MODERN = {
+    "gloss": ((0.016, 0.018, 0.022), 0.10, 0.0),
+    "tint": ((0.010, 0.017, 0.024), 0.03, 0.5),
+    "alloy": ((0.74, 0.76, 0.79), 0.22, 0.95),
+    "gunmetal": ((0.17, 0.18, 0.20), 0.30, 0.85),
+    "led": ((0.97, 0.98, 1.00), 0.12, 0.0),
+    "magenta": ((0.80, 0.02, 0.42), 0.18, 0.2),
+    "cyan": ((0.02, 0.66, 0.80), 0.18, 0.2),
+    "lime": ((0.55, 0.86, 0.06), 0.18, 0.1),
+    "orange": ((0.98, 0.42, 0.02), 0.18, 0.1),
+    "navy": ((0.015, 0.035, 0.16), 0.18, 0.3),
+}
+# clearcoat paint with metallic flakes: white, read by height like PAINT
+PAINT_M = (0, 1920, 2048, 128)
 NAMES = list(SWATCHES) + list(MORE)
 ALL = dict(SWATCHES)
 ALL.update(MORE)
@@ -174,6 +189,8 @@ def apply_dust(c, box, metres, strength, seed):
 
 
 def swatch_box(name):
+    if name in MODERN:
+        return (1248 + list(MODERN).index(name) * 80, 1664, 80, 64)
     i = NAMES.index(name)
     row, col = divmod(i, 25)
     # The second row shares the free strip beside the lamps and tread.
@@ -331,4 +348,12 @@ def paint():
             c.stroke(box, [(4, 4), (252, 4), (252, 60), (4, 60), (4, 4)], 4, (0.05, 0.05, 0.05))
             c.text(box, "KRR 00%d%s" % (i % 10, letter), 128, 32, 31, (0.03, 0.03, 0.03), 0.19)
             apply_dust(c, box, 1.6, 0.35, 400 + i)
+    for name, (colour, rough, metal) in MODERN.items():
+        c.rect(swatch_box(name), colour, rough, metal)
+    x, y, w, h = PAINT_M
+    flake = np.random.default_rng(17).random((h, w))
+    c.rect(PAINT_M, (0.85, 0.85, 0.85), 0.14, 0.42)
+    c.rgb[y:y + h, x:x + w] *= (0.99 + 0.02 * flake)[..., None]
+    c.orm[y:y + h, x:x + w, 1] = 0.11 + 0.07 * flake
+    apply_dust(c, PAINT_M, HEIGHT_SPAN, 0.9, 19)
     return np.clip(c.rgb, 0, 1), np.clip(c.orm, 0, 1)

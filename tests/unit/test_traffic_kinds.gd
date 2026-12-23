@@ -18,6 +18,33 @@ func test_modern_rows_take_seven_in_ten_of_the_highway() -> void:
 	check_near(mixed[&"a"] / mixed[&"b"], 3.0, 0.001, "old kinds keep their proportion")
 
 
+func test_the_real_table_brings_modern_traffic_to_the_highway_more_than_to_the_murram() -> void:
+	for expected: Array in [[&"trunk", 0.7], [&"unclassified", 0.35]]:
+		var shares: Dictionary = VehicleKinds.mix(expected[0])
+		var modern: float = 0.0
+		var total: float = 0.0
+		for id: StringName in shares:
+			total += shares[id]
+			if VehicleKinds.of(id).modern:
+				modern += shares[id]
+		check_near(modern, expected[1], 0.001, "modern share on %s" % expected[0])
+		check_near(total, 1.0, 0.001, "shares on %s" % expected[0])
+
+
+func test_every_model_has_a_row_and_drives_or_is_towed() -> void:
+	var models: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(VehicleKinds.DIR + "/vehicles.json"))
+	var towed: Array = []
+	var driving: Array = []
+	for road: StringName in VehicleKinds.PACE:
+		for id: StringName in VehicleKinds.mix(road):
+			driving.append(id)
+			towed.append_array(VehicleKinds.of(id).tows)
+	for model: String in models:
+		var id := StringName(model)
+		check(VehicleKinds.TABLE.has(id), "%s has no row" % model)
+		check(id in driving or id in towed, "%s never appears" % model)
+
+
 func test_every_kind_that_drives_has_a_model() -> void:
 	var rng := RandomNumberGenerator.new()
 	for road: StringName in VehicleKinds.PACE:
