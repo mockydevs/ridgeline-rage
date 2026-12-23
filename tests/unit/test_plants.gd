@@ -1,0 +1,195 @@
+extends TestCase
+## Vegetation: the built assets, placement rules, and collision that follows the bikes.
+
+const TRAIL_DISTANCE: float = 3.0
+
+
+func _trail() -> PackedVector3Array:
+	return PackedVector3Array([Vector3(-5, 0, 40), Vector3(8, 0, 0), Vector3(-10, 0, -40)])
+
+
+func _flat_distance(at: Vector3, line: PackedVector3Array) -> float:
+	var best: float = INF
+	var here: Vector2 = Vector2(at.x, at.z)
+	for i: int in line.size() - 1:
+		var closest: Vector2 = Geometry2D.get_closest_point_to_segment(here,
+				Vector2(line[i].x, line[i].z), Vector2(line[i + 1].x, line[i + 1].z))
+		best = minf(best, here.distance_to(closest))
+	return best
+
+
+## Kind -> every placed transform.
+func _placed(field: PlantField) -> Dictionary:
+	var found: Dictionary = {}
+	for kind: StringName in PlantLibrary.kinds():
+		var list: Array[Transform3D] = field.instances(kind)
+		if not list.is_empty():
+			found[kind] = list
+	return found
+
+
+func test_every_kind_has_three_cheaper_levels_with_textures() -> void:
+	check(PlantLibrary.kinds().size() >= 40, "the whole catalogue is listed")
+	for kind: StringName in PlantLibrary.kinds():
+		var info: Dictionary = PlantLibrary.scene_info(kind)
+		var meshes: Array[Mesh] = info["meshes"]
+		var counts: Array[int] = []
+		for mesh: Mesh in meshes:
+			var count: int = 0
+			for surface: int in mesh.get_surface_count():
+				var arrays: Array = mesh.surface_get_arrays(surface)
+				count += (arrays[Mesh.ARRAY_INDEX] as PackedInt32Array).size() / 3
+				var material: ShaderMaterial = mesh.surface_get_material(surface) as ShaderMaterial
+				check(material != null and material.get_shader_parameter(&"albedo_texture") is Texture2D,
+						"%s surface %d is textured" % [kind, surface])
+			counts.append(count)
+		check(counts.size() == 3 and counts[0] > counts[1] and counts[1] > counts[2] and counts[2] > 0,
+				"%s levels get cheaper: %s" % [kind, counts])
+
+
+func test_cut_out_textures_have_mipmaps() -> void:
+	# Without them distant foliage sparkles white and thin grass flickers.
+	for name: String in ["tex_leaves", "tex_far", "tex_solid", "tex_rock"]:
+		var image: Image = (load("res://assets/plants/%s.png" % name) as Texture2D).get_image()
+		check(image.has_mipmaps(), "%s has mipmaps" % name)
+
+
+func test_scatter_is_deterministic_and_obeys_its_rules() -> void:
+	var slope: Callable = func(x: float, _z: float) -> float: return maxf(x, 0.0)
+	var options: Dictionary = {"seed": 4, "count": 200, "spacing": 2.0, "max_slope_deg": 20.0,
+			"keep_out": [_trail()], "keep_out_distance": TRAIL_DISTANCE, "height": slope}
+	var area: Rect2 = Rect2(-40, -40, 80, 80)
+	var first: Array[Transform3D] = PlantScatter.scatter(area, options)
+	check(first.size() > 100, "enough plants were placed: %d" % first.size())
+	check(first == PlantScatter.scatter(area, options), "the same seed gives the same plants")
+	options["seed"] = 5
+	check(first != PlantScatter.scatter(area, options), "another seed gives others")
+	var closest: float = INF
+	for i: int in first.size():
+		var at: Vector3 = first[i].origin
+		check(_flat_distance(at, _trail()) >= TRAIL_DISTANCE - 0.001, "kept off the trail at %s" % at)
+		check(at.x <= 0.5, "nothing on the 45 degree bank at %s" % at)
+		for j: int in i:
+			closest = minf(closest, Vector2(at.x, at.z).distance_to(Vector2(first[j].origin.x, first[j].origin.z)))
+	check(closest >= 2.0 - 0.001, "spacing is kept: %.2f" % closest)
+
+
+func test_savanna_keeps_solid_things_off_the_trail_and_follows_the_ground() -> void:
+	var ground: Callable = func(x: float, z: float) -> float: return 0.05 * x + 0.02 * z
+	var area: Rect2 = Rect2(-60, -60, 120, 120)
+	var options: Dictionary = {"seed": 11, "height": ground, "keep_out": [_trail()],
+			"keep_out_distance": TRAIL_DISTANCE}
+	var field: PlantField = PlantField.new()
+	tree.root.add_child(field)
+	var counts: Dictionary = PlantBiome.fill(field, &"savanna", area, options)
+	var placed: Dictionary = _placed(field)
+	var solids: int = 0
+	var grass: int = 0
+	var on_trail: int = 0
+	var off_ground: int = 0
+	for kind: StringName in placed:
+		var info: Dictionary = PlantLibrary.scene_info(kind)
+		var collision: Dictionary = info["collision"]
+		check(int(counts[kind]) == (placed[kind] as Array).size(), "%s count is the number placed" % kind)
+		for at: Transform3D in placed[kind]:
+			var distance: float = _flat_distance(at.origin, _trail())
+			var size: float = at.basis.get_scale().y
+			if collision["shape"] != null:
+				solids += 1
+				var reach: float = float(info["radius"]) * size
+				if collision["type"] == &"cylinder":
+					reach = (collision["shape"] as CylinderShape3D).radius * size
+				if distance - reach < TRAIL_DISTANCE - 0.01:
+					on_trail += 1
+			if info["category"] == &"grass":
+				grass += 1
+				if distance < 1.0:
+					on_trail += 1
+			if absf(at.origin.y - float(ground.call(at.origin.x, at.origin.z))) > 0.3:
+				off_ground += 1
+	check(solids > 40, "there are trees and boulders: %d" % solids)
+	check(grass > 4000, "grass covers the open ground: %d" % grass)
+	check(int(counts.get(&"ground_cover", 0)) > 2000, "with a low layer between the tufts")
+	check(on_trail == 0, "%d solid things or tufts on the trail" % on_trail)
+	check(off_ground == 0, "%d plants float or are buried" % off_ground)
+	PlantBiome.fill(field, &"savanna", area, options)
+	var again: Dictionary = _placed(field)
+	check(again.keys() == placed.keys() and again[&"grass_straw"] == placed[&"grass_straw"]
+			and again[&"acacia_a"] == placed[&"acacia_a"], "the same seed grows the same country")
+	options["seed"] = 12
+	PlantBiome.fill(field, &"savanna", area, options)
+	check(_placed(field)[&"acacia_a"] != placed[&"acacia_a"], "another seed grows another")
+	field.free()
+
+
+func test_tree_collision_appears_near_a_bike_and_goes_when_it_leaves() -> void:
+	var field: PlantField = PlantField.new()
+	tree.root.add_child(field)
+	field.set_instances(&"acacia_a", [Transform3D(Basis.IDENTITY, Vector3(10, 0, 0))] as Array[Transform3D])
+	var bike: Node3D = Node3D.new()
+	tree.root.add_child(bike)
+	field.set_bikes([bike] as Array[Node3D])
+	bike.position = Vector3(500, 0, 0)
+	await physics_steps(40)
+	check(field.body_count() == 0, "no body for a tree nobody is near")
+	bike.position = Vector3(0, 0.5, 0)
+	await physics_steps(40)
+	check(field.body_count() == 1, "the trunk is solid near a bike")
+	var space: PhysicsDirectSpaceState3D = field.get_world_3d().direct_space_state
+	var query: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(Vector3(0, 1, 0), Vector3(20, 1, 0))
+	var hit: Dictionary = space.intersect_ray(query)
+	check(not hit.is_empty() and absf((hit["position"] as Vector3).x - 10.0) < 0.5, "a ray hits the trunk")
+	bike.position = Vector3(500, 0, 0)
+	await physics_steps(40)
+	check(field.body_count() == 0, "and the body goes when the bike leaves")
+	bike.free()
+	field.free()
+
+
+## Mean colour a level shows: each triangle's texels weighted by its area and their opacity.
+func _mean_colour(mesh: Mesh) -> Color:
+	var total: Vector3 = Vector3.ZERO
+	var weight: float = 0.0
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = 3
+	for surface: int in mesh.get_surface_count():
+		var material: ShaderMaterial = mesh.surface_get_material(surface) as ShaderMaterial
+		var image: Image = (material.get_shader_parameter(&"albedo_texture") as Texture2D).get_image()
+		image.decompress()
+		var strength: Variant = material.get_shader_parameter(&"occlusion_strength")
+		var occlusion: float = 0.75 if strength == null else float(strength)
+		var solid: bool = material.shader.resource_path.ends_with("plant_solid.gdshader")
+		var arrays: Array = mesh.surface_get_arrays(surface)
+		var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var uvs: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+		var colours: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+		var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+		for t: int in range(0, indices.size(), 3):
+			var a: int = indices[t]
+			var b: int = indices[t + 1]
+			var c: int = indices[t + 2]
+			var area: float = (points[b] - points[a]).cross(points[c] - points[a]).length()
+			for sample: int in 24:
+				var u: float = rng.randf()
+				var v: float = rng.randf()
+				if u + v > 1.0:
+					u = 1.0 - u
+					v = 1.0 - v
+				var uv: Vector2 = uvs[a] + (uvs[b] - uvs[a]) * u + (uvs[c] - uvs[a]) * v
+				var texel: Color = image.get_pixel(int(fposmod(uv.x, 1.0) * image.get_width()),
+						int(fposmod(uv.y, 1.0) * image.get_height()))
+				var opaque: float = 1.0 if solid else float(texel.a > 0.45)
+				var shade: float = lerpf(1.0, colours[a].a, occlusion)
+				total += Vector3(texel.r, texel.g, texel.b) * shade * opaque * area
+				weight += opaque * area
+	var mean: Vector3 = total / maxf(weight, 0.000001)
+	return Color(mean.x, mean.y, mean.z)
+
+
+func test_far_level_keeps_the_near_colour() -> void:
+	for kind: StringName in [&"acacia_b", &"leleshwa_a", &"grass_red_oat", &"grass_straw"]:
+		var meshes: Array[Mesh] = PlantLibrary.scene_info(kind)["meshes"]
+		var near: Color = _mean_colour(meshes[0])
+		var far: Color = _mean_colour(meshes[2])
+		var gap: float = Vector3(near.r - far.r, near.g - far.g, near.b - far.b).length()
+		check(gap < 0.12, "%s far colour %s is close to near %s" % [kind, far, near])

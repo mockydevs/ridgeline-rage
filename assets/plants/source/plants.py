@@ -7,11 +7,12 @@ import math
 
 import numpy as np
 
-from common import UP, Builder, bezier, lerp, norm, path_at, rotate, seeded, side_of, v
+from common import LEAF_ROWS, UP, Builder, bezier, lerp, norm, path_at, rotate, seeded, side_of, v
 
 ACACIA, EUCALYPT, DEAD, SHRUB_BARK, EUPHORBIA, SUCCULENT, CACTUS, FIBRE = range(8)
 (C_ACACIA, C_THORN, C_LELESHWA, C_EUCALYPT, C_GREVILLEA, C_TEA, C_HEDGE, C_OAT, C_STRAW,
- C_SHORT, C_NAPIER, C_BANANA, C_FERN, C_FLOWER, C_BLOOMS, C_DENSE) = range(16)
+ C_SHORT, C_NAPIER, C_BANANA, C_FERN, C_FLOWER, C_BLOOMS, C_DENSE,
+ C_OAT_PALE, C_GREY, C_LITTER, C_TWIGS) = range(20)
 
 
 class Plant:
@@ -91,7 +92,7 @@ def acacia(plant, height, spread, limbs):
     trunk_r = 0.035 * height
     trunk = bezier(base, lerp(base, fork, 0.35) + v(p.u(-0.2, 0.2), 0, p.u(-0.2, 0.2)),
                    lerp(base, fork, 0.7), fork, 6)
-    p.tube(trunk, trunk_r, trunk_r * 0.8, 9, ACACIA, height, swell=1.5, repeats=2, v_scale=0.45, cap=False)
+    flared_trunk(p, trunk, trunk_r, height)
     pads = []
     top_count = int(spread * spread * 1.25)
     turn = p.u(0, 6.28)
@@ -120,8 +121,8 @@ def acacia(plant, height, spread, limbs):
         out = v(hub[0] - start[0], 0, hub[2] - start[2])
         limb = bezier(start, start + out * 0.12 + v(0, (hub[1] - start[1]) * 0.55, 0),
                       lerp(start, hub, 0.65) + v(p.u(-0.4, 0.4), p.u(-0.1, 0.4), p.u(-0.4, 0.4)), hub, 9)
-        limb_r = trunk_r * p.u(0.5, 0.62)
-        p.tube(limb, limb_r, limb_r * 0.45, 6, ACACIA, height, (0.0, 0.35), g * 1.7, v_scale=0.5)
+        limb_r = trunk_r * p.u(0.55, 0.66)
+        p.tube(limb, limb_r, limb_r * 0.4, 6, ACACIA, height, (0.0, 0.35), g * 1.7, v_scale=0.9, repeats=2)
         for k, (pad, density) in enumerate(sorted(group, key=lambda item: -np.linalg.norm(item[0] - hub))):
             t = p.u(0.45, 1.0)
             origin, direction = path_at(limb, t)
@@ -142,21 +143,35 @@ def acacia(plant, height, spread, limbs):
     p.flush_cards(keep=3, grow=1.75)
 
 
+def flared_trunk(p, path, radius, height):
+    """A bole that spreads into the ground, with uneven root swellings, and narrows to the fork."""
+    stations = (0.0, 0.08, 0.15, 0.24, 0.4, 0.6, 0.8, 1.0) if p.lod == 0 else (0.0, 0.15, 0.4, 1.0)
+    points = [path_at(path, t)[0] for t in stations]
+    points[-1] = path[-1]
+    radii = [radius * lerp(1.0, 0.72, t) * (1.0 + 0.85 * math.exp(-max(q[1], 0.0) / 0.2))
+             for t, q in zip(stations, points)]
+    wind = [(trunk_weight(q[1], height), 0.0) for q in points]
+    ao = [min(1.0, 0.55 + max(q[1], 0.0) * 1.2) for q in points]
+    p.b.tube(points, radii, 10 if p.lod == 0 else 6, ACACIA, wind=wind, repeats=3, v_scale=0.9, ao=ao,
+             cap=False)
+
+
 def acacia_pad(p, pad, density, height, spread, phase):
     """One flat cushion of foliage."""
     def normal(q):
         return norm(v(q[0] / spread * 0.9, 0.85 + (q[1] - pad[1]) * 0.8, q[2] / spread * 0.9))
 
-    for i in range(int(24 * density)):
-        x, z = sunflower(int(24 * density), i, phase)
+    for i in range(int(30 * density)):
+        x, z = sunflower(int(30 * density), i, phase)
         outward = norm(v(x, 0, z) + p.around() * 0.5)
         rise = p.u(-0.18, 0.3)
         along = norm(outward + v(0, rise, 0))
         across = rotate(side_of(along), along, p.u(-0.55, 0.55))
-        size = p.u(0.6, 0.85)
+        size = p.u(0.55, 0.82)
         lift = p.u(-0.16, 0.2)
         base = pad + v(x * 0.85, lift, z * 0.85) - along * size * 0.45
-        ao = min(1.0, 0.55 + 0.45 * (lift + 0.16) / 0.36 + 0.3 * (x * x + z * z))
+        # The underside of the crown sits in its own shade.
+        ao = min(1.0, 0.45 + 0.55 * (lift + 0.16) / 0.36 + 0.2 * (x * x + z * z))
         if density < 1.0:
             ao *= 0.8
         p.leaf(base, along, across, size, size, C_ACACIA, normal,
@@ -170,13 +185,19 @@ def thorn_shrub(p, height, stems, spread, leaf_count, galls):
         base = p.around() * p.u(0.0, 0.18) + v(0, -0.08, 0)
         stem = bent(base, direction, height * p.u(0.7, 1.05), norm(direction + UP), 5, 0.22, p.r)
         phase = s * 1.3
-        p.tube(stem, 0.028 * height ** 0.6, 0.007, 5, SHRUB_BARK, height, (0.0, 0.7), phase)
-        for k in range(6):
+        p.tube(stem, 0.022 * height ** 0.6, 0.006, 5, SHRUB_BARK, height, (0.0, 0.7), phase)
+        for k in range(9):
             origin, d = path_at(stem, p.u(0.25, 0.95))
             twig_dir = norm(rotate(d, p.around(), p.u(0.6, 1.3)) + UP * 0.3)
             twig = bent(origin, twig_dir, height * p.u(0.18, 0.36), UP, 3, 0.3, p.r)
             if p.lod == 0 or k % 2 == 0:
                 p.tube(twig, 0.012, 0.004, 3, SHRUB_BARK, height, (0.4, 0.9), phase, cap=False)
+            if p.lod == 0:
+                for n in range(2):
+                    point, d2 = path_at(twig, p.u(0.15, 0.95))
+                    spike = norm(rotate(d2, p.around(), p.u(1.1, 1.6)))
+                    p.b.tube([point, point + spike * p.u(0.05, 0.09)], [0.0045, 0.0006], 3, DEAD,
+                             wind=[(0.0, 0.8), (0.0, 0.9)], phase=phase, cap=False)
             for n in range(leaf_count):
                 point, d2 = path_at(twig, p.u(0.1, 1.0))
                 along = norm(d2 + p.around() * 0.9 + UP * p.u(-0.2, 0.6))
@@ -232,7 +253,7 @@ def leleshwa(p, height, stems):
                     UP, 5, 0.18, p.r)
         p.tube(stem, 0.02 * height, 0.008, 4, SHRUB_BARK, height, (0.0, 0.6), s)
         tips.append(stem[-1])
-    count = int(36 * height)
+    count = int(40 * height)
     for i in range(count):
         y = 1 - 2 * (i + 0.5) / count
         angle = i * 2.39996
@@ -243,7 +264,7 @@ def leleshwa(p, height, stems):
         outward = norm(q - centre)
         for n in range(8):
             along = norm(outward + p.around() * 0.8 + UP * p.u(0.0, 0.9))
-            size = p.u(0.34, 0.5)
+            size = p.u(0.33, 0.46)
             base = q + v(p.u(-0.2, 0.2), p.u(-0.2, 0.2), p.u(-0.2, 0.2)) - along * size * 0.6
             if base[1] < 0.05:
                 base[1] = 0.05
@@ -380,23 +401,75 @@ def prickly_pear(p):
              p.u(0.4, 0.52), 0, s * 3)
 
 
-def grass(p, cell, height, spread, cards, segments, lean):
-    """A tuft of curved blade cards fanned about the root."""
-    count = cards if p.lod == 0 else max(4, cards // 3)
+def flat_card(p, centre, angle, size, cell, ao=1.0):
+    """A square lying on the ground: litter and stubble seen from above."""
+    along = v(math.cos(angle), 0, math.sin(angle))
+    across = v(-along[2], 0, along[0])
+    p.b.card(centre - along * size * 0.5, along, across, size, size, cell, UP, ao=ao, material="grass")
+
+
+def grass(p, cells, height, spread, cards, lean, litter):
+    """An untidy tuft: a few uneven sub-clumps of blade cards at different heights and leans,
+    some broken over or lying flat, on a mat of its own dead stems."""
+    clumps = [v(0, 0, 0)] + [p.around() * spread * p.u(0.7, 1.5) for _ in range(2)]
+    keep = cards if p.lod == 0 else max(4, int(cards * 0.45))
+    favoured = p.around()
     for i in range(cards):
-        angle = i * 2.39996 + p.u(-0.3, 0.3)
-        out = v(math.cos(angle), 0, math.sin(angle))
-        ring = math.sqrt((i + 0.3) / cards)
-        tall = height * p.u(0.72, 1.12) * (1.0 - 0.2 * ring)
-        tilt = p.u(0.3, 1.0) * lean * ring
-        droop = p.u(0.1, 0.45) * lean
-        width = height * p.u(0.55, 0.8) * (1.0 if p.lod == 0 else 1.5)
-        if i >= count:
+        out = norm(p.around() + favoured * 0.35)
+        root = clumps[i % len(clumps)] + p.around() * spread * p.u(0.0, 0.5)
+        flattened = i % 6 == 5
+        cell = cells[p.r.randrange(len(cells))]
+        if flattened:
+            axis = norm(out + UP * p.u(0.12, 0.4))
+            tall = height * p.u(0.55, 0.85)
+            width = height * p.u(0.4, 0.55)
+            droop = 0.15
+        else:
+            tall = height * p.u(0.55, 1.18) * (1.0 if i % len(clumps) == 0 else 0.82)
+            axis = norm(UP + out * p.u(0.05, 1.0) * lean)
+            width = height * p.u(0.5, 0.75)
+            droop = p.u(0.0, 0.4) * lean
+        across = norm(np.cross(axis, rotate(out, UP, p.u(-1.2, 1.2))))
+        if i >= keep:
             continue
-        across = rotate(v(-out[2], 0, out[0]), UP, p.u(-0.5, 0.5))
-        p.b.card(out * ring * spread + v(0, -0.02, 0), norm(UP + out * tilt), across, tall, width, cell,
-                 norm(UP + out * 0.45 * ring), wind=(0.0, min(tall, 1.0), 0.25), phase=i * 0.9,
-                 ao=0.8 + 0.2 * ring, segments=segments if p.lod == 0 else 2, droop=droop)
+        if p.lod == 1:
+            width *= 1.45
+        p.b.card(root + v(0, -0.035, 0), axis, across, tall, width, cell, norm(UP + out * 0.35),
+                 wind=(0.0, min(tall, 1.0), 0.25), phase=i * 0.9, ao=p.u(0.82, 1.0),
+                 segments=2 if p.lod == 0 else 1, droop=droop, material="grass")
+    turn = p.u(0, 6.28)
+    if p.lod == 0 and litter > 0.0:
+        flat_card(p, v(0, 0.012, 0), turn, litter, C_LITTER, 0.85)
+
+
+def ground_cover(p, size, twigs):
+    """The low layer between tufts: litter lying on the soil, stubble and a few dry twigs."""
+    cell = C_TWIGS if twigs else C_LITTER
+    if p.lod == 2:
+        flat_card(p, v(0, 0.02, 0), p.u(0, 6.28), size * 1.35, cell)
+        return
+    for i in range(4):
+        angle = i * 1.6 + p.u(-0.5, 0.5)
+        offset = v(math.cos(angle), 0, math.sin(angle)) * size * p.u(0.25, 0.55)
+        turn, scale = p.u(0, 6.28), size * p.u(0.65, 1.05)
+        if p.lod == 0 or i < 2:
+            flat_card(p, offset + v(0, 0.012 + 0.006 * i, 0), turn, scale * (1.0 if p.lod == 0 else 1.2),
+                      cell, p.u(0.85, 1.0))
+    for i in range(12 if not twigs else 6):
+        root = p.around() * size * p.u(0.05, 0.8)
+        out = p.around()
+        tall = p.u(0.09, 0.21)
+        if p.lod == 0 or i < 3:
+            p.b.card(root + v(0, -0.015, 0), norm(UP + out * p.u(0.2, 0.9)), side_of(out), tall,
+                     tall * p.u(1.3, 1.9), C_STRAW if i % 3 == 0 else C_SHORT, UP, wind=(0.0, 0.15, 0.2), phase=i, material="grass")
+    if not twigs:
+        return
+    for k in range(3):
+        start = p.around() * size * p.u(0.0, 0.45) + v(0, 0.025, 0)
+        heading = p.around()
+        twig = [start, start + heading * 0.18 + v(0, 0.02, 0), start + norm(heading + p.around() * 0.6) * 0.38]
+        if p.lod == 0:
+            p.tube(twig, 0.007, 0.002, 3, SHRUB_BARK, 1.0, cap=False)
 
 
 def fallen_branch(p):
@@ -468,7 +541,8 @@ def core_box(p, length, height, width, bottom):
     x, z = length / 2, width / 2
     faces = [((-x, -z), (x, -z), v(0, 0.4, -1)), ((x, z), (-x, z), v(0, 0.4, 1)),
              ((x, -z), (x, z), v(1, 0.4, 0)), ((-x, z), (-x, -z), v(-1, 0.4, 0))]
-    u0, u1, v0, v1 = 0.76, 0.99, 0.76, 0.99  # cell 15 of the leaf atlas
+    u0, u1 = 0.76, 0.99  # cell 15 of the leaf atlas
+    v0, v1 = (3 + 0.04) / LEAF_ROWS, (3 + 0.96) / LEAF_ROWS
     for a, b, n in faces:
         rows = [[v(a[0], bottom, a[1]), v(b[0], bottom, b[1])], [v(a[0], height, a[1]), v(b[0], height, b[1])]]
         p.b.grid(rows, [[norm(n)] * 2] * 2, [[(u0, v1), (u1, v1)], [(u0, v0), (u1, v0)]],
@@ -582,7 +656,7 @@ def frond(p, base, heading, length, width, rise, droop, cell, wind, phase, segme
         lift = above * width * fold
         rows.append([point - side * width * 0.5 - lift, point, point + side * width * 0.5 - lift])
         normals.append([norm(UP + above - side * 0.4), norm(above + UP), norm(UP + above + side * 0.4)])
-        tv = (cy + min(max(1 - t, 0.005), 0.995)) / 4
+        tv = (cy + min(max(1 - t, 0.005), 0.995)) / LEAF_ROWS
         uvs.append([((cx + 0.005) / 4, tv), ((cx + 0.5) / 4, tv), ((cx + 0.995) / 4, tv)])
         colours.append([(wind[0], wind[1] * t, wind[2] * t, 0.6 + 0.4 * min(t * 2, 1))] * 3)
     p.b.grid(rows, normals, uvs, colours, uv2=(phase, p.b.bend))
@@ -622,8 +696,8 @@ PLANTS = {
     "acacia_a": (acacia, (6.0, 3.8, 4), "tree", 0.0, 0.24, 0.25),
     "acacia_b": (acacia, (7.4, 4.8, 5), "tree", 0.0, 0.30, 0.2),
     "acacia_c": (acacia, (8.8, 5.4, 5), "tree", 0.0, 0.34, 0.15),
-    "whistling_thorn": (thorn_shrub, (2.3, 8, 0.6, 3, True), "shrub", 0.6, 0.0, 2.0),
-    "thorn_scrub": (thorn_shrub, (1.2, 11, 1.3, 4, False), "shrub", 0.8, 0.0, 2.5),
+    "whistling_thorn": (thorn_shrub, (2.3, 8, 0.6, 2, True), "shrub", 0.6, 0.0, 2.0),
+    "thorn_scrub": (thorn_shrub, (1.2, 11, 1.3, 2, False), "shrub", 0.8, 0.0, 2.5),
     "euphorbia_a": (euphorbia, (5.6, 10), "tree", 0.0, 0.26, 0.15),
     "euphorbia_b": (euphorbia, (7.6, 11), "tree", 0.0, 0.34, 0.1),
     "leleshwa_a": (leleshwa, (2.2, 7), "shrub", 0.5, 0.0, 2.0),
@@ -632,10 +706,10 @@ PLANTS = {
     "sisal": (sisal, (False,), "shrub", 0.1, 0.0, 1.0),
     "sisal_pole": (sisal, (True,), "shrub", 0.1, 0.0, 0.3),
     "prickly_pear": (prickly_pear, (), "shrub", 0.1, 0.0, 0.5),
-    "grass_red_oat": (grass, (C_OAT, 0.82, 0.16, 20, 3, 0.8), "grass", 1.0, 0.0, 70.0),
-    "grass_straw": (grass, (C_STRAW, 0.6, 0.14, 18, 3, 0.9), "grass", 1.0, 0.0, 90.0),
-    "grass_tuft": (grass, (C_SHORT, 0.32, 0.13, 20, 2, 1.0), "grass", 1.0, 0.0, 120.0),
-    "grass_dry": (grass, (C_STRAW, 0.42, 0.09, 11, 3, 1.3), "grass", 1.0, 0.0, 50.0),
+    "grass_red_oat": (grass, ((C_OAT, C_OAT, C_OAT_PALE), 0.9, 0.14, 15, 0.55, 0.85), "grass", 1.0, 0.0, 30.0),
+    "grass_straw": (grass, ((C_STRAW, C_STRAW, C_OAT_PALE), 0.66, 0.15, 14, 0.75, 0.8), "grass", 1.0, 0.0, 30.0),
+    "grass_tuft": (grass, ((C_SHORT, C_SHORT, C_STRAW), 0.3, 0.12, 9, 1.1, 0.6), "grass", 1.0, 0.0, 30.0),
+    "grass_dry": (grass, ((C_GREY, C_STRAW), 0.42, 0.11, 9, 1.4, 0.65), "grass", 1.0, 0.0, 20.0),
     "fallen_branch": (fallen_branch, (), "wood", 0.0, 0.0, 0.4),
     "dead_tree": (dead_tree, (), "tree", 0.0, 0.28, 0.05),
     "tea_a": (tea, (0.95,), "crop", 0.4, 0.0, 24.0),
@@ -650,6 +724,11 @@ PLANTS = {
     "banana": (banana, (), "shrub", 0.1, 0.14, 1.0),
     "tree_fern": (tree_fern, (), "tree", 0.0, 0.2, 0.5),
     "hedge": (hedge, (), "crop", 0.2, 0.0, 30.0),
+    # New kinds go at the end: each one's place decides its tiles in tex_far.png.
+    "grass_oat_pale": (grass, ((C_OAT_PALE, C_OAT_PALE, C_GREY), 0.74, 0.16, 11, 0.8, 0.8), "grass", 1.0, 0.0, 20.0),
+    "grass_grey": (grass, ((C_GREY, C_GREY, C_SHORT), 0.52, 0.17, 11, 1.0, 0.75), "grass", 1.0, 0.0, 20.0),
+    "ground_cover": (ground_cover, (1.5, False), "ground", 0.0, 0.0, 45.0),
+    "ground_litter": (ground_cover, (1.3, True), "ground", 0.0, 0.0, 10.0),
 }
 
 

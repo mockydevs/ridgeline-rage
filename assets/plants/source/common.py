@@ -28,6 +28,24 @@ def write_png(path, image):
         handle.write(chunk(b"IEND", b""))
 
 
+def read_png(path):
+    """Reads back a PNG written by write_png (unfiltered rows only)."""
+    with open(path, "rb") as handle:
+        data = handle.read()
+    at, body, header = 8, b"", None
+    while at < len(data):
+        length = struct.unpack(">I", data[at:at + 4])[0]
+        tag, chunk = data[at + 4:at + 8], data[at + 8:at + 8 + length]
+        if tag == b"IHDR":
+            header = struct.unpack(">IIBBBBB", chunk)
+        elif tag == b"IDAT":
+            body += chunk
+        at += 12 + length
+    width, height, channels = header[0], header[1], 4 if header[3] == 6 else 3
+    rows = np.frombuffer(zlib.decompress(body), np.uint8).reshape(height, width * channels + 1)
+    return rows[:, 1:].reshape(height, width, channels) / 255.0
+
+
 # ---------------------------------------------------------------- noise
 
 def value_noise(width, height, cells_x, cells_y, seed):
@@ -138,7 +156,8 @@ def path_at(points, t):
 # ---------------------------------------------------------------- mesh
 
 SOLID_COLUMNS = 8
-LEAF_GRID = 4
+LEAF_COLUMNS = 4
+LEAF_ROWS = 6
 
 
 class Surface:
@@ -239,7 +258,7 @@ class Builder:
         region = (u0, v0, u1, v1) inside the cell.
         """
         surface = self.surface(material)
-        cx, cy = cell % LEAF_GRID, cell // LEAF_GRID
+        cx, cy = cell % LEAF_COLUMNS, cell // LEAF_COLUMNS
         along = norm(along)
         across = norm(across)
         inset = 0.004
@@ -260,7 +279,7 @@ class Builder:
                 point = position + across * width * (k - 0.5)
                 n = normal(point) if callable(normal) else normal
                 row.append(surface.vertex(
-                    point, n, ((cx + u) / LEAF_GRID, (cy + tv) / LEAF_GRID), (phase, self.bend),
+                    point, n, ((cx + u) / LEAF_COLUMNS, (cy + tv) / LEAF_ROWS), (phase, self.bend),
                     (wind[0], wind[1] * (0.6 + 0.4 * t), wind[2] * t, ao)))
             rows.append(row)
         for s in range(segments):

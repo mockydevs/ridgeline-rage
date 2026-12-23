@@ -1,6 +1,9 @@
 """Builds every plant and rock: textures, then one .glb per kind with near, mid and far.
 
     blender --background --factory-startup --python assets/plants/source/build.py
+    blender ... --python assets/plants/source/build.py -- grass_straw boulder_a    (only these)
+
+The textures are always repainted; a partial build keeps the other models and far tiles.
 """
 import json
 import os
@@ -17,16 +20,17 @@ import impostor  # noqa: E402
 import plants  # noqa: E402
 import rocks  # noqa: E402
 import textures  # noqa: E402
-from common import Builder, write_png  # noqa: E402
+from common import Builder, read_png, write_png  # noqa: E402
 
 OUT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 # level ranges in metres: near ends, middle ends, far ends
 DISTANCES = {
     "tree": (45.0, 130.0, 900.0),
-    "shrub": (30.0, 80.0, 400.0),
-    "grass": (25.0, 55.0, 120.0),
-    "wood": (30.0, 80.0, 250.0),
+    "shrub": (24.0, 65.0, 300.0),
+    "grass": (22.0, 42.0, 95.0),
+    "ground": (20.0, 38.0, 70.0),
+    "wood": (25.0, 55.0, 130.0),
     "crop": (30.0, 80.0, 600.0),
     "rock": (40.0, 140.0, 900.0),
 }
@@ -86,6 +90,7 @@ def export(kind, levels):
 
 
 def describe(kind, levels, category, density, collision):
+    """Small stones stop being drawn long before boulders do."""
     low, high = levels[0].bounds()
     return {
         "kind": kind,
@@ -93,7 +98,8 @@ def describe(kind, levels, category, density, collision):
         "height": round(float(high[1]), 3),
         "radius": round(float(max(abs(low[0]), abs(high[0]), abs(low[2]), abs(high[2]))), 3),
         "triangles": [b.triangles() for b in levels],
-        "distances": list(DISTANCES[category]),
+        "distances": list((28.0, 60.0, 160.0) if category == "rock" and float(high[1]) < 0.55
+                          else DISTANCES[category]),
         "density": density,
         "collision": collision,
     }
@@ -101,31 +107,51 @@ def describe(kind, levels, category, density, collision):
 
 def main():
     start = time.time()
+    wanted = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+    unknown = [k for k in wanted if k not in plants.PLANTS and k not in rocks.ROCKS]
+    if unknown:
+        raise SystemExit("unknown kinds: " + ", ".join(unknown))
     painted = textures.paint_all(OUT)
     print("textures %.1fs" % (time.time() - start))
-    sheet = impostor.Sheet(painted)
-    meta = []
-    for kind, spec in plants.PLANTS.items():
+    built = {}
+    far_path = os.path.join(OUT, "tex_far.png")
+    json_path = os.path.join(OUT, "plants.json")
+    previous = None
+    if wanted:
+        with open(json_path) as handle:
+            built = {entry["kind"]: entry for entry in json.load(handle)["kinds"]}
+        previous = read_png(far_path)
+        rows = impostor.ROWS * impostor.TILE
+        if previous.shape[0] != rows:
+            raise SystemExit("tex_far.png has another layout: run a full build")
+    sheet = impostor.Sheet(painted, previous)
+    for slot, (kind, spec) in enumerate(plants.PLANTS.items()):
+        if wanted and kind not in wanted:
+            continue
         _, _, category, _, radius, density = spec
         near, mid = plants.grow(kind, 0), plants.grow(kind, 1)
-        far = sheet.far(Builder, near, category)
+        # Ground cover lies flat, where upright far cards would show nothing.
+        far = plants.grow(kind, 2) if category == "ground" else sheet.far(Builder, near, category, slot)
         levels = [near, mid, far]
         collision = {"type": "none"}
         if radius > 0.0:
             top = float(near.bounds()[1][1])
             collision = {"type": "cylinder", "radius": radius, "height": round(min(top * 0.6, 6.0), 2)}
         export(kind, levels)
-        meta.append(describe(kind, levels, category, density, collision))
-        print(kind, meta[-1]["triangles"], meta[-1]["height"], meta[-1]["radius"])
+        built[kind] = describe(kind, levels, category, density, collision)
+        print(kind, built[kind]["triangles"], built[kind]["height"], built[kind]["radius"])
     for kind, spec in rocks.ROCKS.items():
+        if wanted and kind not in wanted:
+            continue
         levels = [rocks.grow(kind, lod) for lod in range(3)]
         export(kind, levels)
-        meta.append(describe(kind, levels, "rock", spec[3], {"type": spec[2]}))
-        print(kind, meta[-1]["triangles"], meta[-1]["height"], meta[-1]["radius"])
-    write_png(os.path.join(OUT, "tex_far.png"), sheet.image)
-    with open(os.path.join(OUT, "plants.json"), "w", newline="\n") as handle:
+        built[kind] = describe(kind, levels, "rock", spec[3], {"type": spec[2]})
+        print(kind, built[kind]["triangles"], built[kind]["height"], built[kind]["radius"])
+    write_png(far_path, sheet.image)
+    meta = [built[kind] for kind in list(plants.PLANTS) + list(rocks.ROCKS) if kind in built]
+    with open(json_path, "w", newline="\n") as handle:
         json.dump({"kinds": meta}, handle, indent=1)
-    print("far cells used", sheet.used, "total %.1fs" % (time.time() - start))
+    print("total %.1fs" % (time.time() - start))
 
 
 main()

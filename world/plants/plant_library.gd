@@ -18,7 +18,7 @@ static func kinds() -> Array[StringName]:
 	return _order.duplicate()
 
 
-## Keys: kind, category (tree, shrub, grass, wood, crop, rock), meshes (near, mid, far),
+## Keys: kind, category (tree, shrub, grass, ground, wood, crop, rock), meshes (near, mid, far),
 ## distances (metres at which each level ends), collision {type, shape, offset},
 ## density (suggested plants per 100 m2), height, radius (metres), triangles (per level).
 static func scene_info(kind: StringName) -> Dictionary:
@@ -81,7 +81,8 @@ static func material_for(name: String) -> ShaderMaterial:
 
 
 static func _wind_materials() -> Array[ShaderMaterial]:
-	return [_material("foliage"), _material("solid"), _material("far")]
+	return [_material("foliage"), _material("grass"), _material("solid"), _material("far"),
+			_material("grassfar")]
 
 
 static func _load_meta() -> void:
@@ -107,6 +108,22 @@ static func _material(name: String) -> ShaderMaterial:
 			material.shader = load("res://world/plants/rock.gdshader")
 			material.set_shader_parameter(&"albedo_texture", load(FOLDER + "tex_rock.png"))
 			material.set_shader_parameter(&"normal_texture", load(FOLDER + "tex_rock_normal.png"))
+		"grass":
+			material.shader = load("res://world/plants/plant_foliage.gdshader")
+			material.set_shader_parameter(&"albedo_texture", load(FOLDER + "tex_leaves.png"))
+			material.set_shader_parameter(&"occlusion_strength", 0.7)
+			# Hair-thin blades lose more to mipmapping than leaves do.
+			material.set_shader_parameter(&"coverage_boost", 0.75)
+			material.set_shader_parameter(&"translucency", 0.4)
+			material.set_shader_parameter(&"soil_height", 0.22)
+		"grassfar":
+			material.shader = load("res://world/plants/plant_foliage.gdshader")
+			material.set_shader_parameter(&"albedo_texture", load(FOLDER + "tex_far.png"))
+			material.set_shader_parameter(&"occlusion_strength", 0.0)
+			material.set_shader_parameter(&"translucency", 0.4)
+			material.set_shader_parameter(&"soil_height", 0.22)
+			material.set_shader_parameter(&"shrink_range", Vector2(68.0, 97.0))
+			material.set_shader_parameter(&"coverage_boost", 0.5)
 		"far":
 			material.shader = load("res://world/plants/plant_foliage.gdshader")
 			material.set_shader_parameter(&"albedo_texture", load(FOLDER + "tex_far.png"))

@@ -20,6 +20,7 @@ const LEVEL_MARGIN: float = 2.0
 
 var _bikes: Array[Node3D] = []
 var _nodes: Dictionary = {} # kind -> Array[MultiMeshInstance3D]
+var _placed: Dictionary = {} # kind -> Array[Transform3D]
 var _solids: Dictionary = {} # Vector2i cell -> Array of [kind, index, Transform3D]
 var _bodies: Dictionary = {} # [kind, index] -> StaticBody3D
 var _shapes: Dictionary = {} # [kind, scale step] -> Shape3D
@@ -80,11 +81,12 @@ func set_instances(kind: StringName, transforms: Array[Transform3D], colours := 
 			node.visibility_range_end = distances[level] * detail_scale
 			node.visibility_range_begin_margin = LEVEL_MARGIN if level > 0 else 0.0
 			node.visibility_range_end_margin = LEVEL_MARGIN
-			node.cast_shadow = _shadow(category, level)
+			node.cast_shadow = _shadow(category, level, info["height"])
 			begin = node.visibility_range_end
 			add_child(node)
 			created.append(node)
 	_nodes[kind] = created
+	_placed[kind] = transforms.duplicate()
 	var collision: Dictionary = info["collision"]
 	if collision["shape"] != null:
 		for i: int in transforms.size():
@@ -101,6 +103,13 @@ static func default_colour(origin: Vector3) -> Color:
 	var light: float = 0.86 + 0.26 * a
 	var warm: float = (b - 0.5) * 0.14
 	return Color(light * (1.0 + warm), light, light * (1.0 - warm), 1.0)
+
+
+## The transforms last given for a kind. A headless server keeps no MultiMesh data, so ask here.
+func instances(kind: StringName) -> Array[Transform3D]:
+	var list: Array[Transform3D] = []
+	list.assign(_placed.get(kind, []))
+	return list
 
 
 ## Creates and removes collision bodies around the given points (in global space).
@@ -219,6 +228,7 @@ func _clear_kind(kind: StringName) -> void:
 		remove_child(node)
 		node.queue_free()
 	_nodes.erase(kind)
+	_placed.erase(kind)
 	for cell: Vector2i in _solids:
 		_solids[cell] = (_solids[cell] as Array).filter(func(entry: Array) -> bool: return entry[0] != kind)
 	for key: Array in _bodies.keys():
@@ -232,16 +242,18 @@ static func _flat_distance(a: Vector3, b: Vector3) -> float:
 
 
 static func _chunk_size(category: StringName) -> float:
+	# Fewer, bigger chunks mean fewer draw calls; low plants need small ones to cull well.
 	match category:
-		&"grass":
-			return 16.0
+		&"grass", &"ground":
+			return 20.0
 		&"tree", &"rock":
-			return 40.0
+			return 56.0
 		_:
-			return 24.0
+			return 32.0
 
 
-static func _shadow(category: StringName, level: int) -> GeometryInstance3D.ShadowCastingSetting:
-	var casts: bool = level == 0 and category != &"grass"
-	casts = casts or (level == 1 and (category == &"tree" or category == &"rock"))
+static func _shadow(category: StringName, level: int, height: float) -> GeometryInstance3D.ShadowCastingSetting:
+	# Grass and pebbles cost a great deal in the shadow maps and show very little there.
+	var casts: bool = level == 0 and category != &"grass" and category != &"ground" and height > 0.3
+	casts = casts or (level == 1 and (category == &"tree" or (category == &"rock" and height > 1.0)))
 	return GeometryInstance3D.SHADOW_CASTING_SETTING_ON if casts else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

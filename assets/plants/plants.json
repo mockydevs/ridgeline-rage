@@ -3,11 +3,11 @@
   {
    "kind": "acacia_a",
    "category": "tree",
-   "height": 6.159,
-   "radius": 5.239,
+   "height": 6.148,
+   "radius": 5.153,
    "triangles": [
-    3482,
-    881,
+    4396,
+    1181,
     6
    ],
    "distances": [
@@ -19,17 +19,17 @@
    "collision": {
     "type": "cylinder",
     "radius": 0.24,
-    "height": 3.7
+    "height": 3.69
    }
   },
   {
    "kind": "acacia_b",
    "category": "tree",
-   "height": 7.605,
-   "radius": 6.209,
+   "height": 7.586,
+   "radius": 6.115,
    "triangles": [
-    5218,
-    1310,
+    6384,
+    1696,
     6
    ],
    "distances": [
@@ -41,17 +41,17 @@
    "collision": {
     "type": "cylinder",
     "radius": 0.3,
-    "height": 4.56
+    "height": 4.55
    }
   },
   {
    "kind": "acacia_c",
    "category": "tree",
-   "height": 8.946,
-   "radius": 6.672,
+   "height": 9.015,
+   "radius": 6.624,
    "triangles": [
-    6478,
-    1614,
+    7760,
+    2038,
     6
    ],
    "distances": [
@@ -63,23 +63,23 @@
    "collision": {
     "type": "cylinder",
     "radius": 0.34,
-    "height": 5.37
+    "height": 5.41
    }
   },
   {
    "kind": "whistling_thorn",
    "category": "shrub",
-   "height": 2.6,
-   "radius": 1.263,
+   "height": 2.739,
+   "radius": 1.252,
    "triangles": [
-    1592,
-    648,
+    2888,
+    936,
     6
    ],
    "distances": [
-    30.0,
-    80.0,
-    400.0
+    24.0,
+    65.0,
+    300.0
    ],
    "density": 2.0,
    "collision": {
@@ -89,17 +89,17 @@
   {
    "kind": "thorn_scrub",
    "category": "shrub",
-   "height": 1.681,
-   "radius": 1.017,
+   "height": 1.495,
+   "radius": 1.187,
    "triangles": [
-    2321,
-    935,
+    3971,
+    1287,
     6
    ],
    "distances": [
-    30.0,
-    80.0,
-    400.0
+    24.0,
+    65.0,
+    300.0
    ],
    "density": 2.5,
    "collision": {
@@ -153,17 +153,17 @@
   {
    "kind": "leleshwa_a",
    "category": "shrub",
-   "height": 2.628,
-   "radius": 1.671,
+   "height": 2.617,
+   "radius": 1.676,
    "triangles": [
-    1572,
-    421,
+    1716,
+    457,
     6
    ],
    "distances": [
-    30.0,
-    80.0,
-    400.0
+    24.0,
+    65.0,
+    300.0
    ],
    "density": 2.0,
    "collision": {
@@ -173,17 +173,17 @@
   {
    "kind": "leleshwa_b",
    "category": "shrub",
-   "height": 3.604,
-   "radius": 2.333,
+   "height": 3.614,
+   "radius": 2.316,
    "triangles": [
-    2284,
-    607,
+    2508,
+    663,
     6
    ],
    "distances": [
-    30.0,
-    80.0,
-    400.0
+    24.0,
+    65.0,
+    300.0
    ],
    "density": 1.0,
    "collision": {
@@ -201,9 +201,9 @@
     6
    ],
    "distances": [
-    30.0,
-    80.0,
-    400.0
+    24.0,
+    65.0,
+    300.0
    ],
    "density": 1.0,
    "collision": {
@@ -221,9 +221,9 @@
     6
    ],
    "distances": [
-    30.0,
-    80.0,
-    400.0
+    24.0,
+    65.0,
+    300.0
    ],
    "density": 1.0,
    "collision": {
@@ -241,9 +241,9 @@
     6
    ],
    "distances": [
-    30.0,
-    80.0,
-    400.0
+    24.0,
+    65.0,
+    300.0
    ],
    "density": 0.3,
    "collision": {
@@ -261,9 +261,9 @@
     6
    ],
    "distances": [
-    30.0,
-    80.0,
-    400.0
+    24.0,
+    65.0,
+    300.0
    ],
    "density": 0.5,
    "collision": {
@@ -273,19 +273,19 @@
   {
    "kind": "grass_red_oat",
    "category": "grass",
-   "height": 0.842,
-   "radius": 0.707,
+   "height": 1.019,
+   "radius": 0.672,
    "triangles": [
-    120,
-    24,
+    62,
+    12,
     4
    ],
    "distances": [
-    25.0,
-    55.0,
-    120.0
+    22.0,
+    42.0,
+    95.0
    ],
-   "density": 70.0,
+   "density": 30.0,
    "collision": {
     "type": "none"
    }
@@ -293,19 +293,19 @@
   {
    "kind": "grass_straw",
    "category": "grass",
-   "height": 0.578,
-   "radius": 0.506,
+   "height": 0.686,
+   "radius": 0.536,
    "triangles": [
-    108,
-    24,
+    58,
+    12,
     4
    ],
    "distances": [
-    25.0,
-    55.0,
-    120.0
+    22.0,
+    42.0,
+    95.0
    ],
-   "density": 90.0,
+   "density": 30.0,
    "collision": {
     "type": "none"
    }
@@ -313,19 +313,19 @@
   {
    "kind": "grass_tuft",
    "category": "grass",
-   "height": 0.304,
-   "radius": 0.373,
+   "height": 0.213,
+   "radius": 0.371,
    "triangles": [
-    80,
-    24,
+    38,
+    8,
     4
    ],
    "distances": [
-    25.0,
-    55.0,
-    120.0
+    22.0,
+    42.0,
+    95.0
    ],
-   "density": 120.0,
+   "density": 30.0,
    "collision": {
     "type": "none"
    }
@@ -333,19 +333,19 @@
   {
    "kind": "grass_dry",
    "category": "grass",
-   "height": 0.381,
-   "radius": 0.4,
+   "height": 0.347,
+   "radius": 0.406,
    "triangles": [
-    66,
-    16,
+    38,
+    8,
     4
    ],
    "distances": [
-    25.0,
-    55.0,
-    120.0
+    22.0,
+    42.0,
+    95.0
    ],
-   "density": 50.0,
+   "density": 20.0,
    "collision": {
     "type": "none"
    }
@@ -361,9 +361,9 @@
     6
    ],
    "distances": [
-    30.0,
-    80.0,
-    250.0
+    25.0,
+    55.0,
+    130.0
    ],
    "density": 0.4,
    "collision": {
@@ -571,9 +571,9 @@
     6
    ],
    "distances": [
-    30.0,
-    80.0,
-    400.0
+    24.0,
+    65.0,
+    300.0
    ],
    "density": 6.0,
    "collision": {
@@ -591,9 +591,9 @@
     6
    ],
    "distances": [
-    30.0,
-    80.0,
-    400.0
+    24.0,
+    65.0,
+    300.0
    ],
    "density": 1.0,
    "collision": {
@@ -645,19 +645,99 @@
    }
   },
   {
+   "kind": "grass_oat_pale",
+   "category": "grass",
+   "height": 0.717,
+   "radius": 0.771,
+   "triangles": [
+    46,
+    8,
+    4
+   ],
+   "distances": [
+    22.0,
+    42.0,
+    95.0
+   ],
+   "density": 20.0,
+   "collision": {
+    "type": "none"
+   }
+  },
+  {
+   "kind": "grass_grey",
+   "category": "grass",
+   "height": 0.507,
+   "radius": 0.519,
+   "triangles": [
+    46,
+    8,
+    4
+   ],
+   "distances": [
+    22.0,
+    42.0,
+    95.0
+   ],
+   "density": 20.0,
+   "collision": {
+    "type": "none"
+   }
+  },
+  {
+   "kind": "ground_cover",
+   "category": "ground",
+   "height": 0.143,
+   "radius": 1.496,
+   "triangles": [
+    32,
+    10,
+    2
+   ],
+   "distances": [
+    20.0,
+    38.0,
+    70.0
+   ],
+   "density": 45.0,
+   "collision": {
+    "type": "none"
+   }
+  },
+  {
+   "kind": "ground_litter",
+   "category": "ground",
+   "height": 0.162,
+   "radius": 1.282,
+   "triangles": [
+    56,
+    10,
+    2
+   ],
+   "distances": [
+    20.0,
+    38.0,
+    70.0
+   ],
+   "density": 10.0,
+   "collision": {
+    "type": "none"
+   }
+  },
+  {
    "kind": "boulder_a",
    "category": "rock",
-   "height": 0.206,
-   "radius": 0.196,
+   "height": 0.207,
+   "radius": 0.203,
    "triangles": [
     1280,
     320,
     48
    ],
    "distances": [
-    40.0,
-    140.0,
-    900.0
+    28.0,
+    60.0,
+    160.0
    ],
    "density": 2.0,
    "collision": {
@@ -667,17 +747,17 @@
   {
    "kind": "boulder_b",
    "category": "rock",
-   "height": 0.401,
-   "radius": 0.387,
+   "height": 0.407,
+   "radius": 0.382,
    "triangles": [
     1280,
     320,
     48
    ],
    "distances": [
-    40.0,
-    140.0,
-    900.0
+    28.0,
+    60.0,
+    160.0
    ],
    "density": 1.0,
    "collision": {
@@ -687,8 +767,8 @@
   {
    "kind": "boulder_c",
    "category": "rock",
-   "height": 0.652,
-   "radius": 0.728,
+   "height": 0.666,
+   "radius": 0.704,
    "triangles": [
     1280,
     320,
@@ -707,10 +787,10 @@
   {
    "kind": "boulder_d",
    "category": "rock",
-   "height": 1.299,
-   "radius": 1.371,
+   "height": 1.406,
+   "radius": 1.428,
    "triangles": [
-    1280,
+    5120,
     320,
     48
    ],
@@ -727,10 +807,10 @@
   {
    "kind": "boulder_e",
    "category": "rock",
-   "height": 1.686,
-   "radius": 2.014,
+   "height": 1.709,
+   "radius": 2.078,
    "triangles": [
-    1280,
+    5120,
     320,
     48
    ],
@@ -747,17 +827,17 @@
   {
    "kind": "rock_slab",
    "category": "rock",
-   "height": 0.527,
-   "radius": 1.572,
+   "height": 0.509,
+   "radius": 1.562,
    "triangles": [
     1280,
     320,
     48
    ],
    "distances": [
-    40.0,
-    140.0,
-    900.0
+    28.0,
+    60.0,
+    160.0
    ],
    "density": 0.3,
    "collision": {
@@ -767,17 +847,17 @@
   {
    "kind": "stones",
    "category": "rock",
-   "height": 0.114,
-   "radius": 0.75,
+   "height": 0.116,
+   "radius": 0.749,
    "triangles": [
     1120,
     280,
     48
    ],
    "distances": [
-    40.0,
-    140.0,
-    900.0
+    28.0,
+    60.0,
+    160.0
    ],
    "density": 3.0,
    "collision": {
@@ -787,12 +867,12 @@
   {
    "kind": "outcrop",
    "category": "rock",
-   "height": 8.13,
-   "radius": 4.469,
+   "height": 5.421,
+   "radius": 5.084,
    "triangles": [
-    3200,
-    560,
-    56
+    14080,
+    880,
+    64
    ],
    "distances": [
     40.0,

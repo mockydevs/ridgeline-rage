@@ -1,4 +1,4 @@
-"""Weathered volcanic rocks: displaced, facetted icospheres with split edges."""
+"""Weathered volcanic rock and gneiss: displaced icospheres, smooth shaded except at true edges."""
 import math
 
 import numpy as np
@@ -67,23 +67,35 @@ def low_sphere(around=8, rows=4):
     return np.array(verts), faces
 
 
-def shape(directions, scale, seed, cuts, rough):
-    """Turns unit directions into a rock surface. The same function at every level."""
+def shape(directions, scale, seed, cuts, rough, fine=True):
+    """Turns unit directions into a weathered rock: rounded but uneven, with joint faces
+    worn blunt, ledges along tilted bands and a few cracks in the surface itself."""
     rng = np.random.default_rng(seed)
-    radius = 1.0 + 0.32 * noise3(directions, 1.3, seed, 2)
+    radius = 1.0 + 0.27 * noise3(directions, 1.25, seed, 2)
     points = directions * radius[:, None]
-    for _ in range(cuts):  # flat fracture faces
+    for _ in range(cuts):
         n = rng.normal(size=3)
         n /= np.linalg.norm(n)
-        limit = rng.uniform(0.66, 0.9)
+        limit = rng.uniform(0.68, 0.92)
         over = points @ n - limit
-        points -= np.clip(over, 0, None)[:, None] * n * 0.92
-    points += directions * (rough * noise3(directions, 4.5, seed + 1, 3))[:, None]
+        points -= (np.clip(over, 0, None) * 0.72)[:, None] * n
+    # Banding: each layer steps out a little and undercuts the one above.
+    axis = np.array((rng.uniform(-0.35, 0.35), 1.0, rng.uniform(-0.35, 0.35)))
+    axis /= np.linalg.norm(axis)
+    band = points @ axis * rng.uniform(2.6, 3.4) + 0.7 * noise3(directions, 2.0, seed + 7, 2)
+    step = band - np.floor(band)
+    ledge = np.clip(step / 0.75, 0, 1) - np.clip((step - 0.75) / 0.25, 0, 1)
+    points += directions * (0.075 * (ledge - 0.5))[:, None]
+    points += directions * (rough * noise3(directions, 3.2, seed + 1, 3))[:, None]
+    if fine:
+        crack = np.clip(1.0 - np.abs(noise3(directions, 1.7, seed + 3)) / 0.09, 0, 1)
+        wanted = np.clip(noise3(directions, 0.9, seed + 4) * 3.0, 0, 1)
+        points -= directions * (0.07 * crack * wanted)[:, None]
     points[:, 1] = np.where(points[:, 1] < -0.45, -0.45 + (points[:, 1] + 0.45) * 0.15, points[:, 1])
     return points * np.array(scale)
 
 
-def add_mesh(surface, points, faces, ao, sharp=math.radians(38)):
+def add_mesh(surface, points, faces, ao, sharp=math.radians(58)):
     """Adds triangles, smoothing only across edges flatter than `sharp`."""
     faces = np.array(faces)
     normals = np.cross(points[faces[:, 1]] - points[faces[:, 0]], points[faces[:, 2]] - points[faces[:, 0]])
@@ -120,7 +132,7 @@ def block(surface, level, centre, scale, seed, cuts, rough, yaw=0.0):
         directions, faces = low_sphere(4, 2)
     else:
         directions, faces = low_sphere() if level < 0 else icosphere(level)
-    points = shape(directions, scale, seed, cuts, rough if level >= 2 else rough * 0.4)
+    points = shape(directions, scale, seed, cuts, rough if level >= 2 else rough * 0.4, level >= 3)
     c, s = math.cos(yaw), math.sin(yaw)
     points = points @ np.array(((c, 0, -s), (0, 1, 0), (s, 0, c)))
     ao = occlusion(points, directions, seed, scale[1] * 2)
@@ -136,10 +148,11 @@ def grow(name, lod):
     half = size / 2
     if kind == "boulder":
         scale = (half * r.uniform(0.95, 1.15), half * r.uniform(0.7, 0.85), half * r.uniform(0.85, 1.0))
-        block(surface, (3, 2, -1)[lod], (0, scale[1] * 0.34, 0), scale, r.randrange(1 << 30), 9, 0.085)
+        near = 4 if size >= 2.0 else 3
+        block(surface, (near, 2, -1)[lod], (0, scale[1] * 0.3, 0), scale, r.randrange(1 << 30), 7, 0.075)
     elif kind == "slab":
         scale = (half * 1.1, half * 0.3, half * 0.75)
-        block(surface, (3, 2, -1)[lod], (0, scale[1] * 0.25, 0), scale, r.randrange(1 << 30), 10, 0.07)
+        block(surface, (3, 2, -1)[lod], (0, scale[1] * 0.2, 0), scale, r.randrange(1 << 30), 8, 0.06)
     elif kind == "stones":
         for i in range(14):
             radius = math.sqrt((i + 0.4) / 14) * half
@@ -150,12 +163,13 @@ def grow(name, lod):
                 continue
             block(surface, (1, 0, -1)[lod], (math.cos(angle) * radius, s * 0.25, math.sin(angle) * radius),
                   (s * r.uniform(1.0, 1.4), s * r.uniform(0.6, 0.9), s), seed, 6, 0.05, angle)
-    else:  # a tall broken face of columns and ledges for the escarpment wall
-        pieces = [((0.0, 2.0, 0.0), (3.4, 2.9, 2.0)), ((-2.6, 1.0, 0.6), (1.9, 1.9, 1.6)),
-                  ((2.7, 1.4, 0.4), (1.8, 2.4, 1.5)), ((-0.8, 4.6, -0.2), (2.2, 2.2, 1.6)),
-                  ((1.4, 5.6, -0.4), (1.6, 2.3, 1.3)), ((-0.4, 6.9, -0.4), (1.3, 1.2, 1.1)),
-                  ((1.0, 0.4, 1.7), (1.5, 0.9, 1.1))]
+    else:  # a kopje face: a broad buried base with blocks bedded deep into one another
+        pieces = [((0.0, 0.9, 0.0), (3.9, 2.4, 2.7)), ((-2.9, 0.5, 0.7), (2.1, 1.8, 1.9)),
+                  ((2.9, 0.7, 0.3), (2.1, 2.1, 1.8)), ((-0.9, 2.7, -0.2), (2.7, 1.8, 2.0)),
+                  ((1.4, 2.9, -0.5), (2.1, 2.0, 1.7)), ((-0.2, 4.2, -0.4), (2.0, 1.2, 1.5)),
+                  ((1.0, 0.1, 2.2), (1.6, 0.9, 1.3)), ((-2.3, 0.0, -1.5), (1.7, 1.0, 1.4))]
         for i, (centre, scale) in enumerate(pieces):
             seed = r.randrange(1 << 30)
-            block(surface, (3 if i == 0 else 2, 1, -2)[lod], centre, scale, seed, 11, 0.08, r.uniform(-0.3, 0.3))
+            block(surface, (4 if i == 0 else 3, 2 if i == 0 else 1, -2)[lod], centre, scale, seed, 8, 0.07,
+                  r.uniform(-0.3, 0.3))
     return builder

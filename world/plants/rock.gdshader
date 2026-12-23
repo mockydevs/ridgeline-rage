@@ -5,16 +5,19 @@ uniform sampler2D albedo_texture : source_color, filter_linear_mipmap_anisotropi
 uniform sampler2D normal_texture : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform float tile_metres = 2.2;
 uniform vec3 dust_colour : source_color = vec3(0.62, 0.45, 0.30);
+uniform vec3 soil_colour : source_color = vec3(0.50, 0.34, 0.23);
 
 varying vec3 rock_position;
 varying vec3 rock_normal;
 varying vec3 rock_up;
 varying vec4 rock_tint;
 varying float occlusion;
+varying float ground_height;
 
 void vertex() {
 	float scale = length(MODEL_MATRIX[1].xyz);
 	rock_position = VERTEX * scale;
+	ground_height = VERTEX.y * scale;
 	rock_normal = NORMAL;
 	rock_up = normalize((vec4(0.0, 1.0, 0.0, 0.0) * MODEL_MATRIX).xyz);
 	rock_tint = INSTANCE_CUSTOM;
@@ -42,6 +45,9 @@ void fragment() {
 	float top = clamp(dot(n, rock_up), 0.0, 1.0);
 	vec3 colour = texel.rgb * max(vec3(1.0) + rock_tint.rgb, vec3(0.0));
 	colour = mix(colour, dust_colour, clamp(rock_tint.a, 0.0, 1.0) * top * 0.6);
+	// Rain splashes soil up the foot of a rock in an uneven skirt.
+	float splash = 1.0 - smoothstep(0.0, 0.16, ground_height - (texel.r - 0.4) * 0.5);
+	colour = mix(colour, soil_colour * (0.7 + texel.g), splash * 0.75);
 	ALBEDO = colour * mix(1.0, texel.a, 0.6) * mix(0.45, 1.0, occlusion) * (0.9 + 0.2 * top);
 	ROUGHNESS = 0.92;
 	SPECULAR = 0.25;

@@ -7,7 +7,12 @@ render_mode cull_disabled, depth_draw_opaque, diffuse_burley;
 uniform sampler2D albedo_texture : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform float translucency = 0.55;
 uniform float occlusion_strength = 0.75;
-uniform float coverage_boost = 0.3;
+uniform float coverage_boost = 0.32;
+// Low plants take the soil's colour where they meet it, so they do not end in a hard line.
+uniform vec3 soil_colour : source_color = vec3(0.50, 0.36, 0.25);
+uniform float soil_height = 0.0; // metres; 0 = no blending
+// Low plants shrink into the ground between these distances instead of vanishing all at once.
+uniform vec2 shrink_range = vec2(0.0, 0.0);
 
 varying float occlusion;
 
@@ -16,6 +21,10 @@ void vertex() {
 	plant_tint = INSTANCE_CUSTOM;
 	plant_height = VERTEX.y * length(MODEL_MATRIX[1].xyz);
 	VERTEX += plant_to_local(plant_motion(VERTEX, COLOR, UV2, MODEL_MATRIX, TIME), MODEL_MATRIX);
+	if (shrink_range.y > 0.0) {
+		float away = distance(CAMERA_POSITION_WORLD.xz, MODEL_MATRIX[3].xz);
+		VERTEX *= 1.0 - smoothstep(shrink_range.x, shrink_range.y, away);
+	}
 }
 
 void fragment() {
@@ -32,8 +41,12 @@ void fragment() {
 	ALPHA = texel.a * (1.0 + mip * coverage_boost);
 	ALPHA_SCISSOR_THRESHOLD = 0.45;
 	vec3 colour = plant_colour(texel.rgb, plant_tint, plant_height);
+	if (soil_height > 0.0) {
+		colour = mix(soil_colour, colour, 0.45 + 0.55 * smoothstep(0.0, soil_height, plant_height));
+	}
 	ALBEDO = colour * mix(1.0, occlusion, occlusion_strength);
-	BACKLIGHT = colour * translucency * occlusion;
+	// Light through a leaf comes out warm; without this the shaded side turns sky blue.
+	BACKLIGHT = colour * vec3(1.15, 1.0, 0.7) * translucency * occlusion;
 	ROUGHNESS = 0.85;
 	SPECULAR = 0.15;
 }

@@ -12,20 +12,22 @@ TILE = 256
 RENDER = TILE * 4
 AO_STRENGTH = 0.75  # the plant shader multiplies albedo by the same amount
 COLUMNS = 8
-ROWS = 12
+ROWS = 15
 
 
 class Sheet:
-    def __init__(self, textures):
-        self.image = np.zeros((ROWS * TILE, COLUMNS * TILE, 4))
-        self.used = 0
+    def __init__(self, textures, image=None):
+        self.image = np.zeros((ROWS * TILE, COLUMNS * TILE, 4)) if image is None else image.copy()
+        self.used = 0  # the tile the next render fills
         self.textures = {}
         for name, image in textures.items():
             if image.shape[2] == 3:
                 image = np.dstack((image, np.ones(image.shape[:2])))
             if name == "solid":
                 image = image.copy()
-                image[:, :, 3] = 1.0  # alpha there holds occlusion, not coverage
+                # Alpha there holds occlusion, not coverage: bake it in as the bark shader does.
+                image[:, :, :3] *= (0.3 + 0.7 * image[:, :, 3])[:, :, None]
+                image[:, :, 3] = 1.0
             colour = halve(image[:, :, :3] * image[:, :, 3:4])
             alpha = halve(image[:, :, 3])
             colour = colour / np.maximum(alpha[:, :, None], 1e-6)
@@ -96,7 +98,7 @@ class Sheet:
         self.image[y:y + TILE, x:x + TILE, 3] = np.clip(cover * 1.45, 0, 1)
         return index
 
-    def card(self, builder, index, corners, normals):
+    def card(self, builder, index, corners, normals, material="far"):
         """corners in tile order: top left, top right, bottom left, bottom right."""
         x, y = index % COLUMNS, index // COLUMNS
         inset = 0.5 / TILE
@@ -105,9 +107,12 @@ class Sheet:
             uvs.append(((x + tu) / COLUMNS, (y + tv) / ROWS))
         white = (0.0, 0.0, 0.0, 1.0)
         builder.grid([corners[:2], corners[2:]], [normals[:2], normals[2:]], [uvs[:2], uvs[2:]],
-                     [[white] * 2, [white] * 2], material="far")
+                     [[white] * 2, [white] * 2], material=material)
 
-    def far(self, builder_type, near, category):
+    def far(self, builder_type, near, category, slot):
+        """slot: the kind's place in the catalogue, so a partial build reuses the same tiles."""
+        self.used = slot * 3
+        material = "grassfar" if category == "grass" else "far"
         low, high = near.bounds()
         extent = float(max(abs(low[0]), abs(high[0]), abs(low[2]), abs(high[2])))
         bottom, top = 0.0, float(high[1])
@@ -118,10 +123,10 @@ class Sheet:
 
         index = self.render(near, "front", extent, bottom, top)
         self.card(far, index, [v(-extent, top, 0), v(extent, top, 0), v(-extent, bottom, 0), v(extent, bottom, 0)],
-                  [side_normal((-1, 0)), side_normal((1, 0))] * 2)
+                  [side_normal((-1, 0)), side_normal((1, 0))] * 2, material)
         index = self.render(near, "side", extent, bottom, top)
         self.card(far, index, [v(0, top, extent), v(0, top, -extent), v(0, bottom, extent), v(0, bottom, -extent)],
-                  [side_normal((0, 1)), side_normal((0, -1))] * 2)
+                  [side_normal((0, 1)), side_normal((0, -1))] * 2, material)
         if category != "grass":
             # The flat card sits where the crown is widest, seen when looking down into the valley.
             level = top * {"tree": 0.82, "shrub": 0.55, "crop": 0.9, "wood": 0.15}[category]

@@ -5,7 +5,7 @@ import random
 
 import numpy as np
 
-from common import fbm, value_noise, write_png
+from common import LEAF_COLUMNS, LEAF_ROWS, fbm, value_noise, write_png
 
 CELL = 1024  # painted at double size, then halved for smooth edges
 OUT_CELL = 512
@@ -123,65 +123,99 @@ def toward(p, angle, size):
     return (p[0] + math.sin(angle) * size, p[1] - math.cos(angle) * size)
 
 
-def cell_acacia(c, rng, sparse=False):
-    """Umbrella thorn: tiny bipinnate leaflets on short twigs with paired thorns."""
-    stem = (0.33, 0.24, 0.17)
-    green = (0.34, 0.45, 0.15) if not sparse else (0.39, 0.45, 0.21)
+def feather(c, rng, position, heading, length, colour):
+    """One bipinnate leaf: a hair-thin stalk with rows of leaflets a few millimetres long."""
+    rachis, ra = curve(position, heading, length, rng.uniform(-0.5, 0.5), 3)
+    c.line(rachis, 3.0, 2.0, colour)
+    for j in range(7):
+        p, a = at(rachis, ra, 0.08 + 0.9 * j / 6)
+        for side in (-1, 1):
+            c.leaf(p, a + side * 1.2, rng.uniform(11, 15), 6.0, colour, tip=0.7, rib=1.0)
+
+
+def cell_acacia(c, rng):
+    """Umbrella thorn: fine feathery leaves on thin twigs, open enough to see sky through."""
+    stem = (0.36, 0.30, 0.23)
+    greens = ((0.33, 0.39, 0.24), (0.40, 0.46, 0.33), (0.27, 0.33, 0.19), (0.39, 0.42, 0.27))
     twigs = []
-    count = 6 if sparse else 9
-    for i in range(count):
-        angle = -1.25 + 2.5 * i / (count - 1) + rng.uniform(-0.1, 0.1)
-        points, angles = curve((MID, BOTTOM), angle * 0.95,
-                               rng.uniform(560, 880) * (1 - 0.18 * abs(angle)), rng.uniform(-0.5, 0.5))
+    for i in range(7):
+        angle = -1.25 + 2.5 * i / 6 + rng.uniform(-0.18, 0.18)
+        points, angles = curve((MID + rng.gauss(0, 25), BOTTOM), angle,
+                               rng.uniform(520, 860) * (1 - 0.2 * abs(angle)), rng.uniform(-0.8, 0.8))
         twigs.append((points, angles))
-        c.line(points, 13, 4, stem)
-    leaflets = 9 if sparse else 15
-    for points, angles in twigs:
-        for k in range(leaflets):
-            position, heading = at(points, angles, min(0.18 + 0.82 * k / (leaflets - 1), 0.999))
-            for side in (-1, 1):
-                if rng.random() < 0.12:
-                    continue
-                rachis, ra = curve(position, heading + side * rng.uniform(0.6, 1.2), rng.uniform(75, 140),
-                                   rng.uniform(-0.4, 0.4), 4)
-                c.line(rachis, 3.5, 2, (0.34, 0.38, 0.15))
-                leaf_colour = jitter(rng, green, 0.22, 0.08)
-                for j in range(9):
-                    p, a = at(rachis, ra, 0.08 + 0.9 * j / 8)
-                    for s2 in (-1, 1):
-                        c.leaf(p, a + s2 * 1.15, rng.uniform(20, 29), 11, leaf_colour, rib=1.0)
-    for points, angles in twigs:
-        for k in range(8):
-            position, heading = at(points, angles, rng.uniform(0.05, 0.95))
+        c.line(points, 9, 3, stem)
+        for _ in range(4):
+            position, heading = at(points, angles, rng.uniform(0.2, 0.9))
+            side, sa = curve(position, heading + rng.choice((-1, 1)) * rng.uniform(0.7, 1.4),
+                             rng.uniform(90, 220), rng.uniform(-0.8, 0.8), 5)
+            twigs.append((side, sa))
+            c.line(side, 5, 2, stem)
+    for index, (points, angles) in enumerate(twigs):
+        colour = greens[index % len(greens)]
+        for k in range(9 if index % 5 == 0 else 7):
+            position, heading = at(points, angles, rng.uniform(0.25, 0.999))
+            feather(c, rng, position, heading + rng.choice((-1, 1)) * rng.uniform(0.4, 1.5),
+                    rng.uniform(38, 66), jitter(rng, colour, 0.14, 0.04))
+    for points, angles in twigs[::2]:
+        for _ in range(3):
+            position, heading = at(points, angles, rng.uniform(0.1, 0.9))
             for side in (-1, 1):
                 a = heading + side * rng.uniform(1.2, 1.7)
-                c.line([position, toward(position, a, rng.uniform(28, 70))], 7, 1.5, (0.86, 0.82, 0.70))
-    if sparse:  # whistling thorn: swollen dark galls with long white spines
-        for points, angles in twigs:
-            for _ in range(3):
-                position, heading = at(points, angles, rng.uniform(0.15, 0.8))
-                for side in (-1, 1):
-                    c.line([position, toward(position, heading + side * 1.3, 110)], 10, 1.5, (0.92, 0.89, 0.80))
-                c.dot(position, rng.uniform(17, 28), jitter(rng, (0.14, 0.09, 0.07)))
+                c.line([position, toward(position, a, rng.uniform(20, 42))], 3.0, 1.0, (0.55, 0.52, 0.42))
+
+
+def cell_thorn(c, rng):
+    """Thorn scrub and whistling thorn: mostly bare twig, long pale thorns, a few small leaves."""
+    stem = (0.36, 0.30, 0.25)
+    twigs = []
+    for i in range(6):
+        angle = -1.2 + 2.4 * i / 5 + rng.uniform(-0.2, 0.2)
+        points, angles = curve((MID, BOTTOM), angle, rng.uniform(520, 850), rng.uniform(-0.9, 0.9))
+        twigs.append((points, angles))
+        c.line(points, 14, 4, stem)
+        for _ in range(3):
+            position, heading = at(points, angles, rng.uniform(0.2, 0.85))
+            side, sa = curve(position, heading + rng.choice((-1, 1)) * rng.uniform(0.6, 1.3),
+                             rng.uniform(90, 240), rng.uniform(-0.6, 0.6), 4)
+            twigs.append((side, sa))
+            c.line(side, 8, 3, stem)
+    for index, (points, angles) in enumerate(twigs):
+        for _ in range(3):
+            position, heading = at(points, angles, rng.uniform(0.08, 0.95))
+            for side in (-1, 1):
+                a = heading + side * rng.uniform(1.0, 1.7)
+                c.line([position, toward(position, a, rng.uniform(35, 90))], 5.5, 1.5,
+                       jitter(rng, (0.70, 0.66, 0.56), 0.08))
+        if True:
+            for _ in range(4):
+                position, heading = at(points, angles, rng.uniform(0.3, 0.999))
+                feather(c, rng, position, heading + rng.choice((-1, 1)) * rng.uniform(0.3, 1.4),
+                        rng.uniform(36, 60), jitter(rng, (0.34, 0.39, 0.21), 0.16, 0.05))
+    for points, angles in twigs[::3]:  # the hollow galls ants live in
+        position, heading = at(points, angles, rng.uniform(0.3, 0.8))
+        c.dot(position, rng.uniform(16, 24), jitter(rng, (0.20, 0.14, 0.11)))
 
 
 def cell_leleshwa(c, rng):
-    """Camphor bush: narrow grey-green leaves, pale undersides, woolly seed heads."""
-    for i in range(7):
-        angle = -1.1 + 2.2 * i / 6 + rng.uniform(-0.15, 0.15)
-        points, angles = curve((MID, BOTTOM), angle, rng.uniform(560, 860), rng.uniform(-0.6, 0.6))
-        c.line(points, 12, 4, (0.42, 0.38, 0.31))
-        for k in range(32):
-            position, heading = at(points, angles, min(0.15 + 0.85 * k / 31, 0.999))
+    """Camphor bush: narrow leaves 3 to 6 cm long, grey-green above and nearly white below."""
+    stem = (0.45, 0.40, 0.32)
+    for i in range(10):
+        angle = -1.3 + 2.6 * i / 9 + rng.uniform(-0.15, 0.15)
+        points, angles = curve((MID + rng.gauss(0, 40), BOTTOM), angle, rng.uniform(420, 860),
+                               rng.uniform(-0.7, 0.7))
+        c.line(points, 8, 3, stem)
+        for k in range(30):
+            position, heading = at(points, angles, min(0.12 + 0.88 * k / 29, 0.999))
             side = 1 if k % 2 else -1
-            colour = (0.43, 0.50, 0.39) if rng.random() < 0.65 else (0.68, 0.72, 0.64)
-            c.leaf(position, heading + side * rng.uniform(0.3, 1.0), rng.uniform(100, 170),
-                   rng.uniform(30, 40), jitter(rng, colour, 0.1, 0.03), bend=rng.uniform(-0.12, 0.12))
-        if rng.random() < 0.55:
+            colour = (0.47, 0.50, 0.34) if rng.random() < 0.68 else (0.73, 0.74, 0.62)
+            c.leaf(position, heading + side * rng.uniform(0.25, 1.1), rng.uniform(68, 112),
+                   rng.uniform(17, 24), jitter(rng, colour, 0.1, 0.03), bend=rng.uniform(-0.15, 0.15),
+                   rib=1.12)
+        if rng.random() < 0.3:
             tip = points[-1]
-            for _ in range(30):
-                c.dot((tip[0] + rng.gauss(0, 28), tip[1] + rng.gauss(0, 24)), rng.uniform(5, 10),
-                      jitter(rng, (0.84, 0.80, 0.68), 0.08))
+            for _ in range(20):
+                c.dot((tip[0] + rng.gauss(0, 20), tip[1] + rng.gauss(0, 18)), rng.uniform(4, 7),
+                      jitter(rng, (0.82, 0.77, 0.62), 0.08))
 
 
 def cell_eucalyptus(c, rng):
@@ -248,39 +282,115 @@ def cell_dense(c, rng):
                rng.uniform(50, 90), rng.uniform(26, 44), jitter(rng, (0.11, 0.24, 0.07), 0.35), rib=1.2)
 
 
-def cell_grass(c, rng, kind):
-    """A clump of blades fanning from the bottom middle."""
-    count, main, other, width, reach = {
-        "oat": (80, (0.64, 0.46, 0.20), (0.73, 0.57, 0.27), 18, 0.92),
-        "straw": (90, (0.77, 0.65, 0.34), (0.64, 0.58, 0.29), 17, 0.92),
-        "short": (120, (0.56, 0.56, 0.23), (0.74, 0.65, 0.35), 20, 0.9),
-    }[kind]
+def grass_blade(c, rng, base, angle, length, width, colour, broken=False):
+    turn = angle * rng.uniform(0.2, 1.2) + rng.gauss(0, 0.25)
+    points, angles = curve(base, angle, length * (0.65 if broken else 1.0), turn, 8)
+    c.line(points, width, 2.5, colour)
+    if broken:  # snapped over and hanging
+        side = 1 if angle >= 0 else -1
+        tail, _ = curve(points[-1], angles[-1] + side * rng.uniform(1.3, 2.3), length * 0.35, side * 0.4, 4)
+        c.line(tail, width * 0.7, 2.0, colour)
+
+
+def grass_fan(c, rng, count, colours, width, short, tall, spread):
     for _ in range(count):
-        base = (MID + rng.gauss(0, 80), BOTTOM + 4)
-        angle = (base[0] - MID) / 300 + rng.gauss(0, 0.28)
-        length = rng.uniform(0.35, reach) * CELL * (1 - 0.2 * min(abs(angle), 1.0))
-        points, _ = curve(base, angle, length, angle * rng.uniform(0.3, 1.4) + rng.gauss(0, 0.2), 10)
-        colour = jitter(rng, main if rng.random() < 0.6 else other, 0.18, 0.08)
-        c.line(points, rng.uniform(0.7, 1.2) * width, 3, colour)
-    if kind == "oat":  # red oat grass: drooping rusty spikelet bunches
-        for _ in range(18):
-            base = (MID + rng.gauss(0, 60), BOTTOM)
-            angle = rng.gauss(0, 0.3)
-            points, angles = curve(base, angle, rng.uniform(0.75, 0.93) * CELL, angle * 0.8 + rng.gauss(0, 0.3), 10)
-            c.line(points, 9, 5, (0.68, 0.43, 0.20))
-            for _ in range(7):
-                position, heading = at(points, angles, rng.uniform(0.6, 0.99))
-                side = rng.choice((-1, 1))
-                for _ in range(4):
-                    c.leaf(position, heading + side * rng.uniform(1.5, 2.9), rng.uniform(40, 75), 17,
-                           jitter(rng, (0.62, 0.26, 0.12), 0.2), rib=1.1)
-    elif kind == "straw":
-        for _ in range(12):
-            base = (MID + rng.gauss(0, 60), BOTTOM)
-            angle = rng.gauss(0, 0.25)
-            points, _ = curve(base, angle, rng.uniform(0.7, 0.92) * CELL, angle * 0.7, 10)
-            c.line(points, 8, 5, (0.83, 0.71, 0.40))
-            c.leaf(points[-2], angle * 1.6, 120, 26, (0.80, 0.64, 0.37))
+        base = (MID + rng.gauss(0, 95), BOTTOM - rng.uniform(-4, 40))
+        angle = rng.gauss(0, spread) + (base[0] - MID) / 700
+        length = rng.uniform(short, tall) * CELL * (1 - 0.18 * min(abs(angle), 1.3))
+        grass_blade(c, rng, base, angle, length, rng.uniform(0.75, 1.25) * width,
+                    jitter(rng, rng.choice(colours), 0.14, 0.05), rng.random() < 0.09)
+
+
+def grass_base(c, rng, colours):
+    """Short dead and green-grey leaves packed round the roots."""
+    for _ in range(46):
+        base = (MID + rng.gauss(0, 90), BOTTOM - rng.uniform(-4, 20))
+        angle = rng.gauss(0, 0.75)
+        grass_blade(c, rng, base, angle, rng.uniform(0.06, 0.24) * CELL, rng.uniform(8, 13),
+                    jitter(rng, rng.choice(colours), 0.2, 0.05))
+
+
+def spikelets(c, rng, position, heading, colour):
+    """A small nodding cluster on a hair stalk."""
+    side = rng.choice((-1, 1))
+    stalk, angles = curve(position, heading + side * rng.uniform(0.6, 1.1), rng.uniform(40, 85),
+                          side * rng.uniform(1.2, 2.2), 4)
+    c.line(stalk, 4, 3, (0.60, 0.42, 0.29))
+    end = stalk[-1]
+    for _ in range(5):
+        c.leaf(end, angles[-1] + rng.uniform(-0.7, 0.7), rng.uniform(26, 44), rng.uniform(9, 13),
+               jitter(rng, colour, 0.18, 0.06), rib=1.15)
+
+
+def cell_oat(c, rng, culms=13, head=(0.55, 0.29, 0.19)):
+    """Red oat grass: thin upright culms, a few rusty nodding heads in the top third."""
+    grass_fan(c, rng, 48, ((0.68, 0.55, 0.34), (0.62, 0.47, 0.31), (0.55, 0.50, 0.33)), 11, 0.14, 0.55, 0.42)
+    grass_base(c, rng, ((0.60, 0.49, 0.31), (0.46, 0.46, 0.30), (0.45, 0.34, 0.22)))
+    for _ in range(culms):
+        base = (MID + rng.gauss(0, 85), BOTTOM - rng.uniform(-4, 20))
+        angle = rng.gauss(0, 0.17) + (base[0] - MID) / 900
+        points, angles = curve(base, angle, rng.uniform(0.66, 0.96) * CELL, angle * 0.6 + rng.gauss(0, 0.22), 10)
+        stem = jitter(rng, rng.choice(((0.72, 0.56, 0.37), (0.68, 0.47, 0.36), (0.76, 0.62, 0.40))), 0.1)
+        c.line(points, 9.0, 5.0, stem)
+        for t in (0.70, 0.79, 0.88, 0.95, 0.999):
+            if rng.random() < 0.72:
+                position, heading = at(points, angles, min(t + rng.uniform(-0.03, 0.01), 0.999))
+                spikelets(c, rng, position, heading, head)
+
+
+def cell_straw(c, rng, colours=((0.75, 0.61, 0.35), (0.66, 0.54, 0.31), (0.79, 0.68, 0.43)),
+               base=((0.66, 0.58, 0.34), (0.50, 0.50, 0.29), (0.52, 0.40, 0.24))):
+    grass_fan(c, rng, 74, colours, 11, 0.18, 0.82, 0.40)
+    grass_base(c, rng, base)
+    for _ in range(9):
+        start = (MID + rng.gauss(0, 80), BOTTOM - 6)
+        angle = rng.gauss(0, 0.22)
+        points, angles = curve(start, angle, rng.uniform(0.7, 0.96) * CELL, angle * 0.6 + rng.gauss(0, 0.15), 10)
+        c.line(points, 6.5, 4.0, jitter(rng, colours[0], 0.1))
+        for k in range(9):
+            position, heading = at(points, angles, 0.84 + 0.155 * k / 8)
+            c.leaf(position, heading + rng.choice((-1, 1)) * rng.uniform(0.3, 0.7), rng.uniform(28, 46), 9,
+                   jitter(rng, colours[2], 0.12))
+
+
+def cell_short(c, rng):
+    grass_fan(c, rng, 85, ((0.62, 0.58, 0.32), (0.76, 0.66, 0.40), (0.52, 0.55, 0.30)), 11, 0.18, 0.72, 0.62)
+    grass_base(c, rng, ((0.60, 0.50, 0.30), (0.45, 0.48, 0.26), (0.55, 0.45, 0.30)))
+
+
+def cell_litter(c, rng, twigs=7):
+    """Seen from above: fallen straw, chaff and twigs, ragged at the edge so it melts into soil."""
+    colours = ((0.64, 0.50, 0.31), (0.52, 0.40, 0.26), (0.58, 0.48, 0.35), (0.40, 0.29, 0.19),
+               (0.69, 0.57, 0.37))
+    lobes = [rng.uniform(0.35, 1.0) for _ in range(9)]
+
+    def spot():
+        angle = rng.uniform(0, 2 * math.pi)
+        f = angle / (2 * math.pi) * len(lobes)
+        reach = lobes[int(f) % 9] * (1 - f % 1) + lobes[(int(f) + 1) % 9] * (f % 1)
+        radius = CELL * 0.43 * reach * rng.random() ** 0.6
+        return MID + math.cos(angle) * radius, MID + math.sin(angle) * radius
+
+    tufts = [spot() for _ in range(22)]
+    for centre in tufts:  # rooted stubble
+        for _ in range(16):
+            angle = rng.uniform(0, 2 * math.pi)
+            points, _ = curve(centre, angle, rng.uniform(22, 70), rng.uniform(-1.0, 1.0), 4)
+            c.line(points, 8, 2, jitter(rng, rng.choice(colours), 0.15, 0.05))
+    for _ in range(220):
+        points, _ = curve(spot(), rng.uniform(0, 2 * math.pi), rng.uniform(30, 120), rng.uniform(-0.9, 0.9), 4)
+        c.line(points, rng.uniform(5, 8), 3, jitter(rng, rng.choice(colours), 0.15, 0.05))
+    for _ in range(100):
+        c.leaf(spot(), rng.uniform(-3.14, 3.14), rng.uniform(14, 34), rng.uniform(9, 18),
+               jitter(rng, rng.choice(colours), 0.25, 0.08))
+    for _ in range(twigs):
+        start = spot()
+        angle = rng.uniform(0, 2 * math.pi)
+        points, angles = curve(start, angle, rng.uniform(70, 190), rng.uniform(-0.9, 0.9), 5)
+        shade = jitter(rng, (0.40, 0.33, 0.27), 0.25)
+        c.line(points, 11, 5, shade)
+        position, heading = at(points, angles, rng.uniform(0.3, 0.7))
+        c.line([position, toward(position, heading + rng.choice((-1, 1)), rng.uniform(30, 80))], 7, 3, shade)
 
 
 def cell_napier(c, rng):
@@ -338,21 +448,26 @@ def cell_blooms(c, rng):
 
 LEAF_CELLS = [
     cell_acacia,                                       # 0
-    lambda c, r: cell_acacia(c, r, True),              # 1 whistling thorn / scrub
+    cell_thorn,                                        # 1 whistling thorn / scrub
     cell_leleshwa,                                     # 2
     cell_eucalyptus,                                   # 3
     cell_grevillea,                                    # 4
     cell_tea,                                          # 5
     cell_hedge,                                        # 6
-    lambda c, r: cell_grass(c, r, "oat"),              # 7
-    lambda c, r: cell_grass(c, r, "straw"),            # 8
-    lambda c, r: cell_grass(c, r, "short"),            # 9
+    cell_oat,                                          # 7
+    cell_straw,                                        # 8
+    cell_short,                                        # 9
     cell_napier,                                       # 10
     cell_banana,                                       # 11
     cell_fern,                                         # 12
     cell_flower,                                       # 13
     cell_blooms,                                       # 14
     cell_dense,                                        # 15
+    lambda c, r: cell_oat(c, r, 11, (0.60, 0.38, 0.27)),  # 16 paler, later in the season
+    lambda c, r: cell_straw(c, r, ((0.60, 0.53, 0.38), (0.51, 0.46, 0.34), (0.66, 0.60, 0.45)),
+                            ((0.52, 0.49, 0.38), (0.45, 0.47, 0.33), (0.42, 0.35, 0.26))),  # 17 grey-buff
+    cell_litter,                                       # 18
+    lambda c, r: cell_litter(c, r, 34),                # 19 twiggy litter
 ]
 
 
@@ -377,15 +492,15 @@ def bleed(rgb, alpha):
 
 
 def leaf_atlas():
-    """(2048, 2048, 4) float image."""
-    atlas = np.zeros((OUT_CELL * 4, OUT_CELL * 4, 4))
+    """(height, width, 4) float image, LEAF_COLUMNS by LEAF_ROWS cells."""
+    atlas = np.zeros((OUT_CELL * LEAF_ROWS, OUT_CELL * LEAF_COLUMNS, 4))
     for index, paint in enumerate(LEAF_CELLS):
         canvas = Canvas()
         paint(canvas, random.Random(1000 + index))
         alpha = halve(canvas.alpha)
         colour = halve(canvas.rgb * canvas.alpha[:, :, None]) / np.maximum(alpha[:, :, None], 1e-6)
         colour = bleed(colour, (alpha > 0.01) * alpha)
-        y, x = (index // 4) * OUT_CELL, (index % 4) * OUT_CELL
+        y, x = (index // LEAF_COLUMNS) * OUT_CELL, (index % LEAF_COLUMNS) * OUT_CELL
         atlas[y:y + OUT_CELL, x:x + OUT_CELL, :3] = colour
         atlas[y:y + OUT_CELL, x:x + OUT_CELL, 3] = alpha
     return atlas
@@ -438,6 +553,18 @@ def bark_furrowed(seed, ridge, furrow, count, warp, cross):
     colour = mix(furrow, ridge, step(0.15, 0.9, height))
     colour *= (0.78 + 0.45 * fbm(W, H, 16, 32, 4, seed + 13))[:, :, None]
     return colour, height, 9.0
+
+
+def bark_acacia():
+    """Umbrella thorn: narrow, wandering upright fissures in grey-brown bark, low contrast."""
+    x = warped_x(0.16, 11)
+    ridges = step(0.0, 0.7, np.abs(np.sin(x * math.pi * 14 + fbm(W, H, 8, 32, 4, 17) * 9.0)))
+    breaks = step(0.46, 0.56, fbm(W, H, 16, 40, 3, 16))
+    fine = fbm(W, H, 64, 192, 3, 20)
+    height = ridges * (1 - 0.6 * breaks) + fine * 0.7
+    colour = mix((0.29, 0.25, 0.21), (0.46, 0.42, 0.36), step(0.1, 1.3, height))
+    colour *= (0.86 + 0.28 * fbm(W, H, 8, 16, 4, 24))[:, :, None]
+    return colour, height * 0.7, 4.0
 
 
 def bark_eucalyptus():
@@ -523,7 +650,7 @@ def skin_fibre():
 def solid_atlas():
     """(albedo + occlusion in alpha, normal), 2048 x 1024."""
     columns = [
-        bark_furrowed(11, (0.47, 0.40, 0.33), (0.14, 0.11, 0.08), 9, 0.24, 0.6),
+        bark_acacia(),
         bark_eucalyptus(),
         bark_dead(),
         bark_furrowed(41, (0.44, 0.40, 0.35), (0.20, 0.16, 0.13), 14, 0.14, 0.35),
@@ -542,20 +669,26 @@ def solid_atlas():
 
 
 def rock_maps():
-    """Tileable weathered volcanic rock: pitted brown-grey with lichen."""
+    """Tileable weathered gneiss and lava: close-toned grain, quiet lichen, no painted cracks."""
     size = 1024
     base = fbm(size, size, 4, 4, 6, 201)
-    fine = fbm(size, size, 32, 32, 4, 205)
-    pits = step(0.66, 0.74, value_noise(size, size, 96, 96, 207)) * step(0.4, 0.6, fbm(size, size, 6, 6, 3, 209))
-    cracks = 1 - step(0.0, 0.025, np.abs(fbm(size, size, 6, 6, 4, 211) - 0.5))
-    height = base * 0.9 + fine * 0.35 - pits * 0.25 - cracks * 0.18
-    colour = mix((0.28, 0.23, 0.19), (0.57, 0.47, 0.37), step(0.3, 0.72, base))
-    colour = over(colour, (0.52, 0.31, 0.18), 0.6 * step(0.55, 0.72, fbm(size, size, 5, 5, 4, 213)))
-    colour = over(colour, (0.68, 0.68, 0.57), 0.75 * step(0.62, 0.68, fbm(size, size, 9, 9, 5, 215)))
-    colour *= (0.72 + 0.56 * fine)[:, :, None]
-    colour *= (1 - 0.35 * pits - 0.25 * cracks)[:, :, None]
+    fine = fbm(size, size, 48, 48, 4, 205)
+    grain = fbm(size, size, 192, 192, 2, 207)
+    pits = 0.45 * step(0.78, 0.90, value_noise(size, size, 128, 128, 208)) * step(0.45, 0.65, fbm(size, size, 6, 6, 3, 209))
+    height = base * 0.55 + fine * 0.45 + grain * 0.08 - pits * 0.18
+    colour = mix((0.36, 0.32, 0.29), (0.50, 0.45, 0.39), step(0.3, 0.72, base))
+    colour = over(colour, (0.46, 0.34, 0.26), 0.45 * step(0.5, 0.75, fbm(size, size, 3, 3, 5, 213)))
+    colour *= (0.82 + 0.36 * fine)[:, :, None]
+    colour = over(colour, (0.66, 0.64, 0.60), 0.35 * step(0.62, 0.78, grain))
+    colour = over(colour, (0.20, 0.18, 0.17), 0.45 * step(0.64, 0.8, fbm(size, size, 160, 160, 2, 210)))
+    speck = fbm(size, size, 40, 40, 3, 215)
+    patch = step(0.50, 0.70, fbm(size, size, 5, 5, 4, 217))
+    colour = over(colour, (0.62, 0.63, 0.52), 0.7 * patch * step(0.60, 0.68, speck))
+    colour = over(colour, (0.66, 0.50, 0.24), 0.6 * step(0.62, 0.74, fbm(size, size, 4, 4, 4, 219))
+                  * step(0.64, 0.72, fbm(size, size, 56, 56, 2, 221)))
+    colour *= (1 - 0.3 * pits)[:, :, None]
     albedo = np.concatenate((colour, occlusion_from_height(height)[:, :, None]), axis=2)
-    return albedo, normal_from_height(height, 14.0)
+    return albedo, normal_from_height(height, 11.0)
 
 
 def paint_all(folder):
@@ -568,4 +701,4 @@ def paint_all(folder):
     write_png(os.path.join(folder, "tex_solid_normal.png"), solid_normal)
     write_png(os.path.join(folder, "tex_rock.png"), rock)
     write_png(os.path.join(folder, "tex_rock_normal.png"), rock_normal)
-    return {"foliage": leaves, "solid": solid}
+    return {"foliage": leaves, "grass": leaves, "solid": solid}
