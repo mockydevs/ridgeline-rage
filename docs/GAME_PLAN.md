@@ -38,13 +38,15 @@ You race enduro bikes down mountain trails against rivals who punch, kick and sh
 - Career, quick race, time trial and free ride
 - **Live online play:** shared free-roam servers and online races with real players (section 7A)
 - Combat: punch, kick, shove, block, 4 weapons, weapon stealing
+- **Dynamic missions:** deliveries, passengers, challenges, getaways and shared events, alone or with other players (section 7B)
+- **Player chat and race challenges** in free roam
 - **Mid-air tricks** that earn money and points, with a real risk of crashing (section 6A)
 - Mountain patrol who chase and can arrest you
 - Gamepad and keyboard, remappable; graphics presets; saves
 
 ### Not in 1.0
 - Very large online worlds (hundreds of players in one place), voice chat, ranked seasons
-- Consoles and phones, open world, story cutscenes, track editor
+- Consoles and phones, one giant seamless world, long story cutscenes, track editor
 
 ### Honest quality target
 Large-studio games are made by hundreds of people over years. We can match them on **handling, physics and responsiveness**, because those come from engineering and tuning. We will not match them on the amount of hand-made art, motion capture or facial animation. The plan therefore puts effort into physics and movement, and uses choices that look realistic at low cost: photo-scanned materials, good lighting, and riders in full helmets and goggles, which avoids unconvincing faces.
@@ -251,6 +253,50 @@ Air times are starting points. The biggest test park jump gives about 1.1 s, so 
 
 **Cost:** servers are a monthly cost that grows with players. Measured in the first online test before anything is promised.
 
+## 7B. Dynamic missions
+
+**Idea:** free roam always offers something to do. Missions are built from the real situation: time of day, weather, where you are, your bike, your reputation and who is nearby. The same job is never quite the same twice.
+
+### Player challenges
+1. Ride up to another player, or open the map, and send a challenge from a quick menu or in chat.
+2. Agree on the terms: finish point or route, bikes allowed, laps, contact on or off, and an optional stake.
+3. Both accept, a countdown starts on the spot, and others nearby can join or watch.
+
+Stakes use coins earned in the game only, with a limit. Coins can never be bought or cashed out, so it never becomes gambling.
+
+**Chat:** quick phrases first (English, Swahili and Sheng, translated automatically), then text chat nearby, in a group or in private. It includes a word filter, mute, block, report and rate limits, and text chat can be switched off. Younger players get quick phrases only. No voice chat in 1.0.
+
+### Mission types
+| Mission | What you do | What makes it exciting |
+|---|---|---|
+| **Farm to supermarket** | Carry fresh sukuma wiki, tomatoes, milk or tea from a farm to town | Freshness timer; bumps and crashes damage or drop the cargo; heavy crates change how the bike rides |
+| **Boda boda ride** | Take a passenger where they need to go | They lean, react and rate you: smooth, fast or terrifying |
+| **Urgent medicine** | Reach a mountain clinic in time | Rain, mud and washed-out bridges change the route |
+| **Breakdown rescue** | Bring parts to a stranded matatu or rider | Find them from directions, not a perfect map marker |
+| **Courier race** | Several players race with the same parcel type | Choose the short risky trail or the long safe one |
+| **Convoy** | Protect or guide a group over the escarpment | Needs teamwork and pace control |
+| **Recover a stolen bike** | Track it, chase it, ride it home | Pursuit and combat on real terrain |
+| **Night getaway** | Take goods from a crooked dealer's locked warehouse or closed mall, then escape | Planning, roles, alarms, patrol chase, split routes and a shared payout |
+| **Trick and stunt jobs** | Film a jump for an advert or a festival | Uses the trick score |
+| **Live events** | Tea harvest rush, flood relief, rally day | Everyone on the server works towards one goal |
+
+### How they stay dynamic
+- A mission is a template plus live conditions: place, cargo, deadline, weather, rivals, patrol and twists (a road closes, a tyre bursts, a rival wants the parcel, the buyer changes).
+- A mission director picks what fits and avoids repeats. Choices have results: a farmer you help offers better jobs; a town where you cause trouble sends more patrol.
+- Failure is part of the story: arrive late and get paid less; drop half the load and explain it.
+- **Cargo is physical:** its weight and position go into the bike physics, and racks, panniers and the passenger seat from the garage decide what you can carry.
+
+### Playing together
+1-4 players for most missions, 2-8 for getaways and convoys, and the whole server for live events. The server creates missions, checks progress and pays out. Anyone who disconnects can return, and AI can fill missing roles.
+
+### Tone
+Exciting, not cruel. In getaways nobody innocent is threatened or hurt: places are closed, there are no hostages or terror themes, and no guns. Kenya has lived through real attacks on public places, so an attack on a busy mall is not something this game will show. Shops, farms and companies have made-up names.
+
+### What the world needs
+Each region becomes a small free-roam area (about 4 x 4 km) with a market town, farms, a clinic, a fuel station, murram roads linking the trails, light traffic and people who step out of the way.
+
+**Done when:** 5 templates give 30 varied missions without one that cannot be finished, 200 automated runs find no stuck mission, cargo clearly changes how the bike rides, and four players finish a getaway online at 150 ms delay.
+
 ## 8. World
 
 **Setting: Kenya.** Tracks are inspired by these places, not exact copies.
@@ -395,8 +441,10 @@ Each ends with something you can run. We do not start the next until its test pa
 | 3 | **Vertical slice** | One finished-looking 4 km Mai Mahiu escarpment trail, 3 rivals, basic combat, sound | 60 fps on the reference hardware; you want to play it again |
 | 3B | **Online prototype** | 4 real players on one trail over the internet | Smooth at 150 ms delay and 2% loss; server rejects impossible movement; hosting cost measured |
 | 3C | **Mid-air tricks** | Easy and medium tricks in the test park, with scoring | Section 6A checks pass, and landing a trick feels rewarding |
+| 3D | **First missions** | Farm delivery and boda boda ride in the Mai Mahiu area, plus player challenges with quick phrases | Cargo and passenger change the riding; two players can agree on a race and run it |
 | 4 | Racing and combat | 8 riders, weapons, stamina, grudges, patrol | 100 automated races finish cleanly |
 | 5 | Career | Money, garage, upgrades, saves, menus | Career playable start to finish with placeholder trails |
+| 5B | Mission system | All mission types, mission director, live events, text chat with moderation | Section 7B checks pass |
 | 6 | Content | 3 regions, 12 trails, 12 bikes, 12 rivals | Everything in and finishable |
 | 6B | Hard tricks | Superman, flips, trick contests | Works on all 12 bikes, offline and online |
 | 7 | Polish | Weather, effects, sound, music, accessibility | Release bar met on Windows |
@@ -436,6 +484,8 @@ Godot can export, sign and notarize for Mac from Windows. A Windows-made `.app` 
 | Tricks look stiff or cause unfair crashes | Medium | Start with easy tricks, use motion-captured movement where possible, clear landing warning |
 | Lag makes close fights feel unfair | High | Server-checked hits with rewind, softened contact, early test at 3B |
 | Cheating or griefing drives players away | High | Server checks from the first version, ghosting, moderation before public beta |
+| Missions add too much work and testing | High | Start with two types, build from templates, add more only when they are fun |
+| Chat is used to harass people | High | Quick phrases first; filter, mute, block, report and limits before text chat opens |
 | Too few players online at launch | Medium | AI fills races; the full game works offline |
 | Terrain3D problem on 4.8 | Low | Checked in Milestone 0; fall back to 4.7 or a mesh terrain |
 
