@@ -16,6 +16,8 @@ func _open(profile: PlayerProfile = null) -> Garage:
 func _close(garage: Garage) -> void:
 	garage.free()
 	await _frames(1)
+	# Later synchronous suites expect to run from a physics frame, as they would without this file.
+	await physics_steps(1)
 
 
 func _frames(count: int) -> void:
@@ -367,3 +369,4 @@ func test_no_leak_after_many_bike_switches() -> void:
 	await _frames(3)
 	var gone: float = Performance.get_monitor(Performance.OBJECT_NODE_COUNT)
 	check(gone <= before, "%d nodes before the garage, %d after closing it" % [before, gone])
+	await physics_steps(1)
