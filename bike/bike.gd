@@ -19,6 +19,11 @@ const RIDER_SHIFT_RATE: float = 4.0 ## full stick units per second
 const INERTIA: Vector3 = Vector3(55.0, 36.0, 27.0) ## pitch, yaw, roll for REFERENCE_MASS
 const REFERENCE_MASS: float = 185.0
 
+# Traction help, per assist level, as slip in multiples of the peak: drive fades between the two.
+const TRACTION_FROM: Array[float] = [1.0, 1.5]
+const TRACTION_TO: Array[float] = [1.7, 2.8]
+const TRACTION_SPEED: float = 4.0 ## m/s, the least speed slip is measured against
+
 const CRASH_LEAN: float = deg_to_rad(65.0)
 const CRASH_SPEED_CHANGE: float = 4.0 ## m/s in one step; suspension never does this
 const CRASH_LANDING_YAW: float = deg_to_rad(50.0)
@@ -41,6 +46,7 @@ var last_step_usec: int = 0
 var _tick: int = 0
 var _rider: float = 0.0
 var _com_z: float = 0.0
+var _road_speed: float = 0.0 ## rear wheel rad/s over the ground, held while airborne
 var _previous_velocity: Vector3 = Vector3.ZERO
 var _has_previous: bool = false
 var _neutral: RiderInput = RiderInput.new()
@@ -91,6 +97,7 @@ func reset_to(ground_transform: Transform3D) -> void:
 	_rider = 0.0
 	_set_com(_com_base_z())
 	drivetrain.reset()
+	_road_speed = 0.0
 	balance.reset()
 	front_wheel.clear()
 	rear_wheel.clear()
@@ -134,6 +141,7 @@ func apply_state(state: BikeState) -> void:
 	drivetrain.reset()
 	drivetrain.gear = state.gear
 	drivetrain.rpm = state.rpm
+	_road_speed = state.linear_velocity.dot(-global_basis.z) / spec.rear_radius
 	balance.reset(lean_angle(), state.steer * Balance.MAX_BAR)
 	balance.lean_rate_target = state.angular_velocity.dot(-global_basis.z)
 	is_crashed = state.crashed
@@ -202,7 +210,11 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 	var throttle: float = 0.0 if is_crashed else clampf(rider.throttle, 0.0, 1.0)
 	var front_brake: float = 0.0 if is_crashed else clampf(rider.front_brake, 0.0, 1.0)
 	var rear_brake: float = 0.0 if is_crashed else clampf(rider.rear_brake, 0.0, 1.0)
-	var drive: float = drivetrain.step(dt, throttle, rider.gear_up, rider.gear_down, rear_wheel.spin)
+	if grounded:
+		_road_speed = speed / spec.rear_radius
+	drivetrain.hold = not grounded
+	var drive: float = drivetrain.step(dt, throttle, rider.gear_up, rider.gear_down, rear_wheel.spin,
+			_road_speed)
 	var pitch: float = asin(clampf(forward.y, -1.0, 1.0))
 
 	var ground_pitch: float = 0.0
@@ -211,9 +223,9 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 	elif front_wheel.contact:
 		ground_pitch = asin(clampf(forward.dot(front_wheel.normal), -1.0, 1.0))
 	if assist != Assist.SIMULATION:
-		var early: float = 0.07 if assist == Assist.ARCADE else 0.12
+		if rear_wheel.contact and drive > 0.0:
+			drive = minf(drive, _wheelie_limit(ground_pitch))
 		if rear_wheel.contact and not front_wheel.contact:
-			drive *= 1.0 - smoothstep(early, early + 0.22, ground_pitch)
 			var level_right: Vector3 = forward.cross(Vector3.UP).normalized()
 			state.apply_torque(level_right * -spin.dot(level_right) * inertia.x * (4.0 if assist == Assist.ARCADE else 2.5))
 		# Ease the front brake off before the rear wheel leaves the ground.
@@ -260,6 +272,25 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 
 	air_time = 0.0 if grounded else air_time + dt
 	last_step_usec = Time.get_ticks_usec() - started
+
+
+## Most rear wheel torque that keeps the front wheel down, as a rider with a good right hand would.
+## Weight back asks for a wheelie and is allowed one.
+func _wheelie_limit(ground_pitch: float) -> float:
+	var asked: float = maxf(-_rider, 0.0)
+	var height: float = _com_y() - (front_wheel.compression + rear_wheel.compression) * 0.5
+	var force: float = mass * Balance.GRAVITY * (spec.wheelbase * 0.5 - _com_z) / height
+	# Part of the torque only spins the wheel and engine up and never reaches the road.
+	var ratio: float = spec.overall_ratios[drivetrain.gear - 1]
+	var spun: float = spec.rear_inertia + ENGINE_INERTIA * ratio * ratio
+	var torque: float = force * spec.rear_radius + spun * force / mass / spec.rear_radius
+	torque *= 0.87 + (0.38 if assist == Assist.ARCADE else 0.52) * asked
+	# Squat alone tilts the bike several degrees, so only a front wheel that is off the ground counts.
+	if front_wheel.contact:
+		return torque
+	# Once the nose is up, wind the drive back until it comes down.
+	var from: float = lerpf(0.08, 0.3, asked)
+	return torque * (1.0 - smoothstep(from, from + lerpf(0.05, 0.25, asked), ground_pitch))
 
 
 ## Suspension, spin and tyre of one wheel. Returns the change of its angular momentum.
@@ -317,12 +348,14 @@ func _wheel(state: PhysicsDirectBodyState3D, wheel: WheelProbe, heading: Vector3
 
 			var torque_in: float = drive
 			var braking: float = brake
+			if assist != Assist.SIMULATION and torque_in > 0.0:
+				# Traction help on the real slip of this instant: the tyre state lags too far behind.
+				var spinning: float = (wheel.spin * radius - vx) / maxf(absf(vx), TRACTION_SPEED) / peak
+				torque_in *= 1.0 - smoothstep(TRACTION_FROM[assist], TRACTION_TO[assist], spinning)
 			if assist != Assist.SIMULATION and absf(vx) > 1.0:
-				# Mild anti-lock and traction help.
+				# Mild anti-lock help.
 				if wheel.kappa < -1.2 * peak:
 					braking = 0.0
-				if wheel.kappa > 1.6 * peak and torque_in > 0.0:
-					torque_in *= 0.4 if assist == Assist.ARCADE else 0.65
 			wheel.spin += (torque_in - force.y * radius) / spin_inertia * h
 			# Brakes and rolling drag only ever slow the wheel, never turn it backwards.
 			wheel.spin = move_toward(wheel.spin, 0.0, (braking + rolling) / spin_inertia * h)
