@@ -2,6 +2,8 @@ extends TestCase
 
 const PATH := "res://assets/rider/rider.glb"
 const SIDES: Array[String] = ["Left", "Right"]
+const GROUPS: PackedStringArray = ["Rider", "Head", "Helmet", "Goggles"]
+const EXPRESSIONS: Array[StringName] = [&"blink", &"eyes_closed", &"jaw_open", &"smile", &"strain"]
 const COLOUR_SLOTS: PackedStringArray = ["helmet", "helmet_accent", "goggle_lens", "jersey", "jersey_accent",
 	"armour", "trousers", "trousers_accent", "gloves", "boots", "rubber", "metal", "skin"]
 
@@ -16,8 +18,15 @@ func _skeleton(rider: Node3D) -> Skeleton3D:
 	return rider.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
 
 
-func _mesh(rider: Node3D, level: int) -> MeshInstance3D:
-	return rider.find_child("Rider_LOD%d" % level, true, false) as MeshInstance3D
+func _mesh(rider: Node3D, level: int, group: String = "Rider") -> MeshInstance3D:
+	return rider.find_child("%s_LOD%d" % [group, level], true, false) as MeshInstance3D
+
+
+func _triangles(mesh: Mesh) -> int:
+	var count: int = 0
+	for s: int in mesh.get_surface_count():
+		count += (mesh.surface_get_arrays(s)[Mesh.ARRAY_INDEX] as PackedInt32Array).size() / 3
+	return count
 
 
 func _at(skeleton: Skeleton3D, bone: String) -> Vector3:
@@ -94,27 +103,42 @@ func test_size_of_an_adult_with_feet_on_the_ground() -> void:
 	for level: int in 3:
 		var box: AABB = _mesh(rider, level).get_aabb()
 		check_between(box.position.y, -0.01, 0.01, "LOD%d sole height" % level)
-		check_between(box.end.y, 1.78, 1.88, "LOD%d helmet top" % level)
 		check_between(box.size.x, 1.75, 2.0, "LOD%d arm span" % level)
+		# Bare headed the rider stands as tall as a tall adult; the helmet adds a little.
+		check_between(_mesh(rider, level, "Head").get_aabb().end.y, 1.76, 1.82, "LOD%d crown" % level)
+	var helmet: MeshInstance3D = _mesh(rider, 0, "Helmet")
+	var top: float = (rider.find_child("Helmet", true, false) as Node3D).position.y + helmet.get_aabb().end.y
+	var origin: Vector3 = _world(helmet)
+	check_between(origin.y + helmet.get_aabb().end.y, 1.78, 1.88, "helmet top, node offset %.2f" % top)
 	rider.free()
+
+
+func _world(node: Node3D) -> Vector3:
+	# The bone attachment only settles once the skeleton has updated.
+	var attachment := node.get_parent().get_parent() as BoneAttachment3D
+	var skeleton := attachment.get_parent() as Skeleton3D
+	var head: Transform3D = skeleton.get_bone_global_rest(skeleton.find_bone("Head"))
+	return head * (node.get_parent() as Node3D).position
 
 
 func test_triangle_budgets() -> void:
 	var rider: Node3D = _rider()
-	var limits: Array = [[45000, 60000], [8000, 12000], [1800, 3000]]
+	var gear: Array = [[45000, 60000], [8000, 12000], [1800, 3000]]
+	var head: Array = [[15000, 22000], [1500, 3000], [250, 600]]
 	for level: int in 3:
-		var mesh: Mesh = _mesh(rider, level).mesh
-		var triangles: int = 0
-		for s: int in mesh.get_surface_count():
-			triangles += (mesh.surface_get_arrays(s)[Mesh.ARRAY_INDEX] as PackedInt32Array).size() / 3
-		check_between(triangles, limits[level][0], limits[level][1], "LOD%d triangles" % level)
+		var total: int = 0
+		for group: String in ["Rider", "Helmet", "Goggles"]:
+			total += _triangles(_mesh(rider, level, group).mesh)
+		check_between(total, gear[level][0], gear[level][1], "LOD%d gear triangles" % level)
+		check_between(_triangles(_mesh(rider, level, "Head").mesh), head[level][0], head[level][1],
+				"LOD%d head triangles" % level)
 	rider.free()
 
 
 func test_skin_uses_at_most_four_weights_that_sum_to_one() -> void:
 	var rider: Node3D = _rider()
-	for level: int in 3:
-		var mesh := _mesh(rider, level).mesh as ArrayMesh
+	for name: String in ["Rider_LOD0", "Rider_LOD1", "Rider_LOD2", "Head_LOD0", "Head_LOD1", "Head_LOD2"]:
+		var mesh := (rider.find_child(name, true, false) as MeshInstance3D).mesh as ArrayMesh
 		for s: int in mesh.get_surface_count():
 			check(mesh.surface_get_format(s) & Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS == 0, "four weights per vertex")
 			var arrays: Array = mesh.surface_get_arrays(s)
@@ -125,7 +149,7 @@ func test_skin_uses_at_most_four_weights_that_sum_to_one() -> void:
 			for v: int in count:
 				var sum: float = weights[v * 4] + weights[v * 4 + 1] + weights[v * 4 + 2] + weights[v * 4 + 3]
 				worst = maxf(worst, absf(sum - 1.0))
-			check(worst < 0.01, "LOD%d surface %d weights off by %.3f" % [level, s, worst])
+			check(worst < 0.01, "%s surface %d weights off by %.3f" % [name, s, worst])
 	rider.free()
 
 
@@ -133,12 +157,15 @@ func test_every_material_slot_exists() -> void:
 	var rider: Node3D = _rider()
 	for level: int in 2:
 		for slot: String in COLOUR_SLOTS:
-			check(_surface(_mesh(rider, level).mesh, slot) >= 0, "LOD%d has slot %s" % [level, slot])
+			var found: bool = false
+			for group: String in GROUPS:
+				found = found or _surface(_mesh(rider, level, group).mesh, slot) >= 0
+			check(found, "LOD%d has slot %s" % [level, slot])
 	rider.free()
 
 
 func _tint(rider: Node3D, slot: String) -> Color:
-	var mesh: MeshInstance3D = _mesh(rider, 0)
+	var mesh: MeshInstance3D = _mesh(rider, 0, "Head" if slot == "skin" else "Rider")
 	var material: Material = mesh.get_surface_override_material(_surface(mesh.mesh, slot))
 	if material is ShaderMaterial:
 		return (material as ShaderMaterial).get_shader_parameter(&"tint")
@@ -164,11 +191,13 @@ func test_look_changes_only_the_rider_it_is_given() -> void:
 	check(_tint(third, "jersey").is_equal_approx(Color(0, 1, 0)), "third is green")
 	check(_tint(first, "skin").is_equal_approx(RiderLook.SKIN_TONES[6]), "skin tone applied")
 	check(shared.albedo_color == shared_colour, "the shared imported material is not edited")
-	for level: int in 3:
-		check(_mesh(first, level).visible == (level == 0), "only the close level shows after apply")
+	for group: String in GROUPS:
+		for level: int in 3:
+			check(_mesh(first, level, group).visible == (level == 0), "%s: only the close level shows" % group)
 	RiderLook.set_detail(first, 2)
-	check(_mesh(first, 2).visible and not _mesh(first, 0).visible, "level can be switched")
-	check(_mesh(second, 0).visible and _mesh(second, 2).visible, "switching leaves other riders alone")
+	for group: String in GROUPS:
+		check(_mesh(first, 2, group).visible and not _mesh(first, 0, group).visible, group + " level switches")
+		check(_mesh(second, 0, group).visible and _mesh(second, 2, group).visible, "other riders are left alone")
 	for rider: Node3D in [first, second, third]:
 		rider.free()
 
@@ -347,3 +376,98 @@ func test_correctives_follow_the_pose() -> void:
 
 func _at_pose(skeleton: Skeleton3D, bone: String) -> Vector3:
 	return skeleton.get_bone_global_pose(skeleton.find_bone(bone)).origin
+
+
+func test_helmet_comes_off_to_show_a_whole_head() -> void:
+	var rider: Node3D = _rider()
+	var other: Node3D = _rider()
+	var helmet := rider.find_child("Helmet", true, false) as Node3D
+	var goggles := rider.find_child("Goggles", true, false) as Node3D
+	check(helmet != null and goggles != null, "helmet and goggles are their own objects")
+	var look := RiderLook.new()
+	look.helmet_on = false
+	look.apply_to(rider)
+	RiderLook.new().apply_to(other)
+	check(not helmet.visible and not goggles.visible, "both come off")
+	check((other.find_child("Helmet", true, false) as Node3D).visible, "another rider keeps the helmet")
+	check(_mesh(rider, 0, "Head").visible, "the head stays")
+	# The whole skull is there, not just what shows through the goggles.
+	var box: AABB = _mesh(rider, 0, "Head").get_aabb()
+	check(box.size.x > 0.14 and box.size.y > 0.28 and box.size.z > 0.18, "full head, " + str(box.size))
+	rider.free()
+	other.free()
+
+
+func test_one_hair_style_shows_and_the_helmet_hides_it() -> void:
+	var rider: Node3D = _rider()
+	var look := RiderLook.new()
+	for style: String in RiderLook.HAIR:
+		look.hair = style
+		look.helmet_on = false
+		look.hair_color = Color(0.3, 0.1, 0.05)
+		look.apply_to(rider)
+		for other: String in RiderLook.HAIR:
+			var mesh := rider.find_child("Hair_" + other, true, false) as MeshInstance3D
+			check(mesh != null, "hair mesh " + other)
+			check(mesh.visible == (other == style), "%s worn: %s visible is %s" % [style, other, mesh.visible])
+		var worn := rider.find_child("Hair_" + style, true, false) as MeshInstance3D
+		check((worn.get_surface_override_material(0) as BaseMaterial3D).albedo_color.is_equal_approx(look.hair_color),
+				"hair takes the colour")
+		var box: AABB = worn.get_aabb()
+		check(box.end.y > _mesh(rider, 0, "Head").get_aabb().end.y - 0.002, style + " reaches the crown")
+		check(box.position.y > 1.60, style + " stays on the head")
+		RiderLook.set_detail(rider, 2)
+		check(not worn.visible, "no hair far off")
+		RiderLook.set_detail(rider, 0)
+		check(worn.visible, "hair returns close up")
+		look.helmet_on = true
+		look.apply_to(rider)
+		check(not worn.visible, style + " is hidden under the helmet")
+		RiderLook.set_detail(rider, 0)
+		check(not worn.visible, "and stays hidden when the level is set")
+	rider.free()
+
+
+func test_helmet_origin_sits_inside_it_and_it_covers_the_head() -> void:
+	var rider: Node3D = _rider()
+	var helmet: MeshInstance3D = _mesh(rider, 0, "Helmet")
+	var box: AABB = helmet.get_aabb()
+	check(box.get_center().length() < 0.06, "origin near the middle of the helmet, " + str(box.get_center()))
+	check(box.position.z < -0.18 and box.end.z < 0.19, "peak points to -Z")
+	var at: Vector3 = _world(helmet)
+	var skull: AABB = _mesh(rider, 0, "Head").get_aabb()
+	check(at.y + box.end.y > skull.end.y + 0.01, "shell is above the crown")
+	rider.free()
+
+
+func test_face_has_expressions_that_move_the_right_places() -> void:
+	var rider: Node3D = _rider()
+	var head: MeshInstance3D = _mesh(rider, 0, "Head")
+	var mesh := head.mesh as ArrayMesh
+	var surface: int = _surface(mesh, "skin")
+	var rest: PackedVector3Array = mesh.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX]
+	var shapes: Array = mesh.surface_get_blend_shape_arrays(surface)
+	var relative: bool = mesh.blend_shape_mode == Mesh.BLEND_SHAPE_MODE_RELATIVE
+	for name: StringName in EXPRESSIONS:
+		var k: int = head.find_blend_shape_by_name(name)
+		check(k >= 0, "expression " + name)
+		if k < 0:
+			continue
+		var target: PackedVector3Array = shapes[k][Mesh.ARRAY_VERTEX]
+		var moved: int = 0
+		var lowest: float = 9.0
+		var back: int = 0
+		for v: int in rest.size():
+			var delta: Vector3 = target[v] if relative else target[v] - rest[v]
+			if delta.length() > 0.001:
+				moved += 1
+				lowest = minf(lowest, rest[v].y)
+				if rest[v].z > 0.02:
+					back += 1
+		check(moved > 20, "%s moves %d vertices" % [name, moved])
+		check(back == 0, "%s leaves the back of the head alone" % name)
+		if name == &"blink":
+			check(lowest > 1.63, "blink stays round the eyes, lowest %.3f" % lowest)
+		if name == &"jaw_open":
+			check(lowest < 1.60, "the jaw reaches the chin, lowest %.3f" % lowest)
+	rider.free()
