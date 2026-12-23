@@ -13,6 +13,8 @@ static var _info: Dictionary = {}
 static var _materials: Dictionary = {}
 static var _card: ArrayMesh
 static var _shadows: Dictionary = {}
+static var _variants: Dictionary = {} # [material name, level range] -> ShaderMaterial
+static var _ranged: Dictionary = {} # [mesh, level range] -> ArrayMesh
 
 
 static func kinds() -> Array[StringName]:
@@ -177,8 +179,33 @@ static func material_for(name: String) -> ShaderMaterial:
 	return _material(name)
 
 
+## The same mesh, drawing each instance only while it is this far from the camera (see
+## plant_level.gdshaderinc). level_range is begin, end and raggedness in metres.
+static func ranged_mesh(mesh: Mesh, level_range: Vector3) -> ArrayMesh:
+	var key: Array = [mesh.get_instance_id(), level_range]
+	if _ranged.has(key):
+		return _ranged[key]
+	var copy: ArrayMesh = (mesh as ArrayMesh).duplicate()
+	for surface: int in copy.get_surface_count():
+		var base: ShaderMaterial = copy.surface_get_material(surface) as ShaderMaterial
+		var variant_key: Array = [base.resource_name, level_range]
+		if not _variants.has(variant_key):
+			var variant: ShaderMaterial = base.duplicate() as ShaderMaterial
+			variant.set_shader_parameter(&"level_range", level_range)
+			_variants[variant_key] = variant
+		copy.surface_set_material(surface, _variants[variant_key])
+	copy.custom_aabb = (mesh as ArrayMesh).custom_aabb
+	_ranged[key] = copy
+	return copy
+
+
 static func _wind_materials() -> Array[ShaderMaterial]:
-	return [_material("foliage"), _material("leafy"), _material("grass"), _material("solid")]
+	var materials: Array[ShaderMaterial] = [_material("foliage"), _material("leafy"), _material("grass"),
+			_material("solid")]
+	for key: Array in _variants:
+		if key[0] in ["foliage", "leafy", "grass", "solid"]:
+			materials.append(_variants[key])
+	return materials
 
 
 static func _load_meta() -> void:

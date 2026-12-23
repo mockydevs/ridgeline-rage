@@ -48,6 +48,7 @@ var _tiles_waiting: Array[Vector2i] = []
 var _collision_source: Image
 var _ground: Node3D
 var _camera: Camera3D
+var _plants: PlantStreamer
 
 
 func _ready() -> void:
@@ -78,6 +79,52 @@ func _ready() -> void:
 	add_child(scenery)
 	scenery.build(self, _info)
 	_build_sky()
+	_build_plants()
+
+
+## What grows here is the map's own data: the game's plants, placed by this map's rules.
+func _build_plants() -> void:
+	var planting := MapPlanting.new()
+	var lines: Array = []
+	var curves: Array[Curve3D] = [_trail]
+	curves.append_array(_shortcuts)
+	var recorded: Array = [_info["trail"]]
+	for shortcut: Dictionary in _info["shortcuts"]:
+		recorded.append(shortcut["points"])
+	for n: int in curves.size():
+		var points: PackedVector3Array = curves[n].get_baked_points()
+		var half: PackedFloat32Array = []
+		for i: int in points.size():
+			var line: Array = recorded[n]
+			half.append(line[roundi(float(i) / maxi(points.size() - 1, 1) * (line.size() - 1))][3])
+		lines.append({"points": points, "half": half, "sight": true})
+	for road: Dictionary in _info["roads"]:
+		if road["kind"] != "rail":
+			continue
+		var points: PackedVector3Array = []
+		for point: Array in road["points"]:
+			points.append(Vector3(point[0], 0.0, point[1]))
+		var half: PackedFloat32Array = []
+		half.resize(points.size())
+		half.fill(3.2)
+		lines.append({"points": points, "half": half})
+	var jumps_at: Array = []
+	for jump: Dictionary in _info["jumps"]:
+		jumps_at.append([0, float(jump["s"])])
+	planting.setup({"heights": _heights, "cover": _cover, "control": _control, "surfaces": _info["surfaces"],
+			"lines": lines, "jumps": jumps_at,
+			"rules": JSON.parse_string(FileAccess.get_file_as_string(DATA_DIR.path_join("planting.json")))})
+	_plants = PlantStreamer.new()
+	_plants.name = "Plants"
+	_plants.setup(planting)
+	add_child(_plants)
+	if DisplayServer.get_name() != "headless":
+		_plants.prime(spawn_transform().origin)
+
+
+## The trees, bush, rocks and grass, planted around cameras and bikes.
+func plants() -> PlantStreamer:
+	return _plants
 
 
 ## The drawn terrain follows whichever camera is looking. Collision and queries never depend on it.

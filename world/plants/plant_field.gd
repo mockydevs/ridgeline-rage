@@ -24,6 +24,7 @@ var _bikes: Array[Node3D] = []
 var _nodes: Dictionary = {} # kind -> Array[MultiMeshInstance3D]
 var _placed: Dictionary = {} # kind -> Array[Transform3D]
 var _solids: Dictionary = {} # Vector2i cell -> Array of [kind, index, Transform3D]
+var _owners: Dictionary = {} # owner -> Array of the cells it added solids to
 var _bodies: Dictionary = {} # [kind, index] -> StaticBody3D
 var _shapes: Dictionary = {} # [kind, scale step] -> Shape3D
 var _cards: Dictionary = {} # kind -> {group -> far card entries}
@@ -204,6 +205,36 @@ func instances(kind: StringName) -> Array[Transform3D]:
 	var list: Array[Transform3D] = []
 	list.assign(_placed.get(kind, []))
 	return list
+
+
+## Trunks and boulders that someone else draws: list holds [kind, Transform3D]. They get bodies
+## near bikes like the field's own, until remove_solids() is called with the same owner.
+func add_solids(owner_key: Variant, list: Array) -> void:
+	remove_solids(owner_key)
+	var cells: Dictionary = {}
+	for i: int in list.size():
+		var at: Transform3D = list[i][1]
+		var cell: Vector2i = Vector2i(floori(at.origin.x / HASH_CELL), floori(at.origin.z / HASH_CELL))
+		if not _solids.has(cell):
+			_solids[cell] = []
+		(_solids[cell] as Array).append([list[i][0], [owner_key, i], at])
+		cells[cell] = true
+	_owners[owner_key] = cells.keys()
+
+
+func remove_solids(owner_key: Variant) -> void:
+	for cell: Vector2i in _owners.get(owner_key, []):
+		var kept: Array = []
+		for entry: Array in _solids[cell]:
+			if entry[1] is Array and entry[1][0] == owner_key:
+				var key: Array = [entry[0], entry[1]]
+				if _bodies.has(key):
+					(_bodies[key] as StaticBody3D).queue_free()
+					_bodies.erase(key)
+			else:
+				kept.append(entry)
+		_solids[cell] = kept
+	_owners.erase(owner_key)
 
 
 ## Creates and removes collision bodies around the given points (in global space).

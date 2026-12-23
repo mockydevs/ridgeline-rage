@@ -4,6 +4,7 @@ shader_type spatial;
 render_mode cull_disabled, depth_draw_opaque, diffuse_burley;
 
 #include "res://world/plants/plant_wind.gdshaderinc"
+#include "res://world/plants/plant_level.gdshaderinc"
 
 const int SLOTS = 64;
 const float SHEET_CELLS = 8.0;
@@ -56,6 +57,9 @@ void vertex() {
 	// Brought forward a little so that a slope behind does not cut into the card.
 	vec3 offset = (right * x * wide * mirror + up * y * size + to_camera * box.w * 0.4 * wide) * shrink;
 	VERTEX = plant_to_local(offset, MODEL_MATRIX);
+	if (plant_out_of_level(origin, MAIN_CAM_INV_VIEW_MATRIX[3].xyz)) {
+		VERTEX = vec3(0.0);
+	}
 	// A rounded normal lights the flat card like the mass of leaves it stands for.
 	card_normal = normalize(right * corner.x * mirror * 0.75 + up * (corner.y > 0.0 ? 0.6 : -0.2)
 			+ to_camera * 0.55 + vec3(0.0, 0.55, 0.0));

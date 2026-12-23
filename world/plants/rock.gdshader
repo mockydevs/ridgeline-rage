@@ -1,6 +1,8 @@
 // Triplanar weathered rock, mapped in the rock's own space so it moves with the instance.
 shader_type spatial;
 
+#include "res://world/plants/plant_level.gdshaderinc"
+
 uniform sampler2D albedo_texture : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D normal_texture : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform float tile_metres = 2.2;
@@ -22,6 +24,9 @@ void vertex() {
 	rock_up = normalize((vec4(0.0, 1.0, 0.0, 0.0) * MODEL_MATRIX).xyz);
 	rock_tint = INSTANCE_CUSTOM;
 	occlusion = COLOR.a;
+	if (plant_out_of_level(MODEL_MATRIX[3].xyz, MAIN_CAM_INV_VIEW_MATRIX[3].xyz)) {
+		VERTEX = vec3(0.0);
+	}
 }
 
 void fragment() {

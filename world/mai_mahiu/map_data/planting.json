@@ -1,0 +1,28 @@
+{
+	"seed": 20261223,
+	"valley_floor": {"height": [150, 215], "slope_deg": [5, 12]},
+	"rock": {"surfaces": ["dry_rock"], "slope_deg": [38, 50]},
+	"bush": {
+		"kinds": ["bush_searsia", "bush_croton", "bush_sand_olive", "bush_wild_olive", "climber"],
+		"dull": ["leleshwa_a", "leleshwa_b"],
+		"greens": [[1.0, 1.0, 1.0], [1.12, 1.06, 0.82], [0.68, 0.8, 0.76], [1.06, 0.98, 0.78], [0.85, 1.02, 0.84], [0.9, 0.92, 0.95]]
+	},
+	"trees": {
+		"escarpment": {"tree_round_a": 0.21, "tree_round_b": 0.11, "tree_lone": 0.012},
+		"floor": {"acacia_a": 0.07, "acacia_b": 0.045, "acacia_c": 0.03, "euphorbia_a": 0.012, "euphorbia_b": 0.008, "dead_tree": 0.012}
+	},
+	"floor_shrubs": {"leleshwa_a": 0.3, "leleshwa_b": 0.12, "thorn_scrub": 0.5, "whistling_thorn": 0.3, "aloe": 0.1},
+	"boulders": ["boulder_b", "boulder_c", "boulder_d", "boulder_d", "boulder_e", "rock_slab"],
+	"grass": {
+		"green": ["grass_verge_b", "grass_tuft", "grass_straw"],
+		"dry": [
+			["grass_red_oat", "grass_oat_pale", "grass_straw"],
+			["grass_straw", "grass_oat_pale", "grass_dry"],
+			["grass_grey", "grass_dry", "grass_tuft"]
+		],
+		"verge": ["grass_verge_a", "grass_verge_b"],
+		"green_tint": [0.84, 0.95, 0.68],
+		"dry_tint": [1.06, 0.98, 0.86],
+		"verge_tint": [0.95, 1.0, 0.9]
+	}
+}
