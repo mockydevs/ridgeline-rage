@@ -86,7 +86,11 @@ func test_scripted_throttle_moves_bike_forward() -> void:
 
 
 func test_reset_after_crash_gives_upright_bike_near_safe_spot() -> void:
-	var session: RideSession = await _load_session()
+	# Without a rider to get up, the session still respawns by itself; test_crash_flow covers the rider.
+	var session := RideSession.new()
+	session.rider_script = null
+	tree.root.add_child(session)
+	await tree.physics_frame
 	var scripted: ScriptedInput = _script(session)
 	scripted.command.throttle = 0.5
 	var positions: PackedVector3Array = PackedVector3Array()

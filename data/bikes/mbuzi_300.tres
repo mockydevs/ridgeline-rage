@@ -18,6 +18,7 @@ bar_width = 0.85
 bar_rise = 0.14
 front_tyre_width = 0.07
 rear_tyre_width = 0.1
+engine_form = "trials"
 primary = Color(0.18431373, 0.49019608, 0.30980393, 1)
 secondary = Color(0.9137255, 0.9372549, 0.9019608, 1)
 number = 3
