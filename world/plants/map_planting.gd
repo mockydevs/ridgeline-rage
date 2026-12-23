@@ -1,0 +1,677 @@
+class_name MapPlanting
+extends RefCounted
+## What grows where on a map: trees, bush, boulders, grass and ground cover, decided from the map's
+## bush cover, surfaces and slope and from its planting rules (data that comes with the map).
+##
+## Every plant comes from one cell of a grid laid over the whole map and seeded by the cell, so a
+## tile is the same whenever and wherever it is made, and tiles meet without a seam. Nothing here
+## changes after setup(), so tiles may be made on worker threads.
+
+## Big tiles hold what is seen from far off (trees, bush, boulders), small ones the low growth.
+const BIG_TILE: int = 96
+const SMALL_TILE: int = 48
+## Meshes are grouped in cells this wide.
+const CELL: int = 24
+## Instance classes: each has its own distances. BUSH covers the thicket, leleshwa included.
+enum { BUSH, TREE, SHRUB, ROCK_SMALL, ROCK_BIG, GRASS, GROUND }
+## Metres from the camera at which the near mesh, the middle mesh and the far level end.
+const RANGES: Array[Array] = [
+	[13.0, 30.0, 450.0], [40.0, 105.0, 450.0], [20.0, 45.0, 285.0], [28.0, 60.0, 160.0],
+	[35.0, 130.0, 450.0], [16.0, 30.0, 95.0], [18.0, 30.0, 45.0],
+]
+## Floats per instance in a MultiMesh buffer: a 3 x 4 transform and four of custom data.
+const STRIDE: int = 16
+
+const TREE_STEP: float = 9.0
+const BUSH_STEP: float = 2.35
+const ROCK_STEP: float = 10.0
+const GRASS_STEP: float = 0.9
+const VERGE_STEP: float = 0.62
+const GROUND_STEP: float = 1.55
+const LINE_CELL: float = 8.0
+const LINE_REACH: float = 8.0
+const LOW_CELL: float = 2.0
+## Nothing solid comes nearer than this to the edge of anything wheels or trains use.
+const SOLID_CLEAR: float = 1.25
+## Seconds of warning turned into metres of clear view at trail speeds.
+const SIGHT: float = 28.0
+## Where the view must stay open, no plant stands taller than this.
+const LOW_HEIGHT: float = 1.0
+## Cover edge distances are stored up to this far.
+const EDGE_FAR: float = 3.9
+
+var _heights: PackedFloat32Array
+var _cover: PackedByteArray
+var _control: PackedInt32Array
+var _size: int = 0
+var _half: int = 0
+var _rules: Dictionary = {}
+var _seed: int = 0
+var _rock_slots: Dictionary = {}
+var _kinds: Array[StringName] = []
+var _index: Dictionary = {} # kind -> index
+var _radius: PackedFloat32Array = []
+var _tall: PackedFloat32Array = []
+var _solid: PackedFloat32Array = [] # reach of the collision shape at size 1, 0 when there is none
+var _card: PackedInt32Array = [] # far card slot, -1 when the far level is a mesh
+var _segments: Dictionary = {} # cell -> Array of [Vector2, Vector2, half]
+var _low: Dictionary = {} # cell -> true
+var _species: FastNoiseLite = FastNoiseLite.new()
+var _patches: FastNoiseLite = FastNoiseLite.new()
+
+
+## data: heights (row-major, size x size posts 1 m apart, centred on the origin), cover (four bytes
+## a post: bush, darkening, distance to unpaved and to paved edges), control (Terrain3D words),
+## surfaces (id of each texture slot), lines (each {points: PackedVector3Array, half:
+## PackedFloat32Array, sight: bool}), jumps (each [line index, metres along it]), rules.
+func setup(data: Dictionary) -> void:
+	_heights = data["heights"]
+	_cover = data["cover"]
+	_control = data["control"]
+	_size = roundi(sqrt(float(_heights.size())))
+	_half = _size >> 1
+	_rules = data["rules"]
+	_seed = int(_rules.get("seed", 1))
+	var ids: Array = data["surfaces"]
+	for slot: int in ids.size():
+		if String(ids[slot]) in _rules["rock"]["surfaces"]:
+			_rock_slots[slot] = true
+	_species.seed = _seed + 101
+	_species.frequency = 0.035
+	_patches.seed = _seed
+	_patches.frequency = 0.07
+	for kind: StringName in PlantLibrary.kinds():
+		var info: Dictionary = PlantLibrary.scene_info(kind)
+		var collision: Dictionary = info["collision"]
+		var reach: float = 0.0
+		if collision["type"] == &"cylinder":
+			reach = (collision["shape"] as CylinderShape3D).radius
+		elif collision["shape"] != null:
+			reach = float(info["radius"])
+		_index[kind] = _kinds.size()
+		_kinds.append(kind)
+		_radius.append(float(info["radius"]))
+		_tall.append(float(info["height"]))
+		_solid.append(reach)
+		var board: Dictionary = info["billboard"]
+		_card.append(-1 if board.is_empty() else int(board["slot"]))
+	for line: Dictionary in data["lines"]:
+		_add_line(line["points"], line["half"])
+	for line: Dictionary in data["lines"]:
+		if line.get("sight", false):
+			_add_sight(line["points"], line["half"])
+	for jump: Array in data.get("jumps", []):
+		_add_landing(data["lines"][jump[0]], jump[1])
+
+
+func kind_name(index: int) -> StringName:
+	return _kinds[index]
+
+
+## The transforms in a buffer.
+static func transforms(buffer: PackedFloat32Array) -> Array[Transform3D]:
+	var list: Array[Transform3D] = []
+	for i: int in range(0, buffer.size(), STRIDE):
+		list.append(Transform3D(
+				Vector3(buffer[i], buffer[i + 4], buffer[i + 8]),
+				Vector3(buffer[i + 1], buffer[i + 5], buffer[i + 9]),
+				Vector3(buffer[i + 2], buffer[i + 6], buffer[i + 10]),
+				Vector3(buffer[i + 3], buffer[i + 7], buffer[i + 11])))
+	return list
+
+
+# Ground.
+
+## The same triangles as the map's collision.
+func height_at(x: float, z: float) -> float:
+	var gx: float = clampf(x + _half, 0.0, _size - 1)
+	var gz: float = clampf(z + _half, 0.0, _size - 1)
+	var ix: int = mini(int(gx), _size - 2)
+	var iz: int = mini(int(gz), _size - 2)
+	var fx: float = gx - ix
+	var fz: float = gz - iz
+	var i: int = iz * _size + ix
+	var near: float = _heights[i]
+	var far: float = _heights[i + _size + 1]
+	if fx >= fz:
+		var east: float = _heights[i + 1]
+		return near + (east - near) * fx + (far - east) * fz
+	var south: float = _heights[i + _size]
+	return near + (far - south) * fx + (south - near) * fz
+
+
+func _post(x: float, z: float) -> int:
+	return clampi(roundi(z + _half), 0, _size - 1) * _size + clampi(roundi(x + _half), 0, _size - 1)
+
+
+func _slope(x: float, z: float) -> float:
+	# Straight from the posts: this runs for every plant.
+	var i: int = clampi(roundi(z + _half), 1, _size - 2) * _size + clampi(roundi(x + _half), 1, _size - 2)
+	var dx: float = (_heights[i + 1] - _heights[i - 1]) * 0.5
+	var dz: float = (_heights[i + _size] - _heights[i - _size]) * 0.5
+	return rad_to_deg(atan(sqrt(dx * dx + dz * dz)))
+
+
+func _bush(x: float, z: float) -> float:
+	return _cover[_post(x, z) * 4] / 255.0
+
+
+## Metres outside the nearest road or trail edge on the cover map, no more than about 4.
+func _map_edge(x: float, z: float) -> float:
+	var i: int = _post(x, z) * 4
+	return mini(_cover[i + 2], _cover[i + 3]) / 32.0 - 4.0
+
+
+## Metres outside the edge of the nearest trail, shortcut or railway; large when none is near.
+func line_clearance(x: float, z: float) -> float:
+	var best: float = 99.0
+	var at: Vector2 = Vector2(x, z)
+	for segment: Array in _segments.get(Vector2i(floori(x / LINE_CELL), floori(z / LINE_CELL)), []):
+		var closest: Vector2 = Geometry2D.get_closest_point_to_segment(at, segment[0], segment[1])
+		best = minf(best, at.distance_to(closest) - float(segment[2]))
+	return best
+
+
+## Metres outside the edge of anything wheels or trains use.
+func clearance(x: float, z: float) -> float:
+	var edge: float = _map_edge(x, z)
+	if edge >= EDGE_FAR:
+		return minf(line_clearance(x, z), 99.0)
+	return minf(edge, line_clearance(x, z))
+
+
+## True when something solid reaching this far may stand here.
+func _solid_room(x: float, z: float, reach: float) -> bool:
+	if line_clearance(x, z) - reach < SOLID_CLEAR:
+		return false
+	if _map_edge(x, z) - 0.5 < SOLID_CLEAR:
+		return false
+	for i: int in 8:
+		var angle: float = TAU * i / 8.0
+		if _map_edge(x + cos(angle) * reach, z + sin(angle) * reach) - 0.5 < SOLID_CLEAR:
+			return false
+	return true
+
+
+## True where the view along a trail must stay open.
+func is_low(x: float, z: float) -> bool:
+	return _low.has(Vector2i(floori(x / LOW_CELL), floori(z / LOW_CELL)))
+
+
+func _add_line(points: PackedVector3Array, half: PackedFloat32Array) -> void:
+	for i: int in points.size() - 1:
+		var a: Vector2 = Vector2(points[i].x, points[i].z)
+		var b: Vector2 = Vector2(points[i + 1].x, points[i + 1].z)
+		var reach: float = half[i] + LINE_REACH
+		var low: Vector2 = a.min(b) - Vector2(reach, reach)
+		var high: Vector2 = a.max(b) + Vector2(reach, reach)
+		for x: int in range(floori(low.x / LINE_CELL), floori(high.x / LINE_CELL) + 1):
+			for y: int in range(floori(low.y / LINE_CELL), floori(high.y / LINE_CELL) + 1):
+				var key: Vector2i = Vector2i(x, y)
+				if not _segments.has(key):
+					_segments[key] = []
+				(_segments[key] as Array).append([a, b, half[i]])
+
+
+func _mark_low(at: Vector2) -> void:
+	_low[Vector2i(floori(at.x / LOW_CELL), floori(at.y / LOW_CELL))] = true
+
+
+## From every few metres of the trail, the sight line to the trail SIGHT metres on: inside bends
+## and hairpins it leaves the trail, and nothing tall may stand under it.
+func _add_sight(points: PackedVector3Array, half: PackedFloat32Array) -> void:
+	var run: PackedFloat32Array = _lengths(points)
+	var ahead: int = 0
+	var last: float = -10.0
+	for i: int in points.size():
+		if run[i] - last < 3.0:
+			continue
+		last = run[i]
+		while ahead < points.size() - 1 and run[ahead] - run[i] < SIGHT:
+			ahead += 1
+		var a: Vector2 = Vector2(points[i].x, points[i].z)
+		var b: Vector2 = Vector2(points[ahead].x, points[ahead].z)
+		var length: float = a.distance_to(b)
+		var side: Vector2 = (b - a).orthogonal().normalized()
+		var d: float = 2.0
+		while d < length:
+			var at: Vector2 = a.lerp(b, d / length)
+			if line_clearance(at.x, at.y) > 0.0:
+				_mark_low(at)
+				_mark_low(at + side * 1.4)
+				_mark_low(at - side * 1.4)
+			d += 1.2
+
+
+## A jump's landing and its sides.
+func _add_landing(line: Dictionary, lip: float) -> void:
+	var points: PackedVector3Array = line["points"]
+	var half: PackedFloat32Array = line["half"]
+	var run: PackedFloat32Array = _lengths(points)
+	for i: int in points.size() - 1:
+		if run[i] < lip or run[i] > lip + 35.0:
+			continue
+		var a: Vector2 = Vector2(points[i].x, points[i].z)
+		var side: Vector2 = (Vector2(points[i + 1].x, points[i + 1].z) - a).orthogonal().normalized()
+		var across: float = -half[i] - 6.0
+		while across <= half[i] + 6.0:
+			_mark_low(a + side * across)
+			across += 1.2
+
+
+static func _lengths(points: PackedVector3Array) -> PackedFloat32Array:
+	var run: PackedFloat32Array = [0.0]
+	for i: int in range(1, points.size()):
+		run.append(run[i - 1] + points[i].distance_to(points[i - 1]))
+	return run
+
+
+# Tiles.
+
+## Trees, bush, shrubs and boulders of one big tile. Returns {cells: cell -> {key -> buffer},
+## cards: class -> buffer, far: key -> buffer (kinds whose far level is a mesh),
+## solids: [kind, Transform3D], bounds: AABB}.
+func big_tile(tile: Vector2i) -> Dictionary:
+	var out: _Tile = _Tile.new(self, Rect2(Vector2(tile * BIG_TILE), Vector2(BIG_TILE, BIG_TILE)))
+	_trees(out)
+	_thicket(out)
+	_boulders(out)
+	return out.result()
+
+
+## Grass and ground cover of one small tile, in the same form.
+func small_tile(tile: Vector2i) -> Dictionary:
+	var out: _Tile = _Tile.new(self, Rect2(Vector2(tile * SMALL_TILE), Vector2(SMALL_TILE, SMALL_TILE)))
+	_grass(out)
+	_verge(out)
+	_ground_cover(out)
+	return out.result()
+
+
+static func key_of(kind_index: int, group: int) -> int:
+	return kind_index * 16 + group
+
+
+class _Tile:
+	var planting: MapPlanting
+	var area: Rect2
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	var cells: Dictionary = {} # cell -> {key -> Array of float}
+	var heights: Dictionary = {} # cell -> Vector2(lowest, highest)
+	var cards: Dictionary = {} # class -> Array of float
+	var far: Dictionary = {} # key -> Array of float
+	var solids: Array = []
+	var low: float = INF
+	var high: float = -INF
+
+	func _init(p_planting: MapPlanting, p_area: Rect2) -> void:
+		planting = p_planting
+		# Nothing is planted past the ground.
+		var limit: float = planting._half - 8.0
+		area = p_area.intersection(Rect2(-limit, -limit, limit * 2.0, limit * 2.0))
+
+	## Seeds the generator for one cell of one layer.
+	func seed_cell(column: int, row: int, layer: int) -> void:
+		rng.seed = hash(Vector3i(column, row, layer * 7919 + planting._seed))
+
+	func add(kind: int, group: int, x: float, y: float, z: float, size: Vector2, yaw: float,
+			align: float, tint: Color) -> void:
+		var basis: Basis = Basis(Vector3.UP, yaw)
+		if align > 0.0:
+			var up: Vector3 = Vector3(planting.height_at(x - 0.5, z) - planting.height_at(x + 0.5, z), 1.0,
+					planting.height_at(x, z - 0.5) - planting.height_at(x, z + 0.5)).normalized()
+			basis = Basis(Quaternion(Vector3.UP, Vector3.UP.lerp(up, align).normalized())) * basis
+		basis = basis.scaled_local(Vector3(size.x, size.y, size.x))
+		low = minf(low, y)
+		high = maxf(high, y + planting._tall[kind] * size.y)
+		# From the spot, not the generator: a cluster cut by a tile edge must come out the same.
+		var own: Color = PlantField.default_colour(Vector3(x, 0.0, z))
+		var instance: Array = [basis.x.x, basis.y.x, basis.z.x, x, basis.x.y, basis.y.y, basis.z.y, y,
+				basis.x.z, basis.y.z, basis.z.z, z, own.r * tint.r - 1.0, own.g * tint.g - 1.0,
+				own.b * tint.b - 1.0, 0.0]
+		var cell: Vector2i = Vector2i(floori(x / MapPlanting.CELL), floori(z / MapPlanting.CELL))
+		if not cells.has(cell):
+			cells[cell] = {}
+		var key: int = MapPlanting.key_of(kind, group)
+		var lists: Dictionary = cells[cell]
+		var spread: Vector2 = heights.get(cell, Vector2(y, y))
+		heights[cell] = Vector2(minf(spread.x, y), maxf(spread.y, y + planting._tall[kind] * size.y))
+		if not lists.has(key):
+			lists[key] = []
+		(lists[key] as Array).append_array(instance)
+		var slot: int = planting._card[kind]
+		if slot >= 0:
+			if not cards.has(group):
+				cards[group] = []
+			instance[15] = slot + 1.0
+			(cards[group] as Array).append_array(instance)
+		else:
+			if not far.has(key):
+				far[key] = []
+			(far[key] as Array).append_array(instance)
+		if planting._solid[kind] > 0.0:
+			solids.append([planting._kinds[kind], Transform3D(basis, Vector3(x, y, z))])
+
+	func result() -> Dictionary:
+		var packed_cells: Dictionary = {}
+		for cell: Vector2i in cells:
+			var lists: Dictionary = {}
+			for key: int in cells[cell]:
+				lists[key] = PackedFloat32Array(cells[cell][key])
+			packed_cells[cell] = lists
+		var packed_cards: Dictionary = {}
+		for group: int in cards:
+			packed_cards[group] = PackedFloat32Array(cards[group])
+		var packed_far: Dictionary = {}
+		for key: int in far:
+			packed_far[key] = PackedFloat32Array(far[key])
+		if low > high:
+			low = 0.0
+			high = 0.0
+		return {"cells": packed_cells, "heights": heights, "cards": packed_cards, "far": packed_far, "solids": solids,
+				"bounds": AABB(Vector3(area.position.x - 8.0, low - 3.0, area.position.y - 8.0),
+						Vector3(area.size.x + 16.0, high - low + 6.0, area.size.y + 16.0))}
+
+
+# What the ground is like.
+
+## 1 on the flat, low floor of the valley.
+func _floorness(y: float, slope: float) -> float:
+	var floor_rules: Dictionary = _rules["valley_floor"]
+	var heights: Array = floor_rules["height"]
+	var slopes: Array = floor_rules["slope_deg"]
+	return (1.0 - smoothstep(heights[0], heights[1], y)) * (1.0 - smoothstep(slopes[0], slopes[1], slope))
+
+
+## 1 on bare rock and scree.
+func _rockiness(x: float, z: float, slope: float) -> float:
+	var word: int = _control[_post(x, z)]
+	var slot: int = (word >> 22) & 31 if (word >> 14) & 255 > 127 else (word >> 27) & 31
+	if _rock_slots.has(slot):
+		return 1.0
+	var slopes: Array = _rules["rock"]["slope_deg"]
+	return smoothstep(slopes[0], slopes[1], slope)
+
+
+## The bush cover, carried up to the edges of trails and roads: the map keeps a few metres bare
+## there, where bush in fact leans in.
+func _thickness(x: float, z: float) -> float:
+	var cover: float = _bush(x, z)
+	if _map_edge(x, z) < EDGE_FAR:
+		cover = maxf(cover, 0.9 * maxf(maxf(_bush(x + 6.0, z), _bush(x - 6.0, z)),
+				maxf(_bush(x, z + 6.0), _bush(x, z - 6.0))))
+	return cover
+
+
+## Positive in a gully, negative on a spur.
+func _hollow(x: float, z: float) -> float:
+	var i: int = clampi(roundi(z + _half), 8, _size - 9) * _size + clampi(roundi(x + _half), 8, _size - 9)
+	return (_heights[i + 8] + _heights[i - 8] + _heights[i + 8 * _size] + _heights[i - 8 * _size]) * 0.25 - _heights[i]
+
+
+static func _colour(list: Array) -> Color:
+	return Color(list[0], list[1], list[2])
+
+
+func _weighted(table: Dictionary, roll: float) -> StringName:
+	var total: float = 0.0
+	for name: String in table:
+		total += float(table[name])
+	var left: float = roll * total
+	for name: String in table:
+		left -= float(table[name])
+		if left <= 0.0:
+			return StringName(name)
+	return StringName(table.keys()[-1])
+
+
+static func _total(table: Dictionary) -> float:
+	var total: float = 0.0
+	for name: String in table:
+		total += float(table[name])
+	return total
+
+
+# Layers.
+
+func _trees(out: _Tile) -> void:
+	var rng: RandomNumberGenerator = out.rng
+	var bush_country: Dictionary = _rules["trees"]["escarpment"]
+	var floor_country: Dictionary = _rules["trees"]["floor"]
+	var greens: Array = _rules["bush"]["greens"]
+	var cell_area: float = TREE_STEP * TREE_STEP / 100.0
+	for column: int in range(floori(out.area.position.x / TREE_STEP), ceili(out.area.end.x / TREE_STEP)):
+		for row: int in range(floori(out.area.position.y / TREE_STEP), ceili(out.area.end.y / TREE_STEP)):
+			out.seed_cell(column, row, 1)
+			var x: float = (column + rng.randf()) * TREE_STEP
+			var z: float = (row + rng.randf()) * TREE_STEP
+			if not out.area.has_point(Vector2(x, z)):
+				continue
+			var roll: float = rng.randf()
+			var pick: float = rng.randf()
+			var size: float = rng.randf_range(0.8, 1.15)
+			var y: float = height_at(x, z)
+			var slope: float = _slope(x, z)
+			var on_floor: bool = _floorness(y, slope) > pick
+			var table: Dictionary = floor_country if on_floor else bush_country
+			var chance: float = _total(table) * cell_area
+			var tint: Color = Color(1.1, 1.18, 0.85)
+			if not on_floor:
+				var hollow: float = _hollow(x, z)
+				chance *= clampf(0.9 + hollow * 0.6, 0.15, 1.8) * smoothstep(0.1, 0.5, _thickness(x, z))
+				tint = _colour(greens[rng.randi_range(0, greens.size() - 1)])
+			if roll > chance or _rockiness(x, z, slope) > 0.7 or is_low(x, z):
+				continue
+			var kind: int = _index[_weighted(table, rng.randf())]
+			if not _solid_room(x, z, _solid[kind] * size) or clearance(x, z) < 2.2:
+				continue
+			out.add(kind, TREE, x, y - 0.03, z, Vector2(size, size), rng.randf() * TAU, 0.0, tint)
+
+
+func _thicket(out: _Tile) -> void:
+	var rng: RandomNumberGenerator = out.rng
+	var bush: Dictionary = _rules["bush"]
+	var kinds: Array = bush["kinds"]
+	var dull: Array = bush["dull"]
+	var greens: Array = bush["greens"]
+	var shrubs: Dictionary = _rules["floor_shrubs"]
+	var shrub_chance: float = _total(shrubs) * BUSH_STEP * BUSH_STEP / 100.0
+	for column: int in range(floori(out.area.position.x / BUSH_STEP), ceili(out.area.end.x / BUSH_STEP)):
+		for row: int in range(floori(out.area.position.y / BUSH_STEP), ceili(out.area.end.y / BUSH_STEP)):
+			out.seed_cell(column, row, 2)
+			var x: float = (column + rng.randf()) * BUSH_STEP
+			var z: float = (row + rng.randf()) * BUSH_STEP
+			if not out.area.has_point(Vector2(x, z)):
+				continue
+			var thick: float = _thickness(x, z)
+			if thick < 0.04:
+				continue
+			var clear: float = clearance(x, z)
+			if clear < 0.35:
+				continue
+			var y: float = height_at(x, z)
+			var slope: float = _slope(x, z)
+			var floorness: float = _floorness(y, slope)
+			var size: float = rng.randf_range(0.7, 1.3)
+			var width: float = rng.randf_range(0.85, 1.18)
+			var height: float = rng.randf_range(0.75, 1.25)
+			var group: int = BUSH
+			var kind: int = 0
+			var tint: Color = Color.WHITE
+			var rocky: float = _rockiness(x, z, slope)
+			var bare: float = 1.0 - 0.65 * rocky
+			size *= 1.0 - 0.3 * rocky
+			if rng.randf() < floorness:
+				# The valley floor: scattered grey-green shrubs, clumped where the cover is higher.
+				if rng.randf() > shrub_chance * bare * (0.3 + 2.0 * thick):
+					continue
+				kind = _index[_weighted(shrubs, rng.randf())]
+				group = SHRUB
+				size = rng.randf_range(0.65, 1.1)
+			else:
+				if rng.randf() > smoothstep(0.05, 0.45, thick) * bare:
+					continue
+				var hollow: float = _hollow(x, z)
+				var choice: float = rng.randf()
+				var zone: float = _species.get_noise_2d(x, z) * 2.2 + (choice - 0.5) * 1.1
+				var name: String = kinds[clampi(floori((zone + 0.9) / 1.8 * kinds.size()), 0, kinds.size() - 1)]
+				tint = _colour(greens[rng.randi_range(0, greens.size() - 1)])
+				var altitude: float = clampf((y - 150.0) / 450.0, 0.0, 1.0)
+				size *= 1.0 + clampf(hollow * 0.18, -0.2, 0.3)
+				if _species.get_noise_2d(z * 1.7, x * 1.7) > altitude * 0.9 + 0.05:
+					name = dull[0] if choice < 0.6 else dull[1]
+					tint = Color(0.7, 0.8, 0.66)
+					size *= 0.82
+				elif hollow > 0.6:
+					tint = Color(tint.r * 0.82, tint.g * 0.86, tint.b * 0.86)
+				kind = _index[StringName(name)]
+			# Smaller towards an edge, so that it steps down to the grass and leans in.
+			size *= lerpf(0.5, 1.0, clampf(clear / 3.5, 0.0, 1.0))
+			if is_low(x, z):
+				size = minf(size, LOW_HEIGHT / (_tall[kind] * height))
+			var reach: float = _radius[kind] * size * width
+			# Never over the riding line: at most a little past its edge.
+			if clear < reach * 0.6:
+				size *= clear / (reach * 0.6)
+				if size < 0.2:
+					continue
+			var sink: float = minf((0.1 + slope * 0.006) * size, 0.5)
+			out.add(kind, group, x, y - sink, z, Vector2(size * width, size * height), rng.randf() * TAU,
+					0.0, tint)
+
+
+func _boulders(out: _Tile) -> void:
+	var rng: RandomNumberGenerator = out.rng
+	var kinds: Array = _rules["boulders"]
+	var from: Vector2i = Vector2i((out.area.position / ROCK_STEP).floor()) - Vector2i.ONE
+	var to: Vector2i = Vector2i((out.area.end / ROCK_STEP).ceil()) + Vector2i.ONE
+	for column: int in range(from.x, to.x):
+		for row: int in range(from.y, to.y):
+			out.seed_cell(column, row, 3)
+			var cx: float = (column + rng.randf()) * ROCK_STEP
+			var cz: float = (row + rng.randf()) * ROCK_STEP
+			var roll: float = rng.randf()
+			if not out.area.grow(7.0).has_point(Vector2(cx, cz)):
+				continue
+			var slope: float = _slope(cx, cz)
+			var rocky: float = _rockiness(cx, cz, slope)
+			var chance: float = lerpf(0.035, 0.6, rocky)
+			if _floorness(height_at(cx, cz), slope) > 0.5:
+				chance = 0.07
+			elif _hollow(cx, cz) < -0.5:
+				chance += 0.15
+			if roll > chance:
+				continue
+			for i: int in rng.randi_range(2, 6):
+				var x: float = cx + rng.randf_range(-4.5, 4.5)
+				var z: float = cz + rng.randf_range(-4.5, 4.5)
+				var size: float = rng.randf_range(0.8, 1.7)
+				var name: String = kinds[rng.randi_range(0, kinds.size() - 1)]
+				var tint: Color = Color(rng.randf_range(1.3, 1.6), rng.randf_range(1.05, 1.2),
+						rng.randf_range(0.72, 0.88))
+				var yaw: float = rng.randf() * TAU
+				var kind: int = _index[StringName(name)]
+				if not out.area.has_point(Vector2(x, z)) or not _solid_room(x, z, _radius[kind] * size):
+					continue
+				if is_low(x, z) and _tall[kind] * size > LOW_HEIGHT:
+					continue
+				var group: int = ROCK_BIG if _radius[kind] > 0.6 and name != "rock_slab" else ROCK_SMALL
+				out.add(kind, group, x, height_at(x, z) - 0.08 * size, z, Vector2(size, size), yaw, 0.6, tint)
+
+
+func _grass(out: _Tile) -> void:
+	var rng: RandomNumberGenerator = out.rng
+	var grass: Dictionary = _rules["grass"]
+	var green: Array = grass["green"]
+	var dry: Array = grass["dry"]
+	var green_tint: Color = _colour(grass["green_tint"])
+	var dry_tint: Color = _colour(grass["dry_tint"])
+	for column: int in range(floori(out.area.position.x / GRASS_STEP), ceili(out.area.end.x / GRASS_STEP)):
+		for row: int in range(floori(out.area.position.y / GRASS_STEP), ceili(out.area.end.y / GRASS_STEP)):
+			out.seed_cell(column, row, 4)
+			var x: float = (column + rng.randf()) * GRASS_STEP
+			var z: float = (row + rng.randf()) * GRASS_STEP
+			if not out.area.has_point(Vector2(x, z)) or clearance(x, z) < 0.3:
+				continue
+			var thick: float = _thickness(x, z)
+			var y: float = height_at(x, z)
+			var slope: float = _slope(x, z)
+			var on_floor: bool = _floorness(y, slope) > rng.randf()
+			var patch: float = _patches.get_noise_2d(x, z)
+			# Under closed bush no grass shows.
+			var chance: float = clampf(0.62 + patch * 1.1, 0.08, 0.9) if on_floor \
+					else lerpf(0.85, 0.12, smoothstep(0.2, 0.75, thick))
+			chance *= 1.0 - 0.85 * _rockiness(x, z, slope)
+			if rng.randf() > chance:
+				continue
+			var names: Array = green
+			var tint: Color = green_tint
+			if on_floor:
+				names = dry[clampi(floori((_species.get_noise_2d(x, z) + 0.6) / 1.2 * dry.size()), 0, dry.size() - 1)]
+				tint = dry_tint
+			var name: String = names[rng.randi_range(0, names.size() - 1)]
+			var size: float = rng.randf_range(0.6, 1.15) * clampf(1.0 + patch * 0.6, 0.7, 1.3)
+			out.add(_index[StringName(name)], GRASS, x, y - 0.02, z, Vector2(size, size), rng.randf() * TAU,
+					0.3, tint)
+
+
+## A band of tall grass along trails and roads.
+func _verge(out: _Tile) -> void:
+	var rng: RandomNumberGenerator = out.rng
+	var grass: Dictionary = _rules["grass"]
+	var kinds: Array = grass["verge"]
+	var tint: Color = _colour(grass["verge_tint"])
+	var dry_tint: Color = _colour(grass["dry_tint"])
+	for column: int in range(floori(out.area.position.x / VERGE_STEP), ceili(out.area.end.x / VERGE_STEP)):
+		for row: int in range(floori(out.area.position.y / VERGE_STEP), ceili(out.area.end.y / VERGE_STEP)):
+			var x: float = column * VERGE_STEP
+			var z: float = row * VERGE_STEP
+			if _map_edge(x, z) > 3.3:
+				continue
+			out.seed_cell(column, row, 5)
+			x += rng.randf() * VERGE_STEP
+			z += rng.randf() * VERGE_STEP
+			if not out.area.has_point(Vector2(x, z)):
+				continue
+			var clear: float = clearance(x, z)
+			if clear < 0.12 or clear > 2.8:
+				continue
+			# Slow noise along the road: tall stretches, short ones and a few gaps.
+			var swell: float = _patches.get_noise_2d(x * 3.1, z * 3.1)
+			if rng.randf() < clampf(-swell * 2.2 - 0.2, 0.0, 0.8) + 0.1 + 0.35 * smoothstep(1.6, 2.8, clear):
+				continue
+			var y: float = height_at(x, z)
+			var slope: float = _slope(x, z)
+			if rng.randf() < _rockiness(x, z, slope) * 0.8:
+				continue
+			var edge: bool = clear < 0.55
+			var tall: bool = rng.randf() < (0.2 if edge else 0.6)
+			var size: float = rng.randf_range(0.8, 1.2) * clampf(1.0 + swell * 1.1, 0.55, 1.4) * (0.6 if edge else 1.0)
+			var kind: int = _index[StringName(kinds[0] if tall else kinds[1])]
+			if is_low(x, z):
+				size = minf(size, LOW_HEIGHT / _tall[kind])
+			out.add(kind, GRASS, x, y - 0.02, z, Vector2(size, size), rng.randf() * TAU, 0.3,
+					dry_tint if _floorness(y, slope) > 0.6 else tint)
+
+
+func _ground_cover(out: _Tile) -> void:
+	var rng: RandomNumberGenerator = out.rng
+	var cover: int = _index[&"ground_cover"]
+	var litter: int = _index[&"ground_litter"]
+	for column: int in range(floori(out.area.position.x / GROUND_STEP), ceili(out.area.end.x / GROUND_STEP)):
+		for row: int in range(floori(out.area.position.y / GROUND_STEP), ceili(out.area.end.y / GROUND_STEP)):
+			out.seed_cell(column, row, 6)
+			var x: float = (column + rng.randf()) * GROUND_STEP
+			var z: float = (row + rng.randf()) * GROUND_STEP
+			if not out.area.has_point(Vector2(x, z)):
+				continue
+			var roll: float = rng.randf()
+			if roll > clampf(0.45 + _patches.get_noise_2d(x, z), 0.05, 0.8) or clearance(x, z) < 0.8:
+				continue
+			var y: float = height_at(x, z)
+			if _floorness(y, _slope(x, z)) < 0.5 and _bush(x, z) > 0.75:
+				continue
+			var twiggy: bool = _patches.get_noise_2d(z * 2.0, x * 2.0) > 0.28
+			var size: float = rng.randf_range(0.7, 1.2)
+			out.add(litter if twiggy else cover, GROUND, x, y, z, Vector2(size, size), rng.randf() * TAU, 1.0,
+					Color.WHITE)

@@ -16,6 +16,7 @@ func _init(p_case: TestCase, assist: Bike.Assist = Bike.Assist.STANDARD) -> void
 	if not is_instance_valid(park):
 		park = TestPark.new()
 		case.tree.root.add_child(park)
+		TestCase.share(park)
 	bike = Bike.new()
 	bike.setup((load("res://data/bikes/savanna_450.tres") as BikeModel).spec)
 	bike.ground = park

@@ -23,14 +23,11 @@ const TILES: int = 17
 const TILES_PER_STEP: int = 6 ## collision tiles away from every line, built after loading
 const SPAWN_AT: float = 10.0 ## metres along the trail
 
-## Texture slot: name of the packed set and the metres one copy covers. The last is the bush seen
-## from above, which no surface uses: it is painted over the cover map at a distance.
+## Texture slot: name of the packed set and the metres one copy covers.
 const TEXTURES: Array[Array] = [
 	["hardpack", 3.2], ["murram", 3.6], ["gravel", 2.6], ["litter", 3.4],
 	["rock_wall", 7.0], ["tarmac", 3.0], ["dust", 4.0], ["rock_ledge", 5.0],
-	["canopy", 32.0],
 ]
-const CANOPY_SLOT: int = 8
 
 ## Places along the trail, in metres from the start.
 
@@ -48,6 +45,7 @@ var _tiles_waiting: Array[Vector2i] = []
 var _collision_source: Image
 var _ground: Node3D
 var _camera: Camera3D
+var _plants: PlantStreamer
 
 
 func _ready() -> void:
@@ -78,6 +76,61 @@ func _ready() -> void:
 	add_child(scenery)
 	scenery.build(self, _info)
 	_build_sky()
+	_build_plants()
+
+
+## What grows here is the map's own data: the game's plants, placed by this map's rules.
+func _build_plants() -> void:
+	var planting := MapPlanting.new()
+	var lines: Array = []
+	var curves: Array[Curve3D] = [_trail]
+	curves.append_array(_shortcuts)
+	var recorded: Array = [_info["trail"]]
+	for shortcut: Dictionary in _info["shortcuts"]:
+		recorded.append(shortcut["points"])
+	for n: int in curves.size():
+		var baked: PackedVector3Array = curves[n].get_baked_points()
+		var line: Array = recorded[n]
+		var points: PackedVector3Array = []
+		var half: PackedFloat32Array = []
+		# Every other point: 2 m chords stay within a few centimetres of the tightest bend.
+		for i: int in range(0, baked.size() + 1, 2):
+			var at: int = mini(i, baked.size() - 1)
+			points.append(baked[at])
+			half.append(line[roundi(float(at) / maxi(baked.size() - 1, 1) * (line.size() - 1))][3])
+		lines.append({"points": points, "half": half, "sight": true})
+	for road: Dictionary in _info["roads"]:
+		if road["kind"] != "rail":
+			continue
+		var points: PackedVector3Array = []
+		for point: Array in road["points"]:
+			points.append(Vector3(point[0], 0.0, point[1]))
+		var half: PackedFloat32Array = []
+		half.resize(points.size())
+		half.fill(3.2)
+		lines.append({"points": points, "half": half})
+	var jumps_at: Array = []
+	for jump: Dictionary in _info["jumps"]:
+		jumps_at.append([0, float(jump["s"])])
+	planting.setup({"heights": _heights, "cover": _cover, "control": _control, "surfaces": _info["surfaces"],
+			"lines": lines, "jumps": jumps_at,
+			"rules": _planting_rules()})
+	_plants = PlantStreamer.new()
+	_plants.name = "Plants"
+	_plants.setup(planting)
+	add_child(_plants)
+	if DisplayServer.get_name() != "headless":
+		# Out to where the far canopy takes over; the rest streams in within a second or two.
+		_plants.prime(spawn_transform().origin, 300.0)
+
+
+static func _planting_rules() -> Dictionary:
+	return JSON.parse_string(FileAccess.get_file_as_string(DATA_DIR.path_join("planting.json")))
+
+
+## The trees, bush, rocks and grass, planted around cameras and bikes.
+func plants() -> PlantStreamer:
+	return _plants
 
 
 ## The drawn terrain follows whichever camera is looking. Collision and queries never depend on it.
@@ -369,7 +422,8 @@ func _build_terrain(heights: Image, control: PackedByteArray) -> void:
 	tint.resize(SIZE, SIZE, Image.INTERPOLATE_BILINEAR)
 	var images: Array[Image] = [heights, words, tint]
 	terrain.data.import_images(images, Vector3(-HALF, 0.0, -HALF), 0.0, 1.0)
-	MaiMahiuScenery.paint_cover(terrain.material, cover_texture(), 1.0 / float(TEXTURES[CANOPY_SLOT][1]))
+	var valley: Array = _planting_rules()["valley_floor"]["height"]
+	MaiMahiuScenery.paint_cover(terrain.material, cover_texture(), Vector2(valley[0], valley[1]))
 
 
 func _assets() -> Terrain3DAssets:
@@ -461,7 +515,9 @@ func _build_far() -> void:
 	instance.mesh = mesh
 	var shader: ShaderMaterial = ShaderMaterial.new()
 	shader.shader = load("res://world/mai_mahiu/far_country.gdshader")
-	shader.set_shader_parameter(&"canopy", load(TEXTURE_DIR.path_join("canopy_albedo.webp")))
+	var canopy: Dictionary = PlantLibrary.canopy()
+	shader.set_shader_parameter(&"canopy", canopy["albedo_height"])
+	shader.set_shader_parameter(&"canopy_tint", MaiMahiuScenery.CANOPY_TINT)
 	shader.set_shader_parameter(&"cover_map", cover_texture())
 	instance.material_override = shader
 	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
