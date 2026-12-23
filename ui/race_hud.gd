@@ -103,15 +103,20 @@ func show_race(race: RivalRace, delta: float) -> void:
 	var done: bool = race.state == RivalRace.State.DONE
 	note.visible = _note_left > 0.0 and not done
 
+	var list: Array[RivalRace.Standing] = race.standings()
+	var place: int = 1
+	for i: int in list.size():
+		if list[i].rider == 0:
+			place = i + 1
 	var near: PackedStringArray = []
 	for step: int in [-1, 1]:
-		var other: int = race.neighbour(step)
-		if other < 0:
+		var at: int = place - 1 + step
+		if at < 0 or at >= list.size():
 			continue
-		var gap: float = race.gap_to(other)
+		var gap: float = race.gap_to(list[at].rider)
 		var apart: String = "level" if absf(gap) < 0.05 else "%.1f s" % absf(gap)
-		near.append("%s: %s %s" % ["Ahead" if step < 0 else "Behind", race.name_of(other), apart])
-	status.text = "Position %d/%d     To go %s     Time %s\n%s" % [race.position_now(), race.times.size(),
+		near.append("%s: %s %s" % ["Ahead" if step < 0 else "Behind", list[at].shown_name, apart])
+	status.text = "Position %d/%d     To go %s     Time %s\n%s" % [place, list.size(),
 			distance_text(race.to_go()), time_text(race.player_time if race.player_time >= 0.0 else race.clock),
 			"     ".join(near)]
 
@@ -120,7 +125,6 @@ func show_race(race: RivalRace, delta: float) -> void:
 		_shown_for = 0.0
 		return
 	result.visible = true
-	var place: int = race.position_now()
 	result_title.text = "You did not finish" if race.player_time < 0.0 \
 			else (PLACES[place - 1] if place <= PLACES.size() else "Place %d" % place)
 	result_detail.text = "\n".join(result_rows(race))

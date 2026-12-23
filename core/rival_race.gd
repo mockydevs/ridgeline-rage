@@ -20,7 +20,7 @@ const CLEAR_SPOT: float = 2.3 ## m between riders when one is put back on the tr
 const CATCH_UP_FROM: float = 40.0 ## m apart before any help is given
 const CATCH_UP_PUSH: float = 0.03 ## most a rider far behind adds to the speeds aimed for
 const CATCH_UP_EASE: float = 0.06 ## most a rider far ahead takes off them
-const DETAIL_AT: Array[float] = [18.0, 50.0, 220.0] ## m from the camera where a rival gets cheaper
+const DETAIL_AT: Array[float] = [10.0, 22.0, 90.0, 220.0] ## m from the camera where a rival gets cheaper
 const SEED: int = 5
 ## What each rival rides to on a real trail, tried over its whole length: the driver's own limits
 ## are for smoother courses and drop it in most corners here.
@@ -72,6 +72,7 @@ var _player: Bike
 var _marks: Array[PackedFloat32Array] = [] ## by rider: clock when each metre was first reached
 var _sides: PackedInt32Array = PackedInt32Array() ## by rival: 1 the player is ahead of it, -1 behind
 var _first_home: float = -1.0
+var _turn: int = 0 ## which rival looks round this step
 var _finish_width: float = 4.0
 
 
@@ -152,6 +153,7 @@ func restart() -> void:
 	countdown = COUNT_SECONDS
 	clock = 0.0
 	_first_home = -1.0
+	_turn = 0
 	note = ""
 	times.resize(rivals.size() + 1)
 	times.fill(-1.0)
@@ -331,7 +333,8 @@ func _call_passes() -> void:
 		_sides[i] = side
 
 
-## Tells every rival on its wheels where across the trail to be, and how fast at most.
+## Tells a rival where across the trail to be and how fast at most: one of them each step, in turn,
+## which is often enough for riders and a third of the work.
 func _give_way(delta: float) -> void:
 	var things: Array[RaceTraffic.Thing] = [RaceTraffic.Thing.of_bike(_player)]
 	for one: Rival in rivals:
@@ -345,21 +348,22 @@ func _give_way(delta: float) -> void:
 		if at != null:
 			on_foot.append(RaceTraffic.Thing.new(at, Vector3.ZERO, Vector3.ZERO, 0.5, true))
 
-	for i: int in rivals.size():
-		var one: Rival = rivals[i]
-		if one.is_down():
-			continue
-		var driver: RivalDriver = one.driver
-		var others: Array[RaceTraffic.Thing] = things.duplicate()
-		others.remove_at(i + 1)
-		others.append_array(on_foot)
-		var room: float = SHORTCUT_ROOM if one.route.on_shortcut(driver.progress) \
-				else _map.half_width(one.main_progress()) - EDGE_ROOM
-		var chosen: Vector2 = RaceTraffic.choose(one.line, maxf(driver.progress, 0.0), one.bike.global_position,
-				one.bike.linear_velocity.length(), driver.lane, room, characters[i].margin, characters[i].yields,
-				others, delta)
-		driver.lane = chosen.x
-		driver.speed_limit = chosen.y
+	var i: int = _turn % rivals.size()
+	_turn += 1
+	var one: Rival = rivals[i]
+	if one.is_down():
+		return
+	var driver: RivalDriver = one.driver
+	var others: Array[RaceTraffic.Thing] = things.duplicate()
+	others.remove_at(i + 1)
+	others.append_array(on_foot)
+	var room: float = SHORTCUT_ROOM if one.route.on_shortcut(driver.progress) \
+			else _map.half_width(one.main_progress()) - EDGE_ROOM
+	var chosen: Vector2 = RaceTraffic.choose(one.line, maxf(driver.progress, 0.0), one.bike.global_position,
+			one.bike.linear_velocity.length(), driver.lane, room, characters[i].margin, characters[i].yields,
+			others, delta * rivals.size())
+	driver.lane = chosen.x
+	driver.speed_limit = chosen.y
 
 
 ## Small and capped: it changes how hard a rider tries, never what the bike can do.

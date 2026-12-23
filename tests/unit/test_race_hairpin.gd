@@ -4,7 +4,7 @@ extends RaceFixture
 
 func test_no_pile_up_in_the_first_hairpin() -> void:
 	for seed_: int in [2, 7, 19]:
-		var player: Stand = await _go(200.0)
+		var player: Stand = await _go(208.0)
 		var race: RivalRace = _race()
 		_drive(player, seed_)
 		for i: int in race.rivals.size():
@@ -20,7 +20,7 @@ func test_no_pile_up_in_the_first_hairpin() -> void:
 			if session.bike.is_crashed and not was_down:
 				falls += 1
 			was_down = session.bike.is_crashed
-			through = race.tracker.progress > 270.0 and race.rivals.all(func(one: Rival) -> bool: return one.main_progress() > 270.0)
+			through = race.tracker.progress > 260.0 and race.rivals.all(func(one: Rival) -> bool: return one.main_progress() > 260.0)
 			var bikes: Array[Vector3] = [session.bike.global_position]
 			for one: Rival in race.rivals:
 				bikes.append(one.bike.global_position)

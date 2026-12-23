@@ -107,23 +107,24 @@ func add_extras(ground: Object, look: BikeLook) -> void:
 	effects.set_detail(BikeEffects.Detail.LOW)
 
 
-## Cheaper looks and sound further off: 0 close, 1 near, 2 far, 3 too far to see. How the bike is
-## ridden never changes.
+## Cheaper looks and sound further off: 0 close, 1 near, 2 far (figure posed 30 times a second),
+## 3 distant (silent, no dust), 4 too far to see. How the bike is ridden never changes.
 func set_detail(level: int) -> void:
-	level = clampi(level, 0, 3)
+	level = clampi(level, 0, 4)
 	if level == detail:
 		return
 	detail = level
 	if _visual != null:
 		_visual.set_detail(mini(level, 2))
-		_visual.visible = level < 3
-		_rider.set_detail(mini(level, 2))
-		_rider.visible = level < 3
+		_visual.visible = level < 4
+		# Without the small motions they are not missed; further off the figure is posed less often.
+		_rider.set_detail(1 if level < 2 else 2)
+		_rider.visible = level < 4
 	if audio != null:
-		audio.set_detail(BikeAudio.Detail.LOW if level < 2 else BikeAudio.Detail.OFF)
-		audio.set_process(level < 2)
+		audio.set_detail(BikeAudio.Detail.LOW if level < 3 else BikeAudio.Detail.OFF)
+		audio.set_process(level < 3)
 	if effects != null:
-		effects.set_detail(BikeEffects.Detail.LOW if level < 2 else BikeEffects.Detail.OFF)
+		effects.set_detail(BikeEffects.Detail.LOW if level < 3 else BikeEffects.Detail.OFF)
 
 
 ## Metres of trail, whichever line this rider takes.

@@ -77,7 +77,8 @@ static func choose(line: RacingLine, at: float, position: Vector3, speed: float,
 				prefer = -signf(one.offset - mine + 0.01) * yields * 1.2
 			if one.gap < -2.5:
 				continue
-		if one.gap > 8.0 + speed * 1.2 or (one.gap > 5.0 and one.speed > speed + 0.5):
+		# The faster it is being caught, the sooner it is planned round, all of it at once.
+		if one.gap > 10.0 + maxf(speed - one.speed, 0.0) * 2.5 or (one.gap > 5.0 and one.speed > speed + 0.5):
 			continue
 		seen.append(one)
 
