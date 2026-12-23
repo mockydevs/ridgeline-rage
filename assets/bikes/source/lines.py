@@ -313,13 +313,14 @@ def headlight_plate(lod):
     parts = [face]
     if lod < 2:
         for side in (1.0, -1.0):
-            path = [at_plate(side * 0.060, -0.070, -0.006), at_plate(side * 0.118, -0.060, -0.052), at_plate(side * 0.128, -0.056, -0.082),
+            path = [at_plate(side * 0.066, -0.066, -0.034), at_plate(side * 0.118, -0.060, -0.054), at_plate(side * 0.128, -0.056, -0.082),
                     at_plate(side * 0.108, -0.056, -0.108), at_plate(side * 0.090, -0.058, -0.100)]
             parts.append(kit.tube("strap", "hose", path, 0.0055, lod, 8, 6))
-            if lod == 0:
-                hit = kit.surface_hit(face, at_plate(side * 0.084, -0.066, 0.3), tuple(-REF.ahead))
-                if hit:
-                    parts += kit.hex_bolt(hit[0] + hit[1] * 0.001, hit[1], 0.0065, 0, "dark_metal", True)
+    if lod == 0:
+        # One fixing, low in the middle: a pair would look like eyes.
+        hit = kit.surface_hit(face, at_plate(0.0, -0.085, 0.3), tuple(-REF.ahead))
+        if hit:
+            parts += kit.hex_bolt(hit[0] + hit[1] * 0.001, hit[1], 0.0065, 0, "dark_metal", True)
     return parts, []
 
 

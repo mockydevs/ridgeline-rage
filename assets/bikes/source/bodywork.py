@@ -310,6 +310,6 @@ def mounts(extra=None):
 PARTS = {
     "tank_slim": {"builder": tank_slim, "mounts": mounts({"number_side": (0.1648, H - 0.141, 0.236)}),
                   "livery": livery, "size": 2048},
-    "tail_high": {"builder": tail_high, "mounts": mounts(), "livery": livery, "size": 1024},
+    "tail_high": {"builder": tail_high, "mounts": mounts({"lamp": (0.0, H - 0.016, 0.972)}), "livery": livery, "size": 1024},
     "seat_flat": {"builder": seat_flat, "mounts": mounts(), "size": 1024},
 }
