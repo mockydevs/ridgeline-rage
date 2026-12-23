@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="BikePart" format=3]
+
+[ext_resource type="Script" path="res://data/bike_part.gd" id="1_kobpr"]
+
+[resource]
+script = ExtResource("1_kobpr")
+id = &"wheels_cast"
+slot = &"wheels"
+display_name = "Slipstream Cast Alloys"
+description = "Stiff, clean and slippery through the air. They crack sooner than spokes off road."
+price = 1400
+tier = 3
+categories = Array[StringName]([&"utility", &"dual_sport", &"scrambler", &"adventure", &"electric"])
+multiply = Dictionary[StringName, float]({
+&"bump_stop_rate": 0.82,
+&"drag_area": 0.96,
+&"front_inertia": 0.93,
+&"rear_inertia": 0.93
+})
+look = Dictionary[StringName, Variant]({
+&"wheels": "cast"
+})

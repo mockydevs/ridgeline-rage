@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="BikePart" format=3]
+
+[ext_resource type="Script" path="res://data/bike_part.gd" id="1_023bc"]
+
+[resource]
+script = ExtResource("1_023bc")
+id = &"light_plate"
+slot = &"headlight"
+display_name = "Bare Race Plate"
+description = "No lamp, just a number board. Light."
+price = 90
+tier = 2
+add = Dictionary[StringName, float]({
+&"bike_mass": -1.5
+})
+look = Dictionary[StringName, Variant]({
+&"headlight": "plate"
+})

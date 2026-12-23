@@ -1,0 +1,29 @@
+[gd_resource type="Resource" script_class="BikePart" format=3]
+
+[ext_resource type="Script" path="res://data/bike_part.gd" id="1_85pdj"]
+
+[resource]
+script = ExtResource("1_85pdj")
+id = &"susp_charger"
+slot = &"suspension"
+display_name = "Charger Race Valving"
+description = "Stiff springs and damping for fast landings. Skips over slick ground."
+price = 1800
+tier = 4
+multiply = Dictionary[StringName, float]({
+&"compression_damping": 1.3,
+&"rebound_damping": 1.25,
+&"spring_rate": 1.18
+})
+surface_grip = Dictionary[StringName, float]({
+&"dry_murram": 1.0,
+&"dry_rock": 1.0,
+&"grass": 0.98,
+&"gravel": 0.98,
+&"hardpack": 1.02,
+&"loose_dirt": 0.98,
+&"mud": 0.95,
+&"snow": 0.96,
+&"wet_murram": 0.95,
+&"wet_rock": 0.94
+})

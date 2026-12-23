@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="BikePart" format=3]
+
+[ext_resource type="Script" path="res://data/bike_part.gd" id="1_a6x3p"]
+
+[resource]
+script = ExtResource("1_a6x3p")
+id = &"gear_snapshift"
+slot = &"gearing"
+display_name = "Snapshift Quickshifter"
+description = "Near-instant gear changes. Weakens engine braking and adds a little weight."
+price = 1100
+tier = 4
+categories = Array[StringName]([&"utility", &"trail", &"enduro", &"motocross", &"trials", &"rally", &"dual_sport", &"scrambler", &"adventure"])
+multiply = Dictionary[StringName, float]({
+&"engine_brake_torque": 0.85,
+&"shift_time": 0.45
+})
+add = Dictionary[StringName, float]({
+&"bike_mass": 0.8
+})

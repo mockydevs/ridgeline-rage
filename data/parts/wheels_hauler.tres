@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="BikePart" format=3]
+
+[ext_resource type="Script" path="res://data/bike_part.gd" id="1_0djn4"]
+
+[resource]
+script = ExtResource("1_0djn4")
+id = &"wheels_hauler"
+slot = &"wheels"
+display_name = "Hauler Heavy-Duty Spoked"
+description = "Thick rims and spokes that shrug off rocks, at the cost of weight to spin."
+price = 900
+tier = 2
+multiply = Dictionary[StringName, float]({
+&"bump_stop_rate": 1.18,
+&"front_inertia": 1.18,
+&"rear_inertia": 1.18
+})
+add = Dictionary[StringName, float]({
+&"bike_mass": 3.5
+})
+look = Dictionary[StringName, Variant]({
+&"rim_color": Color(0.45, 0.45, 0.47, 1),
+&"wheels": "spoke"
+})

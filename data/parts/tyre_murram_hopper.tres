@@ -1,0 +1,26 @@
+[gd_resource type="Resource" script_class="BikePart" format=3]
+
+[ext_resource type="Script" path="res://data/bike_part.gd" id="1_ksh7u"]
+
+[resource]
+script = ExtResource("1_ksh7u")
+id = &"tyre_murram_hopper"
+slot = &"tyres"
+display_name = "Murram Hopper"
+description = "A firm all-round knobby made for dry red roads. Nervous on wet rock and deep mud."
+price = 350
+surface_grip = Dictionary[StringName, float]({
+&"dry_murram": 1.15,
+&"dry_rock": 1.0,
+&"grass": 1.0,
+&"gravel": 1.08,
+&"hardpack": 1.03,
+&"loose_dirt": 1.05,
+&"mud": 0.9,
+&"snow": 0.92,
+&"wet_murram": 1.05,
+&"wet_rock": 0.92
+})
+look = Dictionary[StringName, Variant]({
+&"tyre_tread": "standard"
+})

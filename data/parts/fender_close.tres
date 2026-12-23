@@ -1,0 +1,29 @@
+[gd_resource type="Resource" script_class="BikePart" format=3]
+
+[ext_resource type="Script" path="res://data/bike_part.gd" id="1_r8wld"]
+
+[resource]
+script = ExtResource("1_r8wld")
+id = &"fender_close"
+slot = &"front_fender"
+display_name = "Close Hug Low Fender"
+description = "Cuts the wind, but packs with mud."
+price = 120
+multiply = Dictionary[StringName, float]({
+&"drag_area": 0.96
+})
+surface_grip = Dictionary[StringName, float]({
+&"dry_murram": 1.0,
+&"dry_rock": 1.0,
+&"grass": 0.99,
+&"gravel": 1.0,
+&"hardpack": 1.0,
+&"loose_dirt": 1.0,
+&"mud": 0.95,
+&"snow": 0.97,
+&"wet_murram": 0.97,
+&"wet_rock": 1.0
+})
+look = Dictionary[StringName, Variant]({
+&"front_fender": "low"
+})
