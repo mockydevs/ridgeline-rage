@@ -211,8 +211,9 @@ func _prepare_trail() -> void:
 	race.catch_up = catch_up
 	race.player_foot = _player_foot
 	race.setup(map, bike, build, rival_skill)
-	# The rival does not fight back yet, but can be fought. Its figure is its own business, hence get().
-	Fighter.attach(race.rival.bike, race.rival.get(&"_rider") as RiderFigure)
+	# The rivals do not fight back yet, but can be fought. Their figures are their own business, hence get().
+	for one: Rival in race.rivals:
+		Fighter.attach(one.bike, one.get(&"_rider") as RiderFigure)
 	tracker = race.tracker
 	_race_hud = RaceHud.new()
 	_race_hud.name = "RaceHud"

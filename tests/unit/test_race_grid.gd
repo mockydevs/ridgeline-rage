@@ -9,6 +9,8 @@ func test_the_grid_is_apart_and_on_the_trail() -> void:
 	for one: Rival in race.rivals:
 		bikes.append(one.bike)
 	check(bikes.size() == 4, "four riders")
+	for one: Rival in race.rivals:
+		check(Fighter.of(one.bike) != null, "%s can be fought" % one.name)
 	var nearest: float = INF
 	for i: int in bikes.size():
 		var s: float = race.line.nearest(bikes[i].global_position)
