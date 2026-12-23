@@ -1,0 +1,1019 @@
+class_name Traffic
+extends Node3D
+## The road traffic of a map. Vehicles exist only where a bike or the camera could meet them: they
+## come in out of sight, drive by their own rules and go again once everybody has left them behind.
+## Stand it at the world's origin and call setup. A vehicle only gets a physics body near a bike.
+##
+## Others read `vehicles` (position, velocity, basis, size). Everything that moves here is seeded,
+## and step() may be called by hand with any dt up to 0.1 s.
+
+const APPEAR: float = 350.0 ## m: closer than this nothing comes or goes in view
+const HIDDEN_APPEAR: float = 120.0 ## m: closer than this nothing comes even behind a hill
+const GONE: float = 450.0 ## m: further than this from everybody a vehicle is taken away
+const BODY_REACH: float = 60.0
+const THINK: float = 0.1 ## s between a driver's looks at the road
+const NEAR: float = 90.0 ## m from anybody within which a vehicle moves every step
+const FAR_STEP: float = 0.033 ## s between moves of the others
+const POPULATE: float = 0.25
+const DENSITY: Dictionary = {&"trunk": 16.0, &"tertiary": 6.0, &"unclassified": 3.0} ## per km of road
+const SPAWN_EVERY: float = 20.0 ## m between the places a vehicle may start from
+const CRAB: float = 0.65 ## m sideways per m forward, at most
+const COLOURS: int = 8
+const LAYER: int = 2 ## the bikes' layer, which they and thrown riders collide with
+
+## 0 to 1; at 0 there is nothing on the roads and nothing is done.
+var amount: float = 1.0
+var limit: int = 24
+## Off: vehicles come and go only through spawn() and remove().
+var spawning: bool = true
+var drawing: bool = true
+var vehicles: Array[TrafficVehicle] = []
+var net: RoadNet = RoadNet.new()
+var step_usec: int = 0 ## script time of the last step
+
+var _height: Callable
+var _rng := RandomNumberGenerator.new()
+var _bikes: Array[Node3D] = []
+var _ragdolls: Array[Node3D] = []
+var _was: Dictionary = {} # bike instance id -> where it was last step
+var _occupants: Array[Array] = [] # by lane: the vehicles with any part on it
+var _blocks: Dictionary = {} # lane -> Array of Block: bikes and fallen riders
+var _holds: Dictionary = {} # junction -> Array of [vehicle, connector]
+var _queues: Dictionary = {} # junction -> Array of [vehicle, connector]
+var _places: Array[Dictionary] = [] ## {lane, s, at, weight}
+var _eyes: PackedVector3Array = PackedVector3Array()
+var _next_id: int = 0
+var _since_blocks: float = INF
+var _since_populate: float = INF
+var _primed: bool = false
+var _around: Array[Array] = [] ## [centre, places by road]: kept while nobody moves far
+var _views: Node3D
+var _audio: TrafficAudio
+var _dust: TrafficDust
+
+
+## Something in a lane that is not one of the vehicles.
+class Block extends RefCounted:
+	var s: float
+	var half: float
+	var lateral: float
+	var width: float
+	var speed: float ## along the lane
+	var id: int
+
+
+## The traffic for a map that has roads, or null.
+static func for_map(map: RideMap, share: float = 1.0, seed_value: int = 1) -> Traffic:
+	if not map.node is MaiMahiu:
+		return null
+	var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(MaiMahiu.DATA_DIR.path_join("map.json")))
+	var traffic := Traffic.new()
+	traffic.name = "Traffic"
+	traffic.amount = share
+	traffic.setup(data["roads"], map.height_at, seed_value)
+	var lines: Array[Curve3D] = [map.trail()]
+	lines.append_array(map.shortcuts())
+	for line: Curve3D in lines:
+		traffic.net.add_crossings(line.get_baked_points())
+	return traffic
+
+
+func setup(roads: Array, height: Callable, seed_value: int = 1) -> void:
+	_height = height
+	_rng.seed = seed_value
+	net.build(roads, height)
+	_occupants.clear()
+	for lane: RoadNet.Lane in net.lanes:
+		_occupants.append([])
+		if lane.node >= 0 or not DENSITY.has(lane.kind):
+			continue
+		var s: float = SPAWN_EVERY * 0.5
+		while s < lane.length:
+			if s > 8.0 and s < lane.length - 8.0:
+				_places.append({"lane": lane.id, "s": s, "at": lane.point(s),
+						"weight": float(DENSITY[lane.kind]) * 0.5 * SPAWN_EVERY / 1000.0})
+			s += SPAWN_EVERY
+
+
+func _enter_tree() -> void:
+	get_tree().node_added.connect(_on_node_added)
+	for node: Node in get_tree().root.find_children("*", "Node3D", true, false):
+		_on_node_added(node)
+
+
+func _exit_tree() -> void:
+	get_tree().node_added.disconnect(_on_node_added)
+	clear()
+	_bikes.clear()
+	_ragdolls.clear()
+
+
+func _on_node_added(node: Node) -> void:
+	if node is Bike or node.is_in_group(&"bikes"):
+		track(node as Node3D)
+	elif node is RiderRagdoll:
+		_ragdolls.append(node as Node3D)
+
+
+## Counts a node as a bike that is not a Bike, such as another player's.
+func track(bike: Node3D) -> void:
+	if not _bikes.has(bike):
+		_bikes.append(bike)
+
+
+func clear() -> void:
+	while not vehicles.is_empty():
+		remove(vehicles[-1])
+	_holds.clear()
+	_queues.clear()
+	_blocks.clear()
+	_primed = false
+
+
+func _physics_process(delta: float) -> void:
+	if amount <= 0.0 and vehicles.is_empty():
+		return
+	step(delta)
+	_update_bodies()
+
+
+## Moves everything on by dt.
+func step(dt: float) -> void:
+	var started: int = Time.get_ticks_usec()
+	_find_eyes()
+	if amount <= 0.0:
+		clear()
+		return
+	if spawning:
+		if _eyes.is_empty():
+			clear()
+			return
+		_clear_teleported(dt)
+		_since_populate += dt
+		if _since_populate >= POPULATE:
+			_since_populate = 0.0
+			_populate()
+	_since_blocks += dt
+	if _since_blocks >= THINK - 0.001:
+		_since_blocks = 0.0
+		_find_blocks()
+	var gone: Array[TrafficVehicle] = []
+	for v: TrafficVehicle in vehicles:
+		v.age += dt
+		if not v.near and v.age < FAR_STEP - 0.001:
+			continue
+		var h: float = v.age
+		v.age = 0.0
+		v.think_in -= h
+		if v.think_in <= 0.001:
+			var since: float = maxf(THINK, h)
+			v.think_in = THINK
+			v.near = _nearest_eye(v.position) < NEAR
+			_think(v, since)
+			if spawning and _wants_to_go(v):
+				gone.append(v)
+		_drive(v, h)
+		_pose(v)
+	for v: TrafficVehicle in gone:
+		remove(v)
+	_touching_bikes()
+	step_usec = Time.get_ticks_usec() - started
+
+
+# ----- who is watching -----
+
+func _find_eyes() -> void:
+	_eyes.clear()
+	for i: int in range(_bikes.size() - 1, -1, -1):
+		if not is_instance_valid(_bikes[i]) or not _bikes[i].is_inside_tree():
+			_bikes.remove_at(i)
+	for bike: Node3D in _bikes:
+		_eyes.append(bike.global_position + Vector3.UP * 1.6)
+	var viewport: Viewport = get_viewport() if is_inside_tree() else null
+	var camera: Camera3D = viewport.get_camera_3d() if viewport != null else null
+	if camera != null:
+		_eyes.append(camera.global_position)
+
+
+## A bike put somewhere else must not land inside a lorry.
+func _clear_teleported(dt: float) -> void:
+	for bike: Node3D in _bikes:
+		var id: int = bike.get_instance_id()
+		var at: Vector3 = bike.global_position
+		if _was.has(id) and at.distance_to(_was[id]) > 8.0 + 60.0 * dt:
+			for i: int in range(vehicles.size() - 1, -1, -1):
+				if vehicles[i].position.distance_to(at) < 16.0:
+					remove(vehicles[i])
+		_was[id] = at
+
+
+## Whether the ground stands between an eye and a vehicle's roof.
+func hidden(eye: Vector3, at: Vector3) -> bool:
+	var top: Vector3 = at + Vector3.UP * 3.5
+	var count: int = ceili(eye.distance_to(top) / 10.0)
+	for i: int in range(1, count):
+		var p: Vector3 = eye.lerp(top, float(i) / count)
+		if float(_height.call(p)) > p.y + 0.3:
+			return true
+	return false
+
+
+func _in_view(at: Vector3) -> bool:
+	for eye: Vector3 in _eyes:
+		var far: float = eye.distance_to(at)
+		if far < APPEAR and not hidden(eye, at):
+			return true
+	return false
+
+
+func _nearest_eye(at: Vector3) -> float:
+	var best: float = INF
+	for eye: Vector3 in _eyes:
+		best = minf(best, eye.distance_squared_to(at))
+	return sqrt(best)
+
+
+# ----- coming and going -----
+
+func _populate() -> void:
+	for i: int in range(vehicles.size() - 1, -1, -1):
+		if _nearest_eye(vehicles[i].position) > GONE:
+			remove(vehicles[i])
+	# People close together share one neighbourhood.
+	var centres: PackedVector3Array = []
+	for eye: Vector3 in _eyes:
+		var near: bool = false
+		for centre: Vector3 in centres:
+			near = near or centre.distance_to(eye) < 250.0
+		if not near:
+			centres.append(eye)
+	# Each kind of road is filled on its own, or the quiet ones would end up with everything: their
+	# vehicles are slow to leave.
+	var wanted: Array[Dictionary] = []
+	var total: float = 0.0
+	for centre: Vector3 in centres:
+		var here: Dictionary = _places_round(centre)
+		wanted.append(here)
+		for road: StringName in here:
+			total += here[road]["weight"] * amount
+	var share: float = minf(1.0, limit / maxf(total, 0.001))
+	for c: int in centres.size():
+		var count: Dictionary = {}
+		for v: TrafficVehicle in vehicles:
+			if centres[c].distance_to(v.position) < GONE:
+				var road: StringName = net.lanes[v.route[0]].kind
+				count[road] = int(count.get(road, 0)) + 1
+		for road: StringName in wanted[c]:
+			var here: Dictionary = wanted[c][road]
+			var target: int = roundi(here["weight"] * amount * share)
+			var missing: int = target - int(count.get(road, 0))
+			var tries: int = mini(missing * 12, 24) if not _primed else missing * 6
+			var made: int = 0
+			while tries > 0 and made < missing and vehicles.size() < limit and (made < 2 or not _primed):
+				tries -= 1
+				var running: PackedFloat32Array = here["running"]
+				var place: Dictionary = here["places"][mini(running.bsearch(_rng.randf() * running[-1]), running.size() - 1)]
+				var at: Vector3 = place["at"]
+				var lane: RoadNet.Lane = net.lanes[place["lane"]]
+				# Far off, only those coming this way: the others would leave without being met.
+				if _primed and lane.heading(place["s"]).dot(centres[c] - at) < 0.0 and _rng.randf() < 0.85:
+					continue
+				if not _may_appear(at):
+					continue
+				if spawn(VehicleKinds.pick(lane.kind, _rng).id, lane.id, place["s"], -1.0) != null:
+					made += 1
+	_primed = true
+
+
+## The starting places within reach of a neighbourhood, by kind of road.
+func _places_round(centre: Vector3) -> Dictionary:
+	for entry: Array in _around:
+		if centre.distance_to(entry[0]) < 30.0:
+			return entry[1]
+	var roads: Dictionary = {}
+	for place: Dictionary in _places:
+		if centre.distance_squared_to(place["at"]) < (GONE - 10.0) * (GONE - 10.0):
+			var road: StringName = net.lanes[place["lane"]].kind
+			if not roads.has(road):
+				roads[road] = {"places": [], "running": PackedFloat32Array(), "weight": 0.0}
+			var here: Dictionary = roads[road]
+			here["weight"] += place["weight"]
+			here["places"].append(place)
+			var running: PackedFloat32Array = here["running"]
+			running.append(here["weight"])
+			here["running"] = running
+	_around.append([centre, roads])
+	if _around.size() > 40:
+		_around.pop_front()
+	return roads
+
+
+func _may_appear(at: Vector3) -> bool:
+	for bike: Node3D in _bikes:
+		if bike.global_position.distance_to(at) < 45.0:
+			return false
+	# The first filling happens behind the loading screen.
+	if not _primed:
+		return true
+	for eye: Vector3 in _eyes:
+		var far: float = eye.distance_to(at)
+		if far < APPEAR and (far < HIDDEN_APPEAR or not hidden(eye, at)):
+			return false
+	return true
+
+
+## Puts a vehicle on a lane. A speed below 0 means whatever it would be doing there. Null when the
+## place is taken.
+func spawn(kind_id: StringName, lane_id: int, s: float, speed: float = -1.0) -> TrafficVehicle:
+	var lane: RoadNet.Lane = net.lanes[lane_id]
+	var kind: VehicleKinds.Kind = VehicleKinds.of(kind_id)
+	var v := TrafficVehicle.new()
+	v.kind = kind
+	v.size = Vector3(kind.width, kind.height, kind.length)
+	v.front = kind.length * 0.5
+	v.back = kind.length * 0.5
+	v.colour = _rng.randi_range(0, COLOURS - 1)
+	v.eagerness = _rng.randf_range(0.85, 1.12)
+	v.headway = _rng.randf_range(1.1, 1.8)
+	if kind_id == &"truck":
+		v.trailer = VehicleKinds.of(&"trailer_box" if _rng.randf() < 0.6 else &"trailer_tank")
+		v.fifth = Vector3(0.0, 1.25, kind.wheelbase * 0.5 - 0.3)
+		v.back = v.fifth.z + v.trailer.length * 0.5 - v.hitch.z
+		v.trailer_reach = v.trailer.wheelbase
+	v.id = -1
+	v.route = PackedInt32Array([lane_id])
+	v.s = s
+	v.speed = speed if speed >= 0.0 else TrafficDriver.wanted(kind, lane.kind, lane.radius_at(s), lane.grade_at(s)) \
+			* v.eagerness
+	if kind_id in [&"matatu", &"minibus"]:
+		v.stop_at = _rng.randf_range(120.0, 600.0)
+	_extend(v)
+	_pose(v)
+	if speed < 0.0:
+		var room: float = maxf(24.0, v.speed * 2.2)
+		for other: TrafficVehicle in vehicles:
+			if other.position.distance_to(v.position) < room + other.back + v.front:
+				return null
+	v.id = _next_id
+	_next_id += 1
+	v.think_in = THINK * (v.id % 6) / 6.0
+	vehicles.append(v)
+	for lane_on: int in v.route:
+		if not _occupants[lane_on].has(v):
+			_occupants[lane_on].append(v)
+	if drawing and is_inside_tree():
+		if _views == null:
+			_views = Node3D.new()
+			_views.name = "Views"
+			add_child(_views)
+		var view := VehicleView.new()
+		_views.add_child(view)
+		view.build(v)
+		v.view = view
+	return v
+
+
+func remove(v: TrafficVehicle) -> void:
+	vehicles.erase(v)
+	for lane: int in v.route + v.past:
+		_occupants[lane].erase(v)
+	if v.twin >= 0:
+		_occupants[v.twin].erase(v)
+		v.twin = -1
+	for connector: int in v.holds:
+		_release(v, connector)
+	v.holds.clear()
+	_leave_queues(v)
+	for node: Node3D in [v.view, v.body, v.trailer_body]:
+		if node != null and is_instance_valid(node):
+			node.queue_free()
+	v.view = null
+	v.body = null
+	v.trailer_body = null
+
+
+func _wants_to_go(v: TrafficVehicle) -> bool:
+	var lane: RoadNet.Lane = net.lanes[v.route[0]]
+	# The end of the road, or a jam that will not clear: gone once nobody can tell.
+	var ending: bool = lane.node < 0 and v.route.size() > 1 and net.lanes[v.route[1]].turnback \
+			and lane.length - v.s < 40.0
+	if not ending and v.standing < 45.0:
+		return false
+	return not _in_view(v.position)
+
+
+# ----- looking -----
+
+## Bikes and fallen riders, where they are on the lanes and where they are about to be.
+func _find_blocks() -> void:
+	_blocks.clear()
+	for bike: Node3D in _bikes:
+		var velocity := Vector3.ZERO
+		if bike is RigidBody3D:
+			velocity = (bike as RigidBody3D).linear_velocity
+		_add_block(bike.global_position, velocity, 1.1, 0.45, bike.get_instance_id())
+	for i: int in range(_ragdolls.size() - 1, -1, -1):
+		if not is_instance_valid(_ragdolls[i]) or not _ragdolls[i].is_inside_tree():
+			_ragdolls.remove_at(i)
+			continue
+		var bodies: Array[RigidBody3D] = (_ragdolls[i] as RiderRagdoll).bodies
+		if not bodies.is_empty() and bodies[0].is_inside_tree():
+			_add_block(bodies[0].global_position, bodies[0].linear_velocity, 1.0, 0.6,
+					_ragdolls[i].get_instance_id())
+
+
+func _add_block(at: Vector3, velocity: Vector3, half: float, width: float, id: int) -> void:
+	var fast: bool = Vector2(velocity.x, velocity.z).length() > 1.0
+	for ahead: float in ([0.0, 0.5, 1.0] if fast else [0.0]):
+		for found: Dictionary in net.near(at + velocity * ahead, 4.0):
+			var lane: int = found["lane"]
+			var block := Block.new()
+			block.s = found["s"]
+			block.half = half
+			block.lateral = found["lateral"]
+			block.width = width
+			block.speed = velocity.dot(net.lanes[lane].heading(block.s))
+			block.id = id
+			# Where it is about to be sideways, but no further along than it is now.
+			if ahead > 0.0:
+				block.s -= block.speed * ahead
+			if not _blocks.has(lane):
+				_blocks[lane] = []
+			_blocks[lane].append(block)
+
+
+func _think(v: TrafficVehicle, since: float) -> void:
+	_extend(v)
+	var kind: VehicleKinds.Kind = v.kind
+	var lane: RoadNet.Lane = net.lanes[v.route[0]]
+	var look: float = maxf(70.0, v.speed * v.speed / 4.0 + 30.0)
+	var wanted: float = INF
+	for ahead: float in [0.0, 7.0, 15.0, 25.0, 38.0, 55.0, 75.0]:
+		var index: int = 0
+		var at: float = v.s + ahead
+		while at > net.lanes[v.route[index]].length and index < v.route.size() - 1:
+			at -= net.lanes[v.route[index]].length
+			index += 1
+		var there: RoadNet.Lane = net.lanes[v.route[index]]
+		var bend: float = TrafficDriver.wanted(kind, there.kind, there.radius_at(at), there.grade_at(at))
+		wanted = minf(wanted, sqrt(bend * bend + 2.4 * ahead))
+	wanted = maxf(wanted * v.eagerness, 2.5)
+	var passing: bool = v.passing_left > 0.0
+	if passing:
+		wanted = minf(wanted, 4.5)
+	var a: float = clampf(kind.accel * (1.0 - pow(v.speed / wanted, 4.0)), -3.0, kind.accel)
+	v.gap = INF
+	v.gap_speed = 0.0
+
+	var obstacle_room: float = INF ## to the nearest thing that could be driven round
+	var obstacle: Array = []
+	var offset: float = -v.s
+	for lane_id: int in v.route:
+		if offset > look:
+			break
+		for other: TrafficVehicle in _occupants[lane_id]:
+			if other == v:
+				continue
+			var span: Array = _span(other, lane_id)
+			if span.is_empty() or offset + (span[0] + span[1]) * 0.5 <= 0.0:
+				continue
+			var room: float = offset + span[0] - v.front
+			var lat: float = v.lateral if room < 1.5 else v.lateral_target
+			if absf(span[2] - lat) >= (kind.width + span[3]) * 0.5 + 0.25:
+				continue
+			var still: bool = other.stopping > 0.0 or other.halt > 0.0
+			var response: float = TrafficDriver.toward(v.speed, wanted, kind.accel, kind.brake, room, span[4],
+					v.headway, 4.5 if still else 2.2)
+			a = minf(a, response)
+			if room < v.gap:
+				v.gap = room
+				v.gap_speed = span[4]
+			if still and room < obstacle_room:
+				obstacle_room = room
+				obstacle = [offset + span[1], span[2], span[3]]
+		for block: Block in _blocks.get(lane_id, []):
+			var centre: float = offset + block.s
+			if centre <= 0.0:
+				continue
+			var room: float = centre - block.half - v.front
+			var lat: float = v.lateral if room < 1.5 else v.lateral_target
+			if absf(block.lateral - lat) >= kind.width * 0.5 + block.width + 0.35:
+				continue
+			var response: float = TrafficDriver.toward(v.speed, wanted, kind.accel, kind.brake, room, block.speed,
+					v.headway, 4.5)
+			a = minf(a, response)
+			if response < -3.5 and v.horn_wait <= 0.0 and v.speed > 3.0:
+				_sound(v, 0.7)
+			if block.speed < 0.5 and room < obstacle_room:
+				obstacle_room = room
+				obstacle = [centre + block.half, block.lateral, block.width * 2.0]
+		offset += net.lanes[lane_id].length
+
+	a = minf(a, _junctions(v, wanted, look))
+	a = minf(a, _crossings(v, wanted, since))
+	a = minf(a, _passengers(v, wanted, since))
+	if v.halt > 0.0:
+		a = -kind.brake
+	v.accel = a
+
+	v.horn_wait -= since
+	var waiting: bool = v.speed < 0.5 and not obstacle.is_empty() and obstacle_room < 9.0
+	v.blocked = v.blocked + since if waiting else 0.0
+	if v.blocked > 3.0 and v.horn_wait <= 0.0:
+		_sound(v, 1.0)
+	if v.blocked > 4.0 and v.halt <= 0.0 and v.passing_left <= 0.0:
+		_start_passing(v, obstacle)
+
+
+## The stretch of a lane that another vehicle takes up: rear, front, lateral, width, speed.
+func _span(v: TrafficVehicle, lane_id: int) -> Array:
+	if lane_id == v.twin:
+		# Out in this lane to get round something: held clear as far as where it means to be back.
+		var lane: RoadNet.Lane = net.lanes[v.route[0]]
+		var scale: float = net.lanes[lane_id].length / lane.length
+		var from: float = (lane.length - v.s - maxf(v.passing_left, 0.0) - v.front) * scale
+		var to: float = (lane.length - v.s + v.back) * scale
+		return [from, to, 2.0 * lane.offset - v.lateral, v.kind.width, 0.0]
+	var s: float = v.s
+	if lane_id != v.route[0]:
+		var index: int = v.past.find(lane_id)
+		if index < 0:
+			return _span_ahead(v, lane_id)
+		for k: int in index + 1:
+			s += net.lanes[v.past[k]].length
+	return [s - v.back, s + v.front, v.lateral, v.size.x, v.speed]
+
+
+## A lane the vehicle has yet to reach: only its nose may be there.
+func _span_ahead(v: TrafficVehicle, lane_id: int) -> Array:
+	var s: float = v.s
+	for id: int in v.route:
+		if id == lane_id:
+			return [s - v.back, s + v.front, v.lateral, v.size.x, v.speed] if s + v.front > 0.0 else []
+		s -= net.lanes[id].length
+	return []
+
+
+## Stops at a junction until it is this vehicle's turn.
+func _junctions(v: TrafficVehicle, wanted: float, look: float) -> float:
+	var offset: float = -v.s
+	for k: int in v.route.size():
+		var lane: RoadNet.Lane = net.lanes[v.route[k]]
+		if lane.node >= 0 and k > 0 and not v.holds.has(lane.id):
+			var room: float = offset - v.front
+			if room > minf(look, v.speed * v.speed / 4.0 + 14.0):
+				break
+			if not _request(v, lane):
+				return TrafficDriver.toward(v.speed, wanted, v.kind.accel, v.kind.brake, room + 0.4, 0.0, 0.3, 0.8)
+		offset += lane.length
+		if offset > look:
+			break
+	return INF
+
+
+func _request(v: TrafficVehicle, connector: RoadNet.Lane) -> bool:
+	var node: int = connector.node
+	var holders: Array = _holds.get_or_add(node, [])
+	var queue: Array = _queues.get_or_add(node, [])
+	var mine: Array = []
+	for entry: Array in queue:
+		if entry[0] == v:
+			mine = entry
+	if mine.is_empty():
+		mine = [v, connector.id]
+		queue.append(mine)
+	if not _room_beyond(v, connector):
+		return false
+	for entry: Array in holders:
+		if entry[0] != v and entry[1] != connector.id and connector.conflicts.has(entry[1]):
+			return false
+	# First come, first served, or the highway would never let the side road in.
+	for entry: Array in queue:
+		if entry == mine:
+			break
+		if entry[1] != connector.id and connector.conflicts.has(entry[1]) and _room_beyond(entry[0], net.lanes[entry[1]]):
+			return false
+	queue.erase(mine)
+	holders.append([v, connector.id])
+	v.holds.append(connector.id)
+	return true
+
+
+## Nobody enters a junction they would have to stand in.
+func _room_beyond(v: TrafficVehicle, connector: RoadNet.Lane) -> bool:
+	var out: int = connector.next[0]
+	for other: TrafficVehicle in _occupants[out]:
+		if other == v or other.speed > 3.0:
+			continue
+		var span: Array = _span(other, out)
+		if not span.is_empty() and span[0] < v.front + v.back + 3.0:
+			return false
+	return true
+
+
+func _release(v: TrafficVehicle, connector: int) -> void:
+	var holders: Array = _holds.get(net.lanes[connector].node, [])
+	for i: int in range(holders.size() - 1, -1, -1):
+		if holders[i][0] == v and holders[i][1] == connector:
+			holders.remove_at(i)
+
+
+func _leave_queues(v: TrafficVehicle) -> void:
+	for queue: Array in _queues.values():
+		for i: int in range(queue.size() - 1, -1, -1):
+			if queue[i][0] == v:
+				queue.remove_at(i)
+
+
+## Gives way where the trail crosses, to a bike that is coming along it.
+func _crossings(v: TrafficVehicle, wanted: float, since: float) -> float:
+	v.yield_over -= since
+	var offset: float = -v.s
+	for k: int in mini(v.route.size(), 3):
+		var lane: RoadNet.Lane = net.lanes[v.route[k]]
+		for crossing: RoadNet.Crossing in lane.crossings:
+			var room: float = offset + crossing.s - v.front - 3.5
+			if room < -0.5 or room > 70.0 or not _bike_coming(crossing):
+				continue
+			# Too late to stop without standing on everything: carry on.
+			if v.yield_time <= 0.0 and v.speed * v.speed / (2.0 * maxf(room, 0.1)) > 3.5:
+				continue
+			if v.yield_over > 0.0:
+				return TrafficDriver.toward(v.speed, 3.0, v.kind.accel, v.kind.brake, INF, 0.0, v.headway, 2.0)
+			v.yield_time += since
+			if v.yield_time > 10.0:
+				v.yield_over = 10.0
+				v.yield_time = 0.0
+			return TrafficDriver.toward(v.speed, wanted, v.kind.accel, v.kind.brake, room + 0.5, 0.0, 0.3, 1.0)
+		offset += lane.length
+		if offset > 70.0:
+			break
+	v.yield_time = 0.0
+	return INF
+
+
+func _bike_coming(crossing: RoadNet.Crossing) -> bool:
+	for bike: Node3D in _bikes:
+		var to: Vector3 = crossing.at - bike.global_position
+		to.y = 0.0
+		var far: float = to.length()
+		if far > 80.0:
+			continue
+		var on_line: bool = false
+		for point: Vector3 in crossing.line:
+			if absf(point.x - bike.global_position.x) < 9.0 and absf(point.z - bike.global_position.z) < 9.0:
+				on_line = true
+				break
+		if not on_line:
+			continue
+		if far < 9.0:
+			return true
+		if bike is RigidBody3D:
+			var closing: float = (bike as RigidBody3D).linear_velocity.dot(to / far)
+			if closing > 2.0 and far / closing < 6.0:
+				return true
+	return false
+
+
+## Matatus and minibuses pull in for passengers now and then.
+func _passengers(v: TrafficVehicle, wanted: float, since: float) -> float:
+	if v.stopping > 0.0:
+		v.stopping -= since
+		v.indicator = -1 if v.stopping > 2.5 else 1
+		if v.stopping <= 0.0:
+			v.stopping = 0.0
+			v.lateral_target = 0.0
+			v.stop_at = _rng.randf_range(250.0, 800.0)
+			return INF
+		return -v.kind.brake
+	if v.stop_at < 0.0:
+		return INF
+	if v.stop_at > 35.0 or v.passing_left > 0.0:
+		return INF
+	var lane: RoadNet.Lane = net.lanes[v.route[0]]
+	# Not in a junction, on a crossing or in a bend; a little further on will do.
+	if lane.node >= 0 or v.s < 25.0 or lane.length - v.s < v.stop_at + 25.0 or lane.radius_at(v.s + v.stop_at) < 60.0 \
+			or lane.crossings.any(func(c: RoadNet.Crossing) -> bool: return absf(c.s - v.s - v.stop_at) < 25.0) \
+			or (v.stop_at < v.speed * v.speed / 5.0 and v.indicator == 0):
+		v.stop_at = 60.0
+		v.lateral_target = 0.0
+		v.indicator = 0
+		return INF
+	v.indicator = -1
+	v.lateral_target = -1.1 if lane.kind == &"trunk" else -0.8
+	if v.stop_at < 2.0 and v.speed < 0.6:
+		v.stopping = _rng.randf_range(5.0, 11.0)
+		v.stop_at = -1.0
+		return -v.kind.brake
+	return TrafficDriver.toward(v.speed, wanted, v.kind.accel, v.kind.brake, v.stop_at + 0.5, 0.0, 0.3, 0.8)
+
+
+func _sound(v: TrafficVehicle, seconds: float) -> void:
+	v.horn = seconds
+	v.horn_wait = 4.0 + _rng.randf() * 3.0
+
+
+## Creeps round something that is not going to move, if the other lane is clear.
+func _start_passing(v: TrafficVehicle, obstacle: Array) -> void:
+	var lane: RoadNet.Lane = net.lanes[v.route[0]]
+	if lane.node >= 0 or lane.twin < 0 or v.trailer != null:
+		return
+	# Out to whichever side of it needs less: a matatu at the verge is passed on the right.
+	var side: float = obstacle[1] + (v.kind.width + obstacle[2]) * 0.5 + 0.55
+	if side > 2.0 * lane.offset + 0.4:
+		return
+	var far: float = obstacle[0]
+	for block: Block in _blocks.get(v.route[0], []):
+		if block.speed < 0.5 and block.s - v.s > far and block.s - v.s < far + 15.0:
+			far = block.s - v.s + block.half
+	var need: float = far + v.back + 5.0
+	if v.s + need > lane.length - 4.0:
+		return
+	for ahead: int in range(0, int(need) + 1, 6):
+		if lane.radius_at(v.s + ahead) < 25.0:
+			return
+	var forward: Vector3 = lane.heading(v.s)
+	var right := Vector3(-forward.z, 0.0, forward.x)
+	var seconds: float = need / 3.0 + 3.0
+	for other: TrafficVehicle in vehicles:
+		if other == v:
+			continue
+		var rel: Vector3 = other.position - v.position
+		var along: float = rel.dot(forward)
+		var across: float = rel.dot(right) + v.lateral
+		var coming: float = maxf(-other.velocity.dot(forward), 0.0)
+		# Anyone out to the right: coming the other way, or already passing from behind.
+		if across > 1.0 and across < 2.0 * lane.offset + 2.0 and along > -20.0 - maxf(other.velocity.dot(forward), 0.0) * 3.0 \
+				and along < need + 20.0 + coming * seconds:
+			return
+	for bike: Node3D in _bikes:
+		var rel: Vector3 = bike.global_position - v.position
+		if rel.dot(right) + v.lateral > side - v.kind.width * 0.5 - 0.6 and rel.dot(right) < 2.0 * lane.offset + 2.0 \
+				and rel.dot(forward) > -6.0 and rel.dot(forward) < need + 25.0:
+			return
+	v.lateral_target = side
+	v.passing_left = need
+	v.indicator = 1
+	v.blocked = 0.0
+
+
+# ----- moving -----
+
+func _drive(v: TrafficVehicle, dt: float) -> void:
+	v.speed = maxf(v.speed + v.accel * dt, 0.0)
+	var ds: float = v.speed * dt
+	if v.gap < INF:
+		v.gap += maxf(v.gap_speed, 0.0) * dt
+		if ds > v.gap - 0.3:
+			ds = maxf(v.gap - 0.3, 0.0)
+			v.speed = minf(v.speed, maxf(v.gap_speed, 0.0))
+		v.gap -= ds
+	v.braking = v.accel < -0.9 or (v.speed < 0.3 and v.stopping <= 0.0)
+	v.halt = maxf(v.halt - dt, 0.0)
+	v.horn = maxf(v.horn - dt, 0.0)
+	v.standing = v.standing + dt if v.speed < 0.2 else 0.0
+	v.odometer += ds
+	if v.stop_at > 0.0:
+		v.stop_at = maxf(v.stop_at - ds, 0.5)
+	v.lateral = move_toward(v.lateral, v.lateral_target, ds * CRAB)
+	if v.passing_left > 0.0:
+		v.passing_left -= ds
+		if v.passing_left <= 0.0:
+			v.passing_left = 0.0
+			v.lateral_target = 0.0
+			v.indicator = -1
+	elif v.indicator != 0 and v.stopping <= 0.0 and v.lateral_target == 0.0 and absf(v.lateral) < 0.05:
+		v.indicator = 0
+	v.s += ds
+	while v.s > net.lanes[v.route[0]].length:
+		if v.route.size() < 2:
+			v.s = net.lanes[v.route[0]].length
+			v.speed = 0.0
+			break
+		v.s -= net.lanes[v.route[0]].length
+		v.past.insert(0, v.route[0])
+		v.route.remove_at(0)
+		_extend(v)
+	# The tail leaves lanes behind, and junctions with it.
+	var covered: float = v.s
+	for k: int in v.past.size():
+		if covered > v.back + 0.5:
+			while v.past.size() > k:
+				var left: int = v.past[-1]
+				v.past.remove_at(v.past.size() - 1)
+				_leave_lane(v, left)
+			break
+		covered += net.lanes[v.past[k]].length
+	_claim_other_lane(v)
+
+
+func _leave_lane(v: TrafficVehicle, lane_id: int) -> void:
+	if not v.route.has(lane_id) and not v.past.has(lane_id):
+		_occupants[lane_id].erase(v)
+	if v.holds.has(lane_id) and not v.route.has(lane_id):
+		v.holds.erase(lane_id)
+		_release(v, lane_id)
+
+
+func _claim_other_lane(v: TrafficVehicle) -> void:
+	var lane: RoadNet.Lane = net.lanes[v.route[0]]
+	var over: bool = lane.node < 0 and lane.twin >= 0 and v.lateral + v.kind.width * 0.5 > lane.offset + 0.1
+	var want: int = lane.twin if over else -1
+	if want == v.twin:
+		return
+	if v.twin >= 0 and not v.route.has(v.twin) and not v.past.has(v.twin):
+		_occupants[v.twin].erase(v)
+	v.twin = want
+	if want >= 0 and not _occupants[want].has(v):
+		_occupants[want].append(v)
+
+
+## Chooses the way ahead far enough to see and stop on.
+func _extend(v: TrafficVehicle) -> void:
+	var total: float = -v.s
+	for lane_id: int in v.route:
+		total += net.lanes[lane_id].length
+	while total < 220.0 and v.route.size() < 40:
+		var next: PackedInt32Array = net.lanes[v.route[-1]].next
+		if next.is_empty():
+			return
+		var pick: int = next[_rng.randi_range(0, next.size() - 1)]
+		v.route.append(pick)
+		if v.id >= 0 and not _occupants[pick].has(v):
+			_occupants[pick].append(v)
+		total += net.lanes[pick].length
+
+
+# ----- pose -----
+
+## The point of the way driven at s along route[0]; negative is behind.
+func path_point(v: TrafficVehicle, s: float, lateral: float) -> Vector3:
+	var lane: RoadNet.Lane = net.lanes[v.route[0]]
+	var k: int = 0
+	while s < 0.0 and k < v.past.size():
+		lane = net.lanes[v.past[k]]
+		s += lane.length
+		k += 1
+	var j: int = 0
+	while s > lane.length and k == 0 and j < v.route.size() - 1:
+		s -= lane.length
+		j += 1
+		lane = net.lanes[v.route[j]]
+	var heading: Vector3 = lane.heading(s)
+	var p: Vector3 = lane.point(s)
+	if s < 0.0 or s > lane.length:
+		p += heading * (s - clampf(s, 0.0, lane.length))
+	return p + Vector3(-heading.z, 0.0, heading.x) * lateral
+
+
+func _pose(v: TrafficVehicle) -> void:
+	var half: float = v.kind.wheelbase * 0.5
+	var nose: Vector3 = path_point(v, v.s + half, v.lateral)
+	var tail: Vector3 = path_point(v, v.s - half, v.lateral)
+	v.position = (nose + tail) * 0.5
+	var forward: Vector3 = (nose - tail).normalized()
+	if forward.length_squared() > 0.5:
+		var right: Vector3 = forward.cross(Vector3.UP).normalized()
+		v.basis = Basis(right, right.cross(forward), -forward)
+	v.velocity = -v.basis.z * v.speed
+	if v.trailer != null:
+		_pose_trailer(v)
+
+
+## The trailer is pulled by its coupling and cuts inside a bend, but no more than a driver who
+## swings wide would let it.
+func _pose_trailer(v: TrafficVehicle) -> void:
+	var coupling: Vector3 = v.position + v.basis * v.fifth
+	var ground := Vector3(coupling.x, coupling.y - v.fifth.y, coupling.z)
+	var along: float = v.s - v.fifth.z - v.trailer_reach
+	var on_path: Vector3 = path_point(v, along, v.lateral)
+	if v.trailer_axle == Vector3.INF:
+		v.trailer_axle = on_path
+	var axle: Vector3 = v.trailer_axle
+	for pass_index: int in 2:
+		var pull: Vector3 = axle - ground
+		pull.y = 0.0
+		var flat: Vector3 = ground + pull.normalized() * v.trailer_reach
+		# Nearest of the path about where the axle is.
+		var best: Vector3 = on_path
+		var best_d: float = INF
+		var p: Vector3 = path_point(v, along - 4.0, v.lateral)
+		for k: int in range(-1, 3):
+			var q: Vector3 = path_point(v, along + k * 2.0, v.lateral)
+			var c: Vector3 = Geometry3D.get_closest_point_to_segment(Vector3(flat.x, p.y, flat.z), p, q)
+			var d: float = Vector2(c.x - flat.x, c.z - flat.z).length()
+			if d < best_d:
+				best_d = d
+				best = c
+			p = q
+		axle = Vector3(flat.x, best.y, flat.z)
+		if best_d <= 0.8:
+			break
+		axle.x = best.x + (flat.x - best.x) * 0.8 / best_d
+		axle.z = best.z + (flat.z - best.z) * 0.8 / best_d
+	v.trailer_axle = axle
+	var forward: Vector3 = (ground - axle).normalized()
+	var right: Vector3 = forward.cross(Vector3.UP).normalized()
+	v.trailer_basis = Basis(right, right.cross(forward), -forward)
+	v.trailer_position = coupling - v.trailer_basis * v.hitch
+
+
+# ----- bikes -----
+
+## A driver who has touched a bike brakes and stays.
+func _touching_bikes() -> void:
+	for bike: Node3D in _bikes:
+		var at: Vector3 = bike.global_position
+		for v: TrafficVehicle in vehicles:
+			if v.position.distance_squared_to(at) > 400.0:
+				continue
+			if _overlaps(v.basis, v.position, v.size, at) \
+					or (v.trailer != null and _overlaps(v.trailer_basis, v.trailer_position,
+					Vector3(v.trailer.width, v.trailer.height, v.trailer.length), at)):
+				if v.halt <= 0.0:
+					_sound(v, 1.2)
+				v.halt = 4.0
+				v.passing_left = 0.0
+				v.lateral_target = v.lateral
+
+
+static func _overlaps(basis: Basis, position: Vector3, size: Vector3, at: Vector3) -> bool:
+	var local: Vector3 = at - position
+	return absf(local.dot(basis.x)) < size.x * 0.5 + 0.45 and absf(local.dot(basis.z)) < size.z * 0.5 + 0.9 \
+			and local.y > -1.5 and local.y < size.y
+
+
+func _update_bodies() -> void:
+	for v: TrafficVehicle in vehicles:
+		var near: bool = false
+		for bike: Node3D in _bikes:
+			near = near or bike.global_position.distance_squared_to(v.position) < BODY_REACH * BODY_REACH
+		if not near:
+			if v.body != null:
+				v.body.queue_free()
+				v.body = null
+			if v.trailer_body != null:
+				v.trailer_body.queue_free()
+				v.trailer_body = null
+			continue
+		var at := Transform3D(v.basis, v.position)
+		if v.body == null:
+			v.body = _body(v.kind, at, false)
+		else:
+			v.body.global_transform = at
+		if v.trailer != null:
+			var behind := Transform3D(v.trailer_basis, v.trailer_position)
+			if v.trailer_body == null:
+				v.trailer_body = _body(v.trailer, behind, true)
+			else:
+				v.trailer_body.global_transform = behind
+
+
+func _body(kind: VehicleKinds.Kind, at: Transform3D, trailer: bool) -> AnimatableBody3D:
+	var body := AnimatableBody3D.new()
+	body.name = "Body_%s" % kind.id
+	body.collision_layer = LAYER
+	body.collision_mask = 0
+	body.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	body.transform = at
+	var clearance: float = 0.9 if trailer else minf(kind.wheel_radius, 0.4)
+	_box(body, Vector3(kind.width, kind.height - clearance, kind.length), Vector3(0.0, (kind.height + clearance) * 0.5, 0.0))
+	if trailer:
+		_box(body, Vector3(kind.width, 1.0, 3.0), Vector3(0.0, 0.6, kind.length * 0.5 - 2.5))
+	add_child(body)
+	return body
+
+
+static func _box(body: AnimatableBody3D, size: Vector3, at: Vector3) -> void:
+	var shape := BoxShape3D.new()
+	shape.size = size
+	var node := CollisionShape3D.new()
+	node.shape = shape
+	node.position = at
+	body.add_child(node)
+
+
+# ----- seeing and hearing -----
+
+func _process(delta: float) -> void:
+	if vehicles.is_empty():
+		if _audio != null:
+			_audio.update([], Vector3.ZERO, delta)
+		return
+	var camera: Camera3D = get_viewport().get_camera_3d()
+	if camera == null or not drawing:
+		return
+	var eye: Vector3 = camera.global_position
+	var lag: float = (1.0 - Engine.get_physics_interpolation_fraction()) / Engine.physics_ticks_per_second
+	for v: TrafficVehicle in vehicles:
+		if v.view != null:
+			(v.view as VehicleView).show_vehicle(v, eye.distance_to(v.position), v.velocity * (v.age - lag), delta)
+	if _audio == null:
+		_audio = TrafficAudio.new()
+		_audio.name = "Sound"
+		add_child(_audio)
+		_dust = TrafficDust.new()
+		_dust.name = "Dust"
+		add_child(_dust)
+	_audio.update(vehicles, eye, delta)
+	_dust.update(vehicles, net, eye)

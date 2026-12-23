@@ -192,6 +192,10 @@ func _ready() -> void:
 	spawn_bike(start_build if start_build != null else BikeBuild.stock(STARTING_MODEL))
 	if map.has_trail():
 		_prepare_trail()
+	# Cars and lorries on maps with roads; fewer of them in a race.
+	var traffic: Traffic = Traffic.for_map(map, 0.5 if start_mode == &"race" else 1.0)
+	if traffic != null:
+		add_child(traffic)
 
 
 func _prepare_trail() -> void:

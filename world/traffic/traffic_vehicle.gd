@@ -1,0 +1,62 @@
+class_name TrafficVehicle
+extends RefCounted
+## One vehicle on the road. Others may read position, velocity, basis and size; the rest belongs to
+## Traffic and its drivers.
+
+var id: int
+var kind: VehicleKinds.Kind
+var position: Vector3 ## on the ground, in the middle of the wheelbase
+var velocity: Vector3
+var basis: Basis = Basis.IDENTITY ## -Z forward
+var size: Vector3 ## width, height, length; the trailer is apart
+var colour: int = 0
+
+var route: PackedInt32Array = PackedInt32Array() ## the lane it is on, then those to come
+var past: PackedInt32Array = PackedInt32Array() ## lanes its tail is still on, the latest first
+var s: float = 0.0 ## along route[0]
+var speed: float = 0.0
+var accel: float = 0.0
+var lateral: float = 0.0 ## from the lane's middle, right positive
+var lateral_target: float = 0.0
+var front: float ## m from position to the foremost part
+var back: float ## m from position to the rearmost, trailer included
+
+var eagerness: float = 1.0 ## of its desired speed
+var headway: float = 1.3 ## s kept to the one ahead
+var gap: float = INF ## clear road ahead when last looked, less what has been driven since
+var gap_speed: float = 0.0
+var think_in: float = 0.0
+var age: float = 0.0 ## s since it was last moved on
+var near: bool = true
+var blocked: float = 0.0 ## s standing behind something that can be driven round
+var standing: float = 0.0 ## s standing at all
+var halt: float = 0.0 ## s for which the driver stays stopped, after touching a bike
+var passing_left: float = 0.0 ## m still to go before it may return to its lane
+var twin: int = -1 ## the lane the other way that it is intruding on
+var horn: float = 0.0 ## s the horn still sounds
+var horn_wait: float = 0.0
+var yield_time: float = 0.0
+var yield_over: float = 0.0 ## s for which crossings are taken carefully without waiting longer
+var braking: bool = false
+var indicator: int = 0 ## -1 left, 1 right
+var stop_at: float = -1.0 ## m of travel to the next halt for passengers
+var stopping: float = 0.0 ## s left at the roadside
+var holds: Array[int] = [] ## connector lanes reserved
+var asked_at: float = -1.0
+
+var trailer: VehicleKinds.Kind
+var trailer_position: Vector3
+var trailer_basis: Basis = Basis.IDENTITY
+var trailer_axle: Vector3 = Vector3.INF
+var fifth: Vector3 = Vector3(0.0, 1.25, 1.3) ## the tractor's coupling, in its own space
+var hitch: Vector3 = Vector3(0.0, 1.25, -4.4) ## the trailer's, in its own space
+var trailer_reach: float = 8.0 ## m from the coupling to the trailer's axles
+
+var view: Node3D
+var body: AnimatableBody3D
+var trailer_body: AnimatableBody3D
+var odometer: float = 0.0
+
+
+func forward() -> Vector3:
+	return -basis.z

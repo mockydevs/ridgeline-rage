@@ -1,0 +1,408 @@
+class_name VehicleView
+extends Node3D
+## How one vehicle looks: the model when there is one, else a plain stand-in of the right size.
+## Meshes and materials are shared by all vehicles of a kind. Looks only.
+
+const LOD_NEAR: float = 45.0
+const LOD_FAR: float = 130.0
+const WHEELS_END: float = 220.0
+const MOVING_PARTS: float = 70.0 ## m within which wheels turn and the body sways
+const PAINT: Array[Color] = [Color(0.86, 0.86, 0.83), Color(0.70, 0.72, 0.74), Color(0.12, 0.13, 0.15),
+		Color(0.55, 0.07, 0.06), Color(0.08, 0.20, 0.48), Color(0.10, 0.35, 0.22), Color(0.85, 0.62, 0.06),
+		Color(0.80, 0.30, 0.06)]
+
+static var _materials: Dictionary = {}
+static var _parts: Dictionary = {} # kind id -> Dictionary of meshes
+
+var _sprung: Node3D
+var _wheels: Array = [] # [node, rest transform, front, radius]
+var _lamps: Dictionary = {&"light_brake": [], &"light_turn_L": [], &"light_turn_R": []} # [mesh instance, surface]
+var _lit: Dictionary = {}
+var _trailer: Node3D
+var _trailer_wheels: Array = []
+var _yaw: float = 0.0
+var _rolled: float = 0.0
+var _curve: float = 0.0
+var _time: float = 0.0
+
+
+func build(v: TrafficVehicle) -> void:
+	name = "%s_%d" % [v.kind.id, v.id]
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	_sprung = _model(v.kind, self, v.colour, _wheels)
+	if v.trailer != null:
+		_trailer = Node3D.new()
+		_trailer.top_level = true
+		add_child(_trailer)
+		_model(v.trailer, _trailer, v.colour, _trailer_wheels)
+		_read_couplings(v)
+	transform = Transform3D(v.basis, v.position)
+	if _trailer != null:
+		_trailer.transform = Transform3D(v.trailer_basis, v.trailer_position)
+	_yaw = atan2(v.basis.z.x, v.basis.z.z)
+
+
+## The models say where the coupling is.
+func _read_couplings(v: TrafficVehicle) -> void:
+	var fifth: Node3D = find_child("Fifth", true, false) as Node3D
+	var hitch: Node3D = _trailer.find_child("Hitch", true, false) as Node3D
+	if fifth != null:
+		v.fifth = fifth.position
+	if hitch != null:
+		v.hitch = hitch.position
+		var sum: float = 0.0
+		for wheel: Array in _trailer_wheels:
+			sum += (wheel[1] as Transform3D).origin.z
+		if not _trailer_wheels.is_empty():
+			v.trailer_reach = sum / _trailer_wheels.size() - v.hitch.z
+
+
+## Returns the sprung part: everything but the wheels.
+func _model(kind: VehicleKinds.Kind, into: Node3D, colour: int, wheels: Array) -> Node3D:
+	var path: String = VehicleKinds.DIR.path_join("%s.glb" % kind.id)
+	var root: Node3D
+	if ResourceLoader.exists(path):
+		root = (load(path) as PackedScene).instantiate()
+	else:
+		root = _stand_in(kind)
+	into.add_child(root)
+	var sprung := Node3D.new()
+	sprung.name = "Sprung"
+	root.add_child(sprung)
+	for child: Node in root.find_children("*", "Node3D", true, false):
+		var part := child as Node3D
+		if part.name.begins_with("Wheel_"):
+			var rest: Transform3D = part.transform
+			wheels.append([part, rest, part.name.begins_with("Wheel_F"), maxf(kind.wheel_radius, 0.1)])
+			for mesh: MeshInstance3D in _meshes(part):
+				_range(mesh, 0.0, WHEELS_END, true)
+		elif part.name.begins_with("Body"):
+			if part.get_parent() != sprung and not part.get_parent().name.begins_with("Body"):
+				part.get_parent().remove_child(part)
+				sprung.add_child(part)
+			for mesh: MeshInstance3D in _meshes(part):
+				if part.name.ends_with("_LOD2"):
+					_range(mesh, LOD_FAR, 0.0, false)
+				elif part.name.ends_with("_LOD1"):
+					_range(mesh, LOD_NEAR, LOD_FAR, false)
+				else:
+					_range(mesh, 0.0, LOD_NEAR, true)
+	for mesh: MeshInstance3D in _meshes(root):
+		for i: int in mesh.mesh.get_surface_count():
+			var material: Material = mesh.mesh.surface_get_material(i)
+			var label := StringName(material.resource_name if material != null else "")
+			if label == &"paint":
+				mesh.set_surface_override_material(i, _painted(material, colour))
+			elif _lamps.has(label):
+				_lamps[label].append([mesh, i])
+	return sprung
+
+
+static func _meshes(node: Node) -> Array[MeshInstance3D]:
+	var result: Array[MeshInstance3D] = []
+	if node is MeshInstance3D:
+		result.append(node)
+	for child: Node in node.get_children():
+		result.append_array(_meshes(child))
+	return result
+
+
+static func _range(mesh: MeshInstance3D, from: float, to: float, shadows: bool) -> void:
+	mesh.visibility_range_begin = from
+	mesh.visibility_range_end = to
+	mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadows \
+			else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+static func _painted(base: Material, colour: int) -> Material:
+	var key: String = "paint_%d_%d" % [base.get_instance_id(), colour]
+	if not _materials.has(key):
+		var material: Material = base.duplicate()
+		if material is BaseMaterial3D:
+			(material as BaseMaterial3D).albedo_color = PAINT[colour % PAINT.size()]
+		_materials[key] = material
+	return _materials[key]
+
+
+static func _lamp(label: StringName) -> StandardMaterial3D:
+	var key: String = "lit_%s" % label
+	if not _materials.has(key):
+		var colour := Color(1.0, 0.08, 0.04) if label == &"light_brake" else Color(1.0, 0.55, 0.05)
+		var material: StandardMaterial3D = _plain(key, colour, 0.4)
+		material.emission_enabled = true
+		material.emission = colour
+		material.emission_energy_multiplier = 3.0
+	return _materials[key]
+
+
+func show_vehicle(v: TrafficVehicle, distance: float, shift: Vector3, delta: float) -> void:
+	_time += delta
+	position = v.position + shift
+	basis = v.basis
+	if _trailer != null:
+		_trailer.transform = Transform3D(v.trailer_basis, v.trailer_position + shift)
+	var blink: bool = fmod(_time, 0.8) < 0.4
+	_light(&"light_brake", v.braking)
+	_light(&"light_turn_L", v.indicator < 0 and blink)
+	_light(&"light_turn_R", v.indicator > 0 and blink)
+	if distance > MOVING_PARTS:
+		return
+	var yaw: float = atan2(v.basis.z.x, v.basis.z.z)
+	var rolled: float = v.odometer - _rolled
+	if rolled > 0.2:
+		_curve = clampf(angle_difference(_yaw, yaw) / rolled, -0.2, 0.2)
+		_yaw = yaw
+		_rolled = v.odometer
+	var spin: float = -v.odometer
+	var steer: float = atan(v.kind.wheelbase * _curve)
+	for wheel: Array in _wheels:
+		var rest: Transform3D = wheel[1]
+		var turned := Basis(Vector3.UP, steer if wheel[2] else 0.0) * Basis(Vector3.RIGHT, fmod(spin / wheel[3], TAU))
+		(wheel[0] as Node3D).transform = Transform3D(turned * rest.basis, rest.origin)
+	for wheel: Array in _trailer_wheels:
+		var rest: Transform3D = wheel[1]
+		(wheel[0] as Node3D).transform = Transform3D(Basis(Vector3.RIGHT, fmod(spin / wheel[3], TAU)) * rest.basis, rest.origin)
+	var roll: float = -clampf(v.speed * v.speed * _curve * 0.012, -0.05, 0.05) * (0.4 + v.kind.height * 0.2)
+	var dip: float = clampf(v.accel * 0.006, -0.035, 0.015)
+	var sway := Basis(Vector3.BACK, roll) * Basis(Vector3.RIGHT, dip)
+	var pivot := Vector3(0.0, v.kind.wheel_radius * 1.5, 0.0)
+	var target := Transform3D(sway, pivot - sway * pivot)
+	_sprung.transform = _sprung.transform.interpolate_with(target, minf(delta * 6.0, 1.0))
+
+
+func _light(label: StringName, on: bool) -> void:
+	if _lit.get(label, false) == on:
+		return
+	_lit[label] = on
+	for entry: Array in _lamps[label]:
+		(entry[0] as MeshInstance3D).set_surface_override_material(entry[1], _lamp(label) if on else null)
+
+
+# ----- stand-ins -----
+
+static func _plain(label: String, colour: Color, roughness: float = 0.6) -> StandardMaterial3D:
+	if not _materials.has(label):
+		var material := StandardMaterial3D.new()
+		material.resource_name = label
+		material.albedo_color = colour
+		material.roughness = roughness
+		_materials[label] = material
+	return _materials[label]
+
+
+static func _stand_in(kind: VehicleKinds.Kind) -> Node3D:
+	if not _parts.has(kind.id):
+		_parts[kind.id] = _make_parts(kind)
+	var parts: Dictionary = _parts[kind.id]
+	var root := Node3D.new()
+	root.name = String(kind.id)
+	for label: String in ["Body", "Body_LOD1", "Body_LOD2"]:
+		var mesh := MeshInstance3D.new()
+		mesh.name = label
+		mesh.mesh = parts[label]
+		root.add_child(mesh)
+	for wheel: Array in parts["wheels"]:
+		var node := Node3D.new()
+		node.name = wheel[0]
+		node.position = wheel[1]
+		var mesh := MeshInstance3D.new()
+		mesh.mesh = wheel[2]
+		node.add_child(mesh)
+		root.add_child(node)
+	if kind.id == &"truck":
+		var fifth := Node3D.new()
+		fifth.name = "Fifth"
+		fifth.position = Vector3(0.0, 1.25, kind.wheelbase * 0.5 - 0.3)
+		root.add_child(fifth)
+	elif String(kind.id).begins_with("trailer"):
+		var hitch := Node3D.new()
+		hitch.name = "Hitch"
+		hitch.position = Vector3(0.0, 1.25, -4.4)
+		root.add_child(hitch)
+	return root
+
+
+static func _make_parts(kind: VehicleKinds.Kind) -> Dictionary:
+	var w: float = kind.width
+	var h: float = kind.height
+	var half: float = kind.length * 0.5
+	var floor_y: float = maxf(kind.wheel_radius * 0.9, 0.3)
+	# Blocks of the body: material, front z, back z, bottom, top, width, slope of the front, of the back.
+	var blocks: Array = []
+	match kind.id:
+		&"saloon", &"estate", &"hatch":
+			var boot: float = 0.75 if kind.id == &"saloon" else 0.08
+			blocks = [["paint", -half, half, floor_y, h * 0.62, w, 0.12, 0.08],
+				["glass", -half + kind.length * 0.27, half - boot, h * 0.62, h - 0.07, w - 0.14, 0.55, 0.3],
+				["paint", -half + kind.length * 0.27 + 0.55, half - boot - 0.3, h - 0.07, h, w - 0.18, 0.05, 0.05]]
+		&"pickup":
+			blocks = [["paint", -half, half, floor_y, h * 0.6, w, 0.15, 0.04],
+				["glass", -half + 1.3, -half + 3.0, h * 0.6, h - 0.08, w - 0.12, 0.45, 0.05],
+				["paint", -half + 1.75, -half + 2.95, h - 0.08, h, w - 0.16, 0.05, 0.05],
+				["paint", -half + 3.05, half, h * 0.6, h * 0.68, w, 0.0, 0.0]]
+		&"matatu", &"minibus", &"coach":
+			blocks = [["paint", -half, half, floor_y, h * 0.48, w, 0.1, 0.05],
+				["glass", -half + 0.06, half - 0.05, h * 0.48, h * 0.8, w - 0.06, 0.35, 0.06],
+				["paint", -half + 0.45, half - 0.12, h * 0.8, h, w - 0.1, 0.25, 0.1],
+				["art", -half + 0.5, half - 0.3, h * 0.37, h * 0.45, w + 0.02, 0.0, 0.0]]
+		&"lorry":
+			blocks = [["paint", -half, -half + 1.8, floor_y + 0.15, h * 0.58, w, 0.1, 0.0],
+				["glass", -half + 0.05, -half + 1.75, h * 0.58, h * 0.8, w - 0.08, 0.2, 0.0],
+				["paint", -half + 0.3, -half + 1.75, h * 0.8, h * 0.86, w - 0.1, 0.1, 0.0],
+				["dark", -half + 1.8, half, floor_y + 0.2, floor_y + 0.55, w * 0.5, 0.0, 0.0],
+				["art", -half + 1.95, half, floor_y + 0.55, h, w, 0.0, 0.0]]
+		&"truck":
+			blocks = [["paint", -half, -half + 2.2, floor_y + 0.2, h * 0.55, w, 0.08, 0.0],
+				["glass", -half + 0.05, -half + 2.15, h * 0.55, h * 0.76, w - 0.08, 0.2, 0.0],
+				["paint", -half + 0.3, -half + 2.15, h * 0.76, h * 0.92, w - 0.1, 0.25, 0.0],
+				["dark", -half + 2.2, half - 0.1, floor_y + 0.2, floor_y + 0.6, w * 0.45, 0.0, 0.0]]
+		&"tuktuk":
+			blocks = [["paint", -half + 0.55, half, floor_y, h * 0.55, w, 0.3, 0.05],
+				["glass", -half + 0.65, -half + 0.75, h * 0.55, h * 0.85, w * 0.8, 0.0, 0.0],
+				["dark", half - 0.3, half - 0.1, h * 0.55, h * 0.88, w - 0.05, 0.0, 0.0],
+				["paint", -half + 0.65, half, h * 0.88, h, w - 0.02, 0.15, 0.05]]
+		&"trailer_box":
+			blocks = [["art", -half, half, 1.35, h, w, 0.0, 0.0],
+				["dark", -half + 3.0, half - 0.1, 0.95, 1.35, w * 0.45, 0.0, 0.0]]
+		&"trailer_tank":
+			blocks = [["paint", -half + 0.3, half - 0.2, 1.6, h - 0.5, w, 0.35, 0.35],
+				["paint", -half + 0.5, half - 0.4, h - 0.5, h - 0.15, w * 0.7, 0.3, 0.3],
+				["paint", -half + 0.5, half - 0.4, 1.35, 1.6, w * 0.7, 0.0, 0.0],
+				["dark", -half + 2.5, half - 0.1, 0.95, 1.35, w * 0.45, 0.0, 0.0]]
+	var near := {}
+	var mid := {}
+	for block: Array in blocks:
+		_prism(near, block, minf(0.09, w * 0.06))
+		_prism(mid, block, 0.0)
+	var trailer: bool = String(kind.id).begins_with("trailer")
+	if not trailer:
+		var y: float = floor_y + 0.28
+		for side: float in [-1.0, 1.0]:
+			var x: float = side * (w * 0.5 - 0.22)
+			var turn: String = "light_turn_L" if side < 0.0 else "light_turn_R"
+			_prism(near, ["light_front", -half - 0.02, -half + 0.05, y, y + 0.16, 0.26, 0.0, 0.0], 0.0, x)
+			_prism(near, ["light_brake", half - 0.05, half + 0.02, y, y + 0.2, 0.22, 0.0, 0.0], 0.0, x)
+			_prism(near, [turn, -half - 0.02, -half + 0.05, y, y + 0.12, 0.12, 0.0, 0.0], 0.0, x + side * 0.17)
+			_prism(near, [turn, half - 0.05, half + 0.025, y + 0.22, y + 0.34, 0.2, 0.0, 0.0], 0.0, x)
+			_prism(mid, ["light_brake", half - 0.05, half + 0.02, y, y + 0.2, 0.22, 0.0, 0.0], 0.0, x)
+	var far := {}
+	var top: String = "art" if kind.id in [&"lorry", &"trailer_box"] else "paint"
+	_prism(far, [top, -half, half, floor_y, h * 0.92, w * 0.95, 0.2, 0.1], 0.0)
+
+	var wheels: Array = []
+	var r: float = kind.wheel_radius
+	var tyre: ArrayMesh = _wheel_mesh(r, r * (0.62 if kind.mass < 3000.0 else 0.55))
+	var wb: float = kind.wheelbase * 0.5
+	var x: float = kind.track * 0.5
+	if kind.id == &"tuktuk":
+		wheels = [["Wheel_F", Vector3(0.0, r, -wb), tyre], ["Wheel_RL", Vector3(-x, r, wb), tyre],
+				["Wheel_RR", Vector3(x, r, wb), tyre]]
+	elif trailer:
+		for k: int in 3:
+			var z: float = 2.6 + k * 1.3
+			wheels.append(["Wheel_R%dL" % (k + 1), Vector3(-x, r, z), tyre])
+			wheels.append(["Wheel_R%dR" % (k + 1), Vector3(x, r, z), tyre])
+	else:
+		wheels = [["Wheel_FL", Vector3(-x, r, -wb), tyre], ["Wheel_FR", Vector3(x, r, -wb), tyre],
+				["Wheel_RL", Vector3(-x, r, wb), tyre], ["Wheel_RR", Vector3(x, r, wb), tyre]]
+	return {"Body": _mesh(near), "Body_LOD1": _mesh(mid), "Body_LOD2": _mesh(far), "wheels": wheels}
+
+
+## A block with sloped ends and chamfered long edges, added to the surface of its material.
+static func _prism(surfaces: Dictionary, block: Array, chamfer: float, x: float = 0.0) -> void:
+	var label: String = block[0]
+	if not surfaces.has(label):
+		var tool := SurfaceTool.new()
+		tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+		surfaces[label] = tool
+	var into: SurfaceTool = surfaces[label]
+	var z0: float = block[1]
+	var z1: float = block[2]
+	var y0: float = block[3]
+	var y1: float = block[4]
+	var half: float = block[5] * 0.5
+	var front_slope: float = block[6]
+	var back_slope: float = block[7]
+	var c: float = minf(chamfer, (y1 - y0) * 0.4)
+	# Cross-section, anticlockwise seen from the front: (x, y).
+	var ring: Array[Vector2] = [Vector2(-half + c, y0), Vector2(half - c, y0), Vector2(half, y0 + c),
+			Vector2(half, y1 - c), Vector2(half - c, y1), Vector2(-half + c, y1), Vector2(-half, y1 - c),
+			Vector2(-half, y0 + c)]
+	var front: PackedVector3Array = []
+	var back: PackedVector3Array = []
+	for p: Vector2 in ring:
+		var up: float = (p.y - y0) / maxf(y1 - y0, 0.001)
+		front.append(Vector3(x + p.x, p.y, z0 + front_slope * up))
+		back.append(Vector3(x + p.x, p.y, z1 - back_slope * up))
+	for i: int in ring.size():
+		var j: int = (i + 1) % ring.size()
+		_face(into, [front[i], front[j], back[j], back[i]])
+	_face(into, Array(front).duplicate())
+	var reversed: Array = Array(back)
+	reversed.reverse()
+	_face(into, reversed)
+
+
+## A flat face, its normal taken from the corners and turned to agree with Godot's winding.
+static func _face(into: SurfaceTool, corners: Array) -> void:
+	var a: Vector3 = corners[0]
+	var normal := Vector3.ZERO
+	for i: int in range(1, corners.size() - 1):
+		normal += (corners[i] - a).cross(corners[i + 1] - a)
+	if normal.length_squared() < 1e-10:
+		return
+	normal = normal.normalized()
+	for i: int in range(1, corners.size() - 1):
+		# Clockwise from outside is Godot's front.
+		for p: Vector3 in [a, corners[i + 1], corners[i]]:
+			into.set_normal(normal)
+			into.add_vertex(p)
+
+
+static func _mesh(surfaces: Dictionary) -> ArrayMesh:
+	var looks: Dictionary = {
+		"paint": [Color(0.8, 0.8, 0.8), 0.35], "glass": [Color(0.07, 0.10, 0.13), 0.12],
+		"dark": [Color(0.09, 0.09, 0.09), 0.8], "art": [Color(0.78, 0.74, 0.64), 0.7],
+		"light_front": [Color(0.95, 0.95, 0.88), 0.2], "light_brake": [Color(0.35, 0.03, 0.02), 0.3],
+		"light_turn_L": [Color(0.6, 0.3, 0.02), 0.3], "light_turn_R": [Color(0.6, 0.3, 0.02), 0.3],
+	}
+	var mesh: ArrayMesh = null
+	for label: String in surfaces:
+		var tool: SurfaceTool = surfaces[label]
+		tool.set_material(_plain(label, looks[label][0], looks[label][1]))
+		mesh = tool.commit(mesh)
+	return mesh
+
+
+static func _wheel_mesh(radius: float, width: float) -> ArrayMesh:
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rim := SurfaceTool.new()
+	rim.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var sides: int = 12
+	var half: float = width * 0.5
+	var outer: Array = []
+	var inner: Array = []
+	for i: int in sides:
+		var a: float = TAU * i / sides
+		outer.append(Vector3(half, cos(a) * radius, sin(a) * radius))
+		inner.append(Vector3(-half, cos(a) * radius, sin(a) * radius))
+	for i: int in sides:
+		var j: int = (i + 1) % sides
+		_face(tool, [inner[i], inner[j], outer[j], outer[i]])
+	_face(tool, outer.duplicate())
+	var reversed: Array = inner.duplicate()
+	reversed.reverse()
+	_face(tool, reversed)
+	# A square hub, so that the turning shows.
+	var s: float = radius * 0.38
+	for side: float in [-1.0, 1.0]:
+		var x: float = side * (half + 0.012)
+		var quad: Array = [Vector3(x, -s, -s), Vector3(x, s, -s), Vector3(x, s, s), Vector3(x, -s, s)]
+		if side < 0.0:
+			quad.reverse()
+		_face(rim, quad)
+	tool.set_material(_plain("tyre", Color(0.04, 0.04, 0.045), 0.9))
+	var mesh: ArrayMesh = tool.commit()
+	rim.set_material(_plain("rim", Color(0.55, 0.56, 0.58), 0.4))
+	return rim.commit(mesh)
