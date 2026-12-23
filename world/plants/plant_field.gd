@@ -1,7 +1,7 @@
 class_name PlantField
 extends Node3D
-## Draws many plants and rocks: MultiMesh chunks with three distance levels, and collision for
-## trees and boulders only near bikes.
+## Draws many plants and rocks: MultiMesh chunks with three distance levels (the far one merged
+## across kinds), and collision for trees and boulders only near bikes.
 ##
 ## Setup: add the node, call set_instances() once per kind, then set_bikes() with the bike nodes
 ## (or put them in the "bikes" group). Transforms are in this node's space, y up, uniform scale.
@@ -24,6 +24,11 @@ var _placed: Dictionary = {} # kind -> Array[Transform3D]
 var _solids: Dictionary = {} # Vector2i cell -> Array of [kind, index, Transform3D]
 var _bodies: Dictionary = {} # [kind, index] -> StaticBody3D
 var _shapes: Dictionary = {} # [kind, scale step] -> Shape3D
+var _cards: Dictionary = {} # kind -> {group -> far card entries}
+var _merged: Dictionary = {} # group -> MultiMeshInstance3D
+var _stale: Dictionary = {} # groups to merge again
+var _cell_heights: Dictionary = {}
+var _queued: bool = false
 var _timer: float = 0.0
 
 
@@ -45,21 +50,28 @@ func set_instances(kind: StringName, transforms: Array[Transform3D], colours := 
 		var origin: Vector3 = transforms[i].origin
 		var key: Vector2i = Vector2i(floori(origin.x / chunk), floori(origin.z / chunk))
 		if not groups.has(key):
-			groups[key] = PackedInt32Array()
-		var members: PackedInt32Array = groups[key]
-		members.append(i)
-		groups[key] = members
+			groups[key] = []
+		(groups[key] as Array).append(i)
 	var meshes: Array[Mesh] = info["meshes"]
 	var distances: Array[float] = info["distances"]
+	var board: Dictionary = info["billboard"]
 	var created: Array[MultiMeshInstance3D] = []
+	var cards: Dictionary = {} # group key -> Array of [transform, colour, slot]
 	for key: Vector2i in groups:
-		var members: PackedInt32Array = groups[key]
-		var height: float = 0.0
-		for i: int in members:
-			height += transforms[i].origin.y
-		var centre: Vector3 = Vector3((key.x + 0.5) * chunk, height / members.size(), (key.y + 0.5) * chunk)
+		var members: Array = groups[key]
+		var centre: Vector3 = _cell_centre(chunk, key, transforms[members[0]].origin.y)
 		var begin: float = 0.0
 		for level: int in 3:
+			var end: float = distances[level] * detail_scale
+			if level == 2 and not board.is_empty():
+				# Far cards of every kind are drawn together, one call for each chunk.
+				var group: Array = [chunk, key, begin, end]
+				if not cards.has(group):
+					cards[group] = []
+				for i: int in members:
+					var colour: Color = colours[i] if i < colours.size() else default_colour(transforms[i].origin)
+					(cards[group] as Array).append([transforms[i], colour, int(board["slot"])])
+				continue
 			var multimesh: MultiMesh = MultiMesh.new()
 			multimesh.transform_format = MultiMesh.TRANSFORM_3D
 			multimesh.use_custom_data = true
@@ -73,20 +85,26 @@ func set_instances(kind: StringName, transforms: Array[Transform3D], colours := 
 				var colour: Color = colours[i] if i < colours.size() else default_colour(transforms[i].origin)
 				multimesh.set_instance_custom_data(n,
 						Color(colour.r - 1.0, colour.g - 1.0, colour.b - 1.0, 1.0 - colour.a))
-			var node: MultiMeshInstance3D = MultiMeshInstance3D.new()
-			node.name = "%s_%d_%d_%s" % [kind, key.x, key.y, PlantLibrary.LEVELS[level]]
-			node.multimesh = multimesh
-			node.position = centre
-			node.visibility_range_begin = begin
-			node.visibility_range_end = distances[level] * detail_scale
-			node.visibility_range_begin_margin = LEVEL_MARGIN if level > 0 else 0.0
-			node.visibility_range_end_margin = LEVEL_MARGIN
+			var node: MultiMeshInstance3D = _make_chunk("%s_%d_%d_%s" % [kind, key.x, key.y,
+					PlantLibrary.LEVELS[level]], multimesh, chunk, centre, begin, end)
 			node.cast_shadow = _shadow(category, level, info["height"])
-			begin = node.visibility_range_end
-			add_child(node)
+			if level == 0 and category == &"bush" and node.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_ON:
+				# Alpha-tested leaves are dear in every shadow cascade: a small solid lump casts instead.
+				node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				var proxy: MultiMesh = multimesh.duplicate()
+				proxy.mesh = PlantLibrary.shadow_mesh(kind)
+				var shade: MultiMeshInstance3D = _make_chunk("%s_%d_%d_shadow" % [kind, key.x, key.y], proxy,
+						chunk, centre, begin, end)
+				shade.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+				created.append(shade)
+			begin = end
 			created.append(node)
 	_nodes[kind] = created
+	_cards[kind] = cards
 	_placed[kind] = transforms.duplicate()
+	for group: Array in cards:
+		_stale[group] = true
+	_queue_cards()
 	var collision: Dictionary = info["collision"]
 	if collision["shape"] != null:
 		for i: int in transforms.size():
@@ -95,6 +113,74 @@ func set_instances(kind: StringName, transforms: Array[Transform3D], colours := 
 			if not _solids.has(cell):
 				_solids[cell] = []
 			(_solids[cell] as Array).append([kind, i, transforms[i]])
+
+
+func _queue_cards() -> void:
+	if not _queued:
+		_queued = true
+		build_cards.call_deferred()
+
+
+## Merges the far cards of all kinds that share a chunk and a distance. Runs by itself after
+## set_instances(); call it to have them at once.
+func build_cards() -> void:
+	_queued = false
+	for group: Array in _stale:
+		var old: MultiMeshInstance3D = _merged.get(group)
+		if old != null:
+			remove_child(old)
+			old.queue_free()
+			_merged.erase(group)
+		var entries: Array = []
+		for kind: StringName in _cards:
+			entries.append_array((_cards[kind] as Dictionary).get(group, []))
+		if entries.is_empty():
+			continue
+		var chunk: float = group[0]
+		var key: Vector2i = group[1]
+		var centre: Vector3 = _cell_centre(chunk, key, 0.0)
+		var multimesh: MultiMesh = MultiMesh.new()
+		multimesh.transform_format = MultiMesh.TRANSFORM_3D
+		multimesh.use_custom_data = true
+		multimesh.mesh = PlantLibrary.card_mesh()
+		multimesh.instance_count = entries.size()
+		for n: int in entries.size():
+			var local: Transform3D = entries[n][0]
+			local.origin -= centre
+			multimesh.set_instance_transform(n, local)
+			var colour: Color = entries[n][1]
+			multimesh.set_instance_custom_data(n,
+					Color(colour.r - 1.0, colour.g - 1.0, colour.b - 1.0, float(entries[n][2]) + 1.0))
+		var node: MultiMeshInstance3D = _make_chunk("cards_%d_%d_%d" % [key.x, key.y, roundi(group[3])],
+				multimesh, chunk, centre, group[2], group[3])
+		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_merged[group] = node
+	_stale.clear()
+
+
+## Every level of a cell shares one centre and one box, because Godot measures the distance
+## ranges from the middle of the box: levels with different ones would overlap or leave holes.
+func _cell_centre(chunk: float, key: Vector2i, height: float) -> Vector3:
+	var cell: Array = [chunk, key]
+	if not _cell_heights.has(cell):
+		_cell_heights[cell] = height
+	return Vector3((key.x + 0.5) * chunk, _cell_heights[cell], (key.y + 0.5) * chunk)
+
+
+func _make_chunk(label: String, multimesh: MultiMesh, chunk: float, centre: Vector3, begin: float,
+		end: float) -> MultiMeshInstance3D:
+	var node: MultiMeshInstance3D = MultiMeshInstance3D.new()
+	node.name = label
+	node.multimesh = multimesh
+	node.position = centre
+	var half: float = chunk * 0.5 + 8.0
+	node.custom_aabb = AABB(Vector3(-half, -30.0, -half), Vector3(half * 2.0, 60.0, half * 2.0))
+	node.visibility_range_begin = begin
+	node.visibility_range_end = end
+	node.visibility_range_begin_margin = LEVEL_MARGIN if begin > 0.0 else 0.0
+	node.visibility_range_end_margin = LEVEL_MARGIN
+	add_child(node)
+	return node
 
 
 static func default_colour(origin: Vector3) -> Color:
@@ -229,6 +315,10 @@ func _clear_kind(kind: StringName) -> void:
 		node.queue_free()
 	_nodes.erase(kind)
 	_placed.erase(kind)
+	for group: Array in _cards.get(kind, {}):
+		_stale[group] = true
+	_cards.erase(kind)
+	_queue_cards()
 	for cell: Vector2i in _solids:
 		_solids[cell] = (_solids[cell] as Array).filter(func(entry: Array) -> bool: return entry[0] != kind)
 	for key: Array in _bodies.keys():
@@ -246,8 +336,11 @@ static func _chunk_size(category: StringName) -> float:
 	match category:
 		&"grass", &"ground":
 			return 20.0
-		&"tree", &"rock":
+		&"rock":
 			return 56.0
+		&"bush", &"shrub":
+			# Small enough that a bush beside the rider is never drawn with its middle level.
+			return 24.0
 		_:
 			return 32.0
 

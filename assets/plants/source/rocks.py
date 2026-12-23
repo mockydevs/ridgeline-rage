@@ -136,6 +136,8 @@ def block(surface, level, centre, scale, seed, cuts, rough, yaw=0.0):
     c, s = math.cos(yaw), math.sin(yaw)
     points = points @ np.array(((c, 0, -s), (0, 1, 0), (s, 0, c)))
     ao = occlusion(points, directions, seed, scale[1] * 2)
+    if level < 0:  # too few corners to carry crevice shading
+        ao = np.clip(ao, 0.75, 1.0)
     add_mesh(surface, points + np.array(centre), faces, ao)
 
 
@@ -170,6 +172,8 @@ def grow(name, lod):
                   ((1.0, 0.1, 2.2), (1.6, 0.9, 1.3)), ((-2.3, 0.0, -1.5), (1.7, 1.0, 1.4))]
         for i, (centre, scale) in enumerate(pieces):
             seed = r.randrange(1 << 30)
-            block(surface, (4 if i == 0 else 3, 2 if i == 0 else 1, -2)[lod], centre, scale, seed, 8, 0.07,
-                  r.uniform(-0.3, 0.3))
+            yaw = r.uniform(-0.3, 0.3)
+            if lod == 2 and i > 4:  # the small ones are lost at a distance
+                continue
+            block(surface, (4 if i == 0 else 3, 2 if i == 0 else 1, -1)[lod], centre, scale, seed, 8, 0.07, yaw)
     return builder

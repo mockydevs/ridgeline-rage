@@ -157,7 +157,7 @@ def path_at(points, t):
 
 SOLID_COLUMNS = 8
 LEAF_COLUMNS = 4
-LEAF_ROWS = 6
+LEAF_ROWS = 7
 
 
 class Surface:

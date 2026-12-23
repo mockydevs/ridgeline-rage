@@ -12,7 +12,8 @@ from common import LEAF_ROWS, UP, Builder, bezier, lerp, norm, path_at, rotate, 
 ACACIA, EUCALYPT, DEAD, SHRUB_BARK, EUPHORBIA, SUCCULENT, CACTUS, FIBRE = range(8)
 (C_ACACIA, C_THORN, C_LELESHWA, C_EUCALYPT, C_GREVILLEA, C_TEA, C_HEDGE, C_OAT, C_STRAW,
  C_SHORT, C_NAPIER, C_BANANA, C_FERN, C_FLOWER, C_BLOOMS, C_DENSE,
- C_OAT_PALE, C_GREY, C_LITTER, C_TWIGS) = range(20)
+ C_OAT_PALE, C_GREY, C_LITTER, C_TWIGS, C_SAND_OLIVE, C_CROTON, C_SEARSIA, C_WILD_OLIVE, C_BROADLEAF,
+ C_CLIMBER, C_VERGE, C_VERGE_THIN) = range(28)
 
 
 class Plant:
@@ -140,7 +141,7 @@ def acacia(plant, height, spread, limbs):
                 if p.lod == 0:
                     p.tube(twig, sub_r * 0.3, 0.008, 3, ACACIA, height, (0.7, 0.9), phase, cap=False)
             acacia_pad(p, pad, density, height, spread, phase)
-    p.flush_cards(keep=3, grow=1.75)
+    p.flush_cards(keep=3, grow=1.6)
 
 
 def flared_trunk(p, path, radius, height):
@@ -161,13 +162,13 @@ def acacia_pad(p, pad, density, height, spread, phase):
     def normal(q):
         return norm(v(q[0] / spread * 0.9, 0.85 + (q[1] - pad[1]) * 0.8, q[2] / spread * 0.9))
 
-    for i in range(int(30 * density)):
-        x, z = sunflower(int(30 * density), i, phase)
+    for i in range(int(44 * density)):
+        x, z = sunflower(int(44 * density), i, phase)
         outward = norm(v(x, 0, z) + p.around() * 0.5)
         rise = p.u(-0.18, 0.3)
         along = norm(outward + v(0, rise, 0))
         across = rotate(side_of(along), along, p.u(-0.55, 0.55))
-        size = p.u(0.55, 0.82)
+        size = p.u(0.4, 0.66)
         lift = p.u(-0.16, 0.2)
         base = pad + v(x * 0.85, lift, z * 0.85) - along * size * 0.45
         # The underside of the crown sits in its own shade.
@@ -253,25 +254,16 @@ def leleshwa(p, height, stems):
                     UP, 5, 0.18, p.r)
         p.tube(stem, 0.02 * height, 0.008, 4, SHRUB_BARK, height, (0.0, 0.6), s)
         tips.append(stem[-1])
-    count = int(40 * height)
+    turn = p.u(0, 6.28)
+    count = 10 + int(height * 1.5)
     for i in range(count):
-        y = 1 - 2 * (i + 0.5) / count
-        angle = i * 2.39996
-        ring = math.sqrt(1 - y * y)
-        lump = p.u(0.72, 1.12)
-        q = centre + v(math.cos(angle) * ring * width, y * height * 0.45, math.sin(angle) * ring * width) * 1.0
-        q = centre + (q - centre) * lump
-        outward = norm(q - centre)
-        for n in range(8):
-            along = norm(outward + p.around() * 0.8 + UP * p.u(0.0, 0.9))
-            size = p.u(0.33, 0.46)
-            base = q + v(p.u(-0.2, 0.2), p.u(-0.2, 0.2), p.u(-0.2, 0.2)) - along * size * 0.6
-            if base[1] < 0.05:
-                base[1] = 0.05
-            p.leaf(base, along, rotate(side_of(along), along, p.u(-1.4, 1.4)), size, size * 0.9, C_LELESHWA,
-                   norm(outward + UP * 0.5), wind=(0.0, 0.8, 1.0), phase=i * 0.7 + n,
-                   ao=min(1.0, 0.42 + 0.35 * lump * lump * (0.6 + 0.6 * max(outward[1], 0.0)) + 0.1 * y))
-    p.flush_cards(keep=4, grow=1.9)
+        x, z = sunflower(count, i, turn)
+        lump = width * p.u(0.28, 0.55)
+        ring = math.hypot(x, z)
+        y = height * p.u(0.45, 0.95) - height * 0.35 * ring * ring - lump * 0.5
+        q = v(x * width * p.u(0.7, 1.15), max(y, lump * 0.6), z * width * p.u(0.7, 1.15))
+        clump(p, q, lump, int(34 * lump / width) + 8, 0.46, C_LELESHWA, centre, height, i * 1.7)
+    p.flush_cards(keep=3, grow=1.6)
 
 
 def blade(p, base, heading, length, width, rise, droop, column, segments=6, fold=0.45, wind=0.2,
@@ -503,6 +495,133 @@ def dead_tree(p):
     limb(v(0, -0.15, 0), v(0.06, 1, 0.0), height * 0.62, 0.24, 0, 0)
 
 
+def crown_core(p, centre, rx, ry, sides=7):
+    """A dark leafy heart so that a crown has shade inside it and no sky showing through."""
+    u0, u1 = 0.76, 0.99  # cell 15 of the leaf atlas
+    v0, v1 = (3 + 0.04) / LEAF_ROWS, (3 + 0.96) / LEAF_ROWS
+    if p.lod == 1:
+        sides = 5
+    rows, normals, uvs, colours = [], [], [], []
+    rings = (-0.8, 0.0, 0.7, 1.0)
+    for i, level in enumerate(rings):
+        width = math.sqrt(max(1.0 - level * level, 0.02)) * 0.86
+        row, ns, ts, cs = [], [], [], []
+        for k in range(sides + 1):
+            a = 2 * math.pi * k / sides
+            wobble = 0.8 + 0.4 * ((k * 5 + i * 3) % 7) / 6.0 if k < sides else 0.8 + 0.4 * ((i * 3) % 7) / 6.0
+            q = centre + v(math.cos(a) * rx * width * wobble, ry * level * 0.86, math.sin(a) * rx * width * wobble)
+            row.append(q)
+            ns.append(norm(q - centre + UP * 0.3))
+            ts.append((lerp(u0, u1, k / sides), lerp(v1, v0, i / (len(rings) - 1))))
+            cs.append((0.0, 0.1, 0.0, 0.3 + 0.12 * i))
+        rows.append(row)
+        normals.append(ns)
+        uvs.append(ts)
+        colours.append(cs)
+    p.b.grid(rows, normals, uvs, colours, uv2=(0.0, p.b.bend))
+
+
+def clump(p, centre, radius, sprays, size, cell, crown, height, phase, hang=0.0):
+    """Leaf sprays laid over a ball, facing outward, so the crown reads as lumpy masses."""
+    for n in range(sprays):
+        y = 1.0 - 1.75 * (n + 0.5) / sprays
+        ring = math.sqrt(max(1.0 - y * y, 0.0))
+        angle = n * 2.39996 + phase
+        out = v(math.cos(angle) * ring, y, math.sin(angle) * ring)
+        at = centre + out * radius * p.u(0.72, 1.12)
+        at[1] = max(at[1], 0.12)
+        along = norm(UP * (1.0 - 2.0 * hang) + p.around() * p.u(0.4, 1.2))
+        along = norm(along - out * np.dot(along, out) * 0.7)
+        across = norm(np.cross(out + p.around() * 0.45, along))
+        s = size * p.u(0.8, 1.25)
+        lit = min(max(at[1] / height, 0.0), 1.0)
+        normal = norm(out * 0.9 + norm(at - crown) * 0.6 + UP * 0.35)
+        p.leaf(at - along * s * 0.5, along, across, s, s, cell, normal,
+               wind=(trunk_weight(at[1], height), 0.7, 1.0), phase=phase + n * 0.6,
+               ao=min(1.0, 0.4 + 0.42 * lit + 0.25 * max(out[1], 0.0) + p.u(-0.05, 0.08)))
+
+
+def bush(p, cell, height, radius, clumps, sprays, size, upright):
+    """An evergreen bush: several rounded, uneven masses of leaf reaching to the ground."""
+    crown = v(0, height * 0.45, 0)
+    turn = p.u(0, 6.28)
+    crown_core(p, v(0, height * 0.42, 0), radius * 0.62, height * 0.36)
+    for i in range(clumps):
+        x, z = sunflower(clumps - 1, i, turn) if i else (0.0, 0.0)
+        ring = math.hypot(x, z)
+        lump = radius * p.u(0.36, 0.52)
+        top = height - lump * 0.9
+        y = top - height * (0.55 - upright * 0.3) * ring * ring - p.u(0.0, 0.3) * height * (i > 0)
+        centre = v(x * (radius - lump * 0.6), max(y, lump * 0.55), z * (radius - lump * 0.6))
+        clump(p, centre, lump, sprays, size, cell, crown, height, i * 1.9)
+    for s in range(4):
+        stem = bent(v(0, -0.1, 0) + p.around() * 0.12, norm(UP + p.around() * p.u(0.3, 0.8)), height * 0.6, UP,
+                    3, 0.15, p.r)
+        p.tube(stem, 0.02 * height, 0.008, 3, SHRUB_BARK, height, (0.0, 0.4), s, cap=False)
+    p.flush_cards(keep=3, grow=1.65)
+
+
+def broadleaf(p, height, radius, clumps, cell):
+    """A forest-edge tree with a full, rounded, slightly uneven crown."""
+    fork = v(p.u(-0.3, 0.3), height * p.u(0.26, 0.34), p.u(-0.3, 0.3))
+    trunk = bezier(v(0, -0.15, 0), v(0, height * 0.1, 0), lerp(v(0, 0, 0), fork, 0.7), fork, 6)
+    p.tube(trunk, 0.032 * height, 0.024 * height, 7, SHRUB_BARK, height, repeats=2, swell=1.5, cap=False)
+    crown = v(0, height * 0.66, 0)
+    turn = p.u(0, 6.28)
+    crown_core(p, crown, radius * 0.6, height * 0.21, 8)
+    for i in range(clumps):
+        y = 1.0 - 1.6 * (i + 0.5) / clumps
+        ring = math.sqrt(max(1.0 - y * y, 0.0))
+        angle = i * 2.39996 + turn
+        lump = radius * p.u(0.32, 0.47)
+        centre = crown + v(math.cos(angle) * ring * (radius - lump * 0.5), y * (height * 0.33 - lump * 0.4),
+                           math.sin(angle) * ring * (radius - lump * 0.5)) * p.u(0.8, 1.15)
+        clump(p, centre, lump, 32, 0.78, cell, crown, height, i * 1.3)
+        if i % 2 == 0:
+            limb = bezier(fork, lerp(fork, centre, 0.25) + v(0, height * 0.08, 0), lerp(fork, centre, 0.7), centre, 4)
+            p.tube(limb, 0.015 * height, 0.008, 4, SHRUB_BARK, height, (0.0, 0.4), i, cap=False)
+    p.flush_cards(keep=3, grow=1.65)
+
+
+def lone_tree(p, height):
+    """The tall survivor on the skyline: a long bare bole and a thin, ragged, one-sided crown."""
+    top = v(p.u(0.3, 0.7), height * 0.82, p.u(-0.4, 0.4))
+    trunk = bezier(v(0, -0.2, 0), v(-0.25, height * 0.3, 0.1), v(0.1, height * 0.55, -0.1), top, 9)
+    p.tube(trunk, 0.028 * height, 0.008 * height, 8, SHRUB_BARK, height, repeats=2, swell=1.5)
+    crown = v(top[0], height * 0.84, top[2])
+    for i, (dx, dy, dz, lump) in enumerate(((0.0, 1.0, 0.0, 1.1), (1.9, 0.2, 0.3, 0.95), (-1.6, -0.2, -0.4, 0.8),
+                                            (0.5, -0.9, 1.3, 0.7), (-0.7, 0.9, 0.9, 0.65), (2.6, -0.8, -0.6, 0.55),
+                                            (-2.4, -2.0, 0.5, 0.45))):
+        centre = crown + v(dx, dy, dz)
+        clump(p, centre, lump * 1.15, int(24 * lump) + 6, 0.7, C_WILD_OLIVE, crown, height, i * 2.1)
+        origin = path_at(trunk, min(0.72 + 0.045 * i, 0.99))[0]
+        limb = bezier(origin, lerp(origin, centre, 0.3) + v(0, 0.3, 0), lerp(origin, centre, 0.75), centre, 4)
+        p.tube(limb, 0.09, 0.012, 4, SHRUB_BARK, height, (0.0, 0.4), i, cap=False)
+    p.flush_cards(keep=3, grow=1.65)
+
+
+def climber(p, height, radius):
+    """A tangled mound of creeper that drapes over whatever stands beside it."""
+    crown = v(0, height * 0.25, 0)
+    crown_core(p, v(0, height * 0.22, 0), radius * 0.62, height * 0.5)
+    turn = p.u(0, 6.28)
+    for i in range(10):
+        x, z = sunflower(10, i, turn)
+        ring = math.hypot(x, z)
+        lump = radius * p.u(0.24, 0.38)
+        centre = v(x * radius * 0.8, max(height * (0.85 - 0.65 * ring * ring) * p.u(0.6, 1.1) - lump * 0.4, 0.15),
+                   z * radius * 0.8)
+        clump(p, centre, lump, 17, 0.62, C_CLIMBER, crown, height, i * 1.7, hang=0.85 * ring)
+    # Loose trailing shoots that reach out of the mound.
+    for i in range(14):
+        out = p.around()
+        base = out * radius * p.u(0.4, 0.8) + v(0, height * p.u(0.35, 0.8), 0)
+        along = norm(out + UP * p.u(-0.5, 0.4))
+        p.leaf(base, along, side_of(along), 0.75, 0.45, C_CLIMBER, norm(out + UP), wind=(0.0, 0.9, 1.0),
+               phase=i, ao=0.85, segments=2, droop=0.6)
+    p.flush_cards(keep=3, grow=1.65)
+
+
 # ------------------------------------------------------------------ highlands
 
 def tea(p, height):
@@ -729,6 +848,17 @@ PLANTS = {
     "grass_grey": (grass, ((C_GREY, C_GREY, C_SHORT), 0.52, 0.17, 11, 1.0, 0.75), "grass", 1.0, 0.0, 20.0),
     "ground_cover": (ground_cover, (1.5, False), "ground", 0.0, 0.0, 45.0),
     "ground_litter": (ground_cover, (1.3, True), "ground", 0.0, 0.0, 10.0),
+    # The escarpment. Bushes: leaf cell, height, crown radius, leaf masses, sprays each, spray size, upright
+    "bush_sand_olive": (bush, (C_SAND_OLIVE, 2.7, 1.35, 8, 22, 0.62, 0.35), "bush", 0.4, 0.0, 4.0),
+    "bush_croton": (bush, (C_CROTON, 3.3, 1.7, 9, 24, 0.72, 0.1), "bush", 0.3, 0.0, 4.0),
+    "bush_searsia": (bush, (C_SEARSIA, 1.9, 1.45, 7, 24, 0.6, 0.0), "bush", 0.5, 0.0, 5.0),
+    "bush_wild_olive": (bush, (C_WILD_OLIVE, 3.9, 1.8, 10, 24, 0.75, 0.2), "bush", 0.2, 0.0, 2.0),
+    "climber": (climber, (1.7, 2.1), "bush", 0.5, 0.0, 2.0),
+    "tree_round_a": (broadleaf, (6.4, 3.0, 13, C_BROADLEAF), "tree", 0.0, 0.26, 0.5),
+    "tree_round_b": (broadleaf, (8.8, 3.7, 17, C_WILD_OLIVE), "tree", 0.0, 0.34, 0.3),
+    "tree_lone": (lone_tree, (11.5,), "tree", 0.0, 0.30, 0.02),
+    "grass_verge_a": (grass, ((C_VERGE, C_VERGE, C_VERGE_THIN), 1.05, 0.17, 14, 0.75, 0.0), "grass", 1.0, 0.0, 40.0),
+    "grass_verge_b": (grass, ((C_VERGE_THIN, C_VERGE_THIN, C_VERGE), 0.72, 0.17, 12, 0.9, 0.0), "grass", 1.0, 0.0, 40.0),
 }
 
 

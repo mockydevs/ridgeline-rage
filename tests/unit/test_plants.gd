@@ -187,9 +187,90 @@ func _mean_colour(mesh: Mesh) -> Color:
 
 
 func test_far_level_keeps_the_near_colour() -> void:
-	for kind: StringName in [&"acacia_b", &"leleshwa_a", &"grass_red_oat", &"grass_straw"]:
+	for kind: StringName in [&"acacia_b", &"leleshwa_a", &"grass_red_oat", &"bush_croton", &"tree_round_a"]:
 		var meshes: Array[Mesh] = PlantLibrary.scene_info(kind)["meshes"]
 		var near: Color = _mean_colour(meshes[0])
 		var far: Color = _mean_colour(meshes[2])
 		var gap: float = Vector3(near.r - far.r, near.g - far.g, near.b - far.b).length()
 		check(gap < 0.12, "%s far colour %s is close to near %s" % [kind, far, near])
+
+
+func test_escarpment_closes_over_the_slope_and_leaves_the_riding_line_clear() -> void:
+	var ground: Callable = func(x: float, _z: float) -> float: return 0.47 * x
+	var area: Rect2 = Rect2(-60, -60, 120, 120)
+	var field: PlantField = PlantField.new()
+	tree.root.add_child(field)
+	PlantBiome.fill(field, &"escarpment", area, {"seed": 2, "height": ground, "keep_out": [_trail()],
+			"keep_out_distance": TRAIL_DISTANCE})
+	var placed: Dictionary = _placed(field)
+	var crowns: PackedVector3Array = PackedVector3Array() # x, z, radius
+	var in_the_way: int = 0
+	var verge: int = 0
+	for kind: StringName in placed:
+		var info: Dictionary = PlantLibrary.scene_info(kind)
+		for at: Transform3D in placed[kind]:
+			var distance: float = _flat_distance(at.origin, _trail())
+			var reach: float = float(info["radius"]) * at.basis.get_scale().y
+			if info["category"] == &"grass":
+				if distance < TRAIL_DISTANCE:
+					in_the_way += 1
+				elif distance < TRAIL_DISTANCE + 2.5:
+					verge += 1
+				continue
+			if info["collision"]["type"] == &"cylinder":
+				reach = (info["collision"]["shape"] as CylinderShape3D).radius * at.basis.get_scale().y
+			# Bushes may lean in over the edge, never as far as the middle half of the strip.
+			var lean: float = reach if info["collision"]["shape"] != null else reach * 0.6
+			if distance - lean < TRAIL_DISTANCE - 0.01:
+				in_the_way += 1
+			if info["category"] == &"bush" or String(kind).begins_with("leleshwa"):
+				crowns.append(Vector3(at.origin.x, at.origin.z, float(info["radius"]) * at.basis.get_scale().y))
+	check(in_the_way == 0, "%d plants stand in the riding line" % in_the_way)
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = 1
+	var covered: int = 0
+	var samples: int = 0
+	while samples < 600:
+		var p: Vector2 = Vector2(rng.randf_range(-50, 50), rng.randf_range(-50, 50))
+		if _flat_distance(Vector3(p.x, 0, p.y), _trail()) < TRAIL_DISTANCE + 4.0:
+			continue
+		samples += 1
+		for crown: Vector3 in crowns:
+			if p.distance_to(Vector2(crown.x, crown.y)) < crown.z:
+				covered += 1
+				break
+	var share: float = float(covered) / samples
+	check_between(share, 0.75, 0.97, "crowns cover most of the slope but not all")
+	var length: float = 0.0
+	for i: int in _trail().size() - 1:
+		length += _trail()[i].distance_to(_trail()[i + 1])
+	check(verge > length * 8.0, "tall grass lines both sides: %d tufts along %.0f m" % [verge, length])
+	field.free()
+
+
+func test_far_cards_are_merged_across_kinds() -> void:
+	var field: PlantField = PlantField.new()
+	tree.root.add_child(field)
+	var at: Array[Transform3D] = [Transform3D(Basis.IDENTITY, Vector3(3, 0, 3))]
+	field.set_instances(&"bush_croton", at)
+	field.set_instances(&"bush_searsia", at)
+	field.build_cards()
+	var merged: Array[Node] = field.get_children().filter(func(n: Node) -> bool: return n.name.begins_with("cards_"))
+	check(merged.size() == 1 and (merged[0] as MultiMeshInstance3D).multimesh.instance_count == 2,
+			"two kinds in one chunk make one far draw")
+	field.set_instances(&"bush_croton", [] as Array[Transform3D])
+	field.build_cards()
+	merged = field.get_children().filter(func(n: Node) -> bool:
+		return n.name.begins_with("cards_") and not n.is_queued_for_deletion())
+	check(merged.size() == 1 and (merged[0] as MultiMeshInstance3D).multimesh.instance_count == 1,
+			"removing a kind takes its cards out")
+	field.free()
+
+
+func test_canopy_map_for_the_terrain() -> void:
+	var canopy: Dictionary = PlantLibrary.canopy()
+	var image: Image = (canopy["albedo_height"] as Texture2D).get_image()
+	check(image.get_width() == 1024 and image.has_mipmaps(), "a mipmapped 1024 px tile")
+	check(float(canopy["tile_metres"]) >= 12.0 and float(canopy["tile_metres"]) <= 20.0, "12 to 20 m across")
+	var colour: Color = canopy["colour"]
+	check(colour.g > colour.r and colour.g > colour.b, "bush country is green: %s" % colour)

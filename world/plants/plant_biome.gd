@@ -2,6 +2,8 @@ class_name PlantBiome
 extends RefCounted
 ## Fills a PlantField the way the country grows: trees and rocks first, shrubs and tall grass
 ## gathered round them, open grass between, and thin low growth beside the trail.
+## Biomes: &"savanna" is the open valley floor; &"escarpment" is the thick green bush of the Rift
+## wall, where crowns touch and tall grass lines the trail.
 ## The same seed and options always give the same plants.
 
 ## Plants per 100 m2 of kinds placed loose over the area, with the least distance between them.
@@ -36,20 +38,23 @@ const VERGE: float = 3.0
 ##   seed: int
 ##   height: Callable(x: float, z: float) -> float
 ##   keep_out: Array of Curve3D or PackedVector3Array polylines (the trail)
-##   keep_out_distance: float, metres nothing solid may come within (default 2)
+##   keep_out_distance: float, half the clear strip: metres nothing solid may come within (default 2)
 ##   density: float, multiplies every count
 ## Replaces whatever the field already held of each kind. Returns kind -> number placed.
 static func fill(field: PlantField, biome: StringName, area: Rect2, options: Dictionary = {}) -> Dictionary:
-	if biome != &"savanna":
+	if biome != &"savanna" and biome != &"escarpment":
 		push_error("PlantBiome: unknown biome %s" % biome)
 		return {}
 	var run: _Run = _Run.new(area, options)
-	run.loose(SAVANNA_TREES, 6.0, true)
-	run.loose(SAVANNA_ROCKS, 0.0, false)
-	run.shrubs()
-	run.debris()
-	run.grass()
-	run.ground()
+	if biome == &"escarpment":
+		run.escarpment()
+	else:
+		run.loose(SAVANNA_TREES, 6.0, true)
+		run.loose(SAVANNA_ROCKS, 0.0, false)
+		run.shrubs()
+		run.debris()
+		run.grass()
+		run.ground()
 	var counts: Dictionary = {}
 	for kind: StringName in PlantLibrary.kinds():
 		var list: Array[Transform3D] = []
@@ -64,6 +69,14 @@ static func fill(field: PlantField, biome: StringName, area: Rect2, options: Dic
 
 
 class _Run:
+	## Share of each kind among the bushes; which one a spot gets also follows the patch noise.
+	const BUSHES: Array[StringName] = [&"bush_searsia", &"bush_croton", &"bush_sand_olive", &"bush_wild_olive",
+			&"climber"]
+	## rgb multipliers, so that a hillside reads as many species.
+	const GREENS: Array[Color] = [Color(1.0, 1.0, 1.0), Color(1.25, 1.14, 0.7), Color(0.68, 0.8, 0.76),
+			Color(1.12, 0.98, 0.68), Color(0.85, 1.02, 0.84), Color(0.9, 0.92, 0.95)]
+	const BUSH_STEP: float = 2.3
+
 	var area: Rect2
 	var height: Callable
 	var keep: float
@@ -74,6 +87,7 @@ class _Run:
 	var placed: Dictionary = {} # kind -> Array of Transform3D
 	var colours: Dictionary = {} # kind -> Array of Color
 	var anchors: PackedVector2Array = PackedVector2Array() # trees and large rocks
+	var _lines: Array[PackedVector3Array] = []
 	var _segments: Dictionary = {} # cell -> Array of [Vector2, Vector2]
 	var _blocks: Dictionary = {} # cell -> Array of Vector3(x, z, radius)
 
@@ -92,6 +106,7 @@ class _Run:
 			_add_line((line as Curve3D).get_baked_points() if line is Curve3D else line as PackedVector3Array)
 
 	func _add_line(points: PackedVector3Array) -> void:
+		_lines.append(points)
 		var reach: float = keep + 8.0
 		for i: int in points.size():
 			var next: Vector3 = points[mini(i + 1, points.size() - 1)]
@@ -147,7 +162,7 @@ class _Run:
 		(colours[kind] as Array).append(Color(own.r * tint.r, own.g * tint.g, own.b * tint.b, 1.0))
 
 	## Places one tree, rock or shrub unless it would crowd the trail or another solid thing.
-	func _try(kind: StringName, at: Vector2, size: float, gap: float) -> bool:
+	func _try(kind: StringName, at: Vector2, size: float, gap: float, tint: Color = Color.WHITE) -> bool:
 		if not area.has_point(at):
 			return false
 		var info: Dictionary = PlantLibrary.scene_info(kind)
@@ -161,7 +176,7 @@ class _Run:
 		if trail_distance(at) < room or _blocked(at, maxf(gap, reach * 0.6)):
 			return false
 		var is_rock: bool = info["category"] == &"rock"
-		_add(kind, at, size, 0.6 if is_rock else 0.0, 0.06 if is_rock else 0.0, Color.WHITE)
+		_add(kind, at, size, 0.6 if is_rock else 0.0, 0.06 if is_rock else 0.0, tint)
 		if info["category"] == &"tree":
 			_block(at, maxf(reach, 0.3))
 			anchors.append(at)
@@ -263,3 +278,146 @@ class _Run:
 					continue
 				var twiggy: bool = patches.get_noise_2d(at.y * 2.0, at.x * 2.0) > 0.28
 				_add(&"ground_litter" if twiggy else &"ground_cover", at, size, 1.0, 0.0, Color.WHITE)
+
+	# -------- escarpment
+
+	func escarpment() -> void:
+		var low: float = INF
+		var high: float = -INF
+		for i: int in 9:
+			for j: int in 9:
+				var p: Vector2 = area.position + area.size * Vector2(i / 8.0, j / 8.0)
+				low = minf(low, _height_at(p.x, p.y))
+				high = maxf(high, _height_at(p.x, p.y))
+		_warm_rocks()
+		_crown_trees(low, high)
+		_thicket(low, high)
+		_verges()
+
+	func _slope(at: Vector2) -> float:
+		var dx: float = (_height_at(at.x + 1.0, at.y) - _height_at(at.x - 1.0, at.y)) * 0.5
+		var dz: float = (_height_at(at.x, at.y + 1.0) - _height_at(at.x, at.y - 1.0)) * 0.5
+		return rad_to_deg(atan(Vector2(dx, dz).length()))
+
+	## Positive in a gully, negative on a spur: how far the ground sits below its surroundings.
+	func _hollow(at: Vector2) -> float:
+		var round_about: float = _height_at(at.x + 8.0, at.y) + _height_at(at.x - 8.0, at.y) \
+				+ _height_at(at.x, at.y + 8.0) + _height_at(at.x, at.y - 8.0)
+		return round_about * 0.25 - _height_at(at.x, at.y)
+
+	## Tan and orange boulders in groups, on spurs and steep faces above all.
+	func _warm_rocks() -> void:
+		var kinds: Array[StringName] = [&"boulder_b", &"boulder_c", &"boulder_d", &"boulder_d", &"boulder_e",
+				&"rock_slab"]
+		var cells: int = roundi(area.get_area() / 700.0 * density)
+		for n: int in cells:
+			var centre: Vector2 = _anywhere()
+			var exposed: bool = _slope(centre) > 32.0 or _hollow(centre) < -0.4
+			if rng.randf() > (0.55 if exposed else 0.08):
+				continue
+			for i: int in rng.randi_range(3, 9):
+				var at: Vector2 = _beside(centre, 0.3, 5.5)
+				var warm: Color = Color(rng.randf_range(1.35, 1.65), rng.randf_range(1.05, 1.2),
+						rng.randf_range(0.7, 0.85))
+				_try(kinds[rng.randi_range(0, kinds.size() - 1)], at, rng.randf_range(0.8, 1.7), 0.0, warm)
+
+	func _crown_trees(low: float, high: float) -> void:
+		var table: Dictionary = {&"tree_round_a": 0.2, &"tree_round_b": 0.11, &"tree_lone": 0.012}
+		for kind: StringName in table:
+			var wanted: int = roundi(area.get_area() / 100.0 * float(table[kind]) * density)
+			var done: int = 0
+			for attempt: int in wanted * 8:
+				if done >= wanted:
+					break
+				var at: Vector2 = _anywhere()
+				if kind == &"tree_lone":
+					# It stands on the skyline: high up or out on a spur.
+					var up: float = (_height_at(at.x, at.y) - low) / maxf(high - low, 1.0)
+					if up < 0.6 and _hollow(at) > -0.3:
+						continue
+				elif rng.randf() > 0.45 + _hollow(at) * 0.5:
+					continue
+				if _try(kind, at, rng.randf_range(0.8, 1.15), 2.5, GREENS[rng.randi_range(0, GREENS.size() - 1)]):
+					done += 1
+
+	func _thicket(low: float, high: float) -> void:
+		var step: float = BUSH_STEP / sqrt(maxf(density, 0.01))
+		for column: int in ceili(area.size.x / step):
+			for row: int in ceili(area.size.y / step):
+				var at: Vector2 = area.position + Vector2(column + rng.randf_range(-0.1, 1.1),
+						row + rng.randf_range(-0.1, 1.1)) * step
+				var roll: float = rng.randf()
+				var size: float = rng.randf_range(0.65, 1.3)
+				var choice: float = rng.randf()
+				var shade: int = rng.randi_range(0, GREENS.size() - 1)
+				if not area.has_point(at):
+					continue
+				var distance: float = trail_distance(at)
+				if distance < keep + 1.6:
+					continue
+				# A few open patches of grass break the bush.
+				if patches.get_noise_2d(at.x * 0.8 + 90.0, at.y * 0.8) < -0.46 and distance > keep + VERGE:
+					if roll < 0.9:
+						_glade(at, step)
+					continue
+				var hollow: float = _hollow(at)
+				var slope: float = _slope(at)
+				if roll < clampf((slope - 36.0) / 30.0, 0.0, 0.7) - hollow * 0.2:
+					continue
+				var zone: float = species.get_noise_2d(at.x, at.y) * 2.2 + (choice - 0.5) * 1.1
+				var kind: StringName = BUSHES[clampi(floori((zone + 0.9) / 1.8 * BUSHES.size()), 0, BUSHES.size() - 1)]
+				var altitude: float = (_height_at(at.x, at.y) - low) / maxf(high - low, 1.0)
+				if species.get_noise_2d(at.y * 1.7, at.x * 1.7) > altitude * 0.9 - 0.02:
+					kind = &"leleshwa_a" if choice < 0.6 else &"leleshwa_b"
+				if kind == &"climber" and choice > 0.6:
+					kind = &"bush_searsia"
+				size *= 1.0 + clampf(hollow * 0.18, -0.2, 0.3)
+				var tint: Color = GREENS[shade]
+				if kind == &"leleshwa_a" or kind == &"leleshwa_b":
+					tint = Color(1.0, 1.02, 0.95)
+					size *= 0.9
+				elif hollow > 0.6:
+					tint = Color(tint.r * 0.82, tint.g * 0.86, tint.b * 0.86)
+				var reach: float = float(PlantLibrary.scene_info(kind)["radius"]) * size
+				if distance < keep + reach * 0.65 + 0.9 or _blocked(at, -0.2):
+					continue
+				_add(kind, at, size, 0.0, 0.12 + slope * 0.008, tint)
+
+	func _glade(at: Vector2, step: float) -> void:
+		for i: int in 10:
+			var here: Vector2 = at + Vector2(rng.randf() - 0.5, rng.randf() - 0.5) * step * 1.4
+			if area.has_point(here) and not _blocked(here, 0.0):
+				var kind: StringName = [&"grass_verge_b", &"grass_verge_a", &"grass_straw"][rng.randi_range(0, 2)]
+				_add(kind, here, rng.randf_range(0.9, 1.45), 0.3, 0.01, Color(0.92, 1.05, 0.85))
+
+	## A thick band of tall grass along both sides of every trail, broken by low bushes.
+	func _verges() -> void:
+		for line: PackedVector3Array in _lines:
+			var walked: float = 0.0
+			for i: int in line.size() - 1:
+				var a: Vector2 = Vector2(line[i].x, line[i].z)
+				var b: Vector2 = Vector2(line[i + 1].x, line[i + 1].z)
+				var length: float = a.distance_to(b)
+				var along: Vector2 = (b - a) / maxf(length, 0.001)
+				var across: Vector2 = along.orthogonal()
+				while walked < length:
+					for side: float in [-1.0, 1.0]:
+						for row: int in 5:
+							var at: Vector2 = a + along * (walked + rng.randf_range(-0.25, 0.25)) \
+									+ across * side * (keep + 0.25 + row * 0.5 + rng.randf_range(-0.2, 0.2))
+							_verge_tuft(at, row)
+						if rng.randf() < 0.1:
+							var spot: Vector2 = a + along * walked + across * side * (keep + rng.randf_range(1.2, 2.4))
+							var kind: StringName = [&"bush_searsia", &"bush_sand_olive"][rng.randi_range(0, 1)]
+							_try(kind, spot, rng.randf_range(0.4, 0.65), 0.0,
+									GREENS[rng.randi_range(0, GREENS.size() - 1)])
+					walked += 0.55 / maxf(density, 0.1)
+				walked -= length
+
+	func _verge_tuft(at: Vector2, row: int) -> void:
+		var size: float = rng.randf_range(0.85, 1.3) * (0.7 if row == 0 else 1.0)
+		var tall: bool = rng.randf() < (0.3 if row == 0 else 0.6)
+		var warm: float = species.get_noise_2d(at.y * 3.0, at.x * 3.0) * 0.12
+		if area.has_point(at) and trail_distance(at) >= keep + 0.15 and not _blocked(at, -0.3):
+			_add(&"grass_verge_a" if tall else &"grass_verge_b", at, size, 0.3, 0.02,
+					Color(1.0 + warm, 1.0, 1.0 - warm))

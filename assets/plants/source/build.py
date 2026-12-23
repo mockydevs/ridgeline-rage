@@ -27,13 +27,19 @@ OUT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # level ranges in metres: near ends, middle ends, far ends
 DISTANCES = {
     "tree": (45.0, 130.0, 900.0),
-    "shrub": (24.0, 65.0, 300.0),
+    "shrub": (20.0, 48.0, 300.0),
     "grass": (22.0, 42.0, 95.0),
+    "bush": (20.0, 38.0, 450.0),
     "ground": (20.0, 38.0, 70.0),
     "wood": (25.0, 55.0, 130.0),
     "crop": (30.0, 80.0, 600.0),
     "rock": (40.0, 140.0, 900.0),
 }
+
+
+# How much of the bush country each kind makes up, for the canopy map.
+CANOPY = {"bush_sand_olive": 3, "bush_croton": 3, "bush_searsia": 4, "bush_wild_olive": 2, "climber": 1,
+          "leleshwa_a": 1, "tree_round_a": 0.6}
 
 
 def to_blender(points):
@@ -131,7 +137,14 @@ def main():
         _, _, category, _, radius, density = spec
         near, mid = plants.grow(kind, 0), plants.grow(kind, 1)
         # Ground cover lies flat, where upright far cards would show nothing.
-        far = plants.grow(kind, 2) if category == "ground" else sheet.far(Builder, near, category, slot)
+        billboard = None
+        if category == "ground":
+            far = plants.grow(kind, 2)
+        else:
+            far, billboard = sheet.far(Builder, near, category, slot)
+            billboard["soil"] = 0.22 if category == "grass" else 0.0
+            billboard["shrink"] = [68.0, 97.0] if category == "grass" else (
+                [DISTANCES[category][2] * 0.8, DISTANCES[category][2]] if category != "tree" else [0.0, 0.0])
         levels = [near, mid, far]
         collision = {"type": "none"}
         if radius > 0.0:
@@ -139,6 +152,8 @@ def main():
             collision = {"type": "cylinder", "radius": radius, "height": round(min(top * 0.6, 6.0), 2)}
         export(kind, levels)
         built[kind] = describe(kind, levels, category, density, collision)
+        if billboard:
+            built[kind]["billboard"] = billboard
         print(kind, built[kind]["triangles"], built[kind]["height"], built[kind]["radius"])
     for kind, spec in rocks.ROCKS.items():
         if wanted and kind not in wanted:
@@ -148,9 +163,15 @@ def main():
         built[kind] = describe(kind, levels, "rock", spec[3], {"type": spec[2]})
         print(kind, built[kind]["triangles"], built[kind]["height"], built[kind]["radius"])
     write_png(far_path, sheet.image)
+    colour_map, normal_map, mean = impostor.canopy(painted, {
+        name: (plants.grow(name, 0), weight) for name, weight in CANOPY.items()})
+    write_png(os.path.join(OUT, "tex_canopy.png"), colour_map)
+    write_png(os.path.join(OUT, "tex_canopy_normal.png"), normal_map)
     meta = [built[kind] for kind in list(plants.PLANTS) + list(rocks.ROCKS) if kind in built]
     with open(json_path, "w", newline="\n") as handle:
-        json.dump({"kinds": meta}, handle, indent=1)
+        json.dump({"kinds": meta, "canopy": {
+            "tile_metres": impostor.CANOPY_METRES, "height_metres": impostor.CANOPY_HEIGHT,
+            "colour": mean}}, handle, indent=1)
     print("total %.1fs" % (time.time() - start))
 
 

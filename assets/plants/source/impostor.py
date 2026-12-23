@@ -1,136 +1,195 @@
-"""Far level: two crossed cards (and a top card) rendered from the near mesh.
+"""Far level and canopy map, rendered from the near meshes by a small orthographic
+rasteriser that samples the painted textures.
 
-A small orthographic rasteriser samples the painted textures, so the cards
-have the near plant's own silhouette and colour.
+A plant's far level is one card that the shader turns to face the camera, showing the
+plant as seen from a little above. Every kind has its own tile in tex_far.png.
 """
+import math
+import random
+
 import numpy as np
 
-from common import UP, norm, v
+from common import v
 from textures import bleed, halve
 
 TILE = 256
 RENDER = TILE * 4
 AO_STRENGTH = 0.75  # the plant shader multiplies albedo by the same amount
 COLUMNS = 8
-ROWS = 15
+ROWS = 8
+ELEVATION = math.radians(18.0)
+
+
+def prepare(textures):
+    ready = {}
+    for name, image in textures.items():
+        if image.shape[2] == 3:
+            image = np.dstack((image, np.ones(image.shape[:2])))
+        if name == "solid":
+            # Alpha there holds occlusion, not coverage: bake it in as the bark shader does.
+            image = image.copy()
+            image[:, :, :3] *= (0.3 + 0.7 * image[:, :, 3])[:, :, None]
+            image[:, :, 3] = 1.0
+        colour = halve(image[:, :, :3] * image[:, :, 3:4])
+        alpha = halve(image[:, :, 3])
+        ready[name] = (colour / np.maximum(alpha[:, :, None], 1e-6), alpha)
+    return ready
+
+
+def draw(tex, alpha, surface, screen, pz, colour, depth, mask):
+    """screen: (n, 2) pixel positions; pz: larger is nearer the viewer."""
+    height, width = depth.shape
+    th, tw = alpha.shape
+    uv = np.array(surface.uv)
+    ao = np.array([c[3] for c in surface.colour])
+    for face in surface.faces:
+        for k in range(1, len(face) - 1):
+            tri = [face[0], face[k], face[k + 1]]
+            a, b, c = screen[tri]
+            area = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1])
+            if abs(area) < 1e-6:
+                continue
+            x0 = max(0, int(math.floor(min(a[0], b[0], c[0]))))
+            x1 = min(width, int(math.ceil(max(a[0], b[0], c[0]))))
+            y0 = max(0, int(math.floor(min(a[1], b[1], c[1]))))
+            y1 = min(height, int(math.ceil(max(a[1], b[1], c[1]))))
+            if x1 <= x0 or y1 <= y0:
+                continue
+            gx, gy = np.meshgrid(np.arange(x0, x1) + 0.5, np.arange(y0, y1) + 0.5)
+            w1 = ((gx - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (gy - a[1])) / area
+            w2 = ((b[0] - a[0]) * (gy - a[1]) - (gx - a[0]) * (b[1] - a[1])) / area
+            w0 = 1 - w1 - w2
+            inside = (w0 >= -1e-4) & (w1 >= -1e-4) & (w2 >= -1e-4)
+            if not inside.any():
+                continue
+            z = w0 * pz[tri[0]] + w1 * pz[tri[1]] + w2 * pz[tri[2]]
+            tu = w0 * uv[tri[0], 0] + w1 * uv[tri[1], 0] + w2 * uv[tri[2], 0]
+            tv = w0 * uv[tri[0], 1] + w1 * uv[tri[1], 1] + w2 * uv[tri[2], 1]
+            ix = (np.mod(tu, 1.0) * tw).astype(int) % tw
+            iy = (np.mod(tv, 1.0) * th).astype(int) % th
+            window = (slice(y0, y1), slice(x0, x1))
+            write = inside & (z > depth[window]) & (alpha[iy, ix] > 0.5)
+            if not write.any():
+                continue
+            light = w0 * ao[tri[0]] + w1 * ao[tri[1]] + w2 * ao[tri[2]]
+            light = 1.0 - AO_STRENGTH * (1.0 - light)
+            depth[window][write] = z[write]
+            colour[window][write] = tex[iy[write], ix[write]] * light[write][:, None]
+            mask[window][write] = True
 
 
 class Sheet:
     def __init__(self, textures, image=None):
         self.image = np.zeros((ROWS * TILE, COLUMNS * TILE, 4)) if image is None else image.copy()
-        self.used = 0  # the tile the next render fills
-        self.textures = {}
-        for name, image in textures.items():
-            if image.shape[2] == 3:
-                image = np.dstack((image, np.ones(image.shape[:2])))
-            if name == "solid":
-                image = image.copy()
-                # Alpha there holds occlusion, not coverage: bake it in as the bark shader does.
-                image[:, :, :3] *= (0.3 + 0.7 * image[:, :, 3])[:, :, None]
-                image[:, :, 3] = 1.0
-            colour = halve(image[:, :, :3] * image[:, :, 3:4])
-            alpha = halve(image[:, :, 3])
-            colour = colour / np.maximum(alpha[:, :, None], 1e-6)
-            self.textures[name] = (colour, alpha)
+        self.textures = prepare(textures)
 
-    def render(self, builder, view, extent, bottom, top):
-        """view: front, side or top. Returns a tile index."""
+    def far(self, builder_type, near, category, slot):
+        """Returns the far mesh and what the shader needs to know about it."""
+        cos, sin = math.cos(ELEVATION), math.sin(ELEVATION)
+        low, high = near.bounds()
+        half = float(max(abs(low[0]), abs(high[0])))
+        flat = {name: np.array(s.position) for name, s in near.surfaces.items() if s.position}
+        ups = np.concatenate([p[:, 1] * cos - p[:, 2] * sin for p in flat.values()])
+        bottom, top = max(float(ups.min()), -0.3), float(ups.max())
         colour = np.zeros((RENDER, RENDER, 3))
-        hit = np.zeros((RENDER, RENDER), bool)
         depth = np.full((RENDER, RENDER), -1e18)
-        for name, surface in builder.surfaces.items():
+        leaves = np.zeros((RENDER, RENDER), bool)
+        wood = np.zeros((RENDER, RENDER), bool)
+        for name, points in flat.items():
             tex, alpha = self.textures[name]
-            th, tw = alpha.shape
-            position = np.array(surface.position)
-            uv = np.array(surface.uv)
-            ao = np.array([c[3] for c in surface.colour])
-            if view == "front":
-                px, py, pz = position[:, 0], (top - position[:, 1]) / (top - bottom), position[:, 2]
-                px = (px + extent) / (2 * extent)
-            elif view == "side":
-                px, py, pz = -position[:, 2], (top - position[:, 1]) / (top - bottom), position[:, 0]
-                px = (px + extent) / (2 * extent)
-            else:
-                px = (position[:, 0] + extent) / (2 * extent)
-                py = (position[:, 2] + extent) / (2 * extent)
-                pz = position[:, 1]
+            px = (points[:, 0] + half) / (2 * half)
+            py = (top - (points[:, 1] * cos - points[:, 2] * sin)) / (top - bottom)
             screen = np.stack((px * RENDER, py * RENDER), axis=1)
-            for face in surface.faces:
-                for k in range(1, len(face) - 1):
-                    tri = [face[0], face[k], face[k + 1]]
-                    a, b, c = screen[tri]
-                    area = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1])
-                    if abs(area) < 1e-6:
-                        continue
-                    lo = np.clip(np.floor(np.minimum(np.minimum(a, b), c)), 0, RENDER - 1).astype(int)
-                    hi = np.clip(np.ceil(np.maximum(np.maximum(a, b), c)), 1, RENDER).astype(int)
-                    gx, gy = np.meshgrid(np.arange(lo[0], hi[0]) + 0.5, np.arange(lo[1], hi[1]) + 0.5)
-                    w1 = ((gx - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (gy - a[1])) / area
-                    w2 = ((b[0] - a[0]) * (gy - a[1]) - (gx - a[0]) * (b[1] - a[1])) / area
-                    w0 = 1 - w1 - w2
-                    inside = (w0 >= -1e-4) & (w1 >= -1e-4) & (w2 >= -1e-4)
-                    if not inside.any():
-                        continue
-                    z = w0 * pz[tri[0]] + w1 * pz[tri[1]] + w2 * pz[tri[2]]
-                    tu = w0 * uv[tri[0], 0] + w1 * uv[tri[1], 0] + w2 * uv[tri[2], 0]
-                    tv = w0 * uv[tri[0], 1] + w1 * uv[tri[1], 1] + w2 * uv[tri[2], 1]
-                    ix = (np.mod(tu, 1.0) * tw).astype(int) % tw
-                    iy = (np.mod(tv, 1.0) * th).astype(int) % th
-                    window = (slice(lo[1], hi[1]), slice(lo[0], hi[0]))
-                    write = inside & (z > depth[window]) & (alpha[iy, ix] > 0.5)
-                    if not write.any():
-                        continue
-                    light = w0 * ao[tri[0]] + w1 * ao[tri[1]] + w2 * ao[tri[2]]
-                    light = 1.0 - AO_STRENGTH * (1.0 - light)
-                    depth[window][write] = z[write]
-                    colour[window][write] = tex[iy[write], ix[write]] * light[write][:, None]
-                    hit[window][write] = True
-        cover = hit.astype(float)
+            draw(tex, alpha, near.surfaces[name], screen, points[:, 1] * sin + points[:, 2] * cos,
+                 colour, depth, wood if name == "solid" else leaves)
+        # Trunks and limbs are thinner than a far texel: widen them or they fade out of the mipmaps.
+        for _ in range(5):
+            for axis, shift in ((1, 1), (1, -1)):
+                grown = np.roll(wood, shift, axis) & ~wood & ~leaves
+                colour[grown] = np.roll(colour, shift, axis)[grown]
+                wood = wood | grown
+        cover = (leaves | wood).astype(float)
+        if category in ("bush", "shrub"):
+            # A distant crown is read by its shaded skirt more than by its leaves.
+            rise = np.linspace(1.0, 0.0, RENDER)[:, None]
+            colour = colour * (0.55 + 0.55 * np.clip(rise * 1.3, 0, 1))[:, :, None]
         colour = colour * cover[:, :, None]
         for _ in range(2):
             colour, cover = halve(colour), halve(cover)
         colour = colour / np.maximum(cover[:, :, None], 1e-6)
-        index = self.used
-        self.used += 1
-        x, y = (index % COLUMNS) * TILE, (index // COLUMNS) * TILE
+        x, y = (slot % COLUMNS) * TILE, (slot // COLUMNS) * TILE
         self.image[y:y + TILE, x:x + TILE, :3] = bleed(colour, (cover > 0.01) * cover)
         # Thin foliage covers only part of a far texel; lift it so it survives the alpha cut.
-        self.image[y:y + TILE, x:x + TILE, 3] = np.clip(cover * 1.45, 0, 1)
-        return index
-
-    def card(self, builder, index, corners, normals, material="far"):
-        """corners in tile order: top left, top right, bottom left, bottom right."""
-        x, y = index % COLUMNS, index // COLUMNS
-        inset = 0.5 / TILE
-        uvs = []
-        for tu, tv in ((inset, inset), (1 - inset, inset), (inset, 1 - inset), (1 - inset, 1 - inset)):
-            uvs.append(((x + tu) / COLUMNS, (y + tv) / ROWS))
-        white = (0.0, 0.0, 0.0, 1.0)
-        builder.grid([corners[:2], corners[2:]], [normals[:2], normals[2:]], [uvs[:2], uvs[2:]],
-                     [[white] * 2, [white] * 2], material=material)
-
-    def far(self, builder_type, near, category, slot):
-        """slot: the kind's place in the catalogue, so a partial build reuses the same tiles."""
-        self.used = slot * 3
-        material = "grassfar" if category == "grass" else "far"
-        low, high = near.bounds()
-        extent = float(max(abs(low[0]), abs(high[0]), abs(low[2]), abs(high[2])))
-        bottom, top = 0.0, float(high[1])
+        lifted = np.clip(cover * 1.45, 0, 1)
+        lifted[0, :] = lifted[-1, :] = lifted[:, 0] = lifted[:, -1] = 0.0
+        self.image[y:y + TILE, x:x + TILE, 3] = lifted
         far = builder_type(near.bend)
+        inset = 0.5 / TILE
+        column, row = slot % COLUMNS, slot // COLUMNS
+        corners = [v(-half, top, 0), v(half, top, 0), v(-half, bottom, 0), v(half, bottom, 0)]
+        uvs = [((column + tu) / COLUMNS, (row + tv) / ROWS) for tu, tv in
+               ((inset, inset), (1 - inset, inset), (inset, 1 - inset), (1 - inset, 1 - inset))]
+        white = (0.0, 0.0, 0.0, 1.0)
+        sheet = far.surface("far")
+        for i, (corner, uv) in enumerate(zip(corners, uvs)):
+            sheet.vertex(corner, v(0, 0, 1), uv, (1.0 if i % 2 else -1.0, 1.0 if i < 2 else -1.0), white)
+        sheet.faces.append((0, 1, 3, 2))
+        info = {"slot": slot, "half": round(half, 3), "low": round(bottom, 3), "high": round(top, 3),
+                "radius": round(float(max(abs(low[2]), abs(high[2]), half)), 3)}
+        return far, info
 
-        def side_normal(s):
-            return norm(v(s[0] * 0.6, 0.8, s[1] * 0.6))
 
-        index = self.render(near, "front", extent, bottom, top)
-        self.card(far, index, [v(-extent, top, 0), v(extent, top, 0), v(-extent, bottom, 0), v(extent, bottom, 0)],
-                  [side_normal((-1, 0)), side_normal((1, 0))] * 2, material)
-        index = self.render(near, "side", extent, bottom, top)
-        self.card(far, index, [v(0, top, extent), v(0, top, -extent), v(0, bottom, extent), v(0, bottom, -extent)],
-                  [side_normal((0, 1)), side_normal((0, -1))] * 2, material)
-        if category != "grass":
-            # The flat card sits where the crown is widest, seen when looking down into the valley.
-            level = top * {"tree": 0.82, "shrub": 0.55, "crop": 0.9, "wood": 0.15}[category]
-            index = self.render(near, "top", extent, bottom, top)
-            self.card(far, index, [v(-extent, level, -extent), v(extent, level, -extent),
-                                   v(-extent, level, extent), v(extent, level, extent)], [UP] * 4)
-        return far
+# ------------------------------------------------------------------ canopy
+
+CANOPY_METRES = 16.0
+CANOPY_HEIGHT = 6.0
+CANOPY_PIXELS = 1024
+
+
+def canopy(textures, plants):
+    """Bush country seen from straight above, wrapping at its edges.
+
+    plants: {name: (builder, weight)}. Returns (colour + height, normal + roughness, mean colour).
+    """
+    ready = prepare(textures)
+    size = CANOPY_PIXELS
+    rng = random.Random(77)
+    colour = np.zeros((size, size, 3))
+    colour[:] = (0.10, 0.13, 0.06)
+    depth = np.zeros((size, size))
+    mask = np.zeros((size, size), bool)
+    names = list(plants)
+    weights = [plants[n][1] for n in names]
+    cells = 7
+    step = CANOPY_METRES / cells
+    for i in range(cells):
+        for j in range(cells):
+            builder = plants[rng.choices(names, weights)[0]][0]
+            at = ((i + rng.random()) * step, (j + rng.random()) * step)
+            turn, scale = rng.uniform(0, 2 * math.pi), rng.uniform(0.7, 1.15)
+            tint = rng.choice(((1.0, 1.0, 1.0), (1.18, 1.1, 0.8), (0.75, 0.85, 0.8), (1.1, 1.0, 0.75)))
+            c, s = math.cos(turn), math.sin(turn)
+            for name, surface in builder.surfaces.items():
+                tex, alpha = ready[name]
+                p = np.array(surface.position) * scale
+                x = p[:, 0] * c + p[:, 2] * s + at[0]
+                z = -p[:, 0] * s + p[:, 2] * c + at[1]
+                for ox in (-CANOPY_METRES, 0.0, CANOPY_METRES):
+                    for oz in (-CANOPY_METRES, 0.0, CANOPY_METRES):
+                        screen = np.stack((x + ox, z + oz), axis=1) * (size / CANOPY_METRES)
+                        if (screen.max(axis=0) < 0).any() or (screen.min(axis=0) > size).any():
+                            continue
+                        draw(tex * np.array(tint), alpha, surface, screen, p[:, 1], colour, depth, mask)
+    height = np.clip(depth / CANOPY_HEIGHT, 0, 1)
+    soft = height.copy()
+    for shift in (1, 2, 4, 8):
+        soft = (soft + np.roll(soft, shift, 0) + np.roll(soft, -shift, 0)
+                + np.roll(soft, shift, 1) + np.roll(soft, -shift, 1)) / 5
+    scale = CANOPY_HEIGHT * size / CANOPY_METRES * 0.5
+    dx = (np.roll(soft, -1, 1) - np.roll(soft, 1, 1)) * scale
+    dy = (np.roll(soft, -1, 0) - np.roll(soft, 1, 0)) * scale
+    normal = np.stack((-dx, dy, np.ones_like(soft)), axis=2)
+    normal /= np.linalg.norm(normal, axis=2, keepdims=True)
+    rough = np.full((size, size, 1), 0.9)
+    mean = [round(float(m), 4) for m in colour.reshape(-1, 3).mean(axis=0)]
+    return (np.dstack((colour, height)), np.dstack((normal * 0.5 + 0.5, rough)), mean)

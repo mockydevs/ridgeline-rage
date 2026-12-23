@@ -130,7 +130,7 @@ def feather(c, rng, position, heading, length, colour):
     for j in range(7):
         p, a = at(rachis, ra, 0.08 + 0.9 * j / 6)
         for side in (-1, 1):
-            c.leaf(p, a + side * 1.2, rng.uniform(11, 15), 6.0, colour, tip=0.7, rib=1.0)
+            c.leaf(p, a + side * 1.2, rng.uniform(11, 16), 5.0, colour, tip=0.7, rib=1.0)
 
 
 def cell_acacia(c, rng):
@@ -144,7 +144,7 @@ def cell_acacia(c, rng):
                                rng.uniform(520, 860) * (1 - 0.2 * abs(angle)), rng.uniform(-0.8, 0.8))
         twigs.append((points, angles))
         c.line(points, 9, 3, stem)
-        for _ in range(4):
+        for _ in range(3):
             position, heading = at(points, angles, rng.uniform(0.2, 0.9))
             side, sa = curve(position, heading + rng.choice((-1, 1)) * rng.uniform(0.7, 1.4),
                              rng.uniform(90, 220), rng.uniform(-0.8, 0.8), 5)
@@ -152,10 +152,10 @@ def cell_acacia(c, rng):
             c.line(side, 5, 2, stem)
     for index, (points, angles) in enumerate(twigs):
         colour = greens[index % len(greens)]
-        for k in range(9 if index % 5 == 0 else 7):
+        for k in range(6 if index % 7 == 0 else 5):
             position, heading = at(points, angles, rng.uniform(0.25, 0.999))
             feather(c, rng, position, heading + rng.choice((-1, 1)) * rng.uniform(0.4, 1.5),
-                    rng.uniform(38, 66), jitter(rng, colour, 0.14, 0.04))
+                    rng.uniform(44, 80), jitter(rng, colour, 0.14, 0.04))
     for points, angles in twigs[::2]:
         for _ in range(3):
             position, heading = at(points, angles, rng.uniform(0.1, 0.9))
@@ -313,16 +313,16 @@ def grass_base(c, rng, colours):
 def spikelets(c, rng, position, heading, colour):
     """A small nodding cluster on a hair stalk."""
     side = rng.choice((-1, 1))
-    stalk, angles = curve(position, heading + side * rng.uniform(0.6, 1.1), rng.uniform(40, 85),
+    stalk, angles = curve(position, heading + side * rng.uniform(0.5, 1.0), rng.uniform(30, 62),
                           side * rng.uniform(1.2, 2.2), 4)
-    c.line(stalk, 4, 3, (0.60, 0.42, 0.29))
+    c.line(stalk, 3.5, 2.5, (0.66, 0.52, 0.33))
     end = stalk[-1]
     for _ in range(5):
-        c.leaf(end, angles[-1] + rng.uniform(-0.7, 0.7), rng.uniform(26, 44), rng.uniform(9, 13),
+        c.leaf(end, angles[-1] + rng.uniform(-0.7, 0.7), rng.uniform(18, 32), rng.uniform(5, 7.5),
                jitter(rng, colour, 0.18, 0.06), rib=1.15)
 
 
-def cell_oat(c, rng, culms=13, head=(0.55, 0.29, 0.19)):
+def cell_oat(c, rng, culms=13, head=(0.56, 0.39, 0.22)):
     """Red oat grass: thin upright culms, a few rusty nodding heads in the top third."""
     grass_fan(c, rng, 48, ((0.68, 0.55, 0.34), (0.62, 0.47, 0.31), (0.55, 0.50, 0.33)), 11, 0.14, 0.55, 0.42)
     grass_base(c, rng, ((0.60, 0.49, 0.31), (0.46, 0.46, 0.30), (0.45, 0.34, 0.22)))
@@ -446,6 +446,95 @@ def cell_blooms(c, rng):
                   jitter(rng, (0.74, 0.66, 0.20), 0.2, 0.12))
 
 
+def spray(c, rng, palette, tips, length, width, count, fat=1.0, tip=1.0, rib=1.12, twig=(0.30, 0.24, 0.17),
+          shoots=13, spread=60.0):
+    """A ragged clump of leafy shoots that fills most of the card: deep green inside and low
+    down, yellow-green where the young growth catches the sun."""
+    heart = (MID, MID + 110)
+    ends = []
+    for i in range(shoots * 2):
+        angle = rng.uniform(0, 2 * math.pi)
+        reach = math.sqrt(rng.random()) * 390
+        ends.append((heart[0] + math.sin(angle) * reach, heart[1] - math.cos(angle) * reach * 0.92))
+    for end in ends[::3]:
+        c.line([(MID, BOTTOM - 40), heart, end], 6, 2, twig)
+    for end in sorted(ends, key=lambda e: -e[1]):
+        lit = min(max((BOTTOM - end[1]) / CELL, 0.0), 1.0)
+        outward = math.atan2(end[0] - heart[0], heart[1] - end[1] + 260)
+        for k in range(count // 2):
+            base = (end[0] + rng.gauss(0, spread * 1.3), end[1] + rng.gauss(0, spread * 1.3))
+            young = rng.random() < 0.05 + 0.3 * lit
+            colour = tips if young else palette[rng.randrange(len(palette))]
+            c.leaf(base, outward + rng.uniform(-1.6, 1.6), rng.uniform(*length), rng.uniform(*width),
+                   jitter(rng, colour, 0.14, 0.05), fat=fat, tip=tip, rib=rib)
+
+
+def cell_sand_olive(c, rng):
+    """Dodonaea: narrow upright leaves, sticky yellow-green."""
+    spray(c, rng, ((0.25, 0.38, 0.11), (0.33, 0.45, 0.13), (0.19, 0.30, 0.09)), (0.56, 0.62, 0.17),
+          (80, 125), (19, 27), 46, spread=48.0)
+
+
+def cell_croton(c, rng):
+    """Croton: broad pointed leaves, the old ones turning orange."""
+    spray(c, rng, ((0.17, 0.31, 0.09), (0.23, 0.38, 0.11), (0.13, 0.25, 0.09)), (0.45, 0.55, 0.19),
+          (92, 140), (54, 76), 22, fat=0.85, rib=1.28)
+    for _ in range(3):
+        c.leaf((MID + rng.gauss(0, 200), MID + rng.gauss(60, 180)), rng.uniform(-3, 3), rng.uniform(80, 120),
+               rng.uniform(46, 62), jitter(rng, (0.55, 0.42, 0.12), 0.12), fat=0.85, rib=1.25)
+
+
+def cell_searsia(c, rng):
+    """Searsia: small leaflets in threes, a dense dark bush."""
+    spray(c, rng, ((0.13, 0.27, 0.10), (0.18, 0.33, 0.12), (0.10, 0.21, 0.09)), (0.36, 0.49, 0.15),
+          (48, 70), (27, 38), 80, fat=1.2, spread=44.0)
+
+
+def cell_wild_olive(c, rng):
+    """Wild olive: small leathery leaves, dull above with pale undersides."""
+    spray(c, rng, ((0.20, 0.29, 0.14), (0.27, 0.36, 0.18), (0.15, 0.23, 0.12), (0.49, 0.53, 0.34)),
+          (0.40, 0.48, 0.20), (66, 94), (20, 28), 62, spread=46.0)
+
+
+def cell_broadleaf(c, rng):
+    """Canopy tree: glossy rounded leaves."""
+    spray(c, rng, ((0.13, 0.29, 0.08), (0.19, 0.36, 0.10), (0.10, 0.22, 0.08)), (0.43, 0.56, 0.13),
+          (72, 104), (42, 58), 34, fat=1.1, rib=1.2)
+
+
+def cell_climber(c, rng):
+    """Scrambler: overlapping heart-shaped leaves on looping stems."""
+    for _ in range(9):
+        points, _ = curve((MID + rng.gauss(0, 260), rng.uniform(120, 420)), rng.uniform(2.4, 3.9),
+                          rng.uniform(380, 620), rng.uniform(-1.6, 1.6), 8)
+        c.line(points, 7, 3, (0.33, 0.38, 0.12))
+    spray(c, rng, ((0.29, 0.45, 0.10), (0.36, 0.52, 0.13), (0.21, 0.36, 0.09)), (0.58, 0.66, 0.18),
+          (58, 90), (50, 74), 26, fat=0.7, rib=1.3)
+
+
+def cell_verge(c, rng, heads):
+    """Roadside grass: green at the foot, straw above, golden heads bending over."""
+    for _ in range(120):
+        base = (MID + rng.gauss(0, 135), BOTTOM - rng.uniform(-4, 30))
+        angle = rng.gauss(0, 0.3) + (base[0] - MID) / 800
+        length = rng.uniform(0.2, 0.74) * CELL * (1 - 0.15 * min(abs(angle), 1.2))
+        points, _ = curve(base, angle, length, angle * rng.uniform(0.3, 1.4) + rng.gauss(0, 0.35), 8)
+        green = jitter(rng, rng.choice(((0.25, 0.41, 0.09), (0.35, 0.49, 0.11), (0.18, 0.31, 0.08))), 0.12)
+        dry = jitter(rng, rng.choice(((0.45, 0.55, 0.14), (0.62, 0.57, 0.22), (0.34, 0.48, 0.11))), 0.1)
+        c.line(points[:7], 14, 8, green)
+        c.line(points[6:], 8, 3, dry)
+    for _ in range(heads):
+        start = (MID + rng.gauss(0, 110), BOTTOM - 10)
+        angle = rng.gauss(0, 0.24)
+        points, angles = curve(start, angle, rng.uniform(0.7, 0.98) * CELL,
+                               (1 if angle >= 0 else -1) * rng.uniform(0.3, 1.5), 12)
+        c.line(points, 8, 4, (0.52, 0.53, 0.19))
+        for k in range(22):
+            position, heading = at(points, angles, 0.78 + 0.219 * k / 21)
+            c.leaf(position, heading + rng.choice((-1, 1)) * rng.uniform(0.3, 0.9), rng.uniform(28, 50),
+                   rng.uniform(9, 14), jitter(rng, (0.76, 0.57, 0.18), 0.12, 0.05))
+
+
 LEAF_CELLS = [
     cell_acacia,                                       # 0
     cell_thorn,                                        # 1 whistling thorn / scrub
@@ -463,11 +552,19 @@ LEAF_CELLS = [
     cell_flower,                                       # 13
     cell_blooms,                                       # 14
     cell_dense,                                        # 15
-    lambda c, r: cell_oat(c, r, 11, (0.60, 0.38, 0.27)),  # 16 paler, later in the season
+    lambda c, r: cell_oat(c, r, 11, (0.64, 0.50, 0.31)),  # 16 paler, later in the season
     lambda c, r: cell_straw(c, r, ((0.60, 0.53, 0.38), (0.51, 0.46, 0.34), (0.66, 0.60, 0.45)),
                             ((0.52, 0.49, 0.38), (0.45, 0.47, 0.33), (0.42, 0.35, 0.26))),  # 17 grey-buff
     cell_litter,                                       # 18
     lambda c, r: cell_litter(c, r, 34),                # 19 twiggy litter
+    cell_sand_olive,                                   # 20
+    cell_croton,                                       # 21
+    cell_searsia,                                      # 22
+    cell_wild_olive,                                   # 23
+    cell_broadleaf,                                    # 24
+    cell_climber,                                      # 25
+    lambda c, r: cell_verge(c, r, 15),                 # 26
+    lambda c, r: cell_verge(c, r, 6),                  # 27
 ]
 
 

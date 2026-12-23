@@ -11,6 +11,8 @@ static var _meta: Dictionary = {}
 static var _order: Array[StringName] = []
 static var _info: Dictionary = {}
 static var _materials: Dictionary = {}
+static var _card: ArrayMesh
+static var _shadows: Dictionary = {}
 
 
 static func kinds() -> Array[StringName]:
@@ -18,7 +20,8 @@ static func kinds() -> Array[StringName]:
 	return _order.duplicate()
 
 
-## Keys: kind, category (tree, shrub, grass, ground, wood, crop, rock), meshes (near, mid, far),
+## Keys: kind, category (tree, shrub, bush, grass, ground, wood, crop, rock), billboard (empty when
+## the far level is plain geometry), meshes (near, mid, far),
 ## distances (metres at which each level ends), collision {type, shape, offset},
 ## density (suggested plants per 100 m2), height, radius (metres), triangles (per level).
 static func scene_info(kind: StringName) -> Dictionary:
@@ -56,7 +59,14 @@ static func scene_info(kind: StringName) -> Dictionary:
 		"height": float(meta["height"]),
 		"radius": float(meta["radius"]),
 		"collision": _collision(meta["collision"], meshes[1]),
+		"billboard": meta.get("billboard", {}),
 	}
+	if not info["billboard"].is_empty():
+		# The card turns in the shader, so it needs room in every direction.
+		var board: Dictionary = meta["billboard"]
+		var reach: float = maxf(float(board["half"]), float(board["radius"])) * 1.5
+		(meshes[2] as ArrayMesh).custom_aabb = AABB(Vector3(-reach, -1.0, -reach),
+				Vector3(reach * 2.0, float(board["high"]) + 2.0, reach * 2.0))
 	_info[kind] = info
 	return info
 
@@ -76,13 +86,89 @@ static func set_pushers(pushers: PackedVector4Array) -> void:
 		material.set_shader_parameter(&"pushers", list)
 
 
+## The bush country seen from above, for the terrain to wear beyond the far cards:
+## albedo_height (colour, canopy height in alpha as a share of height_metres), normal_roughness,
+## tile_metres, height_metres and colour (its average, as stored in the texture).
+static func canopy() -> Dictionary:
+	var json: JSON = load(FOLDER + "plants.json")
+	var data: Dictionary = json.data["canopy"]
+	var colour: Array = data["colour"]
+	return {
+		"albedo_height": load(FOLDER + "tex_canopy.png"),
+		"normal_roughness": load(FOLDER + "tex_canopy_normal.png"),
+		"tile_metres": float(data["tile_metres"]),
+		"height_metres": float(data["height_metres"]),
+		"colour": Color(colour[0], colour[1], colour[2]),
+	}
+
+
+## One square, 0 to 1 in UV, for the merged far cards.
+static func shadow_mesh(kind: StringName) -> ArrayMesh:
+	if _shadows.has(kind):
+		return _shadows[kind]
+	var box: Dictionary = scene_info(kind)["billboard"]
+	var low: float = box["low"]
+	var high: float = box["high"]
+	var radius: float = float(box["radius"]) * 0.72
+	var sides: int = 8
+	var rings: Array[Vector2] = [Vector2(0.0, 0.4), Vector2(0.3, 0.95), Vector2(0.62, 1.0), Vector2(0.9, 0.0)]
+	var surface: SurfaceTool = SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var point: Callable = func(ring: int, side: int) -> Vector3:
+		# Lumpy, so that the shadow has no smooth round edge.
+		var reach: float = radius * rings[ring].y * (0.8 + 0.4 * fposmod((side % sides) * 0.618 + ring * 0.37, 1.0))
+		var angle: float = TAU * side / sides
+		return Vector3(cos(angle) * reach, lerpf(maxf(low, 0.0), high, rings[ring].x), sin(angle) * reach)
+	for ring: int in rings.size() - 1:
+		for side: int in sides:
+			for corner: Vector2i in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 0), Vector2i(1, 1), Vector2i(0, 1)]:
+				surface.add_vertex(point.call(ring + corner.y, side + corner.x))
+	var mesh: ArrayMesh = surface.commit()
+	_shadows[kind] = mesh
+	return mesh
+
+
+static func card_mesh() -> ArrayMesh:
+	if _card != null:
+		return _card
+	var arrays: Array = []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = PackedVector3Array([Vector3(-1, 1, 0), Vector3(1, 1, 0),
+			Vector3(-1, 0, 0), Vector3(1, 0, 0)])
+	arrays[Mesh.ARRAY_NORMAL] = PackedVector3Array([Vector3.BACK, Vector3.BACK, Vector3.BACK, Vector3.BACK])
+	arrays[Mesh.ARRAY_TEX_UV] = PackedVector2Array([Vector2(0, 0), Vector2(1, 0), Vector2(0, 1), Vector2(1, 1)])
+	arrays[Mesh.ARRAY_TEX_UV2] = PackedVector2Array([Vector2(-1, 1), Vector2(1, 1), Vector2(-1, -1),
+			Vector2(1, -1)])
+	arrays[Mesh.ARRAY_INDEX] = PackedInt32Array([0, 1, 2, 1, 3, 2])
+	_card = ArrayMesh.new()
+	_card.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	_card.surface_set_material(0, _material("far"))
+	return _card
+
+
+static func _set_boxes(material: ShaderMaterial) -> void:
+	_load_meta()
+	var boxes: PackedVector4Array = PackedVector4Array()
+	var extras: PackedVector4Array = PackedVector4Array()
+	boxes.resize(64)
+	extras.resize(64)
+	for kind: StringName in _order:
+		var board: Dictionary = _meta[kind].get("billboard", {})
+		if board.is_empty():
+			continue
+		var slot: int = int(board["slot"])
+		boxes[slot] = Vector4(board["half"], board["low"], board["high"], board["radius"])
+		extras[slot] = Vector4(board["shrink"][0], board["shrink"][1], board["soil"], 0.0)
+	material.set_shader_parameter(&"boxes", boxes)
+	material.set_shader_parameter(&"extras", extras)
+
+
 static func material_for(name: String) -> ShaderMaterial:
 	return _material(name)
 
 
 static func _wind_materials() -> Array[ShaderMaterial]:
-	return [_material("foliage"), _material("grass"), _material("solid"), _material("far"),
-			_material("grassfar")]
+	return [_material("foliage"), _material("grass"), _material("solid")]
 
 
 static func _load_meta() -> void:
@@ -116,20 +202,12 @@ static func _material(name: String) -> ShaderMaterial:
 			material.set_shader_parameter(&"coverage_boost", 0.75)
 			material.set_shader_parameter(&"translucency", 0.4)
 			material.set_shader_parameter(&"soil_height", 0.22)
-		"grassfar":
-			material.shader = load("res://world/plants/plant_foliage.gdshader")
-			material.set_shader_parameter(&"albedo_texture", load(FOLDER + "tex_far.png"))
-			material.set_shader_parameter(&"occlusion_strength", 0.0)
-			material.set_shader_parameter(&"translucency", 0.4)
-			material.set_shader_parameter(&"soil_height", 0.22)
-			material.set_shader_parameter(&"shrink_range", Vector2(68.0, 97.0))
-			material.set_shader_parameter(&"coverage_boost", 0.5)
 		"far":
-			material.shader = load("res://world/plants/plant_foliage.gdshader")
+			material.shader = load("res://world/plants/plant_billboard.gdshader")
 			material.set_shader_parameter(&"albedo_texture", load(FOLDER + "tex_far.png"))
 			# Occlusion is already painted into the far cards.
 			material.set_shader_parameter(&"occlusion_strength", 0.0)
-			material.set_shader_parameter(&"translucency", 0.4)
+			_set_boxes(material)
 		_:
 			material.shader = load("res://world/plants/plant_foliage.gdshader")
 			material.set_shader_parameter(&"albedo_texture", load(FOLDER + "tex_leaves.png"))
