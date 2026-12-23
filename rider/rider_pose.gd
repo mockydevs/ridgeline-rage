@@ -214,7 +214,7 @@ func solve(intent: Intent, mounts: Mounts) -> void:
 	pitch -= 0.25 * intent.upright
 	# Steep ground: the body answers to gravity, so the bike's own pitch is added back.
 	var slope: float = -asin(clampf(intent.world_up.z, -1.0, 1.0))
-	pitch = lerpf(pitch, slope + 0.32, intent.wheelie)
+	pitch = lerpf(pitch, slope + 0.27, intent.wheelie)
 	pitch = lerpf(pitch, slope + 0.75, intent.climb)
 	pitch = lerpf(pitch, 0.35, intent.descent)
 	pitch = lerpf(pitch, 0.6, intent.flight)
@@ -227,6 +227,8 @@ func solve(intent: Intent, mounts: Mounts) -> void:
 	var braced: float = maxf(intent.brake, maxf(intent.wheelie, intent.descent))
 	var relaxed: float = 0.66 - 0.08 * maxf(intent.upright, 0.0) + 0.14 * minf(intent.upright, 0.0)
 	var near: float = lerpf(lerpf(relaxed, 0.86, braced), 0.38, maxf(intent.climb, clampf(-intent.absorb * 7.0, 0.0, 1.0)))
+	# A wheelie hangs off all but straight arms.
+	near = lerpf(near, 0.92, intent.wheelie)
 	var far: float = lerpf(0.9, 0.96, braced)
 	for attempt: int in 3:
 		var bend: float = _fit_pitch(hips, pitch, yaw, roll, wrists, near, far)
@@ -300,7 +302,7 @@ func _place_hips(intent: Intent, mounts: Mounts, feet: Array[Vector3]) -> Vector
 	standing.z += -0.16 * maxf(intent.weight, 0.0) + 0.2 * maxf(-intent.weight, 0.0) + 0.09 * intent.brake
 	standing.y -= 0.07 * absf(intent.weight) + 0.06 * intent.brake + 0.05 * intent.tuck
 	# Over the rear wheel for a wheelie or a drop, up over the bars for a climb.
-	standing.z += (0.16 * intent.wheelie + 0.23 * intent.descent + 0.14 * intent.climb) * size
+	standing.z += (0.09 * intent.wheelie + 0.23 * intent.descent + 0.14 * intent.climb) * size
 	standing.y -= (-0.03 * intent.wheelie + 0.14 * intent.descent + 0.07 * intent.climb + 0.13 * intent.takeoff + 0.045 * intent.flight) * size
 	seated.z += (0.12 * intent.wheelie - 0.12 * intent.climb + 0.14 * intent.descent + 0.04 * maxf(intent.upright, 0.0) + 0.04 * minf(intent.upright, 0.0)) * size
 

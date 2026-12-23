@@ -22,10 +22,12 @@ var ragdoll: RiderRagdoll
 var recovery: RiderRecovery = RiderMotionRecovery.new() if RiderMotionRecovery.available() else RiderRecovery.new()
 var intent: RiderPose.Intent = RiderPose.Intent.new()
 var reactions: RiderReactions = RiderReactions.new()
+var look: RiderLook = RiderLook.new() ## the kit; change it with set_appearance()
 
 var _bike: Bike
 var _visual: BikeVisual
 var _model: Node3D
+var _dressed: bool = false ## true for the real model, which RiderLook paints
 var _mounts: RiderPose.Mounts = RiderPose.Mounts.new()
 var _detail: int = 0
 var _stands_always: float = 0.0 ## trials bikes have nowhere to sit
@@ -56,7 +58,9 @@ func setup(bike: Bike, visual: BikeVisual) -> void:
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	if _model == null:
 		_load_model()
-	var look: BikeLook = visual.get(&"_look") as BikeLook
+	if RiderMotionRecovery.available():
+		RiderMotionRecovery.warm()
+	var look: BikeLook = visual.look()
 	_mounts.knee_width = 0.19
 	_stands_always = 0.0
 	_upright = 0.0
@@ -210,6 +214,36 @@ func on_respawn() -> void:
 	update_pose(0.0)
 
 
+## Colours and number from a saved profile. Whatever is missing or malformed stays as it comes.
+func set_appearance(data: Dictionary) -> void:
+	look = look_from(data)
+	_dress()
+
+
+static func look_from(data: Dictionary) -> RiderLook:
+	var made := RiderLook.new()
+	for slot: String in RiderLook.SLOTS:
+		var text: Variant = data.get(slot, data.get("jacket") if slot == "jersey" else null)
+		if text is String and text.length() <= 9 and Color.html_is_valid(text):
+			made.set(slot, Color(Color.html(text), 1.0))
+	var design: Variant = data.get("design")
+	if design is String and design in ["plain", "stripe", "beadwork"]:
+		made.design = design
+	var number: Variant = data.get("number")
+	if (number is int or number is float) and number >= 0 and number <= 999:
+		made.number = int(number)
+	var dirt: Variant = data.get("dirt")
+	if (dirt is int or dirt is float) and dirt >= 0 and dirt <= 1:
+		made.dirt = float(dirt)
+	return made
+
+
+## The player wants to be off: quicken what is left of a recovery.
+func hurry() -> void:
+	if _recovering:
+		recovery.hurry()
+
+
 ## 0 full, 1 without the small motions, 2 for distant riders: no fingers, 30 Hz, no layers that
 ## cannot be seen.
 func set_detail(level: int) -> void:
@@ -218,12 +252,9 @@ func set_detail(level: int) -> void:
 		return
 	pose.set_fingers(1.0 if _detail < 2 else 0.0)
 	_curl = PackedFloat32Array([1.0, 1.0])
+	RiderLook.set_detail(_model, _detail)
 	for node: Node in _model.find_children("*", "MeshInstance3D", true, false):
 		var mesh: MeshInstance3D = node
-		# A model may carry its own levels of detail, one of which shows.
-		var lod: int = String(mesh.name).find("_LOD")
-		if lod >= 0:
-			mesh.visible = String(mesh.name).substr(lod + 4).to_int() == _detail
 		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if _detail >= 2 \
 				else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 
@@ -264,6 +295,7 @@ func _load_model() -> void:
 				push_warning("%s lacks the humanoid bones; using the stand-in rider." % MODEL_PATH)
 				_model.free()
 				_model = null
+	_dressed = _model != null
 	if _model == null:
 		_model = RiderStandIn.build()
 	add_child(_model)
@@ -278,7 +310,14 @@ func _load_model() -> void:
 		to_figure = _relative(skeleton)
 	pose = RiderPose.new()
 	pose.bind(skeleton, to_figure)
+	_dress()
 	set_detail(_detail)
+
+
+func _dress() -> void:
+	if _dressed:
+		look.apply_to(_model)
+		set_detail(_detail)
 
 
 func _relative(node: Node3D) -> Transform3D:

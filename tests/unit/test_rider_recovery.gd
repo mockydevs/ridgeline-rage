@@ -68,6 +68,8 @@ func test_gets_up_from_twenty_falls() -> void:
 		if rig.figure.recovery is RiderMotionRecovery:
 			clips[(rig.figure.recovery as RiderMotionRecovery).clip_name] = true
 
+	var took: PackedInt32Array = []
+	took.resize(FALLS)
 	var tallest: PackedFloat32Array = []
 	tallest.resize(FALLS)
 	var sunk: float = 0.0
@@ -80,6 +82,7 @@ func test_gets_up_from_twenty_falls() -> void:
 			var rig: Rig = rigs[i]
 			if done[i]:
 				continue
+			took[i] = step + 1
 			rig.figure.update_pose(1.0 / 60.0)
 			if done[i]:
 				continue
@@ -112,6 +115,10 @@ func test_gets_up_from_twenty_falls() -> void:
 					else:
 						planted.erase(key)
 
+	var longest: int = 0
+	for i: int in FALLS:
+		longest = maxi(longest, took[i])
+	print("  slowest recovery %.1f s" % (longest / 60.0))
 	var finished: int = 0
 	var lowest_head: float = INF
 	var worst_hand: float = 0.0
@@ -126,8 +133,9 @@ func test_gets_up_from_twenty_falls() -> void:
 	check_between(jump, 0.0, 0.25, "no teleporting")
 	check_between(worst_hand, 0.0, 0.015, "seated with hands on the bars")
 	if RiderMotionRecovery.available():
-		check_between(sunk, 0.0, 0.12, "nothing sinks through the ground")
-		check_between(slide, 0.0, 0.03, "planted feet stay put")
+		check_between(sunk, 0.0, 0.03, "nothing sinks through the ground")
+		check_between(slide, 0.0, 0.01, "planted feet stay put")
+		check_between(longest / 60.0, 3.0, 6.0, "seconds from lying still to riding")
 	for rig: Rig in rigs:
 		rig.free_all()
 	for ground: StaticBody3D in grounds:

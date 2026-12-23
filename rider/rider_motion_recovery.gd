@@ -10,13 +10,18 @@ enum Stage { GET_UP, GATHER, RUN, LIFT, MOUNT }
 
 const PLAYER_PATH: String = "res://rider/motion/motion_player.gd"
 const CLIP_DIR: String = "res://assets/rider/motions"
-const GETUP_RATE: float = 1.5 ## the recordings take their time; a racer does not
-const LIFT_RATE: float = 2.0
-const BLEND: float = 0.35 ## s
-const GATHER_SECONDS: float = 0.9
-const MOUNT_SECONDS_CLIP: float = 0.9
-const SPEED: float = 4.2 ## m/s
-const ACCELERATION: float = 7.0 ## m/s^2
+## Seconds each part takes: a racer wants to be riding again within about six of lying still.
+const GETUP_SECONDS: float = 1.9
+const LIFT_SECONDS: float = 1.0
+const BLEND: float = 0.25 ## s
+const GATHER_SECONDS: float = 0.35
+const MOUNT_SECONDS_CLIP: float = 0.55
+const SPEED: float = 4.2 ## m/s, the easiest run
+const SPRINT: float = 7.0 ## m/s, when the bike is far off
+const RUN_SECONDS: float = 1.8 ## what the run should take, sprinting if it must
+const HURRY: float = 1.5 ## how much quicker the lift and mount go when the player is impatient
+const HAND_CLEARANCE: float = 0.04 ## m the wrists stay above the ground
+const ACCELERATION: float = 14.0 ## m/s^2
 const TURN_RATE: float = 7.0 ## rad/s
 
 var stage: Stage = Stage.GET_UP
@@ -35,6 +40,23 @@ var _speed: float = 0.0
 var _slope: Quaternion = Quaternion.IDENTITY ## level ground to the ground lain on
 var _riding: Array[Transform3D] = []
 var _riding_node: Transform3D
+var _pace: float = SPEED
+var _hurry: float = 1.0
+var _held: Array = [null, null] ## where each planted boot is being held
+var _correction: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO] ## boot offset, fading once lifted
+
+
+## Loads and decodes the clips a recovery may need. The first use of them would otherwise stall a
+## crash for a fifth of a second.
+static func warm() -> void:
+	var script: GDScript = load(PLAYER_PATH)
+	var names: Array[String] = ["stand_idle", "run_loop_a", "bend_pick_up_b"]
+	for name: StringName in script.get_script_constant_map()["GETUPS"]:
+		names.append_array([String(name), String(name) + "_mirror"])
+	for name: String in names:
+		var motion: Resource = script.call(&"load_motion", StringName(name))
+		if motion != null:
+			motion.call(&"quats")
 
 
 static func available() -> bool:
@@ -69,14 +91,24 @@ func begin(figure: RiderFigure, bike: Transform3D, seated: Vector3) -> void:
 	_node = world
 	stage = Stage.GET_UP
 	_speed = 0.0
+	_hurry = 1.0
+	_held = [null, null]
+	_correction = [Vector3.ZERO, Vector3.ZERO]
 	_show()
 
 
+## The player is at the controls again: get on with it.
+func hurry() -> void:
+	_hurry = HURRY
+
+
 func step(delta: float) -> bool:
+	if stage == Stage.LIFT or stage == Stage.MOUNT:
+		delta *= _hurry
 	_time += delta
 	match stage:
 		Stage.GET_UP:
-			clip_time = _time * GETUP_RATE
+			clip_time = _time * float(clip.call(&"duration")) / GETUP_SECONDS
 			_node = _start_node * (_player.call(&"root_transform", clip, clip_time, _skeleton) as Transform3D)
 			var upright: float = smoothstep(0.4, 0.8, clip_time / float(clip.call(&"duration")))
 			_node.basis = Basis(_slope.slerp(Quaternion.IDENTITY, upright) * _slope.inverse()) * _node.basis
@@ -91,13 +123,19 @@ func step(delta: float) -> bool:
 			_shake_head()
 			if _time >= GATHER_SECONDS:
 				_plan_route()
+				var length: float = 0.0
+				var from: Vector3 = _node.origin
+				for point: Vector3 in _way:
+					length += from.distance_to(point)
+					from = point
+				_pace = clampf(length / RUN_SECONDS, SPEED, SPRINT)
 				_change(Stage.RUN, &"run_loop_a")
 		Stage.RUN:
 			var target: Vector3 = _way[0]
 			var flat := Vector3(target.x - _node.origin.x, 0.0, target.z - _node.origin.z)
 			var away: float = flat.length()
 			# Speed up from a standing start, and ease off to arrive at a walk.
-			var limit: float = minf(SPEED, 1.0 + away * 3.0) if _way.size() == 1 else SPEED
+			var limit: float = minf(_pace, 2.0 + away * 6.0) if _way.size() == 1 else _pace
 			_speed = move_toward(_speed, limit, ACCELERATION * delta)
 			_turn_towards(target, delta)
 			_node.origin += flat.normalized() * minf(_speed * delta, away)
@@ -110,7 +148,7 @@ func step(delta: float) -> bool:
 					_change(Stage.LIFT, &"bend_pick_up_b")
 					_start_node = _node
 		Stage.LIFT:
-			clip_time = _time * LIFT_RATE
+			clip_time = _time * float(clip.call(&"duration")) / LIFT_SECONDS
 			_turn_towards(_bike.origin, delta)
 			_settle_height(delta)
 			_play(_time / BLEND)
@@ -151,6 +189,80 @@ func _play(blend: float) -> void:
 		pose = _script.call(&"blend_poses", _blend_from, pose, smoothstep(0.0, 1.0, blend))
 	_show()
 	_player.call(&"apply", _skeleton, pose)
+	_ground_hands()
+	_hold_feet()
+
+
+## Hands meet the ground; they do not go through it.
+func _ground_hands() -> void:
+	for side: String in ["Left", "Right"]:
+		var hand: int = _skeleton.find_bone(side + "Hand")
+		var at: Vector3 = _node * _skeleton.get_bone_global_pose(hand).origin
+		var floor_y: float = ground(at) + HAND_CLEARANCE
+		if at.y < floor_y:
+			at.y = floor_y
+			_reach(_skeleton.find_bone(side + "UpperArm"), _skeleton.find_bone(side + "LowerArm"), hand,
+					_node.affine_inverse() * at)
+
+
+## A boot the clip has planted stays on its spot, whatever blending and turning go on above it.
+func _hold_feet() -> void:
+	var count: int = clip.get("frame_count")
+	var frame: int = int(clip_time * 60.0)
+	frame = posmod(frame, count) if clip.get("loop") else mini(frame, count - 1)
+	for side: int in 2:
+		var name: String = "Left" if side == 0 else "Right"
+		var toes: int = _skeleton.find_bone(name + "Toes")
+		var at: Vector3 = _node * _skeleton.get_bone_global_pose(toes).origin
+		var planted: bool = clip.call(&"planted", frame, side) and at.y - ground(at) < 0.16
+		if planted:
+			if _held[side] == null or (_held[side] as Vector3).distance_to(at) > 0.35:
+				_held[side] = at + _correction[side]
+			_correction[side] = (_held[side] as Vector3) - at
+			_correction[side].y = 0.0
+		else:
+			_held[side] = null
+			_correction[side] *= 0.75
+		# On a slope a swinging boot would clip the ground: lift it over.
+		var over: float = maxf(ground(at + _correction[side]) + 0.025 - at.y, 0.0)
+		if _correction[side].length_squared() < 1e-6 and over <= 0.0:
+			continue
+		var foot: int = _skeleton.find_bone(name + "Foot")
+		var ankle: Vector3 = _node * _skeleton.get_bone_global_pose(foot).origin + _correction[side] + Vector3.UP * over
+		_reach(_skeleton.find_bone(name + "UpperLeg"), _skeleton.find_bone(name + "LowerLeg"), foot,
+				_node.affine_inverse() * ankle)
+
+
+## Two bone reach on the posed skeleton, keeping the joint bending the way it did and the end bone
+## facing as it was. `target` is in skeleton space.
+func _reach(upper: int, lower: int, end: int, target: Vector3) -> void:
+	var a: Vector3 = _skeleton.get_bone_global_pose(upper).origin
+	var b: Vector3 = _skeleton.get_bone_global_pose(lower).origin
+	var c: Vector3 = _skeleton.get_bone_global_pose(end).origin
+	var facing: Basis = _skeleton.get_bone_global_pose(end).basis.orthonormalized()
+	var first: float = a.distance_to(b)
+	var second: float = b.distance_to(c)
+	var to: Vector3 = target - a
+	var length: float = clampf(to.length(), absf(first - second) + 0.001, (first + second) * 0.999)
+	var along: Vector3 = to.normalized()
+	var line: Vector3 = (c - a).normalized()
+	var bulge: Vector3 = (b - a) - line * (b - a).dot(line)
+	bulge = (bulge - along * bulge.dot(along)).normalized()
+	var cosine: float = clampf((first * first + length * length - second * second) / (2.0 * first * length), -1.0, 1.0)
+	var mid: Vector3 = a + (along * cosine + bulge * sqrt(1.0 - cosine * cosine)) * first
+	_aim(upper, b - a, mid - a)
+	var now: Vector3 = _skeleton.get_bone_global_pose(end).origin - _skeleton.get_bone_global_pose(lower).origin
+	_aim(lower, now, a + along * length - mid)
+	var above: Basis = _skeleton.get_bone_global_pose(lower).basis.orthonormalized()
+	_skeleton.set_bone_pose_rotation(end, (above.transposed() * facing).get_rotation_quaternion())
+
+
+## Turns a bone, about its own origin, so that direction `from` becomes `to`.
+func _aim(bone: int, from: Vector3, to: Vector3) -> void:
+	var parent: int = _skeleton.get_bone_parent(bone)
+	var above: Basis = Basis.IDENTITY if parent < 0 else _skeleton.get_bone_global_pose(parent).basis.orthonormalized()
+	var turned: Basis = Basis(Quaternion(from.normalized(), to.normalized())) * _skeleton.get_bone_global_pose(bone).basis.orthonormalized()
+	_skeleton.set_bone_pose_rotation(bone, (above.transposed() * turned).get_rotation_quaternion())
 
 
 ## Moves the figure so that its skeleton stands where the clip wants it.
@@ -195,10 +307,10 @@ func _turn_towards(target: Vector3, delta: float) -> void:
 ## Shaking the fall out of the helmet.
 func _shake_head() -> void:
 	var bone: int = _skeleton.find_bone("Head")
-	var size: float = sin(PI * clampf((_time - 0.15) / 0.7, 0.0, 1.0))
+	var size: float = sin(PI * clampf((_time - 0.03) / 0.3, 0.0, 1.0))
 	var up: Vector3 = _skeleton.get_bone_global_pose(bone).basis.inverse() * Vector3.UP
 	_skeleton.set_bone_pose_rotation(bone, _skeleton.get_bone_pose_rotation(bone)
-			* Quaternion(up.normalized(), 0.32 * size * sin((_time - 0.15) * 19.0)))
+			* Quaternion(up.normalized(), 0.3 * size * sin((_time - 0.03) * 34.0)))
 
 
 func _begin_mount() -> void:

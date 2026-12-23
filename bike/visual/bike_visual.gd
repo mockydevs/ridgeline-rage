@@ -87,6 +87,11 @@ func pose(steer_angle: float, front_compression: float, rear_compression: float,
 		_apply_pose()
 
 
+## The look this bike was built with; null before build().
+func look() -> BikeLook:
+	return _look
+
+
 func grip_transform(right: bool) -> Transform3D:
 	if _layout == null:
 		return Transform3D.IDENTITY

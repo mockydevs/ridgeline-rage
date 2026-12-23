@@ -79,6 +79,11 @@ func hips_position() -> Vector3:
 	return _hips
 
 
+## The player wants to be off: quicken what is left.
+func hurry() -> void:
+	pass
+
+
 ## Height of the ground under a world point.
 func ground(at: Vector3) -> float:
 	var ray := PhysicsRayQueryParameters3D.create(at + Vector3.UP * 1.2, at + Vector3.DOWN * 4.0, 1)
