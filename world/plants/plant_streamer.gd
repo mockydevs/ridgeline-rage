@@ -84,6 +84,21 @@ func _on_node_added(node: Node) -> void:
 		_bikes.append(node as Node3D)
 
 
+## Takes away everything growing in some circles (x, z, radius) and keeps it away. Tiles already
+## planted there are made again as they are next wanted.
+func clear_ground(circles: PackedVector3Array) -> void:
+	for record: _Record in _tiles.values():
+		_wait(record)
+		_take(record)
+	planting.clearings.append_array(circles)
+	for record: _Record in _tiles.values():
+		for spot: Vector3 in circles:
+			if record.rect.grow(spot.z).has_point(Vector2(spot.x, spot.y)):
+				_drop(record)
+				break
+	_planned_at = Vector3.INF
+
+
 ## Counts a node as a bike that is not a Bike, such as another player's.
 func track(bike: Node3D) -> void:
 	if not _bikes.has(bike):
@@ -285,7 +300,7 @@ func _start_tasks(most: int) -> void:
 
 func _wait(record: _Record) -> void:
 	if record.task >= 0:
-		WorkerThreadPool.wait_for_task_completion(record.task)
+		Workers.finish(record.task)
 		record.task = -1
 		_running -= 1
 

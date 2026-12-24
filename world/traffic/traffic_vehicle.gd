@@ -18,6 +18,9 @@ var speed: float = 0.0
 var accel: float = 0.0
 var lateral: float = 0.0 ## from the lane's middle, right positive
 var lateral_target: float = 0.0
+var home: float = 0.0 ## the lateral it rides at when nothing else asks: a boda keeps to the left
+var down: float = -1.0 ## s since it was knocked over, -1 while upright
+var stage: int = 0 ## a boda: 0 on the road, 1 waiting with its rider, 2 left standing empty
 var front: float ## m from position to the foremost part
 var back: float ## m from position to the rearmost, trailer included
 
@@ -39,7 +42,9 @@ var horn_wait: float = 0.0
 var yield_time: float = 0.0
 var yield_over: float = 0.0 ## s for which crossings are taken carefully without waiting longer
 var braking: bool = false
-var indicator: int = 0 ## -1 left, 1 right
+var indicator: int = 0 ## -1 left, 1 right: what the lamps show
+var signal_pull: int = 0 ## for pulling in or out and passing
+var signal_turn: int = 0 ## for the turn coming at a junction
 var stop_at: float = -1.0 ## m of travel to the next halt for passengers
 var stopping: float = 0.0 ## s left at the roadside
 var holds: Array[int] = [] ## connector lanes reserved
