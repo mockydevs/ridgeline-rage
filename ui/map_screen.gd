@@ -54,6 +54,7 @@ var clear_button: Button
 var close_button: Button
 var drawing_label: Label
 
+var clock_fn: Callable = Callable() ## optional () -> float matching RouteGuidance.update()'s clock
 var _picture: MapPicture = MapPicture.new()
 var _picture_started: bool = false
 var _root: Control
@@ -708,6 +709,8 @@ func _apply_scale() -> void:
 
 
 func _now_s() -> float:
+	if clock_fn.is_valid():
+		return float(clock_fn.call())
 	return float(Time.get_ticks_usec()) / 1000000.0
 
 

@@ -226,6 +226,8 @@ func update(pos: Vector3, heading: Vector3, now_s: float) -> void:
 	else:
 		_wrong_way_since = -1.0
 
+	if now_s < _last_search_s:
+		_last_search_s = now_s - MIN_REROUTE_INTERVAL_S
 	var off_long: bool = _off_route_since >= 0.0 and (now_s - _off_route_since) >= OFF_ROUTE_REROUTE_S
 	var wrong_long: bool = _wrong_way_since >= 0.0 and (now_s - _wrong_way_since) >= WRONG_WAY_REROUTE_S
 	var cooldown_ok: bool = (now_s - _last_search_s) >= MIN_REROUTE_INTERVAL_S

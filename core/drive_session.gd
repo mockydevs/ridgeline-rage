@@ -52,11 +52,15 @@ var traffic: Traffic ## null on a map without roads
 var player_input: DriveInput
 var view: View = View.CHASE
 var respawns: int = 0
+var guidance: RouteGuidance ## null on a map without roads
+var guidance_hud: GuidanceHud
+var map_screen: MapScreen
 
 var _camera: ChaseCamera
 var _focus: Node3D ## what the chase camera follows
 var _hud: DriveHud
 var _pause_menu: RideSession.PauseMenu
+var _drive_time: float = 0.0
 var _title: Label
 var _hint: Label
 var _swing: float = 0.0 ## rad the view has swung round to look back
@@ -119,8 +123,11 @@ func _ready() -> void:
 	add_child(_hud)
 	_hud.set_car(car.spec)
 	_build_overlay()
+	_setup_navigation()
 	_place(start_pose())
 	_set_view(view)
+	if guidance_hud != null:
+		guidance_hud.update_view(car.global_position, _car_forward(), guidance, _drive_time)
 
 
 ## On the tarmac in the left lane, facing along it, clear of the race trail, with as much road ahead
@@ -233,13 +240,60 @@ func _place(pose: Transform3D) -> void:
 
 
 func set_paused(value: bool) -> void:
+	if value and map_screen != null and map_screen.is_open:
+		map_screen.close()
 	get_tree().paused = value
 	if value:
 		_pause_menu.garage_button.visible = false
 		_pause_menu.menu_button.visible = not menu_requested.get_connections().is_empty()
 		_pause_menu.open()
+		if guidance_hud != null:
+			guidance_hud.visible = false
 	else:
 		_pause_menu.visible = false
+		if guidance_hud != null:
+			guidance_hud.visible = true
+
+
+func open_map() -> void:
+	if map_screen == null or _pause_menu.visible:
+		return
+	get_tree().paused = true
+	if guidance_hud != null:
+		guidance_hud.visible = false
+	map_screen.open(car.global_position, _car_forward())
+
+
+func _on_map_closed() -> void:
+	if not _pause_menu.visible:
+		get_tree().paused = false
+		if guidance_hud != null:
+			guidance_hud.visible = true
+			guidance_hud.update_view(car.global_position, _car_forward(), guidance, _drive_time)
+
+
+func _car_forward() -> Vector3:
+	var forward := Vector3(-car.global_basis.z.x, 0.0, -car.global_basis.z.z)
+	if forward.length_squared() < 0.01 or car.is_rolled_over():
+		return _went
+	return forward.normalized()
+
+
+func _setup_navigation() -> void:
+	if traffic == null:
+		return
+	guidance = RouteGuidance.new(traffic.net)
+	guidance_hud = GuidanceHud.new()
+	guidance_hud.name = "GuidanceHud"
+	guidance_hud.setup(map.info.half_extent, map.node is CityMap, guidance)
+	add_child(guidance_hud)
+	map_screen = MapScreen.new()
+	map_screen.name = "MapScreen"
+	map_screen.clock_fn = func() -> float: return _drive_time
+	map_screen.setup(map, guidance)
+	map_screen.picture_ready.connect(guidance_hud.set_map_texture)
+	map_screen.closed.connect(_on_map_closed)
+	add_child(map_screen)
 
 
 func _physics_process(delta: float) -> void:
@@ -318,6 +372,11 @@ func _process(delta: float) -> void:
 	_camera.h_offset = sin(_shake_time * 61.0) * 0.12 * _shake
 	_camera.v_offset = sin(_shake_time * 47.0) * 0.09 * _shake
 	_hud.show_car(car, car.drivetrain.drive_pedal, car.drivetrain.brake_pedal, lamps)
+	if guidance != null and not get_tree().paused:
+		_drive_time += delta
+		var fwd: Vector3 = _car_forward()
+		guidance.update(car.global_position, fwd, _drive_time)
+		guidance_hud.update_view(car.global_position, fwd, guidance, _drive_time)
 	if _message_left > 0.0:
 		_message_left -= delta
 		if _message_left <= 0.0:
@@ -374,8 +433,15 @@ func _pose_bonnet() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if map_screen != null and map_screen.is_open:
+		return
 	var key: InputEventKey = event as InputEventKey
 	var pad: InputEventJoypadButton = event as InputEventJoypadButton
+	if (key != null and key.pressed and not key.echo and key.keycode == KEY_M) \
+			or (pad != null and pad.pressed and pad.button_index == MapScreen.TOGGLE_PAD_BUTTON):
+		open_map()
+		get_viewport().set_input_as_handled()
+		return
 	if (key != null and key.pressed and not key.echo and key.keycode == KEY_ESCAPE) \
 			or (pad != null and pad.pressed and pad.button_index == JOY_BUTTON_START):
 		set_paused(true)
@@ -412,7 +478,7 @@ func _build_overlay() -> void:
 	_hint.visible = false
 	root.add_child(_hint)
 	var controls: Label = _label(20)
-	controls.text = "L: lights   Z / C: indicate   X: hazards   H: horn   V: view   Backspace / Back: back on the road   Esc / Start: pause"
+	controls.text = "L: lights   Z / C: indicate   X: hazards   H: horn   V: view   M / LB: map   Backspace / Back: back on the road   Esc / Start: pause"
 	controls.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	controls.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	controls.offset_left = 16.0
