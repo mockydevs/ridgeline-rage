@@ -3,7 +3,7 @@ extends RideHud
 ## The car's readout, with the look of the bike's: speed, gear, revs, pedals, surface and the dash
 ## lamps. F1 shows the controls.
 
-const CAR_CONTROLS: String = "Controls\nW / right trigger: go\nS / left trigger: brake; again when stopped: reverse\nA D / left stick: steer\nSpace / A: handbrake\nL / right stick: tap to flash, hold for high beam\nZ C / X Y buttons: indicate left / right\nX / left stick: hazard lights\nH / B: horn\nV / RB: change view\nF / LB: get out\nBackspace / Back: back on the road\nF1: hide this list"
+const CAR_CONTROLS: String = "Controls\nW / right trigger: go\nS / left trigger: brake; again when stopped: reverse\nA D / left stick: steer\nSpace / A: handbrake\nL / right stick: tap to flash, hold for high beam\nZ C / X Y buttons: indicate left / right\nX / left stick: hazard lights\nH / B: horn\nV / RB: change view\nM / D-pad right: map\nF / LB: get out\nBackspace / Back: back on the road\nF1: hide this list"
 
 var _redline: float = 6000.0
 
