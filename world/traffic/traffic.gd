@@ -1455,17 +1455,7 @@ func _process(delta: float) -> void:
 	for v: TrafficVehicle in vehicles:
 		if v.view != null:
 			(v.view as VehicleView).show_vehicle(v, eye.distance_to(v.position), v.velocity * (v.age - lag), delta)
-	for v: TrafficVehicle in parked:
-		if v.down >= 0.0:
-			v.down += delta
-		var far: float = eye.distance_to(v.position)
-		if v.view == null and far < BodaStages.SHOWN and is_inside_tree() and not BodaMeshes.baking():
-			_show(v)
-		elif v.view != null and far > BodaStages.SHOWN + 30.0:
-			v.view.queue_free()
-			v.view = null
-		if v.view != null:
-			(v.view as VehicleView).show_vehicle(v, far, Vector3.ZERO, delta)
+	_update_parked_views(eye, delta)
 	if _audio == null:
 		_audio = TrafficAudio.new()
 		_audio.name = "Sound"
@@ -1475,3 +1465,27 @@ func _process(delta: float) -> void:
 		add_child(_dust)
 	_audio.update(vehicles, eye, delta)
 	_dust.update(vehicles, net, eye)
+
+
+## Several bikes at a stage cross the visibility boundary together. Build one view
+## per frame, nearest first. Recheck distance each frame in case the camera moved.
+func _update_parked_views(eye: Vector3, delta: float) -> void:
+	var nearest: TrafficVehicle = null
+	var reach: float = BodaStages.SHOWN * BodaStages.SHOWN
+	var hide_at: float = BodaStages.SHOWN + 30.0
+	for v: TrafficVehicle in parked:
+		if v.down >= 0.0:
+			v.down += delta
+		var distance_sq: float = eye.distance_squared_to(v.position)
+		if v.view == null:
+			if distance_sq < reach:
+				nearest = v
+				reach = distance_sq
+		elif distance_sq > hide_at * hide_at:
+			v.view.queue_free()
+			v.view = null
+		else:
+			(v.view as VehicleView).show_vehicle(v, sqrt(distance_sq), Vector3.ZERO, delta)
+	if nearest != null and is_inside_tree() and not BodaMeshes.baking():
+		_show(nearest)
+		(nearest.view as VehicleView).show_vehicle(nearest, sqrt(reach), Vector3.ZERO, delta)
