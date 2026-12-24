@@ -30,6 +30,7 @@ var swimming: bool = false
 var ground: Callable ## (Vector3) -> m, in the world; unset, the floor is flat
 var close: bool = true ## near enough to see the feet
 var life := BodyLife.new() ## breath, weight and what swings
+var hands := HandLife.new()
 var stroke: float = 0.0 ## 0 gliding to 1 pulling, of a swimmer
 
 static var _fronts: Dictionary = {} ## recording -> what _front() found
@@ -73,6 +74,7 @@ func setup(node: Node3D, skeleton: Skeleton3D) -> void:
 	_node = node
 	_skeleton = skeleton
 	_leg = _player.leg_length(skeleton)
+	hands.setup(skeleton)
 	for bone: StringName in BONES:
 		_chain.append(skeleton.find_bone(bone))
 	_toes = [skeleton.find_bone("LeftToes"), skeleton.find_bone("RightToes")]
@@ -94,11 +96,13 @@ func starts(at: float) -> void:
 	_idle = at * 0.83
 	_strokes = at * 0.61
 	life.setup(roundi(at * 10.0))
+	hands.starts(roundi(at * 10.0))
 
 
 ## Forgets where the feet stood: after being put somewhere else.
 func placed() -> void:
 	_was = Vector3.INF
+	hands.forget()
 
 
 ## Where in a gait the left leg swings furthest to the front, 0 to 1, from its first harmonic: the
@@ -149,8 +153,24 @@ func step(delta: float) -> void:
 	else:
 		_held = [false, false]
 		_twist.fill(0.0)
+	if close:
+		_move_hands(pose, delta)
 	for i: int in _moved:
 		_skeleton.set_bone_pose(i, pose[i])
+
+
+func _move_hands(pose: Array[Transform3D], delta: float) -> void:
+	var places: Array[Transform3D] = []
+	for bone: String in ["LeftLowerArm", "RightLowerArm", "LeftHand", "RightHand"]:
+		places.append(_global(pose, _index(bone)))
+	var turns: Array[Quaternion] = hands.step(delta, smoothstep(RUNS.x, RUNS.y, _speed), _water, _speed < 0.05,
+			[places[0], places[1]], [places[2], places[3]])
+	for side: int in 2:
+		var hand: int = _index("LeftHand" if side == 0 else "RightHand")
+		if turns[side] != Quaternion.IDENTITY:
+			_turn(pose, hand, turns[side])
+		if _water <= 0.0:
+			pose[hand].basis = Basis(hands.wrist(side, pose[hand].basis.get_rotation_quaternion(), delta))
 
 
 ## Pose on dry land, and which feet are on the ground (bit 0 left, bit 1 right).
