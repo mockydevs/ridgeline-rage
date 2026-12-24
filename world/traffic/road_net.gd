@@ -4,10 +4,22 @@ extends RefCounted
 ## kind and points [x, z]. Traffic keeps to the left. Every lane is a line of evenly spaced points
 ## in the direction of travel; junctions are short connector lanes from one road's lane to another's.
 ## Nothing here knows what drives on it.
+##
+## A road that also gives its "width" is a street of a town, and then all of them must: lanes sit by
+## the width, "one" makes a street one way along its points, streets meet wherever they share a
+## point, and junctions are as small as the streets are narrow.
 
 const STEP: float = 2.0 ## m between points, about: each lane divides its length evenly
 ## Distance of a lane's middle from the centre line, by kind of road. Other kinds get no lanes.
 const OFFSETS: Dictionary = {&"trunk": 2.2, &"tertiary": 1.4, &"unclassified": 1.4}
+## What a map calls a street, and the kind of town street its lanes are. Others get no lanes.
+const TOWN: Dictionary = {&"trunk": &"high_street", &"primary": &"high_street", &"secondary": &"high_street",
+		&"tertiary": &"high_street", &"unclassified": &"street", &"residential": &"street", &"living_street": &"alley"}
+const NARROWEST: Vector2 = Vector2(3.0, 4.6) ## m of width under which a street is not driven: one way, two ways
+const TOWN_JOIN: float = 0.3 ## m
+const TOWN_ROOM: float = 2.5 ## m given over to a junction beyond the edge of the street it is with
+const STANDING: float = 10.0 ## m of street between two junctions under which nobody may wait there
+const OTHER_SIDE: float = 45.0 ## m within which a one-way street that leaves the map comes back as another
 const JOIN: float = 4.0 ## m: road ends this close to a road are joined to it
 const TRIM: float = 11.0 ## m of road given over to the junction at each road that meets it
 const CLEAR: float = 3.6 ## m between connector middles below which two may not be used at once
@@ -27,6 +39,8 @@ class Lane extends RefCounted:
 	var next: PackedInt32Array = PackedInt32Array()
 	var twin: int = -1 ## the lane the other way on the same piece of road
 	var node: int = -1 ## the junction a connector crosses; -1 for a lane of a road
+	var closed: bool = false ## leads nowhere: nothing may be put on it, and nothing gets to it
+	var short: bool = false ## too short to wait on: whoever enters the junction before it must be able to leave the one after
 	var turnback: bool = false ## a connector round the end of a road
 	var conflicts: Dictionary = {} ## connector id -> true: may not be held by two at once
 	var crossings: Array[Crossing] = []
@@ -62,6 +76,7 @@ var node_positions: PackedVector3Array = PackedVector3Array()
 var node_degrees: PackedInt32Array = PackedInt32Array()
 ## Every road piece between junctions as it is driven: {kind, points (the smoothed middle, uncut), ends}.
 var pieces: Array[Dictionary] = []
+var _town: bool = false
 var _height: Callable
 var _cells: Dictionary = {} # Vector2i -> PackedInt32Array of lane id << 16 | point
 
@@ -69,10 +84,17 @@ var _cells: Dictionary = {} # Vector2i -> PackedInt32Array of lane id << 16 | po
 ## roads: [{"kind": String, "points": [[x, z], ...]}]. height: Callable(Vector3) -> float.
 func build(roads: Array, height: Callable) -> void:
 	_height = height
-	var lines: Array = [] # of [kind, PackedVector2Array]
+	var lines: Array = [] # of [kind, PackedVector2Array, offset of its lanes, one way, half its width]
+	_town = roads.any(func(road: Dictionary) -> bool: return road.has("width"))
 	for road: Dictionary in roads:
 		var kind := StringName(road["kind"])
-		if not OFFSETS.has(kind):
+		var one: bool = _town and road.get("one", false)
+		var width: float = road.get("width", 0.0)
+		if _town:
+			if not TOWN.has(kind) or width < (NARROWEST.x if one else NARROWEST.y):
+				continue
+			kind = TOWN[kind]
+		elif not OFFSETS.has(kind):
 			continue
 		var line := PackedVector2Array()
 		for p: Array in road["points"]:
@@ -80,8 +102,11 @@ func build(roads: Array, height: Callable) -> void:
 			if line.is_empty() or line[-1].distance_to(at) > 0.05:
 				line.append(at)
 		if line.size() > 1:
-			lines.append([kind, line])
-	_split_at_ends(lines)
+			lines.append([kind, line, (0.0 if one else width * 0.25) if _town else float(OFFSETS[kind]), one, width * 0.5])
+	if _town:
+		lines = _split_where_shared(lines)
+	else:
+		_split_at_ends(lines)
 	_make_lanes(lines)
 	_index()
 
@@ -164,14 +189,37 @@ func _split_at_ends(lines: Array) -> void:
 						best = i
 				if best < 0 or other[best].distance_to(other[0]) < JOIN or other[best].distance_to(other[-1]) < JOIN:
 					continue
-				lines[m] = [lines[m][0], other.slice(0, best + 1)]
-				lines.append([lines[m][0], other.slice(best)])
+				lines[m] = _part_of(lines[m], 0, best + 1)
+				lines.append([lines[m][0], other.slice(best)] + lines[m].slice(2))
 		n += 1
 
 
+static func _part_of(entry: Array, from: int, to: int) -> Array:
+	return [entry[0], (entry[1] as PackedVector2Array).slice(from, to)] + entry.slice(2)
+
+
+## Cuts streets at every point that they share with another or with themselves.
+static func _split_where_shared(lines: Array) -> Array:
+	var uses: Dictionary = {} # Vector2i -> how many times the point is used
+	for entry: Array in lines:
+		for at: Vector2 in entry[1]:
+			var key := Vector2i((at / TOWN_JOIN).round())
+			uses[key] = int(uses.get(key, 0)) + 1
+	var result: Array = []
+	for entry: Array in lines:
+		var line: PackedVector2Array = entry[1]
+		var start: int = 0
+		for i: int in range(1, line.size()):
+			if i == line.size() - 1 or uses[Vector2i((line[i] / TOWN_JOIN).round())] > 1:
+				result.append(_part_of(entry, start, i + 1))
+				start = i
+	return result
+
+
 func _node_of(at: Vector2, nodes: PackedVector2Array) -> int:
+	var reach: float = TOWN_JOIN * 1.5 if _town else JOIN
 	for i: int in nodes.size():
-		if nodes[i].distance_to(at) < JOIN:
+		if nodes[i].distance_to(at) < reach:
 			return i
 	nodes.append(at)
 	return nodes.size() - 1
@@ -185,9 +233,14 @@ func _make_lanes(lines: Array) -> void:
 		ends.append([_node_of(line[0], nodes), _node_of(line[-1], nodes)])
 	node_degrees.resize(nodes.size())
 	node_degrees.fill(0)
-	for pair: Array in ends:
-		node_degrees[pair[0]] += 1
-		node_degrees[pair[1]] += 1
+	var room: PackedFloat32Array = [] # m of street given over to each junction
+	room.resize(nodes.size())
+	room.fill(0.0 if _town else TRIM)
+	for n: int in ends.size():
+		for end: int in 2:
+			node_degrees[ends[n][end]] += 1
+			if _town:
+				room[ends[n][end]] = maxf(room[ends[n][end]], float(lines[n][4]) + TOWN_ROOM)
 	for at: Vector2 in nodes:
 		node_positions.append(_grounded(at))
 	var incoming: Array[Array] = []
@@ -203,30 +256,39 @@ func _make_lanes(lines: Array) -> void:
 		var trims: Array[float] = [0.0, 0.0]
 		for end: int in 2:
 			var degree: int = node_degrees[ends[n][end]]
-			trims[end] = minf(TRIM if degree > 2 else (1.0 if degree == 2 else 0.0), total * 0.35)
+			trims[end] = minf(room[ends[n][end]] if degree > 2 else (1.0 if degree == 2 else 0.0), total * 0.35)
 		centre = _cut(centre, trims[0], total - trims[1])
 		var pair: Array[Lane] = []
-		for dir: int in 2:
+		var offset: float = lines[n][2]
+		for dir: int in 1 if lines[n][3] else 2:
 			var along: PackedVector2Array = centre.duplicate()
 			if dir == 1:
 				along.reverse()
-			var lane: Lane = _add_lane(kind, _left_of(along, OFFSETS[kind]))
-			lane.offset = OFFSETS[kind]
+			var lane: Lane = _add_lane(kind, _left_of(along, offset))
+			lane.offset = offset
+			lane.short = _town and lane.length < STANDING
 			pair.append(lane)
 			outgoing[ends[n][dir]].append(lane)
 			incoming[ends[n][1 - dir]].append(lane)
-		pair[0].twin = pair[1].id
-		pair[1].twin = pair[0].id
+		if pair.size() == 2:
+			pair[0].twin = pair[1].id
+			pair[1].twin = pair[0].id
+	if _town:
+		_come_back(nodes, incoming, outgoing)
+	var links: Array[Array] = [] # by junction: its connectors
+	var froms: Array[PackedInt32Array] = [] # and the lane that each comes from
+	var look: float = 8.0 if _town else 25.0 ## m from a junction at which a road's own way is seen
 	for node: int in nodes.size():
 		var made: Array[Lane] = []
 		var from_of: PackedInt32Array = []
 		for from: Lane in incoming[node]:
 			for to: Lane in outgoing[node]:
-				var back: bool = to.id == from.twin
+				var back: bool = to.id == from.twin or outgoing[node].size() == 1 and to.point(0.0).distance_to(from.point(from.length)) > 0.5 \
+						and node_degrees[node] == 1
 				if back and node_degrees[node] > 1:
 					continue
 				# Nobody swings a lorry back round the point of a fork: there is another way.
-				if not back and node_degrees[node] > 2 and from.heading(from.length - 25.0).dot(to.heading(25.0)) < -0.5:
+				if not back and node_degrees[node] > 2 and from.heading(from.length - look).dot(to.heading(look)) < -0.5:
 					continue
 				var link: Lane = _connector(from, to, back)
 				link.node = node
@@ -234,12 +296,60 @@ func _make_lanes(lines: Array) -> void:
 				from.next.append(link.id)
 				made.append(link)
 				from_of.append(from.id)
+		links.append(made)
+		froms.append(from_of)
+	if _town:
+		_close_dead_ends()
+	for node: int in nodes.size():
+		var made: Array[Lane] = links[node]
+		var from_of: PackedInt32Array = froms[node]
 		for i: int in made.size():
+			if made[i].closed:
+				continue
 			made[i].conflicts[made[i].id] = true
 			for j: int in i:
+				if made[j].closed:
+					continue
 				if made[i].next[0] == made[j].next[0] or from_of[i] == from_of[j] or _close(made[i], made[j]):
 					made[i].conflicts[made[j].id] = true
 					made[j].conflicts[made[i].id] = true
+
+
+## A one-way street that runs off the map goes on in the nearest one that comes in, as the two sides
+## of a wide road do.
+static func _come_back(nodes: PackedVector2Array, incoming: Array[Array], outgoing: Array[Array]) -> void:
+	for node: int in nodes.size():
+		if not outgoing[node].is_empty() or incoming[node].size() != 1:
+			continue
+		var best: int = -1
+		var best_d: float = OTHER_SIDE
+		for other: int in nodes.size():
+			if incoming[other].is_empty() and outgoing[other].size() == 1 and nodes[other].distance_to(nodes[node]) < best_d:
+				best_d = nodes[other].distance_to(nodes[node])
+				best = other
+		if best >= 0:
+			outgoing[node].append(outgoing[best][0])
+
+
+## Lanes from which there is no way on are closed, and so are the ways into them, until every lane
+## that is open can be left again.
+func _close_dead_ends() -> void:
+	var into: Dictionary = {} # lane id -> [connector, the lane it comes from]
+	for lane: Lane in lanes:
+		if lane.node < 0:
+			for id: int in lane.next:
+				into.get_or_add(lanes[id].next[0], []).append([lanes[id], lane])
+	var waiting: Array[Lane] = lanes.filter(func(lane: Lane) -> bool: return lane.node < 0 and lane.next.is_empty())
+	while not waiting.is_empty():
+		var lane: Lane = waiting.pop_back()
+		lane.closed = true
+		for pair: Array in into.get(lane.id, []):
+			var link: Lane = pair[0]
+			var from: Lane = pair[1]
+			link.closed = true
+			from.next.remove_at(from.next.find(link.id))
+			if from.next.is_empty() and not from.closed:
+				waiting.append(from)
 
 
 func _close(a: Lane, b: Lane) -> bool:
@@ -261,8 +371,11 @@ func _connector(from: Lane, to: Lane, back: bool) -> Lane:
 	if back:
 		# A bulb: out to the left first, so that the turn is not on the spot.
 		var right: Vector3 = da.cross(Vector3.UP)
-		p1 = a + da * 14.0 - right * 9.0
-		p2 = b + da * 14.0 + right * 9.0
+		var out := Vector2(14.0, 9.0)
+		if _town:
+			out = Vector2(8.0, clampf((9.0 - a.distance_to(b)) * 0.8, 0.0, 5.0))
+		p1 = a + da * out.x - right * out.y
+		p2 = b + da * out.x + right * out.y
 	var line := PackedVector2Array()
 	var count: int = 40 if back else 16
 	for i: int in count + 1:

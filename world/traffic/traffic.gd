@@ -22,7 +22,8 @@ const NEAR_STEP: float = 0.016 ## s between its moves; one with a body moves eve
 const FAR_STEP: float = 0.05 ## s between moves of the others
 const POPULATE: float = 0.25
 const SPARES: int = 2 ## hidden views kept ready of each model
-const DENSITY: Dictionary = {&"trunk": 16.0, &"tertiary": 6.0, &"unclassified": 3.0} ## per km of road
+const DENSITY: Dictionary = {&"trunk": 16.0, &"tertiary": 6.0, &"unclassified": 3.0,
+		&"high_street": 24.0, &"street": 9.0, &"alley": 4.0} ## per km of road
 const SPAWN_EVERY: float = 20.0 ## m between the places a vehicle may start from
 const CRAB: float = 0.65 ## m sideways per m forward, at most
 const SWERVE: float = 0.8 ## m towards the verge at most, to clear somebody without stopping
@@ -33,8 +34,10 @@ const WARN: float = 140.0 ## m before a road that a racer is told of it
 const TURN_WARN: float = 45.0 ## m before a junction that a turn is signalled
 const TURN_ANGLE: float = 0.6 ## rad of change of heading that makes a way through a junction a turn
 ## A boda's lateral on each kind of road: along the left edge, and further over to be passed.
-const BODA_HOME: Dictionary = {&"trunk": -1.2, &"tertiary": -0.9, &"unclassified": -0.6}
-const BODA_ASIDE: Dictionary = {&"trunk": -2.0, &"tertiary": -1.5, &"unclassified": -1.1}
+const BODA_HOME: Dictionary = {&"trunk": -1.2, &"tertiary": -0.9, &"unclassified": -0.6,
+		&"high_street": -0.8, &"street": -0.5, &"alley": -0.2}
+const BODA_ASIDE: Dictionary = {&"trunk": -2.0, &"tertiary": -1.5, &"unclassified": -1.1,
+		&"high_street": -1.4, &"street": -0.9, &"alley": -0.5}
 const BODA_LET_BY: float = 35.0 ## m behind within which something faster is let by
 const KNOCK: float = 2.5 ## m/s of difference at which a bike knocks a boda over
 
@@ -93,6 +96,8 @@ class Block extends RefCounted:
 
 ## The traffic for a map that has roads, or null.
 static func for_map(map: RideMap, share: float = 1.0, seed_value: int = 1, race: bool = false) -> Traffic:
+	if map.node is CityMap:
+		return _for_city(map.node as CityMap, share, seed_value)
 	if not map.node is MaiMahiu:
 		return null
 	var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(MaiMahiu.DATA_DIR.path_join("map.json")))
@@ -127,6 +132,18 @@ static func for_map(map: RideMap, share: float = 1.0, seed_value: int = 1, race:
 	return traffic
 
 
+static func _for_city(city: CityMap, share: float, seed_value: int) -> Traffic:
+	var traffic := Traffic.new()
+	traffic.name = "Traffic"
+	traffic.amount = share
+	traffic.setup(city.streets().map(func(street: Dictionary) -> Dictionary:
+		return {"kind": street["kind"], "points": street["line"], "one": street["one"], "width": street["width"]}),
+			Callable(city, &"height_at"), seed_value)
+	if traffic.drawing:
+		BodaMeshes.warm_apart()
+	return traffic
+
+
 func setup(roads: Array, height: Callable, seed_value: int = 1) -> void:
 	_height = height
 	_rng.seed = seed_value
@@ -135,7 +152,7 @@ func setup(roads: Array, height: Callable, seed_value: int = 1) -> void:
 	_occupants.clear()
 	for lane: RoadNet.Lane in net.lanes:
 		_occupants.append([])
-		if lane.node >= 0 or not DENSITY.has(lane.kind):
+		if lane.node >= 0 or lane.closed or not DENSITY.has(lane.kind):
 			continue
 		var s: float = SPAWN_EVERY * 0.5
 		while s < lane.length:
@@ -839,7 +856,7 @@ func _junctions(v: TrafficVehicle, wanted: float, look: float) -> float:
 			var room: float = offset - v.front
 			if room > minf(look, v.speed * v.speed / 4.0 + 14.0):
 				break
-			if not _request(v, lane, v.route[k - 1]):
+			if not _request(v, k):
 				return TrafficDriver.toward(v.speed, wanted, v.kind.accel, v.kind.brake, room - STOP_BACK, 0.0, 0.3, 0.8)
 		offset += lane.length
 		if offset > look:
@@ -847,36 +864,47 @@ func _junctions(v: TrafficVehicle, wanted: float, look: float) -> float:
 	return INF
 
 
-func _request(v: TrafficVehicle, connector: RoadNet.Lane, approach: int) -> bool:
+## Asks for the junction at route[k], and with it for those that follow so closely that nobody can
+## wait between them: all of them at once or none, or two vehicles would each stand in the other's way.
+func _request(v: TrafficVehicle, k: int) -> bool:
+	var connector: RoadNet.Lane = net.lanes[v.route[k]]
+	var approach: int = v.route[k - 1]
+	var chain: Array[RoadNet.Lane] = [connector]
+	while k + 2 < v.route.size() and net.lanes[v.route[k + 1]].short:
+		k += 2
+		chain.append(net.lanes[v.route[k]])
 	# Never ahead of somebody in front in the same lane, or each would wait for the other.
 	for other: TrafficVehicle in _occupants[approach]:
 		if other != v and other.route[0] == approach and (v.route[0] != approach or other.s > v.s) \
 				and not other.holds.any(func(id: int) -> bool: return net.lanes[id].node == connector.node):
 			return false
 	var node: int = connector.node
-	var holders: Array = _holds.get_or_add(node, [])
 	var queue: Array = _queues.get_or_add(node, [])
 	var mine: Array = []
 	for entry: Array in queue:
 		if entry[0] == v:
 			mine = entry
 	if mine.is_empty():
-		mine = [v, connector.id]
+		mine = [v, connector.id, chain[-1].id]
 		queue.append(mine)
-	if not _room_beyond(v, connector):
+	mine[2] = chain[-1].id
+	if not _room_beyond(v, chain[-1]):
 		return false
-	for entry: Array in holders:
-		if entry[0] != v and entry[1] != connector.id and connector.conflicts.has(entry[1]):
-			return false
+	for link: RoadNet.Lane in chain:
+		for entry: Array in _holds.get_or_add(link.node, []):
+			if entry[0] != v and entry[1] != link.id and link.conflicts.has(entry[1]):
+				return false
 	# First come, first served, or the highway would never let the side road in.
 	for entry: Array in queue:
 		if entry == mine:
 			break
-		if entry[1] != connector.id and connector.conflicts.has(entry[1]) and _room_beyond(entry[0], net.lanes[entry[1]]):
+		if entry[1] != connector.id and connector.conflicts.has(entry[1]) and _room_beyond(entry[0], net.lanes[entry[2]]):
 			return false
 	queue.erase(mine)
-	holders.append([v, connector.id])
-	v.holds.append(connector.id)
+	for link: RoadNet.Lane in chain:
+		if not v.holds.has(link.id):
+			_holds[link.node].append([v, link.id])
+			v.holds.append(link.id)
 	return true
 
 
