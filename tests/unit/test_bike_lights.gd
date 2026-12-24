@@ -31,7 +31,7 @@ func _run(lights: BikeLights, seconds: float, input: RiderInput = RiderInput.new
 
 
 func _lamps_a(bike: Bike) -> Vector4:
-	return (bike.get_node("Visual") as BikeVisual).part(&"chassis").get_instance_shader_parameter(&"lamps_a")
+	return (bike.get_node("Visual") as BikeVisual).part_node(&"chassis").get_instance_shader_parameter(&"lamps_a")
 
 
 func _done(bikes: Array) -> void:
@@ -221,7 +221,7 @@ func test_every_bike_has_every_lamp_where_it_belongs() -> void:
 		var others := PackedVector3Array()
 		var box := AABB()
 		for id: StringName in [&"chassis", &"steering"]:
-			var mesh := visual.part(id).mesh as ArrayMesh
+			var mesh := visual.part_node(id).mesh as ArrayMesh
 			for s: int in mesh.get_surface_count():
 				var points: PackedVector3Array = visual.part_rest(id) * (mesh.surface_get_arrays(s)[Mesh.ARRAY_VERTEX] as PackedVector3Array)
 				var mat := mesh.surface_get_material(s) as ShaderMaterial
@@ -254,7 +254,7 @@ func test_every_bike_has_every_lamp_where_it_belongs() -> void:
 		visual.set_detail(2)
 		var seen: Dictionary = {}
 		for id: StringName in [&"chassis", &"steering"]:
-			var mesh := visual.part(id).mesh as ArrayMesh
+			var mesh := visual.part_node(id).mesh as ArrayMesh
 			for s: int in mesh.get_surface_count():
 				var mat := mesh.surface_get_material(s) as ShaderMaterial
 				if mat != null and mat.get_shader_parameter(&"circuit") != null:

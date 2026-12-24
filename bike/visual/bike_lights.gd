@@ -162,7 +162,7 @@ func rebuild() -> void:
 
 ## Puts a node on one of the bike's parts at a place given in bike space at rest.
 func _hang(node: Node3D, part: StringName, at: Vector3, turned: Basis) -> void:
-	var holder: MeshInstance3D = visual.part(part)
+	var holder: MeshInstance3D = visual.part_node(part)
 	node.transform = visual.part_rest(part).affine_inverse() * Transform3D(turned, at)
 	node.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	holder.add_child(node)
@@ -309,7 +309,7 @@ func _apply() -> void:
 		_sent_a = a
 		_sent_b = b
 		for id: StringName in [&"chassis", &"steering"]:
-			var part: MeshInstance3D = visual.part(id)
+			var part: MeshInstance3D = visual.part_node(id)
 			if part != null:
 				part.set_instance_shader_parameter(&"lamps_a", a)
 				part.set_instance_shader_parameter(&"lamps_b", b)

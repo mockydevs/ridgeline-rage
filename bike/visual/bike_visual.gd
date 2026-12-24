@@ -85,7 +85,7 @@ func lamp_spots() -> Dictionary[StringName, Vector3]:
 
 
 ## A part's mesh node, and where it stands in bike space at rest.
-func part(id: StringName) -> MeshInstance3D:
+func part_node(id: StringName) -> MeshInstance3D:
 	return _parts.get(id)
 
 
