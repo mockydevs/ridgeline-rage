@@ -426,6 +426,67 @@ def spans(picture):
     return top, crotch, end, first, last, inner
 
 
+def filled(picture):
+    """Where the thing lies on its light grey ground; its shadow is darker than the ground and does not count."""
+    return (picture - picture[8, 8]).max(axis=2) > 0.045
+
+
+def paint_shoes(base, folder, points, faces, corners, colour):
+    """Both shoes with the design's side and top pictures on them. Gives the colour and the height of each point."""
+    middle = np.array([np.asarray(c)[:, :2].mean(axis=0) for c in corners])
+    shoe = ~((middle[:, 0] > 0.83) & (middle[:, 1] > 0.73))  # the rest are the socks
+    faces, corners = [f for f, s in zip(faces, shoe) if s], [c for c, s in zip(corners, shoe) if s]
+    where, look, known = spread(points, faces, corners, base.shape[0])
+    p, n = where[known], look[known]
+    used = points[np.unique([i for f in faces for i in f])]
+    aside, above = load(os.path.join(folder, "shoes_side.png")), load(os.path.join(folder, "shoes_top.png"))
+    on_side, on_top = filled(aside), filled(above)
+    columns = np.nonzero(on_side.mean(axis=0) > 0.02)[0]
+    rows = np.nonzero(on_top.mean(axis=1) > 0.05)[0]
+    floor = np.nonzero(on_side.mean(axis=1) > 0.2)[0][-1]
+    roof = np.array([np.nonzero(c)[0][0] if c.any() else floor - 1 for c in on_side.T], float)
+    left = np.array([np.nonzero(r)[0][0] if r.any() else 0 for r in on_top], float)
+    right = np.array([np.nonzero(r)[0][-1] if r.any() else 1 for r in on_top], float)
+    light = np.ones((len(p), 3))
+    for one, own in ((p[:, 0] > 0, used[used[:, 0] > 0]), (p[:, 0] <= 0, used[used[:, 0] <= 0])):
+        if not one.any():
+            continue
+        centre = own[:, :2].mean(axis=0)
+        ahead = np.linalg.eigh(np.cov((own[:, :2] - centre).T))[1][:, 1]
+        ahead = ahead * np.sign(ahead[1])
+        across = np.array([ahead[1], -ahead[0]])
+        a, b = (own[:, :2] - centre) @ ahead, (own[:, :2] - centre) @ across
+        steps = np.linspace(a.min(), a.max(), 40)
+        near = [np.abs(a - s) < 0.014 for s in steps]
+        tall = np.array([own[k, 2].max() if k.any() else np.nan for k in near])
+        low = np.array([b[k].min() if k.any() else np.nan for k in near])
+        high = np.array([b[k].max() if k.any() else np.nan for k in near])
+        for line in (tall, low, high):
+            good = ~np.isnan(line)
+            line[:] = np.interp(steps, steps[good], line[good])
+            line[:] = np.convolve(np.pad(line, 4, mode="edge"), np.hanning(11)[1:-1] / np.hanning(11).sum(), mode="valid")
+        q = p[one]
+        along, over = (q[:, :2] - centre) @ ahead, (q[:, :2] - centre) @ across
+        t = np.clip((along - a.min()) / (a.max() - a.min()), 0.015, 0.985)
+        h = np.clip((q[:, 2] - own[:, 2].min()) / (np.interp(along, steps, tall) - own[:, 2].min()), 0.02, 0.96)
+        x = columns[0] + t * (columns[-1] - columns[0])
+        beside = sample(aside, np.stack([x, floor - h * (floor - np.interp(x, np.arange(len(roof)), roof))], axis=1))
+        y = rows[-1] - t * (rows[-1] - rows[0])
+        w = np.clip((over - np.interp(along, steps, low)) / np.maximum(np.interp(along, steps, high) - np.interp(along, steps, low), 1e-4), 0.03, 0.97)
+        l, r = np.interp(y, np.arange(len(left)), left), np.interp(y, np.arange(len(right)), right)
+        down = sample(above, np.stack([l + w * (r - l), y], axis=1))
+        beside, down = beside / np.median(beside, axis=0), down / np.median(down, axis=0)
+        # Which way is out shows at the sides of the shoe.
+        away = np.sign(((q[:, :2] - centre) @ across * (n[one][:, :2] @ across)).mean())
+        up = smoothstep(n[one][:, 2] * away, 0.50, 0.78)[:, None]
+        light[one] = beside * (1 - up) + down * up
+    out, height = base.copy(), np.ones(base.shape[:2])
+    level = np.clip(light, 0.3, 1.12)
+    out[known] = np.array(colour) * level ** 2.2
+    height[known] = level.mean(axis=1)
+    return out, height
+
+
 def paint_jeans(base, folder, points, faces, corners):
     """Trousers of the design wrapped round the legs: the front picture round the front half, the other behind."""
     where, _look, known = spread(points, faces, corners, base.shape[0])

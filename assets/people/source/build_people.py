@@ -94,18 +94,20 @@ SHELLS = 10
 # Shirt, trim, and a printed pattern or none.
 DYES = {
     "man": [(0.17, 0.30, 0.36), (0.14, 0.26, 0.31), ""], "man_b": [(0.06, 0.07, 0.08), (0.45, 0.46, 0.48), ""],
-    "man2": [(0.12, 0.28, 0.20), (0.70, 0.60, 0.30), ""], "man2_b": [(0.10, 0.18, 0.34), (0.80, 0.80, 0.78), ""],
-    "man3": [(0.16, 0.24, 0.40), (0.70, 0.66, 0.56), ""], "man3_b": [(0.36, 0.38, 0.36), (0.10, 0.10, 0.11), ""],
+    "man2": [(0.46, 0.52, 0.42), (0.46, 0.52, 0.42), ""], "man2_b": [(0.10, 0.18, 0.34), (0.80, 0.80, 0.78), ""],
+    "man3": [(0.07, 0.08, 0.17), (0.05, 0.06, 0.13), ""], "man3_b": [(0.36, 0.38, 0.36), (0.10, 0.10, 0.11), ""],
     "woman": [(0.62, 0.28, 0.22), (0.54, 0.23, 0.18), ""], "woman_b": [(0.80, 0.78, 0.75), (0.08, 0.09, 0.12), ""],
-    "woman2": [(0.80, 0.78, 0.74), (0.10, 0.12, 0.20), ""], "woman2_b": [(0.10, 0.22, 0.34), (0.60, 0.62, 0.66), ""],
-    "woman3": [(0.55, 0.07, 0.12), (0.08, 0.07, 0.07), ""], "woman3_b": [(0.12, 0.34, 0.40), (0.82, 0.82, 0.80), ""],
+    "woman2": [(0.78, 0.54, 0.08), (0.72, 0.49, 0.06), ""], "woman2_b": [(0.10, 0.22, 0.34), (0.60, 0.62, 0.66), ""],
+    "woman3": [(0.08, 0.18, 0.25), (0.07, 0.16, 0.22), ""], "woman3_b": [(0.12, 0.34, 0.40), (0.82, 0.82, 0.80), ""],
     "woman4": [(0.76, 0.74, 0.70), (0.80, 0.40, 0.10), ""], "woman4_b": [(0.62, 0.52, 0.70), (0.80, 0.78, 0.76), ""],
-    "woman5": [(0.07, 0.08, 0.10), (0.75, 0.10, 0.08), ""], "woman5_b": [(0.62, 0.64, 0.66), (0.10, 0.30, 0.55), ""],
-    "woman6": [(0.05, 0.05, 0.06), (0.70, 0.52, 0.14), ""], "woman6_b": [(0.80, 0.78, 0.74), (0.20, 0.20, 0.22), ""],
+    "woman5": [(0.17, 0.20, 0.12), (0.13, 0.16, 0.09), ""], "woman5_b": [(0.62, 0.64, 0.66), (0.10, 0.30, 0.55), ""],
+    "woman6": [(0.52, 0.18, 0.10), (0.45, 0.15, 0.08), ""], "woman6_b": [(0.80, 0.78, 0.74), (0.20, 0.20, 0.22), ""],
     "woman7": [(0.70, 0.50, 0.12), (0.05, 0.05, 0.06), ""], "woman7_b": [(0.46, 0.08, 0.30), (0.80, 0.70, 0.74), ""],
 }
+# Trousers and skirts in the colours of the designs; those not named keep the cloth of the pack.
+TROUSERS = {"man2": (0.50, 0.42, 0.31), "man3": (0.25, 0.26, 0.17), "woman2": (0.16, 0.25, 0.38), "woman3": (0.08, 0.18, 0.25), "woman5": (0.60, 0.54, 0.45)}
 # The mini skirts; "" is the printed cloth.
-MINIS = {"woman6": (0.50, 0.05, 0.08), "woman6_b": (0.10, 0.15, 0.27), "woman7": (0.045, 0.045, 0.055), "woman7_b": (0.30, 0.30, 0.32)}
+MINIS = {"woman6": (0.52, 0.18, 0.10), "woman6_b": (0.10, 0.15, 0.27), "woman7": (0.045, 0.045, 0.055), "woman7_b": (0.30, 0.30, 0.32)}
 # On the pack's own pictures, in 512ths from the top left: the maker's sign on the shirt (x, y, x, y) and
 # how far to the side plain cloth lies that covers it; the trousers, which keep their colour.
 SUITS = {
@@ -286,7 +288,20 @@ def dye(source, suit, colours, name, size):
         stripes = np.clip((rgb[..., :1] - 0.16) / 0.5, 0, 1)
         cloth = shirt * (1 - stripes) + trim * stripes
         rgb[~skirt] = cloth[~skirt]
-        rgb[skirt] = ((printed(x, y, shirt * 0 + (0.62, 0.30, 0.05), np.array([0.08, 0.14, 0.34])) if pattern else np.ones_like(rgb) * (0.06, 0.07, 0.09)) * weave)[skirt]
+        rgb[skirt] = ((printed(x, y, shirt * 0 + (0.62, 0.30, 0.05), np.array([0.08, 0.14, 0.34])) if pattern else np.ones_like(rgb) * TROUSERS.get(name[:-8], (0.06, 0.07, 0.09))) * weave)[skirt]
+        picture(save_pixels(rgb[::-1], name), name, size)
+        return
+    def one_colour(where, colour, folds):
+        """One colour; what was printed or washed on it stays only as faint shade."""
+        grey = rgb @ np.array([0.3, 0.5, 0.2])
+        level = 1 + (np.clip(grey / max(np.median(grey[where]), 0.01), 0.3, 1.8) - 1) * folds
+        rgb[where] = (np.array(colour) * level[..., None])[where]
+    legs = TROUSERS.get(name[:-8])
+    if sign is None and legs:
+        y, x = np.mgrid[0:size, 0:size] / unit
+        below = (x >= trousers[0]) & (x < trousers[2]) & (y < trousers[3])
+        one_colour(below, legs, 0.35)
+        one_colour(~below, colours[0], 0.08)
         picture(save_pixels(rgb[::-1], name), name, size)
         return
     if sign is None:
@@ -330,6 +345,8 @@ def dye(source, suit, colours, name, size):
     for where, colour, level in ((cloth, base, shade), (collar, trim[None, None] * np.ones_like(base), light / max(np.median(light[collar]), 0.01)),
                                  (orange, trim[None, None] * np.ones_like(base), light / max(np.median(light[orange]), 0.01))):
         rgb[where] = (colour * np.clip(level, 0.4, 1.5)[..., None])[where]
+    if legs:
+        one_colour(~worn, legs, 0.35)
     picture(save_pixels(rgb[::-1], name), name, size)
 
 
@@ -612,8 +629,8 @@ def paint_curls():
     bpy.data.images.remove(image)
 
 
-def paint_sneakers(source, name, colour):
-    """The laced shoe in light leather with a rubber sole; every fold stays as faint shade."""
+def paint_sneakers(source, name, colour, folder, points, faces, corners):
+    """The shoe with the trainers of the design on it; stitches and laces also catch the light."""
     size = 1024
     image = bpy.data.images.load(source)
     image.scale(size, size)
@@ -630,7 +647,11 @@ def paint_sneakers(source, name, colour):
     shade = shade * (1 - hole * 0.55)
     socks = (x > 0.83) & (y < 0.27)
     out = np.where(socks[..., None], rgb, np.array(colour) * shade[..., None])
+    out, height = likeness.paint_shoes(out, folder, points, faces, corners, colour)
     picture(save_pixels(out, name), name, size)
+    slope = np.stack([-np.gradient(height, axis=1) * 5, -np.gradient(height, axis=0) * 5, np.ones_like(height)], axis=2)
+    slope /= np.linalg.norm(slope, axis=2)[..., None]
+    picture(save_pixels(slope * 0.5 + 0.5, name + "_normal"), name + "_normal", size, False)
 
 
 def soft_weights(faces, weights, rounds):
@@ -1147,6 +1168,19 @@ def build(name):
             if what == "Clothes" and kind == "":
                 for style in (name, name + "_b"):
                     dye(os.path.join(path, f), os.path.basename(path), DYES[style], style + "_clothes", size if style == name else 1024)
+                    if style in ("man2", "woman2", "woman2_b"):
+                        # Bits of the shoulder and the collar lie among the trousers or on the skirt in the picture.
+                        made = bpy.data.images.load(os.path.join(OUT, style + "_clothes.jpg"))
+                        rgb = np.array(made.pixels[:], np.float32).reshape(made.size[1], made.size[0], -1)[..., :3]
+                        bpy.data.images.remove(made)
+                        at, _look, on = likeness.spread(worn, [list(q) for q in asset_faces], corners, rgb.shape[0])
+                        box = [v / 512 * rgb.shape[0] for v in SUITS[os.path.basename(path)][2]]
+                        row, column = np.mgrid[0:rgb.shape[0], 0:rgb.shape[0]]
+                        row = rgb.shape[0] - 1 - row
+                        lost = on & (at[..., 2] > worn[:, 2].min() + 0.62 * np.ptp(worn[:, 2])) & (column >= box[0]) & (column < box[2]) & (row >= box[1]) & (row < box[3])
+                        print("  mended", int(lost.sum()))
+                        rgb[lost] = DYES[style][0]
+                        picture(save_pixels(rgb, style + "_clothes"), style + "_clothes", size)
                     if like and "shoes" in like.d and style == name:
                         box = SUITS[os.path.basename(path)][2]
                         middle = np.array([np.asarray(c)[:, :2].mean(axis=0) for c in corners]) * 512
@@ -1158,9 +1192,8 @@ def build(name):
                         picture(save_pixels(rgb, style + "_clothes"), style + "_clothes", size)
             elif what == "Shoes" and like and "shoes" in like.d:
                 if kind == "":
-                    paint_sneakers(os.path.join(path, f), like.d["shoes"][0], like.d["shoes"][1])
-                elif kind == "_normal":
-                    picture(os.path.join(path, f), like.d["shoes"][0] + "_normal", 1024, False)
+                    paint_sneakers(os.path.join(path, f), like.d["shoes"][0], like.d["shoes"][1], os.path.join(ASSETS, "designs", like.d["folder"]),
+                                   worn, [list(q) for q in asset_faces], corners)
             elif not fresh((asset_name(path)) + kind if kind is not None else ""):
                 continue
             elif what == "Hair" and kind == "":
