@@ -56,6 +56,8 @@ var _solid: PackedFloat32Array = [] # reach of the collision shape at size 1, 0 
 var _card: PackedInt32Array = [] # far card slot, -1 when the far level is a mesh
 var _segments: Dictionary = {} # cell -> Array of [Vector2, Vector2, half]
 var _low: Dictionary = {} # cell -> true
+## Trodden ground where nothing grows: x, z and radius. Set through PlantStreamer.clear_ground.
+var clearings := PackedVector3Array()
 var _species: FastNoiseLite = FastNoiseLite.new()
 var _patches: FastNoiseLite = FastNoiseLite.new()
 
@@ -316,6 +318,9 @@ class _Tile:
 
 	func add(kind: int, group: int, x: float, y: float, z: float, size: Vector2, yaw: float,
 			align: float, tint: Color) -> void:
+		for spot: Vector3 in planting.clearings:
+			if Vector2(x - spot.x, z - spot.y).length_squared() < spot.z * spot.z:
+				return
 		var basis: Basis = Basis(Vector3.UP, yaw)
 		if align > 0.0:
 			var up: Vector3 = Vector3(planting.height_at(x - 0.5, z) - planting.height_at(x + 0.5, z), 1.0,

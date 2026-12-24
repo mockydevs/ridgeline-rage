@@ -190,11 +190,14 @@ func test_same_seed_same_traffic() -> void:
 func test_amount_zero_changes_nothing() -> void:
 	await _map()
 	var traffic: Traffic = _traffic(5, true)
+	# The boda stages are a part of the place: their shades and trodden earth stay on empty roads.
+	var place: int = traffic.stages.size() + 1
+	check(traffic.get_child_count() == place, "the stages: %d nodes" % traffic.get_child_count())
 	traffic.amount = 0.0
 	var bike: Node3D = _bike(traffic, _road(traffic, &"trunk").point(600.0))
 	traffic.set_physics_process(true)
 	await physics_steps(60)
-	check(traffic.vehicles.is_empty() and traffic.get_child_count() == 0,
+	check(traffic.vehicles.is_empty() and traffic.get_child_count() == place,
 			"%d vehicles, %d nodes" % [traffic.vehicles.size(), traffic.get_child_count()])
 	bike.free()
 	traffic.free()
