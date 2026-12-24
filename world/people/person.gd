@@ -8,17 +8,19 @@ const NAMES: Array[String] = ["man", "woman", "man2", "woman2", "woman4_b", "man
 	"woman4", "woman_b", "man3_b", "woman3_b", "woman5_b", "woman6", "woman7_b", "woman7", "woman6_b"] ## name_b: other clothes
 ## The pictures of assets/people that each one wears; several share them.
 const WEARS: Dictionary = {
-	"man": {"Skin": "young_african_male", "Shoes": "shoes04", "Bumps": "male_casualsuit04"},
-	"man2": {"Skin": "middleage_african_male", "Shoes": "shoes04", "Bumps": "male_casualsuit03"},
-	"man3": {"Skin": "old_african_male", "Shoes": "shoes03", "Bumps": "male_casualsuit04"},
-	"woman": {"Skin": "young_african_female", "Shoes": "shoes01", "Hair": "afro01", "Bumps": "female_casualsuit01"},
-	"woman2": {"Skin": "middleage_african_female", "Shoes": "shoes03", "Hair": "braid01", "Bumps": "female_elegantsuit01"},
-	"woman3": {"Skin": "young_african_female", "Shoes": "shoes03", "Hair": "bob02", "Bumps": "female_casualsuit01"},
+	"man": {"Skin": "designed_male", "Shoes": "sneakers_white", "Bumps": "male_casualsuit04"},
+	"man2": {"Skin": "designed_brown", "Shoes": "shoes04", "Bumps": "male_casualsuit03"},
+	"man3": {"Skin": "designed_bearded", "Shoes": "shoes03", "Bumps": "male_casualsuit04"},
+	"woman": {"Skin": "designed_female", "Shoes": "sneakers_cream", "Hair": "ponytail01", "Bumps": "female_casualsuit01"},
+	"woman2": {"Skin": "designed_dark", "Shoes": "shoes03", "Hair": "braid01", "Bumps": "female_elegantsuit01"},
+	"woman3": {"Skin": "designed_olive", "Shoes": "shoes03", "Hair": "long01", "Bumps": "female_casualsuit01"},
 	"woman4": {"Skin": "young_african_female", "Shoes": "shoes01", "Bumps": "female_casualsuit02"},
-	"woman5": {"Skin": "young_african_female", "Shoes": "shoes04", "Hair": "ponytail01", "Bumps": "female_sportsuit01"},
-	"woman6": {"Skin": "young_african_female", "Shoes": "shoes03", "Hair": "braid01", "Bumps": "female_sportsuit01"},
-	"woman7": {"Skin": "young_african_female", "Shoes": "shoes03", "Hair": "afro01", "Bumps": "female_sportsuit01"},
+	"woman5": {"Skin": "designed_freckled", "Shoes": "shoes04", "Hair": "ponytail01", "Bumps": "female_sportsuit01"},
+	"woman6": {"Skin": "designed_tan", "Shoes": "shoes03", "Hair": "long01", "Bumps": "female_sportsuit01"},
+	"woman7": {"Skin": "tan_female", "Shoes": "shoes03", "Hair": "afro01", "Bumps": "female_sportsuit01"},
 }
+## Hair as it grows is nearly black; these have theirs lighter.
+const TINTS: Dictionary = {"woman": Color(1.7, 1.55, 1.5), "woman3": Color(1.15, 1.05, 1.0), "woman5": Color(2.3, 1.4, 0.95), "woman6": Color(1.9, 1.55, 1.35), "man3": Color(1.25, 1.1, 1.0)}
 const LIMBS: Array[Array] = [["LeftUpperLeg", "LeftLowerLeg", "LeftFoot", "LeftToes", "LeftUpperArm", "LeftLowerArm", "LeftHand"],
 	["RightUpperLeg", "RightLowerLeg", "RightFoot", "RightToes", "RightUpperArm", "RightLowerArm", "RightHand"]]
 
@@ -42,12 +44,34 @@ var reaching_back: bool = false ## the left hand holds something behind
 var _skeleton: Skeleton3D
 var _posed: bool = false
 var _wet: float = 0.0
+var _face: Dictionary = {} # move -> [[part, its key], ...]
+var _hurt: float = 0.0
+var _bloody: ShaderMaterial
 var _whole: Dictionary = {} # bone -> Transform3D, as posed, in the skeleton's space
 
 var _bones: Dictionary = {} # bone -> [index, parent's name, rest in the figure's space, its turn, own rest place]
 var _late: float = 0.0
 
 static var _looks: Dictionary = {}
+
+const BLOODY: String = "
+shader_type spatial;
+render_mode blend_mix, depth_draw_never;
+uniform float hurt = 0.0;
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float noise(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = p - i;
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+void fragment() {
+	float spots = noise(UV * 9.0 + 3.0) * 0.6 + noise(UV * 31.0) * 0.28 + noise(UV * 90.0) * 0.12;
+	float wet = smoothstep(0.80 - 0.34 * hurt, 0.86 - 0.34 * hurt, spots);
+	ALBEDO = mix(vec3(0.20, 0.006, 0.006), vec3(0.07, 0.002, 0.002), smoothstep(0.7, 0.9, spots));
+	ROUGHNESS = 0.22;
+	ALPHA = wet * 0.9;
+}"
 
 
 ## who: any number; the same number is the same person. jacket: wears a life jacket. The player is
@@ -63,6 +87,10 @@ func setup_as(called: String, jacket: bool = false) -> void:
 	for part: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
 		part.material_override = _look(called, part.name)
 		part.visible = jacket or part.name != &"Jacket"
+		if part.name == &"Crop":
+			# Nobody sees single curls from further away; the skin is painted black there.
+			part.visibility_range_end = 12.0
+			part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_relax_hands()
 	motion.setup(self, _skeleton)
 	pose(0.0)
@@ -105,7 +133,35 @@ func set_wet(amount: float) -> void:
 		var look := part.material_override as StandardMaterial3D
 		var cloth: bool = part.name in [&"Clothes", &"Skirt"]
 		look.roughness = lerpf(dry.roughness, 0.55 if cloth else 0.3, amount)
-		look.albedo_color = Color.WHITE.lerp(Color(0.6, 0.6, 0.63), amount if cloth or part.name == &"Hair" else 0.0)
+		look.metallic_specular = lerpf(dry.metallic_specular, 0.5, amount) # dry cotton hardly shines
+		look.albedo_color = dry.albedo_color.lerp(dry.albedo_color * Color(0.6, 0.6, 0.63), amount if cloth or part.name == &"Hair" else 0.0)
+
+
+## 0 whole to 1 badly bitten: torn, bloody places on clothes and skin.
+func set_hurt(amount: float) -> void:
+	amount = snappedf(amount, 0.05)
+	if is_equal_approx(amount, _hurt):
+		return
+	_hurt = amount
+	if _bloody == null:
+		_bloody = ShaderMaterial.new()
+		_bloody.shader = Shader.new()
+		_bloody.shader.code = BLOODY
+	for part: MeshInstance3D in _skeleton.find_children("*", "MeshInstance3D", true, false):
+		if part.name in [&"Clothes", &"Skirt", &"Skin", &"Jacket"]:
+			part.material_overlay = _bloody if amount > 0.0 else null
+	_bloody.set_shader_parameter(&"hurt", amount)
+
+
+## Moves the face: Talk, Blink or Smile, 0 to 1.
+func face(move: StringName, amount: float) -> void:
+	if _face.is_empty():
+		for part: MeshInstance3D in _skeleton.find_children("*", "MeshInstance3D", true, false):
+			for key: int in part.get_blend_shape_count():
+				var called: StringName = part.mesh.get_blend_shape_name(key)
+				_face[called] = _face.get(called, []) + [[part, key]]
+	for place: Array in _face.get(move, []):
+		(place[0] as MeshInstance3D).set_blend_shape_value(place[1], amount)
 
 
 ## Fingers a little bent, as they hang by themselves.
@@ -140,32 +196,67 @@ static func _look(called: String, part: String) -> StandardMaterial3D:
 		"Brows":
 			key = "eyebrow010" if called.begins_with("woman") else "eyebrow001"
 		_:
-			key = {"Eyes": "eyes", "Lashes": "eyelashes01", "Teeth": "teeth_base", "Jacket": "jacket"}[part]
+			key = {"Eyes": "eyes", "Lashes": "eyelashes01", "Teeth": "teeth_base", "Jacket": "jacket", "Crop": "curls"}[part]
+	var picture: String = key
+	var who: String = called.trim_suffix("_b")
+	if part in ["Hair", "Crop"] and TINTS.has(who):
+		key += who
 	if _looks.has(key):
 		return _looks[key]
 	var look := StandardMaterial3D.new()
 	for ending: String in [".jpg", ".png"]:
-		if ResourceLoader.exists(DIR + key + ending):
-			look.albedo_texture = load(DIR + key + ending)
+		if ResourceLoader.exists(DIR + picture + ending):
+			look.albedo_texture = load(DIR + picture + ending)
 			if ending == ".png":
 				look.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
 				look.alpha_scissor_threshold = 0.35
 				look.alpha_antialiasing_mode = BaseMaterial3D.ALPHA_ANTIALIASING_ALPHA_TO_COVERAGE
 				look.cull_mode = BaseMaterial3D.CULL_DISABLED
-	var bumps: String = DIR + (String(wears["Bumps"]) if part == "Clothes" else key) + "_normal.jpg"
+	var bumps: String = DIR + (String(wears["Bumps"]) if part == "Clothes" else picture) + "_normal.jpg"
 	if ResourceLoader.exists(bumps):
 		look.normal_enabled = true
 		look.normal_texture = load(bumps)
-	look.roughness = {"Skin": 0.52, "Eyes": 0.08, "Shoes": 0.6, "Jacket": 0.55, "Teeth": 0.3, "Hair": 0.75}.get(part, 0.9)
+	if part in ["Brows", "Lashes"]:
+		# Hairs finer than a pixel: let through softly, not cut out.
+		look.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		look.alpha_antialiasing_mode = BaseMaterial3D.ALPHA_ANTIALIASING_OFF
+	look.roughness = {"Skin": 0.52, "Eyes": 0.08, "Shoes": 0.6, "Jacket": 0.55, "Teeth": 0.4, "Hair": 0.5}.get(part, 0.9)
 	if part == "Skirt":
 		look.cull_mode = BaseMaterial3D.CULL_DISABLED
-	look.metallic_specular = {"Clothes": 0.35, "Hair": 0.2}.get(part, 0.5)
+	look.metallic_specular = {"Clothes": 0.1, "Skirt": 0.15, "Hair": 0.22, "Crop": 0.15, "Skin": 0.42}.get(part, 0.5)
+	if key != picture:
+		look.albedo_color = TINTS[who]
+	if part == "Teeth":
+		look.albedo_color = Color(0.62, 0.58, 0.55) # in the shade of the lips
+	if part == "Crop":
+		look.uv1_scale = Vector3.ONE * 6.0
+		look.vertex_color_use_as_albedo = true
+		look.alpha_scissor_threshold = 0.5
+	if part == "Hair":
+		look.anisotropy_enabled = true
+		look.anisotropy = 0.7
 	if part == "Skin":
+		look.roughness = 1.0
+		look.roughness_texture = load(DIR + key + "_rough.jpg")
+		look.normal_scale = 0.8
+		look.detail_enabled = true
+		look.detail_blend_mode = BaseMaterial3D.BLEND_MODE_MUL
+		look.detail_uv_layer = BaseMaterial3D.DETAIL_UV_2
+		look.uv2_scale = Vector3.ONE * 30.0
+		look.detail_normal = load(DIR + "pores_normal.jpg")
+		look.detail_mask = _half()
 		look.subsurf_scatter_enabled = true
-		look.subsurf_scatter_strength = 0.12
+		look.subsurf_scatter_strength = 0.2
 		look.subsurf_scatter_skin_mode = true
 	_looks[key] = look
 	return look
+
+
+## Half of the pores, half of the larger relief.
+static func _half() -> Texture2D:
+	var grey := Image.create(4, 4, false, Image.FORMAT_RGB8)
+	grey.fill(Color(0.45, 0.45, 0.45))
+	return ImageTexture.create_from_image(grey)
 
 
 func _process(delta: float) -> void:

@@ -50,7 +50,7 @@ func _all_files() -> PackedStringArray:
 
 
 func _is_loop(file: String) -> bool:
-	return file.begins_with("engine_") or file.begins_with("tyre_") or file.begins_with("electric_") \
+	return file.begins_with("club_") or file == "beast_thrash.wav" or file.begins_with("engine_") or file.begins_with("tyre_") or file.begins_with("electric_") \
 			or file in ["wind.wav", "chain.wav"]
 
 
