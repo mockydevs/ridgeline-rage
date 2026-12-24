@@ -68,25 +68,29 @@ void vertex() {
 void fragment() {
 	float x = UV.x;
 	float z = UV.y;
-	float broad = noise(world.xz * 0.9);
-	float fine = noise(world.xz * 7.0);
-	float grit = noise(world.xz * 55.0);
+	// In the plot's own metres: at the map's size the hash loses its low digits and the noise turns into
+	// a regular sawtooth.
+	vec2 here = UV + vec2(23.0, 41.0);
+	float broad = noise(here * 0.9);
+	float fine = noise(here * 7.0);
+	float grit = noise(here * 55.0);
 	vec3 murram = vec3(0.34, 0.19, 0.10);
 	vec3 albedo;
 	float rough = 0.88;
 	float metal = 0.0;
 	if (UV2.x > 1.5) {
-		albedo = mix(vec3(0.10, 0.17, 0.035), vec3(0.45, 0.36, 0.12), noise(world.xz * 1.7)) * (0.55 + 0.8 * UV.y);
+		albedo = mix(vec3(0.10, 0.17, 0.035), vec3(0.45, 0.36, 0.12), noise(world.xz * 0.17)) * (0.55 + 0.8 * UV.y);
 		rough = 0.95;
 		// A blade is lit alike from both sides.
 		if (!FRONT_FACING) {
 			NORMAL = -NORMAL;
 		}
 	} else if (UV2.x > 0.5) {
-		// Concrete kerb stones, 600 mm long with a dark joint between.
+		// Concrete kerb stones 600 mm long, a dark joint between and their ends eased down to it.
 		float stone = floor(x / 0.6);
 		albedo = vec3(0.45, 0.43, 0.39) * (0.86 + 0.25 * hash(vec2(stone, 3.0)) + 0.18 * (grit - 0.5));
-		albedo *= 1.0 - 0.7 * band(fract(x / 0.6), 0.0, 0.012) - 0.7 * band(fract(x / 0.6), 1.0, 0.012);
+		float joint = abs(fract(x / 0.6 + 0.5) - 0.5) * 0.6; // m from the nearest joint
+		albedo *= (1.0 - 0.72 * (1.0 - smoothstep(0.005, 0.009, joint))) * (0.82 + 0.18 * smoothstep(0.008, 0.03, joint));
 		albedo = mix(albedo, murram, smoothstep(0.55, 0.9, broad) * 0.4);
 	} else {
 		vec2 st = UV / metres;
@@ -99,7 +103,9 @@ void fragment() {
 		grey = mix(grey, vec3(0.46, 0.20, 0.13), step(abs(z - 1.55), 0.1) * (1.0 - rim));
 		albedo = block * grey;
 		// Painted bays: a line between each, one across their backs, the yellow line by the road.
-		float worn = smoothstep(0.12, 0.6, fine * 0.55 + grit * 0.45);
+		// Paint gone in ragged patches; what is left has clean edges.
+		float patchy = noise(here * 4.3) * 0.65 + noise(here * 11.0) * 0.35;
+		float worn = smoothstep(0.27, 0.34, patchy) * (0.88 + 0.12 * noise(here * 2.0));
 		float along = step(1.72, z) * step(z, 4.0);
 		float white = 0.0;
 		for (int n = 0; n < 7; n++) {
@@ -126,7 +132,7 @@ void fragment() {
 					+ (z - 2.4) * (fract(k * 0.37) - 0.5) * 0.35;
 			tyres = max(tyres, band(x, lane, 0.045) * smoothstep(2.2, 3.4, z) * smoothstep(0.25, 0.8, noise(vec2(k * 7.0, z * 1.6))));
 			vec2 drip = vec2(x - (-3.1 + 1.24 * k) + 0.06, (z - 2.55) * 0.7);
-			oil = max(oil, smoothstep(0.17, 0.02, length(drip) - 0.07 * noise(world.xz * 13.0)) * step(0.3, hash(vec2(k, 11.0))));
+			oil = max(oil, smoothstep(0.17, 0.02, length(drip) - 0.07 * noise(here * 13.0)) * step(0.3, hash(vec2(k, 11.0))));
 		}
 		albedo *= 1.0 - 0.34 * tyres - 0.45 * oil;
 		rough = mix(rough, 0.45, oil);
@@ -471,10 +477,11 @@ static func _pave(tool_: SurfaceTool, traffic: Traffic, stage: Dictionary, seed_
 				uv.append(Vector2(x, z))
 				to_road.append(edges[c + corner.x] - z)
 			_quad(tool_, at, uv, 0.0, to_road, Vector3.UP)
-	# Kerb stones along the back and both ends; a face going down hides any fall of the land.
-	var runs: Array = [[Vector2(-PAVE_HALF, PAVE_BACK), Vector2(PAVE_HALF, PAVE_BACK), Vector2(0.0, -1.0)],
-			[Vector2(-PAVE_HALF, edges[0] - 0.35), Vector2(-PAVE_HALF, PAVE_BACK), Vector2(-1.0, 0.0)],
-			[Vector2(PAVE_HALF, PAVE_BACK), Vector2(PAVE_HALF, edges[across] - 0.35), Vector2(1.0, 0.0)]]
+	# Kerb stones along the back and both ends, their top edges rounded; a face going down hides any
+	# fall of the land. Where two runs meet each is carried out to the corner, so that none stands open.
+	var runs: Array = [[Vector2(-PAVE_HALF, PAVE_BACK), Vector2(PAVE_HALF, PAVE_BACK), Vector2(0.0, -1.0), true, true],
+			[Vector2(-PAVE_HALF, edges[0] - 0.35), Vector2(-PAVE_HALF, PAVE_BACK), Vector2(-1.0, 0.0), false, true],
+			[Vector2(PAVE_HALF, PAVE_BACK), Vector2(PAVE_HALF, edges[across] - 0.35), Vector2(1.0, 0.0), true, false]]
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value
 	for run: Array in runs:
@@ -487,17 +494,25 @@ static func _pave(tool_: SurfaceTool, traffic: Traffic, stage: Dictionary, seed_
 			var a: Vector2 = from.lerp(to, float(s) / steps)
 			var b: Vector2 = from.lerp(to, float(s + 1) / steps)
 			var u := Vector2(length * s / steps, length * (s + 1) / steps)
-			# inner foot, inner top, outer top, outer foot
-			var section: Array = [[0.0, PAVE_LIFT], [0.012, KERB], [0.13, KERB], [0.145, -0.2]]
+			# Inner foot, the rounded inner edge, the top, the rounded outer edge and the face going down.
+			var section: Array = [[0.0, PAVE_LIFT], [0.004, KERB - 0.016], [0.014, KERB - 0.004], [0.03, KERB],
+					[0.105, KERB], [0.125, KERB - 0.006], [0.14, KERB - 0.022], [0.145, -0.2]]
 			var outward: Vector3 = frame.basis.x * out.x + frame.basis.z * out.y
-			var facing: Array[Vector3] = [Vector3.UP - outward, Vector3.UP, outward]
-			for k: int in 3:
+			var facing: Array[Vector3] = [Vector3.UP - outward, Vector3.UP - outward, Vector3.UP - outward * 0.3, Vector3.UP,
+					Vector3.UP + outward * 0.3, Vector3.UP + outward, outward]
+			var along_run: Vector2 = (to - from).normalized()
+			for k: int in section.size() - 1:
 				var p0: Array = section[k]
 				var p1: Array = section[k + 1]
-				_quad(tool_, [_ground(traffic, frame, a.x + out.x * p0[0], a.y + out.y * p0[0], p0[1]),
-						_ground(traffic, frame, b.x + out.x * p0[0], b.y + out.y * p0[0], p0[1]),
-						_ground(traffic, frame, a.x + out.x * p1[0], a.y + out.y * p1[0], p1[1]),
-						_ground(traffic, frame, b.x + out.x * p1[0], b.y + out.y * p1[0], p1[1])],
+				# At a corner each point goes on along the run as far as it stands out from the paving.
+				var back0: Vector2 = -along_run * (float(p0[0]) if s == 0 and run[3] else 0.0)
+				var back1: Vector2 = -along_run * (float(p1[0]) if s == 0 and run[3] else 0.0)
+				var on0: Vector2 = along_run * (float(p0[0]) if s == steps - 1 and run[4] else 0.0)
+				var on1: Vector2 = along_run * (float(p1[0]) if s == steps - 1 and run[4] else 0.0)
+				var q: Array[Vector2] = [a + out * float(p0[0]) + back0, b + out * float(p0[0]) + on0,
+						a + out * float(p1[0]) + back1, b + out * float(p1[0]) + on1]
+				_quad(tool_, [_ground(traffic, frame, q[0].x, q[0].y, p0[1]), _ground(traffic, frame, q[1].x, q[1].y, p0[1]),
+						_ground(traffic, frame, q[2].x, q[2].y, p1[1]), _ground(traffic, frame, q[3].x, q[3].y, p1[1])],
 						[Vector2(u.x, k * 0.1), Vector2(u.y, k * 0.1), Vector2(u.x, k * 0.1 + 0.1), Vector2(u.y, k * 0.1 + 0.1)],
 						1.0, [9.0, 9.0, 9.0, 9.0], facing[k])
 		# Tufts of grass against the outer face.
