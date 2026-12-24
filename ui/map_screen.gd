@@ -31,8 +31,7 @@ const MARGIN_BASE: float = 20.0
 const PAD_DEADZONE: float = 0.16
 
 ## Pad button to open/close the map from DriveSession.
-## JOY_BUTTON_BACK is already bound to drive_reset in core/drive_input.gd, so LB is used here.
-const TOGGLE_PAD_BUTTON: JoyButton = JOY_BUTTON_LEFT_SHOULDER
+const TOGGLE_PAD_BUTTON: JoyButton = JOY_BUTTON_DPAD_RIGHT
 
 var guidance: RouteGuidance = null
 var map_half_extent: float = 1024.0

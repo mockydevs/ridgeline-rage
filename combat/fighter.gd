@@ -13,6 +13,7 @@ enum State { IDLE, WIND_UP, STRIKE, RECOVER, BLOCKING }
 
 const GROUP: StringName = &"fighters"
 const NODE_NAME: String = "Fighter"
+const HARD_GRIP: float = 0.85 ## the grip of hardpack: under it a surface is loose
 
 var tuning: CombatTuning = CombatTuning.standard()
 var bike: Bike
@@ -349,7 +350,15 @@ func _receive(attacker: Fighter, blow: RiderInput.Attack, impulse: Vector3, poin
 		var over: float = smoothstep(tuning.lowside_from, tuning.lowside_full, absf(lean))
 		way = lerpf(push, signf(lean), over)
 		share_of = lerpf(1.0, tuning.lowside_share, over)
-	_stagger = way * share_of * strength * per_impulse * (1.0 + tuning.stack_gain * unready)
+	# A rider braced behind a guard is not caught unready.
+	var gain: float = 1.0 + tuning.stack_gain * unready * (tuning.block_stack if blocked else 1.0)
+	var heeled: float = smoothstep(tuning.lean_gain_from, tuning.lean_gain_full, absf(lean)) \
+			* (1.0 - smoothstep(tuning.lean_gain_ends, tuning.lean_gain_gone, absf(lean)))
+	gain *= 1.0 + tuning.lean_gain * heeled
+	if blow == RiderInput.Attack.SHOVE:
+		var grip: float = Surfaces.get_surface(bike.rear_wheel.surface_id).grip if bike.rear_wheel.contact else 1.0
+		gain *= 1.0 + tuning.shove_loose_gain * clampf((HARD_GRIP - grip) / HARD_GRIP, 0.0, 1.0)
+	_stagger = way * share_of * strength * per_impulse * gain
 	_stagger_left = tuning.stagger_seconds
 	_shaken = minf(strength / tuning.kick_impulse, 1.0)
 	# A rider just struck cannot get a foot down as well.

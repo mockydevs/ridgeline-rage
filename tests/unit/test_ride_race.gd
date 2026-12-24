@@ -87,6 +87,7 @@ func test_both_start_side_by_side_and_wait_for_go() -> void:
 	stand.command.throttle = 1.0
 	await physics_steps(130)
 	await tree.process_frame
+	check(not _hud().course.visible, "hide progress until the start")
 	check(_hud().count.visible and _hud().count.text == "2", "2 after a second: %s" % _hud().count.text)
 	await physics_steps(170)
 	check(session.bike.global_position.distance_to(mine) < 0.05, "player held")
@@ -94,8 +95,24 @@ func test_both_start_side_by_side_and_wait_for_go() -> void:
 	await physics_steps(240)
 	await tree.process_frame
 	check(race.state == RivalRace.State.RACING, "go")
+	check(_hud().course.visible and _hud().course.rivals.size() == 3, "show all riders during the race")
 	check(session.bike.global_position.distance_to(mine) > 1.0, "player off")
 	check(race.rival.bike.global_position.distance_to(theirs) > 1.0, "rival off")
+
+
+func test_the_rivals_of_a_real_race_fight() -> void:
+	await _ride()
+	await _go()
+	await physics_steps(120)
+	for one: Rival in session.race.rivals:
+		check(one.temper != null, "%s rides without a mind to fight" % one.name)
+		check(Fighter.of(one.bike) != null, "%s cannot be fought" % one.name)
+		if one.temper == null:
+			continue
+		one.temper.reset()
+		Fighter.of(one.bike).was_hit.emit(Fighter.of(session.bike), RiderInput.Attack.PUNCH, Vector3.RIGHT, false)
+		check(one.temper.grudge_against(Fighter.of(session.bike)) > 0.0, "%s does not mind being struck by the player" % one.name)
+		one.temper.reset()
 
 
 func test_the_gap_and_place_follow_the_race() -> void:

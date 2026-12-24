@@ -245,13 +245,13 @@ func test_drive_session_pause_controls_and_clean_world() -> void:
 	check(not drive.map_screen.is_open and not tree.paused, "M closes map and resumes game")
 	check(drive.guidance_hud.visible, "guidance HUD returns after closing map")
 
-	# Open and close via LB pad button (since BACK is taken by drive_reset).
+	# Open and close with the button of a controller.
 	_send_pad(drive.get_viewport(), MapScreen.TOGGLE_PAD_BUTTON, true)
 	await tree.process_frame
-	check(drive.map_screen.is_open and tree.paused, "LB opens map on gamepad")
+	check(drive.map_screen.is_open and tree.paused, "a controller opens the map")
 	_send_pad(drive.get_viewport(), MapScreen.TOGGLE_PAD_BUTTON, true)
 	await tree.process_frame
-	check(not drive.map_screen.is_open and not tree.paused, "LB closes map on gamepad")
+	check(not drive.map_screen.is_open and not tree.paused, "a controller closes the map")
 
 	# Check layout fits cleanly at 1280x720 and 1920x1080 using real SubViewports.
 	for res: Vector2i in [Vector2i(1280, 720), Vector2i(1920, 1080)]:

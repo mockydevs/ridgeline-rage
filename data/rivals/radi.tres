@@ -19,5 +19,6 @@ skill = 0.0
 risk = 0.9
 aggression = 0.6
 loyalty = 0.4
+style = "raid"
 margin = 0.5
 yields = 0.4

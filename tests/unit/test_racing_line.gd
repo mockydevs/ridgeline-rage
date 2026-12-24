@@ -37,6 +37,16 @@ func _straight(length: int, ground: Ground) -> RacingLine:
 	return RacingLine.new(curve, ground)
 
 
+func test_route_notes() -> void:
+	for side in [1.0, -1.0]:
+		var line := _hairpin(14.0, side, Ground.new())
+		check(RaceHud.route_note(line, 5, line.length, false) == "", "clear straight")
+		var expected := "Right bend" if side > 0 else "Left bend"
+		check(RaceHud.route_note(line, 120, line.length, false).begins_with(expected), expected)
+		check(RaceHud.route_note(line, 120, 150, true) == "Rejoin trail", "end of branch")
+		check(RaceHud.route_note(line, 120, 150, false) == "Finish ahead", "finish")
+
+
 func test_shape() -> void:
 	for side: float in [1.0, -1.0]:
 		var line: RacingLine = _hairpin(10.0, side, Ground.new())

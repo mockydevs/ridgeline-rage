@@ -8,6 +8,8 @@ const TEST_PARK: StringName = &"test_park"
 const MAI_MAHIU: StringName = &"mai_mahiu"
 const HELLS_GATE: StringName = &"hells_gate"
 const KISUMU: StringName = &"kisumu"
+const MBITA: StringName = &"mbita"
+const HOMA_BAY: StringName = &"homa_bay"
 
 
 class Info extends RefCounted:
@@ -41,9 +43,9 @@ static func every() -> Array[Info]:
 				func() -> Node3D: return MaiMahiu.new()))
 		_add_place(HELLS_GATE, "Hell's Gate gorge", 2048.0, true)
 		_maps.append(Info.new(TEST_PARK, "Test park", 256.0, false, func() -> Node3D: return TestPark.new()))
-		var kisumu := Info.new(KISUMU, "Kisumu", 1024.0, false, func() -> Node3D: return CityMap.new(KISUMU))
-		kisumu.listed = false # streets only, no buildings yet
-		_maps.append(kisumu)
+		_add_city(KISUMU, "Kisumu")
+		_add_city(MBITA, "Mbita and Rusinga")
+		_add_city(HOMA_BAY, "Homa Bay")
 	return _maps
 
 
@@ -51,6 +53,13 @@ static func every() -> Array[Info]:
 static func _add_place(id: StringName, title: String, half_extent: float, approved: bool = false) -> void:
 	var entry := Info.new(id, title, half_extent, true, func() -> Node3D: return RegionMap.new(id))
 	entry.listed = approved
+	_maps.append(entry)
+
+
+## A city from world/cities, not offered yet: streets only, no buildings.
+static func _add_city(id: StringName, title: String) -> void:
+	var entry := Info.new(id, title, 1024.0, false, func() -> Node3D: return CityMap.new(id))
+	entry.listed = false
 	_maps.append(entry)
 
 

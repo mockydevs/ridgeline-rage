@@ -56,11 +56,13 @@ var catch_up: bool = false ## the rivals' small help to whoever is far behind, o
 var map: RideMap
 var tracker: TrailTracker ## progress down the trail; null on a map without one
 var race: RivalRace ## null in a free ride
+var race_seed: int = RivalRace.SEED ## set before the race is made: the luck of its riders
 
 var _park: Node3D: ## the map's node
 	get:
 		return map.node
 var _race_hud: RaceHud
+var _traffic: Traffic ## the road vehicles, or null
 var _stuck_count: int = 0
 var _respawned_at: float = -INF ## progress of the last respawn on the trail
 var _visual: BikeVisual
@@ -201,6 +203,9 @@ func _ready() -> void:
 	var traffic: Traffic = Traffic.for_map(map, 0.5 if start_mode == &"race" else 1.0, 1, start_mode == &"race")
 	if traffic != null:
 		add_child(traffic)
+		_traffic = traffic
+		if race != null:
+			race.traffic = traffic
 
 
 func _prepare_trail() -> void:
@@ -214,14 +219,17 @@ func _prepare_trail() -> void:
 	add_child(race)
 	race.catch_up = catch_up
 	race.player_foot = _player_foot
+	race.race_seed = race_seed
+	race.traffic = _traffic
+	race.fighting = true
 	race.setup(map, bike, build, rival_skill)
-	# The rivals do not fight back yet, but can be fought. Their figures are their own business, hence get().
 	for one: Rival in race.rivals:
-		Fighter.attach(one.bike, one.get(&"_rider") as RiderFigure)
+		Fighter.attach(one.bike, one.figure())
 	tracker = race.tracker
 	_race_hud = RaceHud.new()
 	_race_hud.name = "RaceHud"
 	add_child(_race_hud)
+	_race_hud.mark_finish(map, race)
 	_race_hud.again_requested.connect(restart_race)
 	_race_hud.menu_requested.connect(func() -> void:
 		if menu_requested.get_connections().is_empty():
@@ -457,7 +465,7 @@ func _process(delta: float) -> void:
 	if bike == null:
 		return
 	if _race_hud != null:
-		_race_hud.show_race(race, delta)
+		_race_hud.show_race(race, delta, _hud.help_panel.get_rect().end.y)
 	_hud.show_state(bike.get_state(), _current_input.throttle, _current_input.front_brake, _surface_id())
 	_hud.show_lamps(_visual.lights)
 	_hint.visible = bike.is_crashed

@@ -4,6 +4,22 @@ extends TestCase
 const DT: float = 1.0 / 120.0
 
 
+func test_reverse_sensor_clips_to_bumper_width() -> void:
+	var half := Vector2(1, 2)
+	var pose := Transform3D(Basis.IDENTITY, Vector3(0, 0, 7))
+	check_near(DriveSession.rear_gap(pose, half, half), 3.0, 0.001, "bumper gap")
+	pose.origin.x = 2.5
+	check(is_inf(DriveSession.rear_gap(pose, half, half)), "beside our lane")
+	pose.basis = Basis(Vector3.UP, PI / 2)
+	check_near(DriveSession.rear_gap(pose, half, half), 4.0, 0.001, "cross traffic")
+	pose.origin = Vector3(0, 0, 2.5)
+	check(DriveSession.rear_gap(pose, half, half) == 0.0, "touching")
+	pose.origin.z = -5
+	check(is_inf(DriveSession.rear_gap(pose, half, half)), "in front")
+	pose.origin = Vector3(0, 5, 6)
+	check(is_inf(DriveSession.rear_gap(pose, half, half)), "overpass")
+
+
 func _drive(id: StringName = &"saloon", traffic: float = 0.0) -> DriveSession:
 	var drive := DriveSession.new()
 	drive.car_id = id
@@ -69,6 +85,16 @@ func test_pedals_reverse_and_steering_through_the_actions() -> void:
 	await physics_steps(240)
 	check(car.drivetrain.gear < 0 and car.forward_speed() < -1.0, "pressed again it reverses: %.1f" % car.forward_speed())
 	check(drive.view_car.reversing, "reversing lamps lit")
+	var parked := TrafficVehicle.new()
+	parked.size = Vector3(2, 1.5, 4)
+	parked.basis = car.global_basis
+	parked.position = car.global_transform * Vector3(0, 0, car.spec.length * 0.5 + 2.4)
+	drive.traffic.parked.append(parked)
+	drive._update_rear(0.2)
+	check(drive._rear.visible and drive._rear.text.contains("STOP"), "parked car at the bumper")
+	drive.traffic.parked.erase(parked)
+	drive._update_rear(0.2)
+	check(not drive._rear.visible, "alert clears when the path opens")
 	var camera: Camera3D = drive.get_viewport().get_camera_3d()
 	await physics_steps(240)
 	await tree.process_frame

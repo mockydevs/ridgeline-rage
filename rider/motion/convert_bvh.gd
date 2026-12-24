@@ -75,6 +75,10 @@ static func clips() -> Array[Dictionary]:
 		{"name": &"moto_sit", "file": "85_09", "from": 0.1, "to": 2.05, "loop": Vector2(1.0, 1.8), "hands": &"grip", "head_down": 4.0},
 		{"name": &"punch_a", "file": "111_19", "from": 0.4, "to": 3.9, "hands": &"fist"},
 		{"name": &"kick_a", "file": "111_19", "from": 5.25, "to": 7.6, "hands": &"fist"},
+		{"name": &"walk_slow", "file": "07_04", "from": 0.0, "to": 4.0, "loop": Vector2(1.0, 1.7), "head_down": 12.0},
+		# The swimmers lay on a bench with the head low: "pitch" lifts the whole body to lie in water.
+		{"name": &"swim_crawl", "file": "126_12", "from": 3.0, "to": 14.0, "loop": Vector2(1.8, 2.8), "contacts": false, "pitch": 22.0},
+		{"name": &"swim_breast", "file": "126_05", "from": 1.0, "to": 11.5, "loop": Vector2(3.1, 3.9), "contacts": false, "pitch": 8.0},
 	]
 
 
@@ -411,6 +415,11 @@ static func build(source: Dictionary, spec: Dictionary, stand: Array[Quaternion]
 				joints[i * n + b] = joints[i * n + p] + q[i * n + p] * (rest[b] - rest[p])
 
 	_nod(q, heading, deg_to_rad(spec.get("head_down", 0.0)), total)
+	if spec.has("pitch"):
+		for i: int in total:
+			var tilt := Quaternion(Quaternion(Vector3.UP, heading[i]) * Vector3.RIGHT, deg_to_rad(spec["pitch"]))
+			for b: int in n:
+				q[i * n + b] = tilt * q[i * n + b]
 	_keep_above_floor(joints, ground, total)
 
 	# Root: where the body is on the floor and which way it faces.
