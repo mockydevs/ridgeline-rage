@@ -392,6 +392,9 @@ def paint(like, base, folder, points, faces, corners, outward):
         q = (in_front - [middle[0], (up[1] + down[1]) / 2]) / [wide * 1.02, tall * 1.05]
         eyes = np.maximum(eyes, 1 - smoothstep((np.abs(q) ** [1.6, 2.0]).sum(axis=1), 0.75, 1.1))
     first = first * (1 - eyes[:, None]) + tint * [0.90, 0.84, 0.82] * eyes[:, None]
+    # The picture from the left has an open eye as well; the back of the head lies behind the same place.
+    eyes = (eyes * smoothstep(at_side[:, 0], 480, 420))[:, None]
+    second = second * (1 - eyes) + tint * [0.90, 0.84, 0.82] * eyes
     a = lit_front * ends
     b = lit_side * ends * (1 - a)
     rest = np.clip(1 - a - b, 0, 1)

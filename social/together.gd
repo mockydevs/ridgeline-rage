@@ -140,8 +140,8 @@ func _arm(n: int, delta: float) -> void:
 		fingers = Vector3(-out * 0.22, -0.10, -1.0).normalized().slerp(onto.normalized(), free)
 		palm = Vector3.DOWN.slerp((-front - toward * 0.25).normalized(), free)
 		bends = bends.lerp(Vector3(out * 0.45, -0.95, -0.25), free)
-		closes = lerpf(0.24, 0.20, free)
-		beside = 0.13 * free
+		closes = lerpf(0.24, 0.20 if first else 0.27, free)
+		beside = (0.13 if first else 0.17) * free
 	# The place given is the palm's; the wrist lies behind and over it.
 	var wrist: Vector3 = touches - fingers.normalized() * 0.085 - palm.normalized() * 0.026
 	if _hands[n] == Vector3.INF:

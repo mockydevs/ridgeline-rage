@@ -1185,7 +1185,7 @@ def build(name):
     bpy.ops.object.select_all(action="SELECT")
     bpy.ops.export_scene.gltf(filepath=os.path.join(OUT, name + ".glb"), export_format="GLB", use_selection=True, export_yup=True,
                               export_skins=True, export_animations=False, export_materials="PLACEHOLDER", export_tangents=True, export_def_bones=False,
-                              export_morph=True, export_morph_normal=False, export_morph_tangent=False)
+                              export_morph=True, export_morph_normal=True, export_morph_tangent=False)
     print("  saved", os.path.getsize(os.path.join(OUT, name + ".glb")) // 1000, "kB")
 
 
