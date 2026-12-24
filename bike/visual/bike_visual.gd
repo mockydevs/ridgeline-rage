@@ -11,6 +11,10 @@ const COLOURS_ONLY: PackedStringArray = ["primary", "secondary", "frame_color", 
 
 static var _built: Dictionary[String, Dictionary] = {}
 
+## This bike's lamps at work; null unless the visual hangs on a Bike.
+var lights: BikeLights
+var player_lamps: bool = false ## set before build(): the player's bike throws the better light
+
 var _spec: BikeSpec
 var _look: BikeLook
 var _layout: BikeLayout
@@ -39,6 +43,7 @@ func build(spec: BikeSpec, look: BikeLook) -> void:
 	for child: Node in get_children():
 		remove_child(child)
 		child.free()
+	lights = null
 	_parts.clear()
 	_casters.clear()
 	_rest.clear()
@@ -67,6 +72,27 @@ func build(spec: BikeSpec, look: BikeLook) -> void:
 	_apply_meshes()
 	_apply_pose()
 	set_dirt(_dirt)
+	if get_parent() is Bike:
+		lights = BikeLights.new()
+		lights.name = "Lights"
+		lights.visual = self
+		lights.is_player = player_lamps
+		add_child(lights)
+
+
+## Where the lamps are, in bike space at rest; see BikeLamps.spots. Empty before the first build.
+func lamp_spots() -> Dictionary[StringName, Vector3]:
+	var none: Dictionary[StringName, Vector3] = {}
+	return none if _layout == null else BikeLamps.spots(_look, _layout)
+
+
+## A part's mesh node, and where it stands in bike space at rest.
+func part_node(id: StringName) -> MeshInstance3D:
+	return _parts.get(id)
+
+
+func part_rest(id: StringName) -> Transform3D:
+	return _rest[id]
 
 
 ## The look last built or repainted; null before the first build.
@@ -278,12 +304,14 @@ func _build_part(part: StringName, kit: MeshKit) -> void:
 			BikeBodywork.seat(kit, _look, at)
 			BikeBodywork.tail(kit, _look, at)
 			BikeBodywork.headlight_frame(kit, _look, at)
+			BikeLamps.chassis(kit, _look, at)
 			BikeBodywork.luggage(kit, _look, at)
 			if faired:
 				BikeBodywork.windscreen(kit, _look, at)
 		&"steering":
 			BikeRunningGear.steering(kit, _look, at)
 			BikeBodywork.headlight_steering(kit, _look, at)
+			BikeLamps.steering(kit, _look, at)
 			BikeBodywork.front_fender_fixed(kit, _look, at)
 			if not faired:
 				BikeBodywork.windscreen(kit, _look, at)

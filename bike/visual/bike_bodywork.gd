@@ -2,6 +2,10 @@ class_name BikeBodywork
 extends RefCounted
 ## Tank and shrouds, seat, fenders, lights, screens, luggage and the race number.
 
+## Which surfaces of a sculpted part are lamps that can light.
+const LAMP_SURFACES: Dictionary = {&"headlight": {"reflector": "lamp_reflector", "lamp": "lamp_bulb", "amber": "lamp_indicator"},
+	&"tail": {"tail_lamp": "lamp_tail"}}
+
 
 static func _st(z: float, yb: float, yt: float, wb: float, wt: float, power: float = 2.6) -> PackedFloat32Array:
 	return PackedFloat32Array([z, yb, yt, wb, wt, power])
@@ -129,33 +133,20 @@ static func seat(kit: MeshKit, look: BikeLook, at: BikeLayout) -> void:
 	BikeDetails.stitching(kit, stations)
 
 
-## Rear fender, tail light and plate.
+## Rear fender. The lamps and the plate under it are BikeLamps'.
 static func tail(kit: MeshKit, look: BikeLook, at: BikeLayout) -> void:
 	var paint: Material = BikeMaterials.role(&"primary")
-	var h: float = maxf(at.seat_height, at.rear_radius * 2.0 + 0.14)
+	var h: float = _tail_height(at)
 	var zs: float = at.seat_point.z
 	var b: Vector3 = at.rear_axle
-	var lamp_at: Vector3
-	var sculpted: bool = _sculpted(kit, &"tail", look, at)
-	var fender: String = "sculpted" if sculpted else look.front_fender
-	if sculpted:
-		lamp_at = BikeSculpt.mount(BikeSculpt.pick(&"tail", look), "lamp", at)
-	match fender:
-		"sculpted":
-			pass
+	if _sculpted(kit, &"tail", look, at):
+		return
+	match look.front_fender:
 		"low":
-			# Road style guard following the wheel, set high enough to clear full travel.
-			var path := PackedVector3Array()
-			var r: float = at.rear_radius + 0.14
-			for i: int in 8:
-				var a: float = lerpf(-0.75, 1.15, i / 7.0)
-				path.append(Vector3(0, b.y + cos(a) * r, b.z + sin(a) * r))
-			kit.shell(paint, path, PackedFloat32Array([0.14, 0.17, 0.17, 0.17, 0.16, 0.15, 0.13, 0.09]), 0.06)
-			lamp_at = path[6] + Vector3(0, 0.015, 0.02)
+			kit.shell(paint, _low_guard(at), PackedFloat32Array([0.14, 0.17, 0.17, 0.17, 0.16, 0.15, 0.13, 0.09]), 0.06)
 		"minimal":
 			var path := PackedVector3Array([Vector3(0, h - 0.09, zs + 0.1), Vector3(0, h - 0.07, b.z - 0.04), Vector3(0, h - 0.035, b.z + 0.1)])
 			kit.shell(paint, kit.curve(path, 4), PackedFloat32Array([0.15, 0.13, 0.12, 0.11, 0.1, 0.09, 0.08, 0.06, 0.03]), 0.035)
-			lamp_at = Vector3(0, h - 0.06, b.z + 0.09)
 		_:
 			var path := PackedVector3Array([Vector3(0, h - 0.075, zs + 0.12), Vector3(0, h - 0.035, b.z - 0.12),
 				Vector3(0, h - 0.008, b.z + 0.07), Vector3(0, h - 0.012, b.z + 0.19), Vector3(0, h - 0.048, b.z + 0.28)])
@@ -163,23 +154,35 @@ static func tail(kit: MeshKit, look: BikeLook, at: BikeLayout) -> void:
 			# Black mudflap underneath carries the light and plate.
 			kit.shell(BikeMaterials.matte(), PackedVector3Array([Vector3(0, h - 0.13, b.z - 0.04), Vector3(0, h - 0.08, b.z + 0.13)]),
 				PackedFloat32Array([0.14, 0.09]), 0.03)
-			lamp_at = Vector3(0, h - 0.08, b.z + 0.14)
-	if not sculpted:
-		kit.box(BikeMaterials.tail_lamp(), lamp_at, Vector3(0.07, 0.032, 0.035))
-	if look.headlight != "plate":
-		# Plate and lamp on one black bracket.
-		var basis := Basis(Vector3.RIGHT, -0.22)
-		var plate_at: Vector3 = lamp_at + Vector3(0, -0.085, 0.04)
-		kit.box(BikeMaterials.matte(), plate_at - basis.z * 0.008, Vector3(0.125, 0.105, 0.008), basis, 0.003)
-		kit.box(BikeMaterials.plastic(Color(0.9, 0.9, 0.86)), plate_at, Vector3(0.108, 0.088, 0.006), basis, 0.002)
-		for side: float in [-1.0, 1.0]:
-			kit.rod(BikeMaterials.matte(), lamp_at + Vector3(side * 0.035, -0.008, -0.01), plate_at + Vector3(side * 0.035, 0.035, -0.012), 0.008, 6)
-			kit.bolt(BikeMaterials.alloy(), plate_at + basis * Vector3(side * 0.044, 0.032, 0.003), basis.z, 0.004)
-		# Indicators.
-		for side: float in ([] if kit.detail > 1 else [-1.0, 1.0]):
-			var stalk: Vector3 = lamp_at + Vector3(side * 0.035, -0.025, -0.005)
-			kit.rod(BikeMaterials.matte(), stalk, stalk + Vector3(side * 0.055, 0, 0.005), 0.006, 6)
-			kit.rod(BikeMaterials.plastic(Color(0.9, 0.4, 0.01)), stalk + Vector3(side * 0.055, 0, 0.005), stalk + Vector3(side * 0.088, 0, 0.007), 0.012, 10)
+
+
+## Where the tail lamp goes on this tail.
+static func tail_mount(look: BikeLook, at: BikeLayout) -> Vector3:
+	var part: String = BikeSculpt.pick(&"tail", look)
+	if not part.is_empty():
+		return BikeSculpt.mount(part, "lamp", at)
+	var h: float = _tail_height(at)
+	match look.front_fender:
+		"low":
+			return _low_guard(at)[6] + Vector3(0, 0.015, 0.02)
+		"minimal":
+			return Vector3(0, h - 0.06, at.rear_axle.z + 0.09)
+	return Vector3(0, h - 0.08, at.rear_axle.z + 0.14)
+
+
+static func _tail_height(at: BikeLayout) -> float:
+	return maxf(at.seat_height, at.rear_radius * 2.0 + 0.14)
+
+
+## Road style guard following the wheel, set high enough to clear full travel.
+static func _low_guard(at: BikeLayout) -> PackedVector3Array:
+	var b: Vector3 = at.rear_axle
+	var path := PackedVector3Array()
+	var r: float = at.rear_radius + 0.14
+	for i: int in 8:
+		var a: float = lerpf(-0.75, 1.15, i / 7.0)
+		path.append(Vector3(0, b.y + cos(a) * r, b.z + sin(a) * r))
+	return path
 
 
 ## Front fender parts that steer with the clamps.
@@ -227,7 +230,7 @@ static func headlight_steering(kit: MeshKit, look: BikeLook, at: BikeLayout) -> 
 		return
 	var y: float = at.head_top_y - 0.075
 	var z: float = at.fork_point(y).z - 0.085
-	var lamp: Material = BikeMaterials.lamp()
+	var lamp: Material = BikeMaterials.role(&"lamp_bulb")
 	match look.headlight:
 		"plate":
 			var plate: Material = BikeMaterials.role(&"secondary")
@@ -276,7 +279,7 @@ static func headlight_frame(kit: MeshKit, look: BikeLook, at: BikeLayout) -> voi
 			_st(z + 0.055, y - 0.12, y + 0.09, 0.09, 0.1, 4.0)], 20)
 		for i: int in 2:
 			kit.disc(BikeMaterials.chrome(), Vector3(0, y + 0.03 - 0.085 * i, z - 0.045), Vector3.BACK, 0.043, 0.012, 20)
-			kit.disc(BikeMaterials.lamp(), Vector3(0, y + 0.03 - 0.085 * i, z - 0.052), Vector3.BACK, 0.033, 0.01, 20)
+			kit.disc(BikeMaterials.role(&"lamp_reflector"), Vector3(0, y + 0.03 - 0.085 * i, z - 0.052), Vector3.BACK, 0.033, 0.01, 20)
 		kit.box(dark, Vector3(0, y + 0.125, z + 0.045), Vector3(0.15, 0.05, 0.02), Basis(Vector3.RIGHT, -0.5))
 	else:
 		# Wide adventure nose with a pair of round lamps.
@@ -285,7 +288,7 @@ static func headlight_frame(kit: MeshKit, look: BikeLook, at: BikeLayout) -> voi
 		for side: float in [-1.0, 1.0]:
 			var c := Vector3(side * 0.062, y - 0.02, z - 0.045)
 			kit.disc(BikeMaterials.chrome(), c, Vector3.BACK, 0.055, 0.022, 22)
-			kit.disc(BikeMaterials.lamp(), c + Vector3(0, 0, -0.012), Vector3.BACK, 0.043, 0.01, 22)
+			kit.disc(BikeMaterials.role(&"lamp_reflector"), c + Vector3(0, 0, -0.012), Vector3.BACK, 0.043, 0.01, 22)
 			kit.slab(paint, _poly([[z + 0.04, y + 0.05], [zb + 0.08, y - 0.04], [zb + 0.1, y - 0.2], [zb - 0.01, y - 0.24], [z + 0.05, y - 0.12]]),
 				0.17, side, 0.01, 0.022)
 
@@ -390,5 +393,5 @@ static func _sculpted(kit: MeshKit, slot: StringName, look: BikeLook, at: BikeLa
 	var part: String = BikeSculpt.pick(slot, look)
 	if part.is_empty():
 		return false
-	BikeSculpt.add(kit, part, at)
+	BikeSculpt.add(kit, part, at, LAMP_SURFACES.get(slot, {}))
 	return true
