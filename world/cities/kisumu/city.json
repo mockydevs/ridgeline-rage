@@ -1,0 +1,9 @@
+{
+	"title": "Kisumu",
+	"centre": [-0.1017, 34.7521],
+	"zero": 1134,
+	"size": 600,
+	"land": 1024,
+	"seed": 1901,
+	"osm": "kisumu.json"
+}
