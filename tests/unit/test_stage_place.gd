@@ -160,3 +160,38 @@ func _kinds_by_hour() -> Array[Array]:
 		for hour: StringName in [TimeOfDay.DAY, TimeOfDay.DUSK, TimeOfDay.NIGHT]:
 			found.append([StringName(kind), hour])
 	return found
+
+
+func test_a_hub_only_where_its_longer_plot_is_open_and_never_two() -> void:
+	_stages()
+	var hubs: int = 0
+	for stage: Dictionary in _traffic.stages:
+		if stage["kind"] == &"hub":
+			hubs += 1
+			check(BodaStages._free(_traffic, stage["frame"], BodaStages.PLOT_HALF[&"hub"]), "a Hub without room")
+	check(hubs <= 1, "%d Hubs" % hubs)
+	var kinds: Array = _traffic.stages.map(func(s: Dictionary) -> StringName: return s["kind"])
+	check(&"wing" in kinds and &"arch" in kinds, "the map's stages: %s" % [kinds])
+
+
+func test_a_hubs_paving_lies_on_the_ground_and_is_as_long_as_its_roof_needs() -> void:
+	_stages()
+	var all: Array[Dictionary] = _traffic.stages
+	var one: Dictionary = all[0].duplicate()
+	one["kind"] = &"hub"
+	var only: Array[Dictionary] = [one]
+	_traffic.stages = only
+	var paving: MeshInstance3D = BodaStages.paving(_traffic)
+	_traffic.stages = all
+	var inverse: Transform3D = (one["frame"] as Transform3D).affine_inverse()
+	var arrays: Array = paving.mesh.surface_get_arrays(0)
+	var worst: float = 0.0
+	var reach: float = 0.0
+	for i: int in (arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).size():
+		if (arrays[Mesh.ARRAY_TEX_UV2] as PackedVector2Array)[i].x < 0.0:
+			var p: Vector3 = arrays[Mesh.ARRAY_VERTEX][i]
+			worst = maxf(worst, absf(p.y - _map.height_at(p)))
+			reach = maxf(reach, absf((inverse * p).x))
+	check(worst <= 0.03, "paving %.3f m off the ground" % worst)
+	check(reach > 7.0, "only %.1f m of paving either way" % reach)
+	paving.free()

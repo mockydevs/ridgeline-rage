@@ -28,7 +28,7 @@ func test_each_distance_is_within_its_budget() -> void:
 
 func test_the_roof_stands_over_a_rider_and_a_seat_is_where_one_sits() -> void:
 	# kind: [its highest point from, to, seats of 0.45 m]
-	var wanted: Dictionary = {"wing": [2.9, 3.4, 3], "arch": [3.4, 3.7, 1]}
+	var wanted: Dictionary = {"wing": [2.9, 3.4, 3], "arch": [3.4, 3.7, 1], "hub": [2.9, 3.4, 2]}
 	for kind: String in BodaStage.info()["kinds"]:
 		check(wanted.has(kind), "%s: no expectation for its roof and seats" % kind)
 		var node: Node3D = BodaStage.build(StringName(kind), Color.BLUE, Transform3D.IDENTITY)

@@ -2,7 +2,7 @@ extends SceneTree
 ## Where the stages are judged: the real map with its stages, in a real window.
 ##
 ##   godot --path . --resolution 1920x1080 --script res://assets/stages/source/studio.gd -- <out folder>
-##       [--list] [--stage n] [--kind wing] [--colour i] [--bikes] shot [shot ...]
+##       [--stage n] [--kind hub] [--measure] shot [shot ...]
 ##
 ## shot: name:from:to[:fov] with from and to as x,y,z in the stage's own frame (+Z is the road,
 ## y above the floor). --hour morning, noon, day, dusk or night.
@@ -29,6 +29,7 @@ func _run() -> void:
 	var hour: String = "day"
 	var shots: Array[PackedStringArray] = []
 	var measure: bool = false
+	var kind: String = ""
 	var i: int = 1
 	while i < args.size():
 		match args[i]:
@@ -38,6 +39,9 @@ func _run() -> void:
 			"--hour":
 				i += 1
 				hour = args[i]
+			"--kind":
+				i += 1
+				kind = args[i]
 			"--measure":
 				measure = true
 			_:
@@ -50,6 +54,7 @@ func _run() -> void:
 	_camera.make_current()
 	root.add_child(_map.node)
 	TimeOfDay.apply(_map.node, StringName(hour) if TimeOfDay.known(StringName(hour)) else TimeOfDay.DAY)
+	BodaStages.studio_kind = StringName(kind)
 	_traffic = Traffic.for_map(_map, 1.0, 1)
 	_traffic.spawning = false
 	root.add_child(_traffic)

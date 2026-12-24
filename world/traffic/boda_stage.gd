@@ -68,7 +68,7 @@ void fragment() {
 }
 """
 
-## The Arch's clear roof: a little tinted, dusty in drifts, never milky.
+## The Arch's roof: clear sheet tinted bronze, about a third, dusty in drifts, never milky.
 const GLASS: String = """
 shader_type spatial;
 render_mode blend_mix, depth_draw_never, cull_disabled;
@@ -98,10 +98,29 @@ void fragment() {
 	float streak = noise(vec2(at.x * 19.0, at.z * 1.3));
 	float dust = clamp((drift - 0.45) * 1.4 + (streak - 0.6) * 0.8, 0.0, 1.0);
 	float edge = pow(1.0 - abs(dot(NORMAL, VIEW)), 3.0);
-	ALBEDO = mix(vec3(0.07, 0.17, 0.19), vec3(0.45, 0.32, 0.20), dust);
+	ALBEDO = mix(vec3(0.13, 0.075, 0.035), vec3(0.45, 0.32, 0.20), dust);
 	ROUGHNESS = mix(0.07, 0.7, dust);
 	SPECULAR = 0.6;
-	ALPHA = clamp(0.22 + dust * 0.22 + edge * 0.3, 0.0, 0.75);
+	ALPHA = clamp(0.36 + dust * 0.2 + edge * 0.3, 0.0, 0.8);
+}
+"""
+
+
+## A third of the sun is stopped by the tinted roof: a sheet seen only by the shadows, full of fine holes.
+const SHADE: String = """
+shader_type spatial;
+render_mode cull_disabled;
+
+varying vec3 at;
+
+void vertex() {
+	at = VERTEX;
+}
+
+void fragment() {
+	if (fract(sin(dot(floor(at.xz * 70.0), vec2(12.9898, 78.233))) * 43758.5453) > 0.35) {
+		discard;
+	}
 }
 """
 
@@ -110,6 +129,7 @@ static var _materials: Dictionary = {} # [colour, glow] -> material
 static var _info: Dictionary = {}
 static var _shader: Shader
 static var _glass: ShaderMaterial
+static var _shade: ShaderMaterial
 
 
 ## stages.json: what the build made.
@@ -148,6 +168,7 @@ static func build(kind: StringName, paint: Color, frame: Transform3D, height: Ca
 			if was == "lit" and dark:
 				glow = 2.2 if TimeOfDay.current == TimeOfDay.NIGHT else 1.3
 			mesh.set_surface_override_material(surface, _clear() if was == "glass" else _material(paint, glow))
+	_roof_shade(stage, model)
 	var body := StaticBody3D.new()
 	body.name = "Solid"
 	for part: Array in made["boxes"]:
@@ -240,3 +261,30 @@ static func _clear() -> ShaderMaterial:
 		_glass.shader = shader
 		_glass.set_shader_parameter(&"glow", 0.0)
 	return _glass
+
+
+## The shade of a clear roof, cast near by from the middle mesh's few faces.
+static func _roof_shade(stage: Node3D, model: Node3D) -> void:
+	var mid := model.find_child("Mid", true, false) as MeshInstance3D
+	for surface: int in mid.mesh.get_surface_count():
+		if mid.mesh.surface_get_material(surface).resource_name != "glass":
+			continue
+		if _shade == null:
+			var shader := Shader.new()
+			shader.code = SHADE
+			_shade = ShaderMaterial.new()
+			_shade.shader = shader
+		var sheet := ArrayMesh.new()
+		sheet.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, mid.mesh.surface_get_arrays(surface))
+		sheet.surface_set_material(0, _shade)
+		var many := MultiMesh.new()
+		many.transform_format = MultiMesh.TRANSFORM_3D
+		many.mesh = sheet
+		many.instance_count = 1
+		many.set_instance_transform(0, Transform3D.IDENTITY)
+		var shade := MultiMeshInstance3D.new()
+		shade.name = "RoofShade"
+		shade.multimesh = many
+		shade.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+		shade.visibility_range_end = MID
+		stage.add_child(shade)

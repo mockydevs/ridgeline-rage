@@ -20,11 +20,12 @@ import atlas  # noqa: E402
 import checks  # noqa: E402
 import kit  # noqa: E402
 import arch  # noqa: E402
+import hub  # noqa: E402
 import wing  # noqa: E402
 
 OUT = os.path.dirname(HERE)
 ARGS = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
-KINDS = {"wing": wing, "arch": arch}
+KINDS = {"wing": wing, "arch": arch, "hub": hub}
 LODS = ("Near", "Mid", "Far")
 
 

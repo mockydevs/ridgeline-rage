@@ -29,7 +29,7 @@ def legs(model, xs=LEGS, trimmed=True):
     for x in xs:
         for foot_z, top_z in ((FOOT + 0.07, 0.95), (FOOT - 0.07, -1.16)):
             a, b = V(x, 0.0, foot_z), V(x, under(top_z) - 0.06, top_z)
-            kit.tube(model, [a, b], 0.057, "paint", 16, name="leg")
+            kit.tube(model, [a, b], 0.057, "paint", 16 if trimmed else 12, name="leg")
             parts.solid_tube(model, a, b, 0.057) if lod == 0 else None
             if lod or not trimmed:
                 continue

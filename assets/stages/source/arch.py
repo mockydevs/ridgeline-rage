@@ -138,10 +138,16 @@ def things(model):
     parts.helmet_rack(model, 1.32, 2.56, 1.14, front)
     parts.board(model, "rules", 3.02, 1.48, front, 0.52, 0.65)
     parts.extinguisher(model, -3.6, 0.95, WALL + 0.045)
-    # the boards are seen from behind too, so each has a plain back
+    # the boards are seen from behind too: a metal sheet in its frame, on two brackets over the rails
     for x, y, w, h in ((-2.5, 1.5, 0.65, 0.8), (0.05, 1.55, 0.95, 0.77), (3.02, 1.48, 0.57, 0.7)):
         if lod < 2:
-            kit.box(model, V(x, y, front - 0.004), V(w, h, 0.008), "charcoal", 0.0, name="boardback")
+            kit.box(model, V(x, y, front - 0.004), V(w, h, 0.008), "alu", 0.0, name="boardback")
+        if lod == 0:
+            for s in (-1, 1):
+                kit.box(model, V(x, y + s * (h / 2 - 0.018), front - 0.012), V(w, 0.036, 0.012), "charcoal", 0.0, name="boardframe")
+                kit.box(model, V(x + s * (w / 2 - 0.018), y, front - 0.012), V(0.036, h - 0.072, 0.012), "charcoal", 0.0,
+                        name="boardframe")
+                kit.box(model, V(x + s * w * 0.27, 1.55, WALL - 0.028), V(0.045, 0.87, 0.014), "steel", 0.0, name="bracket")
 
 
 def aloe(model, x, y, z, rng):

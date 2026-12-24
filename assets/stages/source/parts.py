@@ -19,7 +19,7 @@ def solid_tube(model, a, b, radius):
 
 
 def bolt(model, at, axis=Y, r=0.014):
-    if model.lod:
+    if model.lod or (model.lean and r < 0.01):
         return
     a = Vector(axis).normalized()
     kit.lathe(model, Vector(at) - a * 0.002, a, [(r, 0), (r, 0.015), (0, 0.019)], "steel", 6, name="bolt")

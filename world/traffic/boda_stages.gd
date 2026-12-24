@@ -8,11 +8,15 @@ const SHOWN: float = 220.0 ## m from the camera within which the bikes are drawn
 const HALF_ROAD: Dictionary = {&"trunk": 4.6, &"tertiary": 3.4, &"unclassified": 2.6}
 const SETBACK: float = 4.7 ## m from the road's edge to the middle of the shelter
 const PAVE_HALF: float = 5.2 ## m of paving either side of the middle, along the road
+## The same for each kind of stage: a Hub is longer.
+const PLOT_HALF: Dictionary = {&"wing": PAVE_HALF, &"arch": PAVE_HALF, &"hub": 7.2}
+const HUB_JOINS: int = 4 ## roads that must meet for a junction to have a Hub
 const PAVE_BACK: float = -2.15 ## m: its back edge
 const PAVE_LIFT: float = 0.015 ## m over the ground
 const BOOT_OUT: float = 0.36 ## m from a waiting bike's middle to its rider's boots
 const KERB: float = 0.06 ## m the kerb stands over the ground
 const CELL: float = 0.4 ## m between the paving's cross lines
+const EDGE_ROW: float = 0.4 ## m: the row of paving along the road
 const PLOT_LEVEL: float = 0.3 ## m the ground of the plot may stray from the floor's plane
 const CLEAR: float = 2.45 ## m at least from the middle of any lane
 const TRAIL_CLEAR: float = 6.0 ## m at least from a racing line
@@ -28,8 +32,14 @@ const STYLES: Array[Array] = [
 	[&"wing", Color(0.05, 0.38, 0.18)], [&"arch", Color(0.72, 0.23, 0.07)], [&"wing", Color(0.06, 0.26, 0.60)],
 	[&"arch", Color(0.02, 0.40, 0.42)], [&"wing", Color(0.95, 0.68, 0.03)],
 ]
+## The one Hub of a map, where there is one.
+const HUB_PAINT := Color(0.33, 0.07, 0.36)
+
+## For the studio only: every stage found is made this kind.
+static var studio_kind: StringName = &""
+
 ## UV is the place on the stage's plot (metres), along the kerb for kerb stones. UV2.x: 0 blocks,
-## 1 kerb, 2 grass. UV2.y: metres to the tarmac.
+## 1 kerb, 2 grass, and below 0 blocks, its size the plot's half length. UV2.y: metres to the tarmac.
 const PAVING: String = """
 shader_type spatial;
 render_mode blend_mix, depth_draw_opaque, cull_disabled;
@@ -98,7 +108,8 @@ void fragment() {
 		NORMAL_MAP = texture(blocks_normal, st).rgb;
 		// Two greys: pale where people stand, dark where the bikes do, and a dark course round the rim.
 		float bays = step(1.68, z);
-		float rim = max(max(step(5.2 - 0.21, abs(x)), step(z, (-2.15) + 0.21)), step(UV2.y, 0.1));
+		float wide = -UV2.x;
+		float rim = max(max(step(wide - 0.21, abs(x)), step(z, (-2.15) + 0.21)), step(UV2.y, 0.1));
 		vec3 grey = mix(vec3(0.60, 0.57, 0.52), vec3(0.27, 0.27, 0.27), max(bays, rim));
 		grey = mix(grey, vec3(0.46, 0.20, 0.13), step(abs(z - 1.55), 0.1) * (1.0 - rim));
 		albedo = block * grey;
@@ -121,8 +132,10 @@ void fragment() {
 		}
 		float yellow = band(UV2.y, 0.19, 0.055);
 		albedo = mix(albedo, vec3(0.78, 0.76, 0.70) * (0.9 + 0.2 * grit), white * worn);
-		albedo = mix(albedo, vec3(0.80, 0.52, 0.02) * (0.9 + 0.2 * grit), yellow * worn);
-		rough = mix(rough, 0.62, max(white, yellow) * worn);
+		// The road's line is thinner paint in places, but never broken.
+		float kept = 0.82 + 0.18 * worn;
+		albedo = mix(albedo, vec3(0.80, 0.52, 0.02) * (0.9 + 0.2 * grit), yellow * kept);
+		rough = mix(rough, 0.62, max(white * worn, yellow * kept));
 		// Where bikes swing in from the road and stand: rubber, and drips of oil.
 		float tyres = 0.0;
 		float oil = 0.0;
@@ -137,7 +150,7 @@ void fragment() {
 		albedo *= 1.0 - 0.34 * tyres - 0.45 * oil;
 		rough = mix(rough, 0.45, oil);
 		// Murram walked and ridden in from the sides.
-		float near_edge = max(smoothstep(5.2 - 1.1, 5.2, abs(x)), smoothstep((-2.15) + 0.8, (-2.15), z));
+		float near_edge = max(smoothstep(wide - 1.1, wide, abs(x)), smoothstep((-2.15) + 0.8, (-2.15), z));
 		near_edge = max(near_edge, smoothstep(0.55, 0.0, UV2.y));
 		float dust = smoothstep(0.42, 0.95, broad * 0.6 + fine * 0.4 + near_edge * 0.34) * 0.6;
 		albedo = mix(albedo, murram * (0.85 + 0.3 * grit), dust);
@@ -222,26 +235,35 @@ static func places(traffic: Traffic) -> Array[Dictionary]:
 			here += int(other["anchor"] == spot[4])
 		if crowded or here >= 2 or not _free(traffic, frame):
 			continue
-		var style: Array = STYLES[found.size() % STYLES.size()]
+		var others: int = found.filter(func(s: Dictionary) -> bool: return s["kind"] != &"hub").size()
+		var style: Array = STYLES[others % STYLES.size()]
+		# A Hub goes to one big junction, if the whole of its longer plot is as open.
+		if others == found.size() and spot[5] >= HUB_JOINS and _free(traffic, frame, PLOT_HALF[&"hub"]):
+			style = [&"hub", HUB_PAINT]
+		if studio_kind != &"":
+			style = [studio_kind, style[1]]
 		found.append({"frame": frame, "road": spot[2], "piece": spot[3], "anchor": spot[4], "kind": style[0],
 				"paint": style[1], "bikes": _bikes(traffic, frame, 40 + found.size())})
 	return found
 
 
 ## Every open, level spot near enough to where people get off: [score (lower is better), frame, half
-## the road's width, the road piece, the place it serves]. Lanes and trails are not yet looked at.
+## the road's width, the road piece, the place it serves, the roads meeting there]. Lanes and trails are not yet looked at.
 static func candidates(traffic: Traffic) -> Array:
 	var net: RoadNet = traffic.net
 	# x, z, how far out it still serves; junctions first, so that they claim what is near them.
 	var anchors: Array[Vector3] = []
+	var joins: PackedInt32Array = []
 	for node: int in net.node_positions.size():
 		if net.node_degrees[node] > 2:
 			anchors.append(Vector3(net.node_positions[node].x, net.node_positions[node].z, REACH))
+			joins.append(net.node_degrees[node])
 	for lane: RoadNet.Lane in net.lanes:
 		for crossing: RoadNet.Crossing in lane.crossings:
 			if not anchors.any(func(a: Vector3) -> bool:
 					return Vector2(a.x - crossing.at.x, a.y - crossing.at.z).length() < 60.0):
 				anchors.append(Vector3(crossing.at.x, crossing.at.z, MOUTH_REACH))
+				joins.append(0)
 	var spots: Array = []
 	for n: int in net.pieces.size():
 		var piece: Dictionary = net.pieces[n]
@@ -269,7 +291,7 @@ static func candidates(traffic: Traffic) -> Array:
 					continue
 				var frame: Variant = _floor(traffic, centre, -out)
 				if frame != null:
-					spots.append([bush + away * 0.002, frame, half, n, serves])
+					spots.append([bush + away * 0.002, frame, half, n, serves, joins[serves]])
 	return spots
 
 
@@ -324,8 +346,11 @@ static func _floor(traffic: Traffic, centre: Vector2, ahead: Vector2) -> Variant
 
 ## Whether the whole plot, from behind the shelter to the tarmac, is clear of lanes, trails and
 ## crossings, and no step from the road.
-static func _free(traffic: Traffic, frame: Transform3D) -> bool:
-	for x: float in [-5.3, -4.4, -2.9, -1.45, 0.0, 1.45, 2.9, 4.4, 5.3]:
+static func _free(traffic: Traffic, frame: Transform3D, half: float = PAVE_HALF) -> bool:
+	var across: Array[float] = [-4.4, -2.9, -1.45, 0.0, 1.45, 2.9, 4.4, -half - 0.1, half + 0.1]
+	if half > PAVE_HALF:
+		across.append_array([-5.85, 5.85])
+	for x: float in across:
 		for z: float in [-2.2, -0.4, 1.0, 2.4, 3.6, SETBACK - 0.2]:
 			var p: Vector3 = frame * Vector3(x, 0.0, z)
 			var ground: float = float(traffic._height.call(p))
@@ -370,7 +395,8 @@ static func clearings(traffic: Traffic) -> PackedVector3Array:
 	var found := PackedVector3Array()
 	for stage: Dictionary in traffic.stages:
 		var frame: Transform3D = stage["frame"]
-		for x: float in [-5.0, -2.5, 0.0, 2.5, 5.0]:
+		var half: float = PLOT_HALF[stage["kind"]] - 0.2
+		for x: float in [-half, -half * 0.5, 0.0, half * 0.5, half]:
 			for z: float in [-1.9, 0.8, 3.5]:
 				var p: Vector3 = frame * Vector3(x, 0.0, z)
 				found.append(Vector3(p.x, p.z, 2.8))
@@ -453,6 +479,7 @@ static func _quad(tool_: SurfaceTool, at: Array, uv: Array, kind: float, to_road
 
 static func _pave(tool_: SurfaceTool, traffic: Traffic, stage: Dictionary, seed_value: int) -> void:
 	var frame: Transform3D = stage["frame"]
+	var half: float = PLOT_HALF[stage["kind"]]
 	var line: PackedVector2Array = RoadMarkings._even(traffic.net.pieces[stage["piece"]]["points"], 1.0)
 	var near := PackedVector2Array()
 	for p: Vector2 in line:
@@ -460,9 +487,9 @@ static func _pave(tool_: SurfaceTool, traffic: Traffic, stage: Dictionary, seed_
 			near.append(p)
 	var columns: Array[float] = []
 	var edges: PackedFloat32Array = []
-	var across: int = int(ceil(PAVE_HALF * 2.0 / CELL))
+	var across: int = int(ceil(half * 2.0 / CELL))
 	for c: int in across + 1:
-		columns.append(-PAVE_HALF + PAVE_HALF * 2.0 * c / across)
+		columns.append(-half + half * 2.0 * c / across)
 		edges.append(road_edge(traffic, stage, near, columns[c]))
 	var rows: int = int(ceil((SETBACK - PAVE_BACK) / CELL))
 	for c: int in across:
@@ -472,16 +499,19 @@ static func _pave(tool_: SurfaceTool, traffic: Traffic, stage: Dictionary, seed_
 			var to_road: Array = []
 			for corner: Vector2i in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1)]:
 				var x: float = columns[c + corner.x]
-				var z: float = lerpf(PAVE_BACK, edges[c + corner.x], float(r + corner.y) / rows)
+				# The last row is a fixed width, so that the line along the road has neither steps nor kinks.
+				var last: float = edges[c + corner.x] - EDGE_ROW
+				var z: float = edges[c + corner.x] if r + corner.y == rows else lerpf(PAVE_BACK, last,
+						float(r + corner.y) / (rows - 1))
 				at.append(_ground(traffic, frame, x, z, PAVE_LIFT))
 				uv.append(Vector2(x, z))
 				to_road.append(edges[c + corner.x] - z)
-			_quad(tool_, at, uv, 0.0, to_road, Vector3.UP)
+			_quad(tool_, at, uv, -half, to_road, Vector3.UP)
 	# Kerb stones along the back and both ends, their top edges rounded; a face going down hides any
 	# fall of the land. Where two runs meet each is carried out to the corner, so that none stands open.
-	var runs: Array = [[Vector2(-PAVE_HALF, PAVE_BACK), Vector2(PAVE_HALF, PAVE_BACK), Vector2(0.0, -1.0), true, true],
-			[Vector2(-PAVE_HALF, edges[0] - 0.35), Vector2(-PAVE_HALF, PAVE_BACK), Vector2(-1.0, 0.0), false, true],
-			[Vector2(PAVE_HALF, PAVE_BACK), Vector2(PAVE_HALF, edges[across] - 0.35), Vector2(1.0, 0.0), true, false]]
+	var runs: Array = [[Vector2(-half, PAVE_BACK), Vector2(half, PAVE_BACK), Vector2(0.0, -1.0), true, true],
+			[Vector2(-half, edges[0] - 0.35), Vector2(-half, PAVE_BACK), Vector2(-1.0, 0.0), false, true],
+			[Vector2(half, PAVE_BACK), Vector2(half, edges[across] - 0.35), Vector2(1.0, 0.0), true, false]]
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value
 	for run: Array in runs:

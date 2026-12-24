@@ -44,6 +44,7 @@ class Piece:
 class Model:
     def __init__(self, lod=0):
         self.lod = lod
+        self.lean = False  # a long stage goes without the smallest things
         self.pieces = []
         # things that stand out on the plot: [x, z] each, set on the ground by the game
         self.anchors = []
