@@ -273,6 +273,8 @@ func _process(delta: float) -> void:
 	var wait: float = 0.0 if away < 18.0 else (0.05 if away < 45.0 else 0.12)
 	if wait > 0.0 and gait < 0.05 and not swimming:
 		wait = 0.3 if away >= 45.0 or not sitting else 0.05
+	elif away > 7.0 and gait < 0.05 and absf(turning) < 0.05 and motion.drift == Vector3.ZERO and not swimming and not sitting:
+		wait = 0.03 # the feet stay where they are: half the poses are enough
 	if _late >= wait:
 		pose(_late)
 		_late = 0.0
