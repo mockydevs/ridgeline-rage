@@ -398,8 +398,10 @@ class Strips extends RefCounted:
 ## the start of a middle line on the tarmac side road. Traffic keeps left: the lane coming up to the
 ## junction is on the left of somebody driving towards it.
 static func _bars(root: Node3D, mouths: Array[Dictionary], height: Callable, material: Material) -> void:
-	var strips := Strips.new()
+	var n: int = 0
 	for mouth: Dictionary in mouths:
+		# A mesh to each junction: the draw distance is measured from the middle of a mesh.
+		var strips := Strips.new()
 		var points: PackedVector2Array = mouth["points"]
 		var tar: bool = mouth["kind"] == &"tertiary"
 		# Beyond the highway's edge line, on tarmac.
@@ -419,7 +421,8 @@ static func _bars(root: Node3D, mouths: Array[Dictionary], height: Callable, mat
 		else:
 			for k: int in 4:
 				_bar(strips, at + left * (0.1 + k * 0.62), at + left * (0.5 + k * 0.62), out * 0.2, height)
-	strips.add_to(root, "Junctions", material)
+		strips.add_to(root, "Junction%d" % n, material)
+		n += 1
 
 
 ## A painted rectangle from a to b, `deep` wide, following the ground.

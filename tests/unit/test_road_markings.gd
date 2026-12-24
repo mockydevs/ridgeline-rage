@@ -76,6 +76,9 @@ func test_the_paint_lies_on_the_ground_over_the_whole_highway() -> void:
 	var worst: float = 0.0
 	var covered: float = 0.0
 	for mesh: MeshInstance3D in paint.get_children():
+		# Drawn by the distance to its middle, so a mesh spread over the map is never seen.
+		var spread: float = mesh.mesh.get_aabb().size.length() * 0.5
+		check(spread < mesh.visibility_range_end * 0.5, "%s reaches %.0f m from its middle" % [mesh.name, spread])
 		var arrays: Array = mesh.mesh.surface_get_arrays(0)
 		var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 		var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
