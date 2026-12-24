@@ -227,3 +227,43 @@ func test_a_guard_goes_up_against_a_blow_seen_coming() -> void:
 		await brawl.ride(1.5)
 	check(blocked[0] == 3, "%d of 3 kicks met a guard" % blocked[0])
 	await brawl.rig.free_all()
+
+
+## What a rider of this style settles on after a while with the others this far on along the trail.
+static func _company(style: String, gaps: PackedFloat32Array, to_go: float = 2000.0) -> float:
+	var temper := RivalTemper.new(_character(style, 1.0), &"normal", 1, RivalTemper.Claims.new())
+	var effort: float = 0.0
+	for n: int in 600:
+		effort = temper.keep_company(gaps, to_go, Rig.DT)
+	return effort
+
+
+func test_a_fighter_alone_waits_for_whoever_is_behind_and_chases_whoever_is_ahead() -> void:
+	for style: String in ["raid", "hold"]:
+		var waiting: float = _company(style, [-40.0, -200.0])
+		check(waiting < -0.05 and waiting >= -0.1, "%s eases by %.3f" % [style, waiting])
+		var chasing: float = _company(style, [30.0, -150.0])
+		check(chasing > 0.0 and chasing <= 0.03, "%s pushes by %.3f" % [style, chasing])
+		check(_company(style, [-95.0, 75.0]) == 0.0, "nobody worth it")
+
+
+func test_company_is_not_sought_with_somebody_beside_near_the_finish_or_by_the_guard() -> void:
+	check(_company("raid", [-3.0, -40.0]) == 0.0, "has company")
+	check(_company("hold", [8.0, -40.0]) == 0.0, "has company just ahead")
+	check(_company("raid", [-40.0], 399.0) == 0.0, "flat out for the line")
+	check(_company("guard", [-40.0]) == 0.0, "the guard does not care")
+	check(_company("guard", [30.0]) == 0.0, "nor chase")
+
+
+func test_company_is_taken_up_and_dropped_gently() -> void:
+	var temper := RivalTemper.new(_character("raid", 1.0), &"normal", 1, RivalTemper.Claims.new())
+	var last: float = 0.0
+	var fastest: float = 0.0
+	for gap: float in [-40.0, -5.0, 30.0]:
+		for n: int in 480:
+			var now: float = temper.keep_company([gap], 2000.0, Rig.DT)
+			fastest = maxf(fastest, absf(now - last) / Rig.DT)
+			last = now
+	check(fastest <= 0.1 / 2.0 + 0.001, "%.3f a second" % fastest)
+	temper.reset()
+	check(temper.company == 0.0, "nothing carried into a new race")

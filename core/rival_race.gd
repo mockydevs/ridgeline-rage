@@ -17,6 +17,7 @@ const SHORTCUT_ROOM: float = 0.8 ## m either side of the middle of a shortcut
 const SHORTCUTS_TAKEN: Array[int] = [1] ## the map's shortcuts that the riders can ride
 const PASSED_BY: float = 1.5 ## m clear before a pass is called
 const CLEAR_SPOT: float = 2.3 ## m between riders when one is put back on the trail
+const HELD_AIR: float = 0.1 ## m of air a rider being come up beside still asks for
 const CATCH_UP_FROM: float = 40.0 ## m apart before any help is given
 const CATCH_UP_PUSH: float = 0.03 ## most a rider far behind adds to the speeds aimed for
 const CATCH_UP_EASE: float = 0.06 ## most a rider far ahead takes off them
@@ -349,8 +350,7 @@ func _physics_process(delta: float) -> void:
 	_think(delta)
 	_call_passes()
 	_give_way(delta)
-	if catch_up:
-		_help()
+	_help(delta)
 
 
 ## Lets the rivals weigh a fight: one of them every few steps, so that each looks round five times a
@@ -442,10 +442,23 @@ func _give_way(delta: float) -> void:
 	others.remove_at(i + 1)
 	# Closing in on somebody for a fight, they are not somebody to be kept away from.
 	var temper: RivalTemper = one.temper
-	if temper != null and temper.mood == RivalTemper.Mood.CLOSE_IN and is_instance_valid(temper.target):
-		var at_index: int = _bikes().find(temper.target.bike)
+	# A rider who is being come up beside holds their line, all but the guard, who gets out of the way.
+	if characters[i].style != "guard":
+		var mine: Fighter = Fighter.of(one.bike)
+		for k: int in rivals.size():
+			var other: RivalTemper = rivals[k].temper
+			if k != i and mine != null and other != null and other.closing_on() == mine:
+				others[others.find(things[k + 1])] = _held_against(things[k + 1], characters[i].margin)
+	var sought: Fighter = null if temper == null else temper.closing_on()
+	if sought != null:
+		var at_index: int = _bikes().find(sought.bike)
 		if at_index >= 0:
 			others.erase(things[at_index])
+	elif temper != null and temper.drawing_up_to() != null:
+		# Not yet to be fought, so still kept off, but not queued behind as a stranger would be.
+		var at_index: int = _bikes().find(temper.drawing_up_to().bike)
+		if at_index >= 0:
+			others[others.find(things[at_index])] = _held_against(things[at_index], characters[i].margin)
 	others.append_array(on_foot)
 	if traffic != null:
 		for vehicle: TrafficVehicle in traffic.vehicles:
@@ -460,12 +473,45 @@ func _give_way(delta: float) -> void:
 	driver.speed_limit = chosen.y if temper == null else minf(chosen.y, temper.speed_wish())
 
 
-## Small and capped: it changes how hard a rider tries, never what the bike can do.
-func _help() -> void:
+## The same bike, given only the room it takes and not the air this rider likes to leave.
+static func _held_against(thing: RaceTraffic.Thing, margin: float) -> RaceTraffic.Thing:
+	return RaceTraffic.Thing.new(thing.position, thing.velocity, thing.along,
+			thing.radius - maxf(margin - HELD_AIR, 0.0))
+
+
+## How hard each rival tries: the help to whoever is far behind the player, if asked for, and the
+## rival's own wish for company. Small and capped: it never changes what the bike can do.
+func _help(delta: float) -> void:
 	for i: int in rivals.size():
-		var behind: float = tracker.progress - rival_progress(i)
-		var share: float = clampf((absf(behind) - CATCH_UP_FROM) / 200.0, 0.0, 1.0)
-		rivals[i].driver.effort = 1.0 + share * (CATCH_UP_PUSH if behind > 0.0 else -CATCH_UP_EASE)
+		var one: Rival = rivals[i]
+		var help: float = 0.0
+		if catch_up:
+			var behind: float = tracker.progress - rival_progress(i)
+			var share: float = clampf((absf(behind) - CATCH_UP_FROM) / 200.0, 0.0, 1.0)
+			help = share * (CATCH_UP_PUSH if behind > 0.0 else -CATCH_UP_EASE)
+		if one.temper != null:
+			help = _with_company(help, one.temper.keep_company(_gaps_from(i + 1),
+					finish_at - rival_progress(i), delta))
+		elif not catch_up:
+			continue
+		one.driver.effort = 1.0 + help
+
+
+## Two reasons to try harder, or less hard, never add up to more than the stronger of them.
+static func _with_company(help: float, company: float) -> float:
+	if help * company <= 0.0:
+		return help + company
+	return help if absf(help) > absf(company) else company
+
+
+## How far on along the trail from a rider every other one still racing is.
+func _gaps_from(rider: int) -> PackedFloat32Array:
+	var mine: float = progress_of(rider)
+	var gaps := PackedFloat32Array()
+	for other: int in times.size():
+		if other != rider and times[other] < 0.0:
+			gaps.append(progress_of(other) - mine)
+	return gaps
 
 
 func _process(_delta: float) -> void:
