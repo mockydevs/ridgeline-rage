@@ -7,7 +7,7 @@ const DIR: String = "res://assets/stages"
 const MID: float = 35.0 ## m: beyond it the middle mesh
 const FAR: float = 110.0 ## m: beyond it the far one
 const GONE: float = 700.0
-const LAMPS_TO: float = 60.0 ## m: beyond it the real lamps are out
+const LAMPS_TO: float = 90.0 ## m: beyond it the real lamps are out
 const WARM := Color(1.0, 0.77, 0.50)
 
 ## The atlas, shared by every stage; the colour of one is painted where the atlas's mask says.
@@ -129,8 +129,11 @@ static func build(kind: StringName, paint: Color, frame: Transform3D, height: Ca
 	stage.add_child(body)
 	if dark:
 		var night: bool = TimeOfDay.current == TimeOfDay.NIGHT
-		_lamp(stage, "RoofLight", _vector(made["roof_light"]), 6.5, 1.9 if night else 1.0)
-		_lamp(stage, "PostLight", stands[0] * (_vector(made["lamp"]) - Vector3(made["anchors"][0][0], 0.0, made["anchors"][0][1])), 8.5, 4.5 if night else 2.0)
+		# Two off the front beam light the bays, the riders and the road's shoulder; no shadows, so cheap.
+		var front: Array = made["front_lights"]
+		for n: int in front.size():
+			_lamp(stage, "FrontLight%d" % n, _vector(front[n]), 8.5, 3.2 if night else 1.8)
+		_lamp(stage, "PostLight", stands[0] * (_vector(made["lamp"]) - Vector3(made["anchors"][0][0], 0.0, made["anchors"][0][1])), 9.0, 7.0 if night else 3.0)
 	return stage
 
 

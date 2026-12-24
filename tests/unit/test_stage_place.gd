@@ -119,12 +119,12 @@ func test_lamps_are_out_by_day_and_lit_at_night_without_shadows() -> void:
 		TimeOfDay.current = hour
 		var node: Node3D = BodaStage.build(&"wing", Color.RED, Transform3D.IDENTITY)
 		var lights: Array[Node] = node.find_children("*", "OmniLight3D", true, false)
-		check(lights.size() == (0 if hour == TimeOfDay.DAY else 2), "%d lamps at %s" % [lights.size(), hour])
+		check(lights.size() == (0 if hour == TimeOfDay.DAY else 3), "%d lamps at %s" % [lights.size(), hour])
 		for found: Node in lights:
 			var light := found as OmniLight3D
 			check(not light.shadow_enabled, "a lamp casts shadows")
-			check(light.distance_fade_enabled and light.distance_fade_begin + light.distance_fade_length <= 60.0,
-					"a lamp shines past 60 m")
+			check(light.distance_fade_enabled and light.distance_fade_begin + light.distance_fade_length <= 90.0,
+					"a lamp shines past 90 m")
 		var glowing: int = 0
 		for found: Node in node.find_children("*", "MeshInstance3D", true, false):
 			var mesh := found as MeshInstance3D
