@@ -20,6 +20,8 @@ const FLICKER_SECONDS: float = 2.6
 const REAL_LIGHT_RIVALS: int = 2 ## only the nearest of the other bikes throw light
 const LOW_RANGE: float = 48.0
 const HIGH_RANGE: float = 120.0
+const LOW_ENERGY: float = 28.0
+const HIGH_ENERGY: float = 55.0
 
 var visual: BikeVisual
 var bike: Bike
@@ -149,7 +151,7 @@ func rebuild() -> void:
 		brake_glow = OmniLight3D.new()
 		brake_glow.name = "BrakeGlow"
 		brake_glow.light_color = Color(1.0, 0.04, 0.02)
-		brake_glow.omni_range = 4.0
+		brake_glow.omni_range = 3.0
 		brake_glow.omni_attenuation = 1.3
 		brake_glow.light_specular = 0.2
 		brake_glow.visible = false
@@ -325,7 +327,7 @@ func _apply() -> void:
 		_beam(dark)
 	if brake_glow != null:
 		brake_glow.visible = dark
-		brake_glow.light_energy = (0.1 * tail_level + 0.9 * brake_level) * night
+		brake_glow.light_energy = (0.012 * tail_level + 0.3 * brake_level) * night
 
 
 func _glare(id: StringName, strength: float) -> void:
@@ -343,7 +345,7 @@ func _beam(dark: bool) -> void:
 	spot.visible = dark and _rank_allows and maxf(low_level, high_level) > 0.0
 	spot.spot_range = HIGH_RANGE if high else LOW_RANGE
 	var full: float = 1.0 if TimeOfDay.current == TimeOfDay.NIGHT else 0.7
-	spot.light_energy = (high_level * 17.0 if high else low_level * 9.0) * full * (1.0 if _led else 0.85)
+	spot.light_energy = (high_level * HIGH_ENERGY if high else low_level * LOW_ENERGY) * full * (1.0 if _led else 0.85)
 	if is_player:
 		spot.spot_angle = 46.0
 		spot.spot_angle_attenuation = 0.05
@@ -369,7 +371,8 @@ static func beam_texture(high: bool) -> ImageTexture:
 		for i: int in SIZE:
 			var yaw: float = rad_to_deg(atan(((i + 0.5) / SIZE * 2.0 - 1.0) * reach))
 			var v: float = beam_strength(high, yaw, pitch)
-			image.set_pixel(i, j, Color(v, v, v))
+			# The projector is read as a colour, so store it the way colours are stored.
+			image.set_pixel(i, j, Color(v, v, v).linear_to_srgb())
 	image.generate_mipmaps()
 	_beams[high] = ImageTexture.create_from_image(image)
 	return _beams[high]
@@ -379,7 +382,7 @@ static func beam_texture(high: bool) -> ImageTexture:
 static func beam_strength(high: bool, yaw: float, pitch: float) -> float:
 	# Falls off towards the ground close by, which the inverse square would otherwise burn out.
 	var below: float = maxf(-pitch, 0.0)
-	var ground: float = clampf(pow(3.2 / maxf(below, 0.001), 1.15), 0.045, 1.0)
+	var ground: float = clampf(pow(6.0 / maxf(below, 0.001), 0.7), 0.15, 1.0)
 	if high:
 		var hot: float = exp(-pow(yaw / 8.0, 2.0) - pow((pitch + 0.5) / 3.6, 2.0))
 		var spill: float = 0.34 * exp(-pow(yaw / 26.0, 4.0)) * ground * smoothstep(9.0, 0.0, pitch)
