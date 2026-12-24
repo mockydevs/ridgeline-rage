@@ -169,11 +169,13 @@ func sole_point(side: int) -> Vector3:
 	return joint[L_FOOT + side] + turn[L_FOOT + side] * _sole[side]
 
 
-## Index and middle finger of one hand: 1 round the grip, less to lie on the lever in front of it.
+## Index and middle finger of one hand: 1 round the grip, less to lie on the lever in front of it. They
+## stretch at the knuckles and stay hooked at the tips.
 func set_lever_fingers(curl: float, side: int) -> void:
 	for finger: Array in _fingers:
 		if finger[3] == side and finger[4]:
-			skeleton.set_bone_pose_rotation(finger[0], (finger[2] as Quaternion).slerp(finger[1], curl))
+			var bend: float = clampf(curl - (1.0 - curl) * (0.75 if finger[5] == 0 else -0.45), 0.0, 1.0)
+			skeleton.set_bone_pose_rotation(finger[0], (finger[2] as Quaternion).slerp(finger[1], bend))
 
 
 ## Wraps the fingers round the grips: 1 closed, 0 open. A side of -1 does both hands.
@@ -631,7 +633,7 @@ func _curl(side: int, finger: String, parts: Array, angles: Array[float], palm: 
 			continue
 		var local: Quaternion = skeleton.get_bone_rest(bone).basis.get_rotation_quaternion()
 		var bend: Quaternion = (global_rest.transposed() * Basis(axis, angles[i]) * global_rest).get_rotation_quaternion()
-		_fingers.append([bone, local * bend, local, side, finger.ends_with("Index") or finger.ends_with("Middle")])
+		_fingers.append([bone, local * bend, local, side, finger.ends_with("Index") or finger.ends_with("Middle"), i])
 
 
 func _figure_rest(bone: int) -> Vector3:

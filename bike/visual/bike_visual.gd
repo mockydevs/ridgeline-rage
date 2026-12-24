@@ -7,7 +7,7 @@ extends Node3D
 
 ## What has been built, by shape: a second bike of a model takes a few milliseconds.
 const KEPT_SHAPES: int = 48
-const LEVER_TRAVEL: float = 0.2 ## rad
+const LEVER_TRAVEL: float = 0.26 ## rad
 const LEVERS: Array[StringName] = [&"clutch_lever", &"brake_lever"]
 const COLOURS_ONLY: PackedStringArray = ["primary", "secondary", "frame_color", "rim_color", "seat_color", "graphic", "number"]
 

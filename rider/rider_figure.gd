@@ -19,8 +19,8 @@ const ABSORB_STIFFNESS: float = 310.0 ## 1/s^2, legs as a spring at about 2.8 Hz
 const ABSORB_DAMPING: float = 19.0 ## 1/s
 const GRAVITY: float = 9.8
 ## How closed the two fingers are that lie on a lever, let out and pulled in.
-const LEVER_OPEN: float = 0.5
-const LEVER_PULLED: float = 0.8
+const LEVER_OPEN: float = 0.52
+const LEVER_PULLED: float = 0.64
 const FINGER_SPEED: float = 2.7 ## of a whole closing of the hand, 1/s
 const REST_SPEED: float = 0.9 ## m/s of the trunk, slower than which a thrown rider starts to get up
 
