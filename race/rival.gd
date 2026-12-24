@@ -53,6 +53,7 @@ func setup(build: BikeBuild, p_line: RacingLine, skill: float, p_seed: int, show
 		_visual.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 		bike.add_child(_visual)
 		_visual.build(spec, build.effective_look())
+		_visual.prepare_details()
 		_rider = RiderFigure.new()
 		add_child(_rider)
 		_rider.setup(bike, _visual)

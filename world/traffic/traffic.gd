@@ -21,6 +21,7 @@ const NEAR: float = 90.0 ## m from anybody within which a vehicle moves often
 const NEAR_STEP: float = 0.016 ## s between its moves; one with a body moves every step
 const FAR_STEP: float = 0.05 ## s between moves of the others
 const POPULATE: float = 0.25
+const SPARES: int = 2 ## hidden views kept ready of each model
 const DENSITY: Dictionary = {&"trunk": 16.0, &"tertiary": 6.0, &"unclassified": 3.0} ## per km of road
 const SPAWN_EVERY: float = 20.0 ## m between the places a vehicle may start from
 const CRAB: float = 0.65 ## m sideways per m forward, at most
@@ -60,6 +61,7 @@ var _since_populate: float = INF
 var _primed: bool = false
 var _around: Array[Array] = [] ## [centre, places by road]: kept while nobody moves far
 var _views: Node3D
+var _spare: Dictionary = {} # VehicleView key -> Array of hidden views, ready to be used again
 var _audio: TrafficAudio
 var _dust: TrafficDust
 var _warning: CanvasLayer
@@ -317,6 +319,8 @@ func _populate() -> void:
 					continue
 				if spawn(VehicleKinds.pick(lane.kind, _rng).id, lane.id, place["s"], -1.0) != null:
 					made += 1
+	if not _primed:
+		_make_spares()
 	_primed = true
 
 
@@ -399,15 +403,60 @@ func spawn(kind_id: StringName, lane_id: int, s: float, speed: float = -1.0) -> 
 		if not _occupants[lane_on].has(v):
 			_occupants[lane_on].append(v)
 	if drawing and is_inside_tree():
-		if _views == null:
-			_views = Node3D.new()
-			_views.name = "Views"
-			add_child(_views)
-		var view := VehicleView.new()
-		_views.add_child(view)
-		view.build(v)
-		v.view = view
+		var spare: Array = _spare.get(VehicleView.key_of(v.kind, v.trailer), [])
+		if spare.is_empty():
+			var made := VehicleView.new()
+			_holder().add_child(made)
+			made.build(v)
+			v.view = made
+		else:
+			var view: VehicleView = spare.pop_back()
+			view.reuse(v)
+			v.view = view
 	return v
+
+
+func _holder() -> Node3D:
+	if _views == null:
+		_views = Node3D.new()
+		_views.name = "Views"
+		add_child(_views)
+	return _views
+
+
+## A view is kept, hidden, for the next vehicle of its model.
+func _park(view: VehicleView) -> void:
+	view.visible = false
+	if not _spare.has(view.pool_key):
+		_spare[view.pool_key] = []
+	(_spare[view.pool_key] as Array).append(view)
+
+
+## Behind the loading screen: hidden views of every model these roads can send, so that none is made
+## while riding.
+func _make_spares() -> void:
+	if not drawing or not is_inside_tree():
+		return
+	var kinds: Dictionary = {}
+	for lane: RoadNet.Lane in net.lanes:
+		for id: StringName in VehicleKinds.mix(lane.kind):
+			kinds[id] = true
+	for id: StringName in kinds:
+		var kind: VehicleKinds.Kind = VehicleKinds.of(id)
+		var trailers: Array = [null]
+		if not kind.tows.is_empty():
+			trailers = []
+			for tow: StringName in kind.tows:
+				trailers.append(VehicleKinds.of(tow))
+		for trailer: VehicleKinds.Kind in trailers:
+			while (_spare.get(VehicleView.key_of(kind, trailer), []) as Array).size() < SPARES:
+				var v := TrafficVehicle.new()
+				v.kind = kind
+				v.trailer = trailer
+				var view := VehicleView.new()
+				_holder().add_child(view)
+				view.build(v)
+				_park(view)
 
 
 func remove(v: TrafficVehicle) -> void:
@@ -421,7 +470,9 @@ func remove(v: TrafficVehicle) -> void:
 		_release(v, connector)
 	v.holds.clear()
 	_leave_queues(v)
-	for node: Node3D in [v.view, v.body, v.trailer_body]:
+	if v.view != null and is_instance_valid(v.view):
+		_park(v.view as VehicleView)
+	for node: Node3D in [v.body, v.trailer_body]:
 		if node != null and is_instance_valid(node):
 			node.queue_free()
 	v.view = null
