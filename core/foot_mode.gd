@@ -34,7 +34,7 @@ var _came_from: Transform3D ## where the view was before
 var _comes: float = 1.0 ## how far it has come from there
 
 
-func setup(p_map: RideMap, p_traffic: Traffic, who: String) -> void:
+func setup(p_map: RideMap, p_traffic: Traffic, who: String, kit: RiderLook = null) -> void:
 	map = p_map
 	traffic = p_traffic
 	if traffic != null:
@@ -46,7 +46,7 @@ func setup(p_map: RideMap, p_traffic: Traffic, who: String) -> void:
 	# Vehicles are as solid as the ground.
 	walker.collision_mask = 3
 	add_child(walker)
-	walker.setup(who)
+	walker.setup(who, kit)
 	if map.node.has_method(&"water_depth"):
 		walker.depth_at = Callable(map.node, &"water_depth")
 	_put_away()

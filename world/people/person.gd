@@ -59,6 +59,27 @@ func setup(who: int, jacket: bool = false, _close: bool = false) -> void:
 
 func setup_as(called: String, jacket: bool = false) -> void:
 	var model := (load(DIR + called.trim_suffix("_b") + ".glb") as PackedScene).instantiate() as Node3D
+	_take(model)
+	for part: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+		part.material_override = _look(called, part.name)
+		part.visible = jacket or part.name != &"Jacket"
+	_relax_hands()
+	motion.setup(self, _skeleton)
+	pose(0.0)
+
+
+## The player as on the bike: helmet, boots and riding kit.
+func setup_rider(look: RiderLook) -> void:
+	var model := (load(RiderFigure.MODELS[look.body]) as PackedScene).instantiate() as Node3D
+	_take(model)
+	look.apply_to(model)
+	RiderLook.set_detail(model, 0)
+	_relax_hands()
+	motion.setup(self, _skeleton)
+	pose(0.0)
+
+
+func _take(model: Node3D) -> void:
 	add_child(model)
 	_skeleton = model.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
 	for index: int in _skeleton.get_bone_count():
@@ -66,12 +87,6 @@ func setup_as(called: String, jacket: bool = false) -> void:
 		var rest: Transform3D = _skeleton.get_bone_global_rest(index)
 		_bones[_skeleton.get_bone_name(index)] = [index, _skeleton.get_bone_name(above) if above >= 0 else "", rest, rest.basis.orthonormalized(), _skeleton.get_bone_rest(index).origin]
 	ankle = _skeleton.get_bone_global_rest(_skeleton.find_bone("LeftFoot")).origin.y
-	for part: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
-		part.material_override = _look(called, part.name)
-		part.visible = jacket or part.name != &"Jacket"
-	_relax_hands()
-	motion.setup(self, _skeleton)
-	pose(0.0)
 
 
 ## 0 dry to 1 soaked: cloth turns dark, everything shines. For one who swims; gives them materials of
@@ -81,6 +96,8 @@ func set_wet(amount: float) -> void:
 		return
 	_wet = amount
 	for part: MeshInstance3D in _skeleton.find_children("*", "MeshInstance3D", true, false):
+		if not part.material_override is StandardMaterial3D:
+			continue # riding kit
 		var dry: StandardMaterial3D = part.get_meta(&"dry", part.material_override)
 		if not part.has_meta(&"dry"):
 			part.set_meta(&"dry", dry)

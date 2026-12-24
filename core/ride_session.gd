@@ -53,6 +53,7 @@ var start_time: StringName = TimeOfDay.DAY ## set before adding to the tree; see
 var start_mode: StringName = &"free" ## "race" rides against a rival, on a map with a trail
 var rival_skill: StringName = &"normal"
 var catch_up: bool = false ## the rivals' small help to whoever is far behind, on in the game
+var off: OffBike ## the player off the bike, in a free ride
 var map: RideMap
 var tracker: TrailTracker ## progress down the trail; null on a map without one
 var race: RivalRace ## null in a free ride
@@ -190,6 +191,8 @@ func _ready() -> void:
 	_hud = RideHud.new()
 	add_child(_hud)
 	_build_overlay()
+	off = OffBike.new(self)
+	add_child(off)
 	_crash_target = Node3D.new()
 	_crash_target.name = "CrashTarget"
 	_crash_target.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
@@ -261,11 +264,27 @@ func restart_race() -> void:
 	bike.freeze = true
 
 
+## The player sits on it again: it goes on from exactly where it was parked. from: the view until now.
+func take_bike_back(stand: Transform3D, from: Transform3D) -> void:
+	bike.freeze = false
+	bike.set_rider_collision(true)
+	bike.reset_to(stand)
+	_pose_previous = _pose_now()
+	_pose_current = _pose_previous
+	_camera.target = bike
+	_camera.snap()
+	_camera.glide(from)
+	sync_visual()
+	if "engine_off" in _audio:
+		_audio.set("engine_off", false)
+
+
 ## Replaces the bike with one built from build. The new bike keeps the position and heading of
 ## the old one; on the first spawn it starts at the park's spawn point.
 func spawn_bike(p_build: BikeBuild) -> void:
 	var carry: Transform3D = map.spawn_transform()
 	if bike != null:
+		off.drop()
 		carry = _ground_pose(bike.global_position, -bike.global_basis.z)
 		_drop_extras()
 		bike.queue_free()
@@ -305,6 +324,7 @@ func resume(p_profile: PlayerProfile) -> void:
 	# A ragdoll or a run cannot be picked up where it was left: get the rider back on.
 	if crash_stage != Crash.NONE:
 		respawn()
+	off.drop()
 	_camera.make_current()
 	_assist = p_profile.assist as Bike.Assist
 	bike.assist = _assist
@@ -399,6 +419,7 @@ func _along_road(at: Vector3) -> Vector3:
 
 func set_paused(value: bool) -> void:
 	get_tree().paused = value
+	off.hold_mouse()
 	if value:
 		_pause_menu.garage_button.visible = not garage_requested.get_connections().is_empty()
 		_pause_menu.menu_button.visible = not menu_requested.get_connections().is_empty()
@@ -410,6 +431,9 @@ func set_paused(value: bool) -> void:
 ## Poses the visual at the bike's interpolated transform. Called every frame from _process.
 func sync_visual() -> void:
 	if bike == null or _visual == null:
+		return
+	if off.active:
+		off.place_bike()
 		return
 	if crash_stage == Crash.RECOVERING:
 		# The bike is held and moved by hand, so there is nothing to interpolate.
@@ -429,6 +453,11 @@ func _physics_process(delta: float) -> void:
 	_sim_time += delta
 	if bike == null:
 		return
+	if off.active:
+		_current_input = RiderInput.new()
+		bike.input = _current_input
+		off.step(delta)
+		return
 	_pose_previous = _pose_current
 	_pose_current = _pose_now()
 	# Sampled once, before this step's integration reads it.
@@ -446,6 +475,8 @@ func _physics_process(delta: float) -> void:
 		stop.take_lamps(_current_input)
 		_current_input = stop
 	bike.input = _current_input
+	if off.asked(_current_input) and off.step_off():
+		return
 	if not map.inside(bike.global_position, EDGE) or bike.global_position.y < map.height_at(bike.global_position) - FALLEN:
 		respawn()
 	elif _current_input.reset:
@@ -460,6 +491,10 @@ func _physics_process(delta: float) -> void:
 
 
 func _process(delta: float) -> void:
+	if off.active:
+		off.follow(delta)
+		_fade_message(delta)
+		return
 	sync_visual()
 	_update_extras(delta)
 	if bike == null:
@@ -469,7 +504,11 @@ func _process(delta: float) -> void:
 	_hud.show_state(bike.get_state(), _current_input.throttle, _current_input.front_brake, _surface_id())
 	_hud.show_lamps(_visual.lights)
 	_hint.visible = bike.is_crashed
+	_fade_message(delta)
 	_hint.text = "Backspace / Back to skip" if crash_stage == Crash.RECOVERING else "Backspace / Back to get up"
+
+
+func _fade_message(delta: float) -> void:
 	if _message_left > 0.0:
 		_message_left -= delta
 		if _message_left <= 0.0:
@@ -480,6 +519,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	var key: InputEventKey = event as InputEventKey
 	if key != null and key.pressed and not key.echo:
 		var code: int = key.keycode
+		if off.active and code != KEY_ESCAPE:
+			return
 		if code == KEY_N:
 			_cycle_bike(1)
 		elif code == KEY_P:
@@ -498,6 +539,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	var pad: InputEventJoypadButton = event as InputEventJoypadButton
 	if pad != null and pad.pressed:
+		if off.active and pad.button_index != JOY_BUTTON_START:
+			return
 		# The shoulder buttons attack, so changing bikes is on the D-pad.
 		if pad.button_index == JOY_BUTTON_DPAD_RIGHT:
 			_cycle_bike(1)
@@ -781,7 +824,7 @@ func _build_overlay() -> void:
 	root.add_child(_hint)
 
 	_controls = _label(20)
-	_controls.text = "N / P: next / previous bike   T: assist level   1-9, 0: zones   L: lights   Z / C: indicate   X: hazards   Esc / Start: pause"
+	_controls.text = "N / P: next / previous bike   T: assist level   1-9, 0: zones   F / B: get off   L: lights   Z / C: indicate   X: hazards   Esc / Start: pause"
 	_controls.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	_controls.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_controls.offset_left = 16.0
