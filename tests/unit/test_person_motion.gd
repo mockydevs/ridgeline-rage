@@ -65,6 +65,7 @@ func test_stopping_takes_a_last_step() -> void:
 			var last: Array[Vector3] = [_at(person, "LeftToes"), _at(person, "RightToes")]
 			var stood: Array[bool] = [false, false]
 			var slid: float = 0.0
+			var both: bool = false
 			for i: int in 150:
 				var brake: float = lerpf(Walker.SLOWS.x, Walker.SLOWS.y, clampf(inverse_lerp(Walker.WALK, Walker.RUN, pace), 0.0, 1.0))
 				var before: float = pace
@@ -80,13 +81,70 @@ func test_stopping_takes_a_last_step() -> void:
 						slid += Vector2(toes.x - last[side].x, toes.z - last[side].z).length()
 					stood[side] = stands
 					last[side] = toes
+				both = both or i > 90 and stood[0] and stood[1]
 			worst = maxf(worst, slid)
-			check(stood[0] and stood[1], "stands on both feet in the end")
+			check(both, "stands on both feet in the end")
 			var apart: float = absf(last[0].z - last[1].z)
 			check(apart < 0.2, "feet beside each other: %.2f m" % apart)
 		print("     stopping from a %s: standing feet slide %.0f mm in all" % ["run" if run else "walk", worst * 1000.0])
 		check(worst < 0.06, "a standing foot slides: %.3f m" % worst)
 	person.free()
+
+
+## Somebody who stands is never frozen: weight shifts, the head turns, a foot is set down anew, and
+## the foot that stays does not slide.
+func test_standing_people_live() -> void:
+	for who: int in 4:
+		var person: Person = _person()
+		person.motion.life.setup(who)
+		var low := Vector3.INF
+		var high := -Vector3.INF
+		var turned: float = 0.0
+		var slid: float = 0.0
+		var last: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
+		var stood: Array[bool] = [false, false]
+		for i: int in 1500:
+			person.pose(STEP)
+			var hips: Vector3 = person.joint("Hips")
+			low = low.min(hips)
+			high = high.max(hips)
+			turned = maxf(turned, absf(person.motion.life.glance.x))
+			for side: int in 2:
+				var toes: Vector3 = person.joint("LeftToes" if side == 0 else "RightToes")
+				var stands: bool = person.motion.stands_on(side)
+				if stands and stood[side] and i > 60:
+					slid = maxf(slid, Vector2(toes.x - last[side].x, toes.z - last[side].z).length())
+				stood[side] = stands
+				last[side] = toes
+		check_between(high.x - low.x, 0.02, 0.16, "the weight shifts")
+		check(high.y - low.y < 0.06, "without bobbing: %.3f" % (high.y - low.y))
+		check(turned > 0.1, "the head turns: %.2f" % turned)
+		check(slid < 0.003, "a standing foot slides: %.4f" % slid)
+		person.free()
+
+
+## After a hard run the arms and the trunk swing on once and come to rest; the breath stays heavy.
+func test_the_body_swings_on_and_breathes() -> void:
+	var life := BodyLife.new()
+	life.setup(3)
+	for i: int in 1500:
+		life.step(STEP, 4.8, 0.0, 0.0, Vector2.ZERO, false)
+	check(life.effort > 0.9, "out of breath after 25 s: %.2f" % life.effort)
+	var ahead: float = 0.0
+	var behind: float = 0.0
+	for i: int in 240:
+		var brakes: bool = i < 34
+		life.step(STEP, 4.8 * maxf(1.0 - i / 34.0, 0.0), -8.5 if brakes else 0.0, 0.0, Vector2(-0.1 if brakes else 0.0, 0.0), false)
+		ahead = maxf(ahead, life.arms.x)
+		if i > 34:
+			behind = minf(behind, life.arms.x)
+	check_between(ahead, 0.3, 0.9, "the arms swing forwards")
+	check_between(behind, -0.5, -0.05, "and back again")
+	check(absf(life.arms.x) < 0.08 and absf(life.lean.x) < 0.01, "then they rest: %.3f %.3f" % [life.arms.x, life.lean.x])
+	check(life.effort > 0.6, "still breathing hard: %.2f" % life.effort)
+	for i: int in 2400:
+		life.step(STEP, 0.0, 0.0, 0.0, Vector2.ZERO, false)
+	check(life.effort < 0.05, "rested after 40 s: %.2f" % life.effort)
 
 
 ## Starting, stopping, turning round, running: no bone may jump between two frames.
