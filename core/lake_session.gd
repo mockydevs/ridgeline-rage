@@ -7,7 +7,7 @@ extends Node3D
 signal quit_requested ## unheard when the session runs alone, which then quits by itself
 signal menu_requested
 
-enum Mode { WALK, DRIVE, RIDE, BUSY, TALK }
+enum Mode { WALK, DRIVE, RIDE, BUSY, TALK, DATE }
 
 const PEOPLE_KG: float = 70.0
 const REACH: float = 4.5 ## m from a boat at which one can get in
@@ -56,6 +56,7 @@ var life: LakeLife
 var folk: Townsfolk
 var known: Dictionary = {} ## number -> Acquaintance: whom the player has met
 var talk: Conversation ## the one going on, or null
+var date: BoatDate ## somebody comes along in the hired boat, or null
 var holder: Beast ## has the player in its jaws
 
 var _models: Dictionary = {} # Boat -> BoatModel
@@ -63,6 +64,7 @@ var _wakes: Dictionary = {}
 var _sounds: Dictionary = {}
 var _player: Person ## as seated in a boat
 var _boatman: Person
+var _guest: Person ## the date, as seated in the boat
 var _riders: Array[Person] = []
 var _pilot: BoatPilot
 var _fishers: FishingBoats
@@ -352,6 +354,8 @@ func offer() -> Array:
 		Mode.DRIVE:
 			if hire.linear_velocity.length() > 2.2:
 				return []
+			if date != null and BoatDate.quiet(_flat(hire.global_position, Landings.ALL[place]["hire"]), hire.linear_velocity.length()):
+				return [&"stop", "F: stop here and talk to %s" % date.name]
 			if _flat(hire.global_position, Landings.ALL[place]["hire"]) < DOCK:
 				return [&"dock", "F: tie up and get out"]
 			if _shore(hire.global_position, 1.0) != Vector3.INF:
@@ -393,11 +397,25 @@ func act() -> void:
 			_board_hire()
 		&"taxi":
 			_offer_places()
+		&"stop":
+			mode = Mode.DATE
+			_yaw = hire.global_rotation.y + PI - 0.5
+			_pitch = -0.12
+			_looked = 0.0
+			_talk_ends = 0.0
+			_message.visible = false
+			_message_left = 0.0
+			date.begin()
+			_box.open(date.name, date.words, date.answers())
 		&"dock":
+			if date != null:
+				_end_date()
 			_moor(hire, "hire")
 			_stand_on_pier()
 			_let_off()
 		&"beach":
+			if date != null:
+				_end_date()
 			var at: Vector3 = _shore(hire.global_position, 1.0)
 			walker.place(at + Vector3.UP * 0.1, at - hire.global_position)
 			_start_walking()
@@ -432,9 +450,12 @@ func _go_on_talking(delta: float) -> void:
 	if talk.over:
 		_talk_ends += delta
 		if _talk_ends > 2.5 or wish.act or wish.pick > 0:
+			var together: bool = talk.going_out
 			talk = null
 			_box.close()
 			mode = Mode.WALK
+			if together:
+				_go_out(folk.near(walker.global_position))
 		return
 	if wish.pick == 0:
 		return
@@ -442,8 +463,62 @@ func _go_on_talking(delta: float) -> void:
 	_box.open(talk.name, talk.words, talk.answers() if not talk.over else PackedStringArray())
 
 
+## Into the boat with somebody, from wherever on the landing the two were talking.
+func _go_out(n: int) -> void:
+	if n < 0 or aboard:
+		say("There are passengers in your boat. Take them where they want to go first.")
+		return
+	date = BoatDate.new(_acquaintance(n), folk.name_of(n), n)
+	folk.people[n].visible = false
+	_moor(hire, "hire")
+	_guest = Person.new()
+	_guest.setup_as(folk.look_of(n), true)
+	_sit(_guest, hire, 7)
+	_board_hire()
+	say("Take %s out on the lake, away from the pier, and stop." % date.name)
+
+
+func _go_on_dating(delta: float) -> void:
+	hire.throttle = 0.0
+	hire.steer = 0.0
+	if date.over:
+		_talk_ends += delta
+		if _talk_ends > 2.0:
+			_come_home()
+		return
+	if wish.pick == 0:
+		return
+	date.pick(wish.pick)
+	_talk_ends = 0.0
+	_box.open(date.name, date.words, date.answers() if not date.over else PackedStringArray())
+
+
+## The rest of the evening is theirs: black, and the pier again.
+func _come_home() -> void:
+	mode = Mode.BUSY
+	_box.close()
+	var called: String = date.name
+	_black_text.text = {BoatDate.Ending.HOME: "Back at the pier", BoatDate.Ending.HANDS: "You watch the sun go down together",
+			BoatDate.Ending.KISS: "A kiss, and the lake is very quiet"}[date.ending]
+	await _fade(1.0)
+	_end_date()
+	_moor(hire, "hire")
+	_stand_on_pier()
+	await get_tree().create_timer(1.2).timeout
+	await _fade(0.0)
+	say("%s: thank you for today." % called)
+
+
+func _end_date() -> void:
+	folk.people[date.number].visible = true
+	_guest.free()
+	_guest = null
+	date = null
+	hire.set_load(PEOPLE_KG * _people_in(hire))
+
+
 func _board_hire() -> void:
-	if not aboard and fares_to != &"" and _flat(hire.global_position, Landings.ALL[place]["hire"]) < 20.0:
+	if date == null and not aboard and fares_to != &"" and _flat(hire.global_position, Landings.ALL[place]["hire"]) < 20.0:
 		aboard = true
 		for i: int in fares.size():
 			_sit(fares[i], hire, [2, 5, 7][i])
@@ -575,6 +650,8 @@ func _physics_process(delta: float) -> void:
 	match mode:
 		Mode.TALK:
 			_go_on_talking(delta)
+		Mode.DATE:
+			_go_on_dating(delta)
 		Mode.WALK:
 			var way: Vector3 = Basis(Vector3.UP, _yaw) * Vector3(wish.move.x, 0.0, -wish.move.y)
 			walker.wish = way
@@ -608,6 +685,10 @@ func _drive() -> void:
 		hire.throttle = 0.0
 	var at: Vector3 = hire.global_position
 	if maxf(absf(at.x), absf(at.z)) > map.extent().x * 0.5 - EDGE:
+		if date != null:
+			say("Not so far. %s wants to be home tonight." % date.name)
+			_turn_back()
+			return
 		if choices.is_empty():
 			_offer_places()
 		if maxf(absf(at.x), absf(at.z)) > map.extent().x * 0.5 - EDGE * 0.4:
@@ -617,6 +698,7 @@ func _drive() -> void:
 		choices.clear()
 	if hire.global_basis.y.y < 0.1:
 		say("The boat turned over. You are back at the pier.")
+		_spoil_date()
 		_moor(hire, "hire")
 	_warn_of_ground(at)
 
@@ -703,9 +785,17 @@ func _on_rammed(beast: Beast) -> void:
 	var deep: float = map.water_depth(side)
 	if deep < 0.8:
 		return
+	_spoil_date()
 	_start_walking()
 	walker.place(Vector3(side.x, maxf(Walker.FLOAT, 0.05 - deep), side.z), push)
 	say("You are overboard! Swim back to the boat and press F.")
+
+
+## Nobody likes to end a date in the water.
+func _spoil_date() -> void:
+	if date != null:
+		date.who.went_out(false)
+		_end_date()
 
 
 func _fished_out() -> void:
@@ -771,8 +861,8 @@ func _place_camera(delta: float) -> void:
 		var boat: Boat = taxi if _player.get_parent() == _models[taxi] else hire
 		var frame: Transform3D = boat.get_global_transform_interpolated()
 		on = Vector3(frame.origin.x, 1.5, frame.origin.z)
-		back = 8.5
-		if _looked > 2.5:
+		back = 8.5 if mode != Mode.DATE else 5.0
+		if _looked > 2.5 and mode != Mode.DATE:
 			_yaw = lerp_angle(_yaw, frame.basis.get_euler().y, 1.0 - exp(-2.0 * delta))
 	var way := Basis.from_euler(Vector3(_pitch, _yaw, 0.0))
 	var eye: Vector3 = on + way * Vector3(0.0, 0.0, back)

@@ -12,6 +12,7 @@ enum Heart { TAKEN, FRIENDS_ONLY, OPEN } ## what they are looking for
 
 const TOPICS: Array[StringName] = [&"racing", &"music", &"food", &"football", &"travel", &"work"]
 const ENOUGH: float = 40.0 ## liking at which they give their number
+const CLOSE: float = 75.0 ## liking at which a kiss is welcome
 const SPARK: float = 60.0 ## liking at which one who is open says yes to a date
 
 var heart: Heart
@@ -23,6 +24,7 @@ var patience: int ## things they listen to in one talk
 var stage: Stage = Stage.STRANGER
 var liking: float = 0.0 ## -100 to 100
 var number_given: bool = false
+var outings: int = 0 ## good ones together
 
 var _left: int = 0
 var _greeted: bool = false
@@ -110,6 +112,18 @@ func ask_out(plays: StringName) -> Answer:
 		return _refuse()
 	_grow(Stage.DATING)
 	return Answer.YES
+
+
+## Only between two who are seeing each other. A no costs nothing.
+func kiss() -> Answer:
+	return Answer.YES if stage == Stage.DATING and liking >= CLOSE else Answer.NO
+
+
+## Back from an outing.
+func went_out(well: bool) -> void:
+	outings += int(well)
+	_like(8.0 if well else -12.0)
+	_left = 0
 
 
 ## Taking leave is always welcome, and after a no it is the best thing to do.

@@ -45,6 +45,7 @@ var name: String
 var plays: StringName ## "man" or "woman", the player
 var words: String ## what they said last
 var over: bool = false
+var going_out: bool = false ## they come along for a boat ride
 
 var _topics: Array[StringName] = []
 var _answers: Array[StringName] = []
@@ -85,6 +86,8 @@ func answers() -> PackedStringArray:
 				result.append("Say something nice")
 			&"number":
 				result.append("Ask for the phone number")
+			&"outing":
+				result.append("Invite them for a boat ride")
 			&"date":
 				result.append("Ask them out")
 			&"bye":
@@ -104,6 +107,11 @@ func pick(which: int) -> void:
 		&"bye":
 			who.say_goodbye()
 			words = "Go well. See you around." if who.liking >= 10.0 else "Bye."
+			over = true
+			return
+		&"outing":
+			words = "On the water, now? Yes! You drive."
+			going_out = true
 			over = true
 			return
 		&"compliment":
@@ -131,7 +139,13 @@ func pick(which: int) -> void:
 
 
 func _offer() -> void:
-	_answers = [_topics[0], _topics[1], &"compliment", &"date" if who.number_given else &"number", &"bye"]
+	_answers = [_topics[0], _topics[1], &"compliment", _step_closer(), &"bye"]
+
+
+func _step_closer() -> StringName:
+	if who.stage == Acquaintance.Stage.DATING:
+		return &"outing"
+	return &"date" if who.number_given else &"number"
 
 
 static func _any(lines: Array[String]) -> String:

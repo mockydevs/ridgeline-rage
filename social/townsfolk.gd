@@ -51,6 +51,10 @@ func name_of(n: int) -> String:
 	return NAMES[kind][_numbers[n] % (NAMES[kind] as Array).size()]
 
 
+func look_of(n: int) -> String:
+	return LOOKS[n % LOOKS.size()]
+
+
 func is_woman(n: int) -> bool:
 	return LOOKS[n % LOOKS.size()].begins_with("woman")
 
