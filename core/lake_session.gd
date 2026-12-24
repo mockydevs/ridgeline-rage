@@ -861,7 +861,11 @@ func _place_camera(delta: float) -> void:
 		var boat: Boat = taxi if _player.get_parent() == _models[taxi] else hire
 		var frame: Transform3D = boat.get_global_transform_interpolated()
 		on = Vector3(frame.origin.x, 1.5, frame.origin.z)
-		back = 8.5 if mode != Mode.DATE else 5.0
+		back = 8.5
+		if mode == Mode.DATE:
+			# Close on the two, and not on the boat.
+			on = frame * ((_player.position + _guest.position) * 0.5) + Vector3.UP * 0.75
+			back = 2.4
 		if _looked > 2.5 and mode != Mode.DATE:
 			_yaw = lerp_angle(_yaw, frame.basis.get_euler().y, 1.0 - exp(-2.0 * delta))
 	var way := Basis.from_euler(Vector3(_pitch, _yaw, 0.0))
