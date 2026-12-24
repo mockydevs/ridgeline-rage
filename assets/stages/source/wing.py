@@ -95,29 +95,42 @@ def roof(model):
         if lod == 0:
             x = -HALF + 0.05
             while x < HALF:
-                kit.box(model, at(x, 0.175, 0), V(0.018, 0.034, long + 0.02), "roof", 0.005, basis=turn, name="seam")
+                kit.box(model, at(x, 0.175, 0), V(0.018, 0.034, long + 0.02), "roof", 0.0, basis=turn, name="seam")
                 x += 0.433
-    # the slim charcoal edge all round, a little deeper in front where the name is
+    # a slim charcoal edge all round under a light metal lip; only behind the name is it deeper
     front_y = under(FRONT) + 0.09
-    kit.box(model, V(0, front_y, FRONT + 0.012), V(HALF * 2 + 0.08, 0.27, 0.05), "charcoal", 0.009, name="fascia")
-    kit.box(model, V(0, under(BACK) + 0.085, BACK - 0.012), V(HALF * 2 + 0.08, 0.18, 0.05), "charcoal", 0.009,
+    thin_y = under(FRONT) + 0.0975
+    kit.box(model, V(0, thin_y, FRONT + 0.012), V(HALF * 2 + 0.08, 0.135, 0.05), "charcoal", 0.009, name="fascia")
+    kit.box(model, V(0.1, front_y, FRONT + 0.012), V(3.3, 0.21, 0.054), "charcoal", 0.009, name="nameplate")
+    kit.box(model, V(0, under(BACK) + 0.105, BACK - 0.012), V(HALF * 2 + 0.08, 0.13, 0.05), "charcoal", 0.009,
             name="fascia")
-    # the ends are cut like a wing: fine at the back, deeper at the lifted edge, the belly swelling a little
-    belly = [(BACK - 0.035, under(BACK) - 0.005), (-0.5, under(-0.5) - 0.03), (0.6, under(0.6) - 0.045),
-             (FRONT + 0.037, under(FRONT) - 0.045)]
-    outline = belly + [(FRONT + 0.037, under(FRONT) + 0.225), (BACK - 0.035, under(BACK) + 0.195)]
+    # the ends are cut like a wing: fine at the back, a little deeper at the lifted edge
+    belly = [(BACK - 0.035, under(BACK) + 0.03), (-0.5, under(-0.5) - 0.002), (0.6, under(0.6) - 0.006),
+             (FRONT + 0.037, under(FRONT) + 0.012)]
+    outline = belly + [(FRONT + 0.037, under(FRONT) + 0.175), (BACK - 0.035, under(BACK) + 0.175)]
     for s in (-1, 1):
         kit.plate(model, outline, 0.055, V(s * (HALF + 0.02), 0, 0), Z, Y, "charcoal", name="fascia")
         if lod < 2:
-            # and a line of the stage's colour follows the belly
-            kit.square(model, [V(s * (HALF + 0.02), y - 0.006, z) for z, y in belly], 0.062, 0.026, "paint", 0.005)
+            # a line of the stage's colour follows the belly, the metal lip the top
+            kit.square(model, [V(s * (HALF + 0.02), y - 0.004, z) for z, y in belly], 0.062, 0.02, "paint", 0.005)
+            kit.square(model, [V(s * (HALF + 0.02), under(z) + 0.179, z) for z in (BACK - 0.035, FRONT + 0.037)], 0.07,
+                       0.018, "alu", 0.004, name="lip")
+    if lod < 2:
+        for z, up in ((FRONT + 0.016, under(FRONT) + 0.179), (BACK - 0.016, under(BACK) + 0.179)):
+            kit.box(model, V(0, up, z), V(HALF * 2 + 0.11, 0.018, 0.07), "alu", 0.004, name="lip")
     if lod == 2:
         kit.box(model, V(0, front_y, FRONT + 0.042), V(3.0, 0.12, 0.008), "letter", mat="lit", name="name")
         return
-    # a line of the stage's colour under the name
-    kit.box(model, V(0, front_y - 0.135 - 0.014, FRONT + 0.012), V(HALF * 2 + 0.08, 0.03, 0.056), "paint", 0.006,
+    # a line of the stage's colour under the edge
+    kit.box(model, V(0, thin_y - 0.0675 - 0.011, FRONT + 0.012), V(HALF * 2 + 0.08, 0.026, 0.056), "paint", 0.006,
             name="colourline")
-    face = FRONT + 0.0372
+    # two lamps on short arms off the front beam, over the bays
+    for x in (-2.2, 2.2):
+        y = under(FRONT) + 0.02
+        kit.square(model, [V(x, y, FRONT + 0.02), V(x, y, FRONT + 0.2)], 0.035, 0.025, "charcoal", 0.004, name="lamparm")
+        kit.box(model, V(x, y - 0.012, FRONT + 0.25), V(0.36, 0.045, 0.13), "charcoal", 0.012, name="lamphead")
+        kit.box(model, V(x, y - 0.038, FRONT + 0.25), V(0.3, 0.012, 0.09), "lens", 0.003, mat="lit", name="lamplens")
+    face = FRONT + 0.0395
     kit.text(model, "BODA BODA STAGE", V(-0.36, front_y, face), X, Y, 0.152, 0.016, weight=0.022)
     kit.text(model, "KARIBU", V(1.34, front_y - 0.033, face), X, Y, 0.086, 0.009, weight=0.02)
     kit.box(model, V(0.93, front_y, face), V(0.028, 0.17, 0.008), "yellow", 0.003, name="rule")
@@ -148,7 +161,7 @@ def roof(model):
             continue
         for s in (-1, 1):
             kit.box(model, at(x + s * 0.55, 0.19, -0.1), V(0.04, 0.062, 2.24), "alu", 0.005, basis=turn, name="rail")
-        kit.box(model, at(x, 0.238, -0.1), V(1.6, 0.038, 2.3), "alu", 0.008, basis=turn, name="panelframe")
+        kit.box(model, at(x, 0.238, -0.1), V(1.6, 0.038, 2.3), "charcoal", 0.008, basis=turn, name="panelframe")
         kit.box(model, at(x, 0.259, -0.1), V(1.54, 0.008, 2.24), "solar", 0.0, basis=turn, name="panel")
 
 
@@ -200,6 +213,12 @@ def things(model):
         for z in (3.15, 4.2):
             with kit.standing(model, x, z):
                 parts.bollard(model, x, z)
+    # what the riders have about them
+    if model.lod == 0:
+        parts.tea(model, 1.75, -1.0)
+        parts.newspaper(model, -0.45, -0.98)
+    with kit.standing(model, -2.5, -1.72):
+        parts.water(model, -2.5, -1.72)
 
 
 def build(model):
@@ -208,5 +227,5 @@ def build(model):
     roof(model)
     wall(model)
     things(model)
-    # where the warm light under the roof hangs
-    model.roof_light = [0.0, 2.25, 0.1]
+    # where the warm light of the two front lamps is cast from: a little out, so riders' faces catch it
+    model.front_lights = [[x, 2.75, 3.0] for x in (-2.2, 2.2)]

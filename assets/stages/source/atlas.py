@@ -17,14 +17,14 @@ TILES = {
     "charcoal": ((0.155, 0.165, 0.175), 0.46, 0.0, 0.45, 0.0),
     "white": ((0.90, 0.90, 0.87), 0.40, 0.0, 0.45, 0.0),
     "alu": ((0.70, 0.71, 0.72), 0.36, 0.85, 0.5, 0.0),
-    "timber": ((0.54, 0.40, 0.26), 0.6, 0.0, 1.1, 0.0),
+    "timber": ((0.49, 0.385, 0.275), 0.6, 0.0, 1.1, 0.0),
     "endgrain": ((0.48, 0.30, 0.17), 0.75, 0.0, 0.14, 0.0),
     "stone": ((0.52, 0.47, 0.40), 0.85, 0.0, 1.2, 0.0),
     "lasercut": ((0.92, 0.92, 0.92), 0.45, 0.0, 0.76, MASK),
     "rubber": ((0.075, 0.075, 0.08), 0.85, 0.0, 0.3, 0.0),
-    "roof": ((0.34, 0.37, 0.40), 0.40, 0.5, 1.2, 0.0),
+    "roof": ((0.34, 0.37, 0.40), 0.52, 0.3, 1.2, 0.0),
     "steel": ((0.60, 0.61, 0.62), 0.27, 1.0, 0.4, 0.0),
-    "solar": ((0.045, 0.07, 0.15), 0.12, 0.25, 0.66, 0.0),
+    "solar": ((0.045, 0.07, 0.15), 0.3, 0.25, 0.66, 0.0),
     "concrete": ((0.56, 0.54, 0.50), 0.9, 0.0, 0.8, 0.0),
     "red": ((0.66, 0.05, 0.035), 0.28, 0.0, 0.4, 0.0),
     "green": ((0.07, 0.36, 0.18), 0.5, 0.0, 0.4, 0.0),
@@ -131,8 +131,8 @@ def tile(name, seed):
         r += brush * 0.14 + broad * 0.1
         if name == "roof":
             streak = np.clip(noise(n, 48, seed + 6, 3) - 0.55, 0, 1)
-            rgb = mix(rgb, dust, streak * 0.45 + speck(n, 0.25, seed + 7, 90) * 0.18)
-            r += streak * 0.4
+            rgb = mix(rgb, dust, streak * 0.3)
+            r += streak * 0.2
     elif name == "timber":
         # planks run along u: long grain, a few knots, open pores
         warp = (noise(n, 3, seed + 2) - 0.5) * 0.09 + (noise(n, 9, seed + 3) - 0.5) * 0.02
@@ -143,9 +143,6 @@ def tile(name, seed):
         rgb *= (1.0 + tone * 0.22 + fine * 0.07)[..., None]
         rgb = mix(rgb, (0.34, 0.22, 0.12), late * 0.4)
         rgb = mix(rgb, (0.25, 0.13, 0.06), pores * 0.45)
-        for kx, ky, kr in ((0.22, 0.31, 0.017),):
-            d = np.hypot((x - kx) / 2.2, y - ky)
-            rgb = mix(rgb, (0.24, 0.12, 0.05), np.clip((kr - d) / kr * 2.2, 0, 1) * 0.9)
         h = -late * 0.35 - pores * 0.5 + fine * 0.1
         r += pores * 0.2 + late * -0.08
     elif name == "endgrain":
@@ -207,8 +204,8 @@ def tile(name, seed):
         finger = (np.abs((v * 20) % 1.0 - 0.5) < 0.09) & ~gap
         rgb *= (1.0 + (noise(n, 4, seed + 2) - 0.5) * 0.35 + fine * 0.05)[..., None]
         rgb[finger] = mix(rgb, (0.35, 0.40, 0.52), np.full((n, n), 0.25))[finger]
-        rgb[bus] = (0.55, 0.58, 0.64)
-        rgb[gap] = (0.62, 0.64, 0.68)
+        rgb[bus] = (0.24, 0.27, 0.34)
+        rgb[gap] = (0.26, 0.28, 0.32)
         rgb = mix(rgb, dust, np.clip(noise(n, 6, seed + 5) - 0.45, 0, 1) * 0.16)
         r[gap] = 0.45
         h = np.where(gap, 0.4, 0.0)
@@ -343,15 +340,12 @@ def decals(c):
         c.rect(box, px + 6, py + 7, px + pw + 6, py + ph + 7, (0.36, 0.25, 0.14))
         c.rect(box, px, py, px + pw, py + ph, col)
         c.text(box, title, px + pw / 2, py + 32, 22, ink, 0.17, width=pw - 24)
-        for k in range(int((ph - 80) / 19)):
-            yy = py + 66 + k * 19
-            xx = px + 14
-            while xx < px + pw - 24:
-                run = min(rng.integers(9, 34), px + pw - 14 - xx)
-                c.rect(box, xx, yy, xx + run, yy + 5, (0.36, 0.36, 0.38))
-                xx += run + 7
-                if rng.random() < 0.07:
-                    break
+        # grey lines of uneven length: print too small to read from a step away
+        for k in range(int((ph - 76) / 18)):
+            yy = py + 66 + k * 18
+            full = pw - 28
+            run = full * (rng.uniform(0.35, 0.65) if k % 4 == 3 else rng.uniform(0.82, 1.0))
+            c.rect(box, px + 14, yy, px + 14 + int(run), yy + 4, (0.45, 0.45, 0.47))
         c.disc(box, px + pw / 2, py + 9, 8, (0.75, 0.10, 0.08))
 
     box = DECALS["route"]

@@ -134,6 +134,51 @@ def sockets(model, cx, y, z):
                  0.004, "black", 6, name="cable")
 
 
+def tea(model, x, z):
+    """A thermos and two enamel cups on a bench, whose seat is at 0.45."""
+    y = 0.45
+    kit.lathe(model, V(x, y, z), Y, [(0, 0), (0.052, 0), (0.056, 0.012), (0.056, 0.22), (0.045, 0.245), (0, 0.245)],
+              "red", 12, name="thermos")
+    kit.lathe(model, V(x, y + 0.243, z), Y, [(0, 0), (0.036, 0), (0.036, 0.048), (0.028, 0.058), (0, 0.058)], "steel", 10,
+              name="thermoscap")
+    kit.tube(model, [V(x - 0.052, y + 0.19, z), V(x - 0.095, y + 0.17, z), V(x - 0.095, y + 0.08, z),
+                     V(x - 0.052, y + 0.06, z)], 0.009, "black", 6, name="handle")
+    for dx, dz in ((0.14, 0.04), (0.23, -0.05)):
+        kit.lathe(model, V(x + dx, y, z + dz), Y, [(0, 0), (0.028, 0), (0.035, 0.075), (0.03, 0.075), (0.025, 0.012),
+                                                   (0, 0.012)], "white", 10, name="cup")
+        kit.tube(model, [V(x + dx + 0.03, y + 0.06, z + dz), V(x + dx + 0.058, y + 0.043, z + dz),
+                         V(x + dx + 0.029, y + 0.022, z + dz)], 0.005, "white", 5, name="handle")
+
+
+def newspaper(model, x, z):
+    """Folded once and left on a bench."""
+    spin = Matrix.Rotation(0.3, 3, "Y")
+    kit.box(model, V(x, 0.456, z), V(0.38, 0.013, 0.27), "white", 0.004, basis=spin, name="newspaper")
+    # a headline, a picture and columns
+    for u, v, w, d, tile in ((0.0, -0.095, 0.33, 0.035, "black"), (-0.085, 0.02, 0.15, 0.13, "stone")):
+        kit.box(model, V(x, 0.463, z) + spin @ V(u, 0, v), V(w, 0.002, d), tile, 0.0, basis=spin, name="print")
+    for k in range(6):
+        kit.box(model, V(x, 0.463, z) + spin @ V(0.085, 0, -0.045 + k * 0.026), V(0.15 - (k % 3) * 0.018, 0.002, 0.007),
+                "charcoal", 0.0, basis=spin, name="print")
+
+
+def water(model, x, z):
+    """A yellow jerrycan and a bucket behind the stage."""
+    if model.lod == 2:
+        return
+    solid_box(model, (x, 0.21, z), (0.3, 0.42, 0.17))
+    solid_box(model, (x + 0.45, 0.14, z + 0.03), (0.3, 0.28, 0.3))
+    kit.box(model, V(x, 0.182, z), V(0.29, 0.37, 0.17), "yellow", 0.035, name="jerrycan")
+    kit.tube(model, [V(x - 0.09, 0.355, z), V(x - 0.085, 0.425, z), V(x + 0.035, 0.425, z), V(x + 0.04, 0.355, z)], 0.017,
+             "yellow", 8, name="jerryhandle")
+    kit.lathe(model, V(x + 0.1, 0.36, z), Y, [(0, 0), (0.028, 0), (0.028, 0.045), (0, 0.045)], "red", 10, name="jerrycap")
+    at = V(x + 0.45, 0.0, z + 0.03)
+    kit.lathe(model, at, Y, [(0, 0), (0.115, 0), (0.15, 0.27), (0.158, 0.285), (0.14, 0.285), (0.11, 0.02), (0, 0.02)],
+              "green", 14, name="bucket")
+    kit.tube(model, [at + V(-0.148, 0.265, 0), at + V(-0.09, 0.30, 0.11), at + V(0.09, 0.30, 0.11), at + V(0.148, 0.265, 0)],
+             0.005, "steel", 5, name="bail")
+
+
 def helmet(model, at, colour, turn):
     """A full-face shell drawn ring by ring, longer than wide, with a chin that comes forward and a
     dark visor let into it."""

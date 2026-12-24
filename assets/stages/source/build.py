@@ -115,7 +115,7 @@ def main():
                                   export_vertex_color="ACTIVE", export_all_vertex_colors=False,
                                   export_active_vertex_color_when_no_material=True)
         info["kinds"][name] = {"anchors": models[0].anchors, "boxes": models[0].boxes, "tubes": models[0].tubes, "lamp": models[0].lamp,
-                               "roof_light": models[0].roof_light,
+                               "front_lights": models[0].front_lights,
                                "triangles": [m.triangles() for m in models]}
     with open(os.path.join(OUT, "stages.json"), "w", newline="\n") as handle:
         json.dump(info, handle, indent=1, sort_keys=True)
