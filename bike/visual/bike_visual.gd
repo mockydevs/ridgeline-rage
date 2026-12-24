@@ -11,6 +11,10 @@ const COLOURS_ONLY: PackedStringArray = ["primary", "secondary", "frame_color", 
 
 static var _built: Dictionary[String, Dictionary] = {}
 
+## This bike's lamps at work; null unless the visual hangs on a Bike.
+var lights: BikeLights
+var player_lamps: bool = false ## set before build(): the player's bike throws the better light
+
 var _spec: BikeSpec
 var _look: BikeLook
 var _layout: BikeLayout
@@ -18,6 +22,7 @@ var _detail: int = 0
 var _dirt: float = 0.15 ## a used bike, not a showroom one
 var _meshes: Array[Dictionary] = [{}, {}, {}] ## per detail level: part name to ArrayMesh
 var _parts: Dictionary[StringName, MeshInstance3D] = {}
+var _casters: Dictionary[StringName, MeshInstance3D] = {}
 var _rest: Dictionary[StringName, Transform3D] = {} ## node transforms in bike space at rest
 
 var _steer: Node3D
@@ -38,7 +43,9 @@ func build(spec: BikeSpec, look: BikeLook) -> void:
 	for child: Node in get_children():
 		remove_child(child)
 		child.free()
+	lights = null
 	_parts.clear()
+	_casters.clear()
 	_rest.clear()
 	_meshes = [{}, {}, {}]
 	_spec = spec
@@ -65,6 +72,27 @@ func build(spec: BikeSpec, look: BikeLook) -> void:
 	_apply_meshes()
 	_apply_pose()
 	set_dirt(_dirt)
+	if get_parent() is Bike:
+		lights = BikeLights.new()
+		lights.name = "Lights"
+		lights.visual = self
+		lights.is_player = player_lamps
+		add_child(lights)
+
+
+## Where the lamps are, in bike space at rest; see BikeLamps.spots. Empty before the first build.
+func lamp_spots() -> Dictionary[StringName, Vector3]:
+	var none: Dictionary[StringName, Vector3] = {}
+	return none if _layout == null else BikeLamps.spots(_look, _layout)
+
+
+## A part's mesh node, and where it stands in bike space at rest.
+func part_node(id: StringName) -> MeshInstance3D:
+	return _parts.get(id)
+
+
+func part_rest(id: StringName) -> Transform3D:
+	return _rest[id]
 
 
 ## The look last built or repainted; null before the first build.
@@ -100,6 +128,21 @@ func set_detail(level: int) -> void:
 	_detail = clampi(level, 0, 2)
 	if _layout != null:
 		_apply_meshes()
+
+
+## Makes the meshes of every detail level now, behind a loading screen: made when first wanted, a
+## level costs more than a tenth of a second in the middle of a ride.
+func prepare_details() -> void:
+	var now: int = _detail
+	for level: int in [2, 1, 0]:
+		if _meshes[level].is_empty():
+			set_detail(level)
+	set_detail(now)
+
+
+## Whether switching to this level would build nothing.
+func has_detail(level: int) -> bool:
+	return not _meshes[level].is_empty()
 
 
 func pose(steer_angle: float, front_compression: float, rear_compression: float, front_spin: float,
@@ -140,6 +183,15 @@ func _add_part(part: StringName, parent: Node3D, parent_part: StringName = &"cha
 	node.transform = _rest[parent_part].affine_inverse() * _rest[part]
 	parent.add_child(node)
 	_parts[part] = node
+	# The garage has a single static bike. Racing multiplies each material by every
+	# moving bike and sun cascade, though only the silhouette changes the shadow.
+	if get_parent() is Bike:
+		var caster := MeshInstance3D.new()
+		caster.name = "DepthOnly"
+		caster.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+		node.add_child(caster)
+		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_casters[part] = caster
 	return node
 
 
@@ -169,8 +221,40 @@ func _apply_meshes() -> void:
 			_built.clear()
 		_built[key] = made
 	for part: StringName in _parts:
-		_parts[part].mesh = cache[part]
+		var mesh: ArrayMesh = cache[part]
+		_parts[part].mesh = mesh
+		if _casters.has(part):
+			if not mesh.has_meta(&"depth_only"):
+				mesh.set_meta(&"depth_only", _shadow_mesh(mesh, _built[key][part]))
+			_casters[part].mesh = mesh.get_meta(&"depth_only")
 	_apply_numbers()
+
+
+## Use the retained build arrays instead of asking the GPU to read the surfaces back.
+## Numbers sit on top of solid bodywork and glass does not cast an opaque shadow.
+static func _shadow_mesh(mesh: ArrayMesh, record: Array) -> ArrayMesh:
+	var vertices := PackedVector3Array()
+	var indices := PackedInt32Array()
+	for i: int in record.size():
+		var material := mesh.surface_get_material(i) as BaseMaterial3D
+		if material != null and material.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
+			continue
+		var arrays: Array = record[i][0]
+		var offset: int = vertices.size()
+		vertices.append_array(arrays[Mesh.ARRAY_VERTEX])
+		var src: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+		var start: int = indices.size()
+		indices.resize(start + src.size())
+		for j: int in src.size():
+			indices[start + j] = offset + src[j]
+	var depth := ArrayMesh.new()
+	if not indices.is_empty():
+		var merged: Array = []
+		merged.resize(Mesh.ARRAY_MAX)
+		merged[Mesh.ARRAY_VERTEX] = vertices
+		merged[Mesh.ARRAY_INDEX] = indices
+		depth.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, merged)
+	return depth
 
 
 ## Everything that decides the vertices: the detail level, the layout and every choice of the look
@@ -220,12 +304,14 @@ func _build_part(part: StringName, kit: MeshKit) -> void:
 			BikeBodywork.seat(kit, _look, at)
 			BikeBodywork.tail(kit, _look, at)
 			BikeBodywork.headlight_frame(kit, _look, at)
+			BikeLamps.chassis(kit, _look, at)
 			BikeBodywork.luggage(kit, _look, at)
 			if faired:
 				BikeBodywork.windscreen(kit, _look, at)
 		&"steering":
 			BikeRunningGear.steering(kit, _look, at)
 			BikeBodywork.headlight_steering(kit, _look, at)
+			BikeLamps.steering(kit, _look, at)
 			BikeBodywork.front_fender_fixed(kit, _look, at)
 			if not faired:
 				BikeBodywork.windscreen(kit, _look, at)

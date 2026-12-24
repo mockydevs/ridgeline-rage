@@ -17,3 +17,17 @@ enum Attack { NONE, PUNCH, KICK, SHOVE }
 var attack: Attack = Attack.NONE ## set only on the step it was asked for
 var attack_side: int = 0 ## -1 left, +1 right
 var block: bool = false ## held
+
+# Lamps. All true only on the step they were asked for.
+var high_beam: bool = false ## switch between low and high beam
+var flash: bool = false ## flash to pass
+var indicator: int = 0 ## -1 left, +1 right; the same side again cancels
+var hazards: bool = false ## all four on or off
+
+
+## Copies the lamp requests, for a step whose riding controls are taken over.
+func take_lamps(from: RiderInput) -> void:
+	high_beam = from.high_beam
+	flash = from.flash
+	indicator = from.indicator
+	hazards = from.hazards

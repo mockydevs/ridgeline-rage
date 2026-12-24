@@ -568,6 +568,7 @@ func _build_sky() -> void:
 	sky_material.sky_top_color = Color(0.22, 0.40, 0.68)
 	sky_material.sky_horizon_color = Color(0.66, 0.72, 0.80)
 	sky_material.sky_curve = 0.12
+	sky_material.sky_cover = preload("res://world/mai_mahiu/clouds.png")
 	sky_material.ground_horizon_color = Color(0.62, 0.68, 0.78)
 	sky_material.ground_bottom_color = Color(0.36, 0.30, 0.24)
 	sky_material.sun_angle_max = 7.0

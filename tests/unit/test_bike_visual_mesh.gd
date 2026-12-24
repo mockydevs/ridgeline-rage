@@ -148,6 +148,54 @@ func test_rebuilding_leaks_no_nodes_and_keeps_the_pose() -> void:
 	bike.free()
 
 
+func test_race_shadows_follow_each_opaque_moving_part() -> void:
+	var parent := Bike.new()
+	var bike := BikeVisual.new()
+	parent.add_child(bike)
+	bike.build(BikeSpec.new(), _loaded_look())
+	var casters: Array[Node] = bike.find_children("DepthOnly", "MeshInstance3D", true, false)
+	check(casters.size() == 7, "one caster per moving part")
+	var first: Array[Mesh] = []
+	for level: int in [0, 1, 2, 0]:
+		bike.set_detail(level)
+		bike.pose(0.3, 0.05, 0.04, 0.8, 1.2)
+		for i: int in casters.size():
+			var caster := casters[i] as MeshInstance3D
+			var part := caster.get_parent() as MeshInstance3D
+			check(caster.transform.is_equal_approx(Transform3D.IDENTITY), "inherits part motion")
+			check(part.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF, "no double shadow")
+			check(caster.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY, "depth only")
+			if level == 0:
+				if first.size() == i:
+					first.append(caster.mesh)
+				else:
+					check(caster.mesh == first[i], "reuses original depth mesh on return")
+			_check_shadow_geometry(part.mesh as ArrayMesh, caster.mesh)
+	parent.free()
+
+
+func _check_shadow_geometry(source: ArrayMesh, depth: Mesh) -> void:
+	var expected := PackedVector3Array()
+	var indices := PackedInt32Array()
+	for i: int in (source.get_meta(&"roles") as Array).size():
+		var material := source.surface_get_material(i) as BaseMaterial3D
+		if material != null and material.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
+			continue
+		var arrays: Array = source.surface_get_arrays(i)
+		var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var triangles: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+		for j: int in triangles:
+			indices.append(j + expected.size())
+		expected.append_array(points)
+	if expected.is_empty():
+		check(depth.get_surface_count() == 0, "empty parts stay empty")
+		return
+	check(depth.get_surface_count() == 1, "a single shadow surface")
+	var shadow: Array = depth.surface_get_arrays(0)
+	check(shadow[Mesh.ARRAY_VERTEX] == expected, "all opaque surfaces keep their exact silhouette")
+	check(shadow[Mesh.ARRAY_INDEX] == indices, "triangle winding and offsets are preserved")
+
+
 func test_full_detail_builds_in_time() -> void:
 	# The first build also compiles the shader and fills the material cache.
 	var warm := BikeVisual.new()
@@ -172,7 +220,7 @@ func test_scanned_textures_are_present_and_within_memory() -> void:
 		for node: MeshInstance3D in _meshes(bike):
 			for s: int in node.mesh.get_surface_count():
 				var mat: ShaderMaterial = node.mesh.surface_get_material(s) as ShaderMaterial
-				if mat == null:
+				if mat == null or BikeLamps.is_lamp(mat):
 					continue
 				for map: String in ["scan_color", "scan_normal", "scan_rough", "scuff_rough"]:
 					var texture: Texture2D = mat.get_shader_parameter(map) as Texture2D
