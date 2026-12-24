@@ -41,18 +41,18 @@ static func every() -> Array[Info]:
 	if _maps.is_empty():
 		_maps.append(Info.new(MAI_MAHIU, "Mai Mahiu escarpment", 2048.0, true,
 				func() -> Node3D: return MaiMahiu.new()))
+		_add_place(HELLS_GATE, "Hell's Gate gorge", 2048.0, true)
 		_maps.append(Info.new(TEST_PARK, "Test park", 256.0, false, func() -> Node3D: return TestPark.new()))
-		_add_place(HELLS_GATE, "Hell's Gate gorge", 2048.0)
 		_add_city(KISUMU, "Kisumu")
 		_add_city(MBITA, "Mbita and Rusinga")
 		_add_city(HOMA_BAY, "Homa Bay")
 	return _maps
 
 
-## A place from world/places, not offered until it has been approved.
-static func _add_place(id: StringName, title: String, half_extent: float) -> void:
+## A place from world/places, offered to players once it has been approved.
+static func _add_place(id: StringName, title: String, half_extent: float, approved: bool = false) -> void:
 	var entry := Info.new(id, title, half_extent, true, func() -> Node3D: return RegionMap.new(id))
-	entry.listed = false
+	entry.listed = approved
 	_maps.append(entry)
 
 
