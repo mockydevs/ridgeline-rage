@@ -9,6 +9,23 @@ const DROP: float = 0.7660 ## cosine of it
 var _points: PackedVector3Array = [Vector3.ZERO, Vector3.ZERO, Vector3.ZERO]
 var _normals: PackedVector3Array = [Vector3.UP, Vector3.UP, Vector3.UP]
 var _depths: PackedFloat32Array = [0.0, 0.0, 0.0]
+var _bias: float = 0.0 ## how much deeper the rays found the ground than its plane under the hub
+
+
+## Between two looks at the ground: the same plane, met by the wheel where the car has moved it. False
+## when there is nothing to go on and the wheel has to look.
+func follow(hub_world: Vector3, up: Vector3, dt: float) -> bool:
+	var facing: float = up.dot(normal)
+	if not contact or facing < 0.5:
+		return false
+	var below: float = (point - hub_world).dot(normal) / facing
+	var needed: float = below + radius + _bias
+	if needed <= 0.0:
+		return false
+	point = hub_world + up * below
+	compression_velocity = clampf((needed - compression) / dt, -MAX_CLOSING_SPEED, MAX_CLOSING_SPEED)
+	compression = needed
+	return true
 
 
 func sense(space: PhysicsDirectSpaceState3D, hub_world: Vector3, up: Vector3, forward: Vector3, dt: float) -> void:
@@ -55,3 +72,5 @@ func sense(space: PhysicsDirectSpaceState3D, hub_world: Vector3, up: Vector3, fo
 	compression_velocity = clampf((best - compression) / dt, -MAX_CLOSING_SPEED, MAX_CLOSING_SPEED)
 	compression = best
 	contact = true
+	var facing: float = up.dot(normal)
+	_bias = best - ((point - hub_world).dot(normal) / facing + radius) if facing >= 0.5 else 0.0

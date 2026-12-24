@@ -27,7 +27,7 @@ var input: CarInput
 var ground: Object ## anything with surface_at(Vector3) -> SurfaceSpec
 var speed_sensitive_steering: bool = true ## off, full steer is full lock at any speed
 
-var wheels: Array[WheelProbe] = []
+var wheels: Array[CarWheel] = []
 var drivetrain: CarDrivetrain
 var steer_angle: float = 0.0 ## of the mean front wheel, rad, right positive
 var wheel_angles: PackedFloat32Array = [0.0, 0.0, 0.0, 0.0]
@@ -36,6 +36,7 @@ var body_contacts: int = 0
 var last_step_usec: int = 0
 
 var _sag: PackedFloat32Array = [0.0, 0.0] ## front, rear
+var _tick: int = 0
 var _neutral: CarInput = CarInput.new()
 # Working values of one step for the four wheels, kept so that no step has to make them.
 var _loads: PackedFloat32Array = [0.0, 0.0, 0.0, 0.0]
@@ -113,6 +114,7 @@ func place(at: Transform3D) -> void:
 	wheel_angles.fill(0.0)
 	braking = false
 	drivetrain.reset()
+	_tick = 0
 	for i: int in 4:
 		wheels[i].clear()
 		wheels[i].compression = static_sag(i)
@@ -163,9 +165,14 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 
 	var space: PhysicsDirectSpaceState3D = state.get_space_state()
 	var grounded: int = 0
+	_tick += 1
 	for i: int in 4:
 		_heading[i] = forward if wheel_angles[i] == 0.0 else forward.rotated(up, -wheel_angles[i])
-		wheels[i].sense(space, origin + b * wheels[i].hub, up, _heading[i], dt)
+		# A wheel on the ground looks every other step, two at a time on the diagonal: the rays are the
+		# dearest thing the car does, and in 8 ms the ground under a wheel stays the same plane.
+		var hub: Vector3 = origin + b * wheels[i].hub
+		if (i == 0 or i == 3) == (_tick % 2 == 0) or not wheels[i].follow(hub, up, dt):
+			wheels[i].sense(space, hub, up, _heading[i], dt)
 		grounded += int(wheels[i].contact)
 
 	_load_springs()
