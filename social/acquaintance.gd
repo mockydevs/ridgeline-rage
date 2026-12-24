@@ -20,6 +20,7 @@ var taste: StringName ## "man", "woman" or "any": whom they could fall for
 var likes: Array[StringName] = []
 var bored_by: StringName
 var patience: int ## things they listen to in one talk
+var dances_at: float ## liking from which they dance with somebody
 
 var stage: Stage = Stage.STRANGER
 var liking: float = 0.0 ## -100 to 100
@@ -30,6 +31,7 @@ var _left: int = 0
 var _greeted: bool = false
 var _refused: bool = false
 var _pressed: bool = false
+var _sits_out: bool = false ## does not want to dance this evening
 var _said: Dictionary = {}
 
 
@@ -44,6 +46,7 @@ func _init(who: int) -> void:
 		likes.append(left.pop_at(rng.randi() % left.size()))
 	bored_by = left[rng.randi() % left.size()]
 	patience = rng.randi_range(5, 8)
+	dances_at = rng.randf_range(0.0, 28.0)
 
 
 ## A new talk, on another occasion. good_name: -1 to 1, what people say about the player.
@@ -52,6 +55,7 @@ func meet(good_name: float = 0.0) -> void:
 	_greeted = stage != Stage.STRANGER
 	_refused = false
 	_pressed = false
+	_sits_out = false
 	_said.clear()
 
 
@@ -112,6 +116,28 @@ func ask_out(plays: StringName) -> Answer:
 		return _refuse()
 	_grow(Stage.DATING)
 	return Answer.YES
+
+
+## A no to a dance is only about the dance; asking again is pressing on.
+func ask_dance() -> Answer:
+	if _over():
+		return Answer.LEFT
+	if _sits_out:
+		return _pressed_on()
+	if liking < dances_at:
+		_sits_out = true
+		return Answer.NO
+	return Answer.YES
+
+
+func sits_out() -> bool:
+	return _sits_out
+
+
+## After a dance. well: 0 to 1.
+func danced(well: float) -> void:
+	_like(lerpf(-3.0, 14.0, well))
+	_left = 0
 
 
 ## Only between two who are seeing each other. A no costs nothing.

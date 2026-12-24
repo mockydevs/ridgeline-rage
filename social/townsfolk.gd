@@ -8,9 +8,10 @@ const NAMES: Dictionary = {
 	"man": ["Otieno", "Kamau", "Wafula", "Juma", "Kiprop", "Omondi", "Mutua", "Baraka"],
 }
 ## Who stands about: figures of Person.NAMES.
-const LOOKS: Array[String] = ["woman3", "man_b", "woman2", "woman7_b", "woman4_b", "man2_b", "woman_b", "woman5"]
+const LOOKS: Array[String] = ["woman3_b", "man3_b", "woman2", "woman7_b", "woman4_b", "man2_b", "woman6_b", "woman5"]
 const NEAR: float = 2.4 ## m at which one can talk
 
+var looks: Array[String] = LOOKS
 var people: Array[Person] = []
 var _numbers: Array[int] = []
 
@@ -21,7 +22,7 @@ func setup(place: StringName, spots: PackedVector3Array, middle: Vector3, known:
 		var number: int = hash(place) % 100000 + n
 		var person := Person.new()
 		add_child(person)
-		person.setup_as(LOOKS[n % LOOKS.size()])
+		person.setup_as(look_of(n))
 		person.global_position = spots[n]
 		_face(person, middle)
 		people.append(person)
@@ -52,11 +53,11 @@ func name_of(n: int) -> String:
 
 
 func look_of(n: int) -> String:
-	return LOOKS[n % LOOKS.size()]
+	return looks[n % looks.size()]
 
 
 func is_woman(n: int) -> bool:
-	return LOOKS[n % LOOKS.size()].begins_with("woman")
+	return look_of(n).begins_with("woman")
 
 
 func turn_to(n: int, at: Vector3) -> void:

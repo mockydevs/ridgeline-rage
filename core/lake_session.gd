@@ -7,7 +7,7 @@ extends Node3D
 signal quit_requested ## unheard when the session runs alone, which then quits by itself
 signal menu_requested
 
-enum Mode { WALK, DRIVE, RIDE, BUSY, TALK, DATE }
+enum Mode { WALK, DRIVE, RIDE, BUSY, TALK, DATE, DANCE }
 
 const PEOPLE_KG: float = 70.0
 const REACH: float = 4.5 ## m from a boat at which one can get in
@@ -23,6 +23,9 @@ const REGRIPS: float = 0.09 ## of its grip a second
 const CARE: int = 200 ## shillings, for being fished out
 const MESSAGE_S: float = 5.0
 const LOOK_SPEED: float = 0.0032 ## rad a pixel
+const CLUB_AT: StringName = &"kisumu"
+const CLUB_HIGH: float = 400.0 ## m over the lake, where the club's room is
+const SODA: int = 50 ## shillings
 const HELP: String = "W A S D: walk or steer     Shift: run     Mouse: look round     F: get in, get out, talk     Left mouse or E: hit\n1 to 5: choose     T: skip the taxi ride     C: man or woman     Esc: pause     F1: hide this"
 
 ## What the player asks for in one physics step. Tests fill it themselves with `sampling` off.
@@ -60,6 +63,8 @@ var memory: String = "" ## the file that keeps `known` when the game is closed; 
 var known: Dictionary = {} ## number -> Acquaintance: whom the player has met
 var talk: Conversation ## the one going on, or null
 var date: BoatDate ## somebody comes along in the hired boat, or null
+var club: Club ## when the player is inside, or null
+var dance: Dance ## the one going on, or null
 var holder: Beast ## has the player in its jaws
 
 var _models: Dictionary = {} # Boat -> BoatModel
@@ -99,6 +104,10 @@ var _message: Label
 var _box: ChoiceBox
 var _spoken_to: int = -1
 var _pair: Array[Together] = []
+var _outside: Townsfolk ## the people on the pier while the player is in the club
+var _club_front: Node3D
+var _ring: BeatRing
+var _partners: Array[Dancer] = [] ## the player and who dances with them
 var _talk_ends: float = 0.0
 var _message_left: float = 0.0
 var _prompt: Label
@@ -241,10 +250,23 @@ func _load_place(id: StringName) -> void:
 	add_child(folk)
 	folk.setup(id, _standing_spots(), Landings.ALL[id]["stand"], known)
 	walker.depth_at = map.water_depth
+	if _club_front != null:
+		_club_front.free()
+		_club_front = null
+	if id == CLUB_AT:
+		_club_front = Club.front(sampling)
+		add_child(_club_front)
+		_club_front.transform = club_door()
 	_moor(hire, "hire")
 	_moor(taxi, "taxi")
 	if not aboard:
 		_gather_fares()
+
+
+## The club's door on the pier, looking out to the boats.
+static func club_door() -> Transform3D:
+	var way: Vector3 = Landings.ALL[CLUB_AT]["way"]
+	return Transform3D(Basis.looking_at(way), (Landings.ALL[CLUB_AT]["stand"] as Vector3) - way * 32.5 + way.cross(Vector3.UP) * 2.4)
 
 
 ## Dry places for people, about where the pier meets the land.
@@ -387,6 +409,10 @@ func offer() -> Array:
 	match mode:
 		Mode.WALK:
 			var at: Vector3 = walker.global_position
+			if club != null:
+				return _offer_inside(at)
+			if _club_front != null and _flat(at, club_door().origin) < 2.6:
+				return [&"enter", "F: go into %s" % Club.TITLE]
 			if _away(at, hire) < REACH and _away(at, hire) <= _away(at, taxi):
 				if fares_to != &"" and not aboard and _flat(at, Landings.ALL[place]["hire"]) < 20.0:
 					return [&"drive", "F: take the boat. %d people want to go to %s, %d shillings" % [fares.size(), Landings.title(fares_to), _fares_pay()]]
@@ -407,6 +433,18 @@ func offer() -> Array:
 				return [&"dock", "F: tie up and get out"]
 			if _shore(hire.global_position, 1.0) != Vector3.INF:
 				return [&"beach", "F: get out here"]
+	return []
+
+
+func _offer_inside(at: Vector3) -> Array:
+	var here: Vector3 = club.global_transform.affine_inverse() * at
+	if _flat(here, Club.DOOR) < 1.4:
+		return [&"leave", "F: go out to the pier"]
+	var someone: int = folk.near(at)
+	if someone >= 0:
+		return [&"talk", "F: talk to %s" % (folk.name_of(someone) if _acquaintance(someone).stage > Acquaintance.Stage.STRANGER else ("her" if folk.is_woman(someone) else "him"))]
+	if absf(here.x - Club.BAR.x) < 1.2 and absf(here.z - Club.BAR.z) < 3.4:
+		return [&"soda", "F: a cold soda, %d shillings" % SODA]
 	return []
 
 
@@ -458,6 +496,17 @@ func act() -> void:
 			var at: Vector3 = _shore(hire.global_position, 1.0)
 			walker.place(at + Vector3.UP * 0.1, at - hire.global_position)
 			_start_walking()
+		&"enter":
+			_enter_club()
+		&"leave":
+			_leave_club()
+		&"soda":
+			if money < SODA:
+				say("Water is free, she says, and pours you a glass.")
+			else:
+				money -= SODA
+				vitals.health = minf(vitals.health + 10.0, Vitals.FULL)
+				say("Cold and sweet. Now the dance floor?")
 		&"talk":
 			_start_talking(folk.near(walker.global_position))
 		&"climb":
@@ -472,13 +521,15 @@ func _acquaintance(n: int) -> Acquaintance:
 func _start_talking(n: int) -> void:
 	mode = Mode.TALK
 	walker.wish = Vector3.ZERO
+	if club != null and n < Club.DANCING:
+		club.dancers[n].on = false
 	folk.turn_to(n, walker.global_position)
 	var way: Vector3 = folk.people[n].global_position - walker.global_position
 	walker.rotation.y = atan2(-way.x, -way.z)
 	# From over the shoulder, so that both are seen.
 	_yaw = walker.rotation.y + 0.45
 	_pitch = -0.08
-	talk = Conversation.new(_acquaintance(n), folk.name_of(n), StringName(plays))
+	talk = Conversation.new(_acquaintance(n), folk.name_of(n), StringName(plays), club != null)
 	_talk_ends = 0.0
 	_message.visible = false
 	_message_left = 0.0
@@ -493,9 +544,15 @@ func _go_on_talking(delta: float) -> void:
 		_talk_ends += delta
 		if _talk_ends > 2.5 or wish.act or wish.pick > 0:
 			var together: bool = talk.going_out
+			var dances: bool = talk.dancing
 			talk = null
 			_box.close()
 			mode = Mode.WALK
+			if dances:
+				_start_dancing(_spoken_to)
+				return
+			if club != null and _spoken_to < Club.DANCING:
+				club.dancers[_spoken_to].on = true
 			if together:
 				_go_out(folk.near(walker.global_position))
 		return
@@ -508,6 +565,117 @@ func _go_on_talking(delta: float) -> void:
 	face.smile = clampf(talk.who.liking / 60.0, 0.0, 0.9)
 	if talk.over:
 		_keep()
+
+
+# The club.
+
+func _enter_club() -> void:
+	mode = Mode.BUSY
+	_message.visible = false
+	_message_left = 0.0
+	walker.wish = Vector3.ZERO
+	_black_text.text = Club.TITLE
+	await _fade(1.0)
+	club = Club.new()
+	add_child(club)
+	club.global_position = (Landings.ALL[place]["stand"] as Vector3) * Vector3(1.0, 0.0, 1.0) + Vector3.UP * CLUB_HIGH
+	club.setup(known, sampling)
+	_outside = folk
+	folk = club.folk
+	_show_lake(false)
+	walker.place(club.global_transform * (Club.DOOR + Vector3(0.0, 0.05, -0.6)), Vector3(0.35, 0.0, -1.0))
+	_yaw = walker.rotation.y
+	_pitch = -0.10
+	_camera.environment = Club.air()
+	mode = Mode.WALK
+	say("%s. F on somebody to talk or to ask for a dance, F at the bar for a soda." % Club.TITLE)
+	await _fade(0.0)
+
+
+func _leave_club() -> void:
+	mode = Mode.BUSY
+	walker.wish = Vector3.ZERO
+	_black_text.text = ""
+	await _fade(1.0)
+	_keep()
+	folk = _outside
+	_outside = null
+	club.free()
+	club = null
+	_show_lake(true)
+	_camera.environment = null
+	var door: Transform3D = club_door()
+	walker.place(door * Vector3(0.0, 0.1, -1.6), -door.basis.z)
+	_yaw = walker.rotation.y
+	mode = Mode.WALK
+	await _fade(0.0)
+
+
+## Nothing outside is seen or lights the room while the player is in the club.
+func _show_lake(on: bool) -> void:
+	for thing: Node3D in [map, _fishers, life, _outside if not on else folk, hire, taxi, _club_front]:
+		thing.visible = on
+	_club_front.process_mode = Node.PROCESS_MODE_INHERIT if on else Node.PROCESS_MODE_DISABLED
+
+
+func _start_dancing(n: int) -> void:
+	mode = Mode.DANCE
+	var partner: Person = folk.people[n]
+	# On the dance floor, opposite each other.
+	var middle: Vector3 = club.global_transform * Vector3(1.0, 0.0, 1.35)
+	walker.place(middle + Vector3(-Dancer.APART * 0.5, 0.02, 0.0), Vector3.RIGHT)
+	walker.held = true
+	partner.global_position = middle + Vector3(Dancer.APART * 0.5, 0.0, 0.0)
+	folk.turn_to(n, walker.global_position)
+	var mine: Dancer = Dancer.of(walker.person, club.beat, 0)
+	var theirs: Dancer = club.dancers[n] if n < Club.DANCING else Dancer.of(partner, club.beat, n)
+	Dancer.couple(mine, theirs)
+	mine.on = true
+	theirs.on = true
+	_partners = [mine, theirs]
+	for other: int in Club.DANCING:
+		# Room for the two.
+		if other != n and _flat(folk.people[other].global_position, middle) < 1.3:
+			folk.people[other].global_position += (folk.people[other].global_position - middle).normalized() * 1.0
+	dance = Dance.new(int(club.off_step().y))
+	_ring.visible = true
+	_yaw = 0.25
+	_pitch = -0.10
+	say("F on every closing ring. T: stop dancing.")
+
+
+func _go_on_dancing() -> void:
+	var now: Vector2 = club.off_step()
+	var step: int = int(now.y)
+	_ring.nearness = clampf(1.0 - absf(now.x) * club.bpm / 60.0, 0.0, 1.0) if now.x <= 0.0 else clampf(1.0 - now.x * 8.0, 0.0, 1.0)
+	if wish.act and step >= dance.first:
+		if dance.press(now.x, step):
+			_ring.good = 1.0
+	for one: Dancer in _partners:
+		one.energy = 0.55 + 0.7 * clampf(float(dance.hits - dance.misses) / maxf(step - dance.first + 1.0, 4.0), 0.0, 1.0)
+	if dance.over(step) or wish.skip:
+		_stop_dancing()
+
+
+func _stop_dancing() -> void:
+	var n: int = _spoken_to
+	var well: float = dance.score()
+	_acquaintance(n).danced(well)
+	_keep()
+	_partners[0].let_go()
+	_partners[0].on = false
+	_partners[0].queue_free()
+	if n < Club.DANCING:
+		_partners[1].energy = 0.9
+	else:
+		_partners[1].on = false
+		_partners[1].queue_free()
+	_partners.clear()
+	dance = null
+	_ring.visible = false
+	walker.held = false
+	mode = Mode.WALK
+	say("%s: %s" % [folk.name_of(n), "Where did you learn that? Again, later!" if well > 0.7 else ("That was fun. Thank you!" if well > 0.3 else "My poor feet! But thank you for asking.")])
 
 
 ## Into the boat with somebody, from wherever on the landing the two were talking.
@@ -787,11 +955,16 @@ func _physics_process(delta: float) -> void:
 			_go_on_talking(delta)
 		Mode.DATE:
 			_go_on_dating(delta)
+		Mode.DANCE:
+			_go_on_dancing()
 		Mode.WALK:
 			var way: Vector3 = Basis(Vector3.UP, _yaw) * Vector3(wish.move.x, 0.0, -wish.move.y)
 			walker.wish = way
 			walker.running = wish.run
-			_mind_the_water(delta)
+			if club == null:
+				_mind_the_water(delta)
+			else:
+				vitals.step(delta)
 			if not choices.is_empty() and _away(walker.global_position, taxi) > REACH * 1.5:
 				choices.clear()
 		Mode.DRIVE:
@@ -1071,6 +1244,10 @@ func _place_camera(delta: float) -> void:
 		on = walker.get_global_transform_interpolated().origin + Vector3.UP * 1.55
 		if mode == Mode.TALK:
 			back = 1.9
+		elif mode == Mode.DANCE:
+			on = (_partners[0].person.global_position + _partners[1].person.global_position) * 0.5 + Vector3.UP * 1.15
+			back = 3.1
+			lens = 50.0
 	else:
 		var boat: Boat = taxi if _player.get_parent() == _models[taxi] else hire
 		var frame: Transform3D = boat.get_global_transform_interpolated()
@@ -1229,6 +1406,8 @@ func _build_overlay() -> void:
 	_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_box = ChoiceBox.new()
 	root.add_child(_box)
+	_ring = BeatRing.new()
+	root.add_child(_ring)
 	_help = _label(root, 18, Control.PRESET_BOTTOM_LEFT, Vector2(20.0, -16.0))
 	_help.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_help.text = HELP

@@ -46,13 +46,16 @@ var plays: StringName ## "man" or "woman", the player
 var words: String ## what they said last
 var over: bool = false
 var going_out: bool = false ## they come along for a boat ride
+var dancing: bool = false ## they come along to the dance floor
+var at_club: bool ## where one asks for a dance, and nobody has a boat
 
 var _topics: Array[StringName] = []
 var _answers: Array[StringName] = []
 var _turns: int = 0
 
 
-func _init(with: Acquaintance, called: String, player: StringName) -> void:
+func _init(with: Acquaintance, called: String, player: StringName, p_at_club: bool = false) -> void:
+	at_club = p_at_club
 	who = with
 	name = called
 	plays = player
@@ -88,6 +91,8 @@ func answers() -> PackedStringArray:
 				result.append("Ask for the phone number")
 			&"outing":
 				result.append("Invite them for a boat ride")
+			&"dance":
+				result.append("Ask for a dance")
 			&"date":
 				result.append("Ask them out")
 			&"bye":
@@ -114,6 +119,14 @@ func pick(which: int) -> void:
 			going_out = true
 			over = true
 			return
+		&"dance":
+			answer = who.ask_dance()
+			if answer == Acquaintance.Answer.YES:
+				words = "This song? Yes! Come."
+				dancing = true
+				over = true
+				return
+			words = "Not now, I am only watching tonight."
 		&"compliment":
 			answer = who.compliment()
 			words = _any(PRAISED if answer == Acquaintance.Answer.WARM else TOO_SOON)
@@ -140,11 +153,13 @@ func pick(which: int) -> void:
 
 func _offer() -> void:
 	_answers = [_topics[0], _topics[1], &"compliment", _step_closer(), &"bye"]
+	if at_club and not who.sits_out():
+		_answers[1] = &"dance"
 
 
 func _step_closer() -> StringName:
 	if who.stage == Acquaintance.Stage.DATING:
-		return &"outing"
+		return &"outing" if not at_club else _topics[2]
 	return &"date" if who.number_given else &"number"
 
 
