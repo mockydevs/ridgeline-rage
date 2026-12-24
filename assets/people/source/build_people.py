@@ -317,6 +317,10 @@ def dye(source, suit, colours, name, size):
     cloth = blue & (light > np.median(light[blue]) * 0.72)
     collar = blue & ~cloth
     shirt, trim, pattern = [np.array(c) if not isinstance(c, str) else c for c in colours]
+    # Seams reach a little past the cut of the cloth: there is shirt there too, not the picture's ground.
+    ground = rgb[int(3 * unit), int(3 * unit)].copy()
+    bare = worn & (np.abs(rgb - ground).max(axis=2) < 0.03)
+    rgb[bare] = shirt
     base = printed(x, y, shirt, trim) if pattern else np.ones((size, size, 3), np.float32) * shirt
     shade = light / np.median(light[cloth])
     for where, colour, level in ((cloth, base, shade), (collar, trim[None, None] * np.ones_like(base), light / max(np.median(light[collar]), 0.01)),

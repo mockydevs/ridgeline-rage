@@ -116,6 +116,7 @@ func set_wet(amount: float) -> void:
 		var look := part.material_override as StandardMaterial3D
 		var cloth: bool = part.name in [&"Clothes", &"Skirt"]
 		look.roughness = lerpf(dry.roughness, 0.55 if cloth else 0.3, amount)
+		look.metallic_specular = lerpf(dry.metallic_specular, 0.5, amount) # dry cotton hardly shines
 		look.albedo_color = dry.albedo_color.lerp(dry.albedo_color * Color(0.6, 0.6, 0.63), amount if cloth or part.name == &"Hair" else 0.0)
 
 
@@ -205,7 +206,7 @@ static func _look(called: String, part: String) -> StandardMaterial3D:
 	look.roughness = {"Skin": 0.52, "Eyes": 0.08, "Shoes": 0.6, "Jacket": 0.55, "Teeth": 0.4, "Hair": 0.5}.get(part, 0.9)
 	if part == "Skirt":
 		look.cull_mode = BaseMaterial3D.CULL_DISABLED
-	look.metallic_specular = {"Clothes": 0.35, "Hair": 0.22, "Crop": 0.15, "Skin": 0.42}.get(part, 0.5)
+	look.metallic_specular = {"Clothes": 0.1, "Skirt": 0.15, "Hair": 0.22, "Crop": 0.15, "Skin": 0.42}.get(part, 0.5)
 	if key != picture:
 		look.albedo_color = TINTS[who]
 	if part == "Teeth":
