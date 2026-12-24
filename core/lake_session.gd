@@ -90,6 +90,7 @@ var _bows: Dictionary = {} # Boat -> its two splashes at the bow
 var _strokes: Splash ## where the swimmer's arms go in
 var _was_wet: bool = false
 var _camera: Camera3D
+var _soft := CameraAttributesPractical.new()
 var _yaw: float = 0.0
 var _pitch: float = -0.22
 var _looked: float = 10.0 ## s since the view was last turned by hand
@@ -545,6 +546,10 @@ func _sit_together() -> void:
 		person.reaching_back = false
 		person.transform = Transform3D(Basis(Vector3.UP, 0.30 * (who * 2 - 1)), Vector3((who * 2 - 1) * 0.255, at.y, at.z))
 	_pair = Together.pair(_player, _guest)
+	# The boat lies still: the jackets come off.
+	_wear_jacket(_player, false)
+	_wear_jacket(_guest, false)
+	_light_faces(true)
 	_talk_ends = 0.0
 	_yaw = face_it + PI - 0.35
 	_pitch = -0.06
@@ -555,17 +560,51 @@ func _sit_together() -> void:
 	await _fade(0.0)
 
 
+func _wear_jacket(person: Person, on: bool) -> void:
+	for part: Node in person.find_children("Jacket", "MeshInstance3D", true, false):
+		(part as MeshInstance3D).visible = on
+
+
+## Two soft lamps for faces in the dusk, as a film would have: a warm one in front, a cool edge from behind.
+func _light_faces(on: bool) -> void:
+	for lamp: Node in hire.find_children("FaceLight*", "SpotLight3D", false, false):
+		lamp.free()
+	if not on:
+		return
+	var middle: Vector3 = (_player.position + _guest.position) * 0.5 + Vector3.UP * 0.95
+	for n: int in 2:
+		var lamp := SpotLight3D.new()
+		lamp.name = "FaceLight%d" % n
+		lamp.light_color = [Color(1.0, 0.80, 0.63), Color(0.72, 0.76, 1.0)][n]
+		lamp.light_energy = [2.6, 2.2][n]
+		lamp.light_size = 0.4
+		lamp.light_specular = 0.6
+		lamp.spot_range = 5.0
+		lamp.spot_angle = 26.0
+		lamp.spot_angle_attenuation = 0.6
+		lamp.shadow_enabled = n == 0
+		lamp.shadow_blur = 2.5
+		lamp.position = middle + [Vector3(-1.1, 0.95, -2.0), Vector3(1.0, 0.9, 1.7)][n]
+		hire.add_child(lamp)
+		lamp.look_at(hire.global_transform * middle)
+
+
 func _go_on_dating(delta: float) -> void:
 	hire.throttle = 0.0
 	hire.steer = 0.0
 	if date.over:
 		_talk_ends += delta
-		if _talk_ends > {BoatDate.Ending.HOME: 2.0, BoatDate.Ending.HANDS: 8.0, BoatDate.Ending.KISS: 5.5}[date.ending]:
+		if _talk_ends > {BoatDate.Ending.HOME: 2.0, BoatDate.Ending.HANDS: 8.0, BoatDate.Ending.KISS: 8.0}[date.ending]:
 			_come_home()
 		elif _talk_ends > 1.6 and date.ending != BoatDate.Ending.HOME:
 			# Nobody else is needed now: the words go, and the view with them.
 			_box.close()
 			_help.visible = false
+			if date.ending == BoatDate.Ending.HANDS:
+				# Only the sun, for this one.
+				var lamp := hire.get_node_or_null("FaceLight0") as SpotLight3D
+				if lamp != null:
+					lamp.light_energy = move_toward(lamp.light_energy, 0.3, delta)
 		return
 	if wish.pick == 0:
 		return
@@ -602,6 +641,8 @@ func _end_date() -> void:
 		one.on = false
 		one.queue_free()
 	_pair.clear()
+	_light_faces(false)
+	_wear_jacket(_player, true)
 	_sit(_player, hire, 8)
 	_keep()
 	folk.people[date.number].visible = true
@@ -1024,6 +1065,8 @@ func _process(delta: float) -> void:
 func _place_camera(delta: float) -> void:
 	var on: Vector3
 	var back: float = 3.4
+	var lens: float = 68.0
+	_camera.attributes = null
 	if mode in [Mode.WALK, Mode.TALK] or not (hire.visible and _player.visible):
 		on = walker.get_global_transform_interpolated().origin + Vector3.UP * 1.55
 		if mode == Mode.TALK:
@@ -1036,14 +1079,23 @@ func _place_camera(delta: float) -> void:
 		if mode == Mode.DATE:
 			# Close on the two, and not on the boat.
 			on = frame * ((_player.position + _guest.position) * 0.5) + Vector3.UP * 0.75
-			back = 2.1
+			back = 2.6
+			lens = 44.0
 			if date != null and date.over and date.ending != BoatDate.Ending.HOME and _talk_ends > 0.0:
 				# The kiss from close by; the sunset over their shoulders, in front of the engine.
 				var kiss: bool = date.ending == BoatDate.Ending.KISS
-				_yaw = lerp_angle(_yaw, frame.basis.get_euler().y + (PI - 0.12 if kiss else 0.10), 1.0 - exp(-1.6 * delta))
-				_pitch = lerpf(_pitch, 0.0 if kiss else -0.07, 1.0 - exp(-1.6 * delta))
-				back = lerpf(2.1, 1.25 if kiss else 1.15, smoothstep(0.0, 3.0, _talk_ends))
-				on += Vector3.UP * (0.16 if kiss else 0.34)
+				_yaw = lerp_angle(_yaw, frame.basis.get_euler().y + (PI - 0.42 + 0.085 * _talk_ends if kiss else 0.10), 1.0 - exp(-1.6 * delta))
+				_pitch = lerpf(_pitch, -0.02 if kiss else -0.07, 1.0 - exp(-1.6 * delta))
+				back = lerpf(2.6, 1.75 if kiss else 1.15, smoothstep(0.0, 3.0, _talk_ends))
+				lens = lerpf(44.0, 33.0 if kiss else 62.0, smoothstep(0.0, 3.0, _talk_ends))
+				if kiss:
+					# What is far behind them goes soft.
+					_soft.dof_blur_far_distance = back + 0.7
+					_soft.dof_blur_far_transition = 3.0
+					_soft.dof_blur_far_enabled = true
+					_soft.dof_blur_amount = 0.07
+					_camera.attributes = _soft
+				on += Vector3.UP * (0.21 if kiss else 0.34)
 		if _looked > 2.5 and mode != Mode.DATE:
 			_yaw = lerp_angle(_yaw, frame.basis.get_euler().y, 1.0 - exp(-2.0 * delta))
 	if holder != null:
@@ -1066,6 +1118,7 @@ func _place_camera(delta: float) -> void:
 	if walker.swimming and mode == Mode.WALK:
 		eye.y = maxf(eye.y, 0.9)
 	eye.y = maxf(eye.y, 0.35)
+	_camera.fov = lens
 	_camera.global_transform = Transform3D(way, eye)
 
 

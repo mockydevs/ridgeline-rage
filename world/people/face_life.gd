@@ -5,6 +5,13 @@ extends Node
 var person: Person
 var smile: float = 0.0 ## 0 to 1, where it is heading
 var closed: bool = false ## eyes shut
+var look := Vector2.ZERO ## rad the eyes are turned against the head, to the left and up
+var warm: float = 0.0 ## brows that show feeling
+var kiss: float = 0.0 ## lips put forward
+
+var _eyes := Vector2.ZERO
+var _dart := Vector2.ZERO
+var _darts: float = 0.0
 
 var _smiles: float = 0.0
 var _speaks: float = 0.0 ## s left
@@ -47,6 +54,16 @@ func _process(delta: float) -> void:
 		_blink = randf_range(1.8, 5.5)
 	_lids = move_toward(_lids, 1.0 if closed or _blink < 0.0 else 0.0, delta * (4.0 if closed else 14.0))
 	_smiles = move_toward(_smiles, smile, delta * 0.9)
+	# Eyes jump; they do not glide. Small jumps from one of the other's eyes to the other never stop.
+	_darts -= delta
+	if _darts < 0.0:
+		_darts = randf_range(0.4, 1.7)
+		_dart = Vector2(randf_range(-0.055, 0.055), randf_range(-0.03, 0.03))
+	_eyes = _eyes.move_toward(look + _dart, delta * 7.0)
+	person.face(&"LookLeft", clampf(_eyes.x / 0.35, -1.1, 1.1))
+	person.face(&"LookUp", clampf(_eyes.y / 0.25, -0.9, 0.9))
+	person.face(&"Warm", warm)
+	person.face(&"Kiss", kiss)
 	person.face(&"Talk", _mouth)
 	person.face(&"Blink", _lids)
 	person.face(&"Smile", _smiles)

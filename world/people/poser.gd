@@ -18,10 +18,13 @@ var on: bool = false:
 		else:
 			person._posed = false
 			person.motion.placed()
+			person._relax_hands()
+			_curled = [-1.0, -1.0]
 
 var skeleton: Skeleton3D
 var _rest: Dictionary = {} ## bone -> [index, parent's name, rest in the person's space, its turn, own rest place]
 var _whole: Dictionary = {}
+var _curled: Array[float] = [-1.0, -1.0]
 
 
 func setup(who: Person) -> void:
@@ -91,6 +94,28 @@ func reach(limb: Array, to: Vector3, bends: Vector3) -> void:
 	aim(limb[0], limb[1], joint - from)
 	aim(limb[1], limb[2], from + way * far - joint)
 	turn_with(limb[2])
+
+
+## A hand by where its fingers point and where its palm faces. After reach().
+func hand(side: int, fingers: Vector3, palm: Vector3) -> void:
+	var out := Vector3(side * 2.0 - 1.0, 0.0, 0.0)
+	var f: Vector3 = fingers.normalized()
+	var p: Vector3 = (palm - f * palm.dot(f)).normalized()
+	turn(["LeftHand", "RightHand"][side], Basis(f, p, f.cross(p)) * Basis(out, Vector3.DOWN, out.cross(Vector3.DOWN)).transposed())
+
+
+## Fingers from straight (0) to a fist (1).
+func curl(side: int, amount: float) -> void:
+	if absf(_curled[side] - amount) < 0.01:
+		return
+	_curled[side] = amount
+	var out: float = side * 2.0 - 1.0
+	var called: String = ["Left", "Right"][side]
+	for finger: int in 4:
+		for part: int in 3:
+			person._bend(skeleton.find_bone(called + ["Index", "Middle", "Ring", "Little"][finger] + ["Proximal", "Intermediate", "Distal"][part]),
+					Basis(Vector3.BACK, -out * ([1.25, 1.55, 0.95][part] * amount + 0.05 * finger)))
+	person._bend(skeleton.find_bone(called + "ThumbProximal"), Basis(Vector3.UP, -out * (0.2 + 0.5 * amount)))
 
 
 ## As its parent is turned.

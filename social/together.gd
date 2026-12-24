@@ -45,7 +45,9 @@ func _pose(delta: float) -> void:
 	var kiss: bool = mood == Mood.KISS
 	_near = move_toward(_near, float(kiss), delta * 0.55)
 	life.closed = _near > 0.55
-	life.smile = 0.25 if kiss else (0.75 if mood == Mood.HANDS else 0.4)
+	life.smile = 0.12 if kiss else (0.75 if mood == Mood.HANDS else 0.45)
+	life.warm = move_toward(life.warm, 0.7 if mood != Mood.TALK else 0.25, delta)
+	life.kiss = smoothstep(0.55, 1.0, _near) * (0.72 + 0.28 * sin(_time * 1.9 * side))
 	var them: Vector3 = person.global_transform.affine_inverse() * other.head_in_world()
 	place_hips(Vector3(hips_at_rest().x, person.seat + 0.10, hips_at_rest().z))
 	# Leaning over until the faces meet, or only a little.
@@ -77,9 +79,11 @@ func _pose(delta: float) -> void:
 	if life.is_speaking():
 		aim_.y += 0.06 * sin(_time * 5.1) * sin(_time * 1.7)
 	_look = _look.lerp(aim_, 1.0 - exp(-4.0 * delta))
-	var tilt: float = -0.22 * _near + (side * -0.20 if mood == Mood.HANDS else 0.04 * sin(_time * 0.8))
-	turn("Neck", Basis.from_euler(Vector3(_look.y * 0.4, _look.x * 0.45, tilt * 0.4)))
-	turn("Head", Basis.from_euler(Vector3(_look.y, _look.x, tilt)))
+	# The eyes are there before the head is, and the head does not go all the way.
+	life.look = (aim_ - _look * 0.88).limit_length(0.36)
+	var tilt: float = (-0.27 + 0.035 * sin(_time * 0.9)) * _near + (side * -0.20 if mood == Mood.HANDS else 0.04 * sin(_time * 0.8))
+	turn("Neck", Basis.from_euler(Vector3(_look.y * 0.4, _look.x * 0.42, tilt * 0.4)))
+	turn("Head", Basis.from_euler(Vector3(_look.y, _look.x * lerpf(0.88, 1.0, _near), tilt)))
 	_apart = head_in_world().distance_to(other.head_in_world())
 	for n: int in 2:
 		_sit_leg(n)
@@ -89,28 +93,56 @@ func _pose(delta: float) -> void:
 func _sit_leg(n: int) -> void:
 	var out: float = n * 2.0 - 1.0
 	var names: Array = Person.LIMBS[n]
-	aim(names[0], names[1], Vector3(out * 0.13, -cos(1.35), -sin(1.35)))
-	aim(names[1], names[2], Vector3(out * 0.03, -cos(0.20 + 0.1 * n), -sin(0.20 + 0.1 * n)))
-	turn(names[2], Basis(Vector3.RIGHT, 0.0))
-	turn(names[3], Basis.IDENTITY)
+	# Knees a little to the other.
+	aim(names[0], names[1], Vector3(out * 0.13 + side * 0.10, -cos(1.38), -sin(1.38)))
+	aim(names[1], names[2], Vector3(out * 0.03 - side * 0.05, -cos(0.12 + 0.16 * n), -sin(0.12 + 0.16 * n)))
+	turn(names[2], Basis(Vector3.UP, -side * 0.15))
+	turn(names[3], Basis(Vector3.UP, -side * 0.15))
 
 
 func _arm(n: int, delta: float) -> void:
 	var out: float = n * 2.0 - 1.0
 	var names: Array = Person.LIMBS[n].slice(4)
-	turn_with(["LeftShoulder", "RightShoulder"][n])
-	var rests: Vector3 = Vector3(out * 0.12, person.seat + 0.21, -0.34)
+	# The shoulder goes along with an arm that reaches across.
+	var blade: String = ["LeftShoulder", "RightShoulder"][n]
+	turn_with(blade)
+	turn(blade, Basis(Vector3.UP, out * (0.10 if out == side else 0.42 * smoothstep(0.05, 0.75, _near))) * (_whole[blade] as Transform3D).basis * (_rest[blade][3] as Basis).inverse())
+	var mine: Transform3D = person.global_transform.affine_inverse()
+	var first: bool = side > 0.0 # one is asked for some things, the other for others
+	var fingers: Vector3
+	var palm := Vector3.DOWN
+	var touches: Vector3
+	var bends := Vector3(out * 0.55, -0.8, 0.35)
+	var closes: float = 0.24
 	if out == side:
-		# The near hands lie in each other between the two.
-		var mine: Vector3 = person.global_transform * Vector3(0.0, person.seat + 0.23, -0.30)
-		var theirs: Vector3 = other.person.global_transform * Vector3(0.0, other.person.seat + 0.23, -0.30)
-		var middle: Vector3 = (mine + theirs) * 0.5
-		rests = person.global_transform.affine_inverse() * middle + Vector3(-side * 0.035, 0.012 * side, 0.09)
-	elif _near > 0.0:
-		var cheek: Vector3 = person.global_transform.affine_inverse() * (other.person.global_transform * (other.at("UpperChest") + Vector3(0.0, 0.10, -0.10)))
-		rests = rests.lerp(cheek, smoothstep(0.1, 0.8, _near))
+		# The near hands lie in each other between the two, one palm up and one down.
+		var between: Vector3 = mine * ((person.global_transform * Vector3(0.0, person.seat + 0.195, -0.33) + other.person.global_transform * Vector3(0.0, other.person.seat + 0.195, -0.33)) * 0.5)
+		palm = Vector3.UP if first else Vector3.DOWN
+		fingers = Vector3(side * 0.62, 0.0, -0.78)
+		touches = between
+		closes = 0.42
+	else:
+		# The other hand rests on the thigh, or goes to the cheek and to the chest.
+		var free: float = smoothstep(0.05, 0.75, _near)
+		var front: Vector3 = (mine.basis * other.person.global_basis * Vector3.FORWARD + Vector3.FORWARD).normalized()
+		var toward: Vector3 = Vector3(side, 0.0, 0.0)
+		var goal: Vector3
+		if first:
+			goal = mine * other.person.global_transform * other.at("Head") + Vector3(0.0, -0.040, 0.0) + front * 0.070 + toward * 0.020
+		else:
+			goal = mine * other.person.global_transform * other.at("UpperChest") + Vector3(0.0, 0.07, 0.0) + front * 0.195 - toward * 0.05
+		var onto: Vector3 = (Vector3.UP * 0.50 + toward * 0.80 - front * 0.18) if first else (Vector3.UP * 0.45 + toward * 0.85)
+		var rests := Vector3(out * 0.10 + side * 0.04, person.seat + 0.20, -0.36)
+		touches = rests.lerp(goal, free) + front * 0.10 * sin(PI * free)
+		fingers = Vector3(-out * 0.22, -0.10, -1.0).normalized().slerp(onto.normalized(), free)
+		palm = Vector3.DOWN.slerp((-front - toward * 0.25).normalized(), free)
+		bends = bends.lerp(Vector3(out * 0.45, -0.95, -0.25), free)
+		closes = lerpf(0.24, 0.14, free)
+	# The place given is the palm's; the wrist lies behind and over it.
+	var wrist: Vector3 = touches - fingers.normalized() * 0.085 - palm.normalized() * 0.026
 	if _hands[n] == Vector3.INF:
-		_hands[n] = rests
-	_hands[n] = _hands[n].lerp(rests, 1.0 - exp(-6.0 * delta))
-	reach(names, _hands[n], Vector3(out * 0.7, -0.8, 0.5))
-
+		_hands[n] = wrist
+	_hands[n] = _hands[n].lerp(wrist, 1.0 - exp(-9.0 * delta))
+	reach(names, _hands[n], bends)
+	hand(n, fingers, palm)
+	curl(n, closes)
