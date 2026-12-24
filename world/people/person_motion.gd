@@ -55,6 +55,7 @@ var _hands := Vector2.INF
 var _out: Array[bool] = [false, false] ## hands that are over the water
 var _whole: Array[Transform3D] = []
 var _above: PackedInt32Array = []
+var _moved: PackedInt32Array = [] ## all bones but the fingers, which hang as they are
 var _bone: Dictionary = {} ## name -> index
 
 
@@ -68,6 +69,9 @@ func setup(node: Node3D, skeleton: Skeleton3D) -> void:
 	for i: int in skeleton.get_bone_count():
 		_above.append(skeleton.get_bone_parent(i))
 		_bone[skeleton.get_bone_name(i)] = i
+		var called: String = skeleton.get_bone_name(i)
+		if not ["Thumb", "Index", "Middle", "Ring", "Little"].any(func(finger: String) -> bool: return called.contains(finger)):
+			_moved.append(i)
 	for name: StringName in GAITS:
 		_strikes.append(_front(RiderMotionPlayer.load_motion(name)))
 		_pace.append(RiderMotionPlayer.load_motion(name).speed * _leg)
@@ -116,7 +120,7 @@ func step(delta: float) -> void:
 	_speed = lerpf(_speed, gait, 1.0 - exp(-14.0 * delta)) if delta > 0.0 else gait
 	_water = move_toward(_water, float(swimming), delta * 2.2) if delta > 0.0 else float(swimming)
 	_player.ik = close
-	_player.fingers = close
+	_player.fingers = false
 	var pose: Array[Transform3D]
 	var planted: int = 3
 	if _water < 1.0:
@@ -125,13 +129,14 @@ func step(delta: float) -> void:
 		planted = land[1]
 	if _water > 0.0:
 		var afloat: Array[Transform3D] = _in_water(delta)
-		pose = afloat if _water >= 1.0 else RiderMotionPlayer.blend_poses(pose, afloat, smoothstep(0.0, 1.0, _water))
+		pose = afloat if _water >= 1.0 else _mix(pose, afloat, smoothstep(0.0, 1.0, _water))
 	_bend(pose, delta)
 	if _water <= 0.0 and close:
 		_hold_feet(pose, planted, delta)
 	else:
 		_held = [false, false]
-	_player.apply(_skeleton, pose)
+	for i: int in _moved:
+		_skeleton.set_bone_pose(i, pose[i])
 
 
 ## Pose on dry land, and which feet are on the ground (bit 0 left, bit 1 right).
@@ -157,10 +162,13 @@ func _on_land(delta: float) -> Array:
 	var stride: float = lerpf(a.speed * a.duration(), b.speed * b.duration(), blend) * _leg * maxf(whole, 0.25)
 	_phase = fposmod(_phase + delta * _speed / stride, 1.0)
 	var pose: Array[Transform3D] = _player.sample(a, (_phase + _strikes[first]) * a.duration(), _skeleton)
-	if blend > 0.01:
-		pose = RiderMotionPlayer.blend_poses(pose, _player.sample(b, (_phase + _strikes[first + 1]) * b.duration(), _skeleton), blend)
+	if not close:
+		if blend > 0.5:
+			pose = _player.sample(b, (_phase + _strikes[first + 1]) * b.duration(), _skeleton)
+	elif blend > 0.01:
+		pose = _mix(pose, _player.sample(b, (_phase + _strikes[first + 1]) * b.duration(), _skeleton), blend)
 	if whole < 0.99:
-		pose = RiderMotionPlayer.blend_poses(stand, pose, whole)
+		pose = _mix(stand, pose, whole)
 	_hang_arms(pose, whole * (1.0 - smoothstep(RUNS.x, RUNS.y, _speed)))
 	if _speed < STANDS:
 		return [pose, 3]
@@ -172,7 +180,7 @@ func _on_land(delta: float) -> Array:
 
 ## The recorded walker carried the forearms high: most people let them hang.
 func _hang_arms(pose: Array[Transform3D], weight: float) -> void:
-	if weight <= 0.0:
+	if weight <= 0.0 or not close:
 		return
 	for side: String in ["Left", "Right"]:
 		var elbow: int = _index(side + "LowerArm")
@@ -193,7 +201,7 @@ func _in_water(delta: float) -> Array[Transform3D]:
 	if crawls >= 1.0:
 		pose = _player.sample(crawl, _strokes, _skeleton)
 	elif crawls > 0.0:
-		pose = RiderMotionPlayer.blend_poses(pose, _player.sample(crawl, _strokes, _skeleton), crawls)
+		pose = _mix(pose, _player.sample(crawl, _strokes, _skeleton), crawls)
 	var hips: int = _index("Hips")
 	# From lying to upright.
 	var up := Basis(Vector3.RIGHT, deg_to_rad(lerpf(64.0, lerpf(-9.0, -15.0, crawls), swims)))
@@ -279,6 +287,13 @@ func _turn(pose: Array[Transform3D], bone: int, by: Quaternion) -> void:
 	pose[bone].basis = above.inverse() * Basis(by) * above * pose[bone].basis
 
 
+## Between two poses; writes over the first.
+func _mix(from: Array[Transform3D], to: Array[Transform3D], weight: float) -> Array[Transform3D]:
+	for i: int in _moved:
+		from[i] = from[i].interpolate_with(to[i], weight)
+	return from
+
+
 func _index(bone: String) -> int:
 	return _bone.get(bone, -1)
 
@@ -310,7 +325,7 @@ func _bend(pose: Array[Transform3D], delta: float) -> void:
 		# About the feet, so that these stay where they are.
 		var tilt := Basis(Vector3.RIGHT, -_lean.x) * Basis(Vector3.BACK, _lean.y)
 		pose[hips] = Transform3D(tilt, Vector3.ZERO) * pose[hips]
-	if absf(_look) > 0.005:
+	if absf(_look) > 0.005 and close:
 		_turn(pose, _index("Neck"), Quaternion(Vector3.UP, _look * 0.4))
 		_turn(pose, _index("Head"), Quaternion(Vector3.UP, _look * 0.6))
 
