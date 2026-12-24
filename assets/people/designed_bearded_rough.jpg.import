@@ -2,8 +2,8 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://ce1i3jqrsbqgh"
-path.s3tc="res://.godot/imported/fair_male_normal.jpg-9f6fcd56aeccc84278667a0e7e055363.s3tc.ctex"
+uid="uid://fvbe5n0dt2cm"
+path.s3tc="res://.godot/imported/designed_bearded_rough.jpg-f9f0b6b5d447375df8cd24982ce7fc8b.s3tc.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc"],
 "vram_texture": true
@@ -11,8 +11,8 @@ metadata={
 
 [deps]
 
-source_file="res://assets/people/fair_male_normal.jpg"
-dest_files=["res://.godot/imported/fair_male_normal.jpg-9f6fcd56aeccc84278667a0e7e055363.s3tc.ctex"]
+source_file="res://assets/people/designed_bearded_rough.jpg"
+dest_files=["res://.godot/imported/designed_bearded_rough.jpg-f9f0b6b5d447375df8cd24982ce7fc8b.s3tc.ctex"]
 
 [params]
 

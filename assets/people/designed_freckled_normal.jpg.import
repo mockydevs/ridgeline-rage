@@ -2,8 +2,8 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://c6g4f0601g1su"
-path.s3tc="res://.godot/imported/fair_female_normal.jpg-c4be914d6fe233d2fe7231614530bfe7.s3tc.ctex"
+uid="uid://drygjyg4c2v4t"
+path.s3tc="res://.godot/imported/designed_freckled_normal.jpg-048e367a8d986c267e2672544b10377c.s3tc.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc"],
 "vram_texture": true
@@ -11,8 +11,8 @@ metadata={
 
 [deps]
 
-source_file="res://assets/people/fair_female_normal.jpg"
-dest_files=["res://.godot/imported/fair_female_normal.jpg-c4be914d6fe233d2fe7231614530bfe7.s3tc.ctex"]
+source_file="res://assets/people/designed_freckled_normal.jpg"
+dest_files=["res://.godot/imported/designed_freckled_normal.jpg-048e367a8d986c267e2672544b10377c.s3tc.ctex"]
 
 [params]
 

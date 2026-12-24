@@ -24,7 +24,7 @@ WOMAN = {"gender": 0.0, "age": 0.50, "muscle": 0.50, "weight": 0.52, "proportion
 FACE = [["Eyes", "eyes", "low-poly", 1024], ["Brows", "eyebrows", "eyebrow001", 512], ["Lashes", "eyelashes", "eyelashes01", 512],
         ["Teeth", "teeth", "teeth_base", 512]]
 # Cropped hair is in the picture of the skin.
-HAIR = {"woman": "ponytail01", "woman2": "braid01", "woman3": "long01", "woman5": "ponytail01", "woman6": "braid01", "woman7": "afro01"}
+HAIR = {"woman": "ponytail01", "woman2": "braid01", "woman3": "long01", "woman5": "ponytail01", "woman6": "long01", "woman7": "afro01"}
 # PARTY is the short top of the tracksuit over the skirt, cut to a mini.
 PARTY = "party"
 JEANS, SHORTS, SKIRT, TRACKSUIT = "female_casualsuit01", "female_casualsuit02", "female_elegantsuit01", "female_sportsuit01"
@@ -1008,7 +1008,11 @@ def build(name):
             crown = worn[:, 2].max()
             skull = verts[verts[:, 2] > crown - 0.12, 1].max()
             loose = [k for k, f in enumerate(asset_faces) if worn[f, 1].min() > skull - 0.012 or worn[f, 2].max() < crown - 0.24]
-            print("  tail", len(loose), "of", len(asset_faces))
+            # The braid grows from the head, where the hair that is left out held it before.
+            gap = 0.026  # m, read from pictures: the head gets its new shape only later
+            worn = worn.copy()
+            worn[:, 1] -= gap * np.clip((worn[:, 2] - (crown - 0.42)) / 0.18, 0, 1)
+            print("  tail", len(loose), "of", len(asset_faces), "gap %.3f" % gap)
             asset_faces, corners = [asset_faces[k] for k in loose], [corners[k] for k in loose]
         pieces.append([what, worn, asset_faces, corners, clo[0], np.abs(clo[1]), path, size])
         hidden[covers] = True

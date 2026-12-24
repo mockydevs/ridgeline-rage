@@ -2,8 +2,8 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cbsngauspof55"
-path.s3tc="res://.godot/imported/fair_male_rough.jpg-62d08ffd8878dd3a035285af92b995ff.s3tc.ctex"
+uid="uid://bt3y7dcbkeok2"
+path.s3tc="res://.godot/imported/designed_freckled_rough.jpg-259359a9677c8936ab1e77c8f29e314c.s3tc.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc"],
 "vram_texture": true
@@ -11,8 +11,8 @@ metadata={
 
 [deps]
 
-source_file="res://assets/people/fair_male_rough.jpg"
-dest_files=["res://.godot/imported/fair_male_rough.jpg-62d08ffd8878dd3a035285af92b995ff.s3tc.ctex"]
+source_file="res://assets/people/designed_freckled_rough.jpg"
+dest_files=["res://.godot/imported/designed_freckled_rough.jpg-259359a9677c8936ab1e77c8f29e314c.s3tc.ctex"]
 
 [params]
 

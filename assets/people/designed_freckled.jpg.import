@@ -2,21 +2,20 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://ct6vm41sb8ptf"
-path.s3tc="res://.godot/imported/asian_female_normal.jpg-2f43bbaf2a6a38bc9c09f8a2e76edc8b.s3tc.ctex"
+uid="uid://xu1gmmyd5tuu"
+path="res://.godot/imported/designed_freckled.jpg-23552aa9e5a07a4c4480b26ab5d62fdf.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
-"vram_texture": true
+"vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/people/asian_female_normal.jpg"
-dest_files=["res://.godot/imported/asian_female_normal.jpg-2f43bbaf2a6a38bc9c09f8a2e76edc8b.s3tc.ctex"]
+source_file="res://assets/people/designed_freckled.jpg"
+dest_files=["res://.godot/imported/designed_freckled.jpg-23552aa9e5a07a4c4480b26ab5d62fdf.ctex"]
 
 [params]
 
-compress/mode=2
+compress/mode=0
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7

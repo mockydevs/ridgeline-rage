@@ -2,20 +2,21 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bp3sl433nujny"
-path="res://.godot/imported/asian_female.jpg-18e8e951d1392088e45270b6671e2fdf.ctex"
+uid="uid://dxcqeryfvg4m"
+path.s3tc="res://.godot/imported/designed_bearded_normal.jpg-ce337b7f30078a782696a8b288789a9c.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 
 [deps]
 
-source_file="res://assets/people/asian_female.jpg"
-dest_files=["res://.godot/imported/asian_female.jpg-18e8e951d1392088e45270b6671e2fdf.ctex"]
+source_file="res://assets/people/designed_bearded_normal.jpg"
+dest_files=["res://.godot/imported/designed_bearded_normal.jpg-ce337b7f30078a782696a8b288789a9c.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7

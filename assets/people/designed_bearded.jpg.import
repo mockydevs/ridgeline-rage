@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://whsyphuai4r0"
-path="res://.godot/imported/fair_female.jpg-0d07315ebcd3c44efa9b3e5046183912.ctex"
+uid="uid://dgg28l6q68yjx"
+path="res://.godot/imported/designed_bearded.jpg-a71b1cfbf02af7dc7068ac8d4356ce2a.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/people/fair_female.jpg"
-dest_files=["res://.godot/imported/fair_female.jpg-0d07315ebcd3c44efa9b3e5046183912.ctex"]
+source_file="res://assets/people/designed_bearded.jpg"
+dest_files=["res://.godot/imported/designed_bearded.jpg-a71b1cfbf02af7dc7068ac8d4356ce2a.ctex"]
 
 [params]
 

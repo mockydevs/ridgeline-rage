@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bn7ubhktjqbin"
-path="res://.godot/imported/fair_male.jpg-4ca7189e397eb7e8c8f18472e5895758.ctex"
+uid="uid://bw8xgaecjcji5"
+path="res://.godot/imported/designed_tan.jpg-4a3be2c9c049f00c5fccb0ffd57b6c6b.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/people/fair_male.jpg"
-dest_files=["res://.godot/imported/fair_male.jpg-4ca7189e397eb7e8c8f18472e5895758.ctex"]
+source_file="res://assets/people/designed_tan.jpg"
+dest_files=["res://.godot/imported/designed_tan.jpg-4a3be2c9c049f00c5fccb0ffd57b6c6b.ctex"]
 
 [params]
 
