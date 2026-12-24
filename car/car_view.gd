@@ -14,8 +14,10 @@ var left: bool = false ## the indicators, lit just now
 var right: bool = false
 var braking: bool = false ## as shown
 var reversing: bool = false ## as shown
+var cabin: CarCabin ## while the view is from inside, else null
 
 var _car: Car
+var _model: Node3D
 var _rest: Array[Transform3D] = []
 var _lamps: Dictionary = {} # label -> Array of [mesh instance, surface, material when dark]
 var _levels: Dictionary = {} # label -> level shown, as VehicleView has them
@@ -27,6 +29,10 @@ func build(car: Car) -> void:
 	var path: String = VehicleKinds.DIR.path_join("%s.glb" % car.spec.model)
 	var model: Node3D = (load(path) as PackedScene).instantiate()
 	add_child(model)
+	_model = model
+	# Loaded with the car: the first look inside must not stall the drive.
+	if CarCabin.has(car.spec.model):
+		CarCabin.scene_of(car.spec.model)
 	wheels.clear()
 	_rest.clear()
 	_lamps = {&"light_front": [], &"light_brake": [], &"light_turn_L": [], &"light_turn_R": []}
@@ -115,3 +121,22 @@ func _light(label: StringName, to: int) -> void:
 	for entry: Array in _lamps[label]:
 		(entry[0] as MeshInstance3D).set_surface_override_material(entry[1],
 				VehicleView._lamp(label, to) if to > 0 else entry[2])
+
+
+## The body as seen from outside gives way to the cabin, which brings its own shell, or comes back.
+## The wheels stay.
+func set_inside(on: bool, lamps: CarLamps = null, skin: Color = Color(0.3, 0.2, 0.15)) -> void:
+	on = on and CarCabin.has(_car.spec.model)
+	if on == (cabin != null):
+		return
+	for node: Node in _model.find_children("*", "MeshInstance3D", true, false):
+		if node.name == &"Body" or String(node.name).begins_with("Body_LOD"):
+			(node as MeshInstance3D).visible = not on
+	if on:
+		cabin = CarCabin.new()
+		add_child(cabin)
+		cabin.build(_car, lamps, skin)
+	else:
+		remove_child(cabin)
+		cabin.queue_free()
+		cabin = null

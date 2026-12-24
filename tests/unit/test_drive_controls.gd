@@ -158,12 +158,12 @@ func test_lamps_indicators_views_and_readout() -> void:
 
 	var camera: Camera3D = drive.get_viewport().get_camera_3d()
 	var far: Array[float] = []
-	for i: int in 3:
+	for i: int in 4:
 		await tree.process_frame
 		await tree.process_frame
 		far.append(camera.global_position.distance_to(drive.car.global_position))
 		await _tap(&"drive_view")
-	check(far[0] > 5.0 and far[1] > far[0] + 2.0 and far[2] < 2.0, "chase, further, bonnet: %s" % [far])
+	check(far[0] > 5.0 and far[1] > far[0] + 2.0 and far[2] < 2.0 and far[3] < 1.5, "chase, further, bonnet, inside: %s" % [far])
 	check(drive.view == DriveSession.View.CHASE, "and round to the first")
 
 	Input.action_press(&"drive_throttle", 0.6)

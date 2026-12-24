@@ -18,6 +18,7 @@ var hazards: bool = false
 var horn: bool = false ## held
 var reset: bool = false
 var view: bool = false ## next view, on the press
+var look: float = 0.0 ## the head turned, held: -1 left to 1 right
 
 var _pedal_keys: Vector2 = Vector2.ZERO ## throttle, brake
 var _wheel: float = 0.0
@@ -39,6 +40,8 @@ func _init() -> void:
 	_add_action(&"drive_horn", [_key(KEY_H), _button(JOY_BUTTON_B)])
 	_add_action(&"drive_reset", [_key(KEY_BACKSPACE), _button(JOY_BUTTON_BACK)])
 	_add_action(&"drive_view", [_key(KEY_V), _button(JOY_BUTTON_RIGHT_SHOULDER)])
+	_add_action(&"drive_look_left", [_key(KEY_Q), _axis(JOY_AXIS_RIGHT_X, -1.0)])
+	_add_action(&"drive_look_right", [_key(KEY_E), _axis(JOY_AXIS_RIGHT_X, 1.0)])
 
 
 ## Called once per physics step. speed is the car's, in m/s: the steering keys are slower at speed.
@@ -67,6 +70,8 @@ func sample_car(dt: float, speed: float) -> CarInput:
 	horn = Input.is_action_pressed(&"drive_horn")
 	reset = _one_shot(&"drive_reset")
 	view = _one_shot(&"drive_view")
+	var glance: float = _analog(&"drive_look_right") - _analog(&"drive_look_left")
+	look = glance if glance != 0.0 else _digital_target(&"drive_look_right") - _digital_target(&"drive_look_left")
 	return car_input
 
 
