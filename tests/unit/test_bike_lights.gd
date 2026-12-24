@@ -322,3 +322,21 @@ func test_time_of_day_is_kept_and_old_profiles_ride_by_day() -> void:
 	check(PlayerProfile.load_from(path).time == TimeOfDay.NIGHT, "night is kept")
 	for extra: String in ["", ".bak"]:
 		DirAccess.remove_absolute(path + extra)
+
+
+func test_tail_lamp_is_far_dimmer_than_brake_lamp() -> void:
+	check(BikeLamps.TAIL_POWER + BikeLamps.BRAKE_POWER >= BikeLamps.TAIL_POWER * 8.0,
+		"the lens is at least eight times brighter braking")
+	check(BikeLights.TAIL_GLARE + BikeLights.BRAKE_GLARE >= BikeLights.TAIL_GLARE * 8.0,
+		"and so is its glare")
+	TimeOfDay.current = TimeOfDay.NIGHT
+	var bike: Bike = _bike()
+	var lights: BikeLights = _lights(bike)
+	_run(lights, 0.3)
+	check(not lights.brake_glow.visible, "the tail lamp alone throws no light on the ground")
+	var braking := RiderInput.new()
+	braking.rear_brake = 1.0
+	_run(lights, 0.3, braking)
+	check(lights.brake_glow.visible, "braking does")
+	TimeOfDay.current = TimeOfDay.DAY
+	_done([bike])

@@ -18,6 +18,8 @@ render_mode cull_back;
 
 uniform int circuit = 0;
 uniform bool led = false;
+uniform float tail_power;
+uniform float brake_power;
 uniform vec3 beam_color : source_color;
 instance uniform vec4 lamps_a : instance_index(1) = vec4(0.0);
 instance uniform vec4 lamps_b : instance_index(2) = vec4(0.0);
@@ -57,7 +59,7 @@ void fragment() {
 		ROUGHNESS = 0.08;
 		CLEARCOAT = 1.0;
 		CLEARCOAT_ROUGHNESS = 0.05;
-		float power = lamps_a.z * 0.32 + lamps_a.w * 2.6;
+		float power = lamps_a.z * tail_power + lamps_a.w * brake_power;
 		// A brake lamp at full burns towards orange in its brightest spots.
 		EMISSION = vec3(1.0, 0.012 + lamps_a.w * 0.03 * pow(facing, 4.0), 0.006) * power * cells * (0.6 + 0.4 * facing);
 	} else if (circuit == 3) {
@@ -85,6 +87,9 @@ void fragment() {
 }
 """
 
+## Light off a tail lamp lens with the lamps on, and what braking adds.
+const TAIL_POWER: float = 0.22
+const BRAKE_POWER: float = 2.8
 const HALOGEN := Color(1.0, 0.8, 0.52)
 const LED_WHITE := Color(0.9, 0.95, 1.0)
 
@@ -112,6 +117,8 @@ static func material(role: StringName, look: BikeLook) -> ShaderMaterial:
 		mat.shader = _shader
 		mat.set_shader_parameter(&"circuit", ROLES[role])
 		mat.set_shader_parameter(&"led", white)
+		mat.set_shader_parameter(&"tail_power", TAIL_POWER)
+		mat.set_shader_parameter(&"brake_power", BRAKE_POWER)
 		mat.set_shader_parameter(&"beam_color", LED_WHITE if white else HALOGEN)
 		_materials[id] = mat
 	return _materials[id]

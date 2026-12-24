@@ -18,10 +18,18 @@ const HAZARD_OVER_SPEED: float = 3.0 ## m/s: riding on again
 const HARD_CRASH: float = 6.0 ## m/s of speed change that shakes a lamp
 const FLICKER_SECONDS: float = 2.6
 const REAL_LIGHT_RIVALS: int = 2 ## only the nearest of the other bikes throw light
-const LOW_RANGE: float = 48.0
-const HIGH_RANGE: float = 120.0
-const LOW_ENERGY: float = 28.0
-const HIGH_ENERGY: float = 55.0
+## The light's range is where Godot fades it to nothing, well past where it still shows.
+const LOW_RANGE: float = 115.0
+const HIGH_RANGE: float = 320.0
+const LOW_ENERGY: float = 80.0
+const HIGH_ENERGY: float = 220.0
+const BEAM_ANGLE: float = 55.0
+## The render layer of the player's bike and rider. The headlamp casts no shadow of anything on it:
+## its own mudguard and wheel would cut hard shapes out of the beam.
+const OWN_LAYER: int = 1 << 18
+## How strong the glare of the tail lamp is, and what the brake adds to it.
+const TAIL_GLARE: float = 0.05
+const BRAKE_GLARE: float = 0.85
 
 var visual: BikeVisual
 var bike: Bike
@@ -142,7 +150,7 @@ func rebuild() -> void:
 	spot.light_color = white
 	spot.spot_attenuation = 0.75
 	spot.light_specular = 0.35
-	spot.distance_fade_enabled = true
+	spot.distance_fade_enabled = not is_player
 	spot.distance_fade_begin = 90.0
 	spot.distance_fade_length = 30.0
 	spot.visible = false
@@ -151,15 +159,25 @@ func rebuild() -> void:
 		brake_glow = OmniLight3D.new()
 		brake_glow.name = "BrakeGlow"
 		brake_glow.light_color = Color(1.0, 0.04, 0.02)
-		brake_glow.omni_range = 3.0
+		brake_glow.omni_range = 2.2
 		brake_glow.omni_attenuation = 1.3
 		brake_glow.light_specular = 0.2
 		brake_glow.visible = false
 		_hang(brake_glow, &"chassis", spots[&"tail"] + Vector3(0, -0.02, 0.16), Basis.IDENTITY)
 		spot.shadow_enabled = true
 		spot.shadow_bias = 0.08
+		spot.shadow_blur = 2.0
+		spot.shadow_caster_mask = 0xFFFFF & ~OWN_LAYER
+		_take_layer.call_deferred()
 	_sent_a = Vector4(-1, -1, -1, -1)
 	_apply()
+
+
+## Puts everything that is drawn of this bike and its rider on their own layer.
+func _take_layer() -> void:
+	for node: Node in bike.find_children("*", "GeometryInstance3D", true, false):
+		if not node.name.begins_with("Glare_"):
+			(node as GeometryInstance3D).layers = OWN_LAYER
 
 
 ## Puts a node on one of the bike's parts at a place given in bike space at rest.
@@ -318,7 +336,7 @@ func _apply() -> void:
 	var dark: bool = TimeOfDay.is_dark()
 	var night: float = 1.0 if TimeOfDay.current == TimeOfDay.NIGHT else 0.5 if dark else 0.12
 	_glare(&"head", (low_level * 0.8 + high_level * 1.2) * night)
-	_glare(&"tail", (tail_level * 0.12 + brake_level * 0.75) * night)
+	_glare(&"tail", (tail_level * TAIL_GLARE + brake_level * BRAKE_GLARE) * night)
 	_glare(&"ind_fl", left_level * maxf(night, 0.3))
 	_glare(&"ind_rl", left_level * maxf(night, 0.3))
 	_glare(&"ind_fr", right_level * maxf(night, 0.3))
@@ -326,8 +344,9 @@ func _apply() -> void:
 	if spot != null:
 		_beam(dark)
 	if brake_glow != null:
-		brake_glow.visible = dark
-		brake_glow.light_energy = (0.012 * tail_level + 0.3 * brake_level) * night
+		# The tail lamp is to be seen, not to see by: only the brake lamp reaches the ground.
+		brake_glow.visible = dark and brake_level > 0.02
+		brake_glow.light_energy = 0.07 * brake_level * night
 
 
 func _glare(id: StringName, strength: float) -> void:
@@ -347,7 +366,8 @@ func _beam(dark: bool) -> void:
 	var full: float = 1.0 if TimeOfDay.current == TimeOfDay.NIGHT else 0.7
 	spot.light_energy = (high_level * HIGH_ENERGY if high else low_level * LOW_ENERGY) * full * (1.0 if _led else 0.85)
 	if is_player:
-		spot.spot_angle = 46.0
+		spot.spot_angle = BEAM_ANGLE
+		_take_layer()
 		spot.spot_angle_attenuation = 0.05
 		spot.light_projector = beam_texture(high)
 	else:
@@ -363,14 +383,17 @@ func _beam(dark: bool) -> void:
 static func beam_texture(high: bool) -> ImageTexture:
 	if _beams.has(high):
 		return _beams[high]
-	const SIZE: int = 192
-	var reach: float = tan(deg_to_rad(46.0))
+	const SIZE: int = 256
+	var reach: float = tan(deg_to_rad(BEAM_ANGLE))
 	var image: Image = Image.create_empty(SIZE, SIZE, true, Image.FORMAT_RGB8)
 	for j: int in SIZE:
 		var pitch: float = rad_to_deg(atan((1.0 - (j + 0.5) / SIZE * 2.0) * reach))
 		for i: int in SIZE:
 			var yaw: float = rad_to_deg(atan(((i + 0.5) / SIZE * 2.0 - 1.0) * reach))
-			var v: float = beam_strength(high, yaw, pitch)
+			# Fades into the dark close to the wheel and at the rim, so the cone has no edge.
+			var out: float = rad_to_deg(atan(reach * Vector2((i + 0.5) / SIZE * 2.0 - 1.0, 1.0 - (j + 0.5) / SIZE * 2.0).length()))
+			var v: float = beam_strength(high, yaw, pitch) * smoothstep(BEAM_ANGLE, BEAM_ANGLE - 14.0, out) \
+				* lerpf(0.12, 1.0, smoothstep(-46.0, -12.0, pitch))
 			# The projector is read as a colour, so store it the way colours are stored.
 			image.set_pixel(i, j, Color(v, v, v).linear_to_srgb())
 	image.generate_mipmaps()
@@ -382,16 +405,18 @@ static func beam_texture(high: bool) -> ImageTexture:
 static func beam_strength(high: bool, yaw: float, pitch: float) -> float:
 	# Falls off towards the ground close by, which the inverse square would otherwise burn out.
 	var below: float = maxf(-pitch, 0.0)
-	var ground: float = clampf(pow(6.0 / maxf(below, 0.001), 0.7), 0.15, 1.0)
+	var ground: float = clampf(pow(2.2 / maxf(below, 0.001), 0.7), 0.13, 1.0)
+	# A little light thrown down and wide, so the ground by the front wheel is not black.
+	var spill: float = (0.022 if high else 0.045) * exp(-pow(yaw / 40.0, 2.0)) * smoothstep(-4.0, -16.0, pitch)
 	if high:
 		var hot: float = exp(-pow(yaw / 8.0, 2.0) - pow((pitch + 0.5) / 3.6, 2.0))
-		var spill: float = 0.34 * exp(-pow(yaw / 26.0, 4.0)) * ground * smoothstep(9.0, 0.0, pitch)
-		return clampf(hot + spill, 0.0, 1.0)
-	var cut: float = -1.2 + clampf(-yaw - 1.0, 0.0, 6.0) * 0.22
-	var under: float = smoothstep(cut + 0.5, cut - 0.9, pitch)
-	var wide: float = exp(-pow(yaw / 31.0, 4.0))
+		var flood: float = 0.34 * exp(-pow(absf(yaw) / 24.0, 2.0)) * ground * smoothstep(12.0, 0.0, pitch)
+		return clampf(hot + flood + spill, 0.0, 1.0)
+	var cut: float = -0.9 + clampf(-yaw - 1.0, 0.0, 6.0) * 0.22
+	var under: float = smoothstep(cut + 0.6, cut - 1.2, pitch)
+	var wide: float = exp(-pow(absf(yaw) / 28.0, 2.0))
 	var middle: float = 0.72 + 0.28 * exp(-pow((yaw + 2.0) / 9.0, 2.0))
-	return clampf(under * wide * middle * ground + 0.012 * wide * smoothstep(12.0, 0.0, pitch), 0.0, 1.0)
+	return clampf(under * wide * middle * ground + spill + 0.012 * wide * smoothstep(12.0, 0.0, pitch), 0.0, 1.0)
 
 
 ## Gives the real light to the player and to the nearest of the rest.

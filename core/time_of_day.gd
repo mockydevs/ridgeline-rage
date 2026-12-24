@@ -28,23 +28,26 @@ float hash(vec3 p) {
 void sky() {
 	float up = clamp(EYEDIR.y, 0.0, 1.0);
 	vec3 col = mix(vec3(0.016, 0.026, 0.05), vec3(0.002, 0.004, 0.014), pow(up, 0.45));
-	if (EYEDIR.y < 0.0) col = vec3(0.006, 0.008, 0.012);
+	// Below the horizon the haze carries on and darkens slowly: no line where the land ends.
+	col = mix(col, vec3(0.009, 0.012, 0.02), smoothstep(0.0, -0.3, EYEDIR.y));
 	// The Milky Way, a faint ragged band.
 	float band = exp(-pow(dot(EYEDIR, normalize(vec3(0.5, 0.35, -0.8))) * 4.5, 2.0));
 	col += vec3(0.006, 0.007, 0.011) * band * (0.5 + hash(floor(EYEDIR * 60.0)) * 0.7) * up;
 	vec4 cloud = texture(cover, SKY_COORDS);
 	float thick = cloud.a * dot(cloud.rgb, vec3(0.299, 0.587, 0.114));
 	if (!AT_CUBEMAP_PASS && EYEDIR.y > 0.0) {
-		vec3 cell = floor(EYEDIR * 230.0);
+		// Each star is a ball wholly inside its own cell, so the sky cuts it in a small round dot
+		// wherever it looks, fixed to the sky and soft enough not to sparkle as the view turns.
+		vec3 p = EYEDIR * 170.0;
+		vec3 cell = floor(p);
 		float h = hash(cell);
-		float threshold = 0.9965 - band * 0.004;
-		if (h > threshold) {
-			vec3 middle = (cell + 0.3 + 0.4 * vec3(hash(cell + 1.0), hash(cell + 2.0), hash(cell + 3.0))) / 230.0;
-			float away = length(EYEDIR - normalize(middle)) * 230.0;
-			float bright = pow((h - threshold) / (1.0 - threshold), 3.0);
+		if (h > 0.975 - band * 0.015) {
+			vec3 middle = cell + 0.32 + 0.36 * vec3(hash(cell + 1.0), hash(cell + 2.0), hash(cell + 3.0));
+			float dot_ = smoothstep(0.3, 0.08, length(p - middle));
+			float bright = 0.05 + 0.75 * pow(hash(cell + 5.0), 5.0);
 			// Cloud dims a star but never quite puts it out.
-			col += mix(vec3(0.75, 0.82, 1.0), vec3(1.0, 0.9, 0.75), hash(cell + 4.0)) * (0.12 + bright * 1.3)
-				* smoothstep(0.45, 0.12, away) * smoothstep(0.0, 0.12, EYEDIR.y) * (1.0 - 0.7 * clamp(thick, 0.0, 1.0));
+			col += mix(vec3(0.75, 0.82, 1.0), vec3(1.0, 0.9, 0.75), hash(cell + 4.0)) * bright * dot_
+				* smoothstep(0.0, 0.12, EYEDIR.y) * (1.0 - 0.7 * clamp(thick, 0.0, 1.0));
 		}
 		float moon = acos(clamp(dot(EYEDIR, normalize(moon_toward)), -1.0, 1.0));
 		col += vec3(0.8, 0.84, 0.9) * smoothstep(0.0135, 0.0115, moon) * (0.75 + 0.25 * hash(floor(EYEDIR * 420.0)));
@@ -53,7 +56,7 @@ void sky() {
 	// Nearly black cloud, its thin parts catching a little moonlight, more so near the moon.
 	float near_moon = exp(-acos(clamp(dot(EYEDIR, normalize(moon_toward)), -1.0, 1.0)) * 2.5);
 	float edge = thick * (1.0 - thick);
-	col = mix(col, vec3(0.004, 0.006, 0.011), clamp(thick, 0.0, 1.0) * 0.6)
+	col = mix(col, vec3(0.004, 0.006, 0.011), clamp(thick, 0.0, 1.0) * 0.6 * step(0.0, EYEDIR.y))
 		+ vec3(0.012, 0.017, 0.03) * edge * (0.5 + 2.0 * near_moon) * smoothstep(-0.02, 0.1, EYEDIR.y);
 	COLOR = col;
 }
@@ -91,15 +94,16 @@ static func _dusk(env: Environment, sun: DirectionalLight3D, disc: DirectionalLi
 	sky.sky_top_color = Color(0.09, 0.13, 0.30)
 	sky.sky_horizon_color = Color(0.78, 0.40, 0.24)
 	sky.sky_curve = 0.16
-	sky.ground_horizon_color = Color(0.34, 0.22, 0.24)
+	sky.ground_horizon_color = sky.sky_horizon_color
+	sky.ground_curve = 0.25
 	sky.ground_bottom_color = Color(0.09, 0.07, 0.07)
 	sky.sun_angle_max = 14.0
 	# Any cloud the map hangs in this sky goes warm and dim with the evening.
 	sky.sky_cover_modulate = Color(0.62, 0.34, 0.24)
 	env.ambient_light_energy = 0.62
-	env.fog_light_color = Color(0.30, 0.21, 0.27)
-	env.fog_depth_begin = 500.0
-	env.fog_depth_end = 14000.0
+	env.fog_light_color = Color(0.56, 0.31, 0.24)
+	env.fog_depth_begin = 250.0
+	env.fog_depth_end = 5000.0
 	sun.basis = Basis.looking_at(Vector3(0.95, -0.11, -0.3).normalized())
 	sun.light_color = Color(1.0, 0.48, 0.22)
 	sun.light_energy = 0.75
@@ -122,13 +126,15 @@ static func _night(env: Environment, sun: DirectionalLight3D, disc: DirectionalL
 	env.sky.sky_material = material
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color(0.30, 0.40, 0.66)
-	env.ambient_light_energy = 0.16
-	env.fog_light_color = Color(0.014, 0.022, 0.042)
-	env.fog_depth_begin = 120.0
-	env.fog_depth_end = 6000.0
+	env.ambient_light_energy = 0.34
+	# The colour of the sky at the horizon, so far land fades into it.
+	env.fog_light_color = Color(0.016, 0.026, 0.05)
+	env.fog_depth_begin = 80.0
+	env.fog_depth_end = 2200.0
+	env.fog_density = 1.0
 	env.fog_sun_scatter = 0.0
 	sun.basis = Basis.looking_at(-moon_toward)
 	sun.light_color = Color(0.55, 0.68, 1.0)
-	sun.light_energy = 0.13
+	sun.light_energy = 0.24
 	if disc != null:
 		disc.visible = false
