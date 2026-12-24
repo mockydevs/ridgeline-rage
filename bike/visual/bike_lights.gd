@@ -137,8 +137,8 @@ func rebuild() -> void:
 	var spots: Dictionary[StringName, Vector3] = visual.lamp_spots()
 	var front: StringName = &"chassis" if BikeLamps.faired(look) else &"steering"
 	var white: Color = BikeLamps.beam_color(look)
-	_add_glare(&"head", front, spots[&"head"], false, white, 0.55, 5.0)
-	_add_glare(&"tail", &"chassis", spots[&"tail"] + Vector3(0, 0, 0.01), true, Color(1.0, 0.03, 0.02), 0.34, 1.0)
+	_add_glare(&"head", front, spots[&"head"], false, white, 0.45, 5.0)
+	_add_glare(&"tail", &"chassis", spots[&"tail"] + Vector3(0, 0, 0.01), true, Color(1.0, 0.03, 0.02), 0.48, 1.0)
 	var amber := Color(1.0, 0.42, 0.02)
 	for id: StringName in [&"ind_fl", &"ind_fr"]:
 		_add_glare(id, front, spots[id], false, amber, 0.26, 1.5)
@@ -334,8 +334,8 @@ func _apply() -> void:
 				part.set_instance_shader_parameter(&"lamps_a", a)
 				part.set_instance_shader_parameter(&"lamps_b", b)
 	var dark: bool = TimeOfDay.is_dark()
-	var night: float = 1.0 if TimeOfDay.current == TimeOfDay.NIGHT else 0.5 if dark else 0.12
-	_glare(&"head", (low_level * 0.8 + high_level * 1.2) * night)
+	var night: float = 1.0 if TimeOfDay.current == TimeOfDay.NIGHT else 0.65 if dark else 0.12
+	_glare(&"head", (low_level * 0.45 + high_level * 0.9) * night)
 	_glare(&"tail", (tail_level * TAIL_GLARE + brake_level * BRAKE_GLARE) * night)
 	_glare(&"ind_fl", left_level * maxf(night, 0.3))
 	_glare(&"ind_rl", left_level * maxf(night, 0.3))
@@ -363,7 +363,8 @@ func _beam(dark: bool) -> void:
 	var high: bool = high_level > 0.5
 	spot.visible = dark and _rank_allows and maxf(low_level, high_level) > 0.0
 	spot.spot_range = HIGH_RANGE if high else LOW_RANGE
-	var full: float = 1.0 if TimeOfDay.current == TimeOfDay.NIGHT else 0.7
+	# There is still daylight about at dusk, against which a headlamp shows far less.
+	var full: float = 1.0 if TimeOfDay.current == TimeOfDay.NIGHT else 0.35
 	spot.light_energy = (high_level * HIGH_ENERGY if high else low_level * LOW_ENERGY) * full * (1.0 if _led else 0.85)
 	if is_player:
 		spot.spot_angle = BEAM_ANGLE

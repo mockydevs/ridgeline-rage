@@ -43,8 +43,13 @@ void fragment() {
 		cells = mix(1.0, 0.75 + 0.45 * step(0.5, fract(length(rest.xy) * 190.0)), near);
 	}
 	if (circuit == 0) {
-		float flute = mix(1.0, 0.7 + 0.6 * step(0.5, fract(rest.x * 105.0)), near);
-		ALBEDO = vec3(0.86, 0.87, 0.9);
+		// Upright flutes pressed into the glass: each bends what it mirrors and what shines out, so
+		// the lens reads as a lens with the lamp off as well.
+		float rib = fract(rest.x * 60.0) - 0.5;
+		vec3 side = normalize((VIEW_MATRIX * MODEL_MATRIX * vec4(1.0, 0.0, 0.0, 0.0)).xyz);
+		NORMAL = normalize(NORMAL + side * rib * 0.7 * near);
+		float flute = mix(1.0, 0.55 + 0.9 * smoothstep(0.5, 0.15, abs(rib)), near);
+		ALBEDO = vec3(0.86, 0.87, 0.9) * mix(1.0, 0.6 + 0.4 * smoothstep(0.5, 0.2, abs(rib)), near);
 		METALLIC = 1.0;
 		ROUGHNESS = 0.09;
 		EMISSION = beam_color * (lamps_a.x * 1.3 + lamps_a.y * 3.2) * flute * (0.35 + 0.65 * pow(facing, 3.0));

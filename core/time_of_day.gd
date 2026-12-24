@@ -97,7 +97,8 @@ static func _dusk(env: Environment, sun: DirectionalLight3D, disc: DirectionalLi
 	sky.ground_horizon_color = sky.sky_horizon_color
 	sky.ground_curve = 0.25
 	sky.ground_bottom_color = Color(0.09, 0.07, 0.07)
-	sky.sun_angle_max = 14.0
+	sky.sun_angle_max = 3.5
+	sky.sun_curve = 0.05
 	# Any cloud the map hangs in this sky goes warm and dim with the evening.
 	sky.sky_cover_modulate = Color(0.62, 0.34, 0.24)
 	env.ambient_light_energy = 0.62
