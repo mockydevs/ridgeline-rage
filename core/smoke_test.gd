@@ -5,7 +5,7 @@ extends Node
 ## The player's own save is never read or written.
 
 const FLAG: String = "--smoke-test"
-const LIMIT_SECONDS: float = 150.0
+const LIMIT_SECONDS: float = 240.0
 const RIDE_SECONDS: float = 3.0
 
 var _game: Game
@@ -36,6 +36,8 @@ func _run() -> void:
 	_game.profile.mode = &"free"
 	for model: BikeModel in BikeCatalog.bikes():
 		await _ride(model.id)
+	for id: StringName in CarSpec.IDS:
+		await _drive(id)
 	await _race()
 	_finish()
 
@@ -58,6 +60,29 @@ func _ride(id: StringName) -> void:
 	print("SMOKE %s rode %.1f m" % [id, moved])
 	_game.session.garage_requested.emit()
 	await _screen()
+
+
+## A short drive in each car on the real map, which has the roads and the traffic.
+func _drive(id: StringName) -> void:
+	_game.profile.map = MapCatalog.MAI_MAHIU
+	_game.profile.vehicle = id
+	_game.start_drive()
+	await _screen()
+	var drive: DriveSession = _game.drive
+	if drive == null or drive.car == null:
+		_problems.append("%s: no drive" % id)
+		return
+	var from: Vector3 = drive.car.global_position
+	Input.action_press(&"drive_throttle", 0.5)
+	await get_tree().create_timer(RIDE_SECONDS, false, true).timeout
+	Input.action_release(&"drive_throttle")
+	var moved: float = from.distance_to(drive.car.global_position)
+	_check(moved > 2.0 and moved < 200.0, "%s: moved %.1f m" % [id, moved])
+	print("SMOKE %s drove %.1f m" % [id, moved])
+	drive.menu_requested.emit()
+	await _screen()
+	_check(_game.drive == null and _game.menu != null, "%s: no way back to the menu" % id)
+	_game.profile.vehicle = PlayerProfile.MOTORBIKE
 
 
 ## The real map is baked data that an export leaves out unless told to take it along. A race on it,
