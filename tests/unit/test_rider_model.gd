@@ -374,6 +374,32 @@ func test_correctives_follow_the_pose() -> void:
 	rider.free()
 
 
+func test_joint_corrections_stay_current_across_detail_changes() -> void:
+	var rider: Node3D = _rider()
+	RiderLook.new().apply_to(rider)
+	var skeleton: Skeleton3D = _skeleton(rider)
+	var modifier := skeleton.find_children("*", "RiderCorrectives", false, false)[0] as RiderCorrectives
+	modifier.refresh()
+	var elbow: int = skeleton.find_bone("LeftLowerArm")
+	var rest: Quaternion = skeleton.get_bone_pose_rotation(elbow)
+	var forearm: Vector3 = skeleton.get_bone_rest(skeleton.find_bone("LeftHand")).origin.normalized()
+	var axis: Vector3 = forearm.cross(Vector3.FORWARD).normalized()
+	skeleton.set_bone_pose_rotation(elbow, rest * Quaternion(axis, 1.5))
+	modifier.refresh()
+	# Change distance between updates. The newly visible mesh already needs the same pose.
+	RiderLook.set_detail(rider, 1)
+	var close: MeshInstance3D = _mesh(rider, 0)
+	var near: MeshInstance3D = _mesh(rider, 1)
+	var shape: int = near.find_blend_shape_by_name(&"flex_elbow_L")
+	var flex: float = close.get_blend_shape_value(close.find_blend_shape_by_name(&"flex_elbow_L"))
+	check(flex > 0.2, "elbow flexes after the first frame")
+	check_near(near.get_blend_shape_value(shape), flex, 0.001, "same bend when changing level")
+	skeleton.set_bone_pose_rotation(elbow, rest)
+	modifier.refresh()
+	check_near(near.get_blend_shape_value(shape), 0.0, 0.01, "relaxes after the bend")
+	rider.free()
+
+
 func _at_pose(skeleton: Skeleton3D, bone: String) -> Vector3:
 	return skeleton.get_bone_global_pose(skeleton.find_bone(bone)).origin
 
