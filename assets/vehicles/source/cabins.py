@@ -38,11 +38,12 @@ SALOON = dict(
     cowl=0.08,
     # the dashboard: (z, y) of its top from the screen back to the driver, then down the face
     dash=dict(front=(-1.07, 0.905), crest=(-0.74, 0.945), lip=(-0.655, 0.915), knee=(-0.66, 0.68), foot=(-0.80, 0.55), half=0.80),
-    wheel=dict(at=(0.40, 0.815, -0.42), radius=0.182, tilt=0.38),
-    cluster=dict(at=(0.40, 0.912, -0.605), tilt=0.30, width=0.34, height=0.125, speed=(-0.088, -0.004), revs=(0.088, -0.004), dial=0.054),
+    wheel=dict(at=(0.40, 0.795, -0.42), radius=0.178, tilt=0.38),
+    cluster=dict(at=(0.40, 0.928, -0.605), tilt=0.30, width=0.34, height=0.125, speed=(-0.088, -0.004), revs=(0.088, -0.004), dial=0.054),
     screen=dict(at=(0.015, 0.928, -0.625), size=(0.25, 0.135), yaw=0.22, tilt=0.14),
-    mirror=dict(at=(0.04, 1.292, -0.27), size=(0.23, 0.07), yaw=0.60, tilt=0.14),
-    stalks=dict(at=(0.40, 0.815, -0.50)),
+    mirror=dict(at=(0.035, 1.300, -0.33), size=(0.19, 0.058), yaw=0.60, tilt=0.14),
+    door_mirror=(0.03, 0.01, 0.16),
+    stalks=dict(at=(0.40, 0.795, -0.50)),
     lever=(0.0, 0.615, -0.30), handbrake=(0.075, 0.61, -0.02), console=0.60,
     seat=(0.39, 0.475, 0.17), rear_seat=(0.50, 0.90),
     visor=(1.385, -0.06), shoulders=(0.19, 0.965, 0.19), arm=(0.31, 0.31),
@@ -55,11 +56,12 @@ PICKUP = dict(
     firewall=-1.09, rear=0.70, back_of_glass=0.80,
     cowl=0.0,
     dash=dict(front=(-1.16, 1.295), crest=(-1.02, 1.325), lip=(-0.99, 1.295), knee=(-0.99, 1.04), foot=(-1.07, 0.90), half=0.78),
-    wheel=dict(at=(0.42, 1.19, -0.73), radius=0.19, tilt=0.50),
-    cluster=dict(at=(0.42, 1.288, -0.945), tilt=0.34, width=0.34, height=0.125, speed=(-0.088, -0.004), revs=(0.088, -0.004), dial=0.054),
+    wheel=dict(at=(0.42, 1.17, -0.73), radius=0.186, tilt=0.50),
+    cluster=dict(at=(0.42, 1.304, -0.945), tilt=0.34, width=0.34, height=0.125, speed=(-0.088, -0.004), revs=(0.088, -0.004), dial=0.054),
     screen=dict(at=(0.01, 1.255, -0.955), size=(0.23, 0.13), yaw=0.22, tilt=0.14),
-    mirror=dict(at=(0.04, 1.690, -0.62), size=(0.22, 0.072), yaw=0.58, tilt=0.14),
-    stalks=dict(at=(0.42, 1.19, -0.815)),
+    mirror=dict(at=(0.035, 1.695, -0.67), size=(0.19, 0.060), yaw=0.58, tilt=0.14),
+    door_mirror=(0.03, 0.0, 0.15),
+    stalks=dict(at=(0.42, 1.17, -0.815)),
     lever=(0.0, 1.00, -0.62), handbrake=(0.08, 0.99, -0.34), console=0.99,
     seat=(0.41, 0.87, -0.17), rear_seat=(0.28, 0.58),
     visor=(1.765, -0.48), shoulders=(0.19, 1.345, -0.16), arm=(0.31, 0.31),
@@ -71,12 +73,12 @@ CABINS = {"saloon_cabin": SALOON, "pickup_cabin": PICKUP}
 # ---------------------------------------------------------------- colours (sRGB) and finishes
 
 COLOURS = {
-    "dash": (0.20, 0.205, 0.215), "dash_low": (0.15, 0.152, 0.16), "leather": (0.50, 0.30, 0.19),
+    "dash": (0.20, 0.205, 0.215), "dash_low": (0.20, 0.202, 0.21), "leather": (0.50, 0.30, 0.19),
     "leather_dark": (0.30, 0.18, 0.12), "seat": (0.19, 0.19, 0.20), "cloth": (0.25, 0.255, 0.265),
-    "head": (0.66, 0.65, 0.62), "pillar": (0.34, 0.34, 0.345), "carpet": (0.13, 0.13, 0.135),
+    "head": (0.72, 0.72, 0.70), "pillar": (0.34, 0.34, 0.345), "carpet": (0.13, 0.13, 0.135),
     "rubber": (0.09, 0.09, 0.095), "wheel": (0.11, 0.11, 0.115), "stitch": (0.78, 0.66, 0.48),
     "alloy": (0.70, 0.72, 0.74), "gun": (0.34, 0.35, 0.37), "piano": (0.045, 0.048, 0.055),
-    "steel": (0.45, 0.46, 0.47), "red": (0.70, 0.06, 0.05), "green": (0.05, 0.40, 0.18),
+    "steel": (0.45, 0.46, 0.47), "red": (0.92, 0.12, 0.08), "green": (0.05, 0.40, 0.18),
     "white": (0.88, 0.88, 0.86), "black": (0.03, 0.03, 0.03), "yellow": (0.92, 0.68, 0.08),
     "skin": (1.0, 1.0, 1.0), "nail": (1.0, 0.94, 0.92), "sleeve": (0.16, 0.27, 0.42), "cuff": (0.20, 0.33, 0.50),
     "pk_dash": (0.205, 0.20, 0.19), "pk_seat": (0.25, 0.23, 0.19), "pk_cloth": (0.34, 0.31, 0.25),
@@ -132,7 +134,8 @@ def rz(a):
 # ---------------------------------------------------------------- soft shapes
 
 def pillow(m, centre, radii, mat, e=0.35, around=14, rows=8, rot=None):
-    around, rows = min(around, 18), min(rows, 9)
+    around, rows = min(around, 14), min(rows, 8)
+    mat += ":k"
     """A superellipsoid: e near 0 is a box with fat rounded edges, 1 an egg."""
     def sp(v, p):
         return math.copysign(abs(v) ** p, v)
@@ -158,7 +161,12 @@ def pillow(m, centre, radii, mat, e=0.35, around=14, rows=8, rot=None):
 
 
 def tube(m, points, radius, mat, sides=8, caps=True):
-    m.tube([V(*p) for p in points], radius, max(3, round(sides * 0.75)), mat, none, caps=caps)
+    m.tube([V(*p) for p in points], radius, max(3, round(sides * 0.65)), mat, none, caps=caps)
+
+
+def m_tube(m, points, radius, mat, sides=8, caps=True):
+    """A tube with all the sides asked for: for what is seen close up."""
+    m.tube([V(*p) for p in points], radius, sides, mat, none, caps=caps)
 
 
 def rod(m, points, radius, mat, sides=8):
@@ -171,14 +179,15 @@ def rod(m, points, radius, mat, sides=8):
         m.ball(V(*p), (r, r, r), sides, 4, mat, none)
 
 
-def ring(m, centre, radius, thick, mat, rot=None, around=18, sides=6, arc=2 * math.pi, start=0.0):
+def ring(m, centre, radius, thick, mat, rot=None, around=14, sides=5, arc=2 * math.pi, start=0.0):
+    around, sides = min(around, 14), min(sides, 5)
     q = Part()
     pts = [V(math.cos(start + arc * i / around) * radius, math.sin(start + arc * i / around) * radius, 0) for i in range(around + 1)]
     q.tube(pts, thick, sides, mat, none, caps=False)
     m.put(q, V(*centre), rot)
 
 
-def slab(m, centre, w, h, depth, round_, mat, rot=None, n=3):
+def slab(m, centre, w, h, depth, round_, mat, rot=None, n=2):
     """A plate with rounded corners in its own XY, rounded off at the rim, facing +Z."""
     def outline(inset):
         r = max(round_ - inset, 0.001)
@@ -228,7 +237,7 @@ def smooth(points, n=3):
     return out
 
 
-def stitches(m, a, b, mat, length=0.011, gap=0.006, lift=(0, 0, 0)):
+def stitches(m, a, b, mat, length=0.020, gap=0.012, lift=(0, 0, 0)):
     """A line of little threads from a to b."""
     a, b = V(*a) + V(*lift), V(*b) + V(*lift)
     d = b - a
@@ -356,7 +365,7 @@ def outer(shell):
         mat = "paint:paint" if tag == "paint" else (gloss("ext_dark") if tag == "gloss" else soft("ext_dark"))
         m.face([vert(p) for p in pts], mat, none, out=normal)
 
-    m = decimate(m, 0.4)
+    m = decimate(m, 0.32)
     extra = Mesh()
     b.mesh = extra
     modern_cars.arch_band(b, c, c.get("arch_width", 0.075), c.get("arch_tag", "lower"))
@@ -364,14 +373,15 @@ def outer(shell):
     # at rest along the foot of the screen, lying flat, out of the way of the road
     base = c["screen"][0]
     for x0, _, x1, _ in c.get("wipers", ()):
-        blade = [b.surface("top", x0 + (x1 - x0) * t, base - 0.04 + 0.03 * t, 0.006)[0] for t in (0.0, 0.5, 1.0)]
+        low = base - spec["cowl"] - 0.015
+        blade = [b.surface("top", x0 + (x1 - x0) * t, low + 0.02 * t, 0.002)[0] for t in (0.0, 0.5, 1.0)]
         extra.tube(blade, 0.006, 4, "trim", none, caps=False)
     if "extra" in c:
         c["extra"](extra, b)
     z, y = c["mirror"]
     for side in (1, -1):
         base, _ = b.hit("side", z, y, side)
-        head = base + V(side * 0.16, 0.075, 0.015)
+        head = mirror_head(shell, base, side)
         extra.tube([base - V(side * 0.02, 0, 0), head - V(side * 0.07, 0.04, 0)], 0.022, 6, "trim", none)
         modern.pod(extra, head, (0.19, 0.115, 0.085), c.get("mirror_tag", "paint"), 0)
     colour = {"paint": "paint:paint", "light_brake": gloss("ext_red"), "light_turn_L": gloss("ext_amber"),
@@ -383,18 +393,29 @@ def outer(shell):
     return m
 
 
+def mirror_head(shell, base, side):
+    """A little further out and back than on the model, so that the pillar does not hide it."""
+    dx, dy, dz = shell.spec["door_mirror"]
+    return base + V(side * (0.16 + dx), 0.075 + dy, 0.015 + dz)
+
+
 def mirror_places(shell):
     """The glass of the two outer mirrors: (centre, facing yaw)."""
     z, y = shell.c["mirror"]
     out = {}
     for name, side in (("MirrorRight", 1), ("MirrorLeft", -1)):
         base, _ = shell.b.hit("side", z, y, side)
-        head = base + V(side * 0.16, 0.075, 0.015)
-        out[name] = (head + V(0, 0, 0.047), -side * 0.22)
+        head = mirror_head(shell, base, side)
+        out[name] = (head + V(0, 0, 0.064), -side * 0.22)
     return out
 
 
 # ---------------------------------------------------------------- the lining and the window frames
+
+def sunk(z, foot, deep, shallow):
+    """How far inside the skin: further at the foot of the screen, sloping away without a step."""
+    return deep + (shallow - deep) * max(0.0, min(1.0, (z - foot - 0.05) / 0.16))
+
 
 def lining(into, shell):
     m = Part()
@@ -419,7 +440,7 @@ def lining(into, shell):
         # the boot lid is not part of the cabin
         if centre.z > spec["rear"] and centre.y < belt + 0.06:
             continue
-        q = [p - n * (0.04 if p.z < c["screen"][0] + 0.12 and n.y > 0.5 else gap) for p, n in zip(pts, ns)]
+        q = [p - n * (sunk(p.z, c["screen"][0] - spec["cowl"], 0.040, gap) if n.y > 0.5 else gap) for p, n in zip(pts, ns)]
         normal = (ns[0] + ns[1] + ns[2]) / 3
         if centre.y > belt + 0.05 and normal.y > 0.72:
             mat = soft("head")
@@ -430,25 +451,43 @@ def lining(into, shell):
         else:
             mat = soft("dash_low")
         m.face([vert(p) for p in q], mat, none, out=-normal)
-    into.put(decimate(m, 0.4))
+    for i, (idx, mat, uvs) in enumerate(m.faces):
+        m.faces[i] = (idx, mat + ":k", uvs)
+    into.put(decimate(m, 0.55))
 
 
 def frames(m, shell):
     """Rounded rubber round every pane: it closes the edge between the skin and the lining."""
     for chain in shell.glass_edges():
         # along the foot of the screen it lies lower, out of the way of the road
-        foot = shell.c["screen"][0] + 0.12
-        pts = [p - n * (0.046 if p.z < foot else 0.011) for p, n in chain]
+        foot = shell.c["screen"][0] - shell.spec["cowl"]
+        pts = [p - n * sunk(p.z, foot, 0.040, 0.011) for p, n in chain]
         thin = [pts[0]]
         for p in pts[1:-1]:
             if (p - thin[-1]).length > 0.06:
                 thin.append(p)
         thin.append(pts[-1])
         if len(thin) > 2:
-            m.tube(thin, 0.0135, 5, soft("rubber"), none, caps=False)
+            m.tube(thin, 0.0135, 5, soft("rubber") + ":k", none, caps=False)
 
 
 # ---------------------------------------------------------------- the furniture
+
+def cowl(m, shell):
+    """Closes the space between the foot of the screen and the front of the dash."""
+    spec, c = shell.spec, shell.c
+    z = c["screen"][0] - spec["cowl"] - 0.005
+    fz, fy = spec["dash"]["front"]
+    near, far = [], []
+    for i in range(17):
+        x = -0.78 + 1.56 * i / 16
+        top = (shell.height(x, z) or fy) - 0.042
+        far.append(m.v(V(x, top, z)))
+        drop = 0.03 * max(0.0, abs(x) / spec["dash"]["half"] - 0.55) / 0.45
+        near.append(m.v(V(x, fy - drop - 0.012, fz + 0.03)))
+    for i in range(16):
+        m.face([far[i], far[i + 1], near[i + 1], near[i]], soft("rubber") + ":k", none, out=V(0, 1, 0))
+
 
 def dashboard(m, shell):
     spec = shell.spec
@@ -535,7 +574,7 @@ def vent(m, at, rough, w=0.13):
     slab(m, (x, y, z - 0.008), w, 0.045, 0.02, 0.016, gloss("piano"))
     for dy in (-0.01, 0.006):
         tube(m, [(x - w * 0.4, y + dy, z + 0.003), (x + w * 0.4, y + dy, z + 0.003)], 0.0028, gloss("alloy"), 4)
-    pillow(m, (x, y - 0.001, z + 0.008), (0.006, 0.012, 0.006), gloss("alloy"), 0.5, 8, 6)
+    pillow(m, (x, y - 0.001, z + 0.008), (0.006, 0.010, 0.005), gloss("gun"), 0.7, 8, 6)
 
 
 def instruments(m, shell):
@@ -566,7 +605,7 @@ def instruments(m, shell):
     loops = []
     for i in range(21):
         loops.append([r[i] for r in outer_rows] + [r[i] for r in reversed(inner_rows)])
-    m.rings(loops, soft(top), none, caps=True)
+    m.rings(loops, soft(top) + ":k", none, caps=True)
     # a chrome edge to the hood
     tube(m, [outer_rows[0][i] + V(0, -0.003, 0.001) for i in range(21)], 0.0025, gloss("gun"), 5)
 
@@ -706,7 +745,7 @@ def doors(m, shell):
             def x_at(z, yy, inset):
                 return side * shell.half_width(yy, z, inset)
 
-            zs = [z0 + (z1 - z0) * i / 6 for i in range(7)]
+            zs = [z0 + (z1 - z0) * i / 4 for i in range(5)]
             # the inset panel, the arm rest with its stitching and the sill along the top
             tube(m, [(x_at(z, y + 0.045, 0.052), y + 0.045, z) for z in zs], 0.034, soft(band), 8)
             tube(m, [(x_at(z, y - 0.045, 0.085), y - 0.045, z) for z in zs], 0.036, soft("pk_dash" if rough else "dash"), 10)
@@ -805,13 +844,13 @@ def mirror_housing(m, shell):
     rng = random.Random(5)
     colours = ["red", "white", "black", "white", "green", "white", "yellow"]
     start = at + rot @ V(0, -h * 0.5, -0.02)
-    n = 17
+    n = 22
     for i in range(n + 1):
         t = i / n
         # a loop, so two strands meeting in a little tassel
         for side in (-1, 1):
             p = start + V(side * 0.016 * math.sin(math.pi * t) + 0.004 * side * (1 - t), -0.135 * t, 0.004 * math.sin(3 * t))
-            m.ball(p, (0.0064, 0.0064, 0.0064), 6, 3, gloss(colours[(i + (side > 0) * 2) % len(colours)]), none)
+            m.ball(p, (0.0048, 0.0052, 0.0048), 6, 4, gloss(colours[(i + (side > 0) * 2) % len(colours)]), none)
     end = start + V(0, -0.145, 0)
     m.ball(end, (0.011, 0.014, 0.011), 10, 6, gloss("red"), none)
     for _ in range(9):
@@ -839,6 +878,7 @@ def furniture(shell):
     lining(m, shell)
     frames(m, shell)
     floor_and_walls(m, shell)
+    cowl(m, shell)
     dashboard(m, shell)
     instruments(m, shell)
     screen_and_stack(m, shell)
@@ -870,9 +910,8 @@ def steering_wheel(spec):
         loops.append([out * (r + RIM * math.cos(b)) + V(0, 0, RIM * math.sin(b)) for b in (2 * math.pi * k / 7 for k in range(7))])
     m.rings(loops + [loops[0]], soft("wheel"), none, caps=False)
     for dz, rr in ((RIM * 0.93, r - 0.006), (RIM * 0.93, r + 0.006)):
-        ring(m, (0, 0, dz), rr, 0.0016, soft("stitch" if not rough else "black"), around=30, sides=3)
-    # a mark at twelve o'clock
-    ring(m, (0, 0, 0), r, RIM + 0.0012, gloss("alloy" if not rough else "gun"), around=3, sides=10, arc=0.09, start=math.pi / 2 - 0.045)
+        m_tube(m, [(math.cos(a) * rr, math.sin(a) * rr, dz) for a in (2 * math.pi * i / 36 for i in range(37))], 0.0016,
+               soft("stitch" if not rough else "black"), 3, False)
     for a in (math.radians(-8), math.radians(188), math.radians(270)):
         d = V(math.cos(a), math.sin(a), 0)
         pts = [d * 0.05 + V(0, 0, -0.012), d * r * 0.62 + V(0, 0, -0.006), d * (r - 0.01)]
@@ -882,7 +921,7 @@ def steering_wheel(spec):
     ring(m, (0, -0.008, 0.026), 0.016, 0.0028, gloss("alloy"), around=20, sides=5)
     for side in (-1, 1):
         for k in range(2):
-            pillow(m, (side * (0.092 + k * 0.026), -0.012, 0.004), (0.011, 0.014, 0.008), gloss("gun"), 0.5, 10, 6)
+            pillow(m, (side * (0.082 + k * 0.022), -0.022, -0.002), (0.010, 0.012, 0.008), gloss("piano"), 0.7, 10, 6)
     return m
 
 
@@ -959,7 +998,7 @@ def hand(spec):
             a = math.radians(deg)
             r = reach - 0.0012 * i * 0.5
             pts.append((math.cos(a) * r, y + 0.003 * i * 0.3, math.sin(a) * r))
-        tube(m, pts, [width, width * 1.04, width * 0.96, width * 0.98, width * 0.88, width * 0.82], skin, 7, False)
+        m_tube(m, pts, [width, width * 1.04, width * 0.96, width * 0.98, width * 0.88, width * 0.82], skin, 7, False)
         m.ball(V(*pts[-1]), (width * 0.82,) * 3, 7, 4, skin, none)
         m.ball(V(*pts[1]), (width * 1.12,) * 3, 7, 4, skin, none)
     # the palm and the heel of the hand
@@ -967,10 +1006,10 @@ def hand(spec):
     pillow(m, (0.020, -0.030, 0.040), (0.024, 0.034, 0.020), skin, 0.85, 16, 10, ry(0.35))
     # the thumb lies up along the near side of the rim
     pts = [(0.012, -0.030, 0.038), (-0.010, -0.004, 0.031), (-0.016, 0.022, 0.024), (-0.015, 0.043, 0.019)]
-    tube(m, pts, [0.0145, 0.0122, 0.0105, 0.009], skin, 7, False)
+    m_tube(m, pts, [0.0145, 0.0122, 0.0105, 0.009], skin, 7, False)
     m.ball(V(*pts[-1]), (0.009,) * 3, 7, 4, skin, none)
     # the wrist
-    tube(m, [(0.018, -0.028, 0.038), (0.030, -0.060, 0.058)], [0.026, 0.027], skin, 9, False)
+    m_tube(m, [(0.018, -0.028, 0.038), (0.030, -0.060, 0.058)], [0.026, 0.027], skin, 9, False)
     m.ball(V(0.030, -0.060, 0.058), (0.027,) * 3, 9, 4, skin, none)
     return m
 
@@ -985,11 +1024,11 @@ def limb(length, r0, r1, colour, cuff=False):
     pts = [(0, 0, -length * i / n) for i in range(n + 1)]
     swell = lambda t: r0 + (r1 - r0) * t + 0.006 * math.sin(math.pi * min(t * 1.6, 1.0))
     radii = [swell(i / n) + (0.0016 if i % 2 else 0.0) * (1 if i < n - 1 else 0) for i in range(n + 1)]
-    tube(m, pts, radii, soft(colour), 10, False)
+    m_tube(m, pts, radii, soft(colour), 10, False)
     m.ball(V(0, 0, 0), (radii[0],) * 3, 10, 4, soft(colour), none)
     m.ball(V(0, 0, -length), (radii[-1],) * 3, 10, 4, soft(colour), none)
     if cuff:
-        tube(m, [(0, 0, -length + 0.035), (0, 0, -length + 0.002)], r1 + 0.0035, soft("cuff"), 10, False)
+        m_tube(m, [(0, 0, -length + 0.035), (0, 0, -length + 0.002)], r1 + 0.0035, soft("cuff"), 10, False)
         ring(m, (0, 0, -length + 0.035), r1 + 0.002, 0.003, soft("cuff"), around=10, sides=4)
     return m
 
@@ -1059,7 +1098,7 @@ def occlusion(tree, p, n):
     return hit / len(DIRS)
 
 
-def to_object(name, part, tree, spec, at=(0, 0, 0), rot=(0.0, 0.0), ao=0.6):
+def to_object(name, part, tree, spec, at=(0, 0, 0), rot=(0.0, 0.0), ao=0.45):
     data = bpy.data.meshes.new(name)
     used = sorted({i for f in part.faces for i in f[0]})
     index = {old: new for new, old in enumerate(used)}
@@ -1140,7 +1179,7 @@ def fit(cabin, others, budget=24700):
     fine, rest = Part(), Part()
     rest.verts = fine.verts = cabin.verts
     for face in cabin.faces:
-        (fine if face[1].endswith(("stitch", ":white", ":yellow", ":green")) else rest).faces.append(face)
+        (fine if face[1].endswith(("stitch", ":white", ":yellow", ":green", ":k")) else rest).faces.append(face)
     ratio = min(1.0, (budget - others - fine.triangles()) / rest.triangles())
     print("FIT %.2f fine %d" % (ratio, fine.triangles()))
     for part in (fine, rest):

@@ -288,14 +288,15 @@ func _mirror_environment() -> Environment:
 	return cheap
 
 
-## A very low warm light in the cabin after dark, so that the dash does not vanish.
+## A very low light inside: the sky does not reach under a roof as the eye would have it, and after
+## dark the dash must not vanish.
 func _build_light() -> void:
-	if not TimeOfDay.is_dark():
-		return
 	var lamp := OmniLight3D.new()
 	lamp.name = "DashGlow"
 	lamp.light_color = Color(1.0, 0.8, 0.6)
-	lamp.light_energy = 0.09 if TimeOfDay.current == TimeOfDay.NIGHT else 0.05
+	lamp.light_energy = 0.09 if TimeOfDay.current == TimeOfDay.NIGHT else (0.06 if TimeOfDay.current == TimeOfDay.DUSK else 0.22)
+	if not TimeOfDay.is_dark():
+		lamp.light_color = Color(0.85, 0.9, 1.0)
 	lamp.light_specular = 0.1
 	lamp.omni_range = 1.1
 	var eye: Vector3 = eye_at()
@@ -495,12 +496,12 @@ class ClusterFace extends Control:
 		draw_rect(Rect2(Vector2.ZERO, size), Color(0.012, 0.016, 0.024))
 		var cluster: Dictionary = cabin.info["cluster"]
 		var most: int = cabin.info["speed_max"]
-		_dial(cluster["speed"], cluster["dial"], most, 20, 40 if most > 200 else 20, "km/h", 99.0)
+		_dial(cluster["speed"], cluster["dial"], most, 20, 40 if most > 200 else 20, "km/h", 1000.0)
 		_dial(cluster["revs"], cluster["dial"], cabin.info["revs_max"], 1, 1, "x1000/min", cabin.info["redline"])
 		var font: Font = ThemeDB.fallback_font
 		var middle: float = size.x * 0.5
-		_centred(font, Vector2(middle, size.y * 0.66), cabin.gear_text, 62, INK)
-		_centred(font, Vector2(middle, size.y * 0.80), "GEAR", 17, Color(0.55, 0.6, 0.68))
+		_centred(font, Vector2(middle, size.y * 0.46), cabin.gear_text, 56, INK)
+		_centred(font, Vector2(middle, size.y * 0.58), "GEAR", 17, Color(0.55, 0.6, 0.68))
 		var y: float = size.y * 0.15
 		for side: float in [-1.0, 1.0]:
 			var lit: bool = cabin.lit_left if side < 0.0 else cabin.lit_right
