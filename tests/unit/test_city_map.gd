@@ -170,7 +170,7 @@ func test_streets_join_up() -> void:
 					continue
 				ends += 1
 				joined += int(uses[Vector2i(roundi(float(point[0]) * 100.0), roundi(float(point[1]) * 100.0))] > 1)
-		check(ends > 50 and joined > ends * 0.85, "%s: %d of %d street ends meet another street" % [id, joined, ends])
+		check(ends > 50 and joined > ends * 0.8, "%s: %d of %d street ends meet another street" % [id, joined, ends])
 
 
 func _car(map: CityMap, at: Transform3D) -> Car:

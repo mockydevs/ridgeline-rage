@@ -207,6 +207,11 @@ for (let z = 0; z < n; z++) for (let x = 0; x < n; x++) {
 	const h = soft[(z + REACH * 4) * m + x + REACH * 4], d = shore.length ? fromShore([x * STEP - LAND, z * STEP - LAND]) : Infinity;
 	heights.push(r2(d < 0 ? Math.max(-3.5, d * 0.2) : Math.min(shore.length ? Math.max(h, 1) : h, d * 0.25)));
 }
+// Berths: [x, z, radius] in which the lake is deep enough for a boat, also under the pier.
+for (const [x, z, r] of place.dredged || []) for (let i = 0; i < heights.length; i++) {
+	const d = Math.hypot((i % n) * STEP - LAND - x, Math.floor(i / n) * STEP - LAND - z);
+	if (d < r + 8) heights[i] = Math.min(heights[i], r2(-1.9 + Math.max(0, d - r) * 0.2));
+}
 // Bridges over water: a deck high enough for a boat, and the land raised to meet it at both ends.
 const CLEAR = 3.8, RISE = 0.045, LAP = 10; // m over the lake, slope of the ramps, m the deck lies on the land
 const decks = [];
@@ -343,7 +348,7 @@ for (const s of lead) {
 	});
 }
 const zebra = q => crossings.some(c => Math.hypot(c[0] - q[0], c[1] - q[1]) < 6 && Math.abs((q[0] - c[0]) * c[2] + (q[1] - c[1]) * c[3]) < 2.8);
-const piers = elements.filter(e => e.tags.man_made === 'pier').map(local).filter(l => l.length > 3 && l.some(q => inside(q, LAND)) && Math.hypot(l[0][0] - l[l.length - 1][0], l[0][1] - l[l.length - 1][1]) < 0.5).map(l => ring(l).map(q => q.map(r2)));
+const piers = place.piers || elements.filter(e => e.tags.man_made === 'pier').map(local).filter(l => l.length > 3 && l.some(q => inside(q, LAND)) && Math.hypot(l[0][0] - l[l.length - 1][0], l[0][1] - l[l.length - 1][1]) < 0.5).map(l => ring(l).map(q => q.map(r2)));
 
 // The broken white middle line of streets with two ways, not across junctions: x, z and direction.
 const dashes = lines.filter(d => inside(d, LAND - 2) && !zebra(d));

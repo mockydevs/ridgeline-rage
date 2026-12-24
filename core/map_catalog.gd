@@ -9,6 +9,7 @@ const MAI_MAHIU: StringName = &"mai_mahiu"
 const HELLS_GATE: StringName = &"hells_gate"
 const KISUMU: StringName = &"kisumu"
 const MBITA: StringName = &"mbita"
+const HOMA_BAY: StringName = &"homa_bay"
 
 
 class Info extends RefCounted:
@@ -44,6 +45,7 @@ static func every() -> Array[Info]:
 		_add_place(HELLS_GATE, "Hell's Gate gorge", 2048.0)
 		_add_city(KISUMU, "Kisumu")
 		_add_city(MBITA, "Mbita and Rusinga")
+		_add_city(HOMA_BAY, "Homa Bay")
 	return _maps
 
 

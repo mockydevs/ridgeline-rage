@@ -79,6 +79,12 @@ func forward_speed() -> float:
 	return -linear_velocity.dot(global_basis.z)
 
 
+## Weight of the people in it, kg: more of them sink it deeper.
+func set_load(kilos: float) -> void:
+	mass = 850.0 + kilos
+	center_of_mass = Vector3(0.0, (850.0 * 0.32 + kilos * 0.7) / mass, 0.25 * 850.0 / mass)
+
+
 ## Puts it at rest, floating or lying, bow along -z of `at`.
 func place(at: Transform3D) -> void:
 	global_transform = at
