@@ -72,6 +72,10 @@ def build(kind):
         for p in mesh.verts:
             p.z = fit(p.z)
         export.to_object(name, mesh)
+        for apart, extra in getattr(mesh, "extra", {}).items():
+            for p in extra.verts:
+                p.z = fit(p.z)
+            export.to_object(apart, extra)
         triangles.append(mesh.triangles())
     wheel_triangles = 0
     for w in meta["wheels"]:

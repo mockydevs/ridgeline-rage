@@ -49,6 +49,9 @@ const TRACTORS: Array[String] = ["truck", "tractor_kifaru", "tractor_nyati"]
 const TRAILERS: Array[String] = ["trailer_box", "trailer_tank", "trailer_curtain", "trailer_flat"]
 const LIVERIED: Array[String] = ["matatu", "minibus", "matatu_new"]
 const LODS: Array[String] = ["Body", "Body_LOD1", "Body_LOD2"]
+## Models a player can drive: their people are nodes of their own, to be hidden.
+const PEOPLED: Array[String] = ["saloon_new", "pickup_new"]
+const PEOPLE: Array[String] = ["Body_Driver", "Body_Passengers"]
 
 
 func _wheel_names(id: String) -> Array[String]:
@@ -102,7 +105,12 @@ func test_nodes_and_materials() -> void:
 		for name: String in LODS + _wheel_names(id):
 			check(root.get_node_or_null(name) is MeshInstance3D, "%s has no %s" % [id, name])
 		var meshes: int = root.find_children("*", "MeshInstance3D", true, false).size()
-		check(meshes == 3 + _wheel_names(id).size(), "%s has %d meshes" % [id, meshes])
+		var apart: Array[String] = []
+		if id in PEOPLED:
+			apart = PEOPLE
+		for name: String in apart:
+			check(root.get_node_or_null(name) is MeshInstance3D, "%s has no %s" % [id, name])
+		check(meshes == 3 + apart.size() + _wheel_names(id).size(), "%s has %d meshes" % [id, meshes])
 		for child: Node in root.find_children("*", "MeshInstance3D", true, false):
 			var mesh: Mesh = (child as MeshInstance3D).mesh
 			for s: int in mesh.get_surface_count():
@@ -167,6 +175,10 @@ func test_triangle_budgets() -> void:
 		var counts: Array[int] = []
 		for name: String in LODS:
 			counts.append(_triangles((root.get_node(name) as MeshInstance3D).mesh))
+		# People apart from the body still count against what is drawn near by.
+		if id in PEOPLED:
+			for name: String in PEOPLE:
+				counts[0] += _triangles((root.get_node(name) as MeshInstance3D).mesh)
 		print("     %s: LOD0 %d (wheels %d), LOD1 body %d, LOD2 %d" % [id, counts[0] + wheels, wheels, counts[1], counts[2]])
 		check(counts[0] + wheels <= int(VEHICLES[id][4]), "%s LOD0 has %d triangles" % [id, counts[0] + wheels])
 		check(counts[1] <= 3100, "%s LOD1 has %d triangles" % [id, counts[1]])

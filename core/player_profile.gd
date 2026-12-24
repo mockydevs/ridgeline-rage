@@ -25,6 +25,7 @@ var rival_skill: StringName = &"normal"
 var time: StringName = TimeOfDay.DAY
 ## What to travel in: MOTORBIKE, or the id of a car.
 var vehicle: StringName = MOTORBIKE
+var car_view: int = 0 ## DriveSession.View last chosen
 var has_ridden_choice: bool = false ## false until a map has been chosen: a menu then offers its own
 ## Where this profile was loaded from. Empty for one made in code, which screens then do not save.
 var path: String = ""
@@ -86,6 +87,7 @@ func _to_data() -> Dictionary:
 		data["rival_skill"] = String(rival_skill)
 		data["time"] = String(time)
 		data["vehicle"] = String(vehicle)
+		data["car_view"] = car_view
 	return data
 
 
@@ -121,6 +123,9 @@ func _apply(data: Dictionary) -> void:
 	var travel: Variant = data.get("vehicle")
 	if travel is String and travel.length() <= MAX_TEXT and CarSpec.IDS.has(StringName(travel)):
 		vehicle = StringName(travel)
+	var seen: Variant = data.get("car_view")
+	if (seen is float or seen is int) and seen >= 0 and seen < DriveSession.View.size() and seen == floorf(seen):
+		car_view = int(seen)
 	var looks: Variant = data.get("rider")
 	if looks is Dictionary:
 		rider = _clean(looks, 0)
