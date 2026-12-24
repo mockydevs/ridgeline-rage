@@ -32,12 +32,20 @@ var _yaw: float = 0.0
 var _rolled: float = 0.0
 var _curve: float = 0.0
 var _time: float = 0.0
+# A boda: what leans with it, its lit meshes, the people once they are sat on the ground.
+var _lean: Node3D
+var _boda: Array[MeshInstance3D] = []
+var _lamp_levels := Vector4.ZERO
+var _fallen: Node3D
 
 
 func build(v: TrafficVehicle) -> void:
 	name = "%s_%d" % [v.kind.id, v.id]
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
-	_sprung = _model(v.kind, self, v.colour, _wheels)
+	if v.kind.group == &"boda":
+		_build_boda(v)
+	else:
+		_sprung = _model(v.kind, self, v.colour, _wheels)
 	if v.trailer != null:
 		_trailer = Node3D.new()
 		_trailer.top_level = true
@@ -48,6 +56,85 @@ func build(v: TrafficVehicle) -> void:
 	if _trailer != null:
 		_trailer.transform = Transform3D(v.trailer_basis, v.trailer_position)
 	_yaw = atan2(v.basis.z.x, v.basis.z.z)
+
+
+func _build_boda(v: TrafficVehicle) -> void:
+	_lean = Node3D.new()
+	_lean.name = "Lean"
+	add_child(_lean)
+	var state: BodaMeshes.State = BodaMeshes.State.RIDING
+	if v.stage == 1:
+		state = BodaMeshes.State.WAITING
+	elif v.stage == 2:
+		state = BodaMeshes.State.EMPTY
+	_boda_meshes(_lean, v.colour, state)
+
+
+## The close meshes and the far one of a boda in some state, under a node.
+func _boda_meshes(into: Node3D, variant: int, state: BodaMeshes.State) -> void:
+	var look: Dictionary = BodaMeshes.look(variant, state)
+	var body: MeshInstance3D = _piece(into, "Body", look["Body"])
+	_range(body, 0.0, LOD_NEAR, true)
+	var far: MeshInstance3D = _piece(into, "Far", look["Far"])
+	_range(far, LOD_NEAR, Traffic.GONE, false)
+	_boda.append_array([body, far])
+	if look.has("Wheel_F"):
+		var at: Array = look["wheels"]
+		for n: int in 2:
+			var wheel: MeshInstance3D = _piece(into, ["Wheel_F", "Wheel_R"][n], look[["Wheel_F", "Wheel_R"][n]])
+			wheel.position = at[n]
+			_range(wheel, 0.0, LOD_NEAR, true)
+			_wheels.append([wheel, wheel.transform, false, (at[n] as Vector3).y])
+
+
+static func _piece(into: Node3D, label: String, mesh: Mesh) -> MeshInstance3D:
+	var node := MeshInstance3D.new()
+	node.name = label
+	node.mesh = mesh
+	into.add_child(node)
+	return node
+
+
+## A boda leans into its bends; knocked over, it lies on its left side and its people sit beside it.
+func _show_boda(v: TrafficVehicle, distance: float, blink: bool, delta: float) -> void:
+	var lit := Vector4(3.0 if v.speed > 0.5 else 0.0, 3.5 if v.braking else (0.6 if v.speed > 0.5 else 0.0),
+			4.5 if v.indicator < 0 and blink else 0.0, 4.5 if v.indicator > 0 and blink else 0.0)
+	if v.down >= 0.0:
+		lit = Vector4.ZERO
+		if _fallen == null:
+			# The riders leave the bike and are on the ground from the first frame, never in the air.
+			for node: Node in _lean.get_children():
+				node.free()
+			_boda.clear()
+			_wheels.clear()
+			_boda_meshes(_lean, v.colour, BodaMeshes.State.FALLEN_BIKE)
+			_fallen = Node3D.new()
+			_fallen.name = "Fallen"
+			add_child(_fallen)
+			if v.stage != 2:
+				_boda_meshes(_fallen, v.colour, BodaMeshes.State.FALLEN_PEOPLE)
+			_lamp_levels = Vector4(-1.0, 0.0, 0.0, 0.0)
+	if lit != _lamp_levels:
+		_lamp_levels = lit
+		for mesh: MeshInstance3D in _boda:
+			mesh.set_instance_shader_parameter(&"lamps", lit)
+	var lean: float = 0.0
+	if v.down >= 0.0:
+		# Over in under half a second, ending on the footpeg and bar end.
+		lean = 1.36 * minf(v.down * v.down * 6.0, 1.0)
+	elif distance <= MOVING_PARTS:
+		var yaw: float = atan2(v.basis.z.x, v.basis.z.z)
+		var rolled: float = v.odometer - _rolled
+		if rolled > 0.2:
+			_curve = clampf(angle_difference(_yaw, yaw) / rolled, -0.2, 0.2)
+			_yaw = yaw
+			_rolled = v.odometer
+		lean = clampf(atan(v.speed * v.speed * _curve / 9.81), -0.6, 0.6)
+		for wheel: Array in _wheels:
+			var rest: Transform3D = wheel[1]
+			(wheel[0] as Node3D).transform = Transform3D(Basis(Vector3.RIGHT, fmod(-v.odometer / wheel[3], TAU)), rest.origin)
+	var now: float = _lean.rotation.z
+	_lean.rotation.z = lean if v.down >= 0.0 else lerpf(now, lean, minf(delta * 5.0, 1.0))
 
 
 ## The models say where the coupling is.
@@ -211,6 +298,9 @@ func show_vehicle(v: TrafficVehicle, distance: float, shift: Vector3, delta: flo
 	if _trailer != null:
 		_trailer.transform = Transform3D(v.trailer_basis, v.trailer_position + shift)
 	var blink: bool = fmod(_time, 0.8) < 0.4
+	if v.kind.group == &"boda":
+		_show_boda(v, distance, blink, delta)
+		return
 	_light(&"light_front", 2 if v.kind.lamps_on else 0)
 	# With the headlights lit the tail lamps are too, and brighten for braking.
 	_light(&"light_brake", 2 if v.braking else (1 if v.kind.lamps_on else 0))

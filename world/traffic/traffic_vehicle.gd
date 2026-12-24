@@ -18,6 +18,9 @@ var speed: float = 0.0
 var accel: float = 0.0
 var lateral: float = 0.0 ## from the lane's middle, right positive
 var lateral_target: float = 0.0
+var home: float = 0.0 ## the lateral it rides at when nothing else asks: a boda keeps to the left
+var down: float = -1.0 ## s since it was knocked over, -1 while upright
+var stage: int = 0 ## a boda: 0 on the road, 1 waiting with its rider, 2 left standing empty
 var front: float ## m from position to the foremost part
 var back: float ## m from position to the rearmost, trailer included
 

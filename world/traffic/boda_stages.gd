@@ -1,0 +1,85 @@
+class_name BodaStages
+extends RefCounted
+## Where boda bodas wait: a few of them in a row beside a road just off a junction, on flat ground
+## and clear of every lane. Deterministic for a map.
+
+const SHOWN: float = 220.0 ## m from the camera within which they are drawn
+const HALF_ROAD: Dictionary = {&"trunk": 4.6, &"tertiary": 3.4, &"unclassified": 2.6}
+const BEYOND: float = 1.6 ## m past the road's edge
+const CLEAR: float = 3.0 ## m at least from the middle of any lane
+const APART: float = 1.15 ## m between bodas in the row
+
+
+static func fill(traffic: Traffic) -> void:
+	var net: RoadNet = traffic.net
+	var next_id: int = -2
+	for node: int in net.node_positions.size():
+		if net.node_degrees[node] <= 2:
+			continue
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 40 + node
+		var wanted: int = rng.randi_range(2, 4)
+		for place: Array in _row(traffic, node, wanted):
+			var v := TrafficVehicle.new()
+			v.kind = VehicleKinds.of(&"boda")
+			v.id = next_id
+			next_id -= 1
+			v.size = Vector3(v.kind.width, v.kind.height, v.kind.length)
+			v.front = v.kind.length * 0.5
+			v.back = v.kind.length * 0.5
+			v.position = place[0]
+			v.basis = Basis.looking_at(place[1])
+			# The first always has its rider by it; one in three of the rest has stepped away.
+			v.stage = 2 if rng.randf() < 0.33 and v.id != -2 else 1
+			v.colour = rng.randi_range(0, BodaMeshes.VARIANTS - 1)
+			v.halt = 1000.0
+			traffic.parked.append(v)
+
+
+## [position, way it faces] for a row beside one of the roads of a junction, side roads first: they
+## have no guard rail to be on the wrong side of.
+static func _row(traffic: Traffic, node: int, wanted: int) -> Array:
+	var pieces: Array = traffic.net.pieces.filter(func(p: Dictionary) -> bool: return node in p["ends"])
+	pieces.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+			return HALF_ROAD.get(a["kind"], 3.0) < HALF_ROAD.get(b["kind"], 3.0))
+	for piece: Dictionary in pieces:
+		var line: PackedVector2Array = (piece["points"] as PackedVector2Array).duplicate()
+		if piece["ends"][0] != node:
+			line.reverse()
+		line = RoadMarkings._even(line, 1.0)
+		var offset: float = float(HALF_ROAD.get(piece["kind"], 3.0)) + BEYOND
+		for start: int in range(12, mini(48, line.size() - 8), 3):
+			for side: float in [1.0, -1.0]:
+				var row: Array = []
+				for k: int in wanted:
+					var i: int = start + roundi(k * APART)
+					var along: Vector2 = (line[i + 1] - line[i - 1]).normalized()
+					var right := Vector2(-along.y, along.x)
+					var p: Vector2 = line[start] + along * (k * APART) + right * side * offset
+					var at: Variant = _level(traffic, p)
+					if at == null:
+						break
+					# Nose to the road, at a slant.
+					var face: Vector2 = (-right * side * 0.8 + along * 0.6).normalized()
+					row.append([at, Vector3(face.x, 0.0, face.y)])
+				if row.size() == wanted:
+					return row
+	return []
+
+
+## The place on the ground, or null if it is in a lane, on a slope or in a racing trail's way.
+static func _level(traffic: Traffic, p: Vector2) -> Variant:
+	var at := Vector3(p.x, 0.0, p.y)
+	at.y = float(traffic._height.call(at))
+	for step: Vector3 in [Vector3(1, 0, 0), Vector3(-1, 0, 0), Vector3(0, 0, 1), Vector3(0, 0, -1)]:
+		if absf(float(traffic._height.call(at + step)) - at.y) > 0.22:
+			return null
+	if not traffic.net.near(at, CLEAR).is_empty():
+		return null
+	for lane: RoadNet.Lane in traffic.net.lanes:
+		for crossing: RoadNet.Crossing in lane.crossings:
+			if Vector2(crossing.at.x - p.x, crossing.at.z - p.y).length() < 100.0:
+				for q: Vector3 in crossing.line:
+					if Vector2(q.x - p.x, q.z - p.y).length() < 6.0:
+						return null
+	return at
