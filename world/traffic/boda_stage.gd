@@ -101,7 +101,7 @@ void fragment() {
 	ALBEDO = mix(vec3(0.13, 0.075, 0.035), vec3(0.45, 0.32, 0.20), dust);
 	ROUGHNESS = mix(0.07, 0.7, dust);
 	SPECULAR = 0.6;
-	ALPHA = clamp(0.36 + dust * 0.2 + edge * 0.3, 0.0, 0.8);
+	ALPHA = clamp(0.32 + dust * 0.2 + edge * 0.3, 0.0, 0.8);
 }
 """
 
