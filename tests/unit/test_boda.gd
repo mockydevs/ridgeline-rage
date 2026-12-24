@@ -33,6 +33,28 @@ func test_every_look_is_cheap_stands_on_the_ground_and_is_one_surface_far_off() 
 	check(sat.end.y < 1.1 and sat.position.y < 0.2, "people by a fallen boda: %s" % sat)
 
 
+func test_parked_views_spread_a_stage_over_frames() -> void:
+	var traffic := Traffic.new()
+	tree.root.add_child(traffic)
+	for distance: float in [200.0, 180.0, 190.0]:
+		var v := TrafficVehicle.new()
+		v.kind = VehicleKinds.of(&"boda")
+		v.position = Vector3.RIGHT * distance
+		v.stage = 1
+		traffic.parked.append(v)
+	var bikes: Array[TrafficVehicle] = traffic.parked
+	traffic._update_parked_views(Vector3.ZERO, DT)
+	check(bikes[1].view != null and bikes[0].view == null and bikes[2].view == null, "nearest first")
+	traffic._update_parked_views(Vector3.RIGHT * 400.0, DT)
+	check(bikes[0].view != null and bikes[2].view == null, "camera movement changes priority")
+	traffic._update_parked_views(Vector3.ZERO, DT)
+	check(bikes[2].view != null, "whole stage is shown")
+	traffic._update_parked_views(Vector3.LEFT * 100.0, DT)
+	check(bikes[0].view == null and bikes[1].view == null and bikes[2].view == null, "distant views released")
+	check(traffic.parked.size() == 3, "simulation retains parked bikes")
+	traffic.free()
+
+
 func test_keeps_to_the_left_edge_and_lets_a_faster_vehicle_by_without_touching() -> void:
 	for faster: StringName in [&"saloon", &"truck"]:
 		var rig: TrafficRig = _straight()
