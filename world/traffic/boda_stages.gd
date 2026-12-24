@@ -25,8 +25,8 @@ const BUSH_MOST: float = 0.45 ## of the ground round about under bush: more is f
 const LEVEL: float = 0.03 ## m the ground under a shelter may stray from a flat floor
 ## The stages in turn, with their paint.
 const STYLES: Array[Array] = [
-	[&"wing", Color(0.05, 0.38, 0.18)], [&"wing", Color(0.06, 0.26, 0.60)], [&"wing", Color(0.72, 0.23, 0.07)],
-	[&"wing", Color(0.95, 0.68, 0.03)], [&"wing", Color(0.02, 0.40, 0.42)],
+	[&"wing", Color(0.05, 0.38, 0.18)], [&"arch", Color(0.72, 0.23, 0.07)], [&"wing", Color(0.06, 0.26, 0.60)],
+	[&"arch", Color(0.02, 0.40, 0.42)], [&"wing", Color(0.95, 0.68, 0.03)],
 ]
 ## UV is the place on the stage's plot (metres), along the kerb for kerb stones. UV2.x: 0 blocks,
 ## 1 kerb, 2 grass. UV2.y: metres to the tarmac.

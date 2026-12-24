@@ -27,14 +27,18 @@ func test_each_distance_is_within_its_budget() -> void:
 
 
 func test_the_roof_stands_over_a_rider_and_a_seat_is_where_one_sits() -> void:
-	var node: Node3D = BodaStage.build(&"wing", Color.BLUE, Transform3D.IDENTITY)
-	var top: float = 0.0
-	for found: Node in node.find_children("Near", "MeshInstance3D", true, false):
-		top = (found as MeshInstance3D).mesh.get_aabb().end.y
-	check_between(top, 2.9, 3.4, "the roof's top")
-	var seats: int = 0
-	for part: Array in BodaStage.info()["kinds"]["wing"]["boxes"]:
-		if absf(float(part[1]) + float(part[4]) * 0.5 - 0.48) < 0.01:
-			seats += 1
-	check(seats == 3, "%d benches" % seats)
-	node.free()
+	# kind: [its highest point from, to, seats of 0.45 m]
+	var wanted: Dictionary = {"wing": [2.9, 3.4, 3], "arch": [3.4, 3.7, 1]}
+	for kind: String in BodaStage.info()["kinds"]:
+		check(wanted.has(kind), "%s: no expectation for its roof and seats" % kind)
+		var node: Node3D = BodaStage.build(StringName(kind), Color.BLUE, Transform3D.IDENTITY)
+		var top: float = 0.0
+		for found: Node in node.find_children("Near", "MeshInstance3D", true, false):
+			top = (found as MeshInstance3D).mesh.get_aabb().end.y
+		check_between(top, wanted[kind][0], wanted[kind][1], "%s: the roof's top" % kind)
+		var seats: int = 0
+		for part: Array in BodaStage.info()["kinds"][kind]["boxes"]:
+			if absf(float(part[1]) + float(part[4]) * 0.5 - 0.48) < 0.01:
+				seats += 1
+		check(seats == wanted[kind][2], "%s: %d seats" % [kind, seats])
+		node.free()

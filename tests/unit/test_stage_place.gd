@@ -115,9 +115,10 @@ func test_nothing_solid_is_in_a_lane_and_what_stands_out_stands_on_the_ground() 
 
 func test_lamps_are_out_by_day_and_lit_at_night_without_shadows() -> void:
 	var was: StringName = TimeOfDay.current
-	for hour: StringName in [TimeOfDay.DAY, TimeOfDay.DUSK, TimeOfDay.NIGHT]:
+	for pair: Array in _kinds_by_hour():
+		var hour: StringName = pair[1]
 		TimeOfDay.current = hour
-		var node: Node3D = BodaStage.build(&"wing", Color.RED, Transform3D.IDENTITY)
+		var node: Node3D = BodaStage.build(pair[0], Color.RED, Transform3D.IDENTITY)
 		var lights: Array[Node] = node.find_children("*", "OmniLight3D", true, false)
 		check(lights.size() == (0 if hour == TimeOfDay.DAY else 3), "%d lamps at %s" % [lights.size(), hour])
 		for found: Node in lights:
@@ -151,3 +152,11 @@ func test_leaving_the_ride_takes_every_stage_with_it() -> void:
 		check(not is_instance_valid(node), "a stage is left behind")
 	check(tree.root.get_child_count() == before, "something is left in the world")
 	map.node.free()
+
+
+func _kinds_by_hour() -> Array[Array]:
+	var found: Array[Array] = []
+	for kind: String in BodaStage.info()["kinds"]:
+		for hour: StringName in [TimeOfDay.DAY, TimeOfDay.DUSK, TimeOfDay.NIGHT]:
+			found.append([StringName(kind), hour])
+	return found

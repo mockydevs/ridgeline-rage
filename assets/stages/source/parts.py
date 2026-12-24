@@ -317,3 +317,16 @@ def bollard(model, x, z):
     if model.lod == 0:
         kit.lathe(model, V(x, 0.02, z), Y, [(0, 0), (0.085, 0), (0.085, 0.015), (0.062, 0.03), (0, 0.03)], "steel", 14,
                   name="collar")
+
+
+def street(model, lamp_x=4.62, sign_x=4.92, bollard_x=5.02):
+    """What every stage has out on its plot: the lamp post first (the game takes it for the first
+    anchor), the sign ahead of the stage and the bollards at both ends."""
+    with kit.standing(model, lamp_x, -1.45):
+        lamp_post(model, lamp_x, -1.45)
+    with kit.standing(model, -sign_x, 3.75):
+        road_sign(model, -sign_x, 3.75)
+    for x in (-bollard_x, bollard_x):
+        for z in (3.15, 4.2):
+            with kit.standing(model, x, z):
+                bollard(model, x, z)
