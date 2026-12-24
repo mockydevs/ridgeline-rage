@@ -30,6 +30,13 @@ const COLOURS: int = 8
 const OVER_HITCH: float = 1.2 ## m of trailer ahead of its hitch
 const LAYER: int = 2 ## the bikes' layer, which they and thrown riders collide with
 const WARN: float = 140.0 ## m before a road that a racer is told of it
+const TURN_WARN: float = 45.0 ## m before a junction that a turn is signalled
+const TURN_ANGLE: float = 0.6 ## rad of change of heading that makes a way through a junction a turn
+## A boda's lateral on each kind of road: along the left edge, and further over to be passed.
+const BODA_HOME: Dictionary = {&"trunk": -1.2, &"tertiary": -0.9, &"unclassified": -0.6}
+const BODA_ASIDE: Dictionary = {&"trunk": -2.0, &"tertiary": -1.5, &"unclassified": -1.1}
+const BODA_LET_BY: float = 35.0 ## m behind within which something faster is let by
+const KNOCK: float = 2.5 ## m/s of difference at which a bike knocks a boda over
 
 ## 0 to 1; at 0 there is nothing on the roads and nothing is done.
 var amount: float = 1.0
@@ -40,12 +47,19 @@ var drawing: bool = true
 ## A race: the roads keep clear of the trail's line, and racers are warned where they cross.
 var racing: bool = false
 var vehicles: Array[TrafficVehicle] = []
+## Bodas waiting at their stages, off the lanes. They are not among the vehicles and never move.
+var parked: Array[TrafficVehicle] = []
+var _staged: bool = false
+var stages: Array[Dictionary] = [] ## where bodas wait: BodaStages.places
+var trails: Array[PackedVector3Array] = [] ## racing lines, which no stage comes near
 var net: RoadNet = RoadNet.new()
 var step_usec: int = 0 ## script time of the last step
 var _looks: int = 0 ## height samples taken so far, to spread the work of looking
 
 var _height: Callable
+var bush: Callable ## (at) -> 0 to 1, how much bush is there; unset where the map cannot say
 var _rng := RandomNumberGenerator.new()
+var _taxi := RandomNumberGenerator.new() ## which arrivals are bodas: apart, so the rest are as they were
 var _bikes: Array[Node3D] = []
 var _ragdolls: Array[Node3D] = []
 var _was: Dictionary = {} # bike instance id -> where it was last step
@@ -94,14 +108,29 @@ static func for_map(map: RideMap, share: float = 1.0, seed_value: int = 1, race:
 		for line: Curve3D in lines:
 			roads = RoadNet.clear_of(roads, line.get_baked_points())
 	traffic.setup(roads, Callable(map.node, &"height_at"), seed_value)
+	traffic.bush = Callable(map.node, &"bush_cover")
+	# Bodas and their stages appear once their meshes are baked, a few seconds into the ride.
+	if traffic.drawing:
+		BodaMeshes.warm_apart()
 	for line: Curve3D in lines:
 		traffic.net.add_crossings(line.get_baked_points())
+	# The stages are laid out with the map, so that the grass is never seen to vanish from them.
+	for line: Curve3D in lines:
+		traffic.trails.append(line.get_baked_points())
+	traffic._staged = true
+	BodaStages.fill(traffic)
+	if map.node.has_method(&"clear_ground"):
+		map.node.call(&"clear_ground", BodaStages.clearings(traffic))
+	traffic.add_child(BodaStages.earth(traffic))
+	for stage: Dictionary in traffic.stages:
+		traffic.add_child(BodaShade.build(stage["kind"], stage["paint"], stage["frame"]))
 	return traffic
 
 
 func setup(roads: Array, height: Callable, seed_value: int = 1) -> void:
 	_height = height
 	_rng.seed = seed_value
+	_taxi.seed = seed_value + 101
 	net.build(roads, height)
 	_occupants.clear()
 	for lane: RoadNet.Lane in net.lanes:
@@ -123,6 +152,7 @@ func _enter_tree() -> void:
 
 
 func _exit_tree() -> void:
+	BodaMeshes.stop()
 	get_tree().node_added.disconnect(_on_node_added)
 	clear()
 	_bikes.clear()
@@ -149,6 +179,14 @@ func clear() -> void:
 	_queues.clear()
 	_blocks.clear()
 	_primed = false
+	for v: TrafficVehicle in parked:
+		for node: Node3D in [v.view, v.body]:
+			if node != null and is_instance_valid(node):
+				node.queue_free()
+		v.view = null
+		v.body = null
+	parked.clear()
+	_staged = false
 
 
 func _physics_process(delta: float) -> void:
@@ -170,6 +208,9 @@ func step(dt: float) -> void:
 			clear()
 			return
 		_clear_teleported(dt)
+		if not _staged and not (drawing and BodaMeshes.baking()):
+			_staged = true
+			BodaStages.fill(self)
 		_since_populate += dt
 		if _since_populate >= POPULATE:
 			_since_populate = 0.0
@@ -317,7 +358,10 @@ func _populate() -> void:
 					continue
 				if not _may_appear(at):
 					continue
-				if spawn(VehicleKinds.pick(lane.kind, _rng).id, lane.id, place["s"], -1.0) != null:
+				var what: StringName = VehicleKinds.pick(lane.kind, _rng).id
+				if _taxi.randf() < VehicleKinds.taxi_share(lane.kind) and not (drawing and BodaMeshes.baking()):
+					what = &"boda"
+				if spawn(what, lane.id, place["s"], -1.0) != null:
 					made += 1
 	if not _primed:
 		_make_spares()
@@ -386,8 +430,12 @@ func spawn(kind_id: StringName, lane_id: int, s: float, speed: float = -1.0) -> 
 	v.s = s
 	v.speed = speed if speed >= 0.0 else TrafficDriver.wanted(kind, lane.kind, lane.radius_at(s), lane.grade_at(s)) \
 			* v.eagerness
-	if kind.group in [&"matatu", &"bus"]:
+	if kind.group in [&"matatu", &"bus", &"boda"]:
 		v.stop_at = _rng.randf_range(120.0, 600.0)
+	if kind.group == &"boda":
+		v.home = BODA_HOME.get(lane.kind, -0.6)
+		v.lateral = v.home
+		v.lateral_target = v.home
 	_extend(v)
 	_pose(v)
 	if speed < 0.0:
@@ -403,17 +451,21 @@ func spawn(kind_id: StringName, lane_id: int, s: float, speed: float = -1.0) -> 
 		if not _occupants[lane_on].has(v):
 			_occupants[lane_on].append(v)
 	if drawing and is_inside_tree():
-		var spare: Array = _spare.get(VehicleView.key_of(v.kind, v.trailer), [])
-		if spare.is_empty():
-			var made := VehicleView.new()
-			_holder().add_child(made)
-			made.build(v)
-			v.view = made
-		else:
-			var view: VehicleView = spare.pop_back()
-			view.reuse(v)
-			v.view = view
+		_show(v)
 	return v
+
+
+func _show(v: TrafficVehicle) -> void:
+	var spare: Array = _spare.get(VehicleView.key_of(v.kind, v.trailer), [])
+	if spare.is_empty():
+		var made := VehicleView.new()
+		_holder().add_child(made)
+		made.build(v)
+		v.view = made
+	else:
+		var view: VehicleView = spare.pop_back()
+		view.reuse(v)
+		v.view = view
 
 
 func _holder() -> Node3D:
@@ -424,8 +476,12 @@ func _holder() -> Node3D:
 	return _views
 
 
-## A view is kept, hidden, for the next vehicle of its model.
+## A view is kept, hidden, for the next vehicle of its model. Not a boda's: its meshes depend on who
+## rides it and whether it has fallen, are baked already and cost nothing to hang up again.
 func _park(view: VehicleView) -> void:
+	if view.is_boda():
+		view.queue_free()
+		return
 	view.visible = false
 	if not _spare.has(view.pool_key):
 		_spare[view.pool_key] = []
@@ -561,7 +617,8 @@ func _think(v: TrafficVehicle, since: float) -> void:
 	var obstacle: Array = []
 	var offset: float = -v.s
 	var swerve: float = 0.0
-	var may_swerve: bool = v.trailer == null and v.passing_left <= 0.0 and v.stopping <= 0.0 and v.indicator == 0 \
+	var wide: float = 0.0
+	var may_swerve: bool = v.trailer == null and v.passing_left <= 0.0 and v.stopping <= 0.0 and v.signal_pull == 0 \
 			and lane.node < 0
 	for lane_id: int in v.route:
 		if offset > look:
@@ -570,15 +627,30 @@ func _think(v: TrafficVehicle, since: float) -> void:
 			if other == v:
 				continue
 			var span: Array = _span(other, lane_id)
-			if span.is_empty() or offset + (span[0] + span[1]) * 0.5 <= 0.0:
+			if span.is_empty():
+				continue
+			# A slower boda ahead or alongside: out a little to the right, if that is enough.
+			if may_swerve and other.kind.group == &"boda" and kind.group != &"boda" \
+					and offset + span[0] - v.front < 45.0 and offset + span[1] > -v.back \
+					and (v.swerving or other.speed < wanted - 1.0):
+				var shift: float = span[2] + (kind.width + span[3]) * 0.5 + 0.35
+				if shift > 0.0 and shift <= SWERVE:
+					wide = maxf(wide, shift)
+			if offset + (span[0] + span[1]) * 0.5 <= 0.0:
 				continue
 			var room: float = offset + span[0] - v.front
 			var lat: float = v.lateral if room < 1.5 else v.lateral_target
-			if absf(span[2] - lat) >= (kind.width + span[3]) * 0.5 + 0.25:
-				continue
+			var clear: bool = absf(span[2] - lat) >= (kind.width + span[3]) * 0.5 + 0.25
 			var still: bool = other.stopping > 0.0 or other.halt > 0.0
+			# A boda does not go by on the inside of anything: it stays behind what is ahead, gently
+			# if it is off to one side of it. Not for what is stopped or working its way round
+			# something: that would leave both waiting.
+			if clear and (kind.group != &"boda" or room < 0.0 or still or other.speed < 2.0 or other.passing_left > 0.0):
+				continue
 			var response: float = TrafficDriver.toward(v.speed, wanted, kind.accel, kind.brake, room, span[4],
 					v.headway, 4.5 if still else 2.2)
+			if clear:
+				response = maxf(response, -2.0)
 			a = minf(a, response)
 			if room < v.gap:
 				v.gap = room
@@ -614,19 +686,21 @@ func _think(v: TrafficVehicle, since: float) -> void:
 				obstacle = [centre + block.half, block.lateral, block.width * 2.0]
 		offset += net.lanes[lane_id].length
 
-	if swerve > 0.0:
+	if swerve > 0.0 or wide > 0.0:
 		v.swerving = true
-		v.lateral_target = -swerve
-	elif v.swerving:
+		v.lateral_target = v.home - swerve if swerve > 0.0 else wide
+	elif v.swerving and may_swerve:
 		v.swerving = false
-		if may_swerve:
-			v.lateral_target = 0.0
+		v.lateral_target = v.home
+	if kind.group == &"boda":
+		_keep_left(v)
 	a = minf(a, _junctions(v, wanted, look))
 	a = minf(a, _crossings(v, wanted, since))
 	a = minf(a, _passengers(v, wanted, since))
 	if v.halt > 0.0:
 		a = -kind.brake
 	v.accel = a
+	v.signal_turn = _turn_signal(v)
 
 	v.horn_wait -= since
 	var waiting: bool = v.speed < 0.5 and not obstacle.is_empty() and obstacle_room < 9.0
@@ -635,6 +709,79 @@ func _think(v: TrafficVehicle, since: float) -> void:
 		_sound(v, 1.0)
 	if v.blocked > 4.0 and v.halt <= 0.0 and v.passing_left <= 0.0:
 		_start_passing(v, obstacle)
+
+
+## A boda rides along the left edge, and draws further over for something faster behind.
+func _keep_left(v: TrafficVehicle) -> void:
+	if v.down >= 0.0 or v.passing_left > 0.0 or v.swerving or v.signal_pull != 0 or v.stopping > 0.0 or v.halt > 0.0:
+		return
+	var lane: RoadNet.Lane = net.lanes[v.route[0]]
+	v.home = BODA_HOME.get(lane.kind, -0.6)
+	for other: TrafficVehicle in _occupants[v.route[0]]:
+		if other == v or other.kind.pace <= v.kind.pace or other.signal_pull < 0:
+			continue
+		var span: Array = _span(other, v.route[0])
+		if not span.is_empty() and span[1] > v.s - v.back - BODA_LET_BY and span[0] < v.s + v.front + 1.0:
+			v.lateral_target = BODA_ASIDE.get(lane.kind, -1.1)
+			# A trailer or a long body cuts in on a bend: right off on to the shoulder for one.
+			if other.trailer != null or other.kind.length > 7.0:
+				v.lateral_target -= 0.7
+			return
+	_move_over(v, v.home)
+
+
+## Sets a boda's lateral. It only comes back towards the middle with nothing beside it.
+func _move_over(v: TrafficVehicle, target: float) -> void:
+	if target > v.lateral + 0.05:
+		for other: TrafficVehicle in _occupants[v.route[0]]:
+			if other == v:
+				continue
+			var span: Array = _span(other, v.route[0])
+			if not span.is_empty() and span[1] > v.s - v.back - 3.0 - other.speed * 1.5 and span[0] < v.s + v.front + 3.0:
+				v.lateral_target = v.lateral
+				return
+	v.lateral_target = target
+
+
+## Whether anything, or its trailer, is alongside or coming up where a boda would be at `lateral`.
+## By where they are in the world, so that lanes and junctions make no difference.
+func _beside(v: TrafficVehicle, lateral: float) -> bool:
+	var forward: Vector3 = v.forward()
+	var right := Vector3(-forward.z, 0.0, forward.x)
+	for other: TrafficVehicle in vehicles:
+		if other == v or other.position.distance_squared_to(v.position) > 900.0:
+			continue
+		var parts: Array = [[other.position, other.front + other.back]]
+		if other.trailer != null:
+			parts.append([other.trailer_position, other.trailer.length])
+		for part: Array in parts:
+			var apart: Vector3 = (part[0] as Vector3) - v.position
+			var along: float = apart.dot(forward)
+			var there: float = apart.dot(right) + v.lateral
+			var reach: float = (v.front + v.back + float(part[1])) * 0.5 + 0.8
+			var closing: float = maxf(other.velocity.dot(forward) - v.speed, 0.0)
+			if along < reach and along > -reach - closing * 1.5 and there > v.lateral \
+					and there - lateral < (v.kind.width + other.kind.width) * 0.5 + 0.3:
+				return true
+	return false
+
+
+## -1 or 1 when a turn left or right at a junction is coming or being made, else 0.
+func _turn_signal(v: TrafficVehicle) -> int:
+	var offset: float = -v.s
+	for k: int in v.route.size():
+		if offset - v.front > TURN_WARN:
+			break
+		var lane: RoadNet.Lane = net.lanes[v.route[k]]
+		# A road that only bends, or comes to an end, is no junction.
+		if lane.node >= 0 and net.node_degrees[lane.node] > 2:
+			var out: RoadNet.Lane = net.lanes[lane.next[0]]
+			var angle: float = lane.heading(0.0).signed_angle_to(out.heading(minf(8.0, out.length)), Vector3.UP)
+			# Turning anticlockwise, seen from above, is turning left.
+			if absf(angle) > TURN_ANGLE:
+				return -1 if angle > 0.0 else 1
+		offset += lane.length
+	return 0
 
 
 ## The stretch of a lane that another vehicle takes up: rear, front, lateral, width, speed.
@@ -796,12 +943,12 @@ func _bike_coming(crossing: RoadNet.Crossing) -> bool:
 func _passengers(v: TrafficVehicle, wanted: float, since: float) -> float:
 	if v.stopping > 0.0:
 		v.stopping -= since
-		v.indicator = -1 if v.stopping > 2.5 else 1
+		v.signal_pull = -1 if v.stopping > 2.5 else 1
 		if v.stopping <= 0.0 and not _clear_to_pull_out(v):
 			v.stopping = 0.5
 		if v.stopping <= 0.0:
 			v.stopping = 0.0
-			v.lateral_target = 0.0
+			v.lateral_target = v.home
 			v.stop_at = _rng.randf_range(250.0, 800.0)
 			return INF
 		return -v.kind.brake
@@ -813,18 +960,37 @@ func _passengers(v: TrafficVehicle, wanted: float, since: float) -> float:
 	# Not in a junction, on a crossing or in a bend; a little further on will do.
 	if lane.node >= 0 or v.s < 25.0 or lane.length - v.s < v.stop_at + 25.0 or lane.radius_at(v.s + v.stop_at) < 60.0 \
 			or lane.crossings.any(func(c: RoadNet.Crossing) -> bool: return absf(c.s - v.s - v.stop_at) < 25.0) \
-			or (v.stop_at < v.speed * v.speed / 5.0 and v.indicator == 0):
+			or (v.stop_at < v.speed * v.speed / 5.0 and v.signal_pull == 0):
 		v.stop_at = 60.0
-		v.lateral_target = 0.0
-		v.indicator = 0
+		v.lateral_target = v.home
+		v.signal_pull = 0
 		return INF
-	v.indicator = -1
+	if v.signal_pull == 0 and not _clear_to_pull_in(v):
+		v.stop_at = 60.0
+		return INF
+	v.signal_pull = -1
 	v.lateral_target = -1.1 if lane.kind == &"trunk" else -0.8
+	if v.kind.group == &"boda":
+		# Right off onto the shoulder: a trailer going by cuts in.
+		v.lateral_target = BODA_ASIDE.get(lane.kind, -1.1) - 0.5
 	if v.stop_at < 2.0 and v.speed < 0.6:
 		v.stopping = _rng.randf_range(5.0, 11.0)
 		v.stop_at = -1.0
 		return -v.kind.brake
 	return TrafficDriver.toward(v.speed, wanted, v.kind.accel, v.kind.brake, v.stop_at + 0.5, 0.0, 0.3, 0.8)
+
+
+## Nothing beside the place it would pull into. A boda beside a bus or matatu counts too: it has
+## nowhere to go.
+func _clear_to_pull_in(v: TrafficVehicle) -> bool:
+	var lane_id: int = v.route[0]
+	for other: TrafficVehicle in _occupants[lane_id]:
+		if other == v or (v.kind.group != &"boda" and other.kind.group != &"boda"):
+			continue
+		var span: Array = _span(other, lane_id)
+		if not span.is_empty() and span[1] > v.s - v.back - 8.0 and span[0] < v.s + v.front + 8.0:
+			return false
+	return true
 
 
 ## Nobody alongside, going by or close behind at speed.
@@ -891,7 +1057,7 @@ func _start_passing(v: TrafficVehicle, obstacle: Array) -> void:
 			return
 	v.lateral_target = side
 	v.passing_left = need
-	v.indicator = 1
+	v.signal_pull = 1
 	v.blocked = 0.0
 
 
@@ -913,15 +1079,24 @@ func _drive(v: TrafficVehicle, dt: float) -> void:
 	v.odometer += ds
 	if v.stop_at > 0.0:
 		v.stop_at = maxf(v.stop_at - ds, 0.5)
-	v.lateral = move_toward(v.lateral, v.lateral_target, ds * CRAB)
+	var across: float = move_toward(v.lateral, v.lateral_target, ds * CRAB)
+	# Whatever it has in mind, a boda never comes over into something beside it.
+	if v.kind.group != &"boda" or across <= v.lateral or not _beside(v, across):
+		v.lateral = across
 	if v.passing_left > 0.0:
 		v.passing_left -= ds
 		if v.passing_left <= 0.0:
 			v.passing_left = 0.0
-			v.lateral_target = 0.0
-			v.indicator = -1
-	elif v.indicator != 0 and v.stopping <= 0.0 and v.lateral_target == 0.0 and absf(v.lateral) < 0.05:
+			v.lateral_target = v.home
+			v.signal_pull = -1
+	elif v.signal_pull != 0 and v.stopping <= 0.0 and v.lateral_target == v.home and absf(v.lateral - v.home) < 0.05:
+		v.signal_pull = 0
+	v.indicator = v.signal_pull if v.signal_pull != 0 else v.signal_turn
+	if v.down >= 0.0:
+		v.down += dt
+		v.halt = 1000.0
 		v.indicator = 0
+		v.braking = false
 	v.s += ds
 	while v.s > net.lanes[v.route[0]].length:
 		if v.route.size() < 2:
@@ -1062,19 +1237,44 @@ func _pose_trailer(v: TrafficVehicle) -> void:
 func _touching_bikes() -> void:
 	for bike: Node3D in _bikes:
 		var at: Vector3 = bike.global_position
-		for v: TrafficVehicle in vehicles:
-			if v.position.distance_squared_to(at) > 400.0:
+		for v: TrafficVehicle in vehicles + parked:
+			if v.position.distance_squared_to(at) > 400.0 or v.down >= 0.0:
 				continue
 			if _overlaps(v.basis, v.position, v.size, at) \
 					or (v.trailer != null and _overlaps(v.trailer_basis,
 					v.trailer_position + v.trailer_basis.z * trailer_middle(v.trailer),
 					Vector3(v.trailer.width, v.trailer.height, v.trailer.length), at)):
+				if v.kind.group == &"boda":
+					var theirs: Vector3 = (bike as RigidBody3D).linear_velocity if bike is RigidBody3D else Vector3.ZERO
+					if (v.velocity - theirs).length() > KNOCK:
+						knock_over(v)
+						continue
 				if v.halt <= 0.0:
 					_sound(v, 1.2)
 					_throw(v, bike as RigidBody3D)
 				v.halt = 4.0
 				v.passing_left = 0.0
 				v.lateral_target = v.lateral
+				v.signal_pull = 0
+
+
+## A boda goes down on its left side and stays there, its people sat on the verge beside it. It is
+## taken away once nobody can see it, like anything else that has stood too long.
+func knock_over(v: TrafficVehicle) -> void:
+	v.down = 0.0
+	v.halt = 1000.0
+	v.speed *= 0.3
+	v.stopping = 0.0
+	v.stop_at = -1.0
+	v.passing_left = 0.0
+	v.signal_pull = 0
+	v.indicator = 0
+	v.lateral_target = v.lateral
+	v.size.y = 0.55
+	# Made again, low, so that nothing is left standing in the air.
+	if v.body != null:
+		v.body.queue_free()
+		v.body = null
 
 
 static func _overlaps(basis: Basis, position: Vector3, size: Vector3, at: Vector3) -> bool:
@@ -1097,7 +1297,7 @@ func _throw(v: TrafficVehicle, bike: RigidBody3D) -> void:
 
 
 func _update_bodies() -> void:
-	for v: TrafficVehicle in vehicles:
+	for v: TrafficVehicle in vehicles + parked:
 		var near: bool = false
 		for bike: Node3D in _bikes:
 			near = near or bike.global_position.distance_squared_to(v.position) < BODY_REACH * BODY_REACH
@@ -1111,7 +1311,7 @@ func _update_bodies() -> void:
 			continue
 		var at := Transform3D(v.basis, v.position)
 		if v.body == null:
-			v.body = _body(v.kind, at, false)
+			v.body = _body(v.kind, at, false, v.size.y)
 		else:
 			v.body.global_transform = at
 		if v.trailer != null:
@@ -1122,7 +1322,8 @@ func _update_bodies() -> void:
 				v.trailer_body.global_transform = behind
 
 
-func _body(kind: VehicleKinds.Kind, at: Transform3D, trailer: bool) -> AnimatableBody3D:
+func _body(kind: VehicleKinds.Kind, at: Transform3D, trailer: bool, height: float = -1.0) -> AnimatableBody3D:
+	var tall: float = height if height > 0.0 else kind.height
 	var body := AnimatableBody3D.new()
 	body.name = "Body_%s" % kind.id
 	body.collision_layer = LAYER
@@ -1132,7 +1333,7 @@ func _body(kind: VehicleKinds.Kind, at: Transform3D, trailer: bool) -> Animatabl
 	# Low, or a bike lying down would slide in underneath.
 	var clearance: float = 0.9 if trailer else 0.12
 	var middle: float = trailer_middle(kind) if trailer else 0.0
-	_box(body, Vector3(kind.width, kind.height - clearance, kind.length), Vector3(0.0, (kind.height + clearance) * 0.5, middle))
+	_box(body, Vector3(kind.width, tall - clearance, kind.length), Vector3(0.0, (tall + clearance) * 0.5, middle))
 	if trailer:
 		# The wheels and what hangs round them.
 		_box(body, Vector3(kind.width, 1.0, 3.8), Vector3(0.0, 0.6, 0.0))
@@ -1197,7 +1398,7 @@ func _warn() -> void:
 func _process(delta: float) -> void:
 	if racing:
 		_warn()
-	if vehicles.is_empty():
+	if vehicles.is_empty() and parked.is_empty():
 		if _audio != null:
 			_audio.update([], Vector3.ZERO, delta)
 		return
@@ -1209,6 +1410,17 @@ func _process(delta: float) -> void:
 	for v: TrafficVehicle in vehicles:
 		if v.view != null:
 			(v.view as VehicleView).show_vehicle(v, eye.distance_to(v.position), v.velocity * (v.age - lag), delta)
+	for v: TrafficVehicle in parked:
+		if v.down >= 0.0:
+			v.down += delta
+		var far: float = eye.distance_to(v.position)
+		if v.view == null and far < BodaStages.SHOWN and is_inside_tree() and not BodaMeshes.baking():
+			_show(v)
+		elif v.view != null and far > BodaStages.SHOWN + 30.0:
+			v.view.queue_free()
+			v.view = null
+		if v.view != null:
+			(v.view as VehicleView).show_vehicle(v, far, Vector3.ZERO, delta)
 	if _audio == null:
 		_audio = TrafficAudio.new()
 		_audio.name = "Sound"
