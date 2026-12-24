@@ -2,8 +2,8 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://ds703nt4j8gpx"
-path.s3tc="res://.godot/imported/middleage_african_female_normal.jpg-c66909c1dcaafb8effb9349c4dbee9f7.s3tc.ctex"
+uid="uid://di3tc30xfdmg1"
+path.s3tc="res://.godot/imported/designed_olive_rough.jpg-ebc1445e94a70a1ddfea51c86b03d5ff.s3tc.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc"],
 "vram_texture": true
@@ -11,8 +11,8 @@ metadata={
 
 [deps]
 
-source_file="res://assets/people/middleage_african_female_normal.jpg"
-dest_files=["res://.godot/imported/middleage_african_female_normal.jpg-c66909c1dcaafb8effb9349c4dbee9f7.s3tc.ctex"]
+source_file="res://assets/people/designed_olive_rough.jpg"
+dest_files=["res://.godot/imported/designed_olive_rough.jpg-ebc1445e94a70a1ddfea51c86b03d5ff.s3tc.ctex"]
 
 [params]
 

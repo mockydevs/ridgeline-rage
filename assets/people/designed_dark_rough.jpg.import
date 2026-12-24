@@ -2,8 +2,8 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://c0epo5xymtb8u"
-path.s3tc="res://.godot/imported/middleage_african_female_rough.jpg-11e4ba5fba4f216e6cc1d30d429d9102.s3tc.ctex"
+uid="uid://x48e85h5a7pw"
+path.s3tc="res://.godot/imported/designed_dark_rough.jpg-8bfdf96192ea0177e93243fe922ef67a.s3tc.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc"],
 "vram_texture": true
@@ -11,8 +11,8 @@ metadata={
 
 [deps]
 
-source_file="res://assets/people/middleage_african_female_rough.jpg"
-dest_files=["res://.godot/imported/middleage_african_female_rough.jpg-11e4ba5fba4f216e6cc1d30d429d9102.s3tc.ctex"]
+source_file="res://assets/people/designed_dark_rough.jpg"
+dest_files=["res://.godot/imported/designed_dark_rough.jpg-8bfdf96192ea0177e93243fe922ef67a.s3tc.ctex"]
 
 [params]
 

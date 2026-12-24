@@ -2,21 +2,20 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://blm0c8vy11y10"
-path.s3tc="res://.godot/imported/olive_female_normal.jpg-e45b0a448af3599334deb2b7a8b5526b.s3tc.ctex"
+uid="uid://cjlqqhjwyd6wd"
+path="res://.godot/imported/sneakers_white.jpg-66379181f4f711ca5628566ade197307.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
-"vram_texture": true
+"vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/people/olive_female_normal.jpg"
-dest_files=["res://.godot/imported/olive_female_normal.jpg-e45b0a448af3599334deb2b7a8b5526b.s3tc.ctex"]
+source_file="res://assets/people/sneakers_white.jpg"
+dest_files=["res://.godot/imported/sneakers_white.jpg-66379181f4f711ca5628566ade197307.ctex"]
 
 [params]
 
-compress/mode=2
+compress/mode=0
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7

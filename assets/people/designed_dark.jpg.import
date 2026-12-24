@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://chkfkuhi7hrla"
-path="res://.godot/imported/olive_female.jpg-b651478892c86a8980bcdb8b480ea0d4.ctex"
+uid="uid://c4oshksrpw0si"
+path="res://.godot/imported/designed_dark.jpg-2022f8bff1a4624a9a6c22e7cb337474.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/people/olive_female.jpg"
-dest_files=["res://.godot/imported/olive_female.jpg-b651478892c86a8980bcdb8b480ea0d4.ctex"]
+source_file="res://assets/people/designed_dark.jpg"
+dest_files=["res://.godot/imported/designed_dark.jpg-2022f8bff1a4624a9a6c22e7cb337474.ctex"]
 
 [params]
 

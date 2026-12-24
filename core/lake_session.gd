@@ -576,9 +576,9 @@ func _light_faces(on: bool) -> void:
 		var lamp := SpotLight3D.new()
 		lamp.name = "FaceLight%d" % n
 		lamp.light_color = [Color(1.0, 0.80, 0.63), Color(0.72, 0.76, 1.0)][n]
-		lamp.light_energy = [2.6, 2.2][n]
+		lamp.light_energy = [2.6, 1.3][n]
 		lamp.light_size = 0.4
-		lamp.light_specular = 0.6
+		lamp.light_specular = [0.6, 0.15][n]
 		lamp.spot_range = 5.0
 		lamp.spot_angle = 26.0
 		lamp.spot_angle_attenuation = 0.6

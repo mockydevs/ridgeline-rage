@@ -11,7 +11,7 @@ import numpy as np
 PX = 0.28 / 1000
 DESIGNS = {
     "man": {
-        "folder": "P01", "skin": "designed_male", "middle": (0.0566, 1.6216), "scale": 1.5, "eyes": (537, 603), "level": 417,
+        "folder": "P01", "skin": "designed_male", "shoes": ("sneakers_white", (0.90, 0.90, 0.89)), "middle": (0.0566, 1.6216), "scale": 1.5, "eyes": (537, 603), "level": 417,
         "front": [
             ((392, 417), (363, 601), (701, 604)), ((440, 419), (443, 613), (628, 616)), ((348, 417), (293, 603), (785, 608)),
             ((392, 402), (363, 574), (701, 578)), ((392, 432), (363, 625), (701, 628)), ((437, 552), (425, 780), (646, 780)),
@@ -35,7 +35,7 @@ DESIGNS = {
         "forward": [(330, 0.0), (548, 0.0), (630, 0.0025), (680, 0.0045), (770, 0.006), (832, 0.004), (900, 0.0)],
     },
     "woman": {
-        "folder": "P02", "skin": "designed_female", "middle": (0.0332, 1.5179), "scale": 1.485, "eyes": (525, 690), "level": 420,
+        "folder": "P02", "skin": "designed_female", "shoes": ("sneakers_cream", (0.86, 0.81, 0.72)), "waves": 0.013, "middle": (0.0332, 1.5179), "scale": 1.485, "eyes": (525, 690), "level": 420,
         "front": [
             ((400, 420), (375, 688), (674, 692)), ((440, 424), (447, 710), (601, 710)), ((357, 417), (300, 686), (750, 690)),
             ((400, 404), (375, 660), (674, 664)), ((400, 436), (375, 718), (674, 720)), ((443, 543), (437, 860), (616, 860)),
@@ -55,6 +55,50 @@ DESIGNS = {
             ((760, 850, 500), (830, 1300)),
         ],
         "forward": [(215, 0.0), (330, 0.0025), (430, 0.0), (522, 0.0), (606, 0.002), (655, 0.0034), (715, 0.0048), (763, 0.003), (830, 0.0)],
+    },
+    "woman2": {
+        "folder": "P04", "skin": "designed_dark", "tail": True, "middle": (0.0377, 1.5068), "scale": 1.49, "eyes": (527, 612), "level": 393,
+        "front": [
+            ((400, 393), (369, 612), (685, 612)), ((437, 397), (440, 629), (613, 629)), ((357, 392), (300, 614), (750, 612)),
+            ((400, 378), (369, 585), (685, 585)), ((400, 408), (369, 640), (685, 640)), ((437, 505), (425, 775), (632, 775)),
+            ((500, 534), (529, 808)), ((500, 398), (528, 605)), ((418, 598), (405, 934), (652, 932)), ((500, 604), (530, 920)),
+            ((500, 567), (530, 857)), ((500, 652), (530, 987)), ((500, 752), (528, 1145)), ((333, 683), (238, 985), (787, 1000)),
+            ((400, 735), (340, 1090), (720, 1090)), ((268, 565), (203, 850), (835, 850)), ((205, 430), (120, 625), (912, 630)),
+            ((217, 399), (135, 590), (895, 587)), ((237, 568), (190, 850), (848, 852)), ((243, 402), (170, 600), (860, 600)),
+            ((241, 320), (150, 480), (880, 480)), ((500, 37), (520, 70)), ((360, 790), (246, 1180), (782, 1180), "still"),
+        ],
+        "side": [
+            ((147, 508, 500), (40, 745)), ((170, 545, 500), (85, 785)), ((207, 390, 500), (130, 610)), ((204, 320, 500), (119, 520)),
+            ((240, 215, 500), (155, 395)), ((300, 150, 500), (225, 335)), ((161, 578, 500), (53, 845)), ((180, 602, 500), (75, 872)),
+            ((208, 596, 418), (130, 877)), ((167, 625, 500), (55, 900)), ((210, 700, 500), (88, 975)), ((255, 758, 500), (150, 1035)),
+            ((375, 770, 500), (310, 1030)), ((270, 395, 357), (238, 615)), ((250, 392, 400), (172, 617)), ((225, 500, 437), (138, 745)),
+            ((555, 398, 217), (605, 600)), ((525, 568, 237), (530, 815)), ((600, 465, 205), (657, 650)), ((512, 500, 262), (530, 715)),
+            ((540, 37, 500), (600, 190)), ((854, 300, 500), (968, 500)), ((733, 600, 500), (755, 870)), ((430, 850, 500), (355, 1200)),
+            ((735, 830, 500), (780, 1200)),
+        ],
+        "forward": [(215, 0.0), (320, -0.002), (390, 0.0), (508, 0.0), (578, 0.0005), (625, 0.002), (700, 0.005), (758, 0.004), (850, 0.0)],
+    },
+    "woman3": {
+        "folder": "P06", "skin": "designed_olive", "middle": (0.0377, 1.5486), "scale": 1.6, "eyes": (522, 660), "level": 411,
+        "front": [
+            ((400, 411), (360, 658), (679, 658)), ((438, 414), (437, 680), (609, 680)), ((354, 410), (293, 662), (752, 662)),
+            ((400, 395), (360, 628), (679, 628)), ((400, 427), (360, 692), (679, 692)), ((445, 535), (433, 855), (617, 855)),
+            ((500, 558), (525, 893)), ((500, 416), (524, 670)), ((417, 617), (402, 1000), (645, 1000)), ((500, 624), (526, 998)),
+            ((500, 600), (526, 950)), ((500, 662), (526, 1052)), ((500, 751), (525, 1217)), ((340, 685), (240, 1090), (790, 1085)),
+            ((400, 735), (370, 1185), (680, 1185)), ((280, 574), (182, 920), (848, 920)), ((211, 430), (58, 700), (967, 700)),
+            ((225, 400), (90, 655), (940, 655)), ((245, 571), (160, 930), (865, 930)), ((253, 404), (165, 660), (858, 660)),
+            ((256, 320), (150, 520), (875, 520)), ((500, 37), (520, 90)), ((335, 810), (248, 1250), (775, 1250), "still"),
+        ],
+        "side": [
+            ((148, 515, 500), (50, 840)), ((190, 562, 500), (118, 905)), ((208, 410, 500), (170, 680)), ((208, 320, 500), (163, 550)),
+            ((240, 200, 500), (190, 420)), ((310, 118, 500), (250, 290)), ((183, 604, 500), (105, 960)), ((202, 623, 500), (125, 998)),
+            ((238, 614, 417), (215, 1007)), ((193, 642, 500), (110, 1030)), ((219, 700, 500), (133, 1135)), ((262, 743, 500), (195, 1210)),
+            ((390, 750, 500), (385, 1207)), ((270, 413, 354), (308, 670)), ((253, 412, 400), (245, 672)), ((215, 540, 445), (200, 850)),
+            ((560, 397, 225), (790, 673)), ((530, 573, 245), (715, 958)), ((605, 470, 211), (876, 770)), ((522, 510, 265), (710, 810)),
+            ((530, 37, 500), (690, 95)), ((851, 330, 500), (1180, 540)), ((742, 650, 500), (950, 1200)), ((455, 870, 500), (470, 1400)),
+            ((765, 830, 500), (960, 1330)),
+        ],
+        "forward": [(200, 0.0), (320, -0.0025), (410, 0.0), (515, 0.0), (604, 0.0), (642, 0.002), (700, 0.005), (743, 0.004), (830, 0.0)],
     },
 }
 
@@ -134,6 +178,18 @@ class Likeness:
             for one in (p[:, 0] < 0, p[:, 0] >= 0):
                 by[one] = self.shift((p[one].min(axis=0) + p[one].max(axis=0))[None] / 2)
         return p + by
+
+    def wave(self, p):
+        """A tail of hair behind the head, fuller and in waves."""
+        back = smoothstep(-p[:, 1], 0.070, 0.100)
+        tie = p[p[:, 1] < -0.09, 2].max() - 0.02
+        down = np.maximum(tie - p[:, 2], 0)
+        t = back * smoothstep(down, 0.01, 0.12)
+        size = self.d["waves"]
+        out = p.copy()
+        out[:, 0] += p[:, 0] * 0.45 * t + size * t * np.sin(down * 2 * np.pi / 0.115 + p[:, 1] * 25)
+        out[:, 1] += -0.012 * t + size * 0.8 * t * np.cos(down * 2 * np.pi / 0.115 + p[:, 0] * 30)
+        return out
 
     def points(self):
         """Landmarks in both views of the moved head, and in the pictures."""
@@ -259,10 +315,94 @@ def paint(like, base, folder, points, faces, corners, outward):
         tall = (down[1] - up[1]) / 2
         q = (in_front - [middle[0], (up[1] + down[1]) / 2]) / [wide * 1.02, tall * 1.05]
         eyes = np.maximum(eyes, 1 - smoothstep((np.abs(q) ** [1.6, 2.0]).sum(axis=1), 0.75, 1.1))
-    first = first * (1 - eyes[:, None]) + tint * [0.72, 0.62, 0.60] * eyes[:, None]
+    first = first * (1 - eyes[:, None]) + tint * [0.90, 0.84, 0.82] * eyes[:, None]
     a = lit_front * ends
     b = lit_side * ends * (1 - a)
     rest = np.clip(1 - a - b, 0, 1)
     out = whole.copy()
     out[known] = first * a[:, None] + second * b[:, None] + under * rest[:, None]
     return out
+
+
+def spans(picture):
+    """Of trousers laid flat: the rows they fill, the row where the legs part, and both legs' edges by row."""
+    ground = picture[8, 8]
+    on = np.abs(picture - ground).max(axis=2) > 0.12
+    rows = np.nonzero(on.mean(axis=1) > 0.15)[0]
+    top, end = rows[0], rows[-1]
+    first = np.array([np.nonzero(r)[0][0] if r.any() else 0 for r in on])
+    last = np.array([np.nonzero(r)[0][-1] if r.any() else 0 for r in on])
+    middle = int(np.median((first + last)[rows]) / 2)
+    gap = np.array([not on[r, middle - 6:middle + 7].any() for r in range(len(on))])
+    crotch = next(r for r in range(top + (end - top) // 8, end) if gap[r:r + 12].all())
+    inner = np.zeros((len(on), 2)) + middle
+    for r in range(crotch, end + 1):
+        empty = ~on[r]
+        a = b = middle
+        while a > 0 and empty[a]:
+            a -= 1
+        while b < on.shape[1] - 1 and empty[b]:
+            b += 1
+        inner[r] = a, b
+    return top, crotch, end, first, last, inner
+
+
+def paint_jeans(base, folder, points, faces, corners):
+    """Trousers of the design wrapped round the legs: the front picture round the front half, the other behind."""
+    where, _look, known = spread(points, faces, corners, base.shape[0])
+    p = where[known]
+    used = points[np.unique([i for f in faces for i in f])]
+    low, high = used[:, 2].min(), used[:, 2].max()
+    parts = used[np.abs(used[:, 0]) < 0.012, 2].min()
+    steps = np.linspace(low, high, 60)
+
+    def middles(some):
+        """The middle of a tube at each height."""
+        out = []
+        for z in steps:
+            ring = some[np.abs(some[:, 2] - z) < 0.03]
+            out.append((ring[:, :2].min(axis=0) + ring[:, :2].max(axis=0)) / 2 if len(ring) > 3 else [np.nan, np.nan])
+        out = np.array(out)
+        for k in (0, 1):
+            good = ~np.isnan(out[:, k])
+            out[:, k] = np.interp(steps, steps[good], out[good, k])
+        return out
+    whole = middles(used)
+    legs = [middles(used[(used[:, 0] > 0) & (used[:, 2] < parts + 0.02)]), middles(used[(used[:, 0] <= 0) & (used[:, 2] < parts + 0.02)])]
+    blend = smoothstep(p[:, 2], parts - 0.06, parts + 0.05)
+    which = np.where(p[:, 0] > 0, 0, 1)
+
+    def round_(tube, q):
+        x, y = q[:, 0] - np.interp(q[:, 2], steps, tube[:, 0]), q[:, 1] - np.interp(q[:, 2], steps, tube[:, 1])
+        front = np.arctan2(y, x) / np.pi
+        return front
+    hip = round_(whole, p)
+    leg = np.where(which == 0, round_(legs[0], p), round_(legs[1], p))
+    on_leg = blend < 0.5
+    ahead = np.where(on_leg, leg, hip) >= 0
+    out = np.zeros_like(p)
+    for behind, name in ((False, "jeans_front.png"), (True, "jeans_back.png")):
+        picture = load(os.path.join(folder, name))
+        top, crotch, end, first, last, inner = spans(picture)
+        take = ahead != behind
+        q = p[take]
+        z = q[:, 2]
+        row = np.where(z > parts, crotch - (z - parts) / (high - parts) * (crotch - top - 3), crotch + (parts - z) / (parts - low) * (end - crotch - 3))
+        r = np.clip(row.astype(int), top + 2, end - 2)
+
+        def share(turn):
+            # From the picture's left to its right; seen from behind that is the other way round.
+            u = np.where(turn < 0, 1 + turn, 1.0) if behind else np.clip(turn, 0, 1)
+            return np.clip(u, 0.0, 1.0)
+        u_hip, u_leg = share(hip[take]), share(leg[take])
+        inset = 7.0
+        a, b = first[r] + inset, last[r] - inset
+        x_hip = a + (b - a) * u_hip
+        left = (which[take] == 0) != behind
+        la, lb = np.where(left, a, inner[r, 1] + inset * (r > crotch)), np.where(left, inner[r, 0] - inset * (r > crotch), b)
+        x_leg = la + (lb - la) * u_leg
+        t = blend[take]
+        out[take] = sample(picture, np.stack([x_hip * t + x_leg * (1 - t), row], axis=1))
+    done = base.copy()
+    done[known] = out
+    return done

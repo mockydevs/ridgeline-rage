@@ -106,7 +106,7 @@ func _arm(n: int, delta: float) -> void:
 	# The shoulder goes along with an arm that reaches across.
 	var blade: String = ["LeftShoulder", "RightShoulder"][n]
 	turn_with(blade)
-	turn(blade, Basis(Vector3.UP, out * (0.10 if out == side else 0.42 * smoothstep(0.05, 0.75, _near))) * (_whole[blade] as Transform3D).basis * (_rest[blade][3] as Basis).inverse())
+	turn(blade, Basis(Vector3.UP, out * (0.10 if out == side else 0.28 * smoothstep(0.05, 0.75, _near))) * (_whole[blade] as Transform3D).basis * (_rest[blade][3] as Basis).inverse())
 	var mine: Transform3D = person.global_transform.affine_inverse()
 	var first: bool = side > 0.0 # one is asked for some things, the other for others
 	var fingers: Vector3
@@ -128,10 +128,10 @@ func _arm(n: int, delta: float) -> void:
 		var toward: Vector3 = Vector3(side, 0.0, 0.0)
 		var goal: Vector3
 		if first:
-			goal = mine * other.person.global_transform * other.at("Head") + Vector3(0.0, -0.040, 0.0) + front * 0.070 + toward * 0.020
+			goal = mine * other.person.global_transform * other.at("Head") + Vector3(0.0, -0.035, 0.0) + front * 0.098 - toward * 0.030
 		else:
 			goal = mine * other.person.global_transform * other.at("UpperChest") + Vector3(0.0, 0.07, 0.0) + front * 0.195 - toward * 0.05
-		var onto: Vector3 = (Vector3.UP * 0.50 + toward * 0.80 - front * 0.18) if first else (Vector3.UP * 0.45 + toward * 0.85)
+		var onto: Vector3 = (Vector3.UP * 0.85 + toward * 0.50 - front * 0.10) if first else (Vector3.UP * 0.45 + toward * 0.85)
 		var rests := Vector3(out * 0.10 + side * 0.04, person.seat + 0.20, -0.36)
 		touches = rests.lerp(goal, free) + front * 0.10 * sin(PI * free)
 		fingers = Vector3(-out * 0.22, -0.10, -1.0).normalized().slerp(onto.normalized(), free)

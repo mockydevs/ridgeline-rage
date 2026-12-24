@@ -2,20 +2,21 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cukbau6thywjo"
-path="res://.godot/imported/middleage_african_female.jpg-bf622bb762023522cfd018174fa8572f.ctex"
+uid="uid://bdgsvg4dkbtet"
+path.s3tc="res://.godot/imported/sneakers_white_normal.jpg-ec59c3cc861e94ab954fe35c4bb3ba9e.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 
 [deps]
 
-source_file="res://assets/people/middleage_african_female.jpg"
-dest_files=["res://.godot/imported/middleage_african_female.jpg-bf622bb762023522cfd018174fa8572f.ctex"]
+source_file="res://assets/people/sneakers_white_normal.jpg"
+dest_files=["res://.godot/imported/sneakers_white_normal.jpg-ec59c3cc861e94ab954fe35c4bb3ba9e.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7

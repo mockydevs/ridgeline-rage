@@ -85,11 +85,11 @@ MOVES = {
     "Talk": {UNIT + "mouth-open": 0.55, UNIT + "mouth-part-later": 0.3},
     "Blink": {UNIT + "eye-left-closure": 1.0, UNIT + "eye-right-closure": 1.0},
     "Smile": {UNIT + "mouth-corner-puller": 0.75, UNIT + "eye-left-slit": 0.25, UNIT + "eye-right-slit": 0.25},
-    "Kiss": {UNIT + "mouth-pursing": 0.45, UNIT + "mouth-protusion": 0.35},
+    "Kiss": {UNIT + "mouth-pursing": 0.30, UNIT + "mouth-protusion": 0.32, UNIT + "mouth-open": -0.16},
     "Warm": {UNIT + "eyebrows-left-inner-up": 0.45, UNIT + "eyebrows-right-inner-up": 0.45},
 }
 # Cropped hair that stands off the scalp: its length in m.
-CROPPED = {"man": 0.0050, "man2": 0.0035, "man3": 0.0030, "woman4": 0.0065}
+CROPPED = {"man": 0.0085, "man2": 0.0035, "man3": 0.0030, "woman4": 0.0065}
 SHELLS = 10
 # Shirt, trim, and a printed pattern or none.
 DYES = {
@@ -593,17 +593,78 @@ def paint_pores():
 
 
 def paint_curls():
-    """A tile of tight curls seen from above: how high each stands is its alpha."""
-    a, b, lot = cells(46, 512, 3)
-    c, _, _ = cells(120, 512, 4)
-    high = np.clip(1.05 - a / 0.62, 0, 1) * (0.55 + 0.45 * lot) * (0.75 + 0.35 * np.clip(1 - c, 0, 1))
-    high /= high.max()
-    light = 0.030 + 0.055 * high
-    image = bpy.data.images.new("curls", 512, 512, alpha=True)
-    image.pixels.foreach_set(np.stack([light, light * 0.86, light * 0.76, 0.5 + 0.5 * high], axis=2).astype(np.float32).ravel())
+    """A tile of curls seen from above, out of a design: how high each stands is its alpha."""
+    size = 1024
+    image = bpy.data.images.load(os.path.join(ASSETS, "designs", "P01", "hair.png"))
+    image.scale(size, size)
+    rgb = np.array(image.pixels[:], np.float32).reshape(size, size, -1)[..., :3]
+    bpy.data.images.remove(image)
+    light = rgb @ np.array([0.3, 0.5, 0.2], np.float32)
+    mound = blurred(light, 7)
+    high = mound / np.std(mound) + 0.45 * (light - blurred(light, 3)) / np.std(light)
+    order = np.empty(size * size)
+    order[np.argsort(high.ravel())] = np.linspace(0, 1, size * size)
+    high = order.reshape(size, size) ** 0.6
+    image = bpy.data.images.new("curls", size, size, alpha=True)
+    image.pixels.foreach_set(np.concatenate([rgb, (0.5 + 0.5 * high)[..., None]], axis=2).astype(np.float32).ravel())
     image.filepath_raw, image.file_format = os.path.join(OUT, "curls.png"), "PNG"
     image.save()
     bpy.data.images.remove(image)
+
+
+def paint_sneakers(source, name, colour):
+    """The laced shoe in light leather with a rubber sole; every fold stays as faint shade."""
+    size = 1024
+    image = bpy.data.images.load(source)
+    image.scale(size, size)
+    rgb = np.array(image.pixels[:], np.float32).reshape(size, size, -1)[..., :3].copy()
+    bpy.data.images.remove(image)
+    light = rgb @ np.array([0.3, 0.5, 0.2], np.float32)
+    upper = light[int(0.05 * size):int(0.65 * size), int(0.05 * size):int(0.5 * size)]
+    level = np.clip(light / np.median(upper[upper > 0.05]), 0.0, 1.6)
+    shade = 0.80 + 0.16 * np.clip(level, 0.2, 1.25)
+    y, x = np.mgrid[0:size, 0:size] / float(size)
+    y = 1 - y
+    # The opening stays dark inside.
+    hole = np.clip(1.25 - np.hypot((x - 0.645) / 0.115, (y - 0.64) / 0.095), 0, 0.25) * 4
+    shade = shade * (1 - hole * 0.55)
+    socks = (x > 0.83) & (y < 0.27)
+    out = np.where(socks[..., None], rgb, np.array(colour) * shade[..., None])
+    picture(save_pixels(out, name), name, size)
+
+
+def soft_weights(faces, weights, rounds):
+    """Cloth at the shoulders passes from one bone to the next gradually, so that it does not fold sharply."""
+    pairs = np.array([(a, b) for f in faces for a, b in zip(f, list(f[1:]) + [f[0]])])
+    pairs = np.concatenate([pairs, pairs[:, ::-1]])
+    count = np.maximum(np.bincount(pairs[:, 0], minlength=len(weights)), 1)[:, None]
+    for _ in range(rounds):
+        near = np.zeros_like(weights)
+        np.add.at(near, pairs[:, 0], weights[pairs[:, 1]])
+        weights = weights * 0.5 + near / count * 0.5
+    return weights / weights.sum(axis=1, keepdims=True)
+
+
+def cropped_top(box, body, points, faces, corners, covers):
+    """The shirt cut off above the waist, with the skin that then shows."""
+    middle = np.array([np.asarray(c)[:, :2].mean(axis=0) for c in corners]) * 512
+    trousers = (middle[:, 0] < box[2]) & (512 - middle[:, 1] >= box[1] + 7) & (512 - middle[:, 1] < box[3]) & ~((middle[:, 0] > 368) & (512 - middle[:, 1] > 292))
+    lower = np.unique([i for k in np.nonzero(trousers)[0] for i in faces[k]])
+    shirt = np.setdiff1d(np.unique([i for k in np.nonzero(~trousers)[0] for i in faces[k]]), lower)
+    waist = points[lower, 2].max()
+    hem = waist + 0.065
+    keep = [k for k, f in enumerate(faces) if trousers[k] or (points[f, 2] > hem + 1e-5).any()]
+    print("  waist %.3f hem %.3f shirt from %.3f" % (waist, hem, points[shirt, 2].min()))
+    points[shirt, 2] = np.maximum(points[shirt, 2], hem)
+    # Both edges stand a little off the skin, which would come through them otherwise.
+    axis = points[lower, :2].mean(axis=0)
+    for some, edge, off in ((shirt, hem, 0.011), (lower, waist, 0.007)):
+        out = points[some, :2] - axis
+        near = np.clip(1 - np.abs(points[some, 2] - edge) / 0.09, 0, 1)[:, None]
+        points[some, :2] += out / np.maximum(np.linalg.norm(out, axis=1), 1e-6)[:, None] * off * near
+    level = body[covers, 2]
+    covers = covers[(level < waist - 0.025) | (level > hem + 0.03)]
+    return [faces[k] for k in keep], [corners[k] for k in keep], covers
 
 
 # Places of the face on the picture of the skin, which all skins share: u, v from the top, half sizes.
@@ -933,6 +994,8 @@ def build(name):
         covers = np.array(clo[4], int)
         if party and what in ("Clothes", "Skirt"):
             asset_faces, corners, covers = cut(what, SUITS[asset][2], verts, worn, asset_faces, corners, covers)
+        if name == "woman" and what == "Clothes":
+            asset_faces, corners, covers = cropped_top(SUITS[asset][2], verts, worn, asset_faces, corners, covers)
         if what == "Shoes" and name.startswith("woman") and suit != SHORTS:
             # No socks: they show through narrow trousers, and nobody wears them with a skirt.
             rim = worn[:, 2].min() + 0.105
@@ -940,6 +1003,13 @@ def build(name):
             asset_faces, corners = [asset_faces[k] for k in low_faces], [corners[k] for k in low_faces]
             if suit in (PARTY, SKIRT):
                 covers = covers[verts[covers, 2] < rim - 0.015]
+        if what == "Hair" and like and like.d.get("tail"):
+            # Her rows of braids are on the scalp already; only what hangs from them is a shape of its own.
+            crown = worn[:, 2].max()
+            skull = verts[verts[:, 2] > crown - 0.12, 1].max()
+            loose = [k for k, f in enumerate(asset_faces) if worn[f, 1].min() > skull - 0.012 or worn[f, 2].max() < crown - 0.24]
+            print("  tail", len(loose), "of", len(asset_faces))
+            asset_faces, corners = [asset_faces[k] for k in loose], [corners[k] for k in loose]
         pieces.append([what, worn, asset_faces, corners, clo[0], np.abs(clo[1]), path, size])
         hidden[covers] = True
 
@@ -964,6 +1034,8 @@ def build(name):
         if piece[0] in ("Eyes", "Brows", "Lashes", "Teeth", "Hair"):
             w[:] = 0.0
             w[:, index["Head"]] = 1.0
+        if piece[0] == "Clothes":
+            w = soft_weights(piece[2], w, 5)
         stacked_weights.append(w / w.sum(axis=1, keepdims=True))
     everything = np.concatenate(stacked)
     all_weights = np.concatenate(stacked_weights)
@@ -1000,6 +1072,8 @@ def build(name):
             if piece[0] in ("Eyes", "Lashes", "Teeth", "Hair"):
                 start, end = piece[-1]
                 everything[start:end] = like.move(everything[start:end], piece[0])
+                if piece[0] == "Hair" and "waves" in like.d:
+                    everything[start:end] = like.wave(everything[start:end])
 
     for ob in list(bpy.data.objects):
         bpy.data.objects.remove(ob)
@@ -1046,6 +1120,8 @@ def build(name):
         if what in ("Brows", "Lashes", "Teeth"):
             with_face = {move: (by[hangs] * shares[:, :, None]).sum(axis=1) for move, by in moved.items()}
         worn, held = everything[start:end], all_weights[start:end]
+        if what == "Teeth":
+            with_face["Kiss"] = with_face["Kiss"] + np.array([0.0, -0.010, 0.0])  # out of sight
         if what == "Eyes":
             with_face = gaze(worn)
         if what in ("Eyes", "Hair"):
@@ -1066,6 +1142,20 @@ def build(name):
             if what == "Clothes" and kind == "":
                 for style in (name, name + "_b"):
                     dye(os.path.join(path, f), os.path.basename(path), DYES[style], style + "_clothes", size if style == name else 1024)
+                    if like and "shoes" in like.d and style == name:
+                        box = SUITS[os.path.basename(path)][2]
+                        middle = np.array([np.asarray(c)[:, :2].mean(axis=0) for c in corners]) * 512
+                        legs = np.nonzero((middle[:, 0] < box[2]) & (512 - middle[:, 1] >= box[1]))[0]
+                        made = bpy.data.images.load(os.path.join(OUT, style + "_clothes.jpg"))
+                        rgb = np.array(made.pixels[:], np.float32).reshape(made.size[1], made.size[0], -1)[..., :3]
+                        bpy.data.images.remove(made)
+                        rgb = likeness.paint_jeans(rgb, os.path.join(ASSETS, "designs", like.d["folder"]), worn, [list(asset_faces[k]) for k in legs], [corners[k] for k in legs])
+                        picture(save_pixels(rgb, style + "_clothes"), style + "_clothes", size)
+            elif what == "Shoes" and like and "shoes" in like.d:
+                if kind == "":
+                    paint_sneakers(os.path.join(path, f), like.d["shoes"][0], like.d["shoes"][1])
+                elif kind == "_normal":
+                    picture(os.path.join(path, f), like.d["shoes"][0] + "_normal", 1024, False)
             elif not fresh((asset_name(path)) + kind if kind is not None else ""):
                 continue
             elif what == "Hair" and kind == "":
@@ -1096,6 +1186,7 @@ def build(name):
 
 if fresh("pores_normal"):
     paint_pores()
+if fresh("curls"):
     paint_curls()
 for one in ARGS[1:] or PEOPLE:
     build(one)

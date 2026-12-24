@@ -8,19 +8,19 @@ const NAMES: Array[String] = ["man", "woman", "man2", "woman2", "woman4_b", "man
 	"woman4", "woman_b", "man3_b", "woman3_b", "woman5_b", "woman6", "woman7_b", "woman7", "woman6_b"] ## name_b: other clothes
 ## The pictures of assets/people that each one wears; several share them.
 const WEARS: Dictionary = {
-	"man": {"Skin": "designed_male", "Shoes": "shoes04", "Bumps": "male_casualsuit04"},
+	"man": {"Skin": "designed_male", "Shoes": "sneakers_white", "Bumps": "male_casualsuit04"},
 	"man2": {"Skin": "brown_male", "Shoes": "shoes04", "Bumps": "male_casualsuit03"},
 	"man3": {"Skin": "fair_male", "Shoes": "shoes03", "Bumps": "male_casualsuit04"},
-	"woman": {"Skin": "designed_female", "Shoes": "shoes01", "Hair": "ponytail01", "Bumps": "female_casualsuit01"},
-	"woman2": {"Skin": "middleage_african_female", "Shoes": "shoes03", "Hair": "braid01", "Bumps": "female_elegantsuit01"},
-	"woman3": {"Skin": "olive_female", "Shoes": "shoes03", "Hair": "long01", "Bumps": "female_casualsuit01"},
+	"woman": {"Skin": "designed_female", "Shoes": "sneakers_cream", "Hair": "ponytail01", "Bumps": "female_casualsuit01"},
+	"woman2": {"Skin": "designed_dark", "Shoes": "shoes03", "Hair": "braid01", "Bumps": "female_elegantsuit01"},
+	"woman3": {"Skin": "designed_olive", "Shoes": "shoes03", "Hair": "long01", "Bumps": "female_casualsuit01"},
 	"woman4": {"Skin": "young_african_female", "Shoes": "shoes01", "Bumps": "female_casualsuit02"},
 	"woman5": {"Skin": "fair_female", "Shoes": "shoes04", "Hair": "ponytail01", "Bumps": "female_sportsuit01"},
 	"woman6": {"Skin": "asian_female", "Shoes": "shoes03", "Hair": "braid01", "Bumps": "female_sportsuit01"},
 	"woman7": {"Skin": "tan_female", "Shoes": "shoes03", "Hair": "afro01", "Bumps": "female_sportsuit01"},
 }
 ## Hair as it grows is nearly black; these have theirs lighter.
-const TINTS: Dictionary = {"man": Color(2.6, 2.4, 2.3), "woman": Color(1.7, 1.55, 1.5), "woman3": Color(1.9, 1.4, 1.1), "woman5": Color(4.0, 2.3, 1.35), "man3": Color(4.0, 4.3, 4.6)}
+const TINTS: Dictionary = {"woman": Color(1.7, 1.55, 1.5), "woman3": Color(1.15, 1.05, 1.0), "woman5": Color(4.0, 2.3, 1.35), "man3": Color(4.0, 4.3, 4.6)}
 const LIMBS: Array[Array] = [["LeftUpperLeg", "LeftLowerLeg", "LeftFoot", "LeftToes", "LeftUpperArm", "LeftLowerArm", "LeftHand"],
 	["RightUpperLeg", "RightLowerLeg", "RightFoot", "RightToes", "RightUpperArm", "RightLowerArm", "RightHand"]]
 
@@ -212,7 +212,7 @@ static func _look(called: String, part: String) -> StandardMaterial3D:
 	if part == "Teeth":
 		look.albedo_color = Color(0.62, 0.58, 0.55) # in the shade of the lips
 	if part == "Crop":
-		look.uv1_scale = Vector3.ONE * 14.0
+		look.uv1_scale = Vector3.ONE * 6.0
 		look.vertex_color_use_as_albedo = true
 		look.alpha_scissor_threshold = 0.5
 	if part == "Hair":
