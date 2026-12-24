@@ -33,6 +33,8 @@ var _grip: Vector3 ## its outer handle, in the door's own space
 
 func build(car: Car) -> void:
 	_car = car
+	# One render pose for the shell, cabin, door, wheels and driver. The camera uses it too.
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	var path: String = VehicleKinds.DIR.path_join("%s.glb" % car.spec.model)
 	var model: Node3D = (load(path) as PackedScene).instantiate()
 	add_child(model)
@@ -92,17 +94,21 @@ func build(car: Car) -> void:
 
 func _process(_delta: float) -> void:
 	if _car != null:
+		global_transform = _car.get_global_transform_interpolated()
 		refresh()
 
 
 ## Shows the car as it is now.
 func refresh() -> void:
+	var lag := 0.0
+	if is_inside_tree() and get_tree().physics_interpolation and not Engine.is_in_physics_frame():
+		lag = (1.0 - Engine.get_physics_interpolation_fraction()) / Engine.physics_ticks_per_second
 	for i: int in wheels.size():
 		var probe: WheelProbe = _car.wheels[i]
 		var up: float = clampf(probe.compression, 0.0, probe.travel) - _car.static_sag(i)
 		# Positive steer is to the right and forward rolling turns the top of the wheel forwards:
 		# both are negative turns about Godot's axes.
-		var turned := Basis(Vector3.UP, -_car.wheel_angles[i]) * Basis(Vector3.RIGHT, -probe.spin_angle)
+		var turned := Basis(Vector3.UP, -_car.wheel_angles[i]) * Basis(Vector3.RIGHT, -probe.spin_angle + probe.spin * lag)
 		wheels[i].transform = Transform3D(turned * _rest[i].basis, _rest[i].origin + Vector3.UP * up)
 	braking = _car.braking
 	_light(&"light_front", 2 if headlamps else 0)
@@ -209,22 +215,22 @@ func set_door(open: float) -> void:
 func door_handle() -> Vector3:
 	if _door == null:
 		return Vector3.ZERO
-	return transform * (_model.transform * (_door.transform * _grip))
+	return (_model.transform * (_door.transform * _grip))
 
 
 ## The line it hangs on, at its foot.
 func door_hinge() -> Vector3:
-	return transform * (_model.transform * _door.position)
+	return (_model.transform * _door.position)
 
 
 ## Which way the outside of the door faces now.
 func door_way() -> Vector3:
-	return transform.basis * (_model.transform.basis * _door.transform.basis.x)
+	return (_model.transform.basis * _door.transform.basis.x)
 
 
 ## The pull on its inner side, a hand's breadth in front of the outer handle.
 func door_pull() -> Vector3:
-	return transform * (_model.transform * (_door.transform * (_grip + Vector3(-0.12, -0.02, -0.34))))
+	return (_model.transform * (_door.transform * (_grip + Vector3(-0.12, -0.02, -0.34))))
 
 
 ## The height of the roof's edge over the door.
