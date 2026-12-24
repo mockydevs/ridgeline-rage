@@ -226,7 +226,7 @@ func _load_place(id: StringName) -> void:
 	map = CityMap.new(id)
 	add_child(map)
 	map.show_blocks()
-	(map.get_node("Blocks") as MeshInstance3D).create_trimesh_collision()
+	(map.get_node("Yards") as TownYards).plants.set_bikes([walker])
 	_fishers = FishingBoats.new()
 	add_child(_fishers)
 	_fishers.setup(Landings.ALL[id]["fishers"])

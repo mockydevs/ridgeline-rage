@@ -653,9 +653,12 @@ func show_blocks() -> void:
 	var decks := SurfaceTool.new()
 	var iron := SurfaceTool.new()
 	var tanks: Array[Transform3D] = []
+	var index: int = -1
 	for tool: SurfaceTool in [walls, decks, iron]:
 		tool.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for building: Dictionary in _info["buildings"]:
+		index += 1
+		var front: int = front_of(index) if building["kind"] in ["shops", "kiosk"] else -1
 		var ring: PackedVector2Array = []
 		var low: float = INF
 		var high: float = -INF
@@ -670,7 +673,6 @@ func show_blocks() -> void:
 		var roof: float = inside + FLOOR * floors
 		var paint: Color = PAINTS[number % PAINTS.size()]
 		paint = paint.darkened(float(number / 7 % 10) * 0.022)
-		paint.a = float(number % 997) / 997.0
 		# Small houses have a roof of iron sheets, the others a flat one behind a low wall.
 		var gable: bool = ring.size() == 4 and floors <= 2.0 and _square(ring)
 		var top: float = roof if gable else roof + 0.75
@@ -679,6 +681,8 @@ func show_blocks() -> void:
 			var b: Vector2 = ring[(i + 1) % ring.size()]
 			var long: float = a.distance_to(b)
 			walls.set_normal(Vector3(b.y - a.y, 0.0, a.x - b.x).normalized())
+			# The house's own number, in the upper half for the side with the shops.
+			paint.a = float(number % 120) / 255.0 + (133.0 / 255.0 if i == front else 0.0)
 			walls.set_color(paint)
 			walls.set_uv2(Vector2(long, roof - inside))
 			for corner: Vector3 in [Vector3(b.x, top, b.y), Vector3(a.x, top, a.y), Vector3(a.x, low - 0.3, a.y),
@@ -712,6 +716,22 @@ func show_blocks() -> void:
 	instance.mesh = mesh
 	add_child(instance)
 	instance.create_trimesh_collision()
+	iron.generate_tangents()
+	var roofs := MeshInstance3D.new()
+	roofs.name = "Roofs"
+	roofs.mesh = iron.commit()
+	if roofs.mesh.get_surface_count() > 0:
+		roofs.material_override = sheet_material()
+	add_child(roofs)
+	_show_tanks(tanks)
+	var yards := TownYards.new()
+	yards.name = "Yards"
+	add_child(yards)
+	yards.setup(self)
+
+
+## Painted iron sheets; the paint is the vertex colour.
+static func sheet_material() -> StandardMaterial3D:
 	var sheets := StandardMaterial3D.new()
 	sheets.vertex_color_use_as_albedo = true
 	sheets.vertex_color_is_srgb = true
@@ -720,15 +740,54 @@ func show_blocks() -> void:
 	sheets.roughness = 0.5
 	sheets.normal_enabled = true
 	sheets.normal_texture = _ribs()
-	sheets.normal_scale = 1.0
-	iron.generate_tangents()
-	var roofs := MeshInstance3D.new()
-	roofs.name = "Roofs"
-	roofs.mesh = iron.commit()
-	if roofs.mesh.get_surface_count() > 0:
-		roofs.material_override = sheets
-	add_child(roofs)
-	_show_tanks(tanks)
+	return sheets
+
+
+## Metres from the nearest street or pavement, no more than the fields reach; negative on one.
+func street_clearance(local: Vector3) -> float:
+	return minf(_field(local, Field.ROAD), _field(local, Field.WALK))
+
+
+## Height of the bare land in the map's own space.
+func ground_at(at: Vector2) -> float:
+	return _land(at.x, at.y)
+
+
+## Height of a building's ground floor.
+func floor_of(index: int) -> float:
+	var high: float = -INF
+	for corner: Array in _info["buildings"][index]["shape"]:
+		high = maxf(high, _land(corner[0], corner[1]))
+	return high + PLINTH
+
+
+## The side of a building that looks at the street: its number in the ring.
+func front_of(index: int) -> int:
+	var ring: PackedVector2Array = []
+	for corner: Array in _info["buildings"][index]["shape"]:
+		ring.append(Vector2(corner[0], corner[1]))
+	var best: float = -INF
+	var front: int = 0
+	for i: int in ring.size():
+		var long: float = ring[i].distance_to(ring[(i + 1) % ring.size()])
+		var at: Vector2 = (ring[i] + ring[(i + 1) % ring.size()]) * 0.5 + outward(ring, i) * 4.0
+		var worth: float = minf(long, 14.0) * 0.12 - street_clearance(Vector3(at.x, 0.0, at.y)) - (6.0 if bays(long) == 0 else 0.0)
+		if worth > best:
+			best = worth
+			front = i
+	return front
+
+
+## Away from the house, at right angles to one of its sides.
+static func outward(ring: PackedVector2Array, side: int) -> Vector2:
+	var out: Vector2 = (ring[(side + 1) % ring.size()] - ring[side]).normalized().orthogonal()
+	var middle: Vector2 = (ring[side] + ring[(side + 1) % ring.size()]) * 0.5
+	return -out if Geometry2D.is_point_in_polygon(middle + out * 0.05, ring) else out
+
+
+## Windows, doors or shutters side by side in a wall this long; the shader counts the same.
+static func bays(long: float) -> int:
+	return maxi(floori((long - 0.8) / 2.9), 0)
 
 
 ## Colours of plaster in a lake town.
@@ -774,20 +833,20 @@ func _iron_roof(tool: SurfaceTool, ring: PackedVector2Array, roof: float, number
 	var one: Vector3 = Vector3(from.x, 0.0, from.y) + ridge
 	var two: Vector3 = Vector3(to.x, 0.0, to.y) + ridge
 	tool.set_color(SHEETS[number / 11 % SHEETS.size()].darkened(float(number % 4) * 0.05))
-	_slope(tool, [points[0], points[1], two, one])
-	_slope(tool, [points[2], points[3], one, two])
+	slope(tool, [points[0], points[1], two, one])
+	slope(tool, [points[2], points[3], one, two])
 	# The ends: a slope, or a wall of sheets under the ridge.
 	if hip == 0.0:
 		for side: Array in [[at[3], at[0]], [at[1], at[2]]]:
 			var middle: Vector2 = (side[0] + side[1]) * 0.5
-			_slope(tool, [Vector3(side[0].x, roof, side[0].y), Vector3(side[1].x, roof, side[1].y), Vector3(middle.x, eave + rise - 0.05, middle.y)])
+			slope(tool, [Vector3(side[0].x, roof, side[0].y), Vector3(side[1].x, roof, side[1].y), Vector3(middle.x, eave + rise - 0.05, middle.y)])
 	else:
-		_slope(tool, [points[1], points[2], two])
-		_slope(tool, [points[3], points[0], one])
+		slope(tool, [points[1], points[2], two])
+		slope(tool, [points[3], points[0], one])
 
 
 ## A flat piece whose first two corners are its lower edge; the ribs run up from there.
-static func _slope(tool: SurfaceTool, corners: Array) -> void:
+static func slope(tool: SurfaceTool, corners: Array) -> void:
 	var along: Vector3 = (corners[1] - corners[0]).normalized()
 	var out: Vector3 = (corners[2] - corners[0]).cross(corners[1] - corners[0]).normalized()
 	if out.y < 0.0:

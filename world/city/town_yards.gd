@@ -1,0 +1,375 @@
+class_name TownYards
+extends Node3D
+
+## What stands round the houses of a town: trees, bananas, hedges, fences with a gate, and the
+## verandas and painted boards of the shops. Everything follows from the map and the houses' own
+## numbers, so a town is the same every time.
+
+const CELL: float = 16.0
+const YARD_KINDS: Array[String] = ["house", "public", "office"]
+const SHADE: Array[StringName] = [&"tree_round_a", &"tree_round_b", &"grevillea", &"tree_round_a", &"eucalyptus_b"]
+const OPEN: Array[StringName] = [&"acacia_b", &"tree_round_b", &"bush_croton", &"tree_lone", &"bush_searsia", &"acacia_c", &"euphorbia_a", &"grevillea"]
+const OPEN_STEP: float = 26.0 ## m between the places where a tree may stand on open ground
+const LANDING_CLEAR: float = 38.0 ## m round the landing where nothing is put
+const HIGH: float = 1.9 ## m, of a fence
+const GATE: float = 1.6 ## m, half of it
+const BOARDS: String = "res://assets/signs/shop_signs.png"
+
+var plants: PlantField
+var _map: CityMap
+var _houses: Array = []
+var _rings: Array[PackedVector2Array] = []
+var _boxes: Array[Rect2] = []
+var _half: float = 0.0
+var _landing := Vector2(INF, INF)
+var _cells: Dictionary = {} # Vector2i -> PackedInt32Array of houses
+var _yards: Dictionary = {} # Vector2i -> Array of PackedVector2Array
+var _trees: Dictionary = {} # kind -> Array[Transform3D]
+var _random := RandomNumberGenerator.new()
+
+
+func setup(map: CityMap) -> void:
+	_map = map
+	_houses = map.buildings()
+	_half = map.extent().x * 0.5
+	if Landings.ALL.has(map.id):
+		_landing = Vector2(Landings.ALL[map.id]["stand"].x, Landings.ALL[map.id]["stand"].z)
+	for index: int in _houses.size():
+		var ring: PackedVector2Array = []
+		for corner: Array in _houses[index]["shape"]:
+			ring.append(Vector2(corner[0], corner[1]))
+		_rings.append(ring)
+		var box := Rect2(ring[0], Vector2.ZERO)
+		for corner: Vector2 in ring:
+			box = box.expand(corner)
+		_boxes.append(box)
+		for cell: Vector2i in _cells_of(ring, 3.0):
+			if not _cells.has(cell):
+				_cells[cell] = PackedInt32Array()
+			_cells[cell].append(index)
+	var sheets := SurfaceTool.new()
+	var stone := SurfaceTool.new()
+	var boards := SurfaceTool.new()
+	for tool: SurfaceTool in [sheets, stone, boards]:
+		tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for index: int in _houses.size():
+		_random.seed = int(_houses[index]["seed"]) * 7919 + index
+		var kind: String = _houses[index]["kind"]
+		if kind == "shops" or kind == "kiosk":
+			_shop(sheets, stone, boards, index)
+		elif kind in YARD_KINDS:
+			_yard(sheets, stone, index)
+	_open_ground()
+	plants = PlantField.new()
+	plants.name = "Plants"
+	add_child(plants)
+	for kind: StringName in _trees:
+		var list: Array[Transform3D] = []
+		list.assign(_trees[kind])
+		plants.set_instances(kind, list)
+	var iron := CityMap.sheet_material()
+	sheets.generate_tangents()
+	_show(sheets, iron, "Sheets", true)
+	var block := ShaderMaterial.new()
+	block.shader = load("res://world/city/yard_wall.gdshader")
+	_show(stone, block, "Stone", true)
+	var paint := StandardMaterial3D.new()
+	paint.albedo_texture = load(BOARDS)
+	paint.roughness = 0.6
+	paint.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_show(boards, paint, "Boards", false)
+
+
+func _show(tool: SurfaceTool, material: Material, called: String, solid: bool) -> void:
+	var mesh: ArrayMesh = tool.commit()
+	if mesh.get_surface_count() == 0:
+		return
+	var shown := MeshInstance3D.new()
+	shown.name = called
+	shown.mesh = mesh
+	shown.material_override = material
+	add_child(shown)
+	if solid:
+		shown.create_trimesh_collision()
+
+
+static func _cells_of(ring: PackedVector2Array, margin: float) -> Array[Vector2i]:
+	var box := Rect2(ring[0], Vector2.ZERO)
+	for corner: Vector2 in ring:
+		box = box.expand(corner)
+	box = box.grow(margin)
+	var cells: Array[Vector2i] = []
+	for x: int in range(floori(box.position.x / CELL), floori(box.end.x / CELL) + 1):
+		for z: int in range(floori(box.position.y / CELL), floori(box.end.y / CELL) + 1):
+			cells.append(Vector2i(x, z))
+	return cells
+
+
+## Whether nothing is in the way here: no house but `own` nearer than `margin` (3 m at most), no
+## street, no water, not the landing.
+func is_free(at: Vector2, margin: float, own: int = -1) -> bool:
+	if absf(at.x) > _half - 4.0 or absf(at.y) > _half - 4.0 or _map.street_clearance(Vector3(at.x, 0.0, at.y)) < margin:
+		return false
+	if _map.ground_at(at) < 0.6:
+		return false
+	if at.distance_squared_to(_landing) < LANDING_CLEAR * LANDING_CLEAR:
+		return false
+	for index: int in _cells.get(Vector2i(floori(at.x / CELL), floori(at.y / CELL)), PackedInt32Array()):
+		if index == own:
+			continue
+		if not _boxes[index].grow(margin).has_point(at):
+			continue
+		var ring: PackedVector2Array = _rings[index]
+		if Geometry2D.is_point_in_polygon(at, ring):
+			return false
+		for i: int in ring.size():
+			if Geometry2D.get_closest_point_to_segment(at, ring[i], ring[(i + 1) % ring.size()]).distance_to(at) < margin:
+				return false
+	return true
+
+
+func _plant(kind: StringName, at: Vector2, size: float) -> void:
+	if not _trees.has(kind):
+		_trees[kind] = []
+	var turned := Basis(Vector3.UP, _random.randf() * TAU).scaled(Vector3.ONE * size)
+	(_trees[kind] as Array).append(Transform3D(turned, Vector3(at.x, _map.ground_at(at) - 0.05, at.y)))
+
+
+func _open_ground() -> void:
+	_random.seed = 4711
+	var half: float = _map.extent().x * 0.5
+	var count: int = int(half * 2.0 / OPEN_STEP)
+	for i: int in count * count:
+		var at := Vector2(i % count + _random.randf(), i / count + _random.randf()) * OPEN_STEP - Vector2(half, half)
+		var roll: float = _random.randf()
+		var size: float = _random.randf_range(0.75, 1.15)
+		var kind: StringName = OPEN[_random.randi() % OPEN.size()]
+		if roll < 0.42 and is_free(at, 2.6) and not _in_yard(at):
+			_plant(kind, at, size)
+
+
+func _in_yard(at: Vector2) -> bool:
+	for yard: PackedVector2Array in _yards.get(Vector2i(floori(at.x / CELL), floori(at.y / CELL)), []):
+		if Geometry2D.is_point_in_polygon(at, yard):
+			return true
+	return false
+
+
+## A yard with something round it where there is room, and trees by the house either way.
+func _yard(sheets: SurfaceTool, stone: SurfaceTool, index: int) -> void:
+	var ring: PackedVector2Array = _rings[index]
+	var middle := Vector2.ZERO
+	for corner: Vector2 in ring:
+		middle += corner / ring.size()
+	var fenced: bool = _random.randf() < 0.62 and _fence(sheets, stone, index)
+	for n: int in _random.randi_range(1, 3):
+		var i: int = _random.randi() % ring.size()
+		var foot: Vector2 = ring[i].lerp(ring[(i + 1) % ring.size()], _random.randf())
+		var away: float = _random.randf_range(2.2, 3.0) if fenced else _random.randf_range(3.0, 6.5)
+		var at: Vector2 = foot + (foot - middle).normalized() * away
+		var banana: bool = _random.randf() < 0.3
+		var kind: StringName = &"banana" if banana else SHADE[_random.randi() % SHADE.size()]
+		var size: float = _random.randf_range(0.8, 1.1) if banana else _random.randf_range(0.55, 0.85)
+		if is_free(at, 1.6, index) and not Geometry2D.is_point_in_polygon(at, ring) and (fenced or not _in_yard(at)):
+			_plant(kind, at, size)
+
+
+func _fence(sheets: SurfaceTool, stone: SurfaceTool, index: int) -> bool:
+	var ring: PackedVector2Array = _rings[index]
+	if ring.size() != 4:
+		return false
+	var room: float = _random.randf_range(3.6, 6.0)
+	var grown: Array[PackedVector2Array] = Geometry2D.offset_polygon(ring, room, Geometry2D.JOIN_MITER)
+	if grown.size() != 1 or grown[0].size() != 4:
+		return false
+	var yard: PackedVector2Array = grown[0]
+	for i: int in 4:
+		var long: float = yard[i].distance_to(yard[(i + 1) % 4])
+		for n: int in ceili(long / 2.0):
+			if not is_free(yard[i].lerp(yard[(i + 1) % 4], n / ceilf(long / 2.0)), 0.7, index):
+				return false
+	var cells: Array[Vector2i] = _cells_of(yard, 0.0)
+	for cell: Vector2i in cells:
+		for other: PackedVector2Array in _yards.get(cell, []):
+			if not Geometry2D.intersect_polygons(yard, other).is_empty():
+				return false
+	for cell: Vector2i in cells:
+		if not _yards.has(cell):
+			_yards[cell] = []
+		(_yards[cell] as Array).append(yard)
+	var gate: int = _map.front_of(index)
+	var out: Vector2 = CityMap.outward(ring, gate)
+	var best: float = -INF
+	for i: int in 4:
+		var facing: float = CityMap.outward(yard, i).dot(out)
+		if facing > best:
+			best = facing
+			gate = i
+	var style: float = _random.randf()
+	var colour: Color = CityMap.SHEETS[_random.randi() % CityMap.SHEETS.size()].darkened(0.1)
+	var plaster: Color = CityMap.PAINTS[_random.randi() % CityMap.PAINTS.size()].darkened(0.12)
+	for i: int in 4:
+		var a: Vector2 = yard[i]
+		var b: Vector2 = yard[(i + 1) % 4]
+		var long: float = a.distance_to(b)
+		var parts: Array[Vector2] = [Vector2(0.0, long)]
+		if i == gate and long > GATE * 4.0:
+			parts = [Vector2(0.0, long * 0.5 - GATE), Vector2(long * 0.5 + GATE, long)]
+		var along: Vector2 = (b - a) / long
+		for part: Vector2 in parts:
+			if style < 0.36:
+				_hedge(a + along * part.x, a + along * part.y)
+			elif style < 0.70:
+				_wall(sheets, a + along * part.x, a + along * part.y, HIGH, 0.03, colour)
+			else:
+				_wall(stone, a + along * part.x, a + along * part.y, HIGH + 0.1, 0.16, plaster)
+		if parts.size() == 2:
+			for at: float in [parts[0].y, parts[1].x]:
+				_post(stone, a + along * at, HIGH + 0.35, 0.17, plaster.darkened(0.15))
+	return true
+
+
+func _hedge(a: Vector2, b: Vector2) -> void:
+	var step: float = 1.1
+	for n: int in ceili(a.distance_to(b) / step):
+		_plant(&"hedge", a + (b - a).normalized() * (n + 0.5) * step, _random.randf_range(0.9, 1.1))
+
+
+## A thin wall in pieces that step with the ground. The ribs of iron sheets stand upright.
+func _wall(tool: SurfaceTool, a: Vector2, b: Vector2, high: float, thick: float, colour: Color) -> void:
+	var long: float = a.distance_to(b)
+	if long < 0.3:
+		return
+	var along: Vector2 = (b - a) / long
+	var side: Vector2 = along.orthogonal() * thick
+	var count: int = ceili(long / 2.4)
+	tool.set_color(colour)
+	for n: int in count:
+		var p: Vector2 = a.lerp(b, float(n) / count)
+		var q: Vector2 = a.lerp(b, float(n + 1) / count)
+		var foot: float = minf(_map.ground_at(p), _map.ground_at(q)) - 0.15
+		var top: float = maxf(_map.ground_at(p), _map.ground_at(q)) + high
+		var from: float = p.distance_to(a) / 0.6
+		var to: float = q.distance_to(a) / 0.6
+		_face(tool, p + side, q + side, foot, top, Vector2(from, to))
+		_face(tool, q - side, p - side, foot, top, Vector2(to, from))
+		_face(tool, p - side, p + side, foot, top, Vector2(0.0, 0.1))
+		_face(tool, q + side, q - side, foot, top, Vector2(0.0, 0.1))
+		if thick > 0.1:
+			_flat(tool, [p + side, q + side, q - side, p - side], top)
+
+
+func _post(tool: SurfaceTool, at: Vector2, high: float, thick: float, colour: Color, up: float = -INF) -> void:
+	var foot: float = _map.ground_at(at) - 0.2
+	var top: float = _map.ground_at(at) + high if up == -INF else up
+	var r := PackedVector2Array([at + Vector2(-thick, -thick), at + Vector2(thick, -thick), at + Vector2(thick, thick), at + Vector2(-thick, thick)])
+	tool.set_color(colour)
+	for i: int in 4:
+		_face(tool, r[(i + 1) % 4], r[i], foot, top, Vector2(0.0, 0.3))
+	_flat(tool, [r[0], r[1], r[2], r[3]], top)
+
+
+## An upright rectangle, seen from the right hand of p to q turned a quarter towards +orthogonal.
+static func _face(tool: SurfaceTool, p: Vector2, q: Vector2, foot: float, top: float, u: Vector2) -> void:
+	var out: Vector2 = (q - p).normalized().orthogonal()
+	tool.set_normal(Vector3(out.x, 0.0, out.y))
+	var corners: Array[Vector3] = [Vector3(p.x, foot, p.y), Vector3(q.x, foot, q.y), Vector3(q.x, top, q.y), Vector3(p.x, top, p.y)]
+	var marks: Array[Vector2] = [Vector2(u.x, 1.0), Vector2(u.y, 1.0), Vector2(u.y, 0.0), Vector2(u.x, 0.0)]
+	var order: Array[int] = [0, 1, 2, 0, 2, 3]
+	# Godot's front faces run clockwise.
+	if (corners[1] - corners[0]).cross(corners[2] - corners[0]).dot(Vector3(out.x, 0.0, out.y)) > 0.0:
+		order = [0, 2, 1, 0, 3, 2]
+	for i: int in order:
+		tool.set_uv(marks[i])
+		tool.add_vertex(corners[i])
+
+
+static func _flat(tool: SurfaceTool, ring: Array, top: float) -> void:
+	tool.set_normal(Vector3.UP)
+	var order: Array[int] = [0, 1, 2, 0, 2, 3]
+	if ((ring[1] - ring[0]) as Vector2).cross(ring[2] - ring[0]) < 0.0:
+		order = [0, 2, 1, 0, 3, 2]
+	for i: int in order:
+		tool.set_uv(Vector2(0.0, 0.0))
+		tool.add_vertex(Vector3(ring[i].x, top, ring[i].y))
+
+
+## A painted board over the shutters, and for some shops a veranda of iron sheets on posts.
+func _shop(sheets: SurfaceTool, stone: SurfaceTool, boards: SurfaceTool, index: int) -> void:
+	var ring: PackedVector2Array = _rings[index]
+	var i: int = _map.front_of(index)
+	var a: Vector2 = ring[i]
+	var b: Vector2 = ring[(i + 1) % ring.size()]
+	var long: float = a.distance_to(b)
+	var bays: int = CityMap.bays(long)
+	if bays == 0:
+		return
+	var along: Vector2 = (b - a) / long
+	var out: Vector2 = CityMap.outward(ring, i)
+	var inside: float = _map.floor_of(index)
+	var reach: float = 1.7
+	var roofed: bool = _random.randf() < 0.55
+	for n: int in ceili(long / 2.0) + 1:
+		if roofed and not is_free(a.lerp(b, n / ceilf(long / 2.0)) + out * (reach + 0.1), 0.15, index):
+			roofed = false
+	if roofed:
+		sheets.set_color(CityMap.SHEETS[_random.randi() % CityMap.SHEETS.size()])
+		CityMap.slope(sheets, [_at(b + out * reach, inside + 2.62), _at(a + out * reach, inside + 2.62), _at(a, inside + 3.02), _at(b, inside + 3.02)])
+		for n: int in bays + 1:
+			var at: Vector2 = a + along * lerpf(0.08, long - 0.08, float(n) / bays) + out * (reach - 0.12)
+			_post(stone, at, 0.0, 0.045, Color(0.30, 0.22, 0.16, 0.0), inside + 2.63)
+		_block(stone, a, b, out, 0.0, reach, inside)
+		_steps(stone, a, b, out, reach, inside, index)
+	var wide: float = (long - 0.8) / bays
+	var stands: Vector2 = out * ((reach + 0.03) if roofed else 0.07)
+	for bay: int in bays:
+		if _random.randf() < 0.45:
+			continue
+		var middle: Vector2 = a + along * (0.4 + (bay + 0.5) * wide) + stands
+		var half: Vector2 = along * minf(wide * 0.46, 1.12)
+		var number: int = _random.randi() % 16
+		var corner := Vector2(number % 4, number / 4) * 0.25
+		var low: float = inside + (2.24 if roofed else 2.55)
+		_board(boards, middle - half, middle + half, low, low + half.length() * 0.42, corner, out)
+
+
+## The floor of the veranda, or one step of it: a solid from the ground up to `top`.
+func _block(tool: SurfaceTool, a: Vector2, b: Vector2, out: Vector2, near: float, far: float, top: float) -> void:
+	var ring: Array[Vector2] = [a + out * near, b + out * near, b + out * far, a + out * far]
+	var foot: float = minf(_map.ground_at(ring[2]), _map.ground_at(ring[3])) - 0.4
+	tool.set_color(Color(0.56, 0.54, 0.50))
+	for i: int in range(1, 4):
+		_face(tool, ring[(i + 1) % 4], ring[i], foot, top, Vector2(0.0, 1.0))
+	_flat(tool, ring, top)
+
+
+## Steps down to the ground in front of the middle, as many as it takes and there is room for.
+func _steps(tool: SurfaceTool, a: Vector2, b: Vector2, out: Vector2, reach: float, inside: float, own: int) -> void:
+	var middle: Vector2 = (a + b) * 0.5
+	var half: Vector2 = (b - a).normalized() * minf(a.distance_to(b) * 0.4, 1.3)
+	for n: int in range(1, 13):
+		var far: float = reach + 0.3 * n
+		var top: float = inside - 0.18 * n
+		var ground: float = maxf(_map.ground_at(middle - half + out * far), _map.ground_at(middle + half + out * far))
+		if top < ground or not is_free(middle + out * far, 0.1, own):
+			return
+		_block(tool, middle - half, middle + half, out, far - 0.3, far, top)
+
+
+static func _at(at: Vector2, high: float) -> Vector3:
+	return Vector3(at.x, high, at.y)
+
+
+## The words must read from outside, so left is where a reader standing there has it.
+static func _board(tool: SurfaceTool, p: Vector2, q: Vector2, foot: float, top: float, corner: Vector2, out: Vector2) -> void:
+	var right := Vector3.UP.cross(Vector3(out.x, 0.0, out.y))
+	if Vector3(q.x - p.x, 0.0, q.y - p.y).dot(right) < 0.0:
+		var other: Vector2 = p
+		p = q
+		q = other
+	tool.set_normal(Vector3(out.x, 0.0, out.y))
+	var corners: Array[Vector3] = [_at(p, foot), _at(p, top), _at(q, top), _at(q, foot)]
+	var marks: Array[Vector2] = [Vector2(0.0, 0.25), Vector2.ZERO, Vector2(0.25, 0.0), Vector2(0.25, 0.25)]
+	for i: int in [0, 1, 2, 0, 2, 3]:
+		tool.set_uv(corner + marks[i])
+		tool.add_vertex(corners[i])

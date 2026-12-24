@@ -3,11 +3,12 @@ render_mode cull_disabled;
 // The wall of a house, drawn from nothing but its size: plaster that has seen rain, windows with
 // frames and bars, doors, and shops with shutters in the ground floor.
 // UV: metres along the wall and over the floor inside. UV2: length of the wall, height of the wall.
-// COLOR: the paint, and in its alpha a number that is the house's own.
+// COLOR: the paint, and in its alpha a number that is the house's own, over a half for a side with shops.
 
 uniform float storey = 3.1;
 
 varying flat float own;
+varying flat float shop;
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 
@@ -26,7 +27,9 @@ float box(vec2 at, vec2 middle, vec2 size, vec2 soft) {
 }
 
 void vertex() {
-	own = COLOR.a;
+	float number = round(COLOR.a * 255.0);
+	shop = step(132.5, number);
+	own = (number - 133.0 * shop) / 120.0;
 }
 
 void fragment() {
@@ -41,9 +44,18 @@ void fragment() {
 	float splash = (1.0 - smoothstep(0.0, 0.9 + 0.5 * noise(vec2(at.x * 1.7, own * 9.0)), at.y)) * 0.45;
 	vec3 colour = paint * (1.0 - dirt);
 	colour = mix(colour, vec3(0.30, 0.17, 0.10), splash);
+	if (at.y < 0.0) {
+		// The foundation: blocks of stone.
+		float row = floor(at.y / 0.2);
+		vec2 block = vec2(at.x / 0.4 + 0.5 * mod(row, 2.0), at.y / 0.2);
+		vec2 edge = min(fract(block), 1.0 - fract(block)) * vec2(0.4, 0.2);
+		float joint = 1.0 - min(smoothstep(0.004, 0.014 + soft.x, edge.x), smoothstep(0.004, 0.014 + soft.y, edge.y));
+		joint *= clamp(1.0 - soft.y / 0.05, 0.0, 1.0);
+		colour = mix(vec3(0.50, 0.46, 0.41) * (0.8 + 0.25 * hash(floor(block))), vec3(0.32, 0.29, 0.26), joint);
+	}
 	// Many houses have a darker band of oil paint at the foot.
-	if (hash(vec2(own, 5.0)) > 0.55) {
-		colour = mix(colour, paint * vec3(0.42, 0.36, 0.38), clamp((0.95 - at.y) / soft.y, 0.0, 1.0) * 0.85);
+	if (hash(vec2(own, 5.0)) > 0.55 && at.y >= 0.0) {
+		colour = mix(colour, paint * vec3(0.62, 0.54, 0.54), clamp((0.95 - at.y) / soft.y, 0.0, 1.0) * 0.85);
 	}
 	float rough = 0.93;
 	float level = floor(at.y / storey);
@@ -54,7 +66,7 @@ void fragment() {
 		vec2 in_bay = vec2(at.x - 0.4 - (bay + 0.5) * wide, at.y - level * storey);
 		if (bay >= 0.0 && bay < bays && (level + 1.0) * storey <= tall + 0.5) {
 			float what = hash(vec2(bay + own * 77.0, level + 3.0));
-			bool shops = hash(vec2(own, 2.0)) > 0.45 && wall > 6.0;
+			bool shops = shop > 0.5;
 			vec3 wood = mix(vec3(0.10, 0.20, 0.30), vec3(0.26, 0.12, 0.07), step(0.5, hash(vec2(own, 8.0))));
 			if (level < 0.5 && shops) {
 				// A shutter in its frame, rolled down or half up.
