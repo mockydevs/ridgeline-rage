@@ -647,10 +647,14 @@ func _build_dashes() -> void:
 	add_child(instance)
 
 
-## Plain boxes with the real footprints and heights, until the building kits stand there.
+## Houses with the real footprints and heights, their walls drawn by a shader, until the building kits stand there.
 func show_blocks() -> void:
-	var tool := SurfaceTool.new()
-	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var walls := SurfaceTool.new()
+	var decks := SurfaceTool.new()
+	var iron := SurfaceTool.new()
+	var tanks: Array[Transform3D] = []
+	for tool: SurfaceTool in [walls, decks, iron]:
+		tool.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for building: Dictionary in _info["buildings"]:
 		var ring: PackedVector2Array = []
 		var low: float = INF
@@ -660,27 +664,173 @@ func show_blocks() -> void:
 			var ground: float = _land(corner[0], corner[1])
 			low = minf(low, ground)
 			high = maxf(high, ground)
-		var roof: float = high + PLINTH + FLOOR * float(building["floors"])
-		var tone: float = 0.55 + float(building["seed"]) / 65536.0 * 0.3
-		tool.set_color(Color(tone, tone * 0.95, tone * 0.86))
+		var number: int = int(building["seed"])
+		var floors: float = float(building["floors"])
+		var inside: float = high + PLINTH
+		var roof: float = inside + FLOOR * floors
+		var paint: Color = PAINTS[number % PAINTS.size()]
+		paint = paint.darkened(float(number / 7 % 10) * 0.022)
+		paint.a = float(number % 997) / 997.0
+		# Small houses have a roof of iron sheets, the others a flat one behind a low wall.
+		var gable: bool = ring.size() == 4 and floors <= 2.0 and _square(ring)
+		var top: float = roof if gable else roof + 0.75
 		for i: int in ring.size():
 			var a: Vector2 = ring[i]
 			var b: Vector2 = ring[(i + 1) % ring.size()]
-			tool.set_normal(Vector3(b.y - a.y, 0.0, a.x - b.x).normalized())
-			for corner: Vector3 in [Vector3(b.x, roof, b.y), Vector3(a.x, roof, a.y), Vector3(a.x, low - 0.3, a.y),
-					Vector3(b.x, roof, b.y), Vector3(a.x, low - 0.3, a.y), Vector3(b.x, low - 0.3, b.y)]:
-				tool.add_vertex(corner)
-		tool.set_normal(Vector3.UP)
+			var long: float = a.distance_to(b)
+			walls.set_normal(Vector3(b.y - a.y, 0.0, a.x - b.x).normalized())
+			walls.set_color(paint)
+			walls.set_uv2(Vector2(long, roof - inside))
+			for corner: Vector3 in [Vector3(b.x, top, b.y), Vector3(a.x, top, a.y), Vector3(a.x, low - 0.3, a.y),
+					Vector3(b.x, top, b.y), Vector3(a.x, low - 0.3, a.y), Vector3(b.x, low - 0.3, b.y)]:
+				walls.set_uv(Vector2(long if corner.x == b.x and corner.z == b.y else 0.0, corner.y - inside))
+				walls.add_vertex(corner)
+		decks.set_normal(Vector3.UP)
 		for i: int in Geometry2D.triangulate_polygon(ring):
-			tool.add_vertex(Vector3(ring[i].x, roof, ring[i].y))
-	var plain := StandardMaterial3D.new()
-	plain.vertex_color_use_as_albedo = true
-	plain.vertex_color_is_srgb = true
-	plain.cull_mode = BaseMaterial3D.CULL_DISABLED
-	plain.roughness = 0.95
+			decks.add_vertex(Vector3(ring[i].x, roof, ring[i].y))
+		if gable:
+			_iron_roof(iron, ring, roof, number)
+		elif number % 3 == 0:
+			var middle := Vector2.ZERO
+			for corner: Vector2 in ring:
+				middle += corner / ring.size()
+			if Geometry2D.is_point_in_polygon(middle, ring):
+				tanks.append(Transform3D(Basis.IDENTITY, Vector3(middle.x, roof + 1.35, middle.y)))
+	var wall := ShaderMaterial.new()
+	wall.shader = load("res://world/city/house_wall.gdshader")
+	wall.set_shader_parameter("storey", FLOOR)
+	var cement := StandardMaterial3D.new()
+	cement.albedo_color = Color(0.42, 0.40, 0.37)
+	cement.cull_mode = BaseMaterial3D.CULL_DISABLED
+	cement.roughness = 0.95
+	var mesh: ArrayMesh = walls.commit()
+	mesh = decks.commit(mesh)
+	mesh.surface_set_material(0, wall)
+	mesh.surface_set_material(1, cement)
 	var instance := MeshInstance3D.new()
 	instance.name = "Blocks"
-	instance.mesh = tool.commit()
-	instance.material_override = plain
+	instance.mesh = mesh
 	add_child(instance)
 	instance.create_trimesh_collision()
+	var sheets := StandardMaterial3D.new()
+	sheets.vertex_color_use_as_albedo = true
+	sheets.vertex_color_is_srgb = true
+	sheets.cull_mode = BaseMaterial3D.CULL_DISABLED
+	sheets.metallic = 0.35
+	sheets.roughness = 0.5
+	sheets.normal_enabled = true
+	sheets.normal_texture = _ribs()
+	sheets.normal_scale = 1.0
+	iron.generate_tangents()
+	var roofs := MeshInstance3D.new()
+	roofs.name = "Roofs"
+	roofs.mesh = iron.commit()
+	if roofs.mesh.get_surface_count() > 0:
+		roofs.material_override = sheets
+	add_child(roofs)
+	_show_tanks(tanks)
+
+
+## Colours of plaster in a lake town.
+const PAINTS: Array[Color] = [Color(0.86, 0.80, 0.68), Color(0.80, 0.78, 0.74), Color(0.72, 0.62, 0.50), Color(0.88, 0.76, 0.52), Color(0.60, 0.72, 0.74),
+	Color(0.90, 0.88, 0.82), Color(0.76, 0.56, 0.46), Color(0.66, 0.74, 0.62), Color(0.83, 0.70, 0.62), Color(0.74, 0.72, 0.66)]
+const SHEETS: Array[Color] = [Color(0.62, 0.63, 0.64), Color(0.50, 0.30, 0.22), Color(0.55, 0.56, 0.57), Color(0.42, 0.18, 0.15), Color(0.22, 0.36, 0.30), Color(0.24, 0.32, 0.45), Color(0.58, 0.48, 0.42)]
+const EAVES: float = 0.55 ## m a roof reaches over the wall
+
+
+## Whether four corners are nearly a rectangle.
+static func _square(ring: PackedVector2Array) -> bool:
+	for i: int in 4:
+		var a: Vector2 = (ring[(i + 1) % 4] - ring[i]).normalized()
+		var b: Vector2 = (ring[(i + 2) % 4] - ring[(i + 1) % 4]).normalized()
+		if absf(a.dot(b)) > 0.25:
+			return false
+	return minf(ring[0].distance_to(ring[1]), ring[1].distance_to(ring[2])) < 16.0
+
+
+## Two slopes, or four, over a house with four corners.
+func _iron_roof(tool: SurfaceTool, ring: PackedVector2Array, roof: float, number: int) -> void:
+	var at: PackedVector2Array = ring
+	if at[0].distance_to(at[1]) < at[1].distance_to(at[2]):
+		at = PackedVector2Array([ring[1], ring[2], ring[3], ring[0]])
+	# From 0 to 1 is a long side.
+	var along: Vector2 = (at[1] - at[0]).normalized()
+	var over: Vector2 = (at[3] - at[0]).normalized()
+	var wide: float = at[0].distance_to(at[3]) + EAVES * 2.0
+	var rise: float = wide * 0.5 * (0.30 + 0.12 * float(number % 5) / 4.0)
+	var eave: float = roof - EAVES * rise / (wide * 0.5) + 0.06
+	var a: Vector2 = at[0] - along * EAVES - over * EAVES
+	var b: Vector2 = at[1] + along * EAVES - over * EAVES
+	var c: Vector2 = at[2] + along * EAVES + over * EAVES
+	var d: Vector2 = at[3] - along * EAVES + over * EAVES
+	var hip: float = wide * 0.5 if number % 2 == 0 and a.distance_to(b) > wide * 1.15 else 0.0
+	var from: Vector2 = (a + d) * 0.5 + along * hip
+	var to: Vector2 = (b + c) * 0.5 - along * hip
+	var up := Vector3(0.0, eave, 0.0)
+	var ridge := Vector3(0.0, eave + rise, 0.0)
+	var points: Array[Vector3] = []
+	for p: Vector2 in [a, b, c, d]:
+		points.append(Vector3(p.x, 0.0, p.y) + up)
+	var one: Vector3 = Vector3(from.x, 0.0, from.y) + ridge
+	var two: Vector3 = Vector3(to.x, 0.0, to.y) + ridge
+	tool.set_color(SHEETS[number / 11 % SHEETS.size()].darkened(float(number % 4) * 0.05))
+	_slope(tool, [points[0], points[1], two, one])
+	_slope(tool, [points[2], points[3], one, two])
+	# The ends: a slope, or a wall of sheets under the ridge.
+	if hip == 0.0:
+		for side: Array in [[at[3], at[0]], [at[1], at[2]]]:
+			var middle: Vector2 = (side[0] + side[1]) * 0.5
+			_slope(tool, [Vector3(side[0].x, roof, side[0].y), Vector3(side[1].x, roof, side[1].y), Vector3(middle.x, eave + rise - 0.05, middle.y)])
+	else:
+		_slope(tool, [points[1], points[2], two])
+		_slope(tool, [points[3], points[0], one])
+
+
+## A flat piece whose first two corners are its lower edge; the ribs run up from there.
+static func _slope(tool: SurfaceTool, corners: Array) -> void:
+	var along: Vector3 = (corners[1] - corners[0]).normalized()
+	var out: Vector3 = (corners[2] - corners[0]).cross(corners[1] - corners[0]).normalized()
+	if out.y < 0.0:
+		out = -out
+	var up: Vector3 = out.cross(along)
+	tool.set_normal(out)
+	for i: int in range(1, corners.size() - 1):
+		for corner: Vector3 in [corners[0], corners[i], corners[i + 1]]:
+			var off: Vector3 = corner - corners[0]
+			tool.set_uv(Vector2(off.dot(along) / 0.6, off.dot(up) / 2.4))
+			tool.add_vertex(corner)
+
+
+## Eight ribs of an iron sheet.
+static func _ribs() -> ImageTexture:
+	var picture := Image.create(128, 4, true, Image.FORMAT_RGB8)
+	for x: int in 128:
+		var lean := Vector3(-cos(TAU * x / 16.0) * 0.55, 0.0, 1.0).normalized()
+		for y: int in 4:
+			picture.set_pixel(x, y, Color(lean.x * 0.5 + 0.5, lean.y * 0.5 + 0.5, lean.z * 0.5 + 0.5))
+	picture.generate_mipmaps()
+	return ImageTexture.create_from_image(picture)
+
+
+## Black water tanks on the flat roofs.
+func _show_tanks(places: Array[Transform3D]) -> void:
+	var tank := CylinderMesh.new()
+	tank.top_radius = 0.62
+	tank.bottom_radius = 0.75
+	tank.height = 1.5
+	tank.radial_segments = 14
+	tank.rings = 1
+	var plastic := StandardMaterial3D.new()
+	plastic.albedo_color = Color(0.035, 0.035, 0.04)
+	plastic.roughness = 0.45
+	tank.material = plastic
+	var many := MultiMesh.new()
+	many.transform_format = MultiMesh.TRANSFORM_3D
+	many.mesh = tank
+	many.instance_count = places.size()
+	for i: int in places.size():
+		many.set_instance_transform(i, places[i])
+	var shown := MultiMeshInstance3D.new()
+	shown.name = "Tanks"
+	shown.multimesh = many
+	add_child(shown)
