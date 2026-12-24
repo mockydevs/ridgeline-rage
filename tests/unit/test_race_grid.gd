@@ -61,6 +61,7 @@ func test_three_different_riders_on_bikes_to_match() -> void:
 func test_places_gaps_and_passes_follow_where_riders_are() -> void:
 	await _go()
 	var race: RivalRace = _race()
+	race.cast_names = CastNames.new() # by their nicknames
 	_hold_all()
 	_put_player(50.0)
 	_stand_rival(0, 120.0)

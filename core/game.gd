@@ -17,6 +17,7 @@ var fade_seconds: float = 0.2
 var graphics_path: String = "user://graphics.json"
 var graphics: GraphicsSettings
 var graphics_panel: GraphicsPanel
+var names_panel: NamesPanel
 var _original_limit: int
 var profile: PlayerProfile
 var garage: Garage
@@ -40,6 +41,9 @@ func _ready() -> void:
 	_apply_graphics(GraphicsSettings.load_from(graphics_path))
 	_build_fade()
 	profile = PlayerProfile.load_from(profile_path)
+	# Names drawn for the rivals are kept from the start.
+	if profile.names.fresh and not profile.path.is_empty():
+		profile.save_to(profile.path)
 	_change(&"garage", _open_menu)
 
 
@@ -108,6 +112,7 @@ func _show_menu() -> void:
 	menu.ride_chosen.connect(_on_menu_ride)
 	menu.garage_requested.connect(_on_menu_garage)
 	menu.graphics_requested.connect(_show_graphics)
+	menu.names_requested.connect(_show_names)
 	menu.quit_requested.connect(quit_game)
 	# The garage's own panels would take the focus from under the menu.
 	garage.ui.root.visible = false
@@ -130,6 +135,23 @@ func _close_graphics() -> void:
 	graphics_panel = null
 	menu.show()
 	menu.graphics_button.grab_focus()
+
+
+func _show_names() -> void:
+	if busy or names_panel != null or graphics_panel != null:
+		return
+	menu.hide()
+	names_panel = NamesPanel.new(profile)
+	names_panel.closed.connect(_close_names)
+	add_child(names_panel)
+
+
+func _close_names() -> void:
+	names_panel.hide()
+	names_panel.queue_free()
+	names_panel = null
+	menu.show()
+	menu.names_button.grab_focus()
 
 
 func _apply_graphics(options: GraphicsSettings) -> void:

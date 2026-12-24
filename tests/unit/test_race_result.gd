@@ -13,6 +13,7 @@ func _near_finish(back: Array) -> void:
 func test_those_home_by_time_then_those_out_on_the_trail_by_distance() -> void:
 	var player: Stand = await _go()
 	var race: RivalRace = _race()
+	race.cast_names = CastNames.new() # by their nicknames
 	race.finish_wait = 12.0
 	_near_finish([90.0, 60.0, 500.0, 25.0])
 	race.rivals[1].held = true
