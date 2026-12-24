@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://cl0tt5xvedpnt"
-path="res://.godot/imported/shade_home.glb-b2a6080e8bad3c2aa3f703bd04af2f85.scn"
+uid="uid://deaywxpr2nqy1"
+path="res://.godot/imported/hub.glb-1a2e7a35eeba15049b239aea3309b501.scn"
 
 [deps]
 
-source_file="res://assets/roadside/shade_home.glb"
-dest_files=["res://.godot/imported/shade_home.glb-b2a6080e8bad3c2aa3f703bd04af2f85.scn"]
+source_file="res://assets/stages/hub.glb"
+dest_files=["res://.godot/imported/hub.glb-1a2e7a35eeba15049b239aea3309b501.scn"]
 
 [params]
 
