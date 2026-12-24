@@ -3,14 +3,17 @@ extends CharacterBody3D
 ## The player on foot: walks and runs over ground, kerbs and piers, and swims where the water is deep. Whoever owns it sets `wish`
 ## before each physics step.
 
-const WALK: float = 1.9 ## m/s
-const RUN: float = 5.2
-const QUICKEN: float = 12.0 ## m/s^2
+const WALK: float = 1.6 ## m/s
+const RUN: float = 4.8
+const QUICKEN: float = 5.5 ## m/s^2
+const SLOW: float = 8.0
+const TURNS: Vector2 = Vector2(7.5, 3.4) ## rad/s standing and at a run
+const PULL: float = 0.35 ## how much faster a swimmer is while the arms pull
 const GRAVITY: float = 9.81
 const FLOAT: float = -1.45 ## m its feet are under the lake when it swims
-const SWIM: float = 1.3 ## m/s
+const SWIM: float = 1.0 ## m/s
 const DRIES: float = 40.0 ## s until the clothes are dry
-const SPRINT: float = 2.5
+const SPRINT: float = 2.1
 
 var wish := Vector3.ZERO ## which way, in the world; length 0 to 1
 var running: bool = false
@@ -19,6 +22,9 @@ var depth_at: Callable ## (Vector3) -> m of water; none, no water
 var swimming: bool = false
 var wet: float = 0.0 ## 1 when it has just been in the lake
 var held: bool = false ## cannot get away
+
+var _turn: float = 0.0 ## rad/s
+var _speed: float = 0.0 ## m/s forwards, last step
 
 
 func _init() -> void:
@@ -43,6 +49,7 @@ func setup(who: String) -> void:
 	person = Person.new()
 	add_child(person)
 	person.setup_as(who)
+	person.ground = _ground
 
 
 func place(at: Vector3, face: Vector3) -> void:
@@ -50,6 +57,10 @@ func place(at: Vector3, face: Vector3) -> void:
 	velocity = Vector3.ZERO
 	wish = Vector3.ZERO
 	held = false
+	_turn = 0.0
+	_speed = 0.0
+	if person != null:
+		person.motion.placed()
 	rotation = Vector3(0.0, atan2(-face.x, -face.z), 0.0)
 	reset_physics_interpolation()
 
@@ -62,15 +73,40 @@ func _physics_process(delta: float) -> void:
 		pace = SPRINT if running else SWIM
 	elif deep > 0.0:
 		pace *= clampf(1.0 + global_position.y * 0.6, 0.3, 1.0)
-	var flat := Vector3(wish.x, 0.0, wish.z).limit_length(1.0) * (0.0 if held else pace)
-	var now: Vector3 = Vector3(velocity.x, 0.0, velocity.z).move_toward(flat, QUICKEN * delta)
+	var way := Vector3(wish.x, 0.0, wish.z).limit_length(1.0) * float(not held)
+	var goes: float = way.length() * pace
+	var now := Vector3(velocity.x, 0.0, velocity.z)
+	# People go where they face: they turn first, in a bend if they are already moving, and slow down
+	# for a sharp one.
+	var off: float = 0.0
+	if goes > 0.1:
+		off = angle_difference(rotation.y, atan2(-way.x, -way.z))
+	var quickest: float = lerpf(TURNS.x, TURNS.y, clampf(now.length() / RUN, 0.0, 1.0)) * (0.45 if swimming else 1.0)
+	_turn = move_toward(_turn, clampf(off * 9.0, -quickest, quickest), 45.0 * delta)
+	rotation.y += _turn * delta
+	goes *= clampf(cos(off) * 1.3, 0.0, 1.0)
+	if swimming and person != null:
+		goes *= 1.0 + PULL * (person.motion.stroke - 0.4)
+	now = now.move_toward(-global_basis.z * goes, (QUICKEN if goes >= now.length() else SLOW) * (0.5 if swimming else 1.0) * delta)
 	velocity = Vector3(now.x, clampf((FLOAT - global_position.y) * 4.0, -2.0, 2.0) if swimming else velocity.y - GRAVITY * delta, now.z)
 	move_and_slide()
-	if flat.length() > 0.1:
-		rotation.y = lerp_angle(rotation.y, atan2(-flat.x, -flat.z), 1.0 - exp(-10.0 * delta))
 	wet = 1.0 if swimming else maxf(wet - delta / DRIES, 0.0)
-	if person != null:
-		person.set_wet(snappedf(wet, 0.05))
-		if person.swimming != swimming:
-			person.swimming = swimming
-		person.gait = Vector2(get_real_velocity().x, get_real_velocity().z).length() if flat.length() > 0.1 or now.length() > 0.3 else 0.0
+	if person == null:
+		return
+	person.set_wet(snappedf(wet, 0.05))
+	if person.swimming != swimming:
+		person.swimming = swimming
+	var real: Vector3 = get_real_velocity()
+	var speed: float = maxf(-global_basis.z.dot(Vector3(real.x, 0.0, real.z)), 0.0)
+	person.gait = speed if speed > 0.05 else 0.0
+	person.turning = _turn
+	person.push = lerpf(person.push, (speed - _speed) / delta, 0.2)
+	_speed = speed
+
+
+## Where a foot finds something to stand on, near the walker's own height.
+func _ground(at: Vector3) -> float:
+	var level: float = global_position.y
+	var from := Vector3(at.x, level + 0.45, at.z)
+	var hit: Dictionary = get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + Vector3.DOWN * 0.9, 1, [get_rid()]))
+	return level if hit.is_empty() else (hit["position"] as Vector3).y

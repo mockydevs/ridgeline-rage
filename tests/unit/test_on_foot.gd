@@ -32,11 +32,11 @@ func test_out_a_walk_and_in_again() -> void:
 	var from: Vector3 = walker.global_position
 	await physics_steps(240)
 	var walked: float = from.distance_to(walker.global_position)
-	check_between(walked, 3.0, 4.2, "two seconds of walking")
+	check_between(walked, 2.6, 3.4, "two seconds of walking")
 	session.foot.input.run = true
 	from = walker.global_position
 	await physics_steps(240)
-	check_between(from.distance_to(walker.global_position), 8.5, 10.8, "two seconds of running")
+	check_between(from.distance_to(walker.global_position), 7.2, 9.6, "two seconds of running")
 	check(stood.distance_to(car.global_position) < 0.1, "the car stays where it was left")
 	session.foot.input.act = true
 	await physics_steps(2)

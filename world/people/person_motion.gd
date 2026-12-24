@@ -6,6 +6,7 @@ extends RefCounted
 
 const BONES: Array[StringName] = [&"LeftUpperLeg", &"LeftLowerLeg", &"LeftFoot", &"RightUpperLeg", &"RightLowerLeg", &"RightFoot"]
 const GAITS: Array[StringName] = [&"walk_slow", &"walk", &"run_loop_b", &"run_loop_a"]
+const RUNS: Vector2 = Vector2(2.0, 2.7) ## m/s between which a quick walk becomes a run
 const STANDS: float = 0.12 ## m/s under which somebody stands
 const SLIPS: float = 0.17 ## m a planted foot may be dragged before it lets go
 const STEP_FROM: float = 0.055 ## m a standing foot may be off its place before it steps there
@@ -24,12 +25,16 @@ var ground: Callable ## (Vector3) -> m, in the world; unset, the floor is flat
 var close: bool = true ## near enough to see the feet
 var stroke: float = 0.0 ## 0 gliding to 1 pulling, of a swimmer
 
+static var _fronts: Dictionary = {} ## recording -> what _front() found
+
 var _node: Node3D
 var _skeleton: Skeleton3D
 var _player := RiderMotionPlayer.new()
 var _leg: float = 0.85
 var _chain: PackedInt32Array = [] ## thigh, shin, foot; left, then right
-var _strikes: Array[float] = [] ## where in each gait the left foot comes down, 0 to 1
+var _toes: PackedInt32Array = []
+var _pace: PackedFloat32Array = [] ## m/s at which each gait was recorded, for these legs
+var _strikes: Array[float] = [] ## where in each gait the left leg is furthest ahead, 0 to 1
 var _phase: float = 0.0
 var _idle: float = 0.0
 var _speed: float = 0.0 ## m/s, as shown
@@ -47,22 +52,30 @@ var _was := Vector3.INF
 var _hands := Vector2.INF
 var _whole: Array[Transform3D] = []
 var _above: PackedInt32Array = []
+var _bone: Dictionary = {} ## name -> index
 
 
-func setup(node: Node3D, skeleton: Skeleton3D, who: float) -> void:
+func setup(node: Node3D, skeleton: Skeleton3D) -> void:
 	_node = node
 	_skeleton = skeleton
 	_leg = _player.leg_length(skeleton)
 	for bone: StringName in BONES:
 		_chain.append(skeleton.find_bone(bone))
+	_toes = [skeleton.find_bone("LeftToes"), skeleton.find_bone("RightToes")]
 	for i: int in skeleton.get_bone_count():
 		_above.append(skeleton.get_bone_parent(i))
+		_bone[skeleton.get_bone_name(i)] = i
 	for name: StringName in GAITS:
-		_strikes.append(_strike(RiderMotionPlayer.load_motion(name)))
-	# No two people breathe or step together.
-	_phase = fposmod(who * 0.37, 1.0)
-	_idle = who * 0.83
-	_strokes = who * 0.61
+		_strikes.append(_front(RiderMotionPlayer.load_motion(name)))
+		_pace.append(RiderMotionPlayer.load_motion(name).speed * _leg)
+
+
+
+## So that no two people breathe or step together: any number of their own.
+func starts(at: float) -> void:
+	_phase = fposmod(at * 0.37, 1.0)
+	_idle = at * 0.83
+	_strokes = at * 0.61
 
 
 ## Forgets where the feet stood: after being put somewhere else.
@@ -70,11 +83,23 @@ func placed() -> void:
 	_was = Vector3.INF
 
 
-static func _strike(motion: RiderMotion) -> float:
-	for i: int in motion.frame_count:
-		if motion.contacts[i] & 1 == 1 and motion.contacts[posmod(i - 1, motion.frame_count)] & 1 == 0:
-			return float(i) / motion.frame_count
-	return 0.0
+## Where in a gait the left leg swings furthest to the front, 0 to 1, from its first harmonic: the
+## recordings are laid over each other there.
+func _front(motion: RiderMotion) -> float:
+	if _fronts.has(motion):
+		return _fronts[motion]
+	var sum := Vector2.ZERO
+	for i: int in 32:
+		var pose: Array[Transform3D] = _player.sample(motion, motion.duration() * i / 32.0, _skeleton)
+		var ahead: float = _global(pose, _chain[5]).origin.z - _global(pose, _chain[2]).origin.z
+		sum += Vector2.from_angle(TAU * i / 32.0) * ahead
+	_fronts[motion] = fposmod(sum.angle() / TAU, 1.0)
+	return _fronts[motion]
+
+
+## Whether a foot is down and stays where it is.
+func stands_on(side: int) -> bool:
+	return _held[side] and _stepping[side] < 0.0
 
 
 func step(delta: float) -> void:
@@ -113,13 +138,19 @@ func _on_land(delta: float) -> Array:
 	if _speed < 0.03:
 		return [stand, 3]
 	var first: int = 0
-	while first < GAITS.size() - 2 and _speed > _natural(first + 1):
-		first += 1
-	var blend: float = clampf(inverse_lerp(_natural(first), _natural(first + 1), _speed), 0.0, 1.0)
+	var blend: float = 1.0
+	if _speed < _pace[1]:
+		blend = clampf(inverse_lerp(_pace[0], _pace[1], _speed), 0.0, 1.0)
+	elif _speed < RUNS.y:
+		first = 1
+		blend = smoothstep(RUNS.x, RUNS.y, _speed)
+	else:
+		first = 2
+		blend = clampf(inverse_lerp(maxf(_pace[2], RUNS.y), _pace[3], _speed), 0.0, 1.0)
 	var a: RiderMotion = RiderMotionPlayer.load_motion(GAITS[first])
 	var b: RiderMotion = RiderMotionPlayer.load_motion(GAITS[first + 1])
 	# Slower than the slowest walk the steps get shorter, by mixing in standing still.
-	var whole: float = smoothstep(0.0, 1.0, clampf(_speed / (_natural(0) * 0.8), 0.0, 1.0))
+	var whole: float = smoothstep(0.0, 1.0, clampf(_speed / (_pace[0] * 0.8), 0.0, 1.0))
 	var stride: float = lerpf(a.speed * a.duration(), b.speed * b.duration(), blend) * _leg * maxf(whole, 0.25)
 	_phase = fposmod(_phase + delta * _speed / stride, 1.0)
 	var pose: Array[Transform3D] = _player.sample(a, (_phase + _strikes[first]) * a.duration(), _skeleton)
@@ -127,15 +158,24 @@ func _on_land(delta: float) -> Array:
 		pose = RiderMotionPlayer.blend_poses(pose, _player.sample(b, (_phase + _strikes[first + 1]) * b.duration(), _skeleton), blend)
 	if whole < 0.99:
 		pose = RiderMotionPlayer.blend_poses(stand, pose, whole)
+	_hang_arms(pose, whole * (1.0 - smoothstep(RUNS.x, RUNS.y, _speed)))
 	if _speed < STANDS:
 		return [pose, 3]
 	var main: RiderMotion = a if blend < 0.5 else b
 	var at: float = fposmod(_phase + _strikes[first if blend < 0.5 else first + 1], 1.0)
-	return [pose, main.contacts[mini(int(at * main.frame_count), main.frame_count - 1)]]
+	var frame: int = mini(int(at * main.frame_count), main.frame_count - 1)
+	return [pose, int(main.weights[frame * 2] > 225) | int(main.weights[frame * 2 + 1] > 225) << 1]
 
 
-func _natural(which: int) -> float:
-	return RiderMotionPlayer.load_motion(GAITS[which]).speed * _leg
+## The recorded walker carried the forearms high: most people let them hang.
+func _hang_arms(pose: Array[Transform3D], weight: float) -> void:
+	if weight <= 0.0:
+		return
+	for side: String in ["Left", "Right"]:
+		var elbow: int = _index(side + "LowerArm")
+		var above: Vector3 = (_global(pose, elbow).origin - _global(pose, _index(side + "UpperArm")).origin).normalized()
+		var below: Vector3 = (_global(pose, _index(side + "Hand")).origin - _global(pose, elbow).origin).normalized()
+		_turn(pose, elbow, Quaternion.IDENTITY.slerp(Quaternion(below, above), 0.5 * weight))
 
 
 ## Treading water, breaststroke and front crawl. The body is laid along the surface, which stands
@@ -151,28 +191,55 @@ func _in_water(delta: float) -> Array[Transform3D]:
 		pose = _player.sample(crawl, _strokes, _skeleton)
 	elif crawls > 0.0:
 		pose = RiderMotionPlayer.blend_poses(pose, _player.sample(crawl, _strokes, _skeleton), crawls)
-	var hips: int = _skeleton.find_bone("Hips")
+	var hips: int = _index("Hips")
 	# From lying to upright.
-	var up := Basis(Vector3.RIGHT, deg_to_rad(lerpf(72.0, lerpf(10.0, 2.0, crawls), swims)))
+	var up := Basis(Vector3.RIGHT, deg_to_rad(lerpf(64.0, lerpf(-9.0, -15.0, crawls), swims)))
 	pose[hips] = Transform3D(up * pose[hips].basis, Vector3.ZERO)
-	_measure(pose)
+	if swims > 0.0:
+		_stretch(pose, swims, crawls)
 	if swims < 1.0:
 		_scull(pose, 1.0 - swims)
-		_measure(pose)
-	var head: Vector3 = _whole[_skeleton.find_bone("Head")].origin
-	var chest: Vector3 = _whole[_skeleton.find_bone("Chest")].origin
+	_measure(pose)
+	var head: Vector3 = _whole[_index("Head")].origin
+	var chest: Vector3 = _whole[_index("Chest")].origin
 	# Upright the mouth is just clear of the water; lying, the shoulders are just under it.
 	var wave: float = sin(_strokes * TAU / breast.duration() * 2.0) * 0.025
-	var upright: float = SURFACE + 0.03 + wave - head.y
-	var lying: float = SURFACE - lerpf(0.13, 0.10, crawls) - chest.y * 0.75
+	var upright: float = SURFACE + 0.10 + wave - head.y
+	var lying: float = SURFACE - lerpf(0.13, 0.05, crawls) - chest.y * 0.75
 	pose[hips].origin = Vector3(0.0, lerpf(upright, lying, swims), lerpf(0.05, 0.35, swims))
+	_keep_under(pose, lerpf(-0.10, 0.0, crawls))
 	# How hard the arms pull: how fast the hands go back along the body.
-	var left: float = _whole[_skeleton.find_bone("LeftHand")].origin.z
-	var right: float = _whole[_skeleton.find_bone("RightHand")].origin.z
+	var left: float = _whole[_index("LeftHand")].origin.z
+	var right: float = _whole[_index("RightHand")].origin.z
 	if delta > 0.0 and _hands != Vector2.INF:
 		stroke = lerpf(stroke, clampf(maxf(left - _hands.x, right - _hands.y) / delta * 0.6, 0.0, 1.0), 1.0 - exp(-8.0 * delta))
 	_hands = Vector2(left, right)
 	return pose
+
+
+## Feet that would come out of the water bend less at the knee.
+func _keep_under(pose: Array[Transform3D], highest: float) -> void:
+	for side: int in 2:
+		var knee: Vector3 = _global(pose, _chain[side * 3 + 1]).origin
+		var toes: Vector3 = _global(pose, _toes[side]).origin
+		var over: float = maxf(toes.y, _global(pose, _chain[side * 3 + 2]).origin.y) - SURFACE - highest
+		if over > 0.0:
+			var along: float = maxf(toes.z - knee.z, 0.25)
+			_turn(pose, _chain[side * 3 + 1], Quaternion(Vector3.RIGHT, atan2(over, along)))
+
+
+## The recorded swimmers lay on a bench, with the legs hanging over its end: in water they trail, the
+## toes point back, and somebody at breaststroke looks where he goes.
+func _stretch(pose: Array[Transform3D], weight: float, crawls: float) -> void:
+	for side: int in 2:
+		_turn(pose, _chain[side * 3], Quaternion(Vector3.RIGHT, deg_to_rad(-lerpf(6.0, 16.0, crawls)) * weight))
+		var foot: int = _chain[side * 3 + 2]
+		var shin: Vector3 = (_global(pose, foot).origin - _global(pose, _chain[side * 3 + 1]).origin).normalized()
+		var toes: Vector3 = (_global(pose, _toes[side]).origin - _global(pose, foot).origin).normalized()
+		var bent: Quaternion = Quaternion(toes, shin)
+		_turn(pose, foot, Quaternion.IDENTITY.slerp(bent, lerpf(0.35, 0.75, crawls) * weight))
+	_turn(pose, _index("Neck"), Quaternion(Vector3.RIGHT, deg_to_rad(lerpf(14.0, 4.0, crawls)) * weight))
+	_turn(pose, _index("Head"), Quaternion(Vector3.RIGHT, deg_to_rad(lerpf(16.0, 0.0, crawls)) * weight))
 
 
 ## The arms of somebody who treads water: out to the front, sweeping in and out, palms pressing down.
@@ -190,8 +257,8 @@ func _scull(pose: Array[Transform3D], weight: float) -> void:
 
 ## Turns a bone so that the next one lies that way from it, by the shortest turn.
 func _point(pose: Array[Transform3D], bone: String, next: String, way: Vector3, weight: float) -> void:
-	var i: int = _skeleton.find_bone(bone)
-	var now: Vector3 = (_global(pose, _skeleton.find_bone(next)).origin - _global(pose, i).origin).normalized()
+	var i: int = _index(bone)
+	var now: Vector3 = (_global(pose, _index(next)).origin - _global(pose, i).origin).normalized()
 	_turn(pose, i, Quaternion.IDENTITY.slerp(Quaternion(now, way), weight))
 
 
@@ -199,6 +266,10 @@ func _point(pose: Array[Transform3D], bone: String, next: String, way: Vector3, 
 func _turn(pose: Array[Transform3D], bone: int, by: Quaternion) -> void:
 	var above: Basis = _global(pose, _above[bone]).basis if _above[bone] >= 0 else Basis.IDENTITY
 	pose[bone].basis = above.inverse() * Basis(by) * above * pose[bone].basis
+
+
+func _index(bone: String) -> int:
+	return _bone.get(bone, -1)
 
 
 func _global(pose: Array[Transform3D], bone: int) -> Transform3D:
@@ -223,26 +294,28 @@ func _bend(pose: Array[Transform3D], delta: float) -> void:
 	var wanted := Vector2(clampf(push * 0.022, -0.10, 0.14), clampf(_speed * turning / 9.81 * 0.7, -0.22, 0.22)) * land
 	_lean = _lean.lerp(wanted, ease)
 	_look = lerpf(_look, clampf(turning * 0.16, -0.55, 0.55), ease)
-	var hips: int = _skeleton.find_bone("Hips")
+	var hips: int = _index("Hips")
 	if _lean.length() > 0.002:
 		# About the feet, so that these stay where they are.
 		var tilt := Basis(Vector3.RIGHT, -_lean.x) * Basis(Vector3.BACK, _lean.y)
 		pose[hips] = Transform3D(tilt, Vector3.ZERO) * pose[hips]
 	if absf(_look) > 0.005:
-		_turn(pose, _skeleton.find_bone("Neck"), Quaternion(Vector3.UP, _look * 0.4))
-		_turn(pose, _skeleton.find_bone("Head"), Quaternion(Vector3.UP, _look * 0.6))
+		_turn(pose, _index("Neck"), Quaternion(Vector3.UP, _look * 0.4))
+		_turn(pose, _index("Head"), Quaternion(Vector3.UP, _look * 0.6))
 
 
 ## Keeps the feet that are down where they were put, and on the ground wherever that is.
 func _hold_feet(pose: Array[Transform3D], planted: int, delta: float) -> void:
 	var world: Transform3D = _skeleton.get_global_transform_interpolated() if _skeleton.is_inside_tree() else _skeleton.transform
 	var back: Transform3D = world.affine_inverse()
-	var hips: int = _skeleton.find_bone("Hips")
+	var hips: int = _index("Hips")
 	var stands: bool = _speed < STANDS
 	var goals: PackedVector3Array = [Vector3.ZERO, Vector3.ZERO]
 	var rises: PackedFloat32Array = [0.0, 0.0]
 	for side: int in 2:
-		var foot: Vector3 = world * _global(pose, _chain[side * 3 + 2]).origin
+		# The toes are what stays: the heel comes up over them.
+		var ball: Vector3 = _global(pose, _toes[side]).origin
+		var foot: Vector3 = world * ball
 		var goal: Vector3 = foot
 		var lift: float = 0.0
 		var down: bool = planted & (1 << side) != 0
@@ -282,7 +355,7 @@ func _hold_feet(pose: Array[Transform3D], planted: int, delta: float) -> void:
 		if ground.is_valid():
 			rises[side] = clampf(float(ground.call(goal)) - world.origin.y, -0.45, 0.45)
 			goal.y += rises[side]
-		goals[side] = back * goal
+		goals[side] = back * goal - ball + _global(pose, _chain[side * 3 + 2]).origin
 	# The hips come down with the lower foot, and as far as a planted leg needs to reach.
 	var need: float = -minf(minf(rises[0], rises[1]), 0.0)
 	for side: int in 2:
