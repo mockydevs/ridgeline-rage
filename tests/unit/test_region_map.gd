@@ -2,6 +2,7 @@ extends TestCase
 ## Every place in world/places passes the same checks. One map of each is shared by all tests.
 
 const BYTES: int = 8_000_000
+const APPROVED: Array[StringName] = [&"hells_gate"] ## judged by its pictures, so on the start screen
 ## Flat survey posts read straight from the SRTM tile, not through the bake (x, metres above sea level, z).
 const SURVEY: Dictionary = {
 	&"hells_gate": [
@@ -53,12 +54,12 @@ func _ray(map: RegionMap, x: float, z: float) -> float:
 	return NAN
 
 
-func test_catalog_keeps_unfinished_places_out_of_the_menu() -> void:
+func test_catalog_offers_only_approved_places() -> void:
 	for id: StringName in _places():
 		var entry: MapCatalog.Info = MapCatalog.info(id)
 		check(entry != null, "%s is in the catalog" % id)
-		check(not entry.listed and not MapCatalog.all().has(entry), "%s is not offered yet" % id)
-	check(MapCatalog.all().size() == 2, "the menu still has its two maps")
+		check(entry.listed == APPROVED.has(id) and MapCatalog.all().has(entry) == entry.listed, "%s: offered though not approved, or the other way round" % id)
+	check(MapCatalog.all().size() == 2 + APPROVED.size(), "the menu has Mai Mahiu, the approved places and the test park")
 
 
 func test_heights_follow_the_survey() -> void:
