@@ -10,10 +10,12 @@ const BONES: Array[StringName] = [&"LeftUpperLeg", &"LeftLowerLeg", &"LeftFoot",
 const GAITS: Array[StringName] = [&"walk_slow", &"walk", &"run_loop_b", &"run_loop_a"]
 const RUNS: Vector2 = Vector2(2.0, 2.7) ## m/s between which a quick walk becomes a run
 const STANDS: float = 0.12 ## m/s under which somebody stands
+const HALTS: float = 0.8 ## m/s under which somebody who brakes takes the last step to a stand
 const SLIPS: float = 0.17 ## m a planted foot may be dragged before it lets go
 const STEP_FROM: float = 0.055 ## m a standing foot may be off its place before it steps there
 const STEP_S: float = 0.34
 const STEP_HIGH: float = 0.055 ## m
+const SETTLE: float = 4.5 ## per second: how fast the body comes to rest over the feet
 const LET_GO: float = 11.0 ## per second: how fast a lifted foot comes back into the recording's path
 const SURFACE: float = 1.45 ## m the water stands over the feet of somebody upright in it
 const CRAWL: Vector2 = Vector2(1.15, 1.4) ## m/s between which breaststroke becomes front crawl
@@ -42,6 +44,8 @@ var _idle: float = 0.0
 var _speed: float = 0.0 ## m/s, as shown
 var _water: float = 0.0 ## 1 when it swims
 var _strokes: float = 0.0 ## s
+var _strides: float = 0.0 ## 0 standing to 1 in full stride
+var _stands: bool = true
 var _lean := Vector2.ZERO ## forwards, to the left; rad
 var _look: float = 0.0 ## rad the head is turned ahead of a bend
 var _drop: float = 0.0
@@ -118,6 +122,7 @@ func step(delta: float) -> void:
 		_drop = 0.0
 	_was = here.origin
 	_speed = lerpf(_speed, gait, 1.0 - exp(-14.0 * delta)) if delta > 0.0 else gait
+	_stands = _speed < STANDS or gait < HALTS and (push < -1.5 or _stands and push < 0.5)
 	_water = move_toward(_water, float(swimming), delta * 2.2) if delta > 0.0 else float(swimming)
 	_player.ik = close
 	_player.fingers = false
@@ -144,7 +149,10 @@ func _on_land(delta: float) -> Array:
 	_idle += delta
 	var stand: Array[Transform3D] = _player.sample(RiderMotionPlayer.load_motion(&"stand_idle"), _idle, _skeleton)
 	_hang_arms(stand, 1.3)
-	if _speed < 0.03:
+	# Slower than the slowest walk the steps get shorter, by mixing in standing still.
+	var whole: float = 0.0 if _stands else smoothstep(0.0, 1.0, clampf(_speed / (_pace[0] * 0.8), 0.0, 1.0))
+	_strides = maxf(whole, _strides - SETTLE * delta) if delta > 0.0 else whole
+	if _strides < 0.01:
 		return [stand, 3]
 	var first: int = 0
 	var blend: float = 1.0
@@ -158,9 +166,7 @@ func _on_land(delta: float) -> Array:
 		blend = clampf(inverse_lerp(maxf(_pace[2], RUNS.y), _pace[3], _speed), 0.0, 1.0)
 	var a: RiderMotion = RiderMotionPlayer.load_motion(GAITS[first])
 	var b: RiderMotion = RiderMotionPlayer.load_motion(GAITS[first + 1])
-	# Slower than the slowest walk the steps get shorter, by mixing in standing still.
-	var whole: float = smoothstep(0.0, 1.0, clampf(_speed / (_pace[0] * 0.8), 0.0, 1.0))
-	var stride: float = lerpf(a.speed * a.duration(), b.speed * b.duration(), blend) * _leg * maxf(whole, 0.25)
+	var stride: float = lerpf(a.speed * a.duration(), b.speed * b.duration(), blend) * _leg * maxf(_strides, 0.25)
 	_phase = fposmod(_phase + delta * _speed / stride, 1.0)
 	var pose: Array[Transform3D] = _player.sample(a, (_phase + _strikes[first]) * a.duration(), _skeleton)
 	if not close:
@@ -169,9 +175,9 @@ func _on_land(delta: float) -> Array:
 	elif blend > 0.01:
 		pose = _mix(pose, _player.sample(b, (_phase + _strikes[first + 1]) * b.duration(), _skeleton), blend)
 	_hang_arms(pose, 1.0 - smoothstep(RUNS.x, RUNS.y, _speed))
-	if whole < 0.99:
-		pose = _mix(stand, pose, whole)
-	if _speed < STANDS:
+	if _strides < 0.99:
+		pose = _mix(stand, pose, smoothstep(0.0, 1.0, _strides))
+	if _stands:
 		return [pose, 3]
 	var main: RiderMotion = a if blend < 0.5 else b
 	var at: float = fposmod(_phase + _strikes[first if blend < 0.5 else first + 1], 1.0)
@@ -341,7 +347,12 @@ func _hold_feet(pose: Array[Transform3D], planted: int, delta: float) -> void:
 	var world: Transform3D = _skeleton.get_global_transform_interpolated() if _skeleton.is_inside_tree() else _skeleton.transform
 	var back: Transform3D = world.affine_inverse()
 	var hips: int = _index("Hips")
-	var stands: bool = _speed < STANDS
+	var stands: bool = _stands
+	if stands and not (_held[0] or _held[1]) and _stepping[0] < 0.0 and _stepping[1] < 0.0:
+		# Stopped with both feet in the air: the lower one lands first.
+		var first: int = 0 if _global(pose, _toes[0]).origin.y < _global(pose, _toes[1]).origin.y else 1
+		_held[first] = true
+		_lock[first] = world * _global(pose, _toes[first]).origin + _off[first]
 	var goals: PackedVector3Array = [Vector3.ZERO, Vector3.ZERO]
 	var rises: PackedFloat32Array = [0.0, 0.0]
 	for side: int in 2:
@@ -355,27 +366,34 @@ func _hold_feet(pose: Array[Transform3D], planted: int, delta: float) -> void:
 			_stepping[side] += delta
 			var done: float = clampf(_stepping[side] / STEP_S, 0.0, 1.0)
 			goal = _from[side].lerp(foot, smoothstep(0.0, 1.0, done))
-			lift = sin(done * PI) * STEP_HIGH
+			lift = sin(done * PI) * STEP_HIGH * clampf(Vector2(_from[side].x - foot.x, _from[side].z - foot.z).length() / 0.15, 0.2, 1.0)
 			if done >= 1.0 or not stands:
 				_stepping[side] = -1.0
 				_held[side] = stands
 				_lock[side] = goal
 				_off[side] = goal - foot
+		elif stands and not _held[side]:
+			# The leg that was swinging comes to stand beside the other one.
+			_stepping[side] = 0.0
+			_from[side] = foot + _off[side]
+			goal = _from[side]
 		elif down:
 			if not _held[side]:
 				_held[side] = true
 				_lock[side] = foot + _off[side]
 			goal = _lock[side]
 			var away: float = Vector2(goal.x - foot.x, goal.z - foot.z).length()
-			if stands and away > STEP_FROM and _stepping[1 - side] < 0.0:
+			# Left far behind it comes up as soon as the other foot is about to land.
+			var free: bool = _stepping[1 - side] < 0.0 or away > SLIPS and _stepping[1 - side] > STEP_S * 0.6
+			if stands and away > STEP_FROM and free:
 				_stepping[side] = 0.0
 				_from[side] = _lock[side]
 			elif not stands and away > SLIPS:
 				_held[side] = false
 				_off[side] = goal - foot
-			elif away > SLIPS * 2.0:
+			elif away > SLIPS * 3.0:
 				# Turned a long way at once: it is dragged rather than the leg twisted.
-				_lock[side] = foot + (goal - foot) * (SLIPS * 2.0 / away)
+				_lock[side] = foot + (goal - foot) * (SLIPS * 3.0 / away)
 				goal = _lock[side]
 		else:
 			if _held[side]:
