@@ -28,7 +28,6 @@ from kit import Mesh, V, table  # noqa: E402
 
 OUT = os.path.join(os.path.dirname(HERE), "cabins")
 RIM = 0.0165  # the radius of the wheel's rim tube
-SLIM = 0.045  # how much is taken off the front pillars
 
 # ---------------------------------------------------------------- the tables, one per model
 
@@ -36,7 +35,7 @@ SALOON = dict(
     body=modern_cars.SEDAN, rough=False,
     eye=(0.40, 1.17, 0.10), floor=0.30,
     firewall=-0.93, rear=1.30, back_of_glass=1.72,
-    cowl=0.08,
+    cowl=0.08, slim=0.045,
     # the dashboard: (z, y) of its top from the screen back to the driver, then down the face
     dash=dict(front=(-1.07, 0.905), crest=(-0.74, 0.945), lip=(-0.655, 0.915), knee=(-0.66, 0.68), foot=(-0.80, 0.55), half=0.80),
     wheel=dict(at=(0.40, 0.795, -0.42), radius=0.178, tilt=0.38),
@@ -55,7 +54,7 @@ PICKUP = dict(
     body=modern_cars.DOUBLE, rough=True,
     eye=(0.42, 1.55, -0.24), floor=0.66,
     firewall=-1.09, rear=0.70, back_of_glass=0.80,
-    cowl=0.0,
+    cowl=0.0, slim=0.0,
     dash=dict(front=(-1.16, 1.295), crest=(-1.02, 1.325), lip=(-0.99, 1.295), knee=(-0.99, 1.04), foot=(-1.07, 0.90), half=0.78),
     wheel=dict(at=(0.42, 1.17, -0.73), radius=0.186, tilt=0.50),
     cluster=dict(at=(0.42, 1.304, -0.945), tilt=0.34, width=0.34, height=0.125, speed=(-0.088, -0.004), revs=(0.088, -0.004), dial=0.054),
@@ -288,10 +287,11 @@ class Shell:
         if "tail_window" in c:
             b.cut("back", c["tail_window"], "glass")
         # seen from inside the pillar is slimmer than the body's: the side glass reaches further forward
-        low_front, high_front = c["windows"][0][:2]
-        y0, y1 = b.section(low_front)[7][1], b.section(high_front)[9][1]
-        b.cut("side", [(low_front - SLIM, y0 + 0.02), (low_front + 0.02, y0 + 0.02), (high_front + 0.02, y1 - 0.01),
-                       (high_front - SLIM, y1 - 0.01)], "glass", sides=(1, -1))
+        if spec["slim"] > 0.0:
+            low_front, high_front = c["windows"][0][:2]
+            y0, y1 = b.section(low_front)[7][1], b.section(high_front)[9][1]
+            b.cut("side", [(low_front - spec["slim"], y0 + 0.02), (low_front + 0.02, y0 + 0.02), (high_front + 0.02, y1 - 0.01),
+                           (high_front - spec["slim"], y1 - 0.01)], "glass", sides=(1, -1))
         if spec["cowl"] > 0.0:
             # the foot of the screen a little further forward, so that the cowl hides less road
             foot = c["screen"][0]
@@ -457,7 +457,7 @@ def lining(into, shell):
             continue
         belt = table(c["belt"], centre.z)
         # the shards of skin left where screen and side glass meet; the dash's end stands there
-        if abs(centre.x) > 0.45 and centre.z < c["screen"][0] + 0.30 and centre.y < belt + 0.09:
+        if abs(centre.x) > 0.45 and centre.z < c["screen"][0] + 0.30 and centre.y < belt + (0.14 if spec["rough"] else 0.09):
             continue
         # in the corners under the screen the dash and cowl close the cabin
         if centre.z < c["screen"][0] + 0.26 and centre.y < spec["dash"]["crest"][1] - 0.02:
@@ -495,7 +495,7 @@ def frames(m, shell):
         i = 1
         while i < len(thin) - 1:
             a, b = thin[i] - thin[i - 1], thin[i + 1] - thin[i]
-            if a.length < 1e-5 or b.length < 1e-5 or a.angle(b) > 1.2 and min(a.length, b.length) < 0.16:
+            if a.length < 1e-5 or b.length < 1e-5 or a.angle(b) > 1.75 and min(a.length, b.length) < 0.12:
                 del thin[i]
                 i = max(1, i - 1)
             else:
@@ -981,6 +981,14 @@ def floor_and_walls(m, shell):
         for side in (1, -1):
             panel([(side * wa, floor, a), (side * wb, floor, b), (side * shell.half_width(floor + 0.2, b, 0.035), floor + 0.2, b),
                    (side * shell.half_width(floor + 0.2, a, 0.035), floor + 0.2, a)], soft("dash_low"), (-side, 0, 0))
+    # the kick panels: the corners between the end of the dash and the front doors
+    for side in (1, -1):
+        zs2 = [z0 + 0.20 * i / 3 for i in range(4)]
+        ys2 = [floor + (table(shell.c["belt"], z0) - 0.02 - floor) * i / 4 for i in range(5)]
+        for a, b in zip(zs2, zs2[1:]):
+            for low, high in zip(ys2, ys2[1:]):
+                panel([(side * shell.half_width(y, z, 0.055), y, z) for y, z in ((low, a), (low, b), (high, b), (high, a))],
+                      soft("dash_low"), (-side, 0, 0))
     for z, facing in ((z0, 1), (z1, -1)):
         top = table(shell.c["belt"], z) - (0.06 if facing > 0 else 0.02)
         w = shell.half_width(top - 0.05, z, 0.04)
