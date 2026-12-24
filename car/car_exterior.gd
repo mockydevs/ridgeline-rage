@@ -16,6 +16,9 @@ static func attach(view: CarView, car: Car) -> void:
 	var path := "res://assets/vehicles/hero/%s.glb" % ("pickup" if pickup else "saloon")
 	var scene := (load(path) as PackedScene).instantiate()
 	var replacement := (scene.find_child("Body", true, false) as MeshInstance3D).mesh
+	var leaf := scene.find_child("Door_FR", true, false) as MeshInstance3D
+	if leaf != null:
+		leaf.get_parent().remove_child(leaf)
 	scene.free()
 	var overrides: Array[Material] = []
 	for i in body.mesh.get_surface_count():
@@ -48,6 +51,12 @@ static func attach(view: CarView, car: Car) -> void:
 				_grille(body, i, pickup)
 			"light_front", "light_brake":
 				_shell(cover, body.mesh.surface_get_arrays(i))
+	if leaf != null:
+		var painted: Material
+		for i in body.mesh.get_surface_count():
+			if body.mesh.surface_get_material(i).resource_name == "paint":
+				painted = body.get_surface_override_material(i)
+		view.take_door(leaf, painted)
 	var lens := StandardMaterial3D.new()
 	lens.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	lens.albedo_color = Color(0.48, 0.67, 0.78, 0.12)

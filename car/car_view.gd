@@ -5,6 +5,7 @@ extends Node3D
 
 const LOD_NEAR: float = 45.0
 const LOD_FAR: float = 130.0
+const DOOR_ANGLE: float = deg_to_rad(62.0) ## how far the driver's door stands open
 ## Where the reversing lamps sit, the right one of the two: the models have none of their own.
 const REVERSE_LAMP: Dictionary = {&"saloon_new": Vector3(0.42, 0.74, 2.365), &"pickup_new": Vector3(0.66, 0.84, 2.665)}
 
@@ -16,6 +17,7 @@ var braking: bool = false ## as shown
 var reversing: bool = false ## as shown
 var cabin: CarCabin ## while the view is from inside, else null
 var people: bool = true ## the driver sits in it; a car's passengers are never shown
+var door_open: float = 0.0 ## the driver's door: 0 shut, 1 open
 
 var _car: Car
 var _model: Node3D
@@ -23,6 +25,8 @@ var _rest: Array[Transform3D] = []
 var _lamps: Dictionary = {} # label -> Array of [mesh instance, surface, material when dark]
 var _levels: Dictionary = {} # label -> level shown, as VehicleView has them
 var _reverse: Array[MeshInstance3D] = []
+var _door: MeshInstance3D ## the driver's door, on its hinge, where the model has one
+var _grip: Vector3 ## its outer handle, in the door's own space
 
 
 func build(car: Car) -> void:
@@ -136,6 +140,63 @@ func set_people(shown: bool) -> void:
 			(node as MeshInstance3D).visible = false
 
 
+## The driver's door, a node of its own with its origin on the hinge, comes to this view's model.
+## `painted` is the body's own paint, which the door wears too.
+func take_door(leaf: MeshInstance3D, painted: Material) -> void:
+	_door = leaf
+	var grip := leaf.get_node("Handle_FR") as Node3D
+	_grip = grip.position
+	leaf.owner = null
+	grip.owner = null
+	leaf.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	leaf.visibility_range_end = LOD_NEAR
+	_model.add_child(leaf)
+	for i: int in leaf.mesh.get_surface_count():
+		var label := StringName(leaf.mesh.surface_get_material(i).resource_name)
+		if label == &"paint":
+			leaf.set_surface_override_material(i, painted)
+		elif _lamps.has(label):
+			_lamps[label].append([leaf, i, null])
+			_levels.erase(label)
+	leaf.visible = cabin == null
+	set_door(door_open)
+
+
+func has_door() -> bool:
+	return _door != null
+
+
+## Holds the driver's door at `open`, from 0 shut to 1 open. See swing() for how it gets there.
+func set_door(open: float) -> void:
+	if _door == null:
+		return
+	door_open = clampf(open, 0.0, 1.0)
+	var turn := Basis(Vector3.UP, DOOR_ANGLE * door_open)
+	_door.transform = Transform3D(turn, _door.position)
+	if cabin != null:
+		cabin.set_door(door_open)
+
+
+## The door's outer handle, in the car's space, where it is now. Zero without a door.
+func door_handle() -> Vector3:
+	if _door == null:
+		return Vector3.ZERO
+	return transform * (_model.transform * (_door.transform * _grip))
+
+
+## How far open the door is at time `t`, 0 to 1, of a swing with its own weight. Opening starts
+## slowly, meets its stop with some speed, comes back a little and rests. Shutting gathers way and
+## ends firmly, so the figure runs from 1 down to 0.
+static func swing(t: float, shutting: bool = false) -> float:
+	t = clampf(t, 0.0, 1.0)
+	if shutting:
+		return 1.0 - t * t * (1.6 - 0.6 * t)
+	if t < 0.75:
+		var u: float = t / 0.75
+		return u * u * (2.0 - u)
+	return 1.0 - 0.07 * sin(PI * (t - 0.75) / 0.25)
+
+
 ## The body as seen from outside gives way to the cabin, which brings its own shell, or comes back.
 ## The wheels stay.
 func set_inside(on: bool, lamps: CarLamps = null, skin: Color = Color(0.3, 0.2, 0.15),
@@ -144,12 +205,13 @@ func set_inside(on: bool, lamps: CarLamps = null, skin: Color = Color(0.3, 0.2, 
 	if on == (cabin != null):
 		return
 	for node: Node in _model.find_children("*", "MeshInstance3D", true, false):
-		if node.name == &"Body" or String(node.name).begins_with("Body_LOD"):
+		if node.name == &"Body" or node == _door or String(node.name).begins_with("Body_LOD"):
 			(node as MeshInstance3D).visible = not on
 	if on:
 		cabin = CarCabin.new()
 		add_child(cabin)
 		cabin.build(_car, lamps, skin, body)
+		cabin.set_door(door_open)
 	else:
 		remove_child(cabin)
 		cabin.queue_free()

@@ -55,6 +55,7 @@ var _cluster: SubViewport
 var _screen: SubViewport
 var _cluster_face: ClusterFace
 var _screen_face: ScreenFace
+var _leaf: Node3D ## the driver's door as seen from within
 var _reverse_view: TextureRect
 var _frame: int = 0
 var _turn_mirror: int = 0
@@ -112,6 +113,7 @@ func build(car: Car, lamps: CarLamps, skin: Color, body: String = "man") -> void
 		var part: Node3D = model.find_child(label, true, false) as Node3D
 		_parts[label] = part
 		_rest[label] = part.transform
+	_leaf = model.find_child("Door_FR", true, false) as Node3D
 	_build_hands(body)
 	_paint(skin)
 	_build_instruments()
@@ -119,6 +121,12 @@ func build(car: Car, lamps: CarLamps, skin: Color, body: String = "man") -> void
 	_build_light()
 	_velocity = car.linear_velocity
 	update(0.0)
+
+
+## The cabin's own side of the driver's door goes with the door: 0 shut to 1 open.
+func set_door(open: float) -> void:
+	if _leaf != null:
+		_leaf.transform = Transform3D(Basis(Vector3.UP, CarView.DOOR_ANGLE * open), _leaf.position)
 
 
 func part(label: String) -> Node3D:
