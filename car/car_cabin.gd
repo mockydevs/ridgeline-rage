@@ -107,7 +107,7 @@ func build(car: Car, lamps: CarLamps, skin: Color, body: String = "man") -> void
 	model = scene_of(car.spec.model).instantiate()
 	add_child(model)
 	for label: String in ["SteeringWheel", "NeedleSpeed", "NeedleRevs", "StalkLeft", "StalkRight", "GearLever",
-			"Handbrake", "MirrorCentre", "MirrorLeft", "MirrorRight", "Screen", "Cluster", "Cabin", "Fittings", "Outer",
+			"Handbrake", "MirrorCentre", "MirrorLeft", "MirrorRight", "Screen", "Cluster", "Cabin", "Fittings", "Outer", "Glass",
 			"ArmUpperL", "ArmUpperR"]:
 		var part: Node3D = model.find_child(label, true, false) as Node3D
 		_parts[label] = part
@@ -163,7 +163,15 @@ func _paint(skin: Color) -> void:
 	flesh.subsurf_scatter_enabled = true
 	flesh.subsurf_scatter_strength = 0.25
 	flesh.subsurf_scatter_skin_mode = true
-	var made: Dictionary = {"paint": painted, "skin": flesh}
+	# What the windscreen itself shows: its tint and the dash in it, weaker after dark.
+	var glass := StandardMaterial3D.new()
+	glass.resource_name = "Tint"
+	glass.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	glass.vertex_color_use_as_albedo = true
+	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	glass.cull_mode = BaseMaterial3D.CULL_DISABLED
+	glass.albedo_color = Color(0.4, 0.4, 0.4) if TimeOfDay.is_dark() else Color.WHITE
+	var made: Dictionary = {"paint": painted, "skin": flesh, "Tint": glass}
 	for node: Node in model.find_children("*", "MeshInstance3D", true, false):
 		var mesh := node as MeshInstance3D
 		for i: int in mesh.mesh.get_surface_count():
@@ -171,7 +179,7 @@ func _paint(skin: Color) -> void:
 			var material: StandardMaterial3D = made[label] if made.has(label) else CabinSurfaces.material(label)
 			mesh.set_surface_override_material(i, material)
 	# What the driver cannot see from outside the car has no business in its shadow.
-	for label: String in ["HandL", "HandR", "Cluster", "Screen", "MirrorCentre", "MirrorLeft", "MirrorRight"]:
+	for label: String in ["Glass", "HandL", "HandR", "Cluster", "Screen", "MirrorCentre", "MirrorLeft", "MirrorRight"]:
 		(_parts[label] as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 

@@ -80,7 +80,7 @@ COLOURS = {
     "rubber": (0.09, 0.09, 0.095), "wheel": (0.11, 0.11, 0.115), "stitch": (0.78, 0.66, 0.48),
     "alloy": (0.70, 0.72, 0.74), "gun": (0.34, 0.35, 0.37), "piano": (0.045, 0.048, 0.055),
     "steel": (0.45, 0.46, 0.47), "red": (0.92, 0.12, 0.08), "green": (0.05, 0.40, 0.18),
-    "white": (0.88, 0.88, 0.86), "grille": (0.16, 0.165, 0.175), "perf": (0.46, 0.28, 0.18), "black": (0.03, 0.03, 0.03), "yellow": (0.92, 0.68, 0.08),
+    "white": (0.88, 0.88, 0.86), "tint": (0.02, 0.10, 0.09), "glare": (0.55, 0.57, 0.62), "grille": (0.16, 0.165, 0.175), "perf": (0.46, 0.28, 0.18), "black": (0.03, 0.03, 0.03), "yellow": (0.92, 0.68, 0.08),
     "skin": (1.0, 1.0, 1.0), "nail": (1.0, 0.94, 0.92), "sleeve": (0.16, 0.27, 0.42), "cuff": (0.20, 0.33, 0.50),
     "pk_dash": (0.205, 0.20, 0.19), "pk_seat": (0.25, 0.23, 0.19), "pk_cloth": (0.34, 0.31, 0.25),
     "water": (0.45, 0.68, 0.80), "dust": (0.55, 0.36, 0.23), "ext_dark": (0.06, 0.062, 0.07),
@@ -401,7 +401,7 @@ def outer(shell):
     for side in (1, -1):
         base, _ = b.hit("side", z, y, side)
         head = mirror_head(shell, base, side)
-        extra.tube([base - V(side * 0.02, 0, 0), head - V(side * 0.07, 0.04, 0)], 0.022, 6, "trim", none)
+        extra.tube([base - V(side * 0.02, 0, 0), head - V(side * 0.07, 0.04, 0)], 0.014, 10, "trim", none)
         modern.pod(extra, head, (0.19, 0.115, 0.085), c.get("mirror_tag", "paint"), 0)
     colour = {"paint": "paint:paint", "light_brake": gloss("ext_red"), "light_turn_L": gloss("ext_amber"),
               "light_turn_R": gloss("ext_amber"), "light_front": gloss("white")}
@@ -456,6 +456,9 @@ def lining(into, shell):
         if centre.z < front or centre.z > spec["back_of_glass"] or centre.y < spec["floor"] + 0.02:
             continue
         belt = table(c["belt"], centre.z)
+        # the shards of skin left where screen and side glass meet; the dash's end stands there
+        if abs(centre.x) > 0.45 and centre.z < c["screen"][0] + 0.30 and centre.y < belt + 0.09:
+            continue
         # in the corners under the screen the dash and cowl close the cabin
         if centre.z < c["screen"][0] + 0.26 and centre.y < spec["dash"]["crest"][1] - 0.02:
             continue
@@ -488,8 +491,33 @@ def frames(m, shell):
             if (p - thin[-1]).length > 0.10:
                 thin.append(p)
         thin.append(pts[-1])
+        # where two cuts meet the edge doubles back on itself: the rubber runs straight past
+        i = 1
+        while i < len(thin) - 1:
+            a, b = thin[i] - thin[i - 1], thin[i + 1] - thin[i]
+            if a.length < 1e-5 or b.length < 1e-5 or a.angle(b) > 1.2 and min(a.length, b.length) < 0.16:
+                del thin[i]
+                i = max(1, i - 1)
+            else:
+                i += 1
         if len(thin) > 2:
             m.tube(thin, 0.0105, 8, soft("rubber"), none)
+
+
+def pillars(m, shell):
+    """A rounded end to the dash at the foot of each front pillar, up to the glass: it covers the
+    corner where the cuts of screen and side glass leave teeth in the lining."""
+    spec, c = shell.spec, shell.c
+    d = spec["dash"]
+    z = c["screen"][0] - spec["cowl"] + 0.13
+    y = table(c["belt"], z) + 0.004
+    for side in (1, -1):
+        on, _ = shell.b.hit("side", z, y - 0.03, side)
+        pillow(m, (on.x - side * 0.075, y - 0.028, z + 0.01), (0.088, 0.056, 0.20), soft("pk_dash" if spec["rough"] else "dash"),
+               0.7, 32, 16, ry(side * 0.42))
+        for k in range(3):
+            at = V(on.x - side * (0.082 + 0.004 * k), y + 0.010, z - 0.03 + 0.03 * k)
+            tube(m, [tuple(at + V(-0.028, 0, -0.008)), tuple(at + V(0.028, 0, 0.008))], 0.0035, gloss("piano"), 8)
 
 
 # ---------------------------------------------------------------- the furniture
@@ -1032,6 +1060,42 @@ def flag(m, shell):
         m.put(q, V(x, y, z), rot)
 
 
+def windscreen(shell):
+    """What the glass itself shows: a tinted strip along the top and the faint image of the dash top
+    low down. The colour's alpha is the strength, fading to nothing at the edges."""
+    spec, c = shell.spec, shell.c
+    foot, top = c["screen"][0] - spec["cowl"], c["screen"][1]
+    m = Part()
+
+    def sheet(z0, z1, nz, colour, strength):
+        nx = 20
+        rows = []
+        for j in range(nz + 1):
+            v = j / nz
+            z = z0 + (z1 - z0) * v
+            run = max(0.0, min(1.0, (z - foot) / (top - foot)))
+            half = 0.72 + (0.53 - 0.72) * run
+            row = []
+            for i in range(nx + 1):
+                u = i / nx
+                x = half * (2 * u - 1)
+                y = (shell.height(x, z) or table(c["top"], z)) - 0.008
+                fade = min(1.0, min(u, 1 - u) * 7.0)
+                row.append((m.v(V(x, y, z)), round(strength(x, v) * fade * 100)))
+            rows.append(row)
+        for a, b in zip(rows, rows[1:]):
+            for i in range(nx):
+                corners = [a[i], a[i + 1], b[i + 1], b[i]]
+                m.faces.append(([k for k, _ in corners], "soft:%s" % colour, [(float(s), 0.0) for _, s in corners]))
+
+    sheet(top - 0.22, top + 0.03, 6, "tint", lambda x, v: 0.55 * min(1.0, v * 1.4))
+    # the dash top, seen in the glass above it: a little brighter over the speaker and the vents
+    sheet(foot + 0.04, foot + 0.46, 8, "glare",
+          lambda x, v: math.sin(math.pi * v) * (0.045 + 0.018 * math.exp(-((x - 0.1) / 0.1) ** 2)
+                                               + 0.014 * math.sin(x * 17.0) * math.sin(v * 9.0)))
+    return m
+
+
 def furniture(shell):
     """(sheets, fittings): the lining and floor are open sheets; every fitting is a closed solid."""
     sheets, m = Part(), Part()
@@ -1040,6 +1104,7 @@ def furniture(shell):
     cowl(sheets, shell)
     flag(sheets, shell)
     frames(m, shell)
+    pillars(m, shell)
     dashboard(m, shell)
     instruments(m, shell)
     screen_and_stack(m, shell)
@@ -1244,6 +1309,7 @@ SURFACES = {
     "leather": "Leather", "leather_dark": "Leather", "wheel": "Leather", "perf": "Perforated",
     "seat": "Cloth", "cloth": "Cloth", "pk_seat": "Cloth", "pk_cloth": "Cloth", "sleeve": "Cloth", "cuff": "Cloth",
     "head": "Headlining", "pillar": "Headlining", "carpet": "Carpet", "grille": "Grille",
+    "tint": "Tint", "glare": "Tint",
 }
 
 
@@ -1288,7 +1354,7 @@ def to_object(name, part, tree, spec, at=(0, 0, 0), rot=(0.0, 0.0), ao=0.55):
     origin = V(*at)
     colours = []
     rng = random.Random(11)
-    for idx, mat, _ in part.faces:
+    for fi, (idx, mat, _) in enumerate(part.faces):
         colour = mat.split(":")[1]
         base = linear(COLOURS[colour])
         for i in idx:
@@ -1304,7 +1370,11 @@ def to_object(name, part, tree, spec, at=(0, 0, 0), rot=(0.0, 0.0), ao=0.55):
                 up = max(0.0, normals[i].normalized().y)
                 k = up * (0.22 if colour == "carpet" else 0.05) * (1.0 if spec["rough"] else 0.3) * (0.6 + 0.4 * math.sin(part.verts[i].x * 23 + part.verts[i].z * 31))
                 c = [a * (1 - k) + b * k for a, b in zip(c, linear(COLOURS["dust"]))]
-            colours += [c[0], c[1], c[2], 1.0]
+            alpha = 1.0
+            if colour in ("tint", "glare"):
+                # these carry their strength where others carry a texture coordinate
+                alpha = part.faces[fi][2][list(idx).index(i)][0] / 100.0
+            colours += [c[0], c[1], c[2], alpha]
     attr = data.color_attributes.new("Color", "FLOAT_COLOR", "CORNER")
     attr.data.foreach_set("color", colours)
     obj = bpy.data.objects.new(name, data)
@@ -1342,6 +1412,7 @@ def build(name, spec):
     counts = {"Cabin": to_object("Cabin", cabin, tree, spec),
               "Fittings": to_object("Fittings", fittings, tree, spec),
               "Outer": to_object("Outer", outside, None, spec, ao=0.0)}
+    counts["Glass"] = to_object("Glass", windscreen(shell), None, spec, ao=0.0)
     for part_name, (part, at, rot) in parts_.items():
         arm = part_name.startswith("Arm") or part_name.startswith(("Mirror", "Cluster", "Screen"))
         counts[part_name] = to_object(part_name, part, None if arm else tree, spec, at, rot, 0.55)
