@@ -142,3 +142,64 @@ func test_five_minutes_of_bodas_among_the_traffic_without_a_touch() -> void:
 	check(hits.is_empty(), "%s" % [hits])
 	check(looks > 100 and off_left < looks / 20, "%d of %d looks not on the left" % [off_left, looks])
 	rig.close()
+
+
+func test_every_stage_has_a_shade_on_level_clear_ground() -> void:
+	var map := MaiMahiu.new()
+	tree.root.add_child(map)
+	var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(MaiMahiu.DATA_DIR.path_join("map.json")))
+	var traffic := Traffic.new()
+	traffic.drawing = false
+	traffic.setup(data["roads"], Callable(map, &"height_at"), 3)
+	traffic.bush = Callable(map, &"bush_cover")
+	var lines: Array[Curve3D] = [map.trail()]
+	lines.append_array(map.shortcuts())
+	for line: Curve3D in lines:
+		traffic.trails.append(line.get_baked_points())
+	tree.root.add_child(traffic)
+	traffic.set_physics_process(false)
+	BodaStages.fill(traffic)
+	check(traffic.stages.size() >= 3, "only %d stages" % traffic.stages.size())
+	for stage: Dictionary in traffic.stages:
+		var frame: Transform3D = stage["frame"]
+		var where: Vector3 = frame.origin.round()
+		var waiting: int = (stage["bikes"] as Array).size()
+		check(waiting >= 2 and waiting <= 6, "%d bodas at %s" % [waiting, where])
+		var shade: Node3D = BodaShade.build(stage["kind"], stage["paint"], frame)
+		check(shade.find_child("Solid", false, false).get_child_count() >= 6, "nothing solid at %s" % where)
+		shade.free()
+		for x: float in [-3.75, -1.25, 1.25, 3.75]:
+			for z: float in [-1.6, 0.0, 1.6]:
+				var foot: Vector3 = frame * Vector3(x, 0.0, z)
+				check(absf(foot.y - map.height_at(foot)) <= 0.055,
+						"floor %.2f m off the ground at %s" % [foot.y - map.height_at(foot), where])
+		for x: float in [-4.4, 0.0, 4.4]:
+			for z: float in [-1.8, 1.0, 4.5]:
+				var p: Vector3 = frame * Vector3(x, 0.0, z)
+				p.y = map.height_at(p)
+				check(traffic.net.near(p, 2.4).is_empty(), "a plot reaches into a lane at %s" % where)
+				for trail: PackedVector3Array in traffic.trails:
+					for q: Vector3 in trail:
+						if Vector2(q.x - p.x, q.z - p.z).length() < 5.5:
+							check(false, "a plot on the racing line at %s" % where)
+	# Nothing grows in a plot.
+	var planting: MapPlanting = map.plants().planting
+	map.clear_ground(BodaStages.clearings(traffic))
+	for stage: Dictionary in traffic.stages:
+		var frame: Transform3D = stage["frame"]
+		var inverse: Transform3D = frame.affine_inverse()
+		var grown: int = 0
+		for big: bool in [true, false]:
+			var size: int = MapPlanting.BIG_TILE if big else MapPlanting.SMALL_TILE
+			for dx: float in [-6.0, 6.0]:
+				for dz: float in [-6.0, 6.0]:
+					var tile := Vector2i(floori((frame.origin.x + dx) / size), floori((frame.origin.z + dz) / size))
+					var made: Dictionary = planting.big_tile(tile) if big else planting.small_tile(tile)
+					for cell: Vector2i in made["cells"]:
+						for buffer: PackedFloat32Array in (made["cells"][cell] as Dictionary).values():
+							for i: int in range(0, buffer.size(), MapPlanting.STRIDE):
+								var local: Vector3 = inverse * Vector3(buffer[i + 3], frame.origin.y, buffer[i + 11])
+								grown += int(absf(local.x) < 4.4 and local.z > -1.8 and local.z < 4.6)
+		check(grown == 0, "%d plants inside the plot at %s" % [grown, frame.origin.round()])
+	traffic.free()
+	map.free()

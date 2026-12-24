@@ -49,6 +49,8 @@ var vehicles: Array[TrafficVehicle] = []
 ## Bodas waiting at their stages, off the lanes. They are not among the vehicles and never move.
 var parked: Array[TrafficVehicle] = []
 var _staged: bool = false
+var stages: Array[Dictionary] = [] ## where bodas wait: BodaStages.places
+var trails: Array[PackedVector3Array] = [] ## racing lines, which no stage comes near
 var net: RoadNet = RoadNet.new()
 var step_usec: int = 0 ## script time of the last step
 var _looks: int = 0 ## height samples taken so far, to spread the work of looking
@@ -111,12 +113,15 @@ static func for_map(map: RideMap, share: float = 1.0, seed_value: int = 1, race:
 	for line: Curve3D in lines:
 		traffic.net.add_crossings(line.get_baked_points())
 	# The stages are laid out with the map, so that the grass is never seen to vanish from them.
-	if traffic.drawing:
-		traffic._staged = true
-		BodaStages.fill(traffic)
-		if map.node.has_method(&"clear_ground"):
-			map.node.call(&"clear_ground", BodaStages.circles(traffic, BodaStages.CLEARED))
-		traffic.add_child(BodaStages.earth(traffic))
+	for line: Curve3D in lines:
+		traffic.trails.append(line.get_baked_points())
+	traffic._staged = true
+	BodaStages.fill(traffic)
+	if map.node.has_method(&"clear_ground"):
+		map.node.call(&"clear_ground", BodaStages.clearings(traffic))
+	traffic.add_child(BodaStages.earth(traffic))
+	for stage: Dictionary in traffic.stages:
+		traffic.add_child(BodaShade.build(stage["kind"], stage["paint"], stage["frame"]))
 	return traffic
 
 
