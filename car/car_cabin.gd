@@ -555,15 +555,24 @@ class ClusterFace extends Control:
 class ScreenFace extends Control:
 	var heading: float = 0.0 ## degrees from north, clockwise
 	var bucket: int = -1
+	var map: Texture2D
 
 	func _draw() -> void:
 		draw_rect(Rect2(Vector2.ZERO, size), Color(0.03, 0.07, 0.11))
+		# a dimmed map behind the compass, cut to the screen's shape
+		if map == null:
+			# held here: a picture let go before the frame is drawn comes out white
+			map = load(CabinSurfaces.DIR.path_join("navigation.png"))
+		var wide: float = map.get_height() * size.x / size.y
+		draw_texture_rect_region(map, Rect2(Vector2.ZERO, size),
+				Rect2((map.get_width() - wide) * 0.5, 0.0, wide, map.get_height()), Color(0.8, 0.8, 0.8))
 		draw_rect(Rect2(0, 0, size.x, 34), Color(0.05, 0.11, 0.17))
 		var font: Font = ThemeDB.fallback_font
 		draw_string(font, Vector2(14, 24), "NJIA", HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color(0.75, 0.85, 0.95))
 		draw_string(font, Vector2(size.x - 90, 24), TimeOfDay.TITLES[TimeOfDay.current], HORIZONTAL_ALIGNMENT_RIGHT, 76, 20,
 				Color(0.75, 0.85, 0.95))
-		var centre := Vector2(size.x * 0.5, size.y * 0.58)
+		var centre := Vector2(size.x * 0.74, size.y * 0.58)
+		draw_circle(centre, 92.0, Color(0.02, 0.05, 0.08, 0.85))
 		draw_arc(centre, 66.0, 0.0, TAU, 64, Color(0.2, 0.55, 0.65), 3.0, true)
 		for i: int in 8:
 			var angle: float = deg_to_rad(i * 45.0 - heading) - PI * 0.5
