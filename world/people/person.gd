@@ -61,6 +61,7 @@ var _late: float = 0.0
 
 static var _looks: Dictionary = {}
 static var _skirts: Dictionary = {}
+static var _hairs: Dictionary = {}
 
 const BLOODY: String = "
 shader_type spatial;
@@ -101,6 +102,10 @@ func setup_as(called: String, jacket: bool = false) -> void:
 		if SkirtCloth.is_skirt(called, part.name):
 			part.material_override = _skirt_look(called, part.name)
 			_skirt = SkirtCloth.new(part, _skeleton)
+		var hair: String = WEARS[called.trim_suffix("_b")].get("Hair", "") if part.name == &"Hair" else ""
+		if HairSwing.can(hair):
+			part.material_override = _hair_look(called)
+			HairSwing.new().setup(part, _skeleton, hair)
 		part.visible = jacket or part.name != &"Jacket"
 		if part.name == &"Crop":
 			# Nobody sees single curls from further away; the skin is painted black there.
@@ -139,7 +144,7 @@ func set_wet(amount: float) -> void:
 		return
 	_wet = amount
 	for part: MeshInstance3D in _skeleton.find_children("*", "MeshInstance3D", true, false):
-		if part.material_override is ShaderMaterial and _skirt != null:
+		if part.material_override is ShaderMaterial and part.name in [&"Clothes", &"Hair"]:
 			part.set_instance_shader_parameter(&"wet", amount)
 			continue
 		if not part.material_override is StandardMaterial3D:
@@ -203,6 +208,13 @@ static func _skirt_look(called: String, part: String) -> ShaderMaterial:
 	if not _skirts.has(called):
 		_skirts[called] = SkirtCloth.made_of(_look(called, part))
 	return _skirts[called]
+
+
+static func _hair_look(called: String) -> ShaderMaterial:
+	var who: String = called.trim_suffix("_b")
+	if not _hairs.has(who):
+		_hairs[who] = HairSwing.made_of(_look(called, "Hair"))
+	return _hairs[who]
 
 
 ## What a part of somebody is made of; made once.
