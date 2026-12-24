@@ -12,6 +12,23 @@ static func attach(view: CarView, car: Car) -> void:
 		return
 	var pickup := car.spec.model == &"pickup_new"
 	var body := view.find_child("Body", true, false) as MeshInstance3D
+	# The imported surfaces are alphabetical. Preserve CarView's live light slots.
+	var path := "res://assets/vehicles/hero/%s.glb" % ("pickup" if pickup else "saloon")
+	var scene := (load(path) as PackedScene).instantiate()
+	var replacement := (scene.find_child("Body", true, false) as MeshInstance3D).mesh
+	scene.free()
+	var overrides: Array[Material] = []
+	for i in body.mesh.get_surface_count():
+		assert(body.mesh.surface_get_material(i).resource_name == replacement.surface_get_material(i).resource_name)
+		overrides.append(body.get_surface_override_material(i))
+	body.mesh = replacement
+	for i in overrides.size():
+		body.set_surface_override_material(i, overrides[i])
+	for lamp: MeshInstance3D in view._reverse:
+		var side := signf(lamp.position.x)
+		lamp.position = Vector3(side * 0.67, 0.904, 2.724) if pickup else Vector3(side * 0.407, 0.852, 2.39)
+		lamp.scale = Vector3(0.68, 0.35, 0.8)
+		lamp.rotation.y = side * (0.0 if pickup else 0.1)
 	var cover := SurfaceTool.new()
 	cover.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for i in body.mesh.get_surface_count():
@@ -80,12 +97,12 @@ static func _grille(body: MeshInstance3D, i: int, pickup: bool) -> void:
 		if not Rect2(1248, 1664, 80, 64).has_point(uv[a] * 2048.0):
 			continue
 		var p := (vertices[a] + vertices[indices[k+1]] + vertices[indices[k+2]]) / 3.0
-		var width := 0.46 + 0.16 * clampf((p.y - 0.30) / 0.26, 0, 1)
+		var width := 0.31 if p.y > 0.52 else 0.49
 		if pickup:
-			width = 0.40 + 0.16 * clampf((p.y - 0.72) / 0.38, 0, 1)
+			width = 0.458
 			if p.y < 0.68:
-				width = 0.52 + 0.14 * clampf((p.y - 0.52) / 0.14, 0, 1)
-		if p.z > -2.05 or absf(p.x) > width + 0.005 or p.y > (1.11 if pickup else 0.57):
+				width = 0.49
+		if p.z > -2.05 or absf(p.x) > width + 0.005 or p.y > (1.07 if pickup else 0.72):
 			continue
 		for j in 3:
 			var v := vertices[indices[k+j]]
@@ -93,7 +110,7 @@ static func _grille(body: MeshInstance3D, i: int, pickup: bool) -> void:
 			# Recess the center behind the stamped plate, which follows a flatter curve.
 			v.z -= 0.001
 			if absf(v.x) < 0.26 and absf(v.y - (0.80 if pickup else 0.43)) < 0.10:
-				v.z = maxf(v.z, -2.578 if pickup else -2.384)
+				v.z = maxf(v.z, -2.595 if pickup else -2.414)
 			tool.add_vertex(v)
 		count += 1
 	if count == 0:
@@ -180,7 +197,7 @@ static func _plate(body: MeshInstance3D, pickup: bool, material: Material) -> vo
 		_mount(body, tool, material, label)
 		var fixings := body.get_node(label) as Node3D
 		if rear:
-			fixings.position = Vector3(0, 0.92, 2.651) if pickup else Vector3(0, 0.74, 2.357)
+			fixings.position = Vector3(0, 0.92, 2.734) if pickup else Vector3(0, 0.74, 2.429)
 		else:
 			fixings.rotation.y = PI
-			fixings.position = Vector3(0, 0.8, -2.584) if pickup else Vector3(0, 0.43, -2.390)
+			fixings.position = Vector3(0, 0.8, -2.601) if pickup else Vector3(0, 0.43, -2.420)
