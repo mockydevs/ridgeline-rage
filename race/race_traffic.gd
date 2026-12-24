@@ -82,6 +82,12 @@ static func choose(line: RacingLine, at: float, position: Vector3, speed: float,
 		var far: float = line.nearest(thing.position, at + 14.0)
 		if _miss(line, far, thing.position) < _miss(line, near, thing.position):
 			near = far
+		# A vehicle takes a long way to stop for, so it is looked for further still.
+		if thing.solid:
+			for beyond: float in [28.0, 42.0]:
+				far = line.nearest(thing.position, at + beyond)
+				if _miss(line, far, thing.position) < _miss(line, near, thing.position):
+					near = far
 		if _miss(line, near, thing.position) > 7.0 or absf(line.point_at(near).y - thing.position.y) > 4.0:
 			continue
 		var one := Seen.new()
