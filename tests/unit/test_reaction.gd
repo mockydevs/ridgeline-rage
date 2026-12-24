@@ -183,6 +183,7 @@ func test_others_turn_when_somebody_is_hit() -> void:
 		other.step(STEP, Vector3.ZERO, around)
 		other.person.pose(STEP)
 		around.begin(STEP)
+	check(FaceLife.of(other.person).fright > 0.1 and FaceLife.of(hit.person) != null, "it shows in the face")
 	check(other.fright > 0.2 or other.mood == Reaction.Mood.FLEES, "the other has a fright")
 	check(other.person.motion.life.glance.x > 0.5 or other.mood == Reaction.Mood.FLEES, "and looks there, %.2f" % other.person.motion.life.glance.x)
 	_clear()

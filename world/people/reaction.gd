@@ -33,6 +33,9 @@ var wobble: float = 0.0 ## 0 to 1: the arms save the balance
 
 var tumble: Tumble ## once they have been knocked over
 
+var pain: float = 0.0 ## 0 to 1, after a fall
+
+var _face: FaceLife
 var _speed: float = 0.0
 var _slide := Vector3.ZERO
 var _turn: float = 0.0
@@ -74,6 +77,10 @@ func placed() -> void:
 		tumble.stop()
 	mood = Mood.CALM
 	fright = 0.0
+	pain = 0.0
+	if _face != null:
+		_face.fright = 0.0
+		_face.pain = 0.0
 	velocity = Vector3.ZERO
 	_speed = 0.0
 	_slide = Vector3.ZERO
@@ -95,6 +102,7 @@ func is_calm() -> bool:
 func step(delta: float, wish: Vector3, around: Commotion, face: float = INF) -> void:
 	if delta <= 0.0:
 		return
+	_show(delta)
 	if mood == Mood.DOWN:
 		velocity = Vector3.ZERO
 		return
@@ -119,6 +127,28 @@ func step(delta: float, wish: Vector3, around: Commotion, face: float = INF) -> 
 	var unsure: float = clampf(_slide.length() / 1.6, 0.0, 1.0) if mood == Mood.STUMBLES else 0.0
 	wobble = lerpf(wobble, unsure, 1.0 - exp(-(13.0 if unsure > wobble else 3.2) * delta))
 	_beat += delta
+
+
+## What the face shows of it. Only a face near enough to be seen gets a life of its own.
+func _show(delta: float) -> void:
+	var fear: float = maxf(scare, wobble * 0.5)
+	match mood:
+		Mood.FLEES:
+			fear = maxf(fear, 0.55)
+		Mood.SPENT:
+			fear = maxf(fear, 0.3)
+		Mood.DOWN:
+			fear = 0.95
+			if tumble != null and tumble.stage != Tumble.Stage.FALLS:
+				pain = 1.0
+	if mood != Mood.DOWN:
+		pain = maxf(pain - delta * 0.12, 0.0)
+	if fear < 0.05 and pain <= 0.0 and _face == null or not person.motion.close and _face == null:
+		return
+	if _face == null:
+		_face = FaceLife.of(person)
+	_face.fright = fear if fear > 0.05 else 0.0
+	_face.pain = pain
 
 
 ## Pushed: way in m/s. They lean with it, step after it and find their balance.
