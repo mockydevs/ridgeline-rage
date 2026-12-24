@@ -22,7 +22,7 @@ const CATCH_UP_PUSH: float = 0.03 ## most a rider far behind adds to the speeds 
 const CATCH_UP_EASE: float = 0.06 ## most a rider far ahead takes off them
 const DETAIL_AT: Array[float] = [10.0, 22.0, 90.0, 220.0] ## m from the camera where a rival gets cheaper
 const SEED: int = 5
-const SKILL_PACE: float = 0.5 ## of a character's skill, added to the share of the limits they ride to
+const SKILL_PACE: float = 0.35 ## of a character's skill, added to the share of the limits they ride to
 ## What each rival rides to on a real trail, tried over its whole length: the driver's own limits
 ## are for smoother courses and drop it in most corners here.
 const SKILLS: Dictionary = {
@@ -56,7 +56,7 @@ var start_at: float = START_AT ## m along the trail of the front row, before res
 var finish_wait: float = FINISH_WAIT
 var player_foot: Callable ## () -> Vector3 where the player is off the bike, or null
 var traffic: Traffic ## the road vehicles the rivals must look out for, or null
-var fighting: bool = true ## set before setup: whether the rivals start fights
+var fighting: bool = false ## set before setup: whether the rivals start fights
 var claims: RivalTemper.Claims = RivalTemper.Claims.new()
 var note: String = "" ## the latest pass, to show
 var note_count: int = 0 ## goes up with each one
@@ -132,7 +132,7 @@ static func tune_for(set_: Dictionary, risk: float, skill: float = 0.0) -> Calla
 	var bold: float = risk - 0.45
 	return func(limits: RacingLine.Limits) -> void:
 		limits.lateral_use = float(set_["lateral"]) * (1.0 + 0.1 * bold + knows)
-		limits.brake_use = float(set_["brake"]) * (1.0 + 0.08 * bold + knows)
+		limits.brake_use = float(set_["brake"]) * (1.0 + 0.08 * bold)
 		limits.top_speed = minf(limits.top_speed, float(set_["top"]) * (1.0 + 0.04 * bold + knows))
 		limits.landing_speed = float(set_["landing"]) * (1.0 + 0.1 * bold)
 

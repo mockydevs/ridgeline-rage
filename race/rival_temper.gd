@@ -10,8 +10,8 @@ enum Mood { RIDE, CLOSE_IN, DROP_BACK }
 const THINK: float = 0.2 ## s between looks
 const NEAR_AHEAD: float = 12.0 ## m along the trail within which someone is worth a thought
 const NEAR_ACROSS: float = 3.5
-const ALONGSIDE: float = 1.0 ## m between the middles of two bikes aimed for when closing in
-const IN_REACH: Vector2 = Vector2(0.75, 1.22) ## m across at which a blow is tried
+const ALONGSIDE: float = 0.9 ## m between the middles of two bikes aimed for when closing in
+const IN_REACH: Vector2 = Vector2(0.7, 1.28) ## m across at which a blow is tried
 const TOUCHING: float = 1.12 ## m across under which a shove can be tried
 const LEAN_IN: float = 0.3 ## of steering towards the other rider for a shove, as a player would
 const CLOSE_LIMIT: float = 6.0 ## s spent trying to get alongside before giving up
@@ -180,7 +180,7 @@ func _keenness(other: Fighter, ahead: float, closing: float) -> float:
 			return keen * 0.6 if owed > 0.2 and absf(ahead) < 3.0 else 0.0
 		"raid":
 			# On the way past only.
-			if closing < 0.3 or ahead < -1.0:
+			if closing < 0.0 or ahead < -1.0:
 				return 0.0
 			return keen + aggression * 1.4
 		_:
@@ -201,7 +201,7 @@ func _fit_place(scene: Scene) -> bool:
 		return false
 	# No tight bend and no fast one in the next second or so, nor the one just left.
 	var tightest: float = 1.0 / lerpf(40.0, 20.0, bold)
-	var hardest: float = lerpf(1.8, 3.5, bold)
+	var hardest: float = lerpf(2.2, 3.8, bold)
 	var reach: float = maxf(speed * 1.2, 8.0)
 	var s: float = -4.0
 	while s <= reach:
@@ -209,7 +209,7 @@ func _fit_place(scene: Scene) -> bool:
 		if bend > tightest or bend * speed * speed > hardest:
 			return false
 		s += 4.0
-	if _beside_a_drop(line, scene.progress, speed, lerpf(0.9, 1.8, bold)):
+	if _beside_a_drop(line, scene.progress, speed, lerpf(1.6, 2.4, bold)):
 		return false
 	var at: Vector3 = bike.global_position
 	var clear: float = lerpf(30.0, 14.0, bold)
@@ -277,7 +277,8 @@ func act(input: RiderInput, dt: float) -> void:
 	elif character.style == "guard":
 		input.attack = RiderInput.Attack.PUNCH
 	else:
-		var hard: float = 0.35 + 0.3 * grudge_against(target) + (0.2 if shoves else 0.0)
+		# Only a boot reaches the last of it.
+		var hard: float = 0.35 + 0.3 * grudge_against(target) + (0.2 if shoves else 0.0) + (1.0 if across > 1.18 else 0.0)
 		input.attack = RiderInput.Attack.KICK if _rng.randf() < hard else RiderInput.Attack.PUNCH
 	input.attack_side = side
 	strikes += 1
