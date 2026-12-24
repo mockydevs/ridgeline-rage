@@ -96,11 +96,19 @@ func test_cost_per_step() -> void:
 	await rig.place(0.0, 180.0)
 	rig.input.throttle = 0.6
 	var total: int = 0
+	var costs := PackedInt32Array()
+	var yards := PackedFloat32Array()
 	for i: int in 1200:
 		rig.input.steer = 0.3 * sin(i / 90.0)
 		rig.input.weight = sin(i / 45.0)
 		await rig.step()
 		total += rig.bike.last_step_usec
-	print("  cost: %.3f ms per step in the bike script" % (total / 1200.0 / 1000.0))
-	check(total / 1200.0 < 400.0, "too slow: %.0f usec" % (total / 1200.0))
+		costs.append(rig.bike.last_step_usec)
+		if i % 10 == 0:
+			yards.append(yard())
+	# The typical step: steps that the machine interrupted would spoil an average.
+	costs.sort()
+	yards.sort()
+	print("  cost: %d us for the typical step in the bike script, %.0f us on average, yard %.0f us" % [costs[600], total / 1200.0, yards[60]])
+	check(costs[600] < 400.0 * slower(yards[60]), "too slow: %d usec" % costs[600])
 	await rig.free_bike()
