@@ -440,8 +440,9 @@ func _give_way(delta: float) -> void:
 	if one.is_down():
 		return
 	var driver: RivalDriver = one.driver
-	var others: Array[RaceTraffic.Thing] = things.duplicate()
-	others.remove_at(i + 1)
+	# By rider, as in things, until all are weighed; null is somebody not to be kept away from.
+	var as_seen: Array[RaceTraffic.Thing] = things.duplicate()
+	as_seen[i + 1] = null
 	# Closing in on somebody for a fight, they are not somebody to be kept away from.
 	var temper: RivalTemper = one.temper
 	# A rider who is being come up beside holds their line, all but the guard, who gets out of the way.
@@ -450,17 +451,18 @@ func _give_way(delta: float) -> void:
 		for k: int in rivals.size():
 			var other: RivalTemper = rivals[k].temper
 			if k != i and mine != null and other != null and other.closing_on() == mine:
-				others[others.find(things[k + 1])] = _held_against(things[k + 1], characters[i].margin)
+				as_seen[k + 1] = _held_against(things[k + 1], characters[i].margin)
 	var sought: Fighter = null if temper == null else temper.closing_on()
 	if sought != null:
 		var at_index: int = _bikes().find(sought.bike)
 		if at_index >= 0:
-			others.erase(things[at_index])
+			as_seen[at_index] = null
 	elif temper != null and temper.drawing_up_to() != null:
 		# Not yet to be fought, so still kept off, but not queued behind as a stranger would be.
 		var at_index: int = _bikes().find(temper.drawing_up_to().bike)
 		if at_index >= 0:
-			others[others.find(things[at_index])] = _held_against(things[at_index], characters[i].margin)
+			as_seen[at_index] = _held_against(things[at_index], characters[i].margin)
+	var others: Array[RaceTraffic.Thing] = as_seen.filter(func(thing: RaceTraffic.Thing) -> bool: return thing != null)
 	others.append_array(on_foot)
 	if traffic != null:
 		for vehicle: TrafficVehicle in traffic.vehicles:
