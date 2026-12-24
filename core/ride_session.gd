@@ -465,7 +465,7 @@ func _process(delta: float) -> void:
 	if bike == null:
 		return
 	if _race_hud != null:
-		_race_hud.show_race(race, delta)
+		_race_hud.show_race(race, delta, _hud.help_panel.get_rect().end.y)
 	_hud.show_state(bike.get_state(), _current_input.throttle, _current_input.front_brake, _surface_id())
 	_hud.show_lamps(_visual.lights)
 	_hint.visible = bike.is_crashed

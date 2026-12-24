@@ -193,7 +193,7 @@ func mark_finish(map: RideMap, race: RivalRace) -> void:
 
 
 ## Shows the race as it stands. Called every frame.
-func show_race(race: RivalRace, delta: float) -> void:
+func show_race(race: RivalRace, delta: float, controls_bottom: float = 0.0) -> void:
 	var counting: bool = race.state == RivalRace.State.COUNTDOWN
 	if counting:
 		count.text = str(ceili(race.countdown))
@@ -206,6 +206,7 @@ func show_race(race: RivalRace, delta: float) -> void:
 	count.visible = counting or _go_left > 0.0
 	grid.visible = counting
 	if counting:
+		grid.position.y = maxf(580.0, controls_bottom + 16.0)
 		var riders: PackedStringArray = ["On the grid"]
 		for i: int in race.times.size():
 			riders.append(race.full_name_of(i))
