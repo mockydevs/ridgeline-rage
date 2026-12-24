@@ -107,8 +107,8 @@ func _ready() -> void:
 	_boatman.pose(0.0)
 	for who: int in 3:
 		_riders.append(_seat(taxi, [0, 3, 5][who], 7 + who * 2))
-	_strokes = Splash.new(140, 0.05, 2.1)
-	walker.dipped.connect(func(at: Vector3) -> void: Splash.burst(self, Vector3(at.x, 0.03, at.z), 0.65))
+	_strokes = Splash.new(200, 0.026, 2.2)
+	walker.dipped.connect(func(at: Vector3) -> void: Splash.burst(self, Vector3(at.x, 0.03, at.z), 0.6, 1.7))
 	add_child(_strokes)
 	_player = Person.new()
 	_player.setup_as(plays, true)
