@@ -4,6 +4,8 @@ extends SceneTree
 
 const OUT: String = "res://assets/audio/"
 const R: int = EngineSynth.RATE
+## Loops low and soft enough for half the samples.
+const LOW: PackedStringArray = ["amb_wind.wav", "amb_road.wav"]
 
 var _filter: String = ""
 var _rng := RandomNumberGenerator.new()
@@ -66,7 +68,11 @@ func _make(name: String, source: Callable) -> void:
 
 
 func _save(name: String, samples: PackedFloat32Array) -> void:
-	var error: Error = EngineSynth.save_wav(OUT + name, samples)
+	var rate: int = EngineSynth.RATE
+	if name in LOW:
+		samples = EngineSynth.halved(samples)
+		rate >>= 1
+	var error: Error = EngineSynth.save_wav(OUT + name, samples, rate)
 	print("%s %.2f s %s" % [name, float(samples.size()) / R, error_string(error)])
 
 
