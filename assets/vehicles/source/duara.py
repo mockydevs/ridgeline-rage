@@ -8,6 +8,7 @@ sys.path.insert(0, HERE)
 sys.dont_write_bytecode = True
 
 import export
+import hero_door
 import kit
 import modern
 import modern_cars as cars
@@ -116,7 +117,7 @@ def make(pickup):
         cfg.update(rear=tail, top=[(-2.37,.775),(-2.20,.821)] + cfg["top"][2:],
                    width=[(-2.37,.825)] + cfg["width"][1:], belt=[(-2.37,.715)] + cfg["belt"][1:],
                    face_rear=[(.35,.05),(.52,.0),(.66,.016),(.945,.012),(1.1,.025)])
-    mesh, _ = cars.car(0,cfg)
+    mesh, leaf, hinge, handle, cut = hero_door.build("pickup" if pickup else "saloon", cfg)
     if pickup:
         # Box section rear crossmember, step pad and the two end caps under the bed.
         cars.block(mesh,(0,.702,2.602),(1.78,.205,.216),"lower",r=.021)
@@ -124,7 +125,7 @@ def make(pickup):
         for side in (-1,1):
             cars.block(mesh,(side*.811,.715,2.691),(.194,.185,.107),"lower",r=.021)
             cars.block(mesh,(side*.811,.72,2.75),(.116,.026,.01),"light_brake",r=.004)
-    return mesh
+    return mesh, leaf, hinge, handle, cut
 
 
 if __name__ == "__main__":
@@ -133,7 +134,7 @@ if __name__ == "__main__":
     export.ATLAS, export.ORM = "../vehicle_atlas.webp", "../vehicle_orm.webp"
     for name in ["saloon", "pickup"]:
         export.clear()
-        mesh = make(name=="pickup")
-        export.to_object("Body", mesh)
+        mesh, leaf, hinge, handle, cut = make(name=="pickup")
+        hero_door.objects(mesh, leaf, hinge, handle, cut)
         export.write(os.path.join(OUT,name+".glb"))
-        print("DUARA",name,mesh.triangles())
+        print("DUARA",name,mesh.triangles(),"door",leaf.triangles())
