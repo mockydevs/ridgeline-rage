@@ -11,9 +11,22 @@ Nairobi to Mombasa is nearly 500 km. At real size that would be hours of driving
 | Kind | Size | How it feels |
 |---|---|---|
 | **Place** | Real size, about 4 x 4 km, from real map and height data, as Mai Mahiu is now | You stop, get out, walk, explore, race, work |
-| **Journey** | Shortened: the real order of towns, hills, rivers and views, but 10 to 20 minutes instead of hours | You drive or look out of the window, and stop where you like |
+| **Journey** | Shortened: the real order of towns, hills, rivers and views, but 10 to 20 minutes instead of hours. The main road, its important junctions and the side roads to places worth seeing | You drive or look out of the window, turn off and stop where you like |
 
 Truck simulators shorten countries in the same way. The country map in the menu shows every place, the roads and the railway between them. A journey you have made once can be skipped.
+
+## Choose where to go
+
+Travelling works as in the big truck simulators: you set a destination and go there, and the way is yours to change.
+
+1. **Set a destination** on the country map: a town, a park gate, a station, a viewpoint, or any point on a road. The game shows the route with distance, time, fuel and tolls or tickets.
+2. **Choose the way:** fastest, most scenic, or tarmac only. Changing vehicle on the way, such as car to train, is offered where it makes sense.
+3. **Be guided:** a small map with the route line, the next turn and its distance, real road signs in the world, and a calm voice in English or Swahili that can be turned off.
+4. **Change it at any time:** drag the route on the map or add stops. Good places near the route are shown with what they offer (view, animals, food, story, fuel) and how many minutes the detour costs.
+5. **Turn off whenever you like:** nothing scolds you. The route is worked out again from the new road within a second.
+6. **Discover:** places you have not visited are only hinted at, by a brown sign at the roadside, a tip from somebody at a stall or an empty page in the travel book.
+
+A destination can also come from a job or a story, with or without a deadline. The same route finder guides computer drivers and buses, so what is possible for you is possible for them.
 
 ## Ways to travel
 
@@ -75,11 +88,12 @@ Each step can be played before the next begins, and holds 60 frames per second o
 | # | Step | You get | Done when |
 |---|---|---|---|
 | T1 | **Drive a car** | A car and a 4x4 on Mai Mahiu, seen from outside and from behind the wheel | Brakes, bends, hills and mud behave as they should in automated tests; ten minutes in traffic without trouble; it is pleasant to just drive |
+| T1b | **Set a destination** | On Mai Mahiu: a map, a route line, turn directions, stops you add, a new route when you turn off | From every road to every other the route found is the shortest allowed one; a new one is ready within 50 ms; a computer driver reaches 200 random destinations by following it |
 | T2 | **Get out and visit** | Stop at the viewpoint, get out, walk, take a photo, earn a stamp | Changing between bike, car and walking works everywhere, with nobody stuck |
 | T3 | **Animals** | A first herd of zebras and giraffes, then elephants | They look right at 10 m, never walk through things, and 60 can be seen at once |
 | T4 | **The train** | Tsavo and a 15-minute ride through it to a first Mombasa station | The whole ride without a stall; a stop in the park and a later train work |
 | T5 | **Mombasa, then Kisumu** | A first walkable quarter of each, with market, food and people | Milestone 3E's checks pass in both |
-| T6 | **The country map** | All places joined: tickets, fuel, money, travel book | A new player gets from Mai Mahiu to Mombasa without help |
+| T6 | **The country map** | All places joined, with destinations and detours across the country: tickets, fuel, money, travel book | A new player gets from Mai Mahiu to Mombasa without help, with at least three detours worth taking on the way |
 
 **What waits:** hard tricks, weapons, eight-rider races, online play beyond the local prototype. What is almost finished (lights, boda bodas, rivals who fight, easy tricks, first missions) is finished first, because the journey uses it.
 
