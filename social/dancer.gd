@@ -3,7 +3,7 @@ extends Poser
 ## Somebody who dances: weight from foot to foot on every beat, hips and shoulders against each
 ## other, arms that change what they do every eight beats. Alone, or `with` another one.
 
-const STYLES: int = 4 ## sway, hands up, one hand up, shuffle
+const STYLES: int = 6 ## sway, hands up, one hand up, shuffle, clap, a hand on the hip
 const APART: float = 0.86 ## m between two who dance together
 
 var beat: Callable ## () -> beats since the music began, with the part of the beat
@@ -65,7 +65,7 @@ func _pose(delta: float) -> void:
 	turn("Head", Basis.from_euler(Vector3(nod, 0.04 * swing * much + 0.12 * sin(now * 0.37) * float(with == null), 0.06 * swing * much)))
 	for n: int in 2:
 		_step(n, swing, now, much)
-		_arm(n, does, swing, down, much, delta)
+		_arm(n, does, swing, down, much, delta, now)
 
 
 ## The foot without weight comes in and taps.
@@ -81,7 +81,7 @@ func _step(n: int, swing: float, _now: float, much: float) -> void:
 	turn(names[3], Basis(Vector3.UP, -out * 0.16) * Basis(Vector3.RIGHT, -0.05 * free))
 
 
-func _arm(n: int, does: int, swing: float, down: float, much: float, delta: float) -> void:
+func _arm(n: int, does: int, swing: float, down: float, much: float, delta: float, now: float) -> void:
 	var out: float = n * 2.0 - 1.0
 	var names: Array = Person.LIMBS[n].slice(4)
 	turn_with(["LeftShoulder", "RightShoulder"][n])
@@ -116,6 +116,20 @@ func _arm(n: int, does: int, swing: float, down: float, much: float, delta: floa
 		fingers = Vector3(-out * 0.75, 0.45, -0.6)
 		palm = Vector3(-out * 0.4, -0.4, 0.8)
 		closes = 0.80
+	elif does == 4:
+		# Hands that meet on every second beat, before the chest.
+		var apart: float = 0.022 + 0.17 * pow(absf(sin(PI * now * 0.5)), 0.7)
+		to = Vector3(out * apart, shoulder.y - 0.10 + 0.03 * swing, shoulder.z - 0.30)
+		fingers = Vector3(-out * 0.15, 0.85, -0.55)
+		palm = Vector3(-out, 0.0, 0.0)
+		closes = 0.08
+	elif does == 5 and n == style % 2:
+		# On the hip.
+		to = at("Hips") + Vector3(out * 0.215, 0.075, -0.015)
+		fingers = Vector3(-out * 0.45, -0.45, -0.75)
+		palm = Vector3(-out, -0.1, 0.25)
+		bends = Vector3(out * 1.0, 0.0, 0.55)
+		closes = 0.30
 	else:
 		# Loose at the sides, elbows bent.
 		to = shoulder + Vector3(out * (0.13 + 0.04 * down), -0.34 + 0.06 * swing * out * much, -0.22 - 0.06 * swing * out)

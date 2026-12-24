@@ -61,6 +61,8 @@ func is_woman(n: int) -> bool:
 
 
 func turn_to(n: int, at: Vector3) -> void:
+	if people[n].sitting:
+		return
 	_face(people[n], at)
 
 

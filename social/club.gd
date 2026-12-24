@@ -8,11 +8,12 @@ const ROOM: Vector3 = Vector3(18.0, 4.5, 14.0)
 const FLOOR: Rect2 = Rect2(-3.5, -4.6, 9.0, 7.2) ## the dance floor, x and z
 const DOOR: Vector3 = Vector3(-5.5, 0.0, 6.3) ## where one comes in, facing -z
 const BAR: Vector3 = Vector3(-6.4, 0.0, -1.0) ## where one is served
-const LOOKS: Array[String] = ["woman6", "man3", "woman7", "woman5", "man2_b", "woman3", "woman2_b", "woman4", "man3_b", "woman7_b"]
+const LOOKS: Array[String] = ["woman6", "man3", "woman7", "woman5", "man2_b", "woman3", "woman2_b", "woman4", "man3_b", "woman7_b", "woman6_b", "woman4_b"]
 ## x, z of the guests; the first seven dance.
 const SPOTS: Array[Vector2] = [Vector2(0.2, -1.2), Vector2(1.6, -2.4), Vector2(3.3, -0.6), Vector2(-1.8, -2.6), Vector2(2.4, 1.0), Vector2(-0.6, 1.2), Vector2(4.3, -3.0),
-	Vector2(-6.0, -4.1), Vector2(-5.9, 2.4), Vector2(6.6, 2.4)]
+	Vector2(-6.0, -4.1), Vector2(-5.9, 2.4), Vector2(6.6, 1.2), Vector2(8.36, -0.75), Vector2(8.36, 3.0)]
 const DANCING: int = 7
+const SITTING: int = 2 ## the last ones, on the sofas
 const LAMPS: Array[Color] = [Color(1.0, 0.12, 0.42), Color(0.10, 0.45, 1.0), Color(1.0, 0.55, 0.08), Color(0.50, 0.15, 1.0)]
 const SONG_BEATS: float = 128.0 ## until the next song
 
@@ -36,6 +37,41 @@ void fragment() {
 	ALBEDO = vec3(0.025);
 	ROUGHNESS = 0.18;
 	EMISSION = tone * edge * (0.03 + glow * 0.75);
+}"
+const BOARDS: String = "
+shader_type spatial;
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+varying vec3 place;
+void vertex() { place = VERTEX; }
+void fragment() {
+	vec2 at = vec2(place.z / 0.16, place.x / 1.9);
+	float row = floor(at.x);
+	at.y += hash(vec2(row, 3.0));
+	vec2 inside = fract(at);
+	float tone = hash(vec2(row, floor(at.y)));
+	float grain = hash(floor(vec2(place.z * 420.0, place.x * 9.0 + tone * 40.0))) * 0.5 + hash(floor(vec2(place.z * 130.0, place.x * 3.0 + tone * 9.0))) * 0.5;
+	float gap = smoothstep(0.0, 0.035, min(inside.x, 1.0 - inside.x)) * smoothstep(0.0, 0.004, min(inside.y, 1.0 - inside.y));
+	ALBEDO = mix(vec3(0.085, 0.040, 0.020), vec3(0.17, 0.085, 0.045), tone * 0.7 + grain * 0.3) * mix(0.25, 1.0, gap);
+	ROUGHNESS = 0.30 + 0.12 * grain;
+	SPECULAR = 0.4;
+}"
+const PANES: String = "
+shader_type spatial;
+uniform float seed = 0.0;
+void fragment() {
+	// Frosted glass with the lights of the dance floor moving behind it.
+	vec2 at = (UV - 0.5) * vec2(3.0, 1.0);
+	vec3 light = vec3(0.05, 0.02, 0.09);
+	for (int n = 0; n < 4; n++) {
+		float t = TIME * (0.35 + 0.11 * float(n)) + float(n) * 1.9 + seed;
+		vec2 off = at - vec2(sin(t) * 1.25, 0.25 * cos(t * 1.7) - 0.1);
+		vec3 tone = 0.5 + 0.5 * cos(6.28318 * (0.17 * float(n) + vec3(0.93, 0.55, 0.62)));
+		light += tone * exp(-dot(off, off) * 5.0) * 0.55;
+	}
+	light *= 0.75 + 0.25 * sin(TIME * 11.7);
+	ALBEDO = vec3(0.06, 0.05, 0.08);
+	ROUGHNESS = 0.25;
+	EMISSION = light;
 }"
 const BEAM: String = "
 shader_type spatial;
@@ -83,6 +119,10 @@ func setup(known: Dictionary, songs: bool) -> void:
 		folk.people[n].rotation.y = n * 2.4
 		dancers.append(dancer)
 		dancer.on = true
+	for n: int in range(SPOTS.size() - SITTING, SPOTS.size()):
+		folk.people[n].rotation.y = PI * 0.5
+		folk.people[n].seat = 0.46
+		folk.people[n].sitting = true
 	# The one who plays the music, and the one behind the bar.
 	var dj := Person.new()
 	add_child(dj)
@@ -183,11 +223,21 @@ static func air() -> Environment:
 func _build_room() -> void:
 	var wall: StandardMaterial3D = _paint(Color(0.15, 0.10, 0.16), 0.85)
 	var half: Vector3 = ROOM * 0.5
-	_block(Vector3(0.0, -0.1, 0.0), Vector3(ROOM.x, 0.2, ROOM.z), _paint(Color(0.12, 0.085, 0.07), 0.32))
+	_block(Vector3(0.0, -0.1, 0.0), Vector3(ROOM.x, 0.2, ROOM.z), _shaded(BOARDS))
 	_block(Vector3(0.0, ROOM.y + 0.1, 0.0), Vector3(ROOM.x, 0.2, ROOM.z), _paint(Color(0.02, 0.02, 0.025), 0.95))
 	for side: float in [-1.0, 1.0]:
 		_block(Vector3(side * (half.x + 0.1), half.y, 0.0), Vector3(0.2, ROOM.y, ROOM.z), wall)
 		_block(Vector3(0.0, half.y, side * (half.z + 0.1)), Vector3(ROOM.x, ROOM.y, 0.2), wall)
+	# Beams, and the pipes of the air.
+	var iron: StandardMaterial3D = _paint(Color(0.09, 0.085, 0.10), 0.6)
+	for n: int in 6:
+		_shape(Vector3(-7.5 + n * 3.0, ROOM.y - 0.11, 0.0), Vector3(0.18, 0.22, ROOM.z), iron)
+	for n: int in 2:
+		var pipe: MeshInstance3D = _disc(Vector3(0.0, ROOM.y - 0.42, [-6.2, 5.2][n]), 0.2, ROOM.x, _paint(Color(0.34, 0.33, 0.36), 0.38, 0.8))
+		pipe.rotation.z = PI * 0.5
+		for ring: int in 9:
+			var joint: MeshInstance3D = _disc(Vector3(-8.0 + ring * 2.0, ROOM.y - 0.42, [-6.2, 5.2][n]), 0.22, 0.05, iron)
+			joint.rotation.z = PI * 0.5
 	# Upright boards along the walls, with light behind every third.
 	var board: StandardMaterial3D = _paint(Color(0.24, 0.13, 0.085), 0.55)
 	for n: int in 2:
@@ -436,7 +486,17 @@ static func front(aloud: bool) -> Node3D:
 		_box(house, Vector3(side * 1.05, 1.25, 0.05), Vector3(0.16, 2.5, 0.2), trim)
 		_box(house, Vector3(side * 1.05, 1.25, -0.06), Vector3(0.04, 2.3, 0.03), _glow(LAMPS[0], 2.6))
 		_box(house, Vector3(side * 4.7, 1.9, 0.07), Vector3(4.0, 1.5, 0.08), trim)
-		_box(house, Vector3(side * 4.7, 1.9, 0.03), Vector3(3.8, 1.3, 0.06), _glow(LAMPS[3].lerp(LAMPS[0], 0.4), 0.7))
+		var glass := QuadMesh.new()
+		glass.size = Vector2(3.8, 1.3)
+		var pane := MeshInstance3D.new()
+		pane.mesh = glass
+		pane.material_override = _shaded(PANES)
+		(pane.material_override as ShaderMaterial).set_shader_parameter("seed", side * 2.0)
+		pane.position = Vector3(side * 4.7, 1.9, 0.02)
+		pane.rotation.y = PI
+		house.add_child(pane)
+		for bar: int in 4:
+			_box(house, Vector3(side * 4.7 - 1.14 + bar * 0.76, 1.9, 0.0), Vector3(0.05, 1.3, 0.05), trim)
 	_box(house, Vector3(0.0, 2.55, -0.45), Vector3(2.6, 0.12, 1.2), trim)
 	_box(house, Vector3(0.0, 1.2, 0.08), Vector3(1.9, 2.4, 0.06), _paint(Color(0.30, 0.05, 0.08), 0.5))
 	_box(house, Vector3(0.0, 1.2, 0.03), Vector3(0.025, 2.4, 0.04), _glow(Color(1.0, 0.5, 0.25), 2.5))
@@ -470,6 +530,14 @@ static func _paint(colour: Color, rough: float, metal: float = 0.0) -> StandardM
 	material.albedo_color = colour
 	material.roughness = rough
 	material.metallic = metal
+	return material
+
+
+static func _shaded(code: String) -> ShaderMaterial:
+	var shader := Shader.new()
+	shader.code = code
+	var material := ShaderMaterial.new()
+	material.shader = shader
 	return material
 
 

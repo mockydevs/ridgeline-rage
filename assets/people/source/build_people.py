@@ -88,6 +88,8 @@ MOVES = {
     "Kiss": {UNIT + "mouth-pursing": 0.30, UNIT + "mouth-protusion": 0.32, UNIT + "mouth-open": -0.16},
     "Warm": {UNIT + "eyebrows-left-inner-up": 0.45, UNIT + "eyebrows-right-inner-up": 0.45},
 }
+# Colour of the short hairs where long hair begins, as Person.TINTS makes the rest.
+HAIRLINES = {"woman": (0.16, 0.13, 0.115), "woman3": (0.13, 0.115, 0.10), "woman5": (0.27, 0.125, 0.075), "woman6": (0.22, 0.155, 0.12)}
 # Cropped hair that stands off the scalp: its length in m.
 CROPPED = {"man": 0.0085, "man2": 0.0035, "man3": 0.0030, "woman4": 0.0065}
 SHELLS = 10
@@ -252,6 +254,63 @@ def paint_eyes(source, name, size):
     rgb *= (1 - 0.45 * np.exp(-((away - 1.0) / 0.10) ** 2))[..., None]
     rgb *= (1 - 0.30 * np.clip((away - 1.3) / 1.2, 0, 1))[..., None]
     picture(save_pixels(rgb, name), name, size)
+
+
+def hairline(rgb, points, faces, corners, hair, colour, eyes):
+    """Short hairs on the skin where the hair begins, each as long as it likes, so that it does not end like a cap.
+    hair: points on it that are not cut out. eyes: their height; lower down hair only hangs over the skin."""
+    from mathutils.kdtree import KDTree
+    tree = KDTree(len(hair))
+    for i, p in enumerate(hair):
+        tree.insert(p, i)
+    tree.balance()
+    size = rgb.shape[0]
+    where, _look, known = likeness.spread(points, faces, corners, size)
+    low, high = hair.min(axis=0), hair.max(axis=0)
+    near = known & (where[..., 2] > eyes - 0.012) & (where > low - 0.03).all(axis=2) & (where < high + 0.03).all(axis=2)
+    away = np.full((size, size), 1.0)
+    half = near.reshape(size // 2, 2, size // 2, 2).any(axis=(1, 3))
+    middle = where.reshape(size // 2, 2, size // 2, 2, 3).sum(axis=(1, 3)) / np.maximum(known.reshape(size // 2, 2, size // 2, 2).sum(axis=(1, 3)), 1)[..., None]
+    coarse = np.full(half.shape, 1.0)
+    coarse[half] = [tree.find(p)[2] for p in middle[half]]
+    away = blurred(np.repeat(np.repeat(coarse, 2, axis=0), 2, axis=1).clip(0, 0.05), 1)
+    p = where[near]
+    far = away[near]
+    # Round the face, from ear to ear over the forehead.
+    turn = np.arctan2(p[:, 0], p[:, 2] - eyes + 0.01)
+    rng = np.random.default_rng(len(hair))
+    cover = np.zeros(len(p))
+    for layer in range(5):
+        count = 900 + 130 * layer
+        at = (turn + 0.10 * (layer - 2) * far / 0.02 + 0.02 * np.sin(far * 400 + layer)) / (2 * np.pi) * count + layer * 0.37
+        cell = np.floor(at).astype(int) % count
+        long = 0.0035 + 0.0125 * rng.random(count) ** 1.8
+        thick = 0.25 + 0.55 * rng.random(count)
+        across = np.abs(at % 1.0 - 0.5) * 2
+        left = np.clip(1 - far / long[cell], 0, 1)
+        cover = np.maximum(cover, thick[cell] * np.clip(left * 2.2, 0, 1) * np.clip((0.35 + 0.65 * left - across) / 0.35, 0, 1))
+    # The scalp under the hair is in its shade.
+    cover = np.maximum(cover, 0.75 * np.clip(1 - far / 0.0045, 0, 1)) * likeness.smoothstep(p[:, 2], eyes - 0.012, eyes + 0.012)
+    rgb = rgb.copy()
+    rgb[near] = rgb[near] * (1 - cover[:, None]) + np.array(colour) * cover[:, None]
+    return rgb
+
+
+def on_hair(points, faces, corners, source):
+    """Points all over the hair where its picture is not cut out."""
+    image = bpy.data.images.load(source)
+    wide, high = image.size
+    alpha = np.array(image.pixels[:], np.float32).reshape(high, wide, 4)[..., 3]
+    bpy.data.images.remove(image)
+    shares = np.array([(a, b, 8 - a - b) for a in range(9) for b in range(9 - a)], float) / 8
+    found = []
+    for f, uv in zip(faces, corners):
+        uv = np.asarray(uv)[:, :2]
+        for k in range(1, len(f) - 1):
+            at = shares @ uv[[0, k, k + 1]]
+            solid = alpha[np.clip(at[:, 1] % 1.0 * high, 0, high - 1).astype(int), np.clip(at[:, 0] % 1.0 * wide, 0, wide - 1).astype(int)] > 0.4
+            found.append((shares @ points[[f[0], f[k], f[k + 1]]])[solid])
+    return np.concatenate(found)
 
 
 def darken(source, name, size):
@@ -1129,8 +1188,15 @@ def build(name):
         base.scale(2048, 2048)
         rgb = np.array(base.pixels[:], np.float32).reshape(2048, 2048, -1)[..., :3]
         bpy.data.images.remove(base)
-        source = save_pixels(likeness.paint(like, rgb, os.path.join(ASSETS, "designs", like.d["folder"]), points, [list(sides[k]) for k in above],
-                                            [side_uvs[k] for k in above], 1.0), like.d["skin"])
+        rgb = likeness.paint(like, rgb, os.path.join(ASSETS, "designs", like.d["folder"]), points, [list(sides[k]) for k in above],
+                             [side_uvs[k] for k in above], 1.0)
+        if name in HAIRLINES:
+            mane = [p for p in pieces if p[0] == "Hair"][0]
+            eyes = [p for p in pieces if p[0] == "Eyes"][0][-1]
+            cut_out = [f for f in sorted(os.listdir(mane[6])) if f.lower().endswith(".png") and "normal" not in f.lower()][0]
+            solid = on_hair(everything[mane[-1][0]:mane[-1][1]], mane[2], mane[3], os.path.join(mane[6], cut_out))
+            rgb = hairline(rgb, points, [list(sides[k]) for k in above], [side_uvs[k] for k in above], solid, HAIRLINES[name], everything[eyes[0]:eyes[1], 2].mean())
+        source = save_pixels(rgb, like.d["skin"])
     skin = like.d["skin"] if like else skin
     if fresh(skin):
         picture(source, skin, 2048)
