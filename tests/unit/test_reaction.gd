@@ -1,0 +1,148 @@
+extends TestCase
+## People in the street: they step aside, look, take fright, and catch their balance.
+
+const STEP: float = 1.0 / 60.0
+
+var made: Array[Person] = []
+
+
+func _somebody(number: int, steady: float = 1.0) -> Reaction:
+	var person := Person.new()
+	tree.root.add_child(person)
+	person.setup(number)
+	person.set_process(false)
+	made.append(person)
+	var one := Reaction.new(person, number)
+	one.steady = steady
+	return one
+
+
+func _drive(one: Reaction, around: Commotion, seconds: float, from: Vector3, velocity: Vector3, half: Vector2, walks: bool = false, wish: Vector3 = Vector3.ZERO) -> float:
+	var nearest: float = INF
+	var at: Vector3 = from
+	for i: int in roundi(seconds / STEP):
+		around.begin(STEP)
+		at += velocity * STEP
+		around.add(7, at, velocity, velocity if velocity != Vector3.ZERO else Vector3.FORWARD, half, walks)
+		one.step(STEP, wish, around)
+		one.person.pose(STEP)
+		if i % 30 == 0:
+			await physics_steps(1)
+		var to: Vector3 = one.person.global_position - at
+		var way: Vector3 = velocity.normalized() if velocity != Vector3.ZERO else Vector3.FORWARD
+		var out := Vector2(absf(to.cross(way).y) - half.x, absf(to.dot(way)) - half.y)
+		nearest = minf(nearest, maxf(out.x, out.y))
+	return nearest
+
+
+func _clear() -> void:
+	for person: Person in made:
+		person.free()
+	made.clear()
+
+
+func test_everybody_gets_out_of_the_way_of_a_car() -> void:
+	for number: int in 8:
+		var one: Reaction = _somebody(number)
+		one.person.rotation.y = number * 0.8
+		var nearest: float = await _drive(one, Commotion.new(), 5.0, Vector3(0.3, 0.0, 32.0), Vector3(0.0, 0.0, -11.0), Vector2(0.9, 2.2))
+		check(nearest > 0.2, "person %d is passed at %.2f m" % [number, nearest])
+		check(one.person.global_position.length() < 25.0, "and does not run out of town")
+		_clear()
+
+
+func test_nobody_minds_a_car_in_its_own_lane() -> void:
+	var one: Reaction = _somebody(3)
+	await _drive(one, Commotion.new(), 5.0, Vector3(4.5, 0.0, 32.0), Vector3(0.0, 0.0, -11.0), Vector2(0.9, 2.2))
+	check(one.person.global_position.length() < 0.05, "stays where they are, moved %.2f m" % one.person.global_position.length())
+	check(one.fright < 0.05, "and is not afraid")
+	_clear()
+
+
+func test_looks_at_a_horn_and_runs_from_a_crash() -> void:
+	var one: Reaction = _somebody(4)
+	var around := Commotion.new()
+	around.noise(Vector3(12.0, 0.0, 0.0), Commotion.HORN)
+	for i: int in 45:
+		one.step(STEP, Vector3.ZERO, around)
+		one.person.pose(STEP)
+		around.begin(STEP)
+	check(one.person.motion.life.glance.x < -0.5, "the head goes to the right, %.2f" % one.person.motion.life.glance.x)
+	check(one.is_calm(), "nobody runs from a horn")
+	for i: int in 8:
+		if i % 3 == 0:
+			around.noise(Vector3(5.0, 0.0, 0.0), Commotion.CRASH)
+		one.step(STEP, Vector3.ZERO, around)
+	check(one.mood == Reaction.Mood.FLEES, "but from a crash")
+	var spent: bool = false
+	for i: int in 60 * 20:
+		around.begin(STEP)
+		one.step(STEP, Vector3.ZERO, around)
+		if i % 60 == 0:
+			await physics_steps(1)
+		spent = spent or one.mood == Reaction.Mood.SPENT
+	check(one.person.global_position.x < -12.0, "away from it, to %.1f" % one.person.global_position.x)
+	check(spent and one.is_calm(), "gets their breath back and is calm again")
+	_clear()
+
+
+func test_pushed_they_stagger_and_stand_again() -> void:
+	for number: int in 6:
+		var one: Reaction = _somebody(number)
+		var way: Vector3 = Vector3.RIGHT.rotated(Vector3.UP, number * 1.05)
+		one.shove(way * 2.2)
+		var most: float = 0.0
+		var feet: float = 0.0
+		var before := Vector3.INF
+		for i: int in 150:
+			one.step(STEP, Vector3.ZERO, null)
+			one.person.pose(STEP)
+			most = maxf(most, one.wobble)
+			var foot: Vector3 = one.person.global_transform * one.person.joint("LeftFoot")
+			if before != Vector3.INF:
+				feet = maxf(feet, foot.distance_to(before) / STEP)
+			before = foot
+		var went: float = one.person.global_position.dot(way)
+		check(went > 0.4 and went < 1.6, "person %d goes %.2f m with the push" % [number, went])
+		check(most > 0.4, "the arms help, %.2f" % most)
+		check(feet < 9.0, "no foot jumps, %.1f m/s" % feet)
+		check(one.is_calm() and one.velocity.length() < 0.05, "and stands again")
+		_clear()
+
+
+func test_makes_way_for_somebody_on_foot() -> void:
+	var one: Reaction = _somebody(2)
+	var nearest: float = await _drive(one, Commotion.new(), 5.0, Vector3(0.05, 0.0, 5.0), Vector3(0.0, 0.0, -1.6), Vector2(0.28, 0.2), true)
+	check(nearest > 0.05, "passed at %.2f m" % nearest)
+	check(one.scare < 0.2, "without a fright")
+	_clear()
+
+
+func test_walks_where_it_is_told_to() -> void:
+	var one: Reaction = _somebody(1)
+	for i: int in 240:
+		var way: Vector3 = Vector3(4.0, 0.0, 0.0) - one.person.global_position
+		one.step(STEP, way.normalized() * 1.2 if way.length() > 0.3 else Vector3.ZERO, null)
+	check(one.person.global_position.distance_to(Vector3(4.0, 0.0, 0.0)) < 0.6, "comes there, to %s" % one.person.global_position)
+	_clear()
+
+
+func test_ten_people_cost_little() -> void:
+	var group: Array[Reaction] = []
+	for n: int in 10:
+		group.append(_somebody(n))
+		group[n].person.global_position.x = n * 2.0
+	var around := Commotion.new()
+	for n: int in 24:
+		around.add(n, Vector3(n * 4.0, 0.0, 30.0 + n), Vector3(9.0, 0.0, 0.0), Vector3.RIGHT, Vector2(0.9, 2.2))
+	var quickest: float = INF
+	for i: int in 5:
+		quickest = minf(quickest, yard())
+	var from: int = Time.get_ticks_usec()
+	for i: int in 100:
+		for one: Reaction in group:
+			one.step(STEP, Vector3.ZERO, around)
+	var each: float = (Time.get_ticks_usec() - from) / 100.0
+	print("     reactions of ten people: %.0f us a frame" % each)
+	check(each < 600.0 * slower(quickest), "%.0f us a frame" % each)
+	_clear()

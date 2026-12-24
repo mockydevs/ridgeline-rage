@@ -27,6 +27,9 @@ var _arms_speed := Vector2.ZERO
 var _glance_speed := Vector2.ZERO
 var _looks_at := Vector2.ZERO
 var _looks_for: float = 1.5
+var _follows: bool = false ## the eyes are on something
+var _turns_to: float = 0.0
+var _round: float = 0.0 ## rad the shoulders are turned to it
 var _breath: float = 0.0
 var _rests_on: float = 0.0
 var _rests_for: float = 1.0
@@ -56,6 +59,26 @@ func lands(hard: float) -> void:
 	_give_speed += hard
 
 
+## The body is thrown over: forwards, to the left; rad/s.
+func shoved(way: Vector2) -> void:
+	_lean_speed += way
+
+
+## The head follows something: to the left, down; rad from straight ahead.
+func watches(something: bool, way: Vector2) -> void:
+	_follows = something
+	if something:
+		# Behind one's back it is looked at over the nearer shoulder, and that shoulder stays the same.
+		var side: float = way.x
+		if absf(side) > 2.2 and _looks_at.x * side < 0.0 and absf(_looks_at.x) > 0.5:
+			side = -side
+		_looks_at = Vector2(clampf(side, -1.15, 1.15), way.y)
+		_looks_for = 0.6
+		_turns_to = clampf(side - _looks_at.x * 0.75, -0.55, 0.55)
+	else:
+		_turns_to = 0.0
+
+
 ## speed m/s, push m/s^2 forwards, wanted: the lean that the movement asks for.
 func step(delta: float, speed: float, push: float, turning: float, wanted: Vector2, afloat: bool) -> void:
 	var works: float = 0.7 if afloat and speed > 0.5 else clampf((speed - 2.0) / 2.6, 0.0, 1.0)
@@ -74,7 +97,8 @@ func step(delta: float, speed: float, push: float, turning: float, wanted: Vecto
 		_stand_anew()
 	shift = lerpf(shift, _rests_on if speed < 0.3 else 0.0, 1.0 - exp(-(2.2 if speed < 0.3 else 7.0) * delta))
 	_looks_for -= delta
-	if _looks_for <= 0.0:
+	_round = lerpf(_round, _turns_to, 1.0 - exp(-5.0 * delta))
+	if _looks_for <= 0.0 and not _follows:
 		_look_somewhere(speed)
 	# What hangs stays behind when the body gathers speed, and swings on when it stops.
 	var behind := Vector2(clampf(-push * 0.055, -0.45, 0.45), clampf(-speed * turning * 0.03, -0.25, 0.25))
@@ -133,6 +157,10 @@ func shape(turn: Callable, striding: float, runs: float) -> void:
 	turn.call(&"Neck", Quaternion(Vector3.UP, glance.x * 0.4) * Quaternion(Vector3.RIGHT, bow * 0.6 + give * 1.2 - air * 0.5 - glance.y * 0.4))
 	turn.call(&"Head", Quaternion(Vector3.UP, glance.x * 0.6) * Quaternion(Vector3.RIGHT, bow * 0.4 + give * 1.0 - air * 0.6 - glance.y * 0.6)
 			* Quaternion(Vector3.BACK, _tilt))
+	if absf(_round) > 0.004:
+		turn.call(&"Spine", Quaternion(Vector3.UP, _round * 0.35))
+		turn.call(&"Chest", Quaternion(Vector3.UP, _round * 0.35))
+		turn.call(&"UpperChest", Quaternion(Vector3.UP, _round * 0.3))
 	# The hip rises over the leg that carries; the trunk bends back over it and the shoulders level.
 	var rests: float = shift * (1.0 - striding)
 	turn.call(&"Spine", Quaternion(Vector3.BACK, -rests * 0.05))
