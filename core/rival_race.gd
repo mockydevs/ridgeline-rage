@@ -132,7 +132,7 @@ static func tune_for(set_: Dictionary, risk: float, skill: float = 0.0) -> Calla
 	var bold: float = risk - 0.45
 	return func(limits: RacingLine.Limits) -> void:
 		limits.lateral_use = float(set_["lateral"]) * (1.0 + 0.1 * bold + knows)
-		limits.brake_use = float(set_["brake"]) * (1.0 + 0.2 * bold + knows)
+		limits.brake_use = float(set_["brake"]) * (1.0 + 0.08 * bold + knows)
 		limits.top_speed = minf(limits.top_speed, float(set_["top"]) * (1.0 + 0.04 * bold + knows))
 		limits.landing_speed = float(set_["landing"]) * (1.0 + 0.1 * bold)
 

@@ -6,7 +6,7 @@ extends RefCounted
 
 const JOIN: float = 3.0 ## m dropped either side of each join, which the line then bridges
 const MOUTH_SPEED: float = 7.0 ## m/s off the trail and on to the shortcut: a sharp turn on to a steep drop
-const SPEED: float = 9.0 ## m/s the rest of the way down it, loose and steep as it is
+const SPEED: float = 8.0 ## m/s the rest of the way down it, loose and steep as it is
 const MOUTH: float = 30.0 ## m
 
 var line: RacingLine
