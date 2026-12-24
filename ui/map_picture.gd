@@ -4,7 +4,7 @@ extends RefCounted
 ## buildings, rails, piers, roads by kind) completely off the scene tree so it can run on a
 ## worker thread once per map. Contains no street, business or estate names.
 
-const DEFAULT_SIZE: int = 1024
+const DEFAULT_SIZE: int = 768
 
 ## Draw order (bottom to top) and style per road kind: [casing_width_px, fill_width_px, fill_color, casing_color].
 const STREET_ORDER: Array[String] = [
@@ -126,10 +126,11 @@ func render_usec() -> int:
 
 ## Returns the finished Image once (null while still running) and clears the task handle.
 func take_image() -> Image:
-	if _task_id < 0 or not is_done():
-		return null
-	WorkerThreadPool.wait_for_task_completion(_task_id)
-	_task_id = -1
+	if _task_id >= 0:
+		if not is_done():
+			return null
+		WorkerThreadPool.wait_for_task_completion(_task_id)
+		_task_id = -1
 	_mutex.lock()
 	var img: Image = _result_image
 	_result_image = null
@@ -208,37 +209,92 @@ static func _render_city(snapshot: Dictionary, size: int) -> Image:
 	var has_heights: bool = columns >= 2 and heights.size() >= columns * columns
 	var has_fields: bool = field_size >= 2 and field_data.size() >= field_size * field_size * 4
 	var field_far: float = float((info.get("fields", {}) as Dictionary).get("far", 4.0))
+	var inv_h_step: float = 1.0 / maxf(h_step, 0.0001)
+	var max_col: int = columns - 2
+	var f_scale: float = float(field_size) / maxf(half * 2.0, 0.0001)
+	var f_max: int = field_size - 1
+	var shade_k: float = 0.16 / maxf(h_step * 0.35, 1.0)
+	var h_grid_row := PackedFloat32Array()
+	h_grid_row.resize(size + 1)
 
 	for py: int in size:
 		var wz: float = -half + (float(py) + 0.5) * scale_world
+		var fz: int = clampi(int((wz + half) * f_scale), 0, f_max) if has_fields else 0
+		var f_row_off: int = fz * field_size
+		var gz_f: float = clampf((wz + half) * inv_h_step, 0.0, float(columns - 1)) if has_heights else 0.0
+		var gz_i: int = mini(int(gz_f), max_col)
+		var gz_frac: float = gz_f - float(gz_i)
+		var h_row_a: int = gz_i * columns
+		var h_row_b: int = h_row_a + columns
+		var gz_s_f: float = clampf((wz + h_step + half) * inv_h_step, 0.0, float(columns - 1)) if has_heights else 0.0
+		var gz_s_i: int = mini(int(gz_s_f), max_col)
+		var gz_s_frac: float = gz_s_f - float(gz_s_i)
+		var hs_row_a: int = gz_s_i * columns
+		var hs_row_b: int = hs_row_a + columns
 		var row_off: int = py * size * 4
+
 		for px: int in size:
 			var wx: float = -half + (float(px) + 0.5) * scale_world
-			var h: float = _sample_grid_bilinear(heights, columns, half, h_step, wx, wz) if has_heights else 1.0
-			var col: Color = CITY_LAND
-			if has_lake and h < 0.0:
-				var depth_t: float = clampf(-h / 4.5, 0.0, 1.0)
-				col = WATER_SHORE.lerp(WATER_DEEP, depth_t)
-			else:
-				if has_fields:
-					var fx: int = clampi(int((wx + half) / (half * 2.0) * float(field_size)), 0, field_size - 1)
-					var fz: int = clampi(int((wz + half) / (half * 2.0) * float(field_size)), 0, field_size - 1)
-					var fi: int = (fz * field_size + fx) * 4
-					var green_d: float = (float(field_data[fi + 1]) / 127.5 - 1.0) * field_far
-					var yard_d: float = (float(field_data[fi + 2]) / 127.5 - 1.0) * field_far
-					if green_d < 0.0:
-						col = CITY_GREEN
-					elif yard_d < 0.0:
-						col = CITY_YARD
-				if has_heights:
-					var h_e: float = _sample_grid_bilinear(heights, columns, half, h_step, wx + h_step, wz)
-					var h_s: float = _sample_grid_bilinear(heights, columns, half, h_step, wx, wz + h_step)
-					var shade: float = clampf(1.0 + ((h - h_e) * 0.65 + (h - h_s) * 0.55) / maxf(h_step * 0.35, 1.0) * 0.16, 0.86, 1.14)
-					col = Color(col.r * shade, col.g * shade, col.b * shade, 1.0)
+			var cr: float = 42.0
+			var cg: float = 50.0
+			var cb: float = 54.0
+			var h: float = 1.0
+			if has_heights:
+				var gx_f: float = clampf((wx + half) * inv_h_step, 0.0, float(columns - 1))
+				var gx_i: int = mini(int(gx_f), max_col)
+				var fx_h: float = gx_f - float(gx_i)
+				var h00: float = heights[h_row_a + gx_i]
+				var h10: float = heights[h_row_a + gx_i + 1]
+				var h01: float = heights[h_row_b + gx_i]
+				var h11: float = heights[h_row_b + gx_i + 1]
+				h = (h00 + (h10 - h00) * fx_h) * (1.0 - gz_frac) + (h01 + (h11 - h01) * fx_h) * gz_frac
+				if has_lake and h < 0.0:
+					var dt: float = clampf(-h * 0.2222, 0.0, 1.0)
+					cr = 57.0 + (35.0 - 57.0) * dt
+					cg = 107.0 + (72.0 - 107.0) * dt
+					cb = 140.0 + (98.0 - 140.0) * dt
+				else:
+					if has_fields:
+						var fx: int = clampi(int((wx + half) * f_scale), 0, f_max)
+						var fi: int = (f_row_off + fx) * 4
+						if field_data[fi + 1] < 127:
+							cr = 45.0
+							cg = 60.0
+							cb = 51.0
+						elif field_data[fi + 2] < 127:
+							cr = 57.0
+							cg = 62.0
+							cb = 57.0
+					var gx_e: int = mini(gx_i + 1, max_col)
+					var he00: float = heights[h_row_a + gx_e]
+					var he10: float = heights[h_row_a + gx_e + 1]
+					var he01: float = heights[h_row_b + gx_e]
+					var he11: float = heights[h_row_b + gx_e + 1]
+					var h_e: float = (he00 + (he10 - he00) * fx_h) * (1.0 - gz_frac) + (he01 + (he11 - he01) * fx_h) * gz_frac
+					var hs00: float = heights[hs_row_a + gx_i]
+					var hs10: float = heights[hs_row_a + gx_i + 1]
+					var hs01: float = heights[hs_row_b + gx_i]
+					var hs11: float = heights[hs_row_b + gx_i + 1]
+					var h_s: float = (hs00 + (hs10 - hs00) * fx_h) * (1.0 - gz_s_frac) + (hs01 + (hs11 - hs01) * fx_h) * gz_s_frac
+					var shade: float = clampf(1.0 + ((h - h_e) * 0.65 + (h - h_s) * 0.55) * shade_k, 0.86, 1.14)
+					cr *= shade
+					cg *= shade
+					cb *= shade
+			elif has_fields:
+				var fx2: int = clampi(int((wx + half) * f_scale), 0, f_max)
+				var fi2: int = (f_row_off + fx2) * 4
+				if field_data[fi2 + 1] < 127:
+					cr = 45.0
+					cg = 60.0
+					cb = 51.0
+				elif field_data[fi2 + 2] < 127:
+					cr = 57.0
+					cg = 62.0
+					cb = 57.0
 			var o: int = row_off + px * 4
-			buf[o] = int(clampf(col.r * 255.0, 0.0, 255.0))
-			buf[o + 1] = int(clampf(col.g * 255.0, 0.0, 255.0))
-			buf[o + 2] = int(clampf(col.b * 255.0, 0.0, 255.0))
+			buf[o] = clampi(int(cr), 0, 255)
+			buf[o + 1] = clampi(int(cg), 0, 255)
+			buf[o + 2] = clampi(int(cb), 0, 255)
 			buf[o + 3] = 255
 
 	# Piers over the lake.
@@ -316,49 +372,69 @@ static func _render_country(snapshot: Dictionary, size: int) -> Image:
 			min_h = 0.0
 			max_h = 1.0
 	var h_span: float = maxf(max_h - min_h, 1.0)
-	var step_px: int = maxi(base_size / size, 1)
-	var cover_step: int = maxi(cover_size / size, 1)
 	var cell_m: float = (half * 2.0) / float(size)
+	var inv_span_h: float = 1.0 / h_span
+	var inv_cell_m: float = 1.0 / maxf(cell_m, 0.01)
+	var step_f: float = float(base_size) / float(size)
+	var cover_f: float = float(cover_size) / float(size)
 
 	for py: int in size:
-		var hy: int = mini(py * step_px, base_size - 1)
-		var hy_s: int = mini(hy + step_px, base_size - 1)
-		var cy: int = mini(py * cover_step, cover_size - 1)
+		var hy: int = mini(int(float(py) * step_f), base_size - 1)
+		var hy_s: int = mini(hy + maxi(int(step_f), 1), base_size - 1)
+		var cy_off: int = mini(int(float(py) * cover_f), cover_size - 1) * cover_size
+		var h_row: int = hy * base_size
+		var hs_row: int = hy_s * base_size
 		var row_off: int = py * size * 4
 		for px: int in size:
-			var col: Color = COUNTRY_MID
+			var cr: float = 79.0
+			var cg: float = 75.0
+			var cb: float = 55.0
 			if has_h:
-				var hx: int = mini(px * step_px, base_size - 1)
-				var hx_e: int = mini(hx + step_px, base_size - 1)
-				var h: float = heights[hy * base_size + hx]
-				var h_e: float = heights[hy * base_size + hx_e]
-				var h_s: float = heights[hy_s * base_size + hx]
-				var t: float = clampf((h - min_h) / h_span, 0.0, 1.0)
-				col = COUNTRY_LOW.lerp(COUNTRY_MID, clampf(t * 2.0, 0.0, 1.0)) if t < 0.5 else COUNTRY_MID.lerp(COUNTRY_HIGH, clampf((t - 0.5) * 2.0, 0.0, 1.0))
-				# Subtle NW hillshade so escarpment ridges and gullies read immediately.
-				var dx: float = (h_e - h) / cell_m
-				var dz: float = (h_s - h) / cell_m
+				var hx: int = mini(int(float(px) * step_f), base_size - 1)
+				var hx_e: int = mini(hx + maxi(int(step_f), 1), base_size - 1)
+				var h: float = heights[h_row + hx]
+				var h_e: float = heights[h_row + hx_e]
+				var h_s: float = heights[hs_row + hx]
+				var t: float = clampf((h - min_h) * inv_span_h, 0.0, 1.0)
+				if t < 0.5:
+					var u: float = t * 2.0
+					cr = 58.0 + (79.0 - 58.0) * u
+					cg = 66.0 + (75.0 - 66.0) * u
+					cb = 48.0 + (55.0 - 48.0) * u
+				else:
+					var u2: float = (t - 0.5) * 2.0
+					cr = 79.0 + (93.0 - 79.0) * u2
+					cg = 75.0 + (86.0 - 75.0) * u2
+					cb = 55.0 + (73.0 - 55.0) * u2
+				var dx: float = (h_e - h) * inv_cell_m
+				var dz: float = (h_s - h) * inv_cell_m
 				var inv_n: float = 1.0 / sqrt(dx * dx + dz * dz + 1.0)
-				var light: float = (-dx * 0.55 - dz * 0.45 + 0.70) * inv_n
-				var shade: float = clampf(0.76 + light * 0.42, 0.65, 1.18)
-				col = Color(col.r * shade, col.g * shade, col.b * shade, 1.0)
+				var shade: float = clampf(0.76 + (-dx * 0.55 - dz * 0.45 + 0.70) * inv_n * 0.42, 0.65, 1.18)
+				cr *= shade
+				cg *= shade
+				cb *= shade
 				if has_c:
-					var cx: int = mini(px * cover_step, cover_size - 1)
-					var bush: float = float(cover[(cy * cover_size + cx) * 4]) / 255.0
-					if bush > 0.05:
-						var dim: float = 1.0 - bush * 0.14
-						col = Color(col.r * dim * 0.96, col.g * dim * 1.02, col.b * dim * 0.93, 1.0)
-				# Contour lines every 25 m (subtle) and every 100 m (stronger).
-				var band_minor: int = floori(h / 25.0)
-				var band_e: int = floori(h_e / 25.0)
-				var band_s: int = floori(h_s / 25.0)
-				if band_minor != band_e or band_minor != band_s:
-					var major_diff: bool = floori(h / 100.0) != floori(h_e / 100.0) or floori(h / 100.0) != floori(h_s / 100.0)
-					col = col.lerp(CONTOUR_MAJOR if major_diff else CONTOUR_MINOR, 0.48 if major_diff else 0.22)
+					var cx: int = mini(int(float(px) * cover_f), cover_size - 1)
+					var bush_b: int = cover[(cy_off + cx) * 4]
+					if bush_b > 13:
+						var dim: float = 1.0 - float(bush_b) * 0.000549
+						cr *= dim * 0.96
+						cg *= dim * 1.02
+						cb *= dim * 0.93
+				var bm: int = int(h * 0.04)
+				if bm != int(h_e * 0.04) or bm != int(h_s * 0.04):
+					if int(h * 0.01) != int(h_e * 0.01) or int(h * 0.01) != int(h_s * 0.01):
+						cr = cr * 0.52 + 31.0 * 0.48
+						cg = cg * 0.52 + 34.0 * 0.48
+						cb = cb * 0.52 + 27.0 * 0.48
+					else:
+						cr = cr * 0.78 + 42.0 * 0.22
+						cg = cg * 0.78 + 44.0 * 0.22
+						cb = cb * 0.78 + 36.0 * 0.22
 			var o: int = row_off + px * 4
-			buf[o] = int(clampf(col.r * 255.0, 0.0, 255.0))
-			buf[o + 1] = int(clampf(col.g * 255.0, 0.0, 255.0))
-			buf[o + 2] = int(clampf(col.b * 255.0, 0.0, 255.0))
+			buf[o] = clampi(int(cr), 0, 255)
+			buf[o + 1] = clampi(int(cg), 0, 255)
+			buf[o + 2] = clampi(int(cb), 0, 255)
 			buf[o + 3] = 255
 
 	# Quiet building dots in country maps.
