@@ -1183,6 +1183,11 @@ func _pose(v: TrafficVehicle) -> void:
 	var half: float = v.kind.wheelbase * 0.5
 	var nose: Vector3 = path_point(v, v.s + half, v.lateral)
 	var tail: Vector3 = path_point(v, v.s - half, v.lateral)
+	# Lanes run straight between points two metres apart, over any kink in the ground. Close to a bike
+	# that would show as tyres in the road or above it.
+	if v.body != null:
+		nose.y = float(_height.call(nose))
+		tail.y = float(_height.call(tail))
 	v.position = (nose + tail) * 0.5
 	var forward: Vector3 = (nose - tail).normalized()
 	if forward.length_squared() > 0.5:
