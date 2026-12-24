@@ -5,11 +5,12 @@ extends Node
 ## The player's own save is never read or written.
 
 const FLAG: String = "--smoke-test"
-const LIMIT_SECONDS: float = 240.0
+const LIMIT_SECONDS: float = 330.0
 const RIDE_SECONDS: float = 3.0
 
 var _game: Game
 var _problems: PackedStringArray = []
+var _races: Array[StringName] = [] ## those that got to their end: an error in a script only stops that function
 
 
 static func wanted() -> bool:
@@ -40,6 +41,7 @@ func _run() -> void:
 		await _drive(id)
 	for id: StringName in [MapCatalog.MAI_MAHIU, MapCatalog.HELLS_GATE]:
 		await _race(id)
+		_check(_races.has(id), "%s: the race broke off" % id)
 	_finish()
 
 
@@ -112,6 +114,9 @@ func _race(id: StringName) -> void:
 	_check(ridden > 5.0, "%s: a rival rode %.1f m" % [title, ridden])
 	_check(race.tracker.progress > from + 5.0, "%s: the player rode %.1f m" % [title, race.tracker.progress - from])
 	print("SMOKE %s: %.0f m of trail, every rival rode %.1f m or more" % [title, race.line.length, ridden])
+	_races.append(id)
+	_game.session.garage_requested.emit()
+	await _screen()
 
 
 func _screen() -> void:

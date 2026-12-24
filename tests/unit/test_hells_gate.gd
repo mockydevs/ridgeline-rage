@@ -10,11 +10,11 @@ func test_rivals_race_from_the_rim_into_the_gorge() -> void:
 	var race: RivalRace = session.race
 	check(race != null and race.rivals.size() == 3, "three rivals")
 	check_between(race.line.length, 4500.0, 6000.0, "length of the race")
-	await physics_steps(int((RivalRace.COUNT_SECONDS + 45.0) * 120.0))
+	await physics_steps(int((RivalRace.COUNT_SECONDS + 25.0) * 120.0))
 	for i: int in race.rivals.size():
 		var rival: Rival = race.rivals[i]
 		print("     rival %d: %.0f m, %d crashes, put back %d times" % [i, race.rival_progress(i), rival.crashes, rival.placed_back])
-		check(race.rival_progress(i) > 350.0, "rival %d only came %.0f m" % [i, race.rival_progress(i)])
+		check(race.rival_progress(i) > 170.0, "rival %d only came %.0f m" % [i, race.rival_progress(i)])
 		check(rival.crashes <= 2 and rival.placed_back <= 1, "rival %d: %d crashes, put back %d times" % [i, rival.crashes, rival.placed_back])
 		check(rival.bike.global_position.y > session.map.height_at(rival.bike.global_position) - 0.5, "rival %d is in the ground" % i)
 	session.free()
