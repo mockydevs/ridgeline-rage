@@ -24,7 +24,7 @@ WOMAN = {"gender": 0.0, "age": 0.50, "muscle": 0.50, "weight": 0.52, "proportion
 FACE = [["Eyes", "eyes", "low-poly", 512], ["Brows", "eyebrows", "eyebrow001", 512], ["Lashes", "eyelashes", "eyelashes01", 512],
         ["Teeth", "teeth", "teeth_base", 512]]
 # Cropped hair is in the picture of the skin.
-HAIR = {"woman": "afro01", "woman2": "braid01", "woman3": "bob02", "woman5": "ponytail01", "woman6": "braid01", "woman7": "afro01"}
+HAIR = {"woman": "afro01", "woman2": "braid01", "woman3": "long01", "woman5": "ponytail01", "woman6": "braid01", "woman7": "afro01"}
 # PARTY is the short top of the tracksuit over the skirt, cut to a mini.
 PARTY = "party"
 JEANS, SHORTS, SKIRT, TRACKSUIT = "female_casualsuit01", "female_casualsuit02", "female_elegantsuit01", "female_sportsuit01"
@@ -63,6 +63,13 @@ FACES = {
     "woman7": {"head/head-diamond": 0.5, "nose/nose-width3-decr": 0.4, "chin/chin-width-decr": 0.35, "mouth/mouth-upperlip-volume-incr": 0.25},
 }
 SMILE = {"expression/units/african/mouth-corner-puller": 0.22}
+# How the face moves in the game: a shape key each, 0 to 1.
+UNIT = "expression/units/african/"
+MOVES = {
+    "Talk": {UNIT + "mouth-open": 0.55, UNIT + "mouth-part-later": 0.3},
+    "Blink": {UNIT + "eye-left-closure": 1.0, UNIT + "eye-right-closure": 1.0},
+    "Smile": {UNIT + "mouth-corner-puller": 0.75, UNIT + "eye-left-slit": 0.25, UNIT + "eye-right-slit": 0.25},
+}
 # Shirt, trim, and a printed pattern or none.
 DYES = {
     "man": [(0.72, 0.70, 0.64), (0.10, 0.20, 0.32), ""], "man_b": [(0.50, 0.10, 0.08), (0.85, 0.80, 0.70), ""],
@@ -395,7 +402,18 @@ def jacket(points, faces, weights, tall):
             blurred[f] += normals[f].mean(axis=0)
         normals = blurred / np.linalg.norm(blurred, axis=1)[:, None]
     count = len(base)
-    outer = base + normals * np.where(edge, 0.030, 0.052)[:, None]
+    # A flat pad: thinner where the chest stands out, and straight across and down from there.
+    front = np.clip(normals[:, 1] * 2.0, 0, 1)
+    ahead = base[:, 1][normals[:, 1] > 0.3]
+    usual, peak = np.median(ahead), ahead.max()
+    out = np.clip((base[:, 1] - usual) / max(peak - usual, 0.03), 0, 1)
+    outer = base + normals * (np.where(edge, 0.033, 0.042) * (1 - 0.62 * out * front))[:, None]
+    ridge = base[base[:, 1].argmax(), 2]
+    # How far the pad hangs in front at each height: all of it at the ridge, less above, a little less below.
+    fall = np.where(base[:, 2] < ridge, 1 - 0.28 * np.clip((ridge - base[:, 2]) / 0.16, 0, 1), 1 - np.clip((base[:, 2] - ridge) / 0.15, 0, 1) ** 1.3)
+    across = np.sqrt(np.clip(1 - (base[:, 0] / (0.105 * tall)) ** 2, 0, 1)) ** 0.6
+    sheet = usual + (peak + 0.012 - usual) * fall * across
+    outer[:, 1] = np.where(front > 0.2, np.maximum(outer[:, 1], sheet * front + outer[:, 1] * (1 - front)), outer[:, 1])
     inner = base + normals * 0.006
     quads = [[a + count, b + count, b, a][::-1] for a, b in rim]
     verts = np.concatenate([outer, inner])
@@ -407,7 +425,7 @@ def jacket(points, faces, weights, tall):
     return verts, out_faces, corners, np.concatenate([weights[used]] * 2)
 
 
-def add_mesh(name, verts, faces, corner_uvs, weights, order, armature):
+def add_mesh(name, verts, faces, corner_uvs, weights, order, armature, moves=None):
     used = np.unique(np.concatenate([np.array(f) for f in faces]))
     remap = -np.ones(len(verts), int)
     remap[used] = np.arange(len(used))
@@ -419,6 +437,12 @@ def add_mesh(name, verts, faces, corner_uvs, weights, order, armature):
     mesh.materials.append(bpy.data.materials.get(name) or bpy.data.materials.new(name))
     ob = bpy.data.objects.new(name, mesh)
     bpy.context.collection.objects.link(ob)
+    if moves and any(np.abs(by[used]).max() > 1e-5 for by in moves.values()):
+        ob.shape_key_add(name="Basis")
+        for move, by in moves.items():
+            key = ob.shape_key_add(name=move)
+            key.data.foreach_set("co", (verts[used] + by[used]).astype(np.float32).ravel())
+            key.value = 0.0
     kept = weights[used].copy()
     # Four bones at most for each point.
     low = np.sort(kept, axis=1)[:, -4][:, None]
@@ -579,6 +603,8 @@ def build(name):
         pieces.append([what, worn, asset_faces, corners, clo[0], np.abs(clo[1]), path, size])
         hidden[covers] = True
 
+    moved = {move: maker["target_delta"](units, len(verts), "") for move, units in MOVES.items()}
+
     # Helper points, on which much of the clothing hangs, take the weights of the nearest skin.
     from mathutils.kdtree import KDTree
     skin_points = np.nonzero(in_body & (weights.sum(axis=1) > 1e-6))[0]
@@ -613,6 +639,7 @@ def build(name):
     centre = np.array([0.0, bones["Hips"][0][1], ground])
     lift = np.array([0.0, 0.0, 0.0])
     everything = (everything - centre) * scale
+    moved = {move: by * turn * scale for move, by in moved.items()}
     # The shoes stand on the ground.
     lift[2] = -everything[:, 2].min() if not len(pieces) else 0.0
     start = len(verts)
@@ -642,9 +669,12 @@ def build(name):
     bpy.ops.object.mode_set(mode="OBJECT")
 
     chosen = [k for k, f in enumerate(faces) if in_body[f].all() and not hidden[f].all()]
-    add_mesh("Skin", everything[:len(verts)], [faces[k] for k in chosen], [face_uvs[k] for k in chosen], weights, order, armature)
-    for what, _p, asset_faces, corners, _t, _s, path, size, (start, end) in pieces:
-        add_mesh(what, everything[start:end], asset_faces, corners, all_weights[start:end], order, armature)
+    add_mesh("Skin", everything[:len(verts)], [faces[k] for k in chosen], [face_uvs[k] for k in chosen], weights, order, armature, moved)
+    for what, _p, asset_faces, corners, hangs, shares, path, size, (start, end) in pieces:
+        with_face = None
+        if what in ("Brows", "Lashes", "Teeth"):
+            with_face = {move: (by[hangs] * shares[:, :, None]).sum(axis=1) for move, by in moved.items()}
+        add_mesh(what, everything[start:end], asset_faces, corners, all_weights[start:end], order, armature, with_face)
         if what == "Eyes":
             if fresh("eyes"):
                 paint_eyes(os.path.join(ASSETS, "eyes", "materials", "brown_eye.png"), "eyes", size)
@@ -685,7 +715,8 @@ def build(name):
         picture(os.path.join(folder, [f for f in os.listdir(folder) if f.endswith(".png")][0]), skin, 2048)
     bpy.ops.object.select_all(action="SELECT")
     bpy.ops.export_scene.gltf(filepath=os.path.join(OUT, name + ".glb"), export_format="GLB", use_selection=True, export_yup=True,
-                              export_skins=True, export_animations=False, export_materials="PLACEHOLDER", export_tangents=True, export_def_bones=False)
+                              export_skins=True, export_animations=False, export_materials="PLACEHOLDER", export_tangents=True, export_def_bones=False,
+                              export_morph=True, export_morph_normal=False, export_morph_tangent=False)
     print("  saved", os.path.getsize(os.path.join(OUT, name + ".glb")) // 1000, "kB")
 
 

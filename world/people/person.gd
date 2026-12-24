@@ -13,7 +13,7 @@ const WEARS: Dictionary = {
 	"man3": {"Skin": "old_african_male", "Shoes": "shoes03", "Bumps": "male_casualsuit04"},
 	"woman": {"Skin": "young_african_female", "Shoes": "shoes01", "Hair": "afro01", "Bumps": "female_casualsuit01"},
 	"woman2": {"Skin": "middleage_african_female", "Shoes": "shoes03", "Hair": "braid01", "Bumps": "female_elegantsuit01"},
-	"woman3": {"Skin": "young_african_female", "Shoes": "shoes03", "Hair": "bob02", "Bumps": "female_casualsuit01"},
+	"woman3": {"Skin": "young_african_female", "Shoes": "shoes03", "Hair": "long01", "Bumps": "female_casualsuit01"},
 	"woman4": {"Skin": "young_african_female", "Shoes": "shoes01", "Bumps": "female_casualsuit02"},
 	"woman5": {"Skin": "young_african_female", "Shoes": "shoes04", "Hair": "ponytail01", "Bumps": "female_sportsuit01"},
 	"woman6": {"Skin": "young_african_female", "Shoes": "shoes03", "Hair": "braid01", "Bumps": "female_sportsuit01"},
@@ -137,6 +137,10 @@ static func _look(called: String, part: String) -> StandardMaterial3D:
 	if ResourceLoader.exists(bumps):
 		look.normal_enabled = true
 		look.normal_texture = load(bumps)
+	if part in ["Brows", "Lashes"]:
+		# Hairs finer than a pixel: let through softly, not cut out.
+		look.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		look.alpha_antialiasing_mode = BaseMaterial3D.ALPHA_ANTIALIASING_OFF
 	look.roughness = {"Skin": 0.52, "Eyes": 0.08, "Shoes": 0.6, "Jacket": 0.55, "Teeth": 0.3, "Hair": 0.75}.get(part, 0.9)
 	if part == "Skirt":
 		look.cull_mode = BaseMaterial3D.CULL_DISABLED
