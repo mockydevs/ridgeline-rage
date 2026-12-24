@@ -221,7 +221,9 @@ func test_a_guard_goes_up_against_a_blow_seen_coming() -> void:
 	# The slowest blow there is, three times over.
 	for n: int in 3:
 		await brawl.ride(2.0)
+		brawl.rig.alongside(0, 1, -1.1)
+		await brawl.ride(Rig.DT)
 		brawl.rig.attack(0, RiderInput.Attack.KICK, 1)
 		await brawl.ride(1.5)
-	check(blocked[0] >= 2, "%d of 3 kicks met a guard" % blocked[0])
+	check(blocked[0] == 3, "%d of 3 kicks met a guard" % blocked[0])
 	await brawl.rig.free_all()
