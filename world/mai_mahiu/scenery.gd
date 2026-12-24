@@ -1,7 +1,7 @@
 class_name MaiMahiuScenery
 extends Node3D
 ## Things that stand on the ground (boulders, the highway's guard rail) and the changes to the
-## terrain's shader. All deterministic.
+## terrain's shader; also starts the road markings. All deterministic.
 
 const RAIL_OFFSET: float = 5.5 ## from the middle of the highway
 const RAIL_POST: float = 3.0
@@ -153,9 +153,40 @@ static func paint_cover(material: Terrain3DMaterial, cover: ImageTexture, floor_
 	material.set_shader_param(&"floor_heights", floor_heights)
 
 
+var _painting: int = -1 ## the worker task laying out the road markings, -1 when there is none
+var _painted: Node3D
+
+
 func build(map: MaiMahiu, info: Dictionary) -> void:
 	_build_rail(map, info)
 	_build_rocks(map)
+	# Laying out the paint takes a couple of seconds, so a worker does it while the ride goes on. It
+	# reads only the height grid; the markings are in the map's own space, like the ground.
+	var roads: Array = info["roads"]
+	_painting = WorkerThreadPool.add_task(func() -> void:
+			_painted = RoadMarkings.build(roads, func(at: Vector3) -> float: return map._local_height(at.x, at.z)))
+
+
+## Puts the road markings in place, waiting for them if they are still being laid out.
+func finish_markings() -> void:
+	if _painting < 0:
+		return
+	WorkerThreadPool.wait_for_task_completion(_painting)
+	_painting = -1
+	add_child(_painted)
+
+
+func _process(_delta: float) -> void:
+	if _painting >= 0 and WorkerThreadPool.is_task_completed(_painting):
+		finish_markings()
+
+
+## The worker must be done before the height grid it reads goes.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE and _painting >= 0:
+		WorkerThreadPool.wait_for_task_completion(_painting)
+		_painting = -1
+		_painted.free()
 
 
 # Guard rail: rusty steel along the outside of the highway's bends and above its drops.
