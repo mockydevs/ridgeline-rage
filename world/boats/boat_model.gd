@@ -28,6 +28,7 @@ const STATIONS: int = 22
 const STRAKES: Array[float] = [0.0, 0.17, 0.32, 0.45, 0.58, 0.72, 0.86, 1.0] ## the planks' edges, keel to rail
 const BENCHES: Array[float] = [-0.24, -0.06, 0.12, 0.30] ## along the boat, bow -0.5
 const HELM := Vector3(0.24, 0.0, 0.41) ## across in half beams, along in lengths
+const GRIP := Vector3(0.0, 0.288, -0.51) ## of the tiller, against the engine
 
 var engine: Node3D ## turns with the steering; null under sail
 var length: float = 7.5

@@ -32,8 +32,13 @@ var ground: Callable ## (Vector3) -> m of the ground there, in the world; unset,
 var motion := PersonMotion.new() ## of whoever is not sitting
 var sitting: bool = false: ## on something `seat` m over its feet
 	set(value):
+		if sitting and not value:
+			motion.placed()
+			_relax_hands()
 		sitting = value
 		_posed = false
+		if _sitter != null:
+			_sitter.placed()
 var seat: float = 0.4
 var swimming: bool = false: ## at the surface; the node is then at the depth Walker.FLOAT
 	set(value):
@@ -44,10 +49,10 @@ var reaching_back: bool = false ## the left hand holds something behind
 var _skeleton: Skeleton3D
 var _posed: bool = false
 var _wet: float = 0.0
+var _sitter: Sitter ## how they sit, once they have
 var _face: Dictionary = {} # move -> [[part, its key], ...]
 var _hurt: float = 0.0
 var _bloody: ShaderMaterial
-var _whole: Dictionary = {} # bone -> Transform3D, as posed, in the skeleton's space
 
 var _bones: Dictionary = {} # bone -> [index, parent's name, rest in the figure's space, its turn, own rest place]
 var _late: float = 0.0
@@ -260,9 +265,6 @@ static func _half() -> Texture2D:
 
 
 func _process(delta: float) -> void:
-	# Whoever only sits needs no new pose.
-	if sitting and _posed:
-		return
 	# Far away a few poses a second are enough, and somebody standing there needs hardly any.
 	_late += delta
 	var camera: Camera3D = get_viewport().get_camera_3d()
@@ -270,7 +272,9 @@ func _process(delta: float) -> void:
 	motion.close = away < 18.0
 	var wait: float = 0.0 if away < 18.0 else (0.05 if away < 45.0 else 0.12)
 	if wait > 0.0 and gait < 0.05 and not swimming:
-		wait = 0.3
+		wait = 0.3 if away >= 45.0 or not sitting else 0.05
+	elif away > 7.0 and gait < 0.05 and absf(turning) < 0.05 and motion.drift == Vector3.ZERO and not swimming and not sitting:
+		wait = 0.03 # the feet stay where they are: half the poses are enough
 	if _late >= wait:
 		pose(_late)
 		_late = 0.0
@@ -279,7 +283,10 @@ func _process(delta: float) -> void:
 func pose(delta: float) -> void:
 	_posed = true
 	if sitting:
-		_sit()
+		if _sitter == null:
+			_sitter = Sitter.new()
+			_sitter.setup(self)
+		_sitter.sit(delta)
 		return
 	motion.gait = gait
 	motion.turning = turning
@@ -287,56 +294,6 @@ func pose(delta: float) -> void:
 	motion.swimming = swimming
 	motion.ground = ground
 	motion.step(delta)
-
-
-## On something, hands on the knees or one behind.
-func _sit() -> void:
-	_whole.clear()
-	for bone: String in ["Hips", "Spine", "Chest", "UpperChest", "Neck", "Head", "LeftShoulder", "RightShoulder"]:
-		_turn(bone, Basis(Vector3.RIGHT, -0.10 if bone in ["Spine", "Chest", "UpperChest", "LeftShoulder", "RightShoulder"] else 0.0))
-	for side: int in 2:
-		var names: Array = LIMBS[side]
-		var out: float = -1.0 if side == 0 else 1.0
-		var thigh: float = 1.35
-		var knee: float = 1.10
-		_aim(names[0], names[1], _towards(thigh, out * 0.16))
-		_aim(names[1], names[2], _towards(thigh - knee, out * 0.03))
-		_turn(names[2], Basis(Vector3.RIGHT, (thigh - knee) * 0.45))
-		_turn(names[3], Basis(Vector3.RIGHT, 0.0))
-		var behind: bool = reaching_back and side == 0
-		var arm: float = -0.55 if behind else 0.45
-		var bend: float = -0.25 if behind else 0.75
-		var hang: float = 0.35 if behind else 0.16
-		_aim(names[4], names[5], _towards(arm, out * hang))
-		_aim(names[5], names[6], _towards(arm + bend, out * hang * (0.3 if behind else -0.6)))
-		_turn_with(names[6], names[5])
-	var hips: int = _skeleton.find_bone("Hips")
-	var rest: Vector3 = _skeleton.get_bone_rest(hips).origin
-	_skeleton.set_bone_pose_position(hips, Vector3(rest.x, seat + 0.10, rest.z))
-
-
-## A direction in the figure's space: `forward` rad from straight down to the front.
-static func _towards(forward: float, sideways: float) -> Vector3:
-	return Vector3(sideways, -cos(forward), -sin(forward)).normalized()
-
-
-## Gives a bone its rest orientation turned by `by`, all in the figure's space.
-func _turn(bone: String, by: Basis) -> void:
-	var known: Array = _bones[bone]
-	var above: Transform3D = _whole.get(known[1], _bones[known[1]][2] if known[1] != "" else Transform3D.IDENTITY)
-	var basis_now: Basis = by * (known[3] as Basis)
-	_whole[bone] = Transform3D(basis_now, above * (known[4] as Vector3))
-	_skeleton.set_bone_pose_rotation(known[0], (above.basis.orthonormalized().inverse() * basis_now).get_rotation_quaternion())
-
-
-## Points a bone at `way`, by the shortest turn from how it lies at rest.
-func _aim(bone: String, next: String, way: Vector3) -> void:
-	_turn(bone, Basis(Quaternion(((_bones[next][2] as Transform3D).origin - (_bones[bone][2] as Transform3D).origin).normalized(), way)))
-
-
-## A hand goes on in the line of its arm.
-func _turn_with(bone: String, arm: String) -> void:
-	_turn(bone, (_whole[arm] as Transform3D).basis * (_bones[arm][3] as Basis).inverse())
 
 
 ## Where a bone is now, in this node's space. For tests and for hands that hold something.
