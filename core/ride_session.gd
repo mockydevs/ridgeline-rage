@@ -49,6 +49,7 @@ var rider_script: Script = _optional(RIDER_PATH)
 var audio_script: Script = _optional(AUDIO_PATH)
 var effects_script: Script = _optional(EFFECTS_PATH)
 var start_map: StringName = MapCatalog.TEST_PARK ## set before adding to the tree
+var start_time: StringName = TimeOfDay.DAY ## set before adding to the tree; see TimeOfDay
 var start_mode: StringName = &"free" ## "race" rides against a rival, on a map with a trail
 var rival_skill: StringName = &"normal"
 var catch_up: bool = false ## the rivals' small help to whoever is far behind, on in the game
@@ -177,10 +178,13 @@ class PauseMenu extends CanvasLayer:
 
 func _ready() -> void:
 	map = RideMap.new(start_map)
-	add_child(map.node)
+	# On return from the garage Terrain3D reads its saved camera during tree entry.
+	# The camera must already be in the tree for its global transform to be valid.
 	_camera = ChaseCamera.new()
 	add_child(_camera)
 	_camera.make_current()
+	add_child(map.node)
+	TimeOfDay.apply(map.node, start_time)
 	player_input = PlayerInput.new()
 	add_child(player_input)
 	_hud = RideHud.new()
@@ -217,6 +221,7 @@ func _prepare_trail() -> void:
 	race.player_foot = _player_foot
 	race.race_seed = race_seed
 	race.traffic = _traffic
+	race.fighting = true
 	race.setup(map, bike, build, rival_skill)
 	for one: Rival in race.rivals:
 		Fighter.attach(one.bike, one.figure())
@@ -232,7 +237,7 @@ func _prepare_trail() -> void:
 			menu_requested.emit())
 	_title.offset_top = 112.0
 	_hint.offset_top = 160.0
-	_controls.text = "T: assist level   Backspace / Back: reset   Esc / Start: pause"
+	_controls.text = "T: assist level   Backspace / Back: reset   L: lights   Z / C: indicate   X: hazards   Esc / Start: pause"
 	restart_race()
 
 
@@ -282,6 +287,7 @@ func spawn_bike(p_build: BikeBuild) -> void:
 	# The visual is placed by hand from the interpolated bike transform in sync_visual.
 	_visual.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	bike.add_child(_visual)
+	_visual.player_lamps = true
 	_visual.build(spec, build.effective_look())
 
 	_camera.target = bike
@@ -427,13 +433,16 @@ func _physics_process(delta: float) -> void:
 	# Sampled once, before this step's integration reads it.
 	_current_input = player_input.sample(delta)
 	if race != null and race.holding():
-		_current_input = RiderInput.new()
+		var waiting := RiderInput.new()
+		waiting.take_lamps(_current_input)
+		_current_input = waiting
 	elif race != null and race.state == RivalRace.State.DONE:
 		# Over the line, or out of time: the rider stops, whatever is still held.
 		var stop := RiderInput.new()
 		stop.front_brake = 0.4
 		stop.rear_brake = 0.6
 		stop.steer = _current_input.steer
+		stop.take_lamps(_current_input)
 		_current_input = stop
 	bike.input = _current_input
 	if not map.inside(bike.global_position, EDGE) or bike.global_position.y < map.height_at(bike.global_position) - FALLEN:
@@ -457,6 +466,7 @@ func _process(delta: float) -> void:
 	if _race_hud != null:
 		_race_hud.show_race(race, delta)
 	_hud.show_state(bike.get_state(), _current_input.throttle, _current_input.front_brake, _surface_id())
+	_hud.show_lamps(_visual.lights)
 	_hint.visible = bike.is_crashed
 	_hint.text = "Backspace / Back to skip" if crash_stage == Crash.RECOVERING else "Backspace / Back to get up"
 	if _message_left > 0.0:
@@ -770,7 +780,7 @@ func _build_overlay() -> void:
 	root.add_child(_hint)
 
 	_controls = _label(20)
-	_controls.text = "N / P: next / previous bike   T: assist level   1-9, 0: zones   Esc / Start: pause"
+	_controls.text = "N / P: next / previous bike   T: assist level   1-9, 0: zones   L: lights   Z / C: indicate   X: hazards   Esc / Start: pause"
 	_controls.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	_controls.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_controls.offset_left = 16.0

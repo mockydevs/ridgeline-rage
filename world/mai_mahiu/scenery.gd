@@ -1,10 +1,12 @@
 class_name MaiMahiuScenery
 extends Node3D
 ## Things that stand on the ground (boulders, the highway's guard rail) and the changes to the
-## terrain's shader. All deterministic.
+## terrain's shader; also starts the road markings. All deterministic.
 
 const RAIL_OFFSET: float = 5.5 ## from the middle of the highway
 const RAIL_POST: float = 3.0
+const MOUTH_GAP: float = 11.0 ## m of rail left out round the end of a side road
+const RAIL_TURN_DOWN: float = 2.6 ## m over which an end of rail goes into the ground
 const ROCK_SHAPES: int = 4
 const ROCK_CELL: float = 400.0 ## boulders are drawn in groups this wide
 ## Brings the painted canopy to the brightness and hue of the plants, seen side by side from the rim.
@@ -110,6 +112,13 @@ const _PAINT: String = """
 			float verge = creep * (1.0 - smoothstep(0.7, 1.3, dirt)) * (1.0 - bank);
 			mat.albedo_height.rgb = mix(mat.albedo_height.rgb, grass, verge);
 		}
+		// An old highway in the sun is a pale, weathered grey, not the black of new tar.
+		if (tar < 0.6) {
+			float paved = 1.0 - smoothstep(-0.04, 0.04, tar + (grain - 0.5) * 0.45 + (ragged - 0.5) * 0.55);
+			float grey = dot(mat.albedo_height.rgb, vec3(0.3, 0.6, 0.1));
+			vec3 weathered = mix(mat.albedo_height.rgb, vec3(grey) * vec3(0.96, 1.0, 1.07), 0.7) * 1.55;
+			mat.albedo_height.rgb = mix(mat.albedo_height.rgb, weathered, paved);
+		}
 		if (tar < 2.4 && tar > -1.5) {
 			vec3 road = ground_sample(5, at, 5.0, dx, dy) * (1.0 - 0.45 * cover.g);
 			vec3 shoulder = mix(ground_sample(6, at, 3.0, dx, dy), ground_sample(2, at, 2.6, dx, dy), smoothstep(0.4, 0.6, ragged));
@@ -153,9 +162,39 @@ static func paint_cover(material: Terrain3DMaterial, cover: ImageTexture, floor_
 	material.set_shader_param(&"floor_heights", floor_heights)
 
 
+var _painting: int = -1 ## the worker task laying out the road markings, -1 when there is none
+var _painted: Array = [] ## the worker puts the markings here: it touches no node of the map
+
+
 func build(map: MaiMahiu, info: Dictionary) -> void:
 	_build_rail(map, info)
 	_build_rocks(map)
+	# Laying out the paint takes a couple of seconds, so a worker does it while the ride goes on. It
+	# reads only the height grid; the markings are in the map's own space, like the ground.
+	var roads: Array = info["roads"]
+	_painting = _paint_apart(roads, map.ground())
+
+
+## Puts the road markings in place, waiting for them if they are still being laid out.
+func finish_markings() -> void:
+	if _painting < 0:
+		return
+	WorkerThreadPool.wait_for_task_completion(_painting)
+	_painting = -1
+	add_child(_painted[0])
+
+
+func _process(_delta: float) -> void:
+	if _painting >= 0 and WorkerThreadPool.is_task_completed(_painting):
+		finish_markings()
+
+
+## The worker must be done before the height grid it reads goes.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE and _painting >= 0:
+		WorkerThreadPool.wait_for_task_completion(_painting)
+		_painting = -1
+		(_painted[0] as Node).free()
 
 
 # Guard rail: rusty steel along the outside of the highway's bends and above its drops.
@@ -185,6 +224,12 @@ func _build_rail(map: MaiMahiu, info: Dictionary) -> void:
 	var tool := SurfaceTool.new()
 	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var posts: Array[Transform3D] = []
+	# Where another road comes in, the rail stops to let it.
+	var mouths: PackedVector2Array = []
+	for road: Dictionary in info["roads"]:
+		if road["kind"] != "trunk" and RoadNet.OFFSETS.has(StringName(road["kind"])):
+			for end: Array in [road["points"][0], road["points"][-1]]:
+				mouths.append(Vector2(end[0], end[1]))
 	for road: Dictionary in info["roads"]:
 		if road["kind"] != "trunk":
 			continue
@@ -192,6 +237,7 @@ func _build_rail(map: MaiMahiu, info: Dictionary) -> void:
 		for point: Array in road["points"]:
 			line.append(Vector2(point[0], point[1]))
 		var previous: Vector3 = Vector3.INF
+		var run: PackedVector3Array = []
 		for i: int in range(4, line.size() - 4):
 			var ahead: Vector2 = (line[i + 4] - line[i]).normalized()
 			var behind: Vector2 = (line[i] - line[i - 4]).normalized()
@@ -203,14 +249,25 @@ func _build_rail(map: MaiMahiu, info: Dictionary) -> void:
 					- map._local_height(line[i].x - right.x * 14.0, line[i].y - right.y * 14.0)
 			var side: float = -signf(rise) if absf(rise) > 3.0 else (-signf(turn) if absf(turn) > 0.07 else 0.0)
 			if side == 0.0:
+				run = _end_rail(map, tool, body, run, posts)
 				previous = Vector3.INF
 				continue
 			var at2: Vector2 = line[i] + right * side * RAIL_OFFSET
+			if Array(mouths).any(func(m: Vector2) -> bool: return m.distance_to(at2) < MOUTH_GAP):
+				run = _end_rail(map, tool, body, run, posts)
+				previous = Vector3.INF
+				continue
 			var here := Vector3(at2.x, map._local_height(at2.x, at2.y), at2.y)
 			if previous != Vector3.INF and previous.distance_to(here) < 6.0:
 				_beam(tool, body, previous, here)
 				posts.append(Transform3D(Basis.IDENTITY, here + Vector3(0.0, 0.38, 0.0)))
+				if run.is_empty():
+					run.append(previous)
+				run.append(here)
+			else:
+				run = _end_rail(map, tool, body, run, posts)
 			previous = here
+		_end_rail(map, tool, body, run, posts)
 	if posts.is_empty():
 		return
 	tool.generate_normals()
@@ -223,6 +280,23 @@ func _build_rail(map: MaiMahiu, info: Dictionary) -> void:
 	post.size = Vector3(0.12, 0.8, 0.12)
 	post.material = steel
 	add_child(_scatter("Posts", post, posts, 900.0))
+
+
+## Finishes a length of rail: a post at its start, and both ends turned down into the ground, so
+## that nothing is left standing in mid-air. Returns an empty run.
+func _end_rail(map: MaiMahiu, tool: SurfaceTool, body: Node3D, run: PackedVector3Array,
+		posts: Array[Transform3D]) -> PackedVector3Array:
+	if run.size() < 2:
+		return PackedVector3Array()
+	posts.append(Transform3D(Basis.IDENTITY, run[0] + Vector3(0.0, 0.38, 0.0)))
+	for ends: Array in [[run[0], run[1]], [run[run.size() - 1], run[run.size() - 2]]]:
+		var end: Vector3 = ends[0]
+		var out: Vector3 = end - (ends[1] as Vector3)
+		out.y = 0.0
+		var tip: Vector3 = end + out.normalized() * RAIL_TURN_DOWN
+		tip.y = map._local_height(tip.x, tip.z) - 0.72
+		_beam(tool, body, end, tip)
+	return PackedVector3Array()
 
 
 ## One length of W-section beam between two posts, and its collision.
@@ -411,3 +485,12 @@ static func _scatter(label: String, mesh: Mesh, where: Array[Transform3D], range
 	node.position = centre
 	node.visibility_range_end = range_end + ROCK_CELL * 0.7
 	return node
+
+
+## Static, so that what runs on the other thread holds no reference to this node.
+static func _paint(roads: Array, height: Callable, into: Array) -> void:
+	into.append(RoadMarkings.build(roads, height))
+
+
+func _paint_apart(roads: Array, height: Callable) -> int:
+	return WorkerThreadPool.add_task(MaiMahiuScenery._paint.bind(roads, height, _painted))

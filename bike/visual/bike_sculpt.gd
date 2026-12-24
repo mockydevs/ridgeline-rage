@@ -75,6 +75,22 @@ static func mount(part: String, name: String, at: BikeLayout) -> Vector3:
 	return _fit_point(part, mounts, mounts[name], at)
 
 
+## Bounds on this layout of a part's surfaces of one material; empty when it has none. With a side,
+## only what lies more than a hand's width out to that side.
+static func material_box(part: String, material: String, at: BikeLayout, side: float = 0.0) -> AABB:
+	var box := AABB()
+	var first: bool = true
+	for surface: Dictionary in _fit(part, 0, at):
+		if surface["material"] != material:
+			continue
+		for p: Vector3 in surface["verts"]:
+			if side != 0.0 and p.x * side < 0.06:
+				continue
+			box = AABB(p, Vector3.ZERO) if first else box.expand(p)
+			first = false
+	return box
+
+
 ## A point given relative to the reference engine, moved the way the engine part is.
 static func engine_point(at: BikeLayout, rel: Vector3) -> Vector3:
 	var k: float = _cylinder_stretch(at)

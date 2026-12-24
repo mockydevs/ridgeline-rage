@@ -118,6 +118,9 @@ static func _stream(label: StringName) -> AudioStreamWAV:
 	match label:
 		&"petrol":
 			_engine(out, rng, 64.0, 0.008, 0.15, 0.25)
+		&"small_petrol":
+			# One small cylinder, revving high.
+			_engine(out, rng, 92.0, 0.0035, 0.25, 0.3)
 		&"diesel":
 			_engine(out, rng, 46.0, 0.006, 0.45, 0.4)
 		&"big_diesel":

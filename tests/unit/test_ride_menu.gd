@@ -124,12 +124,16 @@ func test_pause_garage_and_quit_on_the_real_map() -> void:
 	await _settle(game)
 	var session: RideSession = game.session
 	var at: Vector3 = session.bike.global_position
+	var camera: Camera3D = session.get_viewport().get_camera_3d()
 	_key(game, KEY_ESCAPE)
 	await tree.process_frame
 	check(tree.paused, "paused")
 	(session.get_node("PauseMenu") as CanvasLayer).get("garage_button").pressed.emit()
 	await _settle(game)
 	check(game.garage != null and game.menu == null and game.garage.ui.root.visible, "the garage, not the start screen")
+	session.map.node.tree_entered.connect(func() -> void:
+		check(camera.is_inside_tree(), "terrain can read the camera transform on return")
+	, CONNECT_ONE_SHOT)
 	game.garage.ui.back_button.pressed.emit()
 	await _settle(game)
 	check(game.session == session and session.bike.global_position.distance_to(at) < 3.0, "the same ride")

@@ -18,6 +18,9 @@ const STOP_RETURN: float = 0.25 ## share of that force given back on the way out
 const RIDER_SHIFT_RATE: float = 4.0 ## full stick units per second
 const ROLL_BACK: float = 0.8 ## m/s backwards before the rider grabs the brake
 const ROLL_BACK_BRAKE: float = 0.5
+## Past full travel a wheel may stop the bike closing on the ground and lift itself out at this
+## speed, never more: a ledge met deep in one step would otherwise fire it off like a catapult.
+const LIFT_OUT: float = 1.5 ## m/s
 const DIG_IN_SPEED: float = 3.0 ## m/s below which a fallen bike catches on the ground
 const DIG_IN_RATE: float = 4.0 ## 1/s, just before it stops
 const CRASHED_LOAD: float = 2.0 ## most a wheel of a crashed bike pushes with, in bike weights
@@ -57,6 +60,8 @@ var _com_z: float = 0.0
 var _road_speed: float = 0.0 ## rear wheel rad/s over the ground, held while airborne
 var _previous_velocity: Vector3 = Vector3.ZERO
 var _previous_contacts: int = 0
+## m/s of blow the wheels held back last step: not given to the bike, but still felt by the rider.
+var _withheld: Vector3 = Vector3.ZERO
 var _has_previous: bool = false
 var _neutral: RiderInput = RiderInput.new()
 var _rider_shape: CollisionShape3D
@@ -119,6 +124,7 @@ func reset_to(ground_transform: Transform3D) -> void:
 	_tick = 0
 	_has_previous = false
 	_previous_contacts = 0
+	_withheld = Vector3.ZERO
 	reset_physics_interpolation()
 
 
@@ -162,6 +168,7 @@ func apply_state(state: BikeState) -> void:
 	_tick = state.tick
 	air_time = 0.0
 	_has_previous = false
+	_withheld = Vector3.ZERO
 	reset_physics_interpolation()
 
 
@@ -209,6 +216,8 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 		speed_change = change.length()
 	_previous_velocity = velocity
 	_has_previous = true
+	var felt: Vector3 = change + _withheld
+	_withheld = Vector3.ZERO
 
 	_rider = move_toward(_rider, clampf(rider.weight, -1.0, 1.0), RIDER_SHIFT_RATE * dt)
 	_set_com(_com_base_z() - spec.rider_shift * _rider)
@@ -308,7 +317,7 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 		var damper: float = clampf(pitch_rate * inertia.x * Balance.PITCH_DAMPING[assist],
 				-Balance.PITCH_DAMPING_LIMIT[assist], Balance.PITCH_DAMPING_LIMIT[assist])
 		state.apply_torque(-level * damper)
-		_check_crash(state, lean, up, forward, velocity, change, grounded, was_airborne)
+		_check_crash(state, lean, up, forward, velocity, felt, grounded, was_airborne)
 
 	air_time = 0.0 if grounded else air_time + dt
 	last_step_usec = Time.get_ticks_usec() - started
@@ -371,6 +380,17 @@ func _wheelie_limit(ground_pitch: float) -> float:
 	return torque * (1.0 - smoothstep(from, from + lerpf(0.05, 0.25, asked), ground_pitch))
 
 
+## The load that, over one step, stops this wheel's end of the bike closing on the ground and sends
+## it out again at LIFT_OUT. Never less than the bike's weight, so a wheel at rest is held up.
+func _most_load(state: PhysicsDirectBodyState3D, wheel: WheelProbe, com: Vector3, dt: float) -> float:
+	var arm: Vector3 = wheel.point - state.transform.origin - com
+	var closing: float = -(state.linear_velocity + state.angular_velocity.cross(arm)).dot(wheel.normal)
+	# The mass met at that point: less than the whole bike, as the rest of it can pitch instead.
+	var twist: Vector3 = arm.cross(wheel.normal)
+	var carried: float = 1.0 / (1.0 / mass + twist.dot(state.inverse_inertia_tensor * twist))
+	return maxf(carried * (closing + LIFT_OUT) / dt, mass * Balance.GRAVITY)
+
+
 ## Suspension, spin and tyre of one wheel. Returns the change of its angular momentum.
 func _wheel(state: PhysicsDirectBodyState3D, wheel: WheelProbe, heading: Vector3, com: Vector3,
 		drive: float, brake: float, wheel_inertia: float, engine_inertia: float, dt: float) -> float:
@@ -393,6 +413,11 @@ func _wheel(state: PhysicsDirectBodyState3D, wheel: WheelProbe, heading: Vector3
 		var past: float = wheel.compression - wheel.travel
 		if past > 0.0:
 			load += STOP_RATE * past * (1.0 if wheel.compression_velocity >= 0.0 else STOP_RETURN)
+			var most: float = _most_load(state, wheel, com, dt)
+			if load > most:
+				if not is_crashed:
+					_withheld += wheel.normal * (load - most) * dt / mass
+				load = most
 		if is_crashed:
 			# Lying on its side the probe can meet the ground deep in the travel all at once. The springs
 			# only push the way they point, and never hard enough to throw the bike.

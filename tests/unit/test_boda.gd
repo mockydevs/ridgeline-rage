@@ -1,0 +1,214 @@
+extends TestCase
+## Motorcycle taxis: how they look, keep left and let others by, fall over, and wait at stages.
+
+const DT: float = 1.0 / 60.0
+
+
+func _straight(kind: String = "trunk") -> TrafficRig:
+	return TrafficRig.new(self, [TrafficRig.road(kind, [[0.0, 0.0], [900.0, 0.0]])])
+
+
+func _triangles(mesh: Mesh) -> int:
+	return (mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX] as PackedVector3Array).size() / 3
+
+
+func test_every_look_is_cheap_stands_on_the_ground_and_is_one_surface_far_off() -> void:
+	for variant: int in BodaMeshes.VARIANTS:
+		for state: int in BodaMeshes.State.size():
+			var look: Dictionary = BodaMeshes.look(variant, state as BodaMeshes.State)
+			var near: int = 0
+			for part: String in ["Body", "Wheel_F", "Wheel_R"]:
+				if look.has(part):
+					near += _triangles(look[part])
+			check(near <= 28000, "variant %d state %d: %d triangles close up" % [variant, state, near])
+			var far: ArrayMesh = look["Far"]
+			# A bike left empty at the roadside has nobody to take to the grass.
+			check(_triangles(far) <= 1500, "variant %d state %d: %d triangles far off" % [variant, state, _triangles(far)])
+			check(far.get_surface_count() == 1, "more than one draw call far off")
+			var box: AABB = (look["Body"] as Mesh).get_aabb()
+			check(box.position.y > -0.12, "variant %d state %d reaches %.2f m under the ground" % [variant, state, box.position.y])
+			check(box.end.y < 1.95, "variant %d state %d stands %.2f m tall" % [variant, state, box.end.y])
+	# Someone sat on the ground is not as tall as someone astride.
+	var sat: AABB = (BodaMeshes.look(0, BodaMeshes.State.FALLEN_PEOPLE)["Body"] as Mesh).get_aabb()
+	check(sat.end.y < 1.1 and sat.position.y < 0.2, "people by a fallen boda: %s" % sat)
+
+
+func test_keeps_to_the_left_edge_and_lets_a_faster_vehicle_by_without_touching() -> void:
+	for faster: StringName in [&"saloon", &"truck"]:
+		var rig: TrafficRig = _straight()
+		var lane: Dictionary = rig.lane_at(100.0, -2.2, Vector3.RIGHT)
+		var boda: TrafficVehicle = rig.traffic.spawn(&"boda", lane["lane"], lane["s"], 9.0)
+		boda.stop_at = -1.0
+		boda.eagerness = 0.6
+		for step: int in 120:
+			rig.traffic.step(DT)
+		# Travelling east, left is north, -Z.
+		check(boda.position.z < -3.0, "%s: boda at z %.2f, not by the left edge" % [faster, boda.position.z])
+		var behind: Dictionary = rig.lane_at(40.0, -2.2, Vector3.RIGHT)
+		var v: TrafficVehicle = rig.traffic.spawn(faster, behind["lane"], behind["s"], 14.0)
+		var hit: bool = false
+		for step: int in 3000:
+			rig.traffic.step(DT)
+			hit = hit or TrafficRig.collide(v, boda)
+			if v.position.x - boda.position.x > 30.0:
+				break
+		check(not hit, "%s ran into the boda" % faster)
+		check(v.position.x > boda.position.x + 25.0, "%s never got by: %.0f behind %.0f" % [faster, v.position.x, boda.position.x])
+		rig.close()
+
+
+func test_ridden_into_it_falls_stops_and_leaves_nobody_in_the_air() -> void:
+	var rig: TrafficRig = _straight()
+	var lane: Dictionary = rig.lane_at(100.0, -2.2, Vector3.RIGHT)
+	var boda: TrafficVehicle = rig.traffic.spawn(&"boda", lane["lane"], lane["s"], 10.0)
+	boda.colour = 0
+	var view := VehicleView.new()
+	tree.root.add_child(view)
+	view.build(boda)
+	var rider := rig.bike(boda.position + Vector3(2.0, 0.0, 0.0), true) as RigidBody3D
+	rider.linear_velocity = Vector3(-6.0, 0.0, 0.0)
+	for step: int in 240:
+		rider.global_position += rider.linear_velocity * DT
+		rig.traffic.step(DT)
+		view.show_vehicle(boda, 10.0, Vector3.ZERO, DT)
+		if step == 1:
+			check(boda.down >= 0.0, "not knocked over")
+			check(view.find_child("Fallen", false, false) != null, "the riders are not on the ground at once")
+	check(boda.speed < 0.1, "still doing %.1f m/s" % boda.speed)
+	var bike: Node3D = view.find_child("Lean", false, false)
+	check(bike.rotation.z > 1.2, "the bike is not lying down: %.2f rad" % bike.rotation.z)
+	for node: Node in view.find_children("Body", "MeshInstance3D", true, false):
+		var mesh := node as MeshInstance3D
+		var box: AABB = mesh.global_transform * mesh.mesh.get_aabb()
+		check(box.position.y < 0.25, "something is left in the air: lowest point %.2f m" % box.position.y)
+	view.free()
+	rig.close()
+
+
+func test_the_ones_waiting_stand_upright_clear_of_every_lane() -> void:
+	var map := MaiMahiu.new()
+	tree.root.add_child(map)
+	var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(MaiMahiu.DATA_DIR.path_join("map.json")))
+	var traffic := Traffic.new()
+	traffic.drawing = false
+	traffic.setup(data["roads"], Callable(map, &"height_at"), 3)
+	tree.root.add_child(traffic)
+	traffic.set_physics_process(false)
+	BodaStages.fill(traffic)
+	check(traffic.parked.size() >= 4, "only %d waiting on the whole map" % traffic.parked.size())
+	for v: TrafficVehicle in traffic.parked:
+		check(v.basis.y.y > 0.99 and v.speed == 0.0, "not standing upright and still")
+		check_near(v.position.y, map.height_at(v.position), 0.05, "off the ground")
+		for lane: RoadNet.Lane in traffic.net.lanes:
+			for i: int in lane.points.size() - 1:
+				var p: Vector3 = Geometry3D.get_closest_point_to_segment(v.position, lane.points[i], lane.points[i + 1])
+				if p.distance_to(v.position) < 2.4:
+					check(false, "a parked boda %.1f m from the middle of a lane at %s" % [p.distance_to(v.position), v.position.round()])
+	traffic.free()
+	map.free()
+
+
+func test_five_minutes_of_bodas_among_the_traffic_without_a_touch() -> void:
+	var rig := TrafficRig.new(self, [TrafficRig.road("trunk", [[0.0, 0.0], [600.0, 0.0], [600.0, 500.0]]),
+			TrafficRig.road("tertiary", [[300.0, 0.0], [300.0, 400.0]])], TrafficRig.flat, 7)
+	rig.traffic.spawning = true
+	rig.traffic.limit = 16
+	rig.bike(Vector3(330.0, 1.0, 40.0))
+	var bodas: Dictionary = {}
+	var hits: PackedStringArray = []
+	var off_left: int = 0
+	var looks: int = 0
+	for step: int in 3000:
+		rig.traffic.step(0.1)
+		var list: Array[TrafficVehicle] = rig.traffic.vehicles
+		# The rig's roads hold few places to start from: keep a fair number of bodas on them.
+		if step % 100 == 0:
+			var from: Dictionary = rig.lane_at(40.0 + (step % 500), -2.2, Vector3.RIGHT)
+			if not from.is_empty():
+				rig.traffic.spawn(&"boda", from["lane"], from["s"], -1.0)
+		for i: int in list.size():
+			var v: TrafficVehicle = list[i]
+			if v.kind.id != &"boda":
+				continue
+			bodas[v.id] = true
+			var lane: RoadNet.Lane = rig.traffic.net.lanes[v.route[0]]
+			if lane.node < 0 and v.passing_left <= 0.0 and v.s > 30.0 and lane.length - v.s > 30.0:
+				looks += 1
+				off_left += int(v.lateral > -0.2)
+			for other: TrafficVehicle in list:
+				if other != v and TrafficRig.collide(v, other) and hits.size() < 6:
+					hits.append("%.0f s: boda and %s at %s" % [step * 0.1, other.kind.id, v.position.round()])
+	check(bodas.size() >= 5, "only %d bodas rode" % bodas.size())
+	check(hits.is_empty(), "%s" % [hits])
+	check(looks > 100 and off_left < looks / 20, "%d of %d looks not on the left" % [off_left, looks])
+	rig.close()
+
+
+func test_every_stage_has_a_shade_on_level_clear_ground() -> void:
+	var map := MaiMahiu.new()
+	tree.root.add_child(map)
+	var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(MaiMahiu.DATA_DIR.path_join("map.json")))
+	var traffic := Traffic.new()
+	traffic.drawing = false
+	traffic.setup(data["roads"], Callable(map, &"height_at"), 3)
+	traffic.bush = Callable(map, &"bush_cover")
+	var lines: Array[Curve3D] = [map.trail()]
+	lines.append_array(map.shortcuts())
+	for line: Curve3D in lines:
+		traffic.trails.append(line.get_baked_points())
+		traffic.net.add_crossings(line.get_baked_points())
+	tree.root.add_child(traffic)
+	traffic.set_physics_process(false)
+	BodaStages.fill(traffic)
+	check(traffic.stages.size() >= 2, "only %d stages" % traffic.stages.size())
+	var roads_at: Dictionary = {}
+	for stage: Dictionary in traffic.stages:
+		var roads: Array = roads_at.get_or_add(stage["anchor"], [])
+		check(not stage["piece"] in roads, "two stages on one road at one junction")
+		roads.append(stage["piece"])
+		check(roads.size() <= 2, "%d stages at one junction" % roads.size())
+	for stage: Dictionary in traffic.stages:
+		var frame: Transform3D = stage["frame"]
+		var where: Vector3 = frame.origin.round()
+		# Past the detailed map there is no verge or plants, and the road breaks off.
+		check(maxf(absf(frame.origin.x), absf(frame.origin.z)) <= MaiMahiu.HALF - 40, "a stage at the map's edge: %s" % where)
+		var waiting: int = (stage["bikes"] as Array).size()
+		check(waiting >= 2 and waiting <= 6, "%d bodas at %s" % [waiting, where])
+		var shade: Node3D = BodaShade.build(stage["kind"], stage["paint"], frame)
+		check(shade.find_child("Solid", false, false).get_child_count() >= 6, "nothing solid at %s" % where)
+		shade.free()
+		for x: float in [-3.75, -1.25, 1.25, 3.75]:
+			for z: float in [-1.6, 0.0, 1.6]:
+				var foot: Vector3 = frame * Vector3(x, 0.0, z)
+				check(absf(foot.y - map.height_at(foot)) <= 0.055,
+						"floor %.2f m off the ground at %s" % [foot.y - map.height_at(foot), where])
+		for x: float in [-4.4, 0.0, 4.4]:
+			for z: float in [-1.8, 1.0, 4.5]:
+				var p: Vector3 = frame * Vector3(x, 0.0, z)
+				p.y = map.height_at(p)
+				check(traffic.net.near(p, 2.4).is_empty(), "a plot reaches into a lane at %s" % where)
+				for trail: PackedVector3Array in traffic.trails:
+					for q: Vector3 in trail:
+						if Vector2(q.x - p.x, q.z - p.z).length() < 5.5:
+							check(false, "a plot on the racing line at %s" % where)
+	# Nothing grows in a plot.
+	var planting: MapPlanting = map.plants().planting
+	map.clear_ground(BodaStages.clearings(traffic))
+	for stage: Dictionary in traffic.stages:
+		var frame: Transform3D = stage["frame"]
+		var inverse: Transform3D = frame.affine_inverse()
+		var grown: int = 0
+		for big: bool in [true, false]:
+			var size: int = MapPlanting.BIG_TILE if big else MapPlanting.SMALL_TILE
+			for dx: float in [-6.0, 6.0]:
+				for dz: float in [-6.0, 6.0]:
+					var tile := Vector2i(floori((frame.origin.x + dx) / size), floori((frame.origin.z + dz) / size))
+					var made: Dictionary = planting.big_tile(tile) if big else planting.small_tile(tile)
+					for cell: Vector2i in made["cells"]:
+						for buffer: PackedFloat32Array in (made["cells"][cell] as Dictionary).values():
+							for i: int in range(0, buffer.size(), MapPlanting.STRIDE):
+								var local: Vector3 = inverse * Vector3(buffer[i + 3], frame.origin.y, buffer[i + 11])
+								grown += int(absf(local.x) < 4.4 and local.z > -1.8 and local.z < 4.6)
+		check(grown == 0, "%d plants inside the plot at %s" % [grown, frame.origin.round()])
+	traffic.free()
+	map.free()

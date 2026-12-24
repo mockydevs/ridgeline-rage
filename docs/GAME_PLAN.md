@@ -405,6 +405,14 @@ Each region becomes a small free-roam area (about 4 x 4 km) with a market town, 
 ### Idea list for later
 Ideas worth keeping that are not planned yet: photo safaris paid by a wildlife magazine, a legendary ghost rider on foggy nights, a rhino guard mission with the rangers, a volcano-crater race, a storm-chasing courier job, a village football match won by whoever brings the ball in time, a radio host who comments on what you did, a rival who copies your bike, a wedding convoy, a lost child's goat, a street-food tour, and a fundi apprenticeship. New ideas go here first, then get chosen by how fun and how costly they are.
 
+## 7E. Names
+
+Riders have Kenyan names: mostly first and last names used by Kenya's communities, with a Swahili
+biker nickname. Players name themselves and the three rivals. Communities are only a way to browse
+names and never touch skill, looks, teams, missions or police; none is shown beside a character.
+The same `CharacterName` will serve police, traffic riders and people on foot. Rules and how to add
+names: [NAMES.md](NAMES.md).
+
 ## 8. World
 
 **Setting: the real Kenya.** A Kenyan who knows the place should recognise it: the shape of the hills, the bend in the road, the view, the plants and the light. Land and roads come from real map data; only the racing trails are designed, on ground that is really there.

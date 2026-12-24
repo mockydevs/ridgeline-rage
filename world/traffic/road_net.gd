@@ -60,6 +60,8 @@ class Crossing extends RefCounted:
 var lanes: Array[Lane] = []
 var node_positions: PackedVector3Array = PackedVector3Array()
 var node_degrees: PackedInt32Array = PackedInt32Array()
+## Every road piece between junctions as it is driven: {kind, points (the smoothed middle, uncut), ends}.
+var pieces: Array[Dictionary] = []
 var _height: Callable
 var _cells: Dictionary = {} # Vector2i -> PackedInt32Array of lane id << 16 | point
 
@@ -196,6 +198,7 @@ func _make_lanes(lines: Array) -> void:
 	for n: int in lines.size():
 		var kind: StringName = lines[n][0]
 		var centre: PackedVector2Array = _smoothed(lines[n][1])
+		pieces.append({"kind": kind, "points": centre, "ends": ends[n]})
 		var total: float = _length(centre)
 		var trims: Array[float] = [0.0, 0.0]
 		for end: int in 2:
@@ -332,6 +335,16 @@ static func _cut(line: PackedVector2Array, from: float, to: float) -> PackedVect
 			result.append(line[i].lerp(line[i + 1], clampf((to - done) / span, 0.0, 1.0)))
 		done += span
 	return result
+
+
+## The middle of a road as traffic and paint follow it, from its points [x, z].
+static func centre_line(points: Array) -> PackedVector2Array:
+	var line := PackedVector2Array()
+	for p: Array in points:
+		var at := Vector2(p[0], p[1])
+		if line.is_empty() or line[-1].distance_to(at) > 0.05:
+			line.append(at)
+	return _smoothed(line) if line.size() > 1 else line
 
 
 ## Evenly spaced and with the digitising corners taken off; the ends stay where they are.
