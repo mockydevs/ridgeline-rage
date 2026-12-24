@@ -80,6 +80,12 @@ func _ready() -> void:
 
 
 ## What grows here is the map's own data: the game's plants, placed by this map's rules.
+## Bares some circles of ground (x, z, radius), as where people stand about all day.
+func clear_ground(circles: PackedVector3Array) -> void:
+	if _plants != null:
+		_plants.clear_ground(circles)
+
+
 func _build_plants() -> void:
 	var planting := MapPlanting.new()
 	var lines: Array = []

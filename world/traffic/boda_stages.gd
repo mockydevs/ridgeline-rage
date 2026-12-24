@@ -5,9 +5,44 @@ extends RefCounted
 
 const SHOWN: float = 220.0 ## m from the camera within which they are drawn
 const HALF_ROAD: Dictionary = {&"trunk": 4.6, &"tertiary": 3.4, &"unclassified": 2.6}
-const BEYOND: float = 1.2 ## m past the road's edge
+const BEYOND: float = 1.9 ## m past the road's edge
 const CLEAR: float = 2.45 ## m at least from the middle of any lane
 const APART: float = 1.15 ## m between bodas in the row
+const TRODDEN: float = 1.7 ## m of bare earth round each
+const CLEARED: float = 3.0 ## m round each with no grass or bush
+const EARTH: String = """
+shader_type spatial;
+render_mode blend_mix, depth_draw_never, cull_disabled, shadows_disabled;
+
+varying vec3 at;
+
+float hash(vec2 p) {
+	return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453);
+}
+
+float noise(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0)), f.x), f.y);
+}
+
+void vertex() {
+	at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	vec4 seen = MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
+	seen.xyz *= 0.997;
+	POSITION = PROJECTION_MATRIX * seen;
+}
+
+void fragment() {
+	float broad = noise(at.xz * 1.7);
+	float fine = noise(at.xz * 14.0);
+	ALBEDO = mix(vec3(0.17, 0.095, 0.05), vec3(0.29, 0.18, 0.10), broad * 0.7 + fine * 0.3);
+	ROUGHNESS = 1.0;
+	SPECULAR = 0.1;
+	ALPHA = clamp(COLOR.a * 1.5 - (noise(at.xz * 4.0) * 0.5 + fine * 0.2), 0.0, 1.0);
+}
+"""
 
 
 static func fill(traffic: Traffic) -> void:
@@ -20,6 +55,8 @@ static func fill(traffic: Traffic) -> void:
 		rng.seed = 40 + node
 		var wanted: int = rng.randi_range(2, 4)
 		for place: Array in _row(traffic, node, wanted):
+			# Nobody lines up exactly.
+			var face: Vector3 = (place[1] as Vector3).rotated(Vector3.UP, rng.randf_range(-0.3, 0.3))
 			var v := TrafficVehicle.new()
 			v.kind = VehicleKinds.of(&"boda")
 			v.id = next_id
@@ -28,12 +65,54 @@ static func fill(traffic: Traffic) -> void:
 			v.front = v.kind.length * 0.5
 			v.back = v.kind.length * 0.5
 			v.position = place[0]
-			v.basis = Basis.looking_at(place[1])
+			v.basis = Basis.looking_at(face)
 			# The first always has its rider by it; one in three of the rest has stepped away.
 			v.stage = 2 if rng.randf() < 0.33 and v.id != -2 else 1
 			v.colour = rng.randi_range(0, BodaMeshes.VARIANTS - 1)
 			v.halt = 1000.0
 			traffic.parked.append(v)
+
+
+## The trodden ground of the stages that have been filled, as circles (x, z, radius).
+static func circles(traffic: Traffic, radius: float) -> PackedVector3Array:
+	var found := PackedVector3Array()
+	for v: TrafficVehicle in traffic.parked:
+		found.append(Vector3(v.position.x, v.position.z, radius))
+	return found
+
+
+## Bare earth under the stages, ragged at its edges and lying on the ground.
+static func earth(traffic: Traffic) -> MeshInstance3D:
+	const CELL: float = 0.4
+	var spots: PackedVector3Array = circles(traffic, TRODDEN)
+	var cells: Dictionary = {}
+	for spot: Vector3 in spots:
+		for x: int in range(floori((spot.x - spot.z) / CELL), ceili((spot.x + spot.z) / CELL)):
+			for z: int in range(floori((spot.y - spot.z) / CELL), ceili((spot.y + spot.z) / CELL)):
+				cells[Vector2i(x, z)] = true
+	var tool_ := SurfaceTool.new()
+	tool_.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for cell: Vector2i in cells:
+		for corner: Vector2i in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(1, 1), Vector2i(0, 0), Vector2i(1, 1), Vector2i(0, 1)]:
+			var p: Vector2 = Vector2(cell + corner) * CELL
+			var strength: float = 0.0
+			for spot: Vector3 in spots:
+				strength = maxf(strength, 1.0 - smoothstep(spot.z * 0.45, spot.z, p.distance_to(Vector2(spot.x, spot.y))))
+			tool_.set_color(Color(1.0, 1.0, 1.0, strength))
+			tool_.set_normal(Vector3.UP)
+			tool_.add_vertex(Vector3(p.x, float(traffic._height.call(Vector3(p.x, 0.0, p.y))) + 0.015, p.y))
+	var shader := Shader.new()
+	shader.code = EARTH
+	var material := ShaderMaterial.new()
+	material.shader = shader
+	material.render_priority = -2
+	var patch := MeshInstance3D.new()
+	patch.name = "StageEarth"
+	patch.mesh = tool_.commit()
+	if patch.mesh != null:
+		patch.mesh.surface_set_material(0, material)
+	patch.visibility_range_end = SHOWN
+	return patch
 
 
 ## [position, way it faces] for a row beside one of the roads of a junction, side roads first: they

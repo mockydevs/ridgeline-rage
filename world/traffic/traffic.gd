@@ -110,6 +110,13 @@ static func for_map(map: RideMap, share: float = 1.0, seed_value: int = 1, race:
 		BodaMeshes.warm_apart()
 	for line: Curve3D in lines:
 		traffic.net.add_crossings(line.get_baked_points())
+	# The stages are laid out with the map, so that the grass is never seen to vanish from them.
+	if traffic.drawing:
+		traffic._staged = true
+		BodaStages.fill(traffic)
+		if map.node.has_method(&"clear_ground"):
+			map.node.call(&"clear_ground", BodaStages.circles(traffic, BodaStages.CLEARED))
+		traffic.add_child(BodaStages.earth(traffic))
 	return traffic
 
 
@@ -1321,7 +1328,7 @@ func _process(delta: float) -> void:
 		if v.down >= 0.0:
 			v.down += delta
 		var far: float = eye.distance_to(v.position)
-		if v.view == null and far < BodaStages.SHOWN and is_inside_tree():
+		if v.view == null and far < BodaStages.SHOWN and is_inside_tree() and not BodaMeshes.baking():
 			_show(v)
 		elif v.view != null and far > BodaStages.SHOWN + 30.0:
 			v.view.queue_free()

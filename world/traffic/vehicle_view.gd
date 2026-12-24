@@ -9,6 +9,9 @@ const CONTACT: String = """
 shader_type spatial;
 render_mode unshaded, blend_mix, depth_draw_never, shadows_disabled;
 
+uniform float front_z = -0.645;
+uniform float rear_z = 0.645;
+
 void vertex() {
 	vec4 seen = MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
 	seen.xyz *= 0.997;
@@ -17,13 +20,14 @@ void vertex() {
 
 void fragment() {
 	vec2 p = (UV - 0.5) * vec2(1.0, 2.3);
-	float body = 1.0 - smoothstep(0.35, 1.0, length(p * vec2(1.5, 0.88)));
+	float body = 1.0 - smoothstep(0.5, 1.0, length(p * vec2(1.6, 0.88)));
 	float tyres = 0.0;
-	for (float z = -0.645; z < 0.7; z += 1.29) {
-		tyres = max(tyres, 1.0 - smoothstep(0.1, 1.0, length((p - vec2(0.0, z)) * vec2(11.0, 4.5))));
+	for (int n = 0; n < 2; n++) {
+		float z = n == 0 ? front_z : rear_z;
+		tyres = max(tyres, 1.0 - smoothstep(0.35, 1.0, length((p - vec2(0.0, z)) * vec2(6.5, 3.6))));
 	}
 	ALBEDO = vec3(0.0);
-	ALPHA = max(body * 0.8, tyres * 0.95);
+	ALPHA = max(body * 0.85, tyres * 0.97);
 }
 """
 const LOD_NEAR: float = 45.0
@@ -62,6 +66,14 @@ var _lamp_levels := Vector4.ZERO
 var _fallen: Node3D
 
 
+## Set by whoever sets the time of day: after dark everybody drives with their lamps on.
+static var dark: bool = false
+
+
+static func lamps_on(kind: VehicleKinds.Kind) -> bool:
+	return dark or kind.lamps_on
+
+
 func build(v: TrafficVehicle) -> void:
 	name = "%s_%d" % [v.kind.id, v.id]
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
@@ -95,7 +107,7 @@ func _build_boda(v: TrafficVehicle) -> void:
 	# right under it, where it stands.
 	var patch := MeshInstance3D.new()
 	patch.name = "Contact"
-	patch.mesh = _contact_mesh()
+	patch.mesh = _contact_mesh(BodaMeshes.look(v.colour, state)["wheels"])
 	patch.position.y = 0.025
 	_range(patch, 0.0, LOD_NEAR, false)
 	add_child(patch)
@@ -104,13 +116,15 @@ func _build_boda(v: TrafficVehicle) -> void:
 static var _contact: Mesh
 
 
-static func _contact_mesh() -> Mesh:
+static func _contact_mesh(wheels: Array) -> Mesh:
 	if _contact == null:
 		var shader := Shader.new()
 		shader.code = CONTACT
 		var material := ShaderMaterial.new()
 		material.shader = shader
 		material.render_priority = -1
+		material.set_shader_parameter(&"front_z", (wheels[0] as Vector3).z)
+		material.set_shader_parameter(&"rear_z", (wheels[1] as Vector3).z)
 		var plane := PlaneMesh.new()
 		plane.size = Vector2(1.0, 2.3)
 		plane.material = material
@@ -146,7 +160,7 @@ static func _piece(into: Node3D, label: String, mesh: Mesh) -> MeshInstance3D:
 ## A boda leans into its bends; knocked over, it lies on its left side and its people sit beside it.
 func _show_boda(v: TrafficVehicle, distance: float, blink: bool, delta: float) -> void:
 	# As on the rest of the traffic: tail lamps with the headlights, brighter for braking.
-	var lit := Vector4(1.6 if v.kind.lamps_on else 0.0, 3.5 if v.braking else (0.7 if v.kind.lamps_on else 0.0),
+	var lit := Vector4(1.6 if lamps_on(v.kind) else 0.0, 3.5 if v.braking else (0.7 if lamps_on(v.kind) else 0.0),
 			4.5 if v.indicator < 0 and blink else 0.0, 4.5 if v.indicator > 0 and blink else 0.0)
 	if v.down >= 0.0:
 		lit = Vector4.ZERO
@@ -353,9 +367,9 @@ func show_vehicle(v: TrafficVehicle, distance: float, shift: Vector3, delta: flo
 	if v.kind.group == &"boda":
 		_show_boda(v, distance, blink, delta)
 		return
-	_light(&"light_front", 2 if v.kind.lamps_on else 0)
+	_light(&"light_front", 2 if lamps_on(v.kind) else 0)
 	# With the headlights lit the tail lamps are too, and brighten for braking.
-	_light(&"light_brake", 2 if v.braking else (1 if v.kind.lamps_on else 0))
+	_light(&"light_brake", 2 if v.braking else (1 if lamps_on(v.kind) else 0))
 	_light(&"light_turn_L", 2 if v.indicator < 0 and blink else 0)
 	_light(&"light_turn_R", 2 if v.indicator > 0 and blink else 0)
 	if distance > MOVING_PARTS:
