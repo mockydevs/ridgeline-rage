@@ -2,21 +2,20 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cqm6hcr415dt6"
-path.s3tc="res://.godot/imported/mixed_male_normal.jpg-c8f1f467f1366844869d15c628bbbb39.s3tc.ctex"
+uid="uid://dfmpyqeri2onn"
+path="res://.godot/imported/designed_male.jpg-a90b4b3279c6d3a4b4d7797d3cd66cc8.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
-"vram_texture": true
+"vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/people/mixed_male_normal.jpg"
-dest_files=["res://.godot/imported/mixed_male_normal.jpg-c8f1f467f1366844869d15c628bbbb39.s3tc.ctex"]
+source_file="res://assets/people/designed_male.jpg"
+dest_files=["res://.godot/imported/designed_male.jpg-a90b4b3279c6d3a4b4d7797d3cd66cc8.ctex"]
 
 [params]
 
-compress/mode=2
+compress/mode=0
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7

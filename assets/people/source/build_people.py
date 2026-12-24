@@ -24,7 +24,7 @@ WOMAN = {"gender": 0.0, "age": 0.50, "muscle": 0.50, "weight": 0.52, "proportion
 FACE = [["Eyes", "eyes", "low-poly", 1024], ["Brows", "eyebrows", "eyebrow001", 512], ["Lashes", "eyelashes", "eyelashes01", 512],
         ["Teeth", "teeth", "teeth_base", 512]]
 # Cropped hair is in the picture of the skin.
-HAIR = {"woman": "afro01", "woman2": "braid01", "woman3": "long01", "woman5": "ponytail01", "woman6": "braid01", "woman7": "afro01"}
+HAIR = {"woman": "ponytail01", "woman2": "braid01", "woman3": "long01", "woman5": "ponytail01", "woman6": "braid01", "woman7": "afro01"}
 # PARTY is the short top of the tracksuit over the skirt, cut to a mini.
 PARTY = "party"
 JEANS, SHORTS, SKIRT, TRACKSUIT = "female_casualsuit01", "female_casualsuit02", "female_elegantsuit01", "female_sportsuit01"
@@ -44,7 +44,8 @@ PEOPLE = {
 # Skins that are mixed out of two of the pack's: the first, the second, how much of the second. The
 # cropped hair is always the first one's.
 SKINS = {
-    "mixed_male": ("young_african_male", "young_caucasian_male", 0.38), "brown_male": ("middleage_african_male", "middleage_asian_male", 0.40),
+    "mixed_male": ("young_african_male", "young_caucasian_male", 0.38),  # under the designed face
+    "brown_male": ("middleage_african_male", "middleage_asian_male", 0.40),
     "fair_male": ("old_african_male", "old_caucasian_male", 0.85), "tan_female": ("young_african_female", "young_caucasian_female", 0.40),
     "olive_female": ("young_african_female", "young_caucasian_female2", 0.60), "fair_female": ("young_african_female", "young_caucasian_female2", 0.88),
     "asian_female": ("young_african_female", "young_asian_female", 0.75),
@@ -92,10 +93,10 @@ CROPPED = {"man": 0.0050, "man2": 0.0035, "man3": 0.0030, "woman4": 0.0065}
 SHELLS = 10
 # Shirt, trim, and a printed pattern or none.
 DYES = {
-    "man": [(0.80, 0.80, 0.78), (0.06, 0.07, 0.09), ""], "man_b": [(0.06, 0.07, 0.08), (0.45, 0.46, 0.48), ""],
+    "man": [(0.17, 0.30, 0.36), (0.14, 0.26, 0.31), ""], "man_b": [(0.06, 0.07, 0.08), (0.45, 0.46, 0.48), ""],
     "man2": [(0.12, 0.28, 0.20), (0.70, 0.60, 0.30), ""], "man2_b": [(0.10, 0.18, 0.34), (0.80, 0.80, 0.78), ""],
     "man3": [(0.16, 0.24, 0.40), (0.70, 0.66, 0.56), ""], "man3_b": [(0.36, 0.38, 0.36), (0.10, 0.10, 0.11), ""],
-    "woman": [(0.78, 0.30, 0.34), (0.85, 0.82, 0.78), ""], "woman_b": [(0.80, 0.78, 0.75), (0.08, 0.09, 0.12), ""],
+    "woman": [(0.62, 0.28, 0.22), (0.54, 0.23, 0.18), ""], "woman_b": [(0.80, 0.78, 0.75), (0.08, 0.09, 0.12), ""],
     "woman2": [(0.80, 0.78, 0.74), (0.10, 0.12, 0.20), ""], "woman2_b": [(0.10, 0.22, 0.34), (0.60, 0.62, 0.66), ""],
     "woman3": [(0.55, 0.07, 0.12), (0.08, 0.07, 0.07), ""], "woman3_b": [(0.12, 0.34, 0.40), (0.82, 0.82, 0.80), ""],
     "woman4": [(0.76, 0.74, 0.70), (0.80, 0.40, 0.10), ""], "woman4_b": [(0.62, 0.52, 0.70), (0.80, 0.78, 0.76), ""],
@@ -122,6 +123,9 @@ SUITS = {
 # plain leather.
 SLEEVES = {"female_casualsuit01": 368, "female_sportsuit01": 368, "female_casualsuit02": 373}
 LABELS = {"male_casualsuit04": (259, 215, 295, 235), "female_casualsuit01": (246, 227, 285, 249)}
+
+sys.path.insert(0, HERE)
+import likeness  # noqa: E402  the heads made after designs
 
 
 def read_obj(path):
@@ -911,7 +915,10 @@ def build(name):
     pieces = []
     hidden = np.zeros(len(verts), bool)
     hair = [["Hair", "hair", HAIR[name], 1024]] if name in HAIR else []
+    like = likeness.Likeness(name) if name in likeness.DESIGNS else None
     for what, folder, asset, size in FACE + hair + wear:
+        if what == "Brows" and like:
+            continue  # they are in the picture of the skin
         if what == "Brows":
             asset = "eyebrow010" if name.startswith("woman") else asset
         path = os.path.join(ASSETS, folder, asset)
@@ -987,6 +994,13 @@ def build(name):
         b[0] = (b[0] - centre) * scale + lift
         b[1] = (b[1] - centre) * scale + lift
 
+    if like:
+        everything[:len(verts)] = like.move(everything[:len(verts)], "Skin")
+        for piece in pieces:
+            if piece[0] in ("Eyes", "Lashes", "Teeth", "Hair"):
+                start, end = piece[-1]
+                everything[start:end] = like.move(everything[start:end], piece[0])
+
     for ob in list(bpy.data.objects):
         bpy.data.objects.remove(ob)
     data = bpy.data.armatures.new("Armature")
@@ -1010,6 +1024,15 @@ def build(name):
                                                        np.array([fine[faces[k]].all() for k in chosen]))
     add_mesh("Skin", points, sides, side_uvs, holds, order, armature, moves_now)
     source = mix_skin(skin) if skin in SKINS else skin_file(skin)
+    if like and (fresh(like.d["skin"]) or fresh(like.d["skin"] + "_rough")):
+        above = [k for k, f in enumerate(sides) if points[f, 2].min() > bones["Neck"][0][2] - 0.06 and np.abs(points[f, 0]).max() < 0.13]
+        base = bpy.data.images.load(source)
+        base.scale(2048, 2048)
+        rgb = np.array(base.pixels[:], np.float32).reshape(2048, 2048, -1)[..., :3]
+        bpy.data.images.remove(base)
+        source = save_pixels(likeness.paint(like, rgb, os.path.join(ASSETS, "designs", like.d["folder"]), points, [list(sides[k]) for k in above],
+                                            [side_uvs[k] for k in above], 1.0), like.d["skin"])
+    skin = like.d["skin"] if like else skin
     if fresh(skin):
         picture(source, skin, 2048)
     if fresh(skin + "_rough"):

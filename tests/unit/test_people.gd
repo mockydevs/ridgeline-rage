@@ -18,6 +18,8 @@ func test_everybody_is_complete() -> void:
 			parts[String(part.name)] = part
 			check((part.material_override as StandardMaterial3D).albedo_texture != null, "%s: %s has its picture" % [called, part.name])
 		for part: String in ["Skin", "Eyes", "Brows", "Lashes", "Teeth", "Clothes", "Shoes", "Jacket"]:
+			if part == "Brows" and String(Person.WEARS[called.trim_suffix("_b")]["Skin"]).begins_with("designed_"):
+				continue # painted on the skin
 			check(parts.has(part), "%s has %s" % [called, part])
 		check(parts.has("Hair") == (Person.WEARS[called.trim_suffix("_b")] as Dictionary).has("Hair"), "%s: hair as listed" % called)
 		check_between(person.joint("Head").y, 1.35, 1.70, "%s: height of the head's joint" % called)

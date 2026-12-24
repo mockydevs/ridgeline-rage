@@ -2,8 +2,8 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://c6btikkkw77j1"
-path.s3tc="res://.godot/imported/mixed_male_rough.jpg-530cd902cbc6dccdbb15bed53a98a884.s3tc.ctex"
+uid="uid://hyrqyg5i5q8u"
+path.s3tc="res://.godot/imported/designed_male_normal.jpg-5dc5f737f98d51e23191baeabfd2fd88.s3tc.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc"],
 "vram_texture": true
@@ -11,8 +11,8 @@ metadata={
 
 [deps]
 
-source_file="res://assets/people/mixed_male_rough.jpg"
-dest_files=["res://.godot/imported/mixed_male_rough.jpg-530cd902cbc6dccdbb15bed53a98a884.s3tc.ctex"]
+source_file="res://assets/people/designed_male_normal.jpg"
+dest_files=["res://.godot/imported/designed_male_normal.jpg-5dc5f737f98d51e23191baeabfd2fd88.s3tc.ctex"]
 
 [params]
 

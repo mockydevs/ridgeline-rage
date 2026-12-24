@@ -8,10 +8,10 @@ const NAMES: Array[String] = ["man", "woman", "man2", "woman2", "woman4_b", "man
 	"woman4", "woman_b", "man3_b", "woman3_b", "woman5_b", "woman6", "woman7_b", "woman7", "woman6_b"] ## name_b: other clothes
 ## The pictures of assets/people that each one wears; several share them.
 const WEARS: Dictionary = {
-	"man": {"Skin": "mixed_male", "Shoes": "shoes04", "Bumps": "male_casualsuit04"},
+	"man": {"Skin": "designed_male", "Shoes": "shoes04", "Bumps": "male_casualsuit04"},
 	"man2": {"Skin": "brown_male", "Shoes": "shoes04", "Bumps": "male_casualsuit03"},
 	"man3": {"Skin": "fair_male", "Shoes": "shoes03", "Bumps": "male_casualsuit04"},
-	"woman": {"Skin": "tan_female", "Shoes": "shoes01", "Hair": "afro01", "Bumps": "female_casualsuit01"},
+	"woman": {"Skin": "designed_female", "Shoes": "shoes01", "Hair": "ponytail01", "Bumps": "female_casualsuit01"},
 	"woman2": {"Skin": "middleage_african_female", "Shoes": "shoes03", "Hair": "braid01", "Bumps": "female_elegantsuit01"},
 	"woman3": {"Skin": "olive_female", "Shoes": "shoes03", "Hair": "long01", "Bumps": "female_casualsuit01"},
 	"woman4": {"Skin": "young_african_female", "Shoes": "shoes01", "Bumps": "female_casualsuit02"},
@@ -20,7 +20,7 @@ const WEARS: Dictionary = {
 	"woman7": {"Skin": "tan_female", "Shoes": "shoes03", "Hair": "afro01", "Bumps": "female_sportsuit01"},
 }
 ## Hair as it grows is nearly black; these have theirs lighter.
-const TINTS: Dictionary = {"woman": Color(1.5, 1.2, 1.0), "woman3": Color(1.9, 1.4, 1.1), "woman5": Color(4.0, 2.3, 1.35), "man3": Color(4.0, 4.3, 4.6)}
+const TINTS: Dictionary = {"man": Color(2.6, 2.4, 2.3), "woman": Color(1.7, 1.55, 1.5), "woman3": Color(1.9, 1.4, 1.1), "woman5": Color(4.0, 2.3, 1.35), "man3": Color(4.0, 4.3, 4.6)}
 const LIMBS: Array[Array] = [["LeftUpperLeg", "LeftLowerLeg", "LeftFoot", "LeftToes", "LeftUpperArm", "LeftLowerArm", "LeftHand"],
 	["RightUpperLeg", "RightLowerLeg", "RightFoot", "RightToes", "RightUpperArm", "RightLowerArm", "RightHand"]]
 

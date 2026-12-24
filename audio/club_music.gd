@@ -30,6 +30,13 @@ func render(song: StringName) -> PackedFloat32Array:
 	var gain: float = 0.30 / maxf(EngineSynth.rms(_out), 1e-6)
 	for i: int in _out.size():
 		_out[i] = tanh(_out[i] * gain) * 0.92
+	# Rounding off leans to one side; what is left of that is taken out again.
+	var middle: float = 0.0
+	for x: float in _out:
+		middle += x
+	middle /= _out.size()
+	for i: int in _out.size():
+		_out[i] = clampf(_out[i] - middle, -0.92, 0.92)
 	return _out
 
 
