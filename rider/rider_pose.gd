@@ -73,6 +73,7 @@ class Intent extends RefCounted:
 	var foot_shift: Vector2 = Vector2.ZERO
 	var shrug: float = 0.0
 	var bias: float = 0.0
+	var toe: Vector2 = Vector2.ZERO ## rad each toe is raised off the line of the peg
 
 
 ## What the bike offers, in figure space.
@@ -168,6 +169,13 @@ func sole_point(side: int) -> Vector3:
 	return joint[L_FOOT + side] + turn[L_FOOT + side] * _sole[side]
 
 
+## Index and middle finger of one hand: 1 round the grip, less to lie on the lever in front of it.
+func set_lever_fingers(curl: float, side: int) -> void:
+	for finger: Array in _fingers:
+		if finger[3] == side and finger[4]:
+			skeleton.set_bone_pose_rotation(finger[0], (finger[2] as Quaternion).slerp(finger[1], curl))
+
+
 ## Wraps the fingers round the grips: 1 closed, 0 open. A side of -1 does both hands.
 func set_fingers(curl: float, side: int = -1) -> void:
 	for finger: Array in _fingers:
@@ -186,7 +194,7 @@ func solve(intent: Intent, mounts: Mounts) -> void:
 		var s: float = -1.0 if side == 0 else 1.0
 		var out: float = clampf(intent.foot_out * s, 0.0, 1.0)
 		foot_turn[side] = Basis(Vector3.UP, -s * (0.1 + 0.25 * out + 0.6 * intent.strike_foot[side])) \
-				* Basis(Vector3.RIGHT, -0.08 * intent.stand * (1.0 - out) + 0.15 * out)
+				* Basis(Vector3.RIGHT, -0.08 * intent.stand * (1.0 - out) + 0.15 * out + intent.toe[side] * (1.0 - out))
 		var contact: Vector3 = mounts.pegs[side]
 		if out > 0.0:
 			# Forward and wide, skimming the ground, lifted over the peg on the way.
@@ -623,7 +631,7 @@ func _curl(side: int, finger: String, parts: Array, angles: Array[float], palm: 
 			continue
 		var local: Quaternion = skeleton.get_bone_rest(bone).basis.get_rotation_quaternion()
 		var bend: Quaternion = (global_rest.transposed() * Basis(axis, angles[i]) * global_rest).get_rotation_quaternion()
-		_fingers.append([bone, local * bend, local, side])
+		_fingers.append([bone, local * bend, local, side, finger.ends_with("Index") or finger.ends_with("Middle")])
 
 
 func _figure_rest(bone: int) -> Vector3:

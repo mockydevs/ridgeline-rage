@@ -23,6 +23,7 @@ var foot_shift: Vector2 = Vector2.ZERO ## m along each peg
 var shrug: float = 0.0
 var glance: float = 0.0 ## rad
 var bias: float = 0.0 ## -1..1, this rider never sits quite square
+var sits: bool = true ## not on a trials bike, whose rider balances at a standstill
 var buzz_time: float = 0.0 ## s of riding, for the engine's shake
 
 var _sway_speed: Vector3 = Vector3.ZERO
@@ -30,6 +31,8 @@ var _nod_speed: Vector2 = Vector2.ZERO
 var _slip_time: Vector2 = Vector2(SLIP_SECONDS, SLIP_SECONDS)
 var _dab_wanted: float = 0.0
 var _dab_left: float = 0.0
+var _halted: float = 0.0 ## s the bike has all but stood still
+var _rests: bool = false ## a foot is down because the bike stands
 var _phase: float = 0.0
 var _lean: float = 0.0
 var _lean_rate: float = 0.0
@@ -57,6 +60,8 @@ func reset(seed_: int, lean: float) -> void:
 	dab = 0.0
 	_dab_wanted = 0.0
 	_dab_left = 0.0
+	_halted = 0.0
+	_rests = false
 	effort = 0.0
 	breath = 0.0
 	_phase = _random.randf_range(0.0, TAU)
@@ -96,6 +101,12 @@ func hit(point: Vector3, impulse: Vector3, hips: Vector3, speed: float) -> void:
 	if speed < 4.0 and absf(impulse.x) > 40.0:
 		_dab_wanted = signf(impulse.x)
 		_dab_left = 0.7
+
+
+## A gear that bites: the body rocks, the head after it.
+func nudge(way: float) -> void:
+	_sway_speed.x += 0.32 * way
+	_nod_speed.x += 0.5 * way
 
 
 ## `jolt` is a sudden change of the bike's own velocity in bike space; `load_` the g felt upwards.
@@ -146,6 +157,17 @@ func update(dt: float, lean: float, speed: float, jolt: Vector3, load_: float, r
 	if grounded and speed < 3.5 and speed > -1.0 and absf(lean) > 0.3:
 		_dab_wanted = signf(lean)
 		_dab_left = maxf(_dab_left, 0.35)
+	# Standing still, the left foot holds the bike up: the right one has the brake. It comes up again as
+	# the bike rolls off.
+	if sits and grounded and absf(speed) < (1.7 if _rests else 0.6):
+		_halted += dt
+		if _halted > 0.12 and _dab_left <= 0.0:
+			_rests = true
+			_dab_wanted = -1.0
+			_dab_left = 0.05
+	else:
+		_halted = 0.0
+		_rests = false
 	dab = lerpf(dab, _dab_wanted if _dab_left > 0.0 else 0.0, 1.0 - exp(-9.0 * dt))
 
 	var working: float = clampf(rough * 0.9 + absf(lean) * 0.4 + absf(speed) / 60.0 + _wobble, 0.0, 1.0)
