@@ -9,12 +9,15 @@ signal names_requested
 signal quit_requested
 
 const SKILL_TITLES: Dictionary = {&"easy": "Easy", &"normal": "Normal", &"hard": "Hard"}
+const VEHICLE_TITLES: Dictionary = {PlayerProfile.MOTORBIKE: "Motorbike", &"saloon": "Saloon car", &"pickup": "Pickup"}
 
 var map_id: StringName = MapCatalog.MAI_MAHIU
 var mode: StringName = &"free"
 var skill: StringName = &"normal"
 var time: StringName = TimeOfDay.DAY
+var vehicle: StringName = PlayerProfile.MOTORBIKE
 
+var vehicle_buttons: Dictionary[StringName, Button] = {}
 var map_buttons: Dictionary[StringName, Button] = {}
 var skill_buttons: Dictionary[StringName, Button] = {}
 var time_buttons: Dictionary[StringName, Button] = {}
@@ -25,8 +28,10 @@ var graphics_button: Button
 var names_button: Button
 var quit_button: Button
 
+var _rivals: Array[Control] = []
 
-## Set map_id, mode, skill and time before adding to the tree.
+
+## Set map_id, mode, skill, time and vehicle before adding to the tree.
 func _ready() -> void:
 	layer = 20
 	Garage.add_pad_actions()
@@ -41,6 +46,18 @@ func _ready() -> void:
 	column.add_theme_constant_override("separation", 14)
 	centre.add_child(column)
 	column.add_child(_heading("Ridgeline Rage", 56))
+
+	var vehicles := HBoxContainer.new()
+	vehicles.alignment = BoxContainer.ALIGNMENT_CENTER
+	vehicles.add_theme_constant_override("separation", 14)
+	column.add_child(vehicles)
+	vehicles.add_child(_heading("Travel by", 24))
+	var ways := ButtonGroup.new()
+	for id: StringName in VEHICLE_TITLES:
+		var button: Button = _toggle(VEHICLE_TITLES[id], ways, 170.0)
+		button.pressed.connect(_choose_vehicle.bind(id))
+		vehicles.add_child(button)
+		vehicle_buttons[id] = button
 
 	column.add_child(_heading("Where and when", 24))
 	var maps := HBoxContainer.new()
@@ -61,8 +78,10 @@ func _ready() -> void:
 		maps.add_child(button)
 		time_buttons[id] = button
 
-	column.add_child(_heading("Rivals", 24))
+	var rivals: Label = _heading("Rivals", 24)
+	column.add_child(rivals)
 	var skills := HBoxContainer.new()
+	_rivals = [rivals, skills]
 	skills.alignment = BoxContainer.ALIGNMENT_CENTER
 	skills.add_theme_constant_override("separation", 14)
 	column.add_child(skills)
@@ -75,7 +94,8 @@ func _ready() -> void:
 
 	column.add_child(_heading("", 8))
 	free_button = _action(column, "Free ride")
-	free_button.pressed.connect(_ride.bind(&"free"))
+	free_button.pressed.connect(func() -> void:
+		_ride(&"free" if vehicle == PlayerProfile.MOTORBIKE else mode))
 	race_button = _action(column, "Race three rivals")
 	race_button.pressed.connect(_ride.bind(&"race"))
 	garage_button = _action(column, "Garage: choose your bike")
@@ -93,11 +113,15 @@ func _ready() -> void:
 		skill = &"normal"
 	if not time_buttons.has(time):
 		time = TimeOfDay.DAY
+	if not vehicle_buttons.has(vehicle):
+		vehicle = PlayerProfile.MOTORBIKE
+	vehicle_buttons[vehicle].set_pressed_no_signal(true)
 	map_buttons[map_id].set_pressed_no_signal(true)
 	time_buttons[time].set_pressed_no_signal(true)
 	skill_buttons[skill].set_pressed_no_signal(true)
 	_choose_map(map_id)
-	(race_button if mode == &"race" and not race_button.disabled else free_button).grab_focus()
+	_choose_vehicle(vehicle)
+	(race_button if mode == &"race" and not race_button.disabled and race_button.visible else free_button).grab_focus()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -114,6 +138,17 @@ func _choose_map(id: StringName) -> void:
 	for button: Button in skill_buttons.values():
 		button.disabled = not trail
 		button.focus_mode = Control.FOCUS_ALL if trail else Control.FOCUS_NONE
+
+
+## A car only drives: no race, no rivals, and the garage holds bikes.
+func _choose_vehicle(id: StringName) -> void:
+	vehicle = id
+	var bike: bool = id == PlayerProfile.MOTORBIKE
+	for node: Control in _rivals:
+		node.visible = bike
+	race_button.visible = bike
+	garage_button.visible = bike
+	free_button.text = "Free ride" if bike else "Drive"
 
 
 func _ride(p_mode: StringName) -> void:
