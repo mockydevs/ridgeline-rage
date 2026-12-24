@@ -5,6 +5,7 @@ extends Node3D
 
 const RAIL_OFFSET: float = 5.5 ## from the middle of the highway
 const RAIL_POST: float = 3.0
+const MOUTH_GAP: float = 11.0 ## m of rail left out round the end of a side road
 const ROCK_SHAPES: int = 4
 const ROCK_CELL: float = 400.0 ## boulders are drawn in groups this wide
 ## Brings the painted canopy to the brightness and hue of the plants, seen side by side from the rim.
@@ -216,6 +217,12 @@ func _build_rail(map: MaiMahiu, info: Dictionary) -> void:
 	var tool := SurfaceTool.new()
 	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var posts: Array[Transform3D] = []
+	# Where another road comes in, the rail stops to let it.
+	var mouths: PackedVector2Array = []
+	for road: Dictionary in info["roads"]:
+		if road["kind"] != "trunk" and RoadNet.OFFSETS.has(StringName(road["kind"])):
+			for end: Array in [road["points"][0], road["points"][-1]]:
+				mouths.append(Vector2(end[0], end[1]))
 	for road: Dictionary in info["roads"]:
 		if road["kind"] != "trunk":
 			continue
@@ -237,6 +244,9 @@ func _build_rail(map: MaiMahiu, info: Dictionary) -> void:
 				previous = Vector3.INF
 				continue
 			var at2: Vector2 = line[i] + right * side * RAIL_OFFSET
+			if Array(mouths).any(func(m: Vector2) -> bool: return m.distance_to(at2) < MOUTH_GAP):
+				previous = Vector3.INF
+				continue
 			var here := Vector3(at2.x, map._local_height(at2.x, at2.y), at2.y)
 			if previous != Vector3.INF and previous.distance_to(here) < 6.0:
 				_beam(tool, body, previous, here)
