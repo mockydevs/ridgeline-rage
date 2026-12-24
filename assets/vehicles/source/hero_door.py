@@ -187,22 +187,22 @@ def card(into, name, cfg, b):
     into.tube(top, 0.016, 6, "trim", swatch("black"), caps=True)
     waist = belt(mid)
     rest = at(mid + 0.04, waist - 0.21, 0.035)
-    into.box(tuple(rest), (0.07, 0.05, long * 0.62), "trim", swatch("black"), r=0.022, seg=2)
-    into.box(tuple(rest + V(-0.005, 0.03, -long * 0.20)), (0.04, 0.014, 0.11), "trim", flat("gloss"), r=0.006, seg=1)
+    into.box(tuple(rest), (0.07, 0.05, long * 0.62), "trim", swatch("black"), r=0.022, seg=1)
+    into.box(tuple(rest + V(-0.005, 0.03, -long * 0.20)), (0.04, 0.014, 0.11), "trim", flat("gloss"))
     for k in range(3):
         into.box(tuple(rest + V(-0.006, 0.040, -long * 0.20 - 0.032 + 0.032 * k)), (0.022, 0.008, 0.022), "trim",
-                 flat("gunmetal"), r=0.003)
+                 flat("gunmetal"))
     hold = at(mid + long * 0.18, waist - 0.11, 0.024)
-    into.box(tuple(hold), (0.012, 0.05, 0.14), "trim", flat("gloss"), r=0.005, seg=1)
-    into.box(tuple(hold + V(-0.014, 0, 0)), (0.016, 0.018, 0.10), "trim", flat("alloy"), r=0.007, seg=2)
+    into.box(tuple(hold), (0.012, 0.05, 0.14), "trim", flat("gloss"))
+    into.box(tuple(hold + V(-0.014, 0, 0)), (0.016, 0.018, 0.10), "trim", flat("alloy"), r=0.007, seg=1)
     low = waist - foot
     pocket = at(mid + 0.06, foot + low * 0.17, 0.026)
-    into.box(tuple(pocket), (0.034, low * 0.22, long * 0.62), "trim", swatch("interior"), r=0.014, seg=2)
-    into.box(tuple(pocket + V(-0.004, low * 0.115, 0)), (0.040, 0.012, long * 0.62), "trim", swatch("black"), r=0.005)
+    into.box(tuple(pocket), (0.034, low * 0.22, long * 0.62), "trim", swatch("interior"), r=0.014, seg=1)
+    into.box(tuple(pocket + V(-0.004, low * 0.115, 0)), (0.040, 0.012, long * 0.62), "trim", swatch("black"))
     round_ = at(z0 + 0.12, foot + low * 0.22, 0.030)
     radius = min(0.085, low * 0.19)
-    circle = [round_ + V(0, math.sin(a) * radius, math.cos(a) * radius) for a in (2 * math.pi * i / 20 for i in range(21))]
-    into.tube(circle, 0.008, 5, "trim", flat("gunmetal"), caps=False)
+    circle = [round_ + V(0, math.sin(a) * radius, math.cos(a) * radius) for a in (2 * math.pi * i / 12 for i in range(13))]
+    into.tube(circle, 0.008, 4, "trim", flat("gunmetal"), caps=False)
     disc = [into.v(p) for p in circle[:-1]]
     into.face(disc, "trim", swatch("black"), out=V(-1, 0, 0))
 
