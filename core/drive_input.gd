@@ -18,6 +18,7 @@ var hazards: bool = false
 var horn: bool = false ## held
 var reset: bool = false
 var view: bool = false ## next view, on the press
+var leave: bool = false ## get out, on the press
 
 var _pedal_keys: Vector2 = Vector2.ZERO ## throttle, brake
 var _wheel: float = 0.0
@@ -38,6 +39,7 @@ func _init() -> void:
 	_add_action(&"drive_hazards", [_key(KEY_X), _button(JOY_BUTTON_LEFT_STICK)])
 	_add_action(&"drive_horn", [_key(KEY_H), _button(JOY_BUTTON_B)])
 	_add_action(&"drive_reset", [_key(KEY_BACKSPACE), _button(JOY_BUTTON_BACK)])
+	_add_action(&"drive_leave", [_key(KEY_F), _button(JOY_BUTTON_LEFT_SHOULDER)])
 	_add_action(&"drive_view", [_key(KEY_V), _button(JOY_BUTTON_RIGHT_SHOULDER)])
 
 
@@ -67,6 +69,7 @@ func sample_car(dt: float, speed: float) -> CarInput:
 	horn = Input.is_action_pressed(&"drive_horn")
 	reset = _one_shot(&"drive_reset")
 	view = _one_shot(&"drive_view")
+	leave = _one_shot(&"drive_leave")
 	return car_input
 
 

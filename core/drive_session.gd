@@ -33,6 +33,10 @@ const START_OFF_TRAIL: float = 40.0 ## m
 const CLEAR_AHEAD: float = 12.0 ## m of room wanted round a place the car is put back to
 const MESSAGE_SECONDS: float = 3.0
 const HINT: String = "Backspace to get back on the road"
+const LEAVES: float = 1.0 ## m/s over which nobody gets out
+const REACH: float = 1.3 ## m from the side of the car at which one can get in
+const CONTROLS: String = "L: lights   Z / C: indicate   X: hazards   H: horn   V: view   F / LB: get out   Backspace / Back: back on the road   Esc / Start: pause"
+const FOOT_CONTROLS: String = "W A S D: walk   Shift / A: run   Mouse / right stick: look round   F / LB: get in   Backspace / Back: back to the car   Esc / Start: pause"
 const EDGE_WARNING_S: float = 6.0 ## s before the map's edge at which it is announced
 const EDGE_HINT: String = "The map ends ahead: turn round"
 const TURNED_ROUND: String = "The map ends here: you have been turned round"
@@ -52,6 +56,8 @@ var traffic: Traffic ## null on a map without roads
 var player_input: DriveInput
 var view: View = View.CHASE
 var respawns: int = 0
+var foot: FootMode
+var plays: String = "man" ## or "woman": who gets out
 
 var _camera: ChaseCamera
 var _focus: Node3D ## what the chase camera follows
@@ -59,6 +65,7 @@ var _hud: DriveHud
 var _pause_menu: RideSession.PauseMenu
 var _title: Label
 var _hint: Label
+var _controls: Label
 var _swing: float = 0.0 ## rad the view has swung round to look back
 var _bend: float = 0.0
 var _height: float = 0.0
@@ -119,6 +126,13 @@ func _ready() -> void:
 	add_child(_hud)
 	_hud.set_car(car.spec)
 	_build_overlay()
+	if profile != null and profile.rider.get("body") is String and profile.rider["body"] == "woman":
+		plays = "woman"
+	foot = FootMode.new()
+	foot.name = "Foot"
+	add_child(foot)
+	foot.setup(map, traffic, plays)
+	foot.vitals.down.connect(_knocked_down)
 	_place(start_pose())
 	_set_view(view)
 
@@ -234,6 +248,7 @@ func _place(pose: Transform3D) -> void:
 
 func set_paused(value: bool) -> void:
 	get_tree().paused = value
+	_hold_mouse()
 	if value:
 		_pause_menu.garage_button.visible = false
 		_pause_menu.menu_button.visible = not menu_requested.get_connections().is_empty()
@@ -243,6 +258,9 @@ func set_paused(value: bool) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if foot.active:
+		_on_foot(delta)
+		return
 	var asked: CarInput = player_input.sample_car(delta, car.forward_speed())
 	# Or it would roll away down any slope before anybody had touched it.
 	_parked = _parked and asked.throttle < 0.1 and asked.brake < 0.1
@@ -260,6 +278,10 @@ func _physics_process(delta: float) -> void:
 		_set_view(((int(view) + 1) % View.size()) as View)
 		_flash(VIEW_NAMES[view])
 
+	if player_input.leave:
+		get_out()
+		return
+
 	var velocity: Vector3 = car.linear_velocity
 	if car.forward_speed() > 2.0 and not car.is_rolled_over():
 		_went = Vector3(velocity.x, 0.0, velocity.z).normalized()
@@ -271,6 +293,118 @@ func _physics_process(delta: float) -> void:
 		respawn()
 		if left_map:
 			_flash(TURNED_ROUND)
+
+
+## The car stands where it was left while the player walks.
+func _on_foot(delta: float) -> void:
+	_hold_car()
+	foot.step(delta)
+	var near: bool = _from_car(foot.walker.global_position) < REACH
+	_hint.text = "F: get in"
+	_hint.visible = near
+	if foot.input.act and near:
+		get_in()
+	elif foot.input.reset:
+		var door: Vector3 = _door()
+		foot.walker.place(door if door != Vector3.INF else car.global_position + Vector3.UP * (car.spec.height + 0.3), -car.global_basis.z)
+
+
+func _hold_car() -> void:
+	car.input.throttle = 0.0
+	car.input.brake = 0.0
+	car.input.steer = 0.0
+	car.input.handbrake = true
+
+
+## Out by the driver's door, on the right, or by another side when something is in the way. False when
+## the car is moving or there is no room anywhere.
+func get_out() -> bool:
+	if foot.active:
+		return false
+	if car.linear_velocity.length() > LEAVES:
+		_flash("Stop first")
+		return false
+	var at: Vector3 = _door()
+	if at == Vector3.INF:
+		_flash("No room to get out here")
+		return false
+	_hold_car()
+	audio.horn = false
+	audio.running = false
+	_hud.visible = false
+	_hint.visible = false
+	_controls.text = FOOT_CONTROLS
+	_camera.target = null
+	_camera.look_yaw = 0.0
+	_camera.fov = 68.0
+	_shake = 0.0
+	foot.begin(at, -car.global_basis.z, _camera)
+	_hold_mouse()
+	return true
+
+
+func get_in() -> void:
+	foot.end()
+	player_input.forget_presses()
+	audio.running = true
+	_hud.visible = true
+	_hint.visible = false
+	_controls.text = CONTROLS
+	_parked = true
+	_stuck = 0.0
+	_rolled = 0.0
+	_velocities.clear()
+	_pose_focus(0.0)
+	_set_view(view)
+	_hold_mouse()
+
+
+## Metres from the nearest side of the car.
+func _from_car(at: Vector3) -> float:
+	var local: Vector3 = car.global_transform.affine_inverse() * at
+	if absf(at.y - car.global_position.y) > 1.6:
+		return INF
+	return Vector2(maxf(absf(local.x) - car.spec.width * 0.5, 0.0), maxf(absf(local.z) - car.spec.length * 0.5, 0.0)).length()
+
+
+## Where somebody getting out would stand, or INF.
+func _door() -> Vector3:
+	var side: float = car.spec.width * 0.5 + 0.5
+	var end: float = car.spec.length * 0.5 + 0.6
+	var right: Vector3 = car.global_basis.x.slide(Vector3.UP).normalized()
+	var back: Vector3 = car.global_basis.z.slide(Vector3.UP).normalized()
+	if right.length_squared() < 0.5 or back.length_squared() < 0.5: # on its side or its end
+		right = Vector3.RIGHT
+		back = Vector3.BACK
+	for place: Vector2 in [Vector2(side, 0.1), Vector2(side, 1.2), Vector2(-side, 0.1), Vector2(-side, 1.2),
+			Vector2(0.0, end), Vector2(0.0, -end), Vector2(side + 1.0, 0.1), Vector2(-side - 1.0, 0.1)]:
+		var at: Vector3 = car.global_position + right * place.x + back * place.y
+		at.y = map.height_at(at)
+		if foot.room_at(at, car.global_position.y):
+			return at + Vector3.UP * 0.03
+	return Vector3.INF
+
+
+func _knocked_down() -> void:
+	foot.vitals.restore()
+	foot.input.reset = false
+	var door: Vector3 = _door()
+	foot.walker.place(door if door != Vector3.INF else car.global_position + Vector3.UP * (car.spec.height + 0.3), -car.global_basis.z)
+	_flash("You were knocked down. Look right, left and right again")
+
+
+## The mouse turns the view on foot only, and never while a menu is open.
+func _hold_mouse() -> void:
+	if DisplayServer.get_name() == "headless" or not foot.sampling:
+		return
+	var held: bool = foot.active and not get_tree().paused
+	if held != (Input.mouse_mode == Input.MOUSE_MODE_CAPTURED):
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if held else Input.MOUSE_MODE_VISIBLE
+
+
+func _exit_tree() -> void:
+	if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 
 ## A sharp change of speed while the body touches something is a knock: a dull bang and a shake.
@@ -310,6 +444,13 @@ func nearing_edge() -> bool:
 
 
 func _process(delta: float) -> void:
+	if _message_left > 0.0:
+		_message_left -= delta
+		if _message_left <= 0.0:
+			_title.visible = false
+	if foot.active:
+		foot.follow(delta)
+		return
 	_pose_focus(delta)
 	if view == View.BONNET:
 		_pose_bonnet()
@@ -318,10 +459,6 @@ func _process(delta: float) -> void:
 	_camera.h_offset = sin(_shake_time * 61.0) * 0.12 * _shake
 	_camera.v_offset = sin(_shake_time * 47.0) * 0.09 * _shake
 	_hud.show_car(car, car.drivetrain.drive_pedal, car.drivetrain.brake_pedal, lamps)
-	if _message_left > 0.0:
-		_message_left -= delta
-		if _message_left <= 0.0:
-			_title.visible = false
 
 
 func _set_view(to: View) -> void:
@@ -412,7 +549,8 @@ func _build_overlay() -> void:
 	_hint.visible = false
 	root.add_child(_hint)
 	var controls: Label = _label(20)
-	controls.text = "L: lights   Z / C: indicate   X: hazards   H: horn   V: view   Backspace / Back: back on the road   Esc / Start: pause"
+	controls.text = CONTROLS
+	_controls = controls
 	controls.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	controls.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	controls.offset_left = 16.0

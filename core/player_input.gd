@@ -165,6 +165,12 @@ func _one_shot(action: StringName) -> bool:
 	return active and not was_active
 
 
+## Whatever is held down now counts as pressed long ago, for when the controls change hands.
+func forget_presses() -> void:
+	for action: StringName in InputMap.get_actions():
+		_latched[action] = Input.is_action_pressed(action)
+
+
 ## Moves current towards target at a constant rate: full travel in rise_s going up, fall_s going down.
 static func _ramp(current: float, target: float, dt: float, rise_s: float, fall_s: float) -> float:
 	var seconds: float = rise_s if absf(target) > absf(current) else fall_s
