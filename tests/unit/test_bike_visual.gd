@@ -38,7 +38,7 @@ func _bounds(bike: BikeVisual, path: String, kind: int) -> AABB:
 	var first: bool = true
 	for s: int in mesh.get_surface_count():
 		var mat: ShaderMaterial = mesh.surface_get_material(s) as ShaderMaterial
-		if mat == null or int(mat.get_shader_parameter(&"kind")) != kind:
+		if mat == null or BikeLamps.is_lamp(mat) or int(mat.get_shader_parameter(&"kind")) != kind:
 			continue
 		for v: Vector3 in mesh.surface_get_arrays(s)[Mesh.ARRAY_VERTEX]:
 			var p: Vector3 = placed * v

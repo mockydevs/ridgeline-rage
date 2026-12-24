@@ -129,6 +129,11 @@ static func material(role: StringName, look: BikeLook) -> ShaderMaterial:
 	return _materials[id]
 
 
+## Whether a material is a lamp's rather than paint, rubber or metal.
+static func is_lamp(mat: Material) -> bool:
+	return mat is ShaderMaterial and _shader != null and (mat as ShaderMaterial).shader == _shader
+
+
 static func faired(look: BikeLook) -> bool:
 	return look.headlight == "tower" or look.headlight == "twin"
 
@@ -243,11 +248,11 @@ static func _indicator(kit: MeshKit, look: BikeLook, lamp: Vector3, side: float,
 	if kit.detail > 1:
 		kit.box(amber, lamp, Vector3(0.05, 0.022, 0.022))
 		return
-	kit.rod(dark, root, lamp - out * 0.022, 0.0065, 6)
+	kit.rod(dark, root, lamp - out * 0.022, 0.0065, 5)
 	var ahead := Vector3(0, 0, -1 if front else 1)
 	if led(look):
-		kit.box(dark, lamp - ahead * 0.004, Vector3(0.062, 0.02, 0.018), Basis(Vector3.UP, side * (-0.16 if front else 0.16)), 0.006)
-		kit.box(amber, lamp + ahead * 0.0065, Vector3(0.05, 0.012, 0.009), Basis(Vector3.UP, side * (-0.16 if front else 0.16)), 0.0035)
+		kit.box(dark, lamp - ahead * 0.004, Vector3(0.062, 0.02, 0.018), Basis(Vector3.UP, side * (-0.16 if front else 0.16)), 0.006 if front else 0.0)
+		kit.box(amber, lamp + ahead * 0.0065, Vector3(0.05, 0.012, 0.009), Basis(Vector3.UP, side * (-0.16 if front else 0.16)), 0.0)
 	else:
 		var shell: Material = BikeMaterials.chrome() if look.headlight == "round" else dark
 		kit.revolve(shell, lamp, ahead, PackedVector2Array([Vector2(-0.03, 0.0), Vector2(-0.022, 0.012), Vector2(-0.006, 0.019),
@@ -266,7 +271,7 @@ static func _tail_unit(kit: MeshKit, look: BikeLook, tail: Vector3) -> void:
 	var wide: float = 0.082 if slim else 0.07
 	var tall: float = 0.026 if slim else 0.04
 	kit.box(BikeMaterials.matte(), tail + Vector3(0, 0, -0.016), Vector3(wide + 0.012, tall + 0.012, 0.026), Basis.IDENTITY, 0.008)
-	kit.box(BikeMaterials.chrome(), tail + Vector3(0, 0, -0.003), Vector3(wide + 0.003, tall + 0.003, 0.004), Basis.IDENTITY, 0.0015)
+	kit.box(BikeMaterials.chrome(), tail + Vector3(0, 0, -0.003), Vector3(wide + 0.003, tall + 0.003, 0.004), Basis.IDENTITY, 0.0)
 	kit.box(red, tail + Vector3(0, 0, 0.003), Vector3(wide, tall, 0.012), Basis.IDENTITY, tall * 0.3)
 
 
@@ -276,19 +281,18 @@ static func _plate(kit: MeshKit, look: BikeLook, tail: Vector3, plate: Vector3) 
 	var basis := Basis(Vector3.RIGHT, -0.22)
 	var size := Vector3(0.094, 0.066, 0.005) if small else Vector3(0.11, 0.088, 0.006)
 	if kit.detail > 1:
-		kit.box(BikeMaterials.role(&"lamp_plate"), plate, size, basis)
+		kit.box(BikeMaterials.role(&"lamp_plate"), plate, size, basis, 0.0)
 		return
-	kit.box(BikeMaterials.matte(), plate - basis.z * 0.008, size + Vector3(0.016, 0.016, 0.003), basis, 0.003)
-	kit.box(BikeMaterials.role(&"lamp_plate"), plate, size, basis, 0.0015)
+	kit.box(BikeMaterials.matte(), plate - basis.z * 0.008, size + Vector3(0.016, 0.016, 0.003), basis, 0.0)
+	kit.box(BikeMaterials.role(&"lamp_plate"), plate, size, basis, 0.0)
 	# Lettering without a country or a name: two dark bars.
 	for row: float in [0.2, -0.18]:
-		kit.box(BikeMaterials.matte(), plate + basis * Vector3(0, row * size.y, 0.0034), Vector3(size.x * 0.7, size.y * 0.2, 0.001), basis)
+		kit.box(BikeMaterials.matte(), plate + basis * Vector3(0, row * size.y, 0.0034), Vector3(size.x * 0.7, size.y * 0.2, 0.001), basis, 0.0)
 	var lamp: Vector3 = plate + basis * Vector3(0, size.y * 0.5 + 0.012, 0.004)
-	kit.box(BikeMaterials.matte(), lamp + Vector3(0, 0.002, -0.004), Vector3(0.04, 0.012, 0.016), basis, 0.003)
-	kit.box(BikeMaterials.role(&"lamp_plate_light"), lamp + Vector3(0, -0.0048, 0.001), Vector3(0.026, 0.004, 0.008), basis)
+	kit.box(BikeMaterials.matte(), lamp + Vector3(0, 0.002, -0.004), Vector3(0.04, 0.012, 0.016), basis, 0.0)
+	kit.box(BikeMaterials.role(&"lamp_plate_light"), lamp + Vector3(0, -0.0048, 0.001), Vector3(0.026, 0.004, 0.008), basis, 0.0)
 	for side: float in [-1.0, 1.0]:
-		kit.rod(BikeMaterials.matte(), tail + Vector3(side * 0.03, -0.01, -0.03), plate + Vector3(side * 0.035, size.y * 0.4, -0.012), 0.008, 6)
-		kit.bolt(BikeMaterials.alloy(), plate + basis * Vector3(side * size.x * 0.4, size.y * 0.02, 0.003), basis.z, 0.004)
+		kit.rod(BikeMaterials.matte(), tail + Vector3(side * 0.03, -0.01, -0.03), plate + Vector3(side * 0.035, size.y * 0.4, -0.012), 0.008, 5)
 
 
 ## The instrument pod: a small screen over the top clamp, or a glowing face on the round dial.
@@ -301,6 +305,6 @@ static func _dash(kit: MeshKit, look: BikeLook, dash: Vector3) -> void:
 		kit.disc(glass, dash, up, 0.026, 0.0015, 24)
 		return
 	var tilt := Basis(Vector3.RIGHT, 0.65)
-	kit.box(BikeMaterials.matte(), dash, Vector3(0.096, 0.022, 0.062), tilt, 0.008)
-	kit.box(glass, dash + tilt.y * 0.0115, Vector3(0.078, 0.003, 0.046), tilt, 0.001)
+	kit.box(BikeMaterials.matte(), dash, Vector3(0.096, 0.022, 0.062), tilt, 0.0)
+	kit.box(glass, dash + tilt.y * 0.0115, Vector3(0.078, 0.003, 0.046), tilt, 0.0)
 	kit.rod(BikeMaterials.dark_metal(), dash - tilt.y * 0.008, dash + Vector3(0, -0.045, -0.005), 0.009, 6)

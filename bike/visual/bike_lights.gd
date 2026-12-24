@@ -114,6 +114,12 @@ func _ready() -> void:
 	_led = BikeLamps.led(visual.look())
 	if not bike.crashed.is_connected(_on_crashed):
 		bike.crashed.connect(_on_crashed)
+	if is_player:
+		_click = AudioStreamPlayer.new()
+		_click.volume_db = -22.0
+		add_child(_click)
+		_tick_sound = _relay_click(3100.0)
+		_tock_sound = _relay_click(2300.0)
 	rebuild()
 
 
@@ -173,7 +179,8 @@ func rebuild() -> void:
 	_apply()
 
 
-## Puts everything that is drawn of this bike and its rider on their own layer.
+## Puts everything that is drawn of this bike and its rider on their own layer, the "DepthOnly"
+## meshes that cast the bike's shadows included: the sun still sees them, the headlamp does not.
 func _take_layer() -> void:
 	for node: Node in bike.find_children("*", "GeometryInstance3D", true, false):
 		if not node.name.begins_with("Glare_"):
@@ -368,7 +375,6 @@ func _beam(dark: bool) -> void:
 	spot.light_energy = (high_level * HIGH_ENERGY if high else low_level * LOW_ENERGY) * full * (1.0 if _led else 0.85)
 	if is_player:
 		spot.spot_angle = BEAM_ANGLE
-		_take_layer()
 		spot.spot_angle_attenuation = 0.05
 		spot.light_projector = beam_texture(high)
 	else:
@@ -432,6 +438,7 @@ static func _rank(view: Viewport) -> void:
 	for lights: BikeLights in _all:
 		if lights.is_player:
 			lights._rank_allows = true
+			lights._take_layer() # picks up whatever the rider or the garage added since
 		elif lights.visual.is_visible_in_tree():
 			others.append(lights)
 		else:
@@ -445,12 +452,6 @@ static func _rank(view: Viewport) -> void:
 
 
 func _play_click(on: bool) -> void:
-	if _click == null:
-		_click = AudioStreamPlayer.new()
-		_click.volume_db = -22.0
-		add_child(_click)
-		_tick_sound = _relay_click(3100.0)
-		_tock_sound = _relay_click(2300.0)
 	_click.stream = _tick_sound if on else _tock_sound
 	_click.play()
 

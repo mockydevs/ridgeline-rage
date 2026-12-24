@@ -340,3 +340,25 @@ func test_tail_lamp_is_far_dimmer_than_brake_lamp() -> void:
 	check(lights.brake_glow.visible, "braking does")
 	TimeOfDay.current = TimeOfDay.DAY
 	_done([bike])
+
+
+func test_own_headlamp_is_not_shadowed_by_its_own_bike() -> void:
+	var player: Bike = _bike()
+	var rival: Bike = _bike(&"savanna_450", false, Vector3(20, 500, 0))
+	var visual: BikeVisual = player.get_node("Visual")
+	_run(_lights(player), 0.1)
+	await physics_steps(3)
+	check(_lights(player).spot.shadow_caster_mask & BikeLights.OWN_LAYER == 0, "the lamp leaves that layer out")
+	for step: int in 3:
+		if step == 1:
+			visual.set_detail(1)
+		elif step == 2:
+			visual.build(BikeCatalog.bike(&"duma_450").spec, BikeCatalog.bike(&"duma_450").look)
+			await physics_steps(3)
+		var casters: Array[Node] = visual.find_children("DepthOnly", "MeshInstance3D", true, false)
+		check(casters.size() >= 6, "the bike casts its shadow through DepthOnly meshes")
+		for node: Node in casters:
+			check((node as MeshInstance3D).layers == BikeLights.OWN_LAYER, "which the headlamp ignores (step %d)" % step)
+		check(visual.part_node(&"chassis").layers == BikeLights.OWN_LAYER, "as it does the bike itself")
+	check((rival.get_node("Visual") as BikeVisual).part_node(&"chassis").layers == 1, "other bikes still cast")
+	_done([player, rival])
