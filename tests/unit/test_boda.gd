@@ -174,7 +174,7 @@ func test_every_stage_has_a_shade_on_level_clear_ground() -> void:
 		check(maxf(absf(frame.origin.x), absf(frame.origin.z)) <= MaiMahiu.HALF - 40, "a stage at the map's edge: %s" % where)
 		var waiting: int = (stage["bikes"] as Array).size()
 		check(waiting >= 2 and waiting <= 6, "%d bodas at %s" % [waiting, where])
-		var shade: Node3D = BodaShade.build(stage["kind"], stage["paint"], frame)
+		var shade: Node3D = BodaStage.build(stage["kind"], stage["paint"], frame, Callable(map, &"height_at"))
 		check(shade.find_child("Solid", false, false).get_child_count() >= 6, "nothing solid at %s" % where)
 		shade.free()
 		for x: float in [-3.75, -1.25, 1.25, 3.75]:
@@ -182,8 +182,8 @@ func test_every_stage_has_a_shade_on_level_clear_ground() -> void:
 				var foot: Vector3 = frame * Vector3(x, 0.0, z)
 				check(absf(foot.y - map.height_at(foot)) <= 0.055,
 						"floor %.2f m off the ground at %s" % [foot.y - map.height_at(foot), where])
-		for x: float in [-4.4, 0.0, 4.4]:
-			for z: float in [-1.8, 1.0, 4.5]:
+		for x: float in [-5.2, 0.0, 5.2]:
+			for z: float in [-2.15, 1.0, 4.5]:
 				var p: Vector3 = frame * Vector3(x, 0.0, z)
 				p.y = map.height_at(p)
 				check(traffic.net.near(p, 2.4).is_empty(), "a plot reaches into a lane at %s" % where)
@@ -208,7 +208,7 @@ func test_every_stage_has_a_shade_on_level_clear_ground() -> void:
 						for buffer: PackedFloat32Array in (made["cells"][cell] as Dictionary).values():
 							for i: int in range(0, buffer.size(), MapPlanting.STRIDE):
 								var local: Vector3 = inverse * Vector3(buffer[i + 3], frame.origin.y, buffer[i + 11])
-								grown += int(absf(local.x) < 4.4 and local.z > -1.8 and local.z < 4.6)
+								grown += int(absf(local.x) < 5.2 and local.z > -2.15 and local.z < 4.6)
 		check(grown == 0, "%d plants inside the plot at %s" % [grown, frame.origin.round()])
 	traffic.free()
 	map.free()
