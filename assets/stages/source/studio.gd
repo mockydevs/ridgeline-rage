@@ -94,8 +94,8 @@ func _run() -> void:
 func _measure(frame: Transform3D) -> void:
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	Engine.max_fps = 0
-	_camera.fov = 60.0
-	_camera.look_at_from_position(frame * Vector3(-14.0, 2.0, 18.0), frame * Vector3(0.0, 1.2, 0.0))
+	_camera.fov = 42.0
+	_camera.look_at_from_position(frame * Vector3(-22.0, 2.0, 9.0), frame * Vector3(0.0, 1.5, 0.0))
 	var rid: RID = root.get_viewport_rid()
 	RenderingServer.viewport_set_measure_render_time(rid, true)
 	var mine: Array[Node] = _traffic.find_children("Stage*", "Node3D", false, false)

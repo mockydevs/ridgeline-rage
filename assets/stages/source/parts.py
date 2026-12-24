@@ -237,7 +237,7 @@ def lamp_post(model, x, z):
     model.lamp = [round(a, 3) for a in (head.x, head.y - 0.08, head.z)]
     tilt = Matrix.Rotation(0.3, 3, "X")
     at = V(x, top + 0.17, z)
-    kit.box(model, at, V(0.66, 0.035, 0.5), "alu", 0.006, basis=tilt, name="panelframe")
+    kit.box(model, at, V(0.66, 0.035, 0.5), "charcoal", 0.006, basis=tilt, name="panelframe")
     kit.box(model, at + tilt @ V(0, 0.02, 0), V(0.62, 0.008, 0.46), "solar", 0.0, basis=tilt, name="panel")
     kit.tube(model, [V(x, top, z), at + V(0, -0.015, 0)], 0.022, "charcoal", 8, name="panelpost")
     if model.lod == 0:
