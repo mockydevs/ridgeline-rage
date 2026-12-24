@@ -24,6 +24,7 @@ var rival_skill: StringName = &"normal"
 var has_ridden_choice: bool = false ## false until a map has been chosen: a menu then offers its own
 ## Where this profile was loaded from. Empty for one made in code, which screens then do not save.
 var path: String = ""
+var names: CastNames = CastNames.new() ## of the player and the rivals
 
 
 ## A copy of the saved build, or the stock bike. Null for an unknown model.
@@ -44,6 +45,7 @@ static func load_from(p_path: String = DEFAULT_PATH) -> PlayerProfile:
 	profile.path = p_path
 	if data != null:
 		profile._apply(data)
+	profile.names = CastNames.load_data(data.get("names") if data != null else null)
 	return profile
 
 
@@ -73,7 +75,7 @@ func _to_data() -> Dictionary:
 	for id: StringName in builds:
 		saved[String(id)] = builds[id].to_dict()
 	var data: Dictionary = {"version": VERSION, "selected": String(selected), "assist": assist,
-			"rider": _clean(rider, 0), "builds": saved}
+			"rider": _clean(rider, 0), "builds": saved, "names": names.to_dict()}
 	if has_ridden_choice:
 		data["map"] = String(map)
 		data["mode"] = String(mode)

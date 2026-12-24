@@ -5,6 +5,7 @@ extends CanvasLayer
 signal ride_chosen
 signal garage_requested
 signal graphics_requested
+signal names_requested
 signal quit_requested
 
 const SKILL_TITLES: Dictionary = {&"easy": "Easy", &"normal": "Normal", &"hard": "Hard"}
@@ -19,6 +20,7 @@ var free_button: Button
 var race_button: Button
 var garage_button: Button
 var graphics_button: Button
+var names_button: Button
 var quit_button: Button
 
 
@@ -69,6 +71,8 @@ func _ready() -> void:
 	race_button.pressed.connect(_ride.bind(&"race"))
 	garage_button = _action(column, "Garage: choose your bike")
 	garage_button.pressed.connect(func() -> void: garage_requested.emit())
+	names_button = _action(column, "Rider and names")
+	names_button.pressed.connect(func() -> void: names_requested.emit())
 	graphics_button = _action(column, "Graphics")
 	graphics_button.pressed.connect(func() -> void: graphics_requested.emit())
 	quit_button = _action(column, "Quit")

@@ -9,12 +9,15 @@ signal menu_requested
 const GO_SECONDS: float = 1.0
 const NOTE_SECONDS: float = 2.5
 const ARM_SECONDS: float = 1.0 ## the buttons wait this long: a rear brake held at the line is also "accept"
+const MAX_WIDTH: float = 1800.0 ## of the 1920 the screen is laid out in; long names get smaller type
+const GRID_WIDTH: float = 1400.0 ## of the grid list, which has the speedometer to its right
 const PLACES: PackedStringArray = ["You won!", "Second place", "Third place", "Fourth place"]
 
 var status: Label
 var note: Label
 var count: Label
 var result: Control
+var grid: Label ## who is on the grid, during the count
 var result_title: Label
 var result_detail: Label
 var again_button: Button
@@ -53,6 +56,12 @@ func _ready() -> void:
 	count.offset_bottom = -200.0
 	count.visible = false
 	root.add_child(count)
+
+	grid = _label(30)
+	grid.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	grid.position = Vector2(40.0, 470.0)
+	grid.visible = false
+	root.add_child(grid)
 
 	var centre := CenterContainer.new()
 	centre.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -94,6 +103,13 @@ func show_race(race: RivalRace, delta: float) -> void:
 		_go_left = maxf(_go_left - delta, 0.0)
 		count.text = "GO!"
 	count.visible = counting or _go_left > 0.0
+	grid.visible = counting
+	if counting:
+		var riders: PackedStringArray = ["On the grid"]
+		for i: int in race.times.size():
+			riders.append(race.full_name_of(i))
+		grid.text = "\n".join(riders)
+		_fit(grid, 30, GRID_WIDTH)
 
 	if race.note_count != _notes_seen:
 		_notes_seen = race.note_count
@@ -119,6 +135,7 @@ func show_race(race: RivalRace, delta: float) -> void:
 	status.text = "Position %d/%d     To go %s     Time %s\n%s" % [place, list.size(),
 			distance_text(race.to_go()), time_text(race.player_time if race.player_time >= 0.0 else race.clock),
 			"     ".join(near)]
+	_fit(status, 30, MAX_WIDTH)
 
 	if not done:
 		result.visible = false
@@ -128,6 +145,7 @@ func show_race(race: RivalRace, delta: float) -> void:
 	result_title.text = "You did not finish" if race.player_time < 0.0 \
 			else (PLACES[place - 1] if place <= PLACES.size() else "Place %d" % place)
 	result_detail.text = "\n".join(result_rows(race))
+	_fit(result_detail, 28, MAX_WIDTH)
 	var before: float = _shown_for
 	_shown_for += delta
 	again_button.disabled = _shown_for < ARM_SECONDS
@@ -146,8 +164,17 @@ static func result_rows(race: RivalRace) -> PackedStringArray:
 		else:
 			how = "%s, %s to go" % ["did not finish" if race.timed_out() else "still riding",
 					distance_text(maxf(race.finish_at - one.progress, 0.0))]
-		rows.append("%d.  %s     %s" % [rows.size() + 1, one.shown_name, how])
+		rows.append("%d.  %s     %s" % [rows.size() + 1, race.full_name_of(one.rider), how])
 	return rows
+
+
+## The largest type, up to `size`, at which every line of the label fits `width`.
+static func _fit(label: Label, size: int, width: float) -> void:
+	var font: Font = label.get_theme_font("font")
+	var wide: float = font.get_multiline_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, size).x
+	if wide > width:
+		size = maxi(12, floori(size * width / wide) - 1)
+	label.add_theme_font_size_override("font_size", size)
 
 
 static func time_text(seconds: float) -> String:

@@ -214,8 +214,27 @@ func progress_of(rider: int) -> float:
 	return tracker.progress if rider == 0 else rival_progress(rider - 1)
 
 
+## The short name, for the readout while riding.
 func name_of(rider: int) -> String:
-	return "You" if rider == 0 else characters[rider - 1].shown_name
+	return "You" if rider == 0 else _cast().of(characters[rider - 1]).short()
+
+
+## The whole name, for the grid and the results. The player's own is marked.
+func full_name_of(rider: int) -> String:
+	if rider > 0:
+		return _cast().of(characters[rider - 1]).full()
+	var mine: CharacterName = _cast().player
+	return "You" if mine.is_empty() else "%s (you)" % mine.full()
+
+
+var cast_names: CastNames ## the profile's unless set; without a profile, the nicknames
+
+
+func _cast() -> CastNames:
+	if cast_names == null:
+		var session := get_parent() as RideSession
+		cast_names = session.profile.names if session != null and session.profile != null else CastNames.new()
+	return cast_names
 
 
 ## Everyone in order: those home by time, then the rest by how far they have got.
