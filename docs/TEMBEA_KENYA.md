@@ -95,6 +95,8 @@ Each step can be played before the next begins, and holds 60 frames per second o
 | T5 | **Mombasa, then Kisumu** | A first walkable quarter of each, with market, food and people | Milestone 3E's checks pass in both |
 | T6 | **The country map** | All places joined, with destinations and detours across the country: tickets, fuel, money, travel book | A new player gets from Mai Mahiu to Mombasa without help, with at least three detours worth taking on the way |
 
+The order was chosen on 24 December 2026: park animals first, then the train, then the towns.
+
 **What waits:** hard tricks, weapons, eight-rider races, online play beyond the local prototype. What is almost finished (lights, boda bodas, rivals who fight, easy tricks, first missions) is finished first, because the journey uses it.
 
 ## Honest limits
