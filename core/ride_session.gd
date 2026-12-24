@@ -229,6 +229,7 @@ func _prepare_trail() -> void:
 	_race_hud = RaceHud.new()
 	_race_hud.name = "RaceHud"
 	add_child(_race_hud)
+	_race_hud.mark_finish(map, race)
 	_race_hud.again_requested.connect(restart_race)
 	_race_hud.menu_requested.connect(func() -> void:
 		if menu_requested.get_connections().is_empty():
@@ -464,7 +465,7 @@ func _process(delta: float) -> void:
 	if bike == null:
 		return
 	if _race_hud != null:
-		_race_hud.show_race(race, delta)
+		_race_hud.show_race(race, delta, _hud.help_panel.get_rect().end.y)
 	_hud.show_state(bike.get_state(), _current_input.throttle, _current_input.front_brake, _surface_id())
 	_hud.show_lamps(_visual.lights)
 	_hint.visible = bike.is_crashed

@@ -2,6 +2,24 @@ extends RaceFixture
 ## The finishing order with a rider who never gets there, and starting again.
 
 
+func test_course_strip_tracks_the_field_in_rider_order() -> void:
+	var strip := RaceHud.CourseStrip.new()
+	var me := RivalRace.Standing.new()
+	me.rider = 0
+	me.progress = 60.0
+	me.time = -1.0
+	var other := RivalRace.Standing.new()
+	other.rider = 1
+	other.progress = 4.0
+	other.time = -1.0
+	strip.update_positions([me, other], 10.0, 110.0)
+	check(strip.player_x == 240 and strip.rivals[0] == 0, "halfway and behind the grid")
+	other.time = 35.0
+	strip.update_positions([other, me], 10.0, 110.0)
+	check(strip.rivals[0] == 480 and strip.player_x == 240, "finished rider stays at the line")
+	strip.free()
+
+
 ## Everyone on the last stretch, that far before the line.
 func _near_finish(back: Array) -> void:
 	var race: RivalRace = _race()
@@ -36,6 +54,9 @@ func test_those_home_by_time_then_those_out_on_the_trail_by_distance() -> void:
 	check(rows[0].begins_with("1.  Kisiki") and rows[2].begins_with("3.  You")
 			and rows[3].begins_with("4.  Radi") and rows[3].contains("did not finish") and rows[3].contains("to go"),
 			hud.result_detail.text)
+	check(not hud.course.visible, "the course strip clears at the results")
+	check(not rows[0].contains("+") and rows[2].ends_with("+%.2f s" % (race.times[0] - race.times[3]))
+			and not rows[3].contains("+"), "only later finishers have a time gap")
 	# Too late to count.
 	race.rivals[1].held = false
 	race.rivals[1].bike.freeze = false
