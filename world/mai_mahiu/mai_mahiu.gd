@@ -80,6 +80,12 @@ func _ready() -> void:
 
 
 ## What grows here is the map's own data: the game's plants, placed by this map's rules.
+## Bares some circles of ground (x, z, radius), as where people stand about all day.
+func clear_ground(circles: PackedVector3Array) -> void:
+	if _plants != null:
+		_plants.clear_ground(circles)
+
+
 func _build_plants() -> void:
 	var planting := MapPlanting.new()
 	var lines: Array = []
@@ -260,6 +266,16 @@ func _nearest(local: Vector3) -> int:
 
 
 func _local_height(local_x: float, local_z: float) -> float:
+	return height_in(_heights, local_x, local_z)
+
+
+## A copy of the ground that another thread can read without touching this node.
+func ground() -> Callable:
+	var heights: PackedFloat32Array = _heights
+	return func(at: Vector3) -> float: return MaiMahiu.height_in(heights, at.x, at.z)
+
+
+static func height_in(heights: PackedFloat32Array, local_x: float, local_z: float) -> float:
 	var gx: float = clampf(local_x + HALF, 0.0, SIZE - 1)
 	var gz: float = clampf(local_z + HALF, 0.0, SIZE - 1)
 	var x: int = mini(int(gx), SIZE - 2)
@@ -267,12 +283,12 @@ func _local_height(local_x: float, local_z: float) -> float:
 	var fx: float = gx - x
 	var fz: float = gz - z
 	var i: int = z * SIZE + x
-	var near: float = _heights[i]
-	var far: float = _heights[i + SIZE + 1]
+	var near: float = heights[i]
+	var far: float = heights[i + SIZE + 1]
 	if fx >= fz:
-		var east: float = _heights[i + 1]
+		var east: float = heights[i + 1]
 		return near + (east - near) * fx + (far - east) * fz
-	var south: float = _heights[i + SIZE]
+	var south: float = heights[i + SIZE]
 	return near + (far - south) * fx + (south - near) * fz
 
 

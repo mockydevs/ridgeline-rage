@@ -165,7 +165,7 @@ func _count_colour(bike: BikeVisual, colour: Color) -> int:
 	for node: MeshInstance3D in bike.find_children("*", "MeshInstance3D", true, false):
 		for s: int in node.mesh.get_surface_count():
 			var mat := node.mesh.surface_get_material(s) as ShaderMaterial
-			if mat != null and (mat.get_shader_parameter(&"base_color") as Color).is_equal_approx(colour):
+			if mat != null and not BikeLamps.is_lamp(mat) and (mat.get_shader_parameter(&"base_color") as Color).is_equal_approx(colour):
 				count += 1
 	return count
 

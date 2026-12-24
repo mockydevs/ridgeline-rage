@@ -49,7 +49,7 @@ uniform sampler2D bake_map : filter_linear_mipmap_anisotropic, repeat_disable;
 uniform float beads = 48.0;
 uniform float band_low = 0.28;
 uniform float band_height = 0.44;
-instance uniform float dirt = 0.0;
+instance uniform float dirt : instance_index(0) = 0.0;
 // Folds the whole surface to a point: how a number plate with no number goes away.
 uniform bool hidden = false;
 
@@ -411,20 +411,15 @@ static func _standard(key: String, color: Color, metallic: float, roughness: flo
 	return _cache[id]
 
 
+## The glass of a lamp that never lights: a garage stand's work lamp or a part's reflex.
 static func lamp() -> Material:
 	var mat: StandardMaterial3D = _standard("lamp", Color(0.82, 0.84, 0.86), 0.7, 0.07)
 	mat.clearcoat_enabled = true
-	mat.emission_enabled = true
-	mat.emission = Color(0.9, 0.9, 0.8)
-	mat.emission_energy_multiplier = 0.08
 	return mat
 
 
 static func tail_lamp() -> Material:
-	var mat: StandardMaterial3D = _standard("tail", Color(0.45, 0.01, 0.01), 0.2, 0.1)
-	mat.emission_enabled = true
-	mat.emission = Color(0.35, 0.0, 0.0)
-	return mat
+	return _standard("tail", Color(0.45, 0.01, 0.01), 0.2, 0.1)
 
 
 static func screen() -> Material:
@@ -446,11 +441,7 @@ static func _clear_lens() -> Material:
 
 
 static func _reflector() -> Material:
-	var mat: StandardMaterial3D = _standard("reflector", Color(0.93, 0.94, 0.95), 1.0, 0.06)
-	mat.emission_enabled = true
-	mat.emission = Color(0.6, 0.6, 0.55)
-	mat.emission_energy_multiplier = 0.12
-	return mat
+	return _standard("reflector", Color(0.93, 0.94, 0.95), 1.0, 0.06)
 
 
 ## A stand in for a material whose colour comes from the look. MeshKit swaps it for the real one
@@ -467,6 +458,8 @@ static func role(name: StringName) -> Material:
 
 ## The material for a role in this look's colours. bake is the sculpted part's baked map, if any.
 static func resolve(name: StringName, look: BikeLook, bake: String = "") -> Material:
+	if BikeLamps.ROLES.has(name):
+		return BikeLamps.material(name, look)
 	var mat: Material = null
 	match name:
 		&"body":
@@ -500,6 +493,8 @@ static func sculpted_role(name: String) -> StringName:
 			return StringName(name)
 		"plate":
 			return &"plate"
+		"lamp_reflector", "lamp_bulb", "lamp_tail", "lamp_indicator":
+			return StringName(name)
 		"seat", "seat_top":
 			return &"seat"
 		"frame":

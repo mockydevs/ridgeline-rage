@@ -13,9 +13,11 @@ const SKILL_TITLES: Dictionary = {&"easy": "Easy", &"normal": "Normal", &"hard":
 var map_id: StringName = MapCatalog.MAI_MAHIU
 var mode: StringName = &"free"
 var skill: StringName = &"normal"
+var time: StringName = TimeOfDay.DAY
 
 var map_buttons: Dictionary[StringName, Button] = {}
 var skill_buttons: Dictionary[StringName, Button] = {}
+var time_buttons: Dictionary[StringName, Button] = {}
 var free_button: Button
 var race_button: Button
 var garage_button: Button
@@ -24,7 +26,7 @@ var names_button: Button
 var quit_button: Button
 
 
-## Set map_id, mode and skill before adding to the tree.
+## Set map_id, mode, skill and time before adding to the tree.
 func _ready() -> void:
 	layer = 20
 	Garage.add_pad_actions()
@@ -40,7 +42,7 @@ func _ready() -> void:
 	centre.add_child(column)
 	column.add_child(_heading("Ridgeline Rage", 56))
 
-	column.add_child(_heading("Where", 24))
+	column.add_child(_heading("Where and when", 24))
 	var maps := HBoxContainer.new()
 	maps.alignment = BoxContainer.ALIGNMENT_CENTER
 	maps.add_theme_constant_override("separation", 14)
@@ -51,6 +53,13 @@ func _ready() -> void:
 		button.pressed.connect(_choose_map.bind(info.id))
 		maps.add_child(button)
 		map_buttons[info.id] = button
+	maps.add_child(VSeparator.new())
+	var hours := ButtonGroup.new()
+	for id: StringName in TimeOfDay.TITLES:
+		var button: Button = _toggle(TimeOfDay.TITLES[id], hours, 120.0)
+		button.pressed.connect(func() -> void: time = id)
+		maps.add_child(button)
+		time_buttons[id] = button
 
 	column.add_child(_heading("Rivals", 24))
 	var skills := HBoxContainer.new()
@@ -82,7 +91,10 @@ func _ready() -> void:
 		map_id = MapCatalog.MAI_MAHIU
 	if not skill_buttons.has(skill):
 		skill = &"normal"
+	if not time_buttons.has(time):
+		time = TimeOfDay.DAY
 	map_buttons[map_id].set_pressed_no_signal(true)
+	time_buttons[time].set_pressed_no_signal(true)
 	skill_buttons[skill].set_pressed_no_signal(true)
 	_choose_map(map_id)
 	(race_button if mode == &"race" and not race_button.disabled else free_button).grab_focus()

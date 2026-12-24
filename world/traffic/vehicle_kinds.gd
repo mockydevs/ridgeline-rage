@@ -50,6 +50,11 @@ const TABLE: Dictionary = {
 	&"tuktuk": {"class": &"tuktuk", "share": {&"tertiary": 14, &"unclassified": 20},
 			"size": [2.75, 1.35, 1.8, 1.95, 1.15, 0.2], "mass": 600, "load": 250, "power": 7, "top": 45,
 			"cruise": 11.0, "accel": 1.2, "brake": 6.0, "sideways": 2.0, "descent": 0.6, "sound": &"petrol"},
+	# The motorcycle taxi. Its share is apart, in "taxi": the fraction of a road's vehicles that are
+	# one. It has no model file: BodaMeshes makes it from the game's own bike and riders.
+	&"boda": {"class": &"boda", "taxi": {&"trunk": 0.12, &"tertiary": 0.2, &"unclassified": 0.25},
+			"size": [1.95, 0.75, 1.7, 1.29, 0.0, 0.3], "mass": 122, "load": 150, "power": 8, "top": 85,
+			"cruise": 14.0, "accel": 1.6, "brake": 6.5, "sideways": 2.8, "descent": 0.3, "sound": &"small_petrol"},
 	&"trailer_box": {"class": &"trailer", "size": [12.4, 2.5, 3.9, 8.6, 2.05, 0.52], "mass": 20000,
 			"coupling": [0.0, 1.25, -8.6]},
 	&"trailer_tank": {"class": &"trailer", "size": [12.4, 2.5, 3.5, 8.6, 2.05, 0.52], "mass": 24000,
@@ -158,6 +163,11 @@ static func tallest() -> float:
 		for kind: Kind in _cache.values():
 			_tallest = maxf(_tallest, kind.height)
 	return _tallest
+
+
+## The fraction of a road's vehicles that are motorcycle taxis.
+static func taxi_share(road: StringName) -> float:
+	return float((TABLE[&"boda"]["taxi"] as Dictionary).get(road, 0.0))
 
 
 ## A kind made from a row, not kept: what TABLE's rows are read by.

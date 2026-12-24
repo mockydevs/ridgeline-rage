@@ -9,6 +9,7 @@ Off-road motorcycle combat racing through real places in Kenya: steep trails, lo
 - **A race against three computer rivals**, each with their own character, who ride by the same physics as you: easy, normal or hard
 - **Basic combat**: punch, kick, shove and block at speed
 - **Traffic on the real roads**: more than twenty kinds of lorry, bus, matatu, car and pickup, most of them modern, that keep left, crawl uphill and react to you
+- **Boda stages** where riders wait under their shades with passengers and loads, and tarmac with worn lane markings, faded edges and guard rails
 - **Twelve bikes**, from a 125 to a 1000 cc twin and an electric one, each with its own weight, engine, sound and handling
 - **A garage** to change parts, paint, graphics and race number, and to see what each part does
 - **Riding physics**: grip that depends on the ground, suspension, clutch and gears, wheelies, slides and jumps
@@ -43,6 +44,9 @@ Windows may say it protected your PC, because the installer is not signed yet. C
 | Change bike (free ride) | N / P | D-pad left / right |
 | Punch left / right (hold to kick) | Q / E | LB / RB |
 | Block | F | B |
+| Headlamp: tap to flash, hold for high / low beam | L | Right stick press |
+| Indicate left / right | Z / C | X / Y |
+| Hazard lights | X | Left stick press |
 | Riding help (assist level) | T | |
 | Jump to a place on the map (free ride) | 1 to 9, 0 | |
 | Pause, garage and main menu | Esc | Start |

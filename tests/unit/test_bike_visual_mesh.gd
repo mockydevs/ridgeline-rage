@@ -220,7 +220,7 @@ func test_scanned_textures_are_present_and_within_memory() -> void:
 		for node: MeshInstance3D in _meshes(bike):
 			for s: int in node.mesh.get_surface_count():
 				var mat: ShaderMaterial = node.mesh.surface_get_material(s) as ShaderMaterial
-				if mat == null:
+				if mat == null or BikeLamps.is_lamp(mat):
 					continue
 				for map: String in ["scan_color", "scan_normal", "scan_rough", "scuff_rough"]:
 					var texture: Texture2D = mat.get_shader_parameter(map) as Texture2D
