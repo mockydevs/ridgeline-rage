@@ -5,5 +5,9 @@
 	"size": 600,
 	"land": 1024,
 	"seed": 1901,
-	"osm": "kisumu.json"
+	"start": {"at": [57, 196], "towards": [2, 78]},
+	"osm": "kisumu.json",
+	"landmarks": [
+		{"id": "clock_tower", "at": [-45.3, -23.3], "height": 10, "note": "On the island of the roundabout where the main street meets Kampala Street and Mosque Road; unveiled in 1938. Street and middle of the road: city council. Junction and height: press reports. Shape not known yet."}
+	]
 }

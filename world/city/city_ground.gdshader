@@ -1,0 +1,69 @@
+shader_type spatial;
+// The ground of a city: one picture holds how far every point is from the edge of the roads (R), the
+// green (G), yards and footpaths (B) and the pavements (A), so edges stay sharp from close by.
+// `raised` draws the pavements' slabs with the same picture.
+
+uniform sampler2D fields : filter_linear, repeat_disable;
+uniform sampler2D tarmac : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D tarmac_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D dust : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D gravel : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D litter : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform float land = 1024.0;
+uniform float reach = 4.0;
+uniform bool raised = false;
+
+varying vec3 at;
+
+void vertex() {
+	at = VERTEX;
+}
+
+float inside(float d, float soft) {
+	return 1.0 - smoothstep(-soft, soft, d);
+}
+
+void fragment() {
+	vec4 d = (texture(fields, at.xz / land + 0.5) * 2.0 - 1.0) * reach;
+	float broad = texture(gravel, at.xz * 0.011).g;
+	float patches = texture(dust, at.xz * 0.07).g;
+	float speck = texture(gravel, at.xz * 0.6).g;
+	float soft = max(fwidth(at.x) + fwidth(at.z), 0.03);
+	vec3 earth = texture(dust, at.xz / 4.0).rgb * mix(0.72, 1.0, patches);
+	vec3 colour;
+	float rough = 0.95;
+	vec3 bump = vec3(0.5, 0.5, 1.0);
+	if (raised) {
+		// Concrete slabs, 0.6 m, with a line of kerbstones along the road.
+		vec2 slab = at.xz / 0.6;
+		vec2 joint = abs(fract(slab) - 0.5) * 0.6;
+		float gap = smoothstep(0.285, 0.297, max(joint.x, joint.y)) * (1.0 - smoothstep(0.01, 0.06, soft * 0.5));
+		float tone = fract(sin(dot(floor(slab), vec2(12.99, 78.23))) * 4375.5);
+		colour = vec3(0.36, 0.335, 0.30) * (0.86 + 0.16 * tone + 0.25 * (speck - 0.5));
+		colour = mix(colour, vec3(0.13, 0.11, 0.09), gap * 0.7);
+		colour = mix(colour, earth, smoothstep(0.35, 0.75, patches * 0.6 + broad * 0.5) * 0.45);
+		float stone = inside(d.r - 0.16, soft);
+		float cut = step(0.985, fract((at.x + at.z) / 0.9));
+		colour = mix(colour, vec3(0.44, 0.43, 0.40) * (0.8 + 0.3 * speck - 0.4 * cut), stone);
+		rough = 0.9;
+	} else {
+		float ragged = (speck - 0.5) * 0.5 + (patches - 0.5) * 0.9;
+		colour = earth;
+		vec3 grass = texture(litter, at.xz / 3.0).rgb;
+		grass = dot(grass, vec3(0.33)) * mix(vec3(0.62, 0.86, 0.26), vec3(1.05, 0.95, 0.42), smoothstep(0.35, 0.7, broad)) * 1.25;
+		colour = mix(colour, grass, inside(d.g + ragged, 0.25 + soft) * 0.92);
+		colour = mix(colour, texture(gravel, at.xz / 2.6).rgb * vec3(0.92, 0.84, 0.74), inside(d.b + ragged * 0.4, 0.12 + soft) * 0.85);
+		float road = inside(d.r + ragged * 0.12, 0.03 + soft);
+		vec3 black = texture(tarmac, at.xz / 3.0).rgb * mix(0.75, 1.12, broad);
+		// Old repairs, and dust and grit gathered along the edges.
+		black *= mix(1.0, 0.72, smoothstep(0.60, 0.63, texture(dust, at.xz * 0.031 + 0.37).g));
+		black = mix(black, earth, smoothstep(-1.3, 0.1, d.r + ragged * 0.8) * 0.55);
+		colour = mix(colour, black, road);
+		rough = mix(0.95, 0.82, road);
+		bump = mix(bump, texture(tarmac_normal, at.xz / 3.0).rgb, road);
+	}
+	ALBEDO = colour;
+	ROUGHNESS = rough;
+	SPECULAR = 0.25;
+	NORMAL_MAP = bump;
+}
