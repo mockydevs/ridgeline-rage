@@ -1,6 +1,7 @@
-# Sounds of the place (`audio/ambience/`)
+# Sounds of the place
 
-Procedural ambient soundscapes (G5): wind (speed + altitude), birds by day, insects at dusk and night, distant road noise, and stream water.
+`world_ambience.gd` plays five quiet loops under the engine: wind by height, birds by day, insects at dusk and night (`TimeOfDay`), a distant road and a stream by distance. The loops are `assets/audio/amb_*.wav`, rendered by `audio/build_sounds.gd` like every other sound; no recordings are used. To render them again:
 
-- `ambience_synth.gd`: Generates five seamless looping `AudioStreamWAV` clips once in pure GDScript (`22050 Hz`, mono, 16-bit PCM). No external recordings.
-- `world_ambience.gd`: Mixes the five loops on a quiet `Ambience` audio bus (`-12 dB` trim, capped gain `<= 0.42`) so the engine remains primary. Updates only smoothed volume/pitch values each frame (`<< 0.2 ms` budget).
+`godot --headless --path . --script res://audio/build_sounds.gd -- amb_`
+
+The rush of riding fast is not here; `BikeAudio` has it.
