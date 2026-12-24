@@ -7,6 +7,8 @@ extends Node3D
 
 ## What has been built, by shape: a second bike of a model takes a few milliseconds.
 const KEPT_SHAPES: int = 48
+const LEVER_TRAVEL: float = 0.26 ## rad
+const LEVERS: Array[StringName] = [&"clutch_lever", &"brake_lever"]
 const COLOURS_ONLY: PackedStringArray = ["primary", "secondary", "frame_color", "rim_color", "seat_color", "graphic", "number"]
 
 static var _built: Dictionary[String, Dictionary] = {}
@@ -31,6 +33,9 @@ var _front_wheel: Node3D
 var _swing: Node3D
 var _rear_wheel: Node3D
 var _shock: Node3D
+var _levers: Array[Node3D] = []
+var _pull: Vector2 = Vector2.ZERO
+var _shake: Vector3 = Vector3.ZERO
 
 var _steer_angle: float = 0.0
 var _front_compression: float = 0.0
@@ -57,6 +62,8 @@ func build(spec: BikeSpec, look: BikeLook) -> void:
 	_rest[&"chassis"] = Transform3D.IDENTITY
 	_rest[&"steering"] = Transform3D(steer_basis, at.steer_point(at.head_bottom_y))
 	_rest[&"fork_lowers"] = _rest[&"steering"]
+	_rest[&"clutch_lever"] = Transform3D(steer_basis, BikeRunningGear.lever_pivot(look, at, -1.0))
+	_rest[&"brake_lever"] = Transform3D(steer_basis, BikeRunningGear.lever_pivot(look, at, 1.0))
 	_rest[&"front_wheel"] = Transform3D(Basis.IDENTITY, at.front_axle)
 	_rest[&"swingarm"] = Transform3D(Basis.IDENTITY, at.pivot)
 	_rest[&"rear_wheel"] = Transform3D(Basis.IDENTITY, at.rear_axle)
@@ -65,6 +72,7 @@ func build(spec: BikeSpec, look: BikeLook) -> void:
 	_add_part(&"chassis", self)
 	_steer = _add_part(&"steering", self)
 	_slider = _add_part(&"fork_lowers", _steer, &"steering")
+	_levers = [_add_part(&"clutch_lever", _steer, &"steering"), _add_part(&"brake_lever", _steer, &"steering")]
 	_front_wheel = _add_part(&"front_wheel", _slider, &"fork_lowers")
 	_swing = _add_part(&"swingarm", self)
 	_rear_wheel = _add_part(&"rear_wheel", _swing, &"swingarm")
@@ -156,6 +164,16 @@ func pose(steer_angle: float, front_compression: float, rear_compression: float,
 		_apply_pose()
 
 
+## What the rider and the engine do to the bike: levers pulled (clutch, front brake; 0..1), and the shake of
+## the frame sideways and up in m, of the bars in rad.
+func work(pull: Vector2, shake: Vector3) -> void:
+	if _layout == null or (pull == _pull and shake == _shake):
+		return
+	_pull = pull
+	_shake = shake
+	_place_controls()
+
+
 func grip_transform(right: bool) -> Transform3D:
 	if _layout == null:
 		return Transform3D.IDENTITY
@@ -185,7 +203,10 @@ func _add_part(part: StringName, parent: Node3D, parent_part: StringName = &"cha
 	_parts[part] = node
 	# The garage has a single static bike. Racing multiplies each material by every
 	# moving bike and sun cascade, though only the silhouette changes the shadow.
-	if get_parent() is Bike:
+	if part in LEVERS:
+		# Too thin for a shadow that anybody could see.
+		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	elif get_parent() is Bike:
 		var caster := MeshInstance3D.new()
 		caster.name = "DepthOnly"
 		caster.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
@@ -315,6 +336,10 @@ func _build_part(part: StringName, kit: MeshKit) -> void:
 			BikeBodywork.front_fender_fixed(kit, _look, at)
 			if not faired:
 				BikeBodywork.windscreen(kit, _look, at)
+		&"clutch_lever":
+			BikeRunningGear.lever(kit, _look, at, -1.0)
+		&"brake_lever":
+			BikeRunningGear.lever(kit, _look, at, 1.0)
 		&"fork_lowers":
 			BikeRunningGear.fork_lowers(kit, _look, at)
 			BikeBodywork.front_fender_sliding(kit, _look, at)
@@ -328,11 +353,20 @@ func _build_part(part: StringName, kit: MeshKit) -> void:
 			BikeRunningGear.shock(kit, _look, at)
 
 
+func _place_controls() -> void:
+	var steer_rest: Transform3D = _rest[&"steering"]
+	var moved := Vector3(_shake.x, _shake.y, 0.0)
+	_parts[&"chassis"].position = moved
+	# Turning clockwise about the steering axis, seen from above, takes the wheel to the right.
+	_steer.transform = Transform3D(steer_rest.basis * Basis(Vector3.UP, _shake.z - _steer_angle), steer_rest.origin + moved)
+	for side: int in 2:
+		_levers[side].basis = Basis(Vector3.UP, (LEVER_TRAVEL if side == 0 else -LEVER_TRAVEL) * _pull[side])
+
+
 func _apply_pose() -> void:
 	var at: BikeLayout = _layout
 	var steer_rest: Transform3D = _rest[&"steering"]
-	# Turning clockwise about the steering axis, seen from above, takes the wheel to the right.
-	_steer.transform = Transform3D(steer_rest.basis * Basis(Vector3.UP, -_steer_angle), steer_rest.origin)
+	_place_controls()
 	_slider.position = Vector3(0, _front_compression / cos(at.rake), 0)
 	_front_wheel.basis = steer_rest.basis.inverse() * Basis(Vector3.RIGHT, -_front_spin)
 

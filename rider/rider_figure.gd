@@ -18,6 +18,10 @@ const ABSORB_STEP: float = 1.0 / 240.0
 const ABSORB_STIFFNESS: float = 310.0 ## 1/s^2, legs as a spring at about 2.8 Hz
 const ABSORB_DAMPING: float = 19.0 ## 1/s
 const GRAVITY: float = 9.8
+## How closed the two fingers are that lie on a lever, let out and pulled in.
+const LEVER_OPEN: float = 0.52
+const LEVER_PULLED: float = 0.64
+const FINGER_SPEED: float = 2.7 ## of a whole closing of the hand, 1/s
 const REST_SPEED: float = 0.9 ## m/s of the trunk, slower than which a thrown rider starts to get up
 
 ## Seeds how this rider sits and fidgets. The same number always gives the same rider; -1 picks one.
@@ -28,6 +32,7 @@ var ragdoll: RiderRagdoll
 var recovery: RiderRecovery = RiderMotionRecovery.new() if RiderMotionRecovery.available() else RiderRecovery.new()
 var intent: RiderPose.Intent = RiderPose.Intent.new()
 var reactions: RiderReactions = RiderReactions.new()
+var controls: RiderControls = RiderControls.new()
 var look: RiderLook = RiderLook.new() ## the kit; change it with set_appearance()
 var overlay: StrikePose ## what fighting does to the pose; set by Fighter.attach()
 
@@ -54,7 +59,10 @@ var _absorb_speed: float = 0.0
 var _pitch: float = 0.0
 var _pitch_rate: float = 0.0
 var _jolt: Vector3 = Vector3.ZERO
+var _wind: float = 0.0
 var _curl: PackedFloat32Array = [1.0, 1.0] ## how closed each hand is
+var _lever_curl: PackedFloat32Array = [1.0, 1.0] ## and the two fingers that work the lever
+var _hook: PackedFloat32Array = [0.0, 0.0] ## and how much these are hooked over it
 
 
 func setup(bike: Bike, visual: BikeVisual) -> void:
@@ -98,6 +106,7 @@ func update_pose(delta: float) -> void:
 			return
 		delta = _waited
 	_waited = 0.0
+	_work_controls(clampf(delta, 0.0, 0.1))
 	for side: int in 2:
 		_mounts.grips[side] = _visual.grip_transform(side == 1)
 		_mounts.pegs[side] = _visual.peg_transform(side == 1).origin
@@ -113,9 +122,19 @@ func update_pose(delta: float) -> void:
 		var wanted: float = 1.0 - 0.7 * smoothstep(0.1, 0.8, intent.hand_free[side])
 		wanted = lerpf(wanted, lerpf(1.0, 0.15, intent.open_hand), intent.strike_hand[side])
 		var curl: float = move_toward(_curl[side], wanted, (3.0 + 9.0 * intent.strike_hand[side]) * delta)
-		if _detail < 2 and absf(curl - _curl[side]) > 0.001:
+		var moved: bool = _detail < 2 and absf(curl - _curl[side]) > 0.001
+		if moved:
 			_curl[side] = curl
 			pose.set_fingers(curl, side)
+		var busy: float = controls.cover[side] * (1.0 - intent.hand_free[side]) * (1.0 - intent.strike_hand[side])
+		var on_lever: float = lerpf(_curl[side], lerpf(LEVER_OPEN, LEVER_PULLED, controls.pull[side]), busy)
+		on_lever = move_toward(_lever_curl[side], on_lever, FINGER_SPEED * delta)
+		var hook: float = move_toward(_hook[side], float(busy > 0.3), FINGER_SPEED * delta)
+		if _detail == 0 and (moved or absf(on_lever - _lever_curl[side]) > 0.001 or hook != _hook[side]):
+			# After set_fingers: these two never jump to where the others are.
+			_lever_curl[side] = on_lever
+			_hook[side] = hook
+			pose.set_lever_fingers(on_lever, side, hook)
 	if fighting:
 		overlay.restore(intent)
 	_fresh = false
@@ -152,6 +171,8 @@ func on_crash() -> void:
 	# Hitting something stops the bike at once; the rider carries on.
 	if _velocity.length() > velocity.length() + 2.0:
 		velocity = _velocity
+	controls.reset(_bike.drivetrain.gear)
+	_visual.work(Vector2.ZERO, Vector3.ZERO)
 	ragdoll = RiderRagdoll.new()
 	_seated_hips = Vector3(0.0, _mounts.seat.y + 0.12 * pose.size, _mounts.seat.z + 0.08)
 	ragdoll.name = "Ragdoll"
@@ -160,6 +181,8 @@ func on_crash() -> void:
 	ragdoll.start(pose, global_transform, velocity, _bike.angular_velocity, centre, _bike)
 	pose.set_fingers(0.0)
 	_curl = PackedFloat32Array([0.0, 0.0])
+	_lever_curl = PackedFloat32Array([0.0, 0.0])
+	_hook = PackedFloat32Array([0.0, 0.0])
 	_bike.set_rider_collision(false)
 
 
@@ -231,6 +254,8 @@ func on_respawn() -> void:
 		pose.skeleton.reset_bone_poses()
 		pose.set_fingers(1.0 if _detail < 2 else 0.0)
 	_curl = PackedFloat32Array([1.0, 1.0])
+	_lever_curl = PackedFloat32Array([1.0, 1.0])
+	_hook = PackedFloat32Array([0.0, 0.0])
 	_fresh = true
 	update_pose(0.0)
 
@@ -282,6 +307,8 @@ func set_detail(level: int) -> void:
 		return
 	pose.set_fingers(1.0 if _detail < 2 else 0.0)
 	_curl = PackedFloat32Array([1.0, 1.0])
+	_lever_curl = PackedFloat32Array([1.0, 1.0])
+	_hook = PackedFloat32Array([0.0, 0.0])
 	RiderLook.set_detail(_model, _detail)
 	for node: Node in _model.find_children("*", "MeshInstance3D", true, false):
 		var mesh: MeshInstance3D = node
@@ -341,6 +368,7 @@ func _load_model() -> void:
 		to_figure = _relative(skeleton)
 	pose = RiderPose.new()
 	pose.bind(skeleton, to_figure)
+	_wind = 0.0
 	_dress()
 	set_detail(_detail)
 
@@ -369,6 +397,27 @@ static func _find_skeleton(root: Node) -> Skeleton3D:
 
 static func _ease(value: float, target: float, rate: float, dt: float) -> float:
 	return lerpf(value, target, 1.0 - exp(-rate * dt))
+
+
+## Hands and feet at work, and what they work: the levers move and the engine shakes the bars before the
+## grips are read. The bike keeps no shake once its rider is off it.
+func _work_controls(dt: float) -> void:
+	var wind: float = smoothstep(4.0, 30.0, _bike.linear_velocity.length())
+	if _dressed and _detail < 2 and absf(wind - _wind) > 0.03:
+		_wind = wind
+		RiderLook.set_wind(_model, wind)
+	if _detail > 0:
+		if controls.shake != Vector3.ZERO or controls.pull != Vector2.ZERO:
+			controls.reset(_bike.drivetrain.gear)
+			_visual.work(controls.pull, controls.shake)
+		return
+	if _fresh:
+		controls.reset(_bike.drivetrain.gear)
+	var box: Drivetrain = _bike.drivetrain
+	var ahead: Vector3 = -_visual.global_basis.z.normalized()
+	controls.step(dt, _bike.input, _bike.throttle, box.gear, box.rpm, box.rpm / maxf(_bike.spec.redline_rpm, 1.0),
+			_bike.linear_velocity.dot(ahead), _accel.dot(ahead))
+	_visual.work(controls.pull, controls.shake)
 
 
 ## Turns what the bike is doing into what the body should do, smoothed at rates per second.
@@ -437,7 +486,8 @@ func _think(dt: float) -> void:
 	stand = maxf(stand, 1.0 if airborne else 0.0)
 	stand = maxf(stand, _stands_always)
 	stand = maxf(stand, maxf(wheelie, maxf(descent, 0.75 * climb)))
-	stand = maxf(stand, 0.6 * brake * smoothstep(6.0, 12.0, speed))
+	# Off the seat for the brakes on a trail bike; on a bench the arms and knees do it.
+	stand = maxf(stand, 0.6 * brake * smoothstep(6.0, 12.0, speed) * (1.0 - 0.85 * maxf(_upright, 0.0)))
 	stand = maxf(stand, preload_)
 	stand *= 1.0 - 0.8 * absf(corner)
 
@@ -512,6 +562,7 @@ func _react(dt: float, lean: float, speed: float, load_: float, airborne: bool) 
 		intent.breath = 0.0
 		intent.buzz = Vector3.ZERO
 		return
+	reactions.sits = _stands_always <= 0.0
 	reactions.update(dt, lean, speed, _jolt, load_, _rough, not airborne, pose.joint[RiderPose.HIPS])
 	intent.sway = reactions.sway
 	intent.nod = reactions.nod
@@ -526,7 +577,12 @@ func _react(dt: float, lean: float, speed: float, load_: float, airborne: bool) 
 	intent.shrug = reactions.shrug if small else 0.0
 	intent.bias = reactions.bias if small else 0.0
 	intent.breath = reactions.breath if small else 0.0
+	intent.toe = controls.toe if small else Vector2.ZERO
 	if small:
+		intent.droop.y -= controls.wrist
+		intent.sway.x += controls.lag
+		if controls.kick != 0.0:
+			reactions.nudge(controls.kick)
 		intent.look += reactions.glance * dt * 4.0
 		var revs: float = clampf(_bike.drivetrain.rpm / maxf(_bike.spec.redline_rpm, 1.0), 0.0, 1.0)
 		var t: float = reactions.buzz_time

@@ -22,6 +22,8 @@ func _show(rig: RefCounted, state: Fighter.State, kind: RiderInput.Attack, side:
 
 func _make(id: StringName, body: String) -> RefCounted:
 	var rig: RefCounted = RiderRig.new(self, id)
+	# Fights are fought riding: at a standstill a foot is on the ground.
+	rig.bike.linear_velocity = Vector3(0.0, 0.0, -10.0)
 	rig.figure.temperament = 1
 	rig.figure.set_appearance({"body": body})
 	var fighter: Fighter = Fighter.attach(rig.bike, rig.figure)
@@ -146,6 +148,7 @@ func test_no_popping_even_when_a_move_is_cut_short() -> void:
 func test_distant_riders_skip_it_and_no_fight_changes_nothing() -> void:
 	var rig: RefCounted = _make(&"savanna_450", "man")
 	var plain: RefCounted = RiderRig.new(self, &"savanna_450", Vector3(10.0, 50.0, 0.0))
+	plain.bike.linear_velocity = Vector3(0.0, 0.0, -10.0)
 	plain.figure.temperament = 1
 	plain.figure.set_appearance({"body": "man"})
 	plain.figure.set_detail(1)

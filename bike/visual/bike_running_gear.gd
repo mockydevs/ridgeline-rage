@@ -200,11 +200,8 @@ static func steering(kit: MeshKit, look: BikeLook, at: BikeLayout) -> void:
 				kit.disc(BikeMaterials.hose(), inner.lerp(outer, 0.14 + 0.12 * i), Vector3.RIGHT, 0.0188, 0.006, 12)
 		kit.disc(BikeMaterials.hose(), inner, Vector3.RIGHT, 0.025, 0.008, 12)
 		if kit.detail < 2:
-			# Perch and lever.
+			# The perch; the lever is a part of its own.
 			kit.box(clamp_mat, inner + Vector3(-side * 0.025, 0, -0.005), Vector3(0.04, 0.036, 0.04))
-			kit.tube(BikeMaterials.alloy(), kit.curve(PackedVector3Array([inner + Vector3(-side * 0.02, -0.004, -0.03),
-				inner + Vector3(side * 0.03, -0.012, -0.068), outer + Vector3(-side * 0.012, -0.018, -0.058)]), 3),
-				PackedFloat32Array([0.0065]), 6)
 	var guards: String = BikeSculpt.pick(&"guards", look)
 	if not guards.is_empty():
 		BikeSculpt.add(kit, guards, at)
@@ -230,6 +227,22 @@ static func steering(kit: MeshKit, look: BikeLook, at: BikeLayout) -> void:
 			kit.tube(BikeMaterials.alloy(), kit.curve(PackedVector3Array([Vector3(side * (half - 0.16), g.y, g.z),
 				Vector3(side * (half - 0.12), g.y, g.z - 0.092), Vector3(side * (half + 0.012), g.y, g.z - 0.07),
 				Vector3(side * (half + 0.004), g.y, g.z)]), 4), PackedFloat32Array([0.0085]), 8)
+
+
+## Where a lever turns, on the left (side -1) or the right.
+static func lever_pivot(look: BikeLook, at: BikeLayout, side: float) -> Vector3:
+	return Vector3(side * (look.bar_width * 0.5 - 0.142), at.grip.y - 0.004, at.grip.z - 0.03)
+
+
+## Clutch on the left, front brake on the right.
+static func lever(kit: MeshKit, look: BikeLook, at: BikeLayout, side: float) -> void:
+	if kit.detail >= 2:
+		return
+	var outer := Vector3(side * look.bar_width * 0.5, at.grip.y, at.grip.z)
+	var inner: Vector3 = outer - Vector3(side * 0.122, 0.0, 0.0)
+	kit.tube(BikeMaterials.alloy(), kit.curve(PackedVector3Array([lever_pivot(look, at, side),
+		inner + Vector3(side * 0.03, -0.012, -0.068), outer + Vector3(-side * 0.012, -0.018, -0.058)]), 3),
+		PackedFloat32Array([0.0065]), 6)
 
 
 ## The sliding half of the fork: chrome tubes, axle clamps, guards and front caliper.

@@ -15,6 +15,8 @@ static var _skins: Dictionary = {} ## bike id -> cells of points on everything t
 
 func _make(id: StringName, body: String) -> RefCounted:
 	var rig: RefCounted = RiderRig.new(self, id)
+	# Fights are fought riding: at a standstill a foot is on the ground.
+	rig.bike.linear_velocity = Vector3(0.0, 0.0, -10.0)
 	rig.figure.temperament = 1
 	rig.figure.set_appearance({"body": body})
 	Fighter.attach(rig.bike, rig.figure).set_physics_process(false)

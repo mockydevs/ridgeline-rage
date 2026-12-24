@@ -97,6 +97,9 @@ func test_bike_normals_and_budgets_at_every_detail() -> void:
 		last = tris
 		check(_meshes(bike).size() < 40, "mesh nodes")
 		for node: MeshInstance3D in _meshes(bike):
+			if level == 2 and node.name in [&"ClutchLever", &"BrakeLever"]:
+				check(node.mesh.get_surface_count() == 0, "no levers far off")
+				continue
 			var facing: Array = _facing(node.mesh)
 			check(facing[0] > 0.97, "%s detail %d normals agree, share %.4f" % [node.name, level, facing[0]])
 			check(facing[1] == 0, "%s detail %d has %d bad normals" % [node.name, level, facing[1]])
