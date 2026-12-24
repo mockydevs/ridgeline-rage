@@ -11,6 +11,7 @@ const STEER_OUT_S: float = 0.12 ## time to return to centre
 const WEIGHT_IN_S: float = 0.20
 const WEIGHT_OUT_S: float = 0.12
 const REAR_BRAKE_FROM_FRONT: float = 0.6 ## ride_brake also applies this share to the rear
+const LAMP_HOLD_S: float = 0.35 ## a shorter press flashes, a longer one switches the beam
 
 var _latched: Dictionary = {} ## action -> was active on the previous sample
 var _throttle_ramp: float = 0.0
@@ -21,6 +22,8 @@ var _weight_ramp: float = 0.0
 var _held: PackedFloat32Array = [-1.0, -1.0] ## s each attack button, left then right, has been down; -1 up
 var _kicked: Array[bool] = [false, false] ## this press has already been spent on a kick
 var _kick_hold: float = CombatTuning.standard().kick_hold
+var _lamp_held: float = -1.0 ## s the headlamp button has been down; -1 up
+var _lamp_switched: bool = false
 
 
 func _init() -> void:
@@ -42,6 +45,10 @@ static func _register_actions() -> void:
 	_add_action(&"ride_attack_left", [_key(KEY_Q), _button(JOY_BUTTON_LEFT_SHOULDER)])
 	_add_action(&"ride_attack_right", [_key(KEY_E), _button(JOY_BUTTON_RIGHT_SHOULDER)])
 	_add_action(&"ride_block", [_key(KEY_F), _button(JOY_BUTTON_B)])
+	_add_action(&"ride_lamp", [_key(KEY_L), _button(JOY_BUTTON_RIGHT_STICK)])
+	_add_action(&"ride_indicate_left", [_key(KEY_Z), _button(JOY_BUTTON_X)])
+	_add_action(&"ride_indicate_right", [_key(KEY_C), _button(JOY_BUTTON_Y)])
+	_add_action(&"ride_hazards", [_key(KEY_X), _button(JOY_BUTTON_LEFT_STICK)])
 
 
 ## Called once per physics step. dt is the step length in seconds.
@@ -76,7 +83,30 @@ func sample(dt: float) -> RiderInput:
 	_sample_attack(out, 0, &"ride_attack_left", dt)
 	_sample_attack(out, 1, &"ride_attack_right", dt)
 	out.block = Input.is_action_pressed(&"ride_block")
+	_sample_lamp(out, dt)
+	var left: bool = _one_shot(&"ride_indicate_left")
+	var right: bool = _one_shot(&"ride_indicate_right")
+	out.indicator = int(right) - int(left)
+	out.hazards = _one_shot(&"ride_hazards")
 	return out
+
+
+## A tap flashes to pass, given on release; holding on switches low and high beam.
+func _sample_lamp(out: RiderInput, dt: float) -> void:
+	var down: bool = Input.is_action_pressed(&"ride_lamp")
+	if _lamp_held < 0.0:
+		if not (down or Input.is_action_just_pressed(&"ride_lamp")):
+			return
+		_lamp_held = 0.0
+		_lamp_switched = false
+	elif down:
+		_lamp_held += dt
+	if down and not _lamp_switched and _lamp_held >= LAMP_HOLD_S - 0.0001:
+		_lamp_switched = true
+		out.high_beam = true
+	elif not down:
+		out.flash = not _lamp_switched
+		_lamp_held = -1.0
 
 
 ## A tap is a punch, given on release; holding on is a kick, given the moment it has been held long
