@@ -3,6 +3,7 @@ extends TestCase
 
 const Rig = preload("res://tests/unit/rider_rig.gd")
 const CRASHES: int = 50
+const AT_REST: float = 0.3 ## m/s
 const SPACING: float = 12.0
 const HEIGHT: float = 500.0 ## top of the test floor
 const TOLERANCE: float = 0.26 ## rad past a joint limit
@@ -53,13 +54,24 @@ func test_fifty_seeded_crashes() -> void:
 
 	var fastest: float = 0.0
 	var worst_gap_ever: float = 0.0
-	for second: int in 80:
-		await physics_steps(12)
-		for rig: Rig in rigs:
-			for body: RigidBody3D in rig.figure.ragdoll.bodies:
-				fastest = maxf(fastest, body.linear_velocity.length())
+	# How many looks in a row (24 a second) each rider has lain still, now and at best. A propped arm may
+	# still drop seconds later, so one moment says little; a rider who twitches on never gets a full second.
+	var still: PackedInt32Array = []
+	var stillest: PackedInt32Array = []
+	still.resize(rigs.size())
+	stillest.resize(rigs.size())
+	for look: int in 192:
+		await physics_steps(5)
+		for i: int in rigs.size():
+			var ragdoll: RiderRagdoll = (rigs[i] as Rig).figure.ragdoll
+			var quickest: float = 0.0
+			for body: RigidBody3D in ragdoll.bodies:
+				quickest = maxf(quickest, body.linear_velocity.length())
 				check(body.global_position.is_finite(), "finite position")
-			worst_gap_ever = maxf(worst_gap_ever, _gap(rig.figure.ragdoll))
+			fastest = maxf(fastest, quickest)
+			still[i] = still[i] + 1 if quickest < AT_REST else 0
+			stillest[i] = maxi(stillest[i], still[i])
+			worst_gap_ever = maxf(worst_gap_ever, _gap(ragdoll))
 	check_between(fastest, 0.0, 48.0, "no body is ever flung faster than the throw")
 
 	var gap: float = 0.0
@@ -73,8 +85,9 @@ func test_fifty_seeded_crashes() -> void:
 		gap = maxf(gap, _gap(ragdoll))
 		var over: float = _past_limits(ragdoll)
 		beyond = maxf(beyond, over)
+		speed = maxf(speed, ragdoll.bodies[RiderRagdoll.PELVIS].linear_velocity.length())
+		check(stillest[i] >= 24, "rider %d lies still for a whole second within 8 s: %.1f s" % [i, stillest[i] / 24.0])
 		for body: RigidBody3D in ragdoll.bodies:
-			speed = maxf(speed, body.linear_velocity.length())
 			for shape: Array in body.get_meta(&"shapes"):
 				for end: int in 2:
 					var point: Vector3 = body.global_transform * ((shape[end] as Vector3) - _centre(body, rig.figure))
@@ -82,12 +95,13 @@ func test_fifty_seeded_crashes() -> void:
 		rig.figure.update_pose(0.016)
 		bone = maxf(bone, rig.bone("Head").origin.distance_to(ragdoll.bodies[RiderRagdoll.HEAD].global_position))
 		check(rig.figure.get_ragdoll_position().is_finite(), "camera target")
-	print("  settled: gap %.1f mm (worst in flight %.0f mm), past limits %.2f rad, sunk %.0f mm, speed %.2f m/s, top %.1f m/s"
+	print("  settled: gap %.1f mm (worst in flight %.0f mm), past limits %.2f rad, sunk %.0f mm, body speed %.2f m/s, top %.1f m/s"
 			% [gap * 1000.0, worst_gap_ever * 1000.0, beyond, sunk * 1000.0, speed, fastest])
+	print("  the most restless rider lay still for %.1f s" % (Array(stillest).min() / 24.0))
 	check_between(gap, 0.0, 0.05, "joint gap once settled")
 	check_between(beyond, -10.0, TOLERANCE, "joint angle past its limit")
 	check_between(sunk, 0.0, 0.03, "below the ground")
-	check_between(speed, 0.0, 0.3, "at rest within 8 s")
+	check_between(speed, 0.0, AT_REST, "body at rest after 8 s")
 	check_between(bone, 0.0, 0.15, "skeleton follows the ragdoll")
 	for rig: Rig in rigs:
 		rig.free_all()
