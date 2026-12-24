@@ -143,6 +143,7 @@ func step(delta: float) -> void:
 func _on_land(delta: float) -> Array:
 	_idle += delta
 	var stand: Array[Transform3D] = _player.sample(RiderMotionPlayer.load_motion(&"stand_idle"), _idle, _skeleton)
+	_hang_arms(stand, 1.3)
 	if _speed < 0.03:
 		return [stand, 3]
 	var first: int = 0
@@ -167,9 +168,9 @@ func _on_land(delta: float) -> Array:
 			pose = _player.sample(b, (_phase + _strikes[first + 1]) * b.duration(), _skeleton)
 	elif blend > 0.01:
 		pose = _mix(pose, _player.sample(b, (_phase + _strikes[first + 1]) * b.duration(), _skeleton), blend)
+	_hang_arms(pose, 1.0 - smoothstep(RUNS.x, RUNS.y, _speed))
 	if whole < 0.99:
 		pose = _mix(stand, pose, whole)
-	_hang_arms(pose, whole * (1.0 - smoothstep(RUNS.x, RUNS.y, _speed)))
 	if _speed < STANDS:
 		return [pose, 3]
 	var main: RiderMotion = a if blend < 0.5 else b
@@ -187,6 +188,11 @@ func _hang_arms(pose: Array[Transform3D], weight: float) -> void:
 		var above: Vector3 = (_global(pose, elbow).origin - _global(pose, _index(side + "UpperArm")).origin).normalized()
 		var below: Vector3 = (_global(pose, _index(side + "Hand")).origin - _global(pose, elbow).origin).normalized()
 		_turn(pose, elbow, Quaternion.IDENTITY.slerp(Quaternion(below, above), 0.5 * weight))
+		if weight > 1.0:
+			# Standing, the whole arm falls beside the thigh.
+			var arm: int = _index(side + "UpperArm")
+			var out: float = -0.13 if side == "Left" else 0.13
+			_turn(pose, arm, Quaternion.IDENTITY.slerp(Quaternion(above, Vector3(out, -1.0, 0.0).normalized()), 0.6))
 
 
 ## Treading water, breaststroke and front crawl. The body is laid along the surface, which stands
