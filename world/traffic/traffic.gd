@@ -688,6 +688,29 @@ func _move_over(v: TrafficVehicle, target: float) -> void:
 	v.lateral_target = target
 
 
+## Whether anything, or its trailer, is alongside or coming up where a boda would be at `lateral`.
+## By where they are in the world, so that lanes and junctions make no difference.
+func _beside(v: TrafficVehicle, lateral: float) -> bool:
+	var forward: Vector3 = v.forward()
+	var right := Vector3(-forward.z, 0.0, forward.x)
+	for other: TrafficVehicle in vehicles:
+		if other == v or other.position.distance_squared_to(v.position) > 900.0:
+			continue
+		var parts: Array = [[other.position, other.front + other.back]]
+		if other.trailer != null:
+			parts.append([other.trailer_position, other.trailer.length])
+		for part: Array in parts:
+			var apart: Vector3 = (part[0] as Vector3) - v.position
+			var along: float = apart.dot(forward)
+			var there: float = apart.dot(right) + v.lateral
+			var reach: float = (v.front + v.back + float(part[1])) * 0.5 + 0.8
+			var closing: float = maxf(other.velocity.dot(forward) - v.speed, 0.0)
+			if along < reach and along > -reach - closing * 1.5 and there > v.lateral \
+					and there - lateral < (v.kind.width + other.kind.width) * 0.5 + 0.3:
+				return true
+	return false
+
+
 ## -1 or 1 when a turn left or right at a junction is coming or being made, else 0.
 func _turn_signal(v: TrafficVehicle) -> int:
 	var offset: float = -v.s
@@ -1001,7 +1024,10 @@ func _drive(v: TrafficVehicle, dt: float) -> void:
 	v.odometer += ds
 	if v.stop_at > 0.0:
 		v.stop_at = maxf(v.stop_at - ds, 0.5)
-	v.lateral = move_toward(v.lateral, v.lateral_target, ds * CRAB)
+	var across: float = move_toward(v.lateral, v.lateral_target, ds * CRAB)
+	# Whatever it has in mind, a boda never comes over into something beside it.
+	if v.kind.group != &"boda" or across <= v.lateral or not _beside(v, across):
+		v.lateral = across
 	if v.passing_left > 0.0:
 		v.passing_left -= ds
 		if v.passing_left <= 0.0:
