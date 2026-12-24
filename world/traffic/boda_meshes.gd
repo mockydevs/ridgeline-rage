@@ -11,10 +11,14 @@ enum State { RIDING, WAITING, EMPTY, FALLEN_BIKE, FALLEN_PEOPLE }
 
 const VARIANTS: int = 8
 const MODEL: StringName = &"tumaini_150"
+## Triangles close by for the parts that are simplified: the bike's own sculpted parts, and a
+## rider's suit. With a passenger it all comes to about 27,000.
+const NEAR_BIKE: int = 7500
+const NEAR_WHEEL: int = 2300
+const NEAR_SUIT: int = 4600
 const FAR_BIKE: int = 520 ## triangles at most far off, for each part
 const FAR_RIDER: int = 420
 const FAR_PASSENGER: int = 380
-const HAIR: int = 500 ## triangles of an uncovered head of hair
 const PASSENGER_BACK: float = 0.36 ## m behind the rider
 const SHADER: String = """
 shader_type spatial;
@@ -59,11 +63,22 @@ const WHO: Array[Dictionary] = [
 ]
 const TANKS: Array[Color] = [Color(0.45, 0.04, 0.06), Color(0.05, 0.14, 0.34), Color(0.06, 0.06, 0.07), Color(0.08, 0.24, 0.12)]
 const SKINS: Array[Color] = [Color(0.30, 0.205, 0.155), Color(0.43, 0.30, 0.22), Color(0.21, 0.145, 0.115)]
+## Heights and half width on the standing figure where its clothes change colour.
+const SHOE_TOP: float = 0.17
+const WAIST: float = 1.03
+const VEST_LOW: float = 1.1
+const VEST_HIGH: float = 1.46
+const VEST_HALF: float = 0.19
+## Three wide, five high.
+const GLYPHS: Dictionary = {"K": "101101110101101", "R": "110101110101101", "0": "111101101101111",
+		"4": "101101111001001", "B": "110101110101110"}
 
 static var _material: ShaderMaterial
 static var _looks: Dictionary = {} # variant * 8 + state -> {name: ArrayMesh}
 static var _people: Dictionary = {} # pose key -> Soup of slot names
-static var _bike: Dictionary = {} # "body", "front", "rear" -> Soup, and where things are
+static var _bike: Dictionary = {} # "body", "front", "rear", "far" -> Soup, and where things are
+const AMBER: String = "#e66603" ## the bike's indicator lenses
+const PLATE: String = "#e6e6db" ## its number plate
 
 
 ## Loose triangles with what each corner is made of.
@@ -157,13 +172,20 @@ static func look(variant: int, state: State) -> Dictionary:
 		_append(near, bike["body"], Vector3.ZERO)
 		_append(far, bike["far"], Vector3.ZERO)
 		var extras := Soup.new()
-		_lamps(extras, bike)
+		var seen := Soup.new()
+		_lamps(seen, bike, true)
+		_lamps(extras, bike, false)
+		_plate(extras, bike["body"])
 		if state == State.RIDING or state == State.FALLEN_BIKE:
 			_load(extras, who["load"], bike["seat"])
 		if state == State.WAITING or state == State.EMPTY:
 			_stand(extras)
 		_append(near, extras, Vector3.ZERO)
-		_append(far, extras, Vector3.ZERO)
+		_append(far, seen, Vector3.ZERO)
+		if state == State.RIDING or state == State.FALLEN_BIKE:
+			var goods := Soup.new()
+			_load(goods, who["load"], bike["seat"])
+			_append(far, goods.thinned(150), Vector3.ZERO)
 	var passenger: bool = int(who["passenger"]) >= 0
 	var riders: Array = [] # [pose, body, helmet, far budget, where, is the passenger]
 	match state:
@@ -208,11 +230,24 @@ static func _bike_parts() -> Dictionary:
 	var visual := BikeVisual.new()
 	visual.build(model.spec, model.look)
 	visual.set_detail(2)
-	var body := Soup.new()
-	var front := Soup.new()
-	var rear := Soup.new()
-	var front_at := Vector3.ZERO
-	var rear_at := Vector3.ZERO
+	var rough: Dictionary = _bike_soups(visual, model.look, {})
+	visual.set_detail(0)
+	var fine: Dictionary = _bike_soups(visual, model.look, {"body": NEAR_BIKE, "front": NEAR_WHEEL, "rear": NEAR_WHEEL})
+	_bike = {"body": fine["body"], "front": fine["front"], "rear": fine["rear"],
+			"front_at": fine["front_at"], "rear_at": fine["rear_at"],
+			"seat": visual.seat_transform().origin, "peg": visual.peg_transform(true).origin,
+			"grip": visual.grip_transform(true).origin}
+	visual.free()
+	var whole := Soup.new()
+	for part: String in ["body", "front", "rear"]:
+		_append(whole, rough[part], rough.get(part + "_at", Vector3.ZERO))
+	_bike["far"] = whole.thinned(FAR_BIKE)
+	return _bike
+
+
+## The bike as it now is, as "body", "front" and "rear" soups, each within its budget if it has one.
+static func _bike_soups(visual: BikeVisual, colours: BikeLook, budgets: Dictionary) -> Dictionary:
+	var found: Dictionary = {"body": [], "front": [], "rear": [], "front_at": Vector3.ZERO, "rear_at": Vector3.ZERO}
 	for node: Node in visual.find_children("*", "MeshInstance3D", true, false):
 		var mesh := node as MeshInstance3D
 		if mesh.mesh == null:
@@ -222,30 +257,71 @@ static func _bike_parts() -> Dictionary:
 		while above != visual:
 			place = (above as Node3D).transform * place
 			above = above.get_parent()
-		var into: Soup = body
+		var part: String = "body"
 		if mesh == visual.get(&"_front_wheel"):
-			into = front
-			front_at = place.origin
-			place.origin = Vector3.ZERO
+			part = "front"
 		elif mesh == visual.get(&"_rear_wheel"):
-			into = rear
-			rear_at = place.origin
+			part = "rear"
+		if part != "body":
+			found[part + "_at"] = place.origin
 			place.origin = Vector3.ZERO
 		for surface: int in mesh.mesh.get_surface_count():
-			_gather(into, mesh.mesh, surface, place, _bike_tag(mesh.mesh.surface_get_material(surface), model.look))
-	_bike = {"body": body, "front": front, "rear": rear, "front_at": front_at, "rear_at": rear_at,
-			"seat": visual.seat_transform().origin, "peg": visual.peg_transform(true).origin,
-			"grip": visual.grip_transform(true).origin}
-	visual.free()
-	var whole := Soup.new()
+			found[part].append([mesh.mesh, surface, place, _bike_tag(mesh.mesh.surface_get_material(surface), colours)])
+	var made: Dictionary = {"front_at": found["front_at"], "rear_at": found["rear_at"]}
 	for part: String in ["body", "front", "rear"]:
-		_append(whole, _bike[part], _bike.get(part + "_at", Vector3.ZERO))
-	_bike["far"] = whole.thinned(FAR_BIKE)
-	return _bike
+		var total: int = 0
+		for entry: Array in found[part]:
+			total += _surface_triangles(entry[0], entry[1])
+		var share: float = minf(1.0, float(budgets.get(part, total)) / maxf(total, 1.0))
+		var soup := Soup.new()
+		for entry: Array in found[part]:
+			_gather(soup, entry[0], entry[1], entry[2], entry[3], share)
+		made[part] = soup
+	return made
+
+
+static func _surface_triangles(mesh: Mesh, surface: int) -> int:
+	var arrays: Array = mesh.surface_get_arrays(surface)
+	var indices: Variant = arrays[Mesh.ARRAY_INDEX]
+	if indices != null and not (indices as PackedInt32Array).is_empty():
+		return (indices as PackedInt32Array).size() / 3
+	return (arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).size() / 3
+
+
+## The triangles of a surface's arrays, simplified to about `share` of them by the engine's own
+## simplifier, which keeps the outline. It only picks among the corners there are, so bone weights
+## stay with them.
+static func _indices(arrays: Array, share: float) -> PackedInt32Array:
+	var full := PackedInt32Array()
+	if arrays[Mesh.ARRAY_INDEX] != null:
+		full = arrays[Mesh.ARRAY_INDEX]
+	if full.is_empty():
+		full.resize((arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).size())
+		for i: int in full.size():
+			full[i] = i
+	# Small things, such as a lever or a lamp, are left whole.
+	if share >= 0.99 or full.size() < 360:
+		return full
+	var importer := ImporterMesh.new()
+	importer.add_surface(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	importer.generate_lods(60.0, 60.0, [])
+	var best: PackedInt32Array = full
+	for level: int in importer.get_surface_lod_count(0):
+		var fewer: PackedInt32Array = importer.get_surface_lod_indices(0, level)
+		if fewer.size() < best.size():
+			best = fewer
+		if best.size() <= full.size() * share:
+			break
+	return best
 
 
 ## A bike surface's colour as a tag; the tank and panels are tagged so that they can be repainted.
 static func _bike_tag(material_: Material, colours: BikeLook) -> String:
+	# The bike's own lenses light up.
+	if material_ == BikeMaterials.lamp():
+		return "lamp1"
+	if material_ == BikeMaterials.tail_lamp():
+		return "lamp2"
 	var colour := Color(0.12, 0.12, 0.13)
 	if material_ is BaseMaterial3D:
 		colour = (material_ as BaseMaterial3D).albedo_color
@@ -258,20 +334,24 @@ static func _bike_tag(material_: Material, colours: BikeLook) -> String:
 	return "#" + colour.to_html(false)
 
 
-static func _gather(into: Soup, mesh: Mesh, surface: int, place: Transform3D, tag: String) -> void:
+static func _gather(into: Soup, mesh: Mesh, surface: int, place: Transform3D, tag: String,
+		share: float = 1.0) -> void:
 	var arrays: Array = mesh.surface_get_arrays(surface)
 	var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
-	var indices: PackedInt32Array = PackedInt32Array()
-	if arrays[Mesh.ARRAY_INDEX] != null:
-		indices = arrays[Mesh.ARRAY_INDEX]
-	var count: int = indices.size() if not indices.is_empty() else points.size()
-	for i: int in range(0, count - 2, 3):
-		var k: PackedInt32Array = [i, i + 1, i + 2]
-		if not indices.is_empty():
-			k = [indices[i], indices[i + 1], indices[i + 2]]
-		into.add(place * points[k[0]], place * points[k[1]], place * points[k[2]],
-				place.basis * normals[k[0]], place.basis * normals[k[1]], place.basis * normals[k[2]], tag)
+	var indices: PackedInt32Array = _indices(arrays, share)
+	for i: int in range(0, indices.size() - 2, 3):
+		var a: int = indices[i]
+		var b: int = indices[i + 1]
+		var c: int = indices[i + 2]
+		var pa: Vector3 = place * points[a]
+		var pb: Vector3 = place * points[b]
+		var pc: Vector3 = place * points[c]
+		var what: String = tag
+		if tag == AMBER:
+			what = "lamp3" if pa.x + pb.x + pc.x < 0.0 else "lamp4"
+		into.add(pa, pb, pc, (place.basis * normals[a]).normalized(), (place.basis * normals[b]).normalized(),
+				(place.basis * normals[c]).normalized(), what)
 
 
 # ----- people -----
@@ -334,27 +414,33 @@ static func _person(pose_name: String, body: String, helmet: bool, far_most: int
 	pose.solve(intent, mounts)
 	pose.set_fingers(1.0)
 
-	# The rider model's own far level is what is seen close to here: these stand for a whole person
-	# in traffic, not for the player's own rider.
+	# The suit is the model's middle level thinned a little; the face is hardly seen under a helmet.
 	var near := Soup.new()
-	var chest_low: float = pose.joint[RiderPose.HIPS].y + 0.1
-	var chest_high: float = pose.joint[RiderPose.UPPER_CHEST].y + 0.13
-	var parts: Array[String] = ["Rider_LOD2", "Head_LOD2" if helmet else "Head_LOD1"]
+	var parts: Array[String] = ["Rider_LOD1", "Head_LOD2" if helmet else "Head_LOD1"]
 	if helmet:
-		parts.append("Helmet_LOD2")
+		parts.append("Helmet_LOD1")
+	var far := Soup.new()
+	var far_parts: Array[String] = ["Rider_LOD2", "Head_LOD2"]
+	if helmet:
+		far_parts.append("Helmet_LOD2")
+	var head: Vector3 = pose.joint[RiderPose.HEAD]
+	var scalp: Vector3 = Vector3.INF if helmet else head
 	for part: String in parts:
 		var mesh := model.find_child(part, true, false) as MeshInstance3D
 		if mesh != null:
-			_skin(near, mesh, skeleton, to_figure, chest_low, chest_high)
-	var far: Soup = near.thinned(far_most)
-	if not helmet:
-		var hair := model.find_child("Hair_cornrows" if body == "woman" else "Hair_crop", true, false) as MeshInstance3D
-		if hair != null:
-			var strands := Soup.new()
-			_skin(strands, hair, skeleton, to_figure, chest_low, chest_high)
-			_append(near, strands.thinned(HAIR), Vector3.ZERO)
+			var share: float = 1.0
+			if part == "Rider_LOD1":
+				var total: int = 0
+				for surface: int in mesh.mesh.get_surface_count():
+					total += _surface_triangles(mesh.mesh, surface)
+				share = float(NEAR_SUIT) / total
+			_skin(near, mesh, skeleton, to_figure, share, scalp)
+	for part: String in far_parts:
+		var mesh := model.find_child(part, true, false) as MeshInstance3D
+		if mesh != null:
+			_skin(far, mesh, skeleton, to_figure, 1.0, scalp)
 	model.free()
-	var made: Dictionary = {"near": near, "far": far}
+	var made: Dictionary = {"near": near, "far": far.thinned(far_most)}
 	_people[key] = made
 	return made
 
@@ -371,7 +457,7 @@ static func _posed(skeleton: Skeleton3D, bone: int) -> Transform3D:
 
 ## A skinned mesh as it stands in the skeleton's present pose.
 static func _skin(into: Soup, node: MeshInstance3D, skeleton: Skeleton3D, to_figure: Transform3D,
-		chest_low: float, chest_high: float) -> void:
+		share: float, scalp: Vector3) -> void:
 	var skin: Skin = node.skin
 	var binds: Array[Transform3D] = []
 	# A helmet is not skinned: it rides on the head bone.
@@ -385,7 +471,7 @@ static func _skin(into: Soup, node: MeshInstance3D, skeleton: Skeleton3D, to_fig
 		if above is BoneAttachment3D:
 			place = _posed(skeleton, skeleton.find_bone((above as BoneAttachment3D).bone_name)) * place
 		rigid = to_figure * place
-	if skin != null:
+	else:
 		for i: int in skin.get_bind_count():
 			var bone: int = skin.get_bind_bone(i)
 			if bone < 0:
@@ -394,17 +480,16 @@ static func _skin(into: Soup, node: MeshInstance3D, skeleton: Skeleton3D, to_fig
 	for surface: int in node.mesh.get_surface_count():
 		var material_: Material = node.mesh.surface_get_material(surface)
 		var slot: String = material_.resource_name if material_ != null else "hair"
-		if node.name.begins_with("Hair"):
-			slot = "hair"
 		var arrays: Array = node.mesh.surface_get_arrays(surface)
-		var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var rest: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var points: PackedVector3Array = rest.duplicate()
 		var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
-		var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+		var indices: PackedInt32Array = _indices(arrays, share)
 		if binds.is_empty():
 			for v: int in points.size():
 				points[v] = rigid * points[v]
 				normals[v] = (rigid.basis * normals[v]).normalized()
-		if not binds.is_empty() and arrays[Mesh.ARRAY_BONES] != null:
+		elif arrays[Mesh.ARRAY_BONES] != null:
 			var bones: PackedInt32Array = arrays[Mesh.ARRAY_BONES]
 			var weights: PackedFloat32Array = arrays[Mesh.ARRAY_WEIGHTS]
 			@warning_ignore("integer_division")
@@ -421,17 +506,70 @@ static func _skin(into: Soup, node: MeshInstance3D, skeleton: Skeleton3D, to_fig
 					n += bind.basis * normals[v] * weight
 				points[v] = p
 				normals[v] = n.normalized()
+		# Anything worn on the body is coloured by where it is on the standing figure, so that the
+		# suit's armour, panels and boots become an ordinary shirt, trousers and shoes.
+		var dressed: bool = slot in ["jersey", "jersey_accent", "armour", "trousers", "trousers_accent",
+				"boots", "rubber", "metal", "number_panel"] and node.name.begins_with("Rider")
 		for i: int in range(0, indices.size() - 2, 3):
-			var a: int = indices[i]
-			var b: int = indices[i + 1]
-			var c: int = indices[i + 2]
-			var tag: String = slot
-			# The trunk of a jacket is where a reflector vest goes.
-			var middle: Vector3 = (points[a] + points[b] + points[c]) / 3.0
-			if slot in ["jersey", "jersey_accent", "armour"] and middle.y > chest_low and middle.y < chest_high \
-					and absf(middle.x) < 0.19:
-				tag = "vest"
-			into.add(points[a], points[b], points[c], normals[a], normals[b], normals[c], tag)
+			var t: PackedInt32Array = [indices[i], indices[i + 1], indices[i + 2]]
+			# Cut along the colour borders: pieces are lists of weights of the three corners.
+			var pieces: Array = [PackedVector3Array([Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1)])]
+			if dressed:
+				for border: Array in [[1, SHOE_TOP], [1, WAIST], [1, VEST_LOW], [1, VEST_HIGH],
+						[0, -VEST_HALF], [0, VEST_HALF]]:
+					pieces = _cut(pieces, rest[t[0]], rest[t[1]], rest[t[2]], border[0], border[1])
+			for piece: PackedVector3Array in pieces:
+				var tag: String = slot
+				if dressed:
+					var middle := Vector3.ZERO
+					for w: Vector3 in piece:
+						middle += (rest[t[0]] * w.x + rest[t[1]] * w.y + rest[t[2]] * w.z) / piece.size()
+					if middle.y < SHOE_TOP:
+						tag = "boots"
+					elif middle.y < WAIST:
+						tag = "trousers"
+					elif middle.y > VEST_LOW and middle.y < VEST_HIGH and absf(middle.x) < VEST_HALF:
+						tag = "vest"
+					else:
+						tag = "jersey"
+				for k: int in range(1, piece.size() - 1):
+					var p: PackedVector3Array = []
+					var n: PackedVector3Array = []
+					for w: Vector3 in [piece[0], piece[k], piece[k + 1]]:
+						p.append(points[t[0]] * w.x + points[t[1]] * w.y + points[t[2]] * w.z)
+						n.append((normals[t[0]] * w.x + normals[t[1]] * w.y + normals[t[2]] * w.z).normalized())
+					var painted: String = tag
+					# A bare head has short hair over the top and the back.
+					if scalp != Vector3.INF and slot == "skin" and node.name.begins_with("Head"):
+						var m: Vector3 = (p[0] + p[1] + p[2]) / 3.0
+						if m.y > scalp.y + 0.11 or (m.z > scalp.z + 0.02 and m.y > scalp.y + 0.03):
+							painted = "hair"
+					into.add(p[0], p[1], p[2], n[0], n[1], n[2], painted)
+
+
+## Each convex piece of a triangle divided where a coordinate of the standing figure crosses a value.
+static func _cut(pieces: Array, a: Vector3, b: Vector3, c: Vector3, axis: int, at: float) -> Array:
+	var out: Array = []
+	for piece: PackedVector3Array in pieces:
+		var below := PackedVector3Array()
+		var above := PackedVector3Array()
+		for i: int in piece.size():
+			var p: Vector3 = piece[i]
+			var q: Vector3 = piece[(i + 1) % piece.size()]
+			var dp: float = a[axis] * p.x + b[axis] * p.y + c[axis] * p.z - at
+			var dq: float = a[axis] * q.x + b[axis] * q.y + c[axis] * q.z - at
+			if dp <= 0.0:
+				below.append(p)
+			if dp >= 0.0:
+				above.append(p)
+			if dp * dq < 0.0:
+				var cross: Vector3 = p.lerp(q, dp / (dp - dq))
+				below.append(cross)
+				above.append(cross)
+		for side: PackedVector3Array in [below, above]:
+			if side.size() >= 3:
+				out.append(side)
+	return out
 
 
 # ----- lamps, loads and the stand -----
@@ -442,44 +580,118 @@ static func _box(into: Soup, size: Vector3, at: Vector3, tag: String, turn: Basi
 	_gather(into, box, 0, Transform3D(turn, at), tag)
 
 
-static func _lamps(into: Soup, bike: Dictionary) -> void:
+## A box with rounded edges and corners.
+static func _rounded(into: Soup, size: Vector3, at: Vector3, radius: float, tag: String,
+		turn: Basis = Basis.IDENTITY) -> void:
+	var ball := SphereMesh.new()
+	ball.radius = 1.0
+	ball.height = 2.0
+	ball.radial_segments = 16
+	ball.rings = 7
+	var arrays: Array = ball.surface_get_arrays(0)
+	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	var flat: Vector3 = (size * 0.5 - Vector3.ONE * radius).max(Vector3.ZERO)
+	var points := PackedVector3Array()
+	var out := PackedVector3Array()
+	for n: Vector3 in normals:
+		var corner := Vector3(signf(snappedf(n.x, 0.001)), signf(snappedf(n.y, 0.001)), signf(snappedf(n.z, 0.001)))
+		points.append(at + turn * (corner * flat + n * radius))
+		out.append(turn * n)
+	for i: int in range(0, indices.size() - 2, 3):
+		var a: int = indices[i]
+		var b: int = indices[i + 1]
+		var c: int = indices[i + 2]
+		if points[a].is_equal_approx(points[b]) or points[b].is_equal_approx(points[c]) or points[a].is_equal_approx(points[c]):
+			continue
+		into.add(points[a], points[b], points[c], out[a], out[b], out[c], tag)
+
+
+## Front indicators (the bike has its own at the back) and, far off, lamps big enough to see.
+static func _lamps(into: Soup, bike: Dictionary, far: bool) -> void:
 	var front: Vector3 = bike["front_at"]
 	var rear: Vector3 = bike["rear_at"]
 	var seat: Vector3 = bike["seat"]
-	var head := Vector3(0.0, seat.y + 0.14, front.z + 0.16)
-	var tail := Vector3(0.0, seat.y - 0.08, rear.z + 0.2)
-	_box(into, Vector3(0.13, 0.12, 0.05), head, "lamp1")
-	_box(into, Vector3(0.11, 0.07, 0.05), tail, "lamp2")
+	var head := Vector3(0.0, seat.y + 0.08, front.z + 0.17)
+	var size: float = 0.1 if far else 0.055
 	for side: float in [-1.0, 1.0]:
 		var tag: String = "lamp3" if side < 0.0 else "lamp4"
-		for at: Vector3 in [head + Vector3(side * 0.17, -0.06, 0.02), tail + Vector3(side * 0.16, -0.02, -0.02)]:
-			_box(into, Vector3(0.075, 0.055, 0.055), at, tag)
-			_box(into, Vector3(0.09, 0.015, 0.015), at - Vector3(side * 0.07, 0.0, 0.0), "#141416")
+		_rounded(into, Vector3(size * 1.3, size, size), head + Vector3(side * 0.16, 0.0, 0.0), size * 0.45, tag)
+		_box(into, Vector3(0.09, 0.015, 0.015), head + Vector3(side * 0.09, 0.0, 0.0), "#141416")
+		if far:
+			_rounded(into, Vector3(0.13, 0.1, 0.1), Vector3(side * 0.13, seat.y - 0.12, rear.z + 0.2), 0.045, tag)
+	if far:
+		_rounded(into, Vector3(0.12, 0.09, 0.07), Vector3(0.0, seat.y - 0.09, rear.z + 0.2), 0.03, "lamp2")
+
+
+## Yellow, black edged, with the invented registration the other vehicles carry.
+static func _plate(into: Soup, body: Soup) -> void:
+	var low := Vector3.INF
+	var high := -Vector3.INF
+	for t: int in body.count():
+		if body.tags[t] != PLATE:
+			continue
+		for k: int in 3:
+			low = low.min(body.points[t * 3 + k])
+			high = high.max(body.points[t * 3 + k])
+	if low == Vector3.INF:
+		return
+	var tilt := Basis(Vector3.RIGHT, -0.22)
+	var centre: Vector3 = (low + high) * 0.5 + tilt.z * 0.006
+	var wide: float = high.x - low.x
+	for edge: float in [-1.0, 1.0]:
+		_box(into, Vector3(wide, 0.005, 0.002), centre + tilt.y * edge * 0.039, "#111113", tilt)
+		_box(into, Vector3(0.005, 0.083, 0.002), centre + tilt.x * edge * (wide * 0.5 - 0.004), "#111113", tilt)
+	var lines: Array[String] = ["KRR", "004B"]
+	for row: int in 2:
+		var text: String = lines[row]
+		for i: int in text.length():
+			var glyph: String = GLYPHS[text[i]]
+			var at: Vector3 = centre + tilt.x * ((i - (text.length() - 1) * 0.5) * 0.022) + tilt.y * (0.017 - 0.034 * row)
+			for cell: int in 15:
+				if glyph[cell] == "1":
+					_box(into, Vector3(0.0054, 0.0052, 0.002),
+							at + tilt.x * ((cell % 3 - 1) * 0.0054) + tilt.y * ((2 - cell / 3) * 0.0052), "#111113", tilt)
 
 
 static func _load(into: Soup, what: String, seat: Vector3) -> void:
 	var rack: Vector3 = seat + Vector3(0.0, 0.04, 0.46)
+	var strap := "#1c1c1f"
 	match what:
 		"crate":
-			_box(into, Vector3(0.46, 0.04, 0.34), rack + Vector3(0, 0.02, 0), "#6b4a26")
+			_rounded(into, Vector3(0.46, 0.04, 0.34), rack + Vector3(0, 0.02, 0), 0.012, "#6b4a26")
 			for y: float in [0.11, 0.2, 0.29]:
 				for z: float in [-0.165, 0.165]:
-					_box(into, Vector3(0.46, 0.055, 0.018), rack + Vector3(0, y, z), "#8a6434")
+					_rounded(into, Vector3(0.46, 0.055, 0.02), rack + Vector3(0, y, z), 0.008, "#8a6434")
 				for x: float in [-0.225, 0.225]:
-					_box(into, Vector3(0.018, 0.055, 0.32), rack + Vector3(x, y, 0), "#8a6434")
-			_box(into, Vector3(0.4, 0.16, 0.28), rack + Vector3(0, 0.12, 0), "#4f6a22")
+					_rounded(into, Vector3(0.02, 0.055, 0.32), rack + Vector3(x, y, 0), 0.008, "#8a6434")
+			for x: float in [-0.12, 0.0, 0.12]:
+				for z: float in [-0.07, 0.07]:
+					_rounded(into, Vector3(0.12, 0.13, 0.13), rack + Vector3(x, 0.14, z), 0.06, "#4f6a22")
+			_box(into, Vector3(0.49, 0.012, 0.035), rack + Vector3(0, 0.325, 0), strap)
 		"jerrycans":
 			var yellow: String = "#d9a812"
-			for x: float in [-0.29, 0.29]:
-				_box(into, Vector3(0.15, 0.34, 0.27), rack + Vector3(x, -0.17, 0.0), yellow)
-				_box(into, Vector3(0.06, 0.05, 0.06), rack + Vector3(x, 0.02, -0.08), "#22242a")
-			_box(into, Vector3(0.27, 0.34, 0.16), rack + Vector3(0, 0.18, 0.05), yellow)
-			_box(into, Vector3(0.06, 0.05, 0.06), rack + Vector3(0.07, 0.37, 0.05), "#22242a")
+			var cans: Array[Vector3] = [rack + Vector3(-0.29, -0.15, 0.0), rack + Vector3(0.29, -0.15, 0.0),
+					rack + Vector3(0.0, 0.215, 0.04)]
+			for n: int in cans.size():
+				var at: Vector3 = cans[n]
+				var size := Vector3(0.16, 0.34, 0.27) if n < 2 else Vector3(0.27, 0.34, 0.16)
+				var along := Vector3(0, 0, 1) if n < 2 else Vector3(1, 0, 0)
+				_rounded(into, size, at, 0.05, yellow)
+				# The handle, the spout with its cap, and the strap round it.
+				for end: float in [-0.055, 0.035]:
+					_rounded(into, Vector3(0.03, 0.05, 0.03), at + along * end + Vector3(0, 0.185, 0), 0.012, yellow)
+				_rounded(into, Vector3(0.03, 0.028, 0.03) + along * 0.11, at + along * -0.01 + Vector3(0, 0.215, 0), 0.012, yellow)
+				_rounded(into, Vector3(0.05, 0.04, 0.05), at + along * 0.095 + Vector3(0, 0.183, 0), 0.015, "#22242a")
+				_rounded(into, size + Vector3(0.008, 0.008, 0.008) - size * along.abs() + along.abs() * 0.035,
+						at + along * -0.07, 0.008, strap)
+			_box(into, Vector3(0.6, 0.012, 0.035), rack + Vector3(0, 0.022, -0.06), strap)
 		"sack":
-			_box(into, Vector3(0.52, 0.2, 0.38), rack + Vector3(0, 0.11, 0), "#b5a27a")
-			_box(into, Vector3(0.42, 0.13, 0.3), rack + Vector3(0.02, 0.26, 0.01), "#b5a27a",
+			_rounded(into, Vector3(0.52, 0.22, 0.38), rack + Vector3(0, 0.11, 0), 0.09, "#b5a27a")
+			_rounded(into, Vector3(0.42, 0.16, 0.3), rack + Vector3(0.02, 0.26, 0.01), 0.075, "#b5a27a",
 					Basis(Vector3.UP, 0.12))
-			_box(into, Vector3(0.54, 0.02, 0.03), rack + Vector3(0, 0.2, 0), "#2b2620")
+			_box(into, Vector3(0.04, 0.012, 0.4), rack + Vector3(-0.12, 0.345, 0), strap)
+			_box(into, Vector3(0.04, 0.012, 0.4), rack + Vector3(0.12, 0.345, 0), strap)
 
 
 ## A centre stand holding the bike up.
@@ -496,14 +708,16 @@ static func _paint(tag: String, variant: int) -> Array:
 	var who: Dictionary = WHO[variant % VARIANTS]
 	var lamp: int = 0
 	var rough: float = 0.7
+	if tag == PLATE:
+		return [Color(0.93, 0.72, 0.05), 0, 0.35]
 	if tag.begins_with("#"):
 		return [Color.html(tag), 0, 0.55]
 	if tag == "tank":
 		return [TANKS[variant % TANKS.size()], 0, 0.3]
 	if tag.begins_with("lamp"):
 		lamp = tag.substr(4).to_int()
-		var lens: Array[Color] = [Color(0.9, 0.9, 0.8), Color(0.45, 0.03, 0.02), Color(0.85, 0.42, 0.02),
-				Color(0.85, 0.42, 0.02)]
+		var lens: Array[Color] = [Color(0.86, 0.88, 0.85), Color(0.75, 0.04, 0.02), Color(1.0, 0.55, 0.03),
+				Color(1.0, 0.55, 0.03)]
 		return [lens[lamp - 1], lamp, 0.2]
 	var passenger: bool = tag.begins_with("p:")
 	var slot: String = tag.substr(2)
@@ -519,7 +733,7 @@ static func _paint(tag: String, variant: int) -> Array:
 		"helmet", "helmet_accent":
 			colour = DRIVERS[who["driver"]][3] if not passenger else Color(0.55, 0.57, 0.6)
 			rough = 0.25
-		"goggle_lens", "eyes", "cornea":
+		"eyes", "cornea", "goggle_lens":
 			colour = Color(0.05, 0.04, 0.04)
 			rough = 0.15
 		"hair", "brows", "lashes":

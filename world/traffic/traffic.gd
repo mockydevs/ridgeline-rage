@@ -55,6 +55,7 @@ var _looks: int = 0 ## height samples taken so far, to spread the work of lookin
 
 var _height: Callable
 var _rng := RandomNumberGenerator.new()
+var _taxi := RandomNumberGenerator.new() ## which arrivals are bodas: apart, so the rest are as they were
 var _bikes: Array[Node3D] = []
 var _ragdolls: Array[Node3D] = []
 var _was: Dictionary = {} # bike instance id -> where it was last step
@@ -113,6 +114,7 @@ static func for_map(map: RideMap, share: float = 1.0, seed_value: int = 1, race:
 func setup(roads: Array, height: Callable, seed_value: int = 1) -> void:
 	_height = height
 	_rng.seed = seed_value
+	_taxi.seed = seed_value + 101
 	net.build(roads, height)
 	_occupants.clear()
 	for lane: RoadNet.Lane in net.lanes:
@@ -339,8 +341,9 @@ func _populate() -> void:
 					continue
 				if not _may_appear(at):
 					continue
-				var what: StringName = &"boda" if _rng.randf() < VehicleKinds.taxi_share(lane.kind) \
-						else VehicleKinds.pick(lane.kind, _rng).id
+				var what: StringName = VehicleKinds.pick(lane.kind, _rng).id
+				if _taxi.randf() < VehicleKinds.taxi_share(lane.kind):
+					what = &"boda"
 				if spawn(what, lane.id, place["s"], -1.0) != null:
 					made += 1
 	_primed = true
@@ -557,8 +560,9 @@ func _think(v: TrafficVehicle, since: float) -> void:
 			if span.is_empty():
 				continue
 			# A slower boda ahead or alongside: out a little to the right, if that is enough.
-			if may_swerve and other.kind.group == &"boda" and kind.group != &"boda" and lane_id == v.route[0] \
-					and offset + span[0] - v.front < 45.0 and offset + span[1] > -v.back and other.speed < wanted - 1.0:
+			if may_swerve and other.kind.group == &"boda" and kind.group != &"boda" \
+					and offset + span[0] - v.front < 45.0 and offset + span[1] > -v.back \
+					and (v.swerving or other.speed < wanted - 1.0):
 				var shift: float = span[2] + (kind.width + span[3]) * 0.5 + 0.35
 				if shift > 0.0 and shift <= SWERVE:
 					wide = maxf(wide, shift)
@@ -566,11 +570,17 @@ func _think(v: TrafficVehicle, since: float) -> void:
 				continue
 			var room: float = offset + span[0] - v.front
 			var lat: float = v.lateral if room < 1.5 else v.lateral_target
-			if absf(span[2] - lat) >= (kind.width + span[3]) * 0.5 + 0.25:
-				continue
+			var clear: bool = absf(span[2] - lat) >= (kind.width + span[3]) * 0.5 + 0.25
 			var still: bool = other.stopping > 0.0 or other.halt > 0.0
+			# A boda does not go by on the inside of anything: it stays behind what is ahead, gently
+			# if it is off to one side of it. Not for what is stopped or working its way round
+			# something: that would leave both waiting.
+			if clear and (kind.group != &"boda" or room < 0.0 or still or other.speed < 2.0 or other.passing_left > 0.0):
+				continue
 			var response: float = TrafficDriver.toward(v.speed, wanted, kind.accel, kind.brake, room, span[4],
 					v.headway, 4.5 if still else 2.2)
+			if clear:
+				response = maxf(response, -2.0)
 			a = minf(a, response)
 			if room < v.gap:
 				v.gap = room
@@ -609,10 +619,9 @@ func _think(v: TrafficVehicle, since: float) -> void:
 	if swerve > 0.0 or wide > 0.0:
 		v.swerving = true
 		v.lateral_target = v.home - swerve if swerve > 0.0 else wide
-	elif v.swerving:
+	elif v.swerving and may_swerve:
 		v.swerving = false
-		if may_swerve:
-			v.lateral_target = v.home
+		v.lateral_target = v.home
 	if kind.group == &"boda":
 		_keep_left(v)
 	a = minf(a, _junctions(v, wanted, look))
@@ -632,25 +641,36 @@ func _think(v: TrafficVehicle, since: float) -> void:
 		_start_passing(v, obstacle)
 
 
-## A boda rides along the left edge, draws further over for something faster behind, and comes
-## nearer the middle of its lane through a junction, where the ways are only a lane apart.
+## A boda rides along the left edge, and draws further over for something faster behind.
 func _keep_left(v: TrafficVehicle) -> void:
 	if v.down >= 0.0 or v.passing_left > 0.0 or v.swerving or v.signal_pull != 0 or v.stopping > 0.0 or v.halt > 0.0:
 		return
 	var lane: RoadNet.Lane = net.lanes[v.route[0]]
 	v.home = BODA_HOME.get(lane.kind, -0.6)
-	if lane.node >= 0 or (v.route.size() > 1 and net.lanes[v.route[1]].node >= 0 and lane.length - v.s < 14.0):
-		v.home *= 0.3
-		v.lateral_target = v.home
-		return
-	v.lateral_target = v.home
 	for other: TrafficVehicle in _occupants[v.route[0]]:
-		if other == v or other.kind.pace <= v.kind.pace:
+		if other == v or other.kind.pace <= v.kind.pace or other.signal_pull < 0:
 			continue
 		var span: Array = _span(other, v.route[0])
 		if not span.is_empty() and span[1] > v.s - v.back - BODA_LET_BY and span[0] < v.s + v.front + 1.0:
 			v.lateral_target = BODA_ASIDE.get(lane.kind, -1.1)
+			# A trailer or a long body cuts in on a bend: right off on to the shoulder for one.
+			if other.trailer != null or other.kind.length > 7.0:
+				v.lateral_target -= 0.7
 			return
+	_move_over(v, v.home)
+
+
+## Sets a boda's lateral. It only comes back towards the middle with nothing beside it.
+func _move_over(v: TrafficVehicle, target: float) -> void:
+	if target > v.lateral + 0.05:
+		for other: TrafficVehicle in _occupants[v.route[0]]:
+			if other == v:
+				continue
+			var span: Array = _span(other, v.route[0])
+			if not span.is_empty() and span[1] > v.s - v.back - 3.0 - other.speed * 1.5 and span[0] < v.s + v.front + 3.0:
+				v.lateral_target = v.lateral
+				return
+	v.lateral_target = target
 
 
 ## -1 or 1 when a turn left or right at a junction is coming or being made, else 0.
@@ -852,15 +872,32 @@ func _passengers(v: TrafficVehicle, wanted: float, since: float) -> float:
 		v.lateral_target = v.home
 		v.signal_pull = 0
 		return INF
+	if v.signal_pull == 0 and not _clear_to_pull_in(v):
+		v.stop_at = 60.0
+		return INF
 	v.signal_pull = -1
 	v.lateral_target = -1.1 if lane.kind == &"trunk" else -0.8
 	if v.kind.group == &"boda":
-		v.lateral_target = BODA_ASIDE.get(lane.kind, -1.1)
+		# Right off onto the shoulder: a trailer going by cuts in.
+		v.lateral_target = BODA_ASIDE.get(lane.kind, -1.1) - 0.5
 	if v.stop_at < 2.0 and v.speed < 0.6:
 		v.stopping = _rng.randf_range(5.0, 11.0)
 		v.stop_at = -1.0
 		return -v.kind.brake
 	return TrafficDriver.toward(v.speed, wanted, v.kind.accel, v.kind.brake, v.stop_at + 0.5, 0.0, 0.3, 0.8)
+
+
+## Nothing beside the place it would pull into. A boda beside a bus or matatu counts too: it has
+## nowhere to go.
+func _clear_to_pull_in(v: TrafficVehicle) -> bool:
+	var lane_id: int = v.route[0]
+	for other: TrafficVehicle in _occupants[lane_id]:
+		if other == v or (v.kind.group != &"boda" and other.kind.group != &"boda"):
+			continue
+		var span: Array = _span(other, lane_id)
+		if not span.is_empty() and span[1] > v.s - v.back - 8.0 and span[0] < v.s + v.front + 8.0:
+			return false
+	return true
 
 
 ## Nobody alongside, going by or close behind at speed.

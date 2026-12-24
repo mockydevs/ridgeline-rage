@@ -20,7 +20,7 @@ func test_every_look_is_cheap_stands_on_the_ground_and_is_one_surface_far_off() 
 			for part: String in ["Body", "Wheel_F", "Wheel_R"]:
 				if look.has(part):
 					near += _triangles(look[part])
-			check(near <= 12000, "variant %d state %d: %d triangles close up" % [variant, state, near])
+			check(near <= 28000, "variant %d state %d: %d triangles close up" % [variant, state, near])
 			var far: ArrayMesh = look["Far"]
 			# A bike left empty at the roadside has nobody to take to the grass.
 			check(_triangles(far) <= 1500, "variant %d state %d: %d triangles far off" % [variant, state, _triangles(far)])

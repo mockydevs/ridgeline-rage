@@ -97,7 +97,8 @@ static func _piece(into: Node3D, label: String, mesh: Mesh) -> MeshInstance3D:
 
 ## A boda leans into its bends; knocked over, it lies on its left side and its people sit beside it.
 func _show_boda(v: TrafficVehicle, distance: float, blink: bool, delta: float) -> void:
-	var lit := Vector4(3.0 if v.speed > 0.5 else 0.0, 3.5 if v.braking else (0.6 if v.speed > 0.5 else 0.0),
+	# As on the rest of the traffic: tail lamps with the headlights, brighter for braking.
+	var lit := Vector4(1.6 if v.kind.lamps_on else 0.0, 3.5 if v.braking else (0.7 if v.kind.lamps_on else 0.0),
 			4.5 if v.indicator < 0 and blink else 0.0, 4.5 if v.indicator > 0 and blink else 0.0)
 	if v.down >= 0.0:
 		lit = Vector4.ZERO
