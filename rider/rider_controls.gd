@@ -30,6 +30,7 @@ func reset(gear: int) -> void:
 	kick = 0.0
 	_gear = gear
 	_shift = 0.0
+	_phase = 0.0
 
 
 ## accel: m/s^2 along the bike. revs: 0..1 of the redline. rpm: of the crank.
