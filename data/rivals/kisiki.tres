@@ -19,5 +19,6 @@ skill = -0.05
 risk = 0.4
 aggression = 0.85
 loyalty = 0.6
+style = "hold"
 margin = 0.35
 yields = 0.0

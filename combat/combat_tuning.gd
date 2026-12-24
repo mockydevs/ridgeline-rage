@@ -70,11 +70,22 @@ const DEFAULT_PATH: String = "res://combat/combat_tuning.tres"
 @export var lowside_from: float = 0.27 ## rad
 @export var lowside_full: float = 0.5 ## rad
 @export var lowside_share: float = 0.76 ## of the stagger, for a rider dropped rather than pushed upright
+## A bike heeled over has little left to take a blow with: extra stagger, coming in between the
+## first two lean angles and going again between the last two, where the corner does it by itself.
+@export var lean_gain: float = 0.0
+@export var lean_gain_from: float = 0.3 ## rad
+@export var lean_gain_full: float = 0.45
+@export var lean_gain_ends: float = 0.55
+@export var lean_gain_gone: float = 0.7
+## Extra stagger from a shove on a surface that lets the tyres go, by how far its grip is under
+## hardpack's.
+@export var shove_loose_gain: float = 0.0
 
 @export_group("Block")
 @export var block_punch: float = 0.25 ## share of the impulse that still gets through
 @export var block_shove: float = 0.5
 @export var block_kick: float = 0.8
+@export var block_brace: float = 1.0 ## share of the stagger a braced rider still takes, of what gets through
 @export var block_max: float = 1.5 ## s of holding before the arm gives out
 @export var block_rest: float = 1.0 ## s before it can be raised again; also how fast it recovers
 @export var threat_range: float = 3.0 ## m within which the nearest rider decides the blocking side

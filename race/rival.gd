@@ -6,6 +6,7 @@ extends Node3D
 
 const STUCK_SPEED: float = 1.0 ## m/s
 const STUCK_SECONDS: float = 4.0
+const WAIT_SECONDS: float = 30.0 ## the longest a standstill on purpose is put up with
 const LOST_DISTANCE: float = 12.0 ## m from the line at which the rider is put back
 const REST_AFTER: float = 0.8 ## s before a thrown rider may be judged to have stopped
 const REST_BY: float = 5.0
@@ -26,6 +27,8 @@ var recoveries: int = 0 ## times the rider got up and back on
 var time: float = 0.0 ## s of riding, crashes included, until the finish
 var driver_usec: int = 0 ## total spent in the driver
 var driver_steps: int = 0
+var temper: RivalTemper ## when to fight; null rides without fighting
+var temper_usec: int = 0 ## total spent deciding, and working the combat controls
 var held: bool = false ## waiting for the start: no riding and no clock
 
 var _visual: BikeVisual
@@ -33,6 +36,7 @@ var _rider: RiderFigure
 var _crash_time: float = -1.0
 var _recovering: bool = false
 var _slow_time: float = 0.0
+var _waiting: float = 0.0
 var _stand: Transform3D
 var _lying: Transform3D
 var _upright: Transform3D
@@ -138,6 +142,11 @@ func foot_position() -> Variant:
 	return _rider.get_ragdoll_position() if _rider != null and is_down() else null
 
 
+## The rider figure, or null when riding bare physics.
+func figure() -> RiderFigure:
+	return _rider
+
+
 ## Colours of the rider figure, as PlayerProfile.rider. Nothing to do without a figure.
 func dress(colours: Dictionary) -> void:
 	if _rider != null:
@@ -155,21 +164,44 @@ func _physics_process(delta: float) -> void:
 		# The race is over: whatever happens now is not part of the score.
 		if not is_down():
 			bike.input = driver.sample(bike, line, delta)
+			_clear_fighting()
 		return
 	time += delta
 	if is_down():
+		if temper != null:
+			temper.drop()
 		_fallen(delta)
 		return
 	var started: int = Time.get_ticks_usec()
 	bike.input = driver.sample(bike, line, delta)
 	driver_usec += Time.get_ticks_usec() - started
+	_fight(delta)
 	driver_steps += 1
-	_slow_time = _slow_time + delta if bike.linear_velocity.length() < STUCK_SPEED else 0.0
+	# Waiting for something that will move, such as a lorry on a crossing, is not being stuck.
+	_waiting = _waiting + delta if driver.speed_limit < STUCK_SPEED else 0.0
+	var waits: bool = _waiting > 0.0 and _waiting < WAIT_SECONDS
+	_slow_time = _slow_time + delta if bike.linear_velocity.length() < STUCK_SPEED and not waits else 0.0
 	var away: float = absf(line.offset_at(bike.global_position, driver.progress))
 	if _slow_time > STUCK_SECONDS or away > LOST_DISTANCE or bike.global_position.y < \
 			line.point_at(driver.progress).y - LOST_DISTANCE:
 		placed_back += 1
 		_put_back()
+
+
+## The combat controls are asked for afresh each step, on top of the riding.
+func _fight(delta: float) -> void:
+	_clear_fighting()
+	if temper == null:
+		return
+	var started: int = Time.get_ticks_usec()
+	temper.act(bike.input, delta)
+	temper_usec += Time.get_ticks_usec() - started
+
+
+func _clear_fighting() -> void:
+	bike.input.attack = RiderInput.Attack.NONE
+	bike.input.attack_side = 0
+	bike.input.block = false
 
 
 func _fallen(delta: float) -> void:
