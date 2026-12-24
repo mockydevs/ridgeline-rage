@@ -7,6 +7,10 @@ const LOD_NEAR: float = 45.0
 const LOD_FAR: float = 130.0
 const WHEELS_END: float = LOD_FAR ## beyond it the far body has its own
 const MOVING_PARTS: float = 70.0 ## m within which wheels turn and the body sways
+const GLOW_END: float = 300.0 ## m: how far off a lit lamp can still be picked out
+const GLOWING: Array[StringName] = [&"light_brake", &"light_turn_L", &"light_turn_R"]
+## Kinds whose models give the unlit lamps a flat colour: they are given a lens's shine.
+const DULL_LAMPS: Array[StringName] = [&"hatch_ev", &"saloon_new"]
 const PAINT: Array[Color] = [Color(0.86, 0.86, 0.83), Color(0.70, 0.72, 0.74), Color(0.12, 0.13, 0.15),
 		Color(0.55, 0.07, 0.06), Color(0.08, 0.20, 0.48), Color(0.10, 0.35, 0.22), Color(0.85, 0.62, 0.06),
 		Color(0.80, 0.30, 0.06)]
@@ -15,11 +19,13 @@ static var _materials: Dictionary = {}
 ## Held on to: loading a model again while driving would stall a frame.
 static var _scenes: Dictionary = {}
 static var _parts: Dictionary = {} # kind id -> Dictionary of meshes
+static var _glows: Dictionary = {} # body mesh -> {label: ArrayMesh}, the far stand-ins of its lamps
 
 var _sprung: Node3D
 var _wheels: Array = [] # [node, rest transform, front, radius]
 var _lamps: Dictionary = {&"light_front": [], &"light_brake": [], &"light_turn_L": [], &"light_turn_R": []} # [mesh instance, surface]
 var _lit: Dictionary = {}
+var _glow_nodes: Dictionary = {&"light_brake": [], &"light_turn_L": [], &"light_turn_R": []}
 var _trailer: Node3D
 var _trailer_wheels: Array = []
 var _yaw: float = 0.0
@@ -91,6 +97,7 @@ func _model(kind: VehicleKinds.Kind, into: Node3D, colour: int, wheels: Array) -
 					_range(mesh, LOD_NEAR, LOD_FAR, false)
 				else:
 					_range(mesh, 0.0, LOD_NEAR, true)
+					_add_glows(mesh)
 	for mesh: MeshInstance3D in _meshes(root):
 		for i: int in mesh.mesh.get_surface_count():
 			var material: Material = mesh.mesh.surface_get_material(i)
@@ -98,7 +105,9 @@ func _model(kind: VehicleKinds.Kind, into: Node3D, colour: int, wheels: Array) -
 			if label == &"paint":
 				mesh.set_surface_override_material(i, _painted(material, colour))
 			elif _lamps.has(label):
-				_lamps[label].append([mesh, i])
+				var unlit: Material = _lens(material) if kind.id in DULL_LAMPS else null
+				mesh.set_surface_override_material(i, unlit)
+				_lamps[label].append([mesh, i, unlit])
 	return sprung
 
 
@@ -128,8 +137,56 @@ static func _painted(base: Material, colour: int) -> Material:
 	return _materials[key]
 
 
-static func _lamp(label: StringName) -> StandardMaterial3D:
-	var key: String = "lit_%s" % label
+static func _lens(base: Material) -> Material:
+	var key: String = "lens_%s_%s" % [base.resource_path, base.resource_name]
+	if not _materials.has(key):
+		var material := base.duplicate() as BaseMaterial3D
+		material.roughness_texture = null
+		material.roughness = 0.08
+		material.metallic_specular = 0.9
+		material.clearcoat_enabled = true
+		_materials[key] = material
+	return _materials[key]
+
+
+## Only the close body has lamps of its own. Further off, a small lit block stands where each one
+## is, drawn only while it is lit.
+func _add_glows(body: MeshInstance3D) -> void:
+	if not _glows.has(body.mesh):
+		var made: Dictionary = {}
+		for i: int in body.mesh.get_surface_count():
+			var material: Material = body.mesh.surface_get_material(i)
+			var label := StringName(material.resource_name if material != null else "")
+			if not label in GLOWING:
+				continue
+			# One box for the lamps at the front, one for those at the back, on either side.
+			var boxes: Dictionary = {}
+			for p: Vector3 in body.mesh.surface_get_arrays(i)[Mesh.ARRAY_VERTEX] as PackedVector3Array:
+				var where := Vector2i(1 if p.x > 0.0 else -1, 1 if p.z > 0.0 else -1)
+				boxes[where] = (boxes[where] as AABB).expand(p) if boxes.has(where) else AABB(p, Vector3.ZERO)
+			var tool := SurfaceTool.new()
+			tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+			for where: Vector2i in boxes:
+				var box: AABB = (boxes[where] as AABB).grow(0.025)
+				var cube := BoxMesh.new()
+				cube.size = box.size
+				tool.append_from(cube, 0, Transform3D(Basis.IDENTITY, box.get_center()))
+			made[label] = tool.commit()
+		_glows[body.mesh] = made
+	for label: StringName in _glows[body.mesh]:
+		var node := MeshInstance3D.new()
+		node.name = "Glow_%s" % label
+		node.mesh = _glows[body.mesh][label]
+		node.material_override = _lamp(label, 2)
+		_range(node, LOD_NEAR, GLOW_END, false)
+		node.visible = false
+		body.add_child(node)
+		_glow_nodes[label].append(node)
+
+
+## level: 1 lit as a tail lamp is, 2 full.
+static func _lamp(label: StringName, level: int) -> StandardMaterial3D:
+	var key: String = "lit_%s_%d" % [label, level]
 	if not _materials.has(key):
 		var colour := Color(1.0, 0.55, 0.05)
 		if label == &"light_brake":
@@ -139,7 +196,12 @@ static func _lamp(label: StringName) -> StandardMaterial3D:
 		var material: StandardMaterial3D = _plain(key, colour, 0.4)
 		material.emission_enabled = true
 		material.emission = colour
-		material.emission_energy_multiplier = 1.0 if label == &"light_front" else 3.0
+		var energy: float = 4.5
+		if label == &"light_front":
+			energy = 1.0
+		elif label == &"light_brake":
+			energy = 3.5 if level > 1 else 0.7
+		material.emission_energy_multiplier = energy
 	return _materials[key]
 
 
@@ -149,10 +211,11 @@ func show_vehicle(v: TrafficVehicle, distance: float, shift: Vector3, delta: flo
 	if _trailer != null:
 		_trailer.transform = Transform3D(v.trailer_basis, v.trailer_position + shift)
 	var blink: bool = fmod(_time, 0.8) < 0.4
-	_light(&"light_front", v.kind.lamps_on)
-	_light(&"light_brake", v.braking)
-	_light(&"light_turn_L", v.indicator < 0 and blink)
-	_light(&"light_turn_R", v.indicator > 0 and blink)
+	_light(&"light_front", 2 if v.kind.lamps_on else 0)
+	# With the headlights lit the tail lamps are too, and brighten for braking.
+	_light(&"light_brake", 2 if v.braking else (1 if v.kind.lamps_on else 0))
+	_light(&"light_turn_L", 2 if v.indicator < 0 and blink else 0)
+	_light(&"light_turn_R", 2 if v.indicator > 0 and blink else 0)
 	if distance > MOVING_PARTS:
 		return
 	var yaw: float = atan2(v.basis.z.x, v.basis.z.z)
@@ -178,12 +241,15 @@ func show_vehicle(v: TrafficVehicle, distance: float, shift: Vector3, delta: flo
 	_sprung.transform = _sprung.transform.interpolate_with(target, minf(delta * 6.0, 1.0))
 
 
-func _light(label: StringName, on: bool) -> void:
-	if _lit.get(label, false) == on:
+func _light(label: StringName, level: int) -> void:
+	if _lit.get(label, 0) == level:
 		return
-	_lit[label] = on
+	_lit[label] = level
 	for entry: Array in _lamps[label]:
-		(entry[0] as MeshInstance3D).set_surface_override_material(entry[1], _lamp(label) if on else null)
+		(entry[0] as MeshInstance3D).set_surface_override_material(entry[1], _lamp(label, level) if level > 0 else entry[2])
+	# A tail lamp alone is too faint to tell at a distance.
+	for node: MeshInstance3D in _glow_nodes.get(label, []):
+		node.visible = level > 1
 
 
 # ----- stand-ins -----

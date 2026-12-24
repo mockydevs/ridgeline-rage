@@ -29,6 +29,8 @@ const COLOURS: int = 8
 const OVER_HITCH: float = 1.2 ## m of trailer ahead of its hitch
 const LAYER: int = 2 ## the bikes' layer, which they and thrown riders collide with
 const WARN: float = 140.0 ## m before a road that a racer is told of it
+const TURN_WARN: float = 45.0 ## m before a junction that a turn is signalled
+const TURN_ANGLE: float = 0.6 ## rad of change of heading that makes a way through a junction a turn
 
 ## 0 to 1; at 0 there is nothing on the roads and nothing is done.
 var amount: float = 1.0
@@ -510,7 +512,7 @@ func _think(v: TrafficVehicle, since: float) -> void:
 	var obstacle: Array = []
 	var offset: float = -v.s
 	var swerve: float = 0.0
-	var may_swerve: bool = v.trailer == null and v.passing_left <= 0.0 and v.stopping <= 0.0 and v.indicator == 0 \
+	var may_swerve: bool = v.trailer == null and v.passing_left <= 0.0 and v.stopping <= 0.0 and v.signal_pull == 0 \
 			and lane.node < 0
 	for lane_id: int in v.route:
 		if offset > look:
@@ -576,6 +578,7 @@ func _think(v: TrafficVehicle, since: float) -> void:
 	if v.halt > 0.0:
 		a = -kind.brake
 	v.accel = a
+	v.signal_turn = _turn_signal(v)
 
 	v.horn_wait -= since
 	var waiting: bool = v.speed < 0.5 and not obstacle.is_empty() and obstacle_room < 9.0
@@ -584,6 +587,24 @@ func _think(v: TrafficVehicle, since: float) -> void:
 		_sound(v, 1.0)
 	if v.blocked > 4.0 and v.halt <= 0.0 and v.passing_left <= 0.0:
 		_start_passing(v, obstacle)
+
+
+## -1 or 1 when a turn left or right at a junction is coming or being made, else 0.
+func _turn_signal(v: TrafficVehicle) -> int:
+	var offset: float = -v.s
+	for k: int in v.route.size():
+		if offset - v.front > TURN_WARN:
+			break
+		var lane: RoadNet.Lane = net.lanes[v.route[k]]
+		# A road that only bends, or comes to an end, is no junction.
+		if lane.node >= 0 and net.node_degrees[lane.node] > 2:
+			var out: RoadNet.Lane = net.lanes[lane.next[0]]
+			var angle: float = lane.heading(0.0).signed_angle_to(out.heading(minf(8.0, out.length)), Vector3.UP)
+			# Turning anticlockwise, seen from above, is turning left.
+			if absf(angle) > TURN_ANGLE:
+				return -1 if angle > 0.0 else 1
+		offset += lane.length
+	return 0
 
 
 ## The stretch of a lane that another vehicle takes up: rear, front, lateral, width, speed.
@@ -745,7 +766,7 @@ func _bike_coming(crossing: RoadNet.Crossing) -> bool:
 func _passengers(v: TrafficVehicle, wanted: float, since: float) -> float:
 	if v.stopping > 0.0:
 		v.stopping -= since
-		v.indicator = -1 if v.stopping > 2.5 else 1
+		v.signal_pull = -1 if v.stopping > 2.5 else 1
 		if v.stopping <= 0.0 and not _clear_to_pull_out(v):
 			v.stopping = 0.5
 		if v.stopping <= 0.0:
@@ -762,12 +783,12 @@ func _passengers(v: TrafficVehicle, wanted: float, since: float) -> float:
 	# Not in a junction, on a crossing or in a bend; a little further on will do.
 	if lane.node >= 0 or v.s < 25.0 or lane.length - v.s < v.stop_at + 25.0 or lane.radius_at(v.s + v.stop_at) < 60.0 \
 			or lane.crossings.any(func(c: RoadNet.Crossing) -> bool: return absf(c.s - v.s - v.stop_at) < 25.0) \
-			or (v.stop_at < v.speed * v.speed / 5.0 and v.indicator == 0):
+			or (v.stop_at < v.speed * v.speed / 5.0 and v.signal_pull == 0):
 		v.stop_at = 60.0
 		v.lateral_target = 0.0
-		v.indicator = 0
+		v.signal_pull = 0
 		return INF
-	v.indicator = -1
+	v.signal_pull = -1
 	v.lateral_target = -1.1 if lane.kind == &"trunk" else -0.8
 	if v.stop_at < 2.0 and v.speed < 0.6:
 		v.stopping = _rng.randf_range(5.0, 11.0)
@@ -840,7 +861,7 @@ func _start_passing(v: TrafficVehicle, obstacle: Array) -> void:
 			return
 	v.lateral_target = side
 	v.passing_left = need
-	v.indicator = 1
+	v.signal_pull = 1
 	v.blocked = 0.0
 
 
@@ -868,9 +889,10 @@ func _drive(v: TrafficVehicle, dt: float) -> void:
 		if v.passing_left <= 0.0:
 			v.passing_left = 0.0
 			v.lateral_target = 0.0
-			v.indicator = -1
-	elif v.indicator != 0 and v.stopping <= 0.0 and v.lateral_target == 0.0 and absf(v.lateral) < 0.05:
-		v.indicator = 0
+			v.signal_pull = -1
+	elif v.signal_pull != 0 and v.stopping <= 0.0 and v.lateral_target == 0.0 and absf(v.lateral) < 0.05:
+		v.signal_pull = 0
+	v.indicator = v.signal_pull if v.signal_pull != 0 else v.signal_turn
 	v.s += ds
 	while v.s > net.lanes[v.route[0]].length:
 		if v.route.size() < 2:
@@ -1024,6 +1046,7 @@ func _touching_bikes() -> void:
 				v.halt = 4.0
 				v.passing_left = 0.0
 				v.lateral_target = v.lateral
+				v.signal_pull = 0
 
 
 static func _overlaps(basis: Basis, position: Vector3, size: Vector3, at: Vector3) -> bool:
