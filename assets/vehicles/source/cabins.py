@@ -41,7 +41,7 @@ SALOON = dict(
     dash=dict(front=(-1.07, 0.905), crest=(-0.74, 0.945), lip=(-0.655, 0.915), knee=(-0.66, 0.68), foot=(-0.80, 0.55), half=0.80),
     wheel=dict(at=(0.40, 0.795, -0.42), radius=0.178, tilt=0.38),
     cluster=dict(at=(0.40, 0.928, -0.605), tilt=0.30, width=0.34, height=0.125, speed=(-0.088, -0.004), revs=(0.088, -0.004), dial=0.054),
-    screen=dict(at=(-0.01, 0.928, -0.625), size=(0.25, 0.135), yaw=0.22, tilt=0.14),
+    screen=dict(at=(-0.01, 0.94, -0.584), size=(0.25, 0.135), yaw=0.22, tilt=0.14),
     mirror=dict(at=(0.035, 1.300, -0.33), size=(0.19, 0.058), yaw=0.60, tilt=0.14),
     door_mirror=(0.03, 0.01, 0.16),
     stalks=dict(at=(0.40, 0.795, -0.50)),
@@ -59,7 +59,7 @@ PICKUP = dict(
     dash=dict(front=(-1.16, 1.295), crest=(-1.02, 1.325), lip=(-0.99, 1.295), knee=(-0.99, 1.04), foot=(-1.07, 0.90), half=0.78),
     wheel=dict(at=(0.42, 1.17, -0.73), radius=0.186, tilt=0.50),
     cluster=dict(at=(0.42, 1.304, -0.945), tilt=0.34, width=0.34, height=0.125, speed=(-0.088, -0.004), revs=(0.088, -0.004), dial=0.054),
-    screen=dict(at=(0.01, 1.255, -0.955), size=(0.23, 0.13), yaw=0.22, tilt=0.14),
+    screen=dict(at=(0.01, 1.262, -0.908), size=(0.23, 0.13), yaw=0.22, tilt=0.14),
     mirror=dict(at=(0.035, 1.695, -0.67), size=(0.19, 0.060), yaw=0.58, tilt=0.14),
     door_mirror=(0.03, 0.0, 0.15),
     stalks=dict(at=(0.42, 1.17, -0.815)),
@@ -456,6 +456,9 @@ def lining(into, shell):
         if centre.z < front or centre.z > spec["back_of_glass"] or centre.y < spec["floor"] + 0.02:
             continue
         belt = table(c["belt"], centre.z)
+        # The moulded front post replaces the old tessellated pillar here.
+        if abs(centre.x) > .50 and centre.z < c["windows"][0][1]+.07 and centre.y > belt-.01 and sum(n.y for n in ns) < 2.4:
+            continue
         # in the corners under the screen the dash and cowl close the cabin
         if centre.z < c["screen"][0] + 0.26 and centre.y < spec["dash"]["crest"][1] - 0.02:
             continue
@@ -477,19 +480,73 @@ def lining(into, shell):
     into.put(m)
 
 
+def front_posts(m, shell):
+    """A continuous trim from cowl to roof, with separate inboard and door weather seals."""
+    truck = shell.spec["rough"]
+    if truck:
+        bottom = ((.752, 1.216, -1.125), (.829, 1.203, -.953))
+        top = ((.664, 1.694, -.658), (.715, 1.694, -.598))
+    else:
+        bottom = ((.747, .896, -.89), (.787, .896, -.699))
+        top = ((.558, 1.39, -.119), (.61, 1.395, -.083))
+    for s in (-1, 1):
+        def pair(row):
+            return [V(x*s,y,z) for x,y,z in row]
+        lower, upper = pair(bottom), pair(top)
+        out = V(s*.032, .018, -.022)
+        def section(a,b):
+            d = (b-a).normalized()*.008
+            return [a+out, a+out*.15, a+d, b-d, b+out*.15, b+out]
+        m.rings([section(*lower),section(*upper)], soft("pillar"), none)
+        for j in (0,1):
+            tube(m,[lower[j]+out*.15,upper[j]+out*.15],.007,soft("rubber"))
+        # A moulded triangular sail closes the lower corner against the door top.
+        a = lower[1]
+        c = a.lerp(upper[1], .31)
+        p = a + V(.018*s,.004,.125)
+        tri = [a,p,c]
+        m.rings([tri,[v+V(s*.024,0,0) for v in tri]],soft("rubber"),none)
+        # A lip behind the glass, aligned with the mirror plane rather than the pod.
+        pos, yaw = mirror_places(shell)["MirrorRight" if s>0 else "MirrorLeft"]
+        rot = ry(yaw)
+        slab(m,pos-rot@V(0,0,.014),.184,.111,.024,.017,soft("rubber"),rot,4)
+        # Bridge the roof return to the side window above the driver.
+        edge = upper[1]
+        # One continuous door seal overlaps the front post and the side headliner.
+        start = lower[1].lerp(edge, .815 if truck else .79)
+        end = V(.722*s,1.637,-.36) if truck else V(.595*s,1.274,.054)
+        elbow = V(.717*s,1.613,-.575) if truck else V(.604*s,1.257,-.094)
+        def flange(p):
+            return [p+V(-.012*s,0,0),p+V(.018*s,0,0),p+V(.016*s,.084,0),p+V(-.012*s,.084,0)]
+        m.rings([flange(start),flange(elbow),flange(end)],soft("head"),none)
+        tube(m,[start,elbow,end],.007,soft("rubber"))
+        limit = -.02 if truck else .20
+        back = V(.714*s if truck else .585*s,edge.y-.014,limit)
+        def rail(p):
+            return [p+V(-.026*s,0,0),p+V(.02*s,0,0),p+V(.036*s,-.095,0),p+V(-.018*s,-.074,0)]
+        if not truck:
+            m.rings([rail(edge+V(0,0,-.029)),rail(back)],soft("head"),none)
+        if truck:
+            m.box((s*.81,1.066,-1.047),(.108,.373,.139),soft("pk_dash"),none,r=.012,seg=2)
+
+
 def frames(m, shell):
-    """Rounded rubber round every pane: it closes the edge between the skin and the lining."""
+    front_posts(m,shell)
     for chain in shell.glass_edges():
-        # along the foot of the screen it lies lower, out of the way of the road
-        foot = shell.c["screen"][0] - shell.spec["cowl"]
-        pts = [p - n * sunk(p.z, foot, 0.040, 0.011) for p, n in chain]
-        thin = [pts[0]]
-        for p in pts[1:-1]:
-            if (p - thin[-1]).length > 0.10:
-                thin.append(p)
-        thin.append(pts[-1])
-        if len(thin) > 2:
-            m.tube(thin, 0.0105, 8, soft("rubber"), none)
+        # The clipped windshield and side glass can share sliver edges. Never run a
+        # tube across the opening when a chain switches panes at the A pillar.
+        run = []
+        for p,n in chain:
+            if p.z < shell.c["windows"][0][1]+.09 and abs(p.x) > .42:
+                if len(run)>2:
+                    tube(m,run,.007,soft("rubber"))
+                run=[]
+                continue
+            pt = p-n*sunk(p.z,shell.c["screen"][0]-shell.spec["cowl"],.04,.011)
+            if not run or (pt-run[-1]).length>.075:
+                run.append(pt)
+        if len(run)>2:
+            tube(m,run,.007,soft("rubber"))
 
 
 # ---------------------------------------------------------------- the furniture
@@ -1201,7 +1258,7 @@ def moving(shell):
     out["Screen"] = (rounded_glass(sc["size"][0], sc["size"][1], gloss("glass"), 0.012), sc["at"], (-sc["tilt"], sc["yaw"]))
     out["MirrorCentre"] = (rounded_glass(mi["size"][0], mi["size"][1], gloss("glass"), 0.024, True), mi["at"], (-mi["tilt"], mi["yaw"]))
     for name, (at, yaw) in mirror_places(shell).items():
-        out[name] = (rounded_glass(0.165, 0.094, gloss("glass"), 0.028, True), tuple(at), (0.0, yaw))
+        out[name] = (rounded_glass(0.165, 0.094, gloss("glass"), 0.014, True), tuple(at), (0.0, yaw))
     up = spec["arm"][0]
     for name in ("R", "L"):
         out["ArmUpper" + name] = (limb(up, 0.050, 0.038, "sleeve"), (0, 0, 0), (0.0, 0.0))
