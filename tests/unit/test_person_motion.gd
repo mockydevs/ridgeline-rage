@@ -57,6 +57,7 @@ func test_stopping_takes_a_last_step() -> void:
 		var worst: float = 0.0
 		for early: int in 6:
 			var pace: float = 4.8 if run else 1.6
+			person.motion.life.setup(early + (50 if run else 10))
 			person.push = 0.0
 			person.gait = pace
 			for i: int in 120 + early * 7:

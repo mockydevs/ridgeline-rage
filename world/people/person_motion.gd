@@ -398,7 +398,7 @@ func _hold_feet(pose: Array[Transform3D], planted: int, delta: float) -> void:
 			goal = _lock[side]
 			var away: float = Vector2(goal.x - foot.x, goal.z - foot.z).length()
 			# Left far behind it comes up as soon as the other foot is about to land.
-			var free: bool = _stepping[1 - side] < 0.0 or away > SLIPS and _stepping[1 - side] > STEP_S * 0.6
+			var free: bool = _stepping[1 - side] < 0.0 or away > SLIPS and _stepping[1 - side] > STEP_S * (0.6 if away < SLIPS * 2.2 else 0.25)
 			if stands and away > STEP_FROM and free:
 				_stepping[side] = 0.0
 				_from[side] = _lock[side]
