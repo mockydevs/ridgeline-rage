@@ -21,6 +21,7 @@ var walker: Walker
 var input: FootInput
 var vitals := Vitals.new()
 var active: bool = false
+var safe: bool = false ## nobody can run into the player just now, who is half in a car
 var sampling: bool = true ## off: a test fills input itself
 
 var _camera: Camera3D
@@ -29,6 +30,8 @@ var _pitch: float = -0.2
 var _untouched: float = 0.0 ## s since the view was last turned by hand
 var _good := Transform3D.IDENTITY ## the last place it stood on the map
 var _hurt_wait: float = 0.0
+var _came_from: Transform3D ## where the view was before
+var _comes: float = 1.0 ## how far it has come from there
 
 
 func setup(p_map: RideMap, p_traffic: Traffic, who: String) -> void:
@@ -53,6 +56,8 @@ func setup(p_map: RideMap, p_traffic: Traffic, who: String) -> void:
 func begin(at: Vector3, face: Vector3, camera: Camera3D) -> void:
 	active = true
 	_camera = camera
+	_came_from = camera.global_transform
+	_comes = 0.0
 	walker.process_mode = Node.PROCESS_MODE_INHERIT
 	walker.visible = true
 	walker.place(at, face)
@@ -97,7 +102,7 @@ func step(delta: float) -> void:
 
 ## A vehicle has run into the player at so many m/s.
 func struck(speed: float, way: Vector3, by: Node3D) -> void:
-	if not active or speed < HURTS or _hurt_wait > 0.0:
+	if not active or safe or speed < HURTS or _hurt_wait > 0.0:
 		return
 	_hurt_wait = 1.0
 	walker.velocity += way.normalized() * minf(speed, 6.0) + Vector3.UP * 1.5
@@ -116,12 +121,17 @@ func follow(delta: float) -> void:
 	_look(delta)
 
 
-func _look(_delta: float) -> void:
+func _look(delta: float) -> void:
 	var feet: Vector3 = walker.get_global_transform_interpolated().origin
 	var turn := Basis(Vector3.UP, _yaw) * Basis(Vector3.RIGHT, _pitch)
 	var neck: Vector3 = feet + Vector3.UP * SHOULDER.y
 	var shoulder: Vector3 = _reach(neck, neck + turn.x * SHOULDER.x)
-	_camera.global_transform = Transform3D(turn, _reach(shoulder, shoulder + turn.z * BEHIND))
+	var to := Transform3D(turn, _reach(shoulder, shoulder + turn.z * BEHIND))
+	# It glides over; from further off it cuts.
+	if _comes < 1.0 and _came_from.origin.distance_to(to.origin) < 12.0:
+		_comes = minf(_comes + delta / 0.9, 1.0)
+		to = _came_from.interpolate_with(to, smoothstep(0.0, 1.0, _comes))
+	_camera.global_transform = to
 
 
 ## As far from one point towards another as nothing is in the way.

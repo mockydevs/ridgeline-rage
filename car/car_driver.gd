@@ -15,6 +15,7 @@ const GAS: float = 0.13
 const SWAY := Vector3(0.016, 0.010, 0.0042) ## rad for each m/s^2: sideways, to and fro; m down for each m/s^2
 const SEEN: float = 30.0 ## m from the camera where it still moves
 
+var boarding: CarBoarding ## while getting in or out
 var lean := Vector3.ZERO ## x to the right, y forwards (rad), z down (m)
 var looks := Vector2.ZERO ## the head: to the right, down; rad
 var twist: float = 0.0 ## rad the trunk is turned to the left, to look back
@@ -81,7 +82,45 @@ func _process(delta: float) -> void:
 
 func _pose_now(delta: float) -> void:
 	_whole.clear()
-	_pose(delta)
+	if boarding == null:
+		_pose(delta)
+		return
+	var driving: float = boarding.seated()
+	var kept: Array[Transform3D] = []
+	if driving > 0.0:
+		_pose(delta)
+		kept = _taken(skeleton)
+		_whole.clear()
+	boarding.pose()
+	if driving > 0.0:
+		_mix(kept, driving)
+	if boarding.afoot() > 0.0 and boarding.standing != null:
+		var other: Person = boarding.standing
+		kept = _taken(other._skeleton)
+		var hips: int = skeleton.find_bone("Hips")
+		var across: Transform3D = person.global_transform.affine_inverse() * other.global_transform
+		kept[hips] = across * kept[hips]
+		_mix(kept, boarding.afoot())
+
+
+func _taken(from: Skeleton3D) -> Array[Transform3D]:
+	var all: Array[Transform3D] = []
+	for i: int in from.get_bone_count():
+		all.append(from.get_bone_pose(i))
+	return all
+
+
+## Leads the pose over to another one of the same skeleton.
+func _mix(other: Array[Transform3D], share: float) -> void:
+	for i: int in other.size():
+		skeleton.set_bone_pose_rotation(i, skeleton.get_bone_pose_rotation(i).slerp(other[i].basis.get_rotation_quaternion(), share))
+	var hips: int = skeleton.find_bone("Hips")
+	skeleton.set_bone_pose_position(hips, skeleton.get_bone_pose_position(hips).lerp(other[hips].origin, share))
+
+
+## The hip joint on the seat.
+func seat_at() -> Vector3:
+	return _hips
 
 
 func _pose(delta: float) -> void:
@@ -155,13 +194,20 @@ func _hold() -> void:
 	var held: float = CarCabin.hand_turn(_turned)
 	for side: int in 2:
 		var out_: float = side * 2.0 - 1.0
-		var angle: float = (PI - CarCabin.HAND_REST if side == 0 else CarCabin.HAND_REST) - held
-		var out := Vector3(cos(angle), sin(angle), 0.0)
-		var x: Vector3 = out * out_
-		var grip: Transform3D = _wheel * Transform3D(Basis(x, Vector3.BACK.cross(x), Vector3.BACK), out * _radius)
+		var at_wheel: Array = grip(side, held)
 		var called: String = "Left" if side == 0 else "Right"
-		reach([called + "UpperArm", called + "LowerArm", called + "Hand"], grip * Vector3(_wrist.x * out_, _wrist.y, _wrist.z), Vector3(0.55 * out_, -1.0, 0.15))
-		hand(side, grip.basis * Vector3(0.25 * out_, 0.0, -1.0), grip.basis * Vector3(-out_, 0.0, -0.25))
+		reach([called + "UpperArm", called + "LowerArm", called + "Hand"], at_wheel[0], Vector3(0.55 * out_, -1.0, 0.15))
+		hand(side, at_wheel[1], at_wheel[2])
+
+
+## A hand on the rim: where the wrist is, where the fingers point, where the palm faces.
+func grip(side: int, held: float = 0.0) -> Array:
+	var out_: float = side * 2.0 - 1.0
+	var angle: float = (PI - CarCabin.HAND_REST if side == 0 else CarCabin.HAND_REST) - held
+	var out := Vector3(cos(angle), sin(angle), 0.0)
+	var x: Vector3 = out * out_
+	var rim: Transform3D = _wheel * Transform3D(Basis(x, Vector3.BACK.cross(x), Vector3.BACK), out * _radius)
+	return [rim * Vector3(_wrist.x * out_, _wrist.y, _wrist.z), rim.basis * Vector3(0.25 * out_, 0.0, -1.0), rim.basis * Vector3(-out_, 0.0, -0.25)]
 
 
 ## The right foot goes over from one pedal to the other and presses as hard as the player does.
@@ -172,12 +218,15 @@ func _press(delta: float) -> void:
 	var over: bool = absf(_foot.x - to.x) > 0.02
 	_foot.x = move_toward(_foot.x, to.x, 0.55 * delta)
 	_foot.y = move_toward(_foot.y, 0.0 if over else to.y, 4.5 * delta)
-	var middle: Vector3 = _wheel.origin
 	for side: int in 2:
 		var called: String = "Left" if side == 0 else "Right"
 		var out: float = side * 2.0 - 1.0
-		var heel := Vector3(middle.x + (REST if side == 0 else _foot.x), middle.y - FLOOR + person.ankle, middle.z - PEDALS + 0.16)
 		var tip: float = 0.62 if side == 0 else 0.72 - _foot.y * 0.42
-		reach([called + "UpperLeg", called + "LowerLeg", called + "Foot"], heel, Vector3(out * 0.42 + lean.x * 0.6, 1.0, -0.2))
+		reach([called + "UpperLeg", called + "LowerLeg", called + "Foot"], heel(side), Vector3(out * 0.42 + lean.x * 0.6, 1.0, -0.2))
 		turn(called + "Foot", Basis(Vector3.UP, -out * 0.12) * Basis(Vector3.RIGHT, tip))
 		turn_with(called + "Toes")
+
+
+## Where an ankle is, by the pedals.
+func heel(side: int) -> Vector3:
+	return _wheel.origin + Vector3(REST if side == 0 else _foot.x, person.ankle - FLOOR, 0.16 - PEDALS)

@@ -50,7 +50,12 @@ func test_out_a_walk_and_in_again() -> void:
 	await physics_steps(4)
 	check(session._from_car(walker.global_position) < DriveSession.REACH, "brought back to the car")
 	session.foot.input.act = true
-	await physics_steps(2)
+	await physics_steps(1)
+	session.foot.input.act = false
+	for i: int in 1200:
+		await physics_steps(1)
+		if not session.foot.active:
+			break
 	check(not session.foot.active and not walker.visible, "and in")
 	check(session._hud.visible and session.audio.running, "dials and engine are back")
 	await _close(session)
