@@ -54,13 +54,14 @@ func test_fifty_seeded_crashes() -> void:
 
 	var fastest: float = 0.0
 	var worst_gap_ever: float = 0.0
+	# Ten seconds: the slowest rider settles after 6.5 here, later on processors that round differently.
 	# How many looks in a row (24 a second) each rider has lain still, now and at best. A propped arm may
 	# still drop seconds later, so one moment says little; a rider who twitches on never gets a full second.
 	var still: PackedInt32Array = []
 	var stillest: PackedInt32Array = []
 	still.resize(rigs.size())
 	stillest.resize(rigs.size())
-	for look: int in 192:
+	for look: int in 240:
 		await physics_steps(5)
 		for i: int in rigs.size():
 			var ragdoll: RiderRagdoll = (rigs[i] as Rig).figure.ragdoll
@@ -86,7 +87,7 @@ func test_fifty_seeded_crashes() -> void:
 		var over: float = _past_limits(ragdoll)
 		beyond = maxf(beyond, over)
 		speed = maxf(speed, ragdoll.bodies[RiderRagdoll.PELVIS].linear_velocity.length())
-		check(stillest[i] >= 24, "rider %d lies still for a whole second within 8 s: %.1f s" % [i, stillest[i] / 24.0])
+		check(stillest[i] >= 24, "rider %d lies still for a whole second within 10 s: %.1f s" % [i, stillest[i] / 24.0])
 		for body: RigidBody3D in ragdoll.bodies:
 			for shape: Array in body.get_meta(&"shapes"):
 				for end: int in 2:
