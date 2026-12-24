@@ -26,6 +26,7 @@ const HOLD_CHASE: float = 2.0 ## m on beyond which they only go after somebody t
 const LOST_AFTER: float = 6.0 ## s after which somebody still this far on is let go
 const LOST_AHEAD: float = 3.0 ## m
 const BLOCK_HOLD: float = 0.6 ## s a guard raised against a blow is kept up
+const PLAYER_DRAW: float = 2.0 ## times as keen on a player as on another computer rider
 const AFTER_ANOTHER: float = 3.0 ## s a rider is left in peace after one rider has had a go
 const FORGET: Vector2 = Vector2(40.0, 90.0) ## s for a grudge to fade, by loyalty
 const FEUD: float = 2.0 ## the most one rider can be held against
@@ -38,7 +39,7 @@ const COMPANY_AHEAD: float = 60.0 ## m on that somebody is still worth chasing
 const COMPANY_EASE: float = 0.1 ## most taken off the speeds aimed for, to be caught up with
 const COMPANY_PUSH: float = 0.03 ## most added to them, to catch somebody
 const COMPANY_TIME: float = 2.0 ## s to take up all of either, or to drop it
-const RIDES_ON: float = 45.0 ## s after a blow for which the raider waits for nobody
+const RIDES_ON: float = 30.0 ## s after a blow for which the raider waits for nobody
 const COMPANY_OFF: float = 400.0 ## m before the finish from which everyone rides flat out
 
 ## How each difficulty changes the fighting.
@@ -82,6 +83,7 @@ class Scene extends RefCounted:
 	var line: RacingLine ## this rider's
 	var progress: float = 0.0 ## along it
 	var clock: float = 0.0 ## s since the start
+	var players: Array[Fighter] = [] ## those of `others` that somebody is playing
 	var others: Array[Fighter] = []
 	var fallen: PackedVector3Array = PackedVector3Array() ## riders on the ground or on foot
 	var traffic: PackedVector3Array = PackedVector3Array() ## road vehicles about
@@ -214,7 +216,7 @@ func think(scene: Scene) -> void:
 		if absf(apart.x) > NEAR_ACROSS or absf(apart.y) > NEAR_AHEAD:
 			continue
 		var closing: float = (bike.linear_velocity - other.bike.linear_velocity).dot(-bike.global_basis.z)
-		var keen: float = _keenness(other, apart.y, closing)
+		var keen: float = _keenness(other, apart.y, closing) * (PLAYER_DRAW if other in scene.players else 1.0)
 		if keen > most:
 			most = keen
 			best = other

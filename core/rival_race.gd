@@ -376,6 +376,8 @@ func _think(delta: float) -> void:
 		var other: Fighter = Fighter.of(bike)
 		if other != null:
 			scene.others.append(other)
+			if bike == _player:
+				scene.players.append(other)
 		if bike.is_crashed:
 			scene.fallen.append(bike.global_position)
 	var feet: Variant = player_foot.call() if player_foot.is_valid() else null
