@@ -28,4 +28,4 @@ jobs:
           echo "df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  /tmp/godot.zip" | sha256sum -c -
           unzip -q /tmp/godot.zip -d /tmp/godot
       - name: Run tests
-        run: GODOT=/tmp/godot/Godot_v4.8-stable_linux.x86_64 bash tests/run_tests.sh
+        run: PARTS=2 GODOT=/tmp/godot/Godot_v4.8-stable_linux.x86_64 bash tests/run_tests.sh

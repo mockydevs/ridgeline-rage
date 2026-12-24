@@ -81,8 +81,8 @@ func _ready() -> void:
 	add_child(map.node)
 	TimeOfDay.apply(map.node, start_time)
 	# The car starts away from the trail, where the ground would otherwise arrive a little later.
-	if map.node is MaiMahiu:
-		(map.node as MaiMahiu).finish_collision()
+	if map.node.has_method(&"finish_collision"):
+		map.node.call(&"finish_collision")
 	player_input = DriveInput.new()
 	add_child(player_input)
 
