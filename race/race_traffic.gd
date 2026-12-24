@@ -85,10 +85,14 @@ static func choose(line: RacingLine, at: float, position: Vector3, speed: float,
 	prefer = clampf(prefer, -room, room)
 	var limit: float = INF
 	var best: float = _free(seen, lane, prefer, room)
-	if is_nan(best) and seen.any(func(one: Seen) -> bool: return one.fallen):
+	var fallen: Array[Seen] = seen.filter(func(one: Seen) -> bool: return one.fallen)
+	if is_nan(best) and not fallen.is_empty():
 		# No way past what is lying there on the trail itself: a slow way round by the edge.
 		best = _free(seen, lane, prefer, room + SQUEEZE)
 		limit = SQUEEZE_SPEED
+		if is_nan(best):
+			# Others are using the ways round: queue for the nearest behind them, not for what lies there.
+			best = _free(fallen, lane, prefer, room + SQUEEZE)
 	if is_nan(best):
 		best = clampf(lane, -room, room)
 	for one: Seen in seen:

@@ -16,6 +16,8 @@ const ENGINE_INERTIA: float = 0.009 ## kg m^2 at the crank, felt by the wheel th
 const STOP_RATE: float = 130000.0 ## N/m past full travel: metal on metal plus the rider's legs
 const STOP_RETURN: float = 0.25 ## share of that force given back on the way out
 const RIDER_SHIFT_RATE: float = 4.0 ## full stick units per second
+const ROLL_BACK: float = 0.8 ## m/s backwards before the rider grabs the brake
+const ROLL_BACK_BRAKE: float = 0.5
 const DIG_IN_SPEED: float = 3.0 ## m/s below which a fallen bike catches on the ground
 const DIG_IN_RATE: float = 4.0 ## 1/s, just before it stops
 const CRASHED_LOAD: float = 2.0 ## most a wheel of a crashed bike pushes with, in bike weights
@@ -29,8 +31,10 @@ const TRACTION_SPEED: float = 4.0 ## m/s, the least speed slip is measured again
 
 const CRASH_LEAN: float = deg_to_rad(65.0)
 const CRASH_SPEED_CHANGE: float = 4.0 ## m/s in one step; suspension never does this
-const CRASH_LANDING_YAW: float = deg_to_rad(50.0)
-const CRASH_LANDING_PITCH: float = deg_to_rad(60.0)
+## A wheel has its suspension and tyre to take a blow that the body has not. Per assist level.
+const CRASH_WHEEL_SPEED_CHANGE: Array[float] = [8.0, 7.0, 4.0]
+const CRASH_LANDING_YAW: Array[float] = [deg_to_rad(65.0), deg_to_rad(58.0), deg_to_rad(50.0)]
+const CRASH_LANDING_PITCH: Array[float] = [deg_to_rad(68.0), deg_to_rad(63.0), deg_to_rad(60.0)]
 
 var spec: BikeSpec
 var input: RiderInput
@@ -52,6 +56,7 @@ var _rider: float = 0.0
 var _com_z: float = 0.0
 var _road_speed: float = 0.0 ## rear wheel rad/s over the ground, held while airborne
 var _previous_velocity: Vector3 = Vector3.ZERO
+var _previous_contacts: int = 0
 var _has_previous: bool = false
 var _neutral: RiderInput = RiderInput.new()
 var _rider_shape: CollisionShape3D
@@ -113,6 +118,7 @@ func reset_to(ground_transform: Transform3D) -> void:
 	body_contacts = 0
 	_tick = 0
 	_has_previous = false
+	_previous_contacts = 0
 	reset_physics_interpolation()
 
 
@@ -195,8 +201,12 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 	body_contacts = state.get_contact_count()
 
 	var speed_change: float = 0.0
+	var change: Vector3 = Vector3.ZERO
+	var acceleration: Vector3 = Vector3.ZERO
 	if _has_previous:
-		speed_change = (velocity - _previous_velocity - state.total_gravity * dt).length()
+		acceleration = (velocity - _previous_velocity) / dt
+		change = velocity - _previous_velocity - state.total_gravity * dt
+		speed_change = change.length()
 	_previous_velocity = velocity
 	_has_previous = true
 
@@ -207,13 +217,17 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 	# Surface under the rear tyre sets how far the rider dares to lean.
 	var under: SurfaceSpec = _surface(rear_wheel.point if rear_wheel.contact else origin)
 	var grip: float = under.grip * spec.grip_rear * spec.surface_grip.get(under.id, 1.0)
+	if assist != Assist.SIMULATION:
+		if not is_crashed:
+			grip = _feel_ground(dt, grip, forward, velocity, spin, origin, b, lean, speed, acceleration)
 	var reference_accel: float = balance.update_target(dt, 0.0 if is_crashed else rider.steer,
 			absf(speed), grip, assist, spec.wheelbase)
 	var steer: float = balance.steer_angle
 	if is_crashed:
 		_dig_in(state, dt)
 	else:
-		steer = balance.update_steer(dt, rider.steer, speed, lean, yaw_rate, spec.wheelbase)
+		steer = balance.update_steer(dt, rider.steer, speed, lean, yaw_rate, spec.wheelbase,
+				Balance.SLIDE_STEER[assist], Balance.SELF_ALIGN[assist])
 
 	var front_forward: Vector3 = forward.rotated(up, -steer)
 	var space: PhysicsDirectSpaceState3D = state.get_space_state()
@@ -228,6 +242,9 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 	var rear_brake: float = 0.0 if is_crashed else clampf(rider.rear_brake, 0.0, 1.0)
 	if grounded:
 		_road_speed = speed / spec.rear_radius
+		# Rolling back down a slope, an assisted rider holds the front brake.
+		if assist != Assist.SIMULATION and speed < -ROLL_BACK and not is_crashed:
+			front_brake = maxf(front_brake, ROLL_BACK_BRAKE)
 	drivetrain.hold = not grounded
 	var drive: float = drivetrain.step(dt, throttle, rider.gear_up, rider.gear_down, rear_wheel.spin,
 			_road_speed)
@@ -249,6 +266,11 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 		front_brake *= lerpf(0.8, 1.0, smoothstep(0.0, 0.1, rear_share))
 		if front_wheel.contact and not rear_wheel.contact:
 			front_brake *= 1.0 - smoothstep(0.03, 0.2, -ground_pitch)
+		# Easing off is part of catching a slide.
+		drive *= 1.0 - Balance.SLIDE_THROTTLE_EASE[assist] * balance.slide
+		var eased: float = 1.0 - Balance.SLIDE_BRAKE_EASE[assist] * balance.brake_slide
+		front_brake *= eased
+		rear_brake *= eased
 
 	var front_momentum: float = _wheel(state, front_wheel, front_forward, com, 0.0,
 			front_brake * spec.front_brake_torque, spec.front_inertia, 0.0, dt)
@@ -266,12 +288,14 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 			var lateral: float = -speed * yaw_rate
 			var roll: float = balance.roll_torque(lean, spin.dot(forward), reference_accel, lateral,
 					mass, _com_y() - (front_wheel.compression + rear_wheel.compression) * 0.5,
-					inertia.z, assist)
+					inertia.z, assist, absf(speed), dt)
 			state.apply_torque(forward * roll)
 			var wanted_yaw: float = -Balance.GRAVITY * tan(clampf(lean, -1.0, 1.0)) / maxf(speed, 3.0)
 			if speed > 3.0:
 				state.apply_torque(Vector3.UP * (wanted_yaw - yaw_rate) * inertia.y * Balance.YAW_DAMPING[assist])
 		else:
+			# No foot reaches the ground in the air.
+			balance.saving = move_toward(balance.saving, 0.0, 8.0 * dt)
 			var path: float = 0.0
 			if air > 3.0:
 				path = clampf(atan2(velocity.y, Vector2(velocity.x, velocity.z).length()), -0.45, 0.45)
@@ -284,10 +308,48 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 		var damper: float = clampf(pitch_rate * inertia.x * Balance.PITCH_DAMPING[assist],
 				-Balance.PITCH_DAMPING_LIMIT[assist], Balance.PITCH_DAMPING_LIMIT[assist])
 		state.apply_torque(-level * damper)
-		_check_crash(state, lean, up, forward, velocity, speed_change, grounded, was_airborne)
+		_check_crash(state, lean, up, forward, velocity, change, grounded, was_airborne)
 
 	air_time = 0.0 if grounded else air_time + dt
 	last_step_usec = Time.get_ticks_usec() - started
+
+
+## Gives the rider's reflexes what the tyres and the ground are doing, as of the last step's
+## contacts. Returns the grip to count on, moved gently from one surface to the next.
+func _feel_ground(dt: float, grip: float, forward: Vector3, velocity: Vector3, spin: Vector3,
+		origin: Vector3, b: Basis, lean: float, speed: float, acceleration: Vector3) -> float:
+	var level_right: Vector3 = forward.cross(Vector3.UP).normalized()
+	# Across the path, not across the nose, or braking in a slide reads as cornering.
+	var travel: Vector3 = velocity if Vector2(velocity.x, velocity.z).length() > 2.0 else forward
+	var path_right: Vector3 = travel.cross(Vector3.UP).normalized()
+	var slip: float = 0.0
+	var used: float = 0.0
+	var normal: Vector3 = Vector3.ZERO
+	for wheel: WheelProbe in [front_wheel, rear_wheel]:
+		if not wheel.contact:
+			continue
+		var surface: SurfaceSpec = _surface(wheel.point)
+		var peak: float = deg_to_rad(spec.peak_slip_angle_deg) * surface.slip_scale
+		slip = maxf(slip, absf(wheel.slip_angle) / peak)
+		used = maxf(used, wheel.long_use)
+		normal += wheel.normal
+		if wheel.front:
+			var patch: Vector3 = velocity + spin.cross(wheel.point - origin - b * center_of_mass)
+			balance.drift = atan2(patch.dot(b.x), maxf(patch.dot(forward), 1.0))
+			balance.drift_window = peak
+		else:
+			var rear: Vector3 = velocity + spin.cross(wheel.point - origin - b * center_of_mass)
+			balance.feel_rear(dt, atan2(rear.dot(b.x), maxf(rear.dot(forward), 1.0)), peak)
+	balance.long_use = lerpf(balance.long_use, minf(used, Balance.LONG_USE_MAX), 1.0 - exp(-dt / 0.1))
+	if normal != Vector3.ZERO:
+		var tilt: float = asin(clampf(normal.normalized().dot(level_right), -1.0, 1.0))
+		balance.bank = lerpf(balance.bank, tilt, 1.0 - exp(-dt / 0.1))
+		balance.feel_slide(dt, lean, absf(speed), slip, acceleration.dot(path_right))
+	else:
+		balance.slide = move_toward(balance.slide, 0.0, 3.0 * dt)
+		balance.brake_slide = move_toward(balance.brake_slide, 0.0, 2.0 * dt)
+		balance.rear_drift = 0.0
+	return balance.feel_grip(dt, grip)
 
 
 ## Most rear wheel torque that keeps the front wheel down, as a rider with a good right hand would.
@@ -323,6 +385,7 @@ func _wheel(state: PhysicsDirectBodyState3D, wheel: WheelProbe, heading: Vector3
 		wheel.slip_angle = 0.0
 		wheel.kappa = 0.0
 		wheel.tan_alpha = 0.0
+		wheel.long_use = 0.0
 		wheel.spin += drive / spin_inertia * dt
 		wheel.spin = move_toward(wheel.spin, 0.0, (brake + 0.3) / spin_inertia * dt)
 	else:
@@ -375,7 +438,11 @@ func _wheel(state: PhysicsDirectBodyState3D, wheel: WheelProbe, heading: Vector3
 				torque_in *= 1.0 - smoothstep(TRACTION_FROM[assist], TRACTION_TO[assist], spinning)
 			if assist != Assist.SIMULATION and absf(vx) > 1.0:
 				# Mild anti-lock help.
-				if wheel.kappa < -1.2 * peak:
+				var most: float = 1.2
+				# Leaned over, the tyre needs its grip for the side: the rider brakes more gently.
+				most = lerpf(most, Balance.BRAKE_SLIP_LEANED[assist],
+						smoothstep(Balance.BRAKE_LEAN_FROM, Balance.BRAKE_LEAN_FULL, absf(balance.lean_target)))
+				if wheel.kappa < -most * peak:
 					braking = 0.0
 			wheel.spin += (torque_in - force.y * radius) / spin_inertia * h
 			# Brakes and rolling drag only ever slow the wheel, never turn it backwards.
@@ -384,6 +451,9 @@ func _wheel(state: PhysicsDirectBodyState3D, wheel: WheelProbe, heading: Vector3
 		total /= float(SPIN_SUBSTEPS)
 		wheel.slip_ratio = wheel.kappa
 		wheel.slip_angle = atan(wheel.tan_alpha)
+		var held: float = surface.grip * (spec.grip_front if wheel.front else spec.grip_rear) \
+				* spec.surface_grip.get(surface.id, 1.0) * load
+		wheel.long_use = minf(absf(total.y) / held, 1.0) if held > 1.0 else 0.0
 		state.apply_force(normal * load + side * total.x + along * total.y, arm)
 
 	wheel.spin_angle = wrapf(wheel.spin_angle + wheel.spin * dt, -PI, PI)
@@ -391,17 +461,22 @@ func _wheel(state: PhysicsDirectBodyState3D, wheel: WheelProbe, heading: Vector3
 
 
 func _check_crash(state: PhysicsDirectBodyState3D, lean: float, up: Vector3, forward: Vector3,
-		velocity: Vector3, speed_change: float, grounded: bool, was_airborne: bool) -> void:
+		velocity: Vector3, change: Vector3, grounded: bool, was_airborne: bool) -> void:
+	var speed_change: float = change.length()
 	var touching: bool = grounded or body_contacts > 0
-	var bad: bool = speed_change > CRASH_SPEED_CHANGE
+	var hit_body: bool = body_contacts > 0 or _previous_contacts > 0
+	_previous_contacts = body_contacts
+	# Only a blow up the suspension is soaked up by it; a shove from the side or behind is not.
+	var bad: bool = speed_change > (CRASH_SPEED_CHANGE if hit_body else CRASH_WHEEL_SPEED_CHANGE[assist])
+	bad = bad or (change - up * change.dot(up)).length() > CRASH_SPEED_CHANGE
 	bad = bad or (touching and (absf(lean) > CRASH_LEAN or up.y < 0.2))
 	if grounded and was_airborne and air_time > 0.25:
 		var normal: Vector3 = front_wheel.normal if front_wheel.contact else rear_wheel.normal
-		if absf(asin(clampf(forward.dot(normal), -1.0, 1.0))) > CRASH_LANDING_PITCH:
+		if absf(asin(clampf(forward.dot(normal), -1.0, 1.0))) > CRASH_LANDING_PITCH[assist]:
 			bad = true
 		var travel: Vector2 = Vector2(velocity.x, velocity.z)
 		var nose: Vector2 = Vector2(forward.x, forward.z)
-		if travel.length() > 5.0 and absf(travel.angle_to(nose)) > CRASH_LANDING_YAW:
+		if travel.length() > 5.0 and absf(travel.angle_to(nose)) > CRASH_LANDING_YAW[assist]:
 			bad = true
 	if not bad:
 		return

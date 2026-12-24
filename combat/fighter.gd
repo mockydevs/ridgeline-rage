@@ -352,6 +352,8 @@ func _receive(attacker: Fighter, blow: RiderInput.Attack, impulse: Vector3, poin
 	_stagger = way * share_of * strength * per_impulse * (1.0 + tuning.stack_gain * unready)
 	_stagger_left = tuning.stagger_seconds
 	_shaken = minf(strength / tuning.kick_impulse, 1.0)
+	# A rider just struck cannot get a foot down as well.
+	bike.balance.shaken = maxf(bike.balance.shaken, _shaken)
 	since_hit = 0.0
 	last_attacker = attacker
 

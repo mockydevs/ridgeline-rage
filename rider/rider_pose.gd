@@ -67,6 +67,8 @@ class Intent extends RefCounted:
 	var corner: float = 0.0 ## fast corner, -1 left to +1 right
 	var upright: float = 0.0 ## the bike's riding position: -1 attack, +1 sit up and cruise
 	var dab: float = 0.0 ## -1 left foot down, +1 right
+	## A foot or the hips holding the bike up: -1 falling left, +1 right.
+	var save: float = 0.0
 	var droop: Vector2 = Vector2.ZERO
 	var foot_shift: Vector2 = Vector2.ZERO
 	var shrug: float = 0.0
@@ -98,6 +100,7 @@ var _sole: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO] ## contact point from t
 var _palm: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO] ## grip centre from the wrist, at rest
 var _finger_frame: Array[Basis] = [Basis.IDENTITY, Basis.IDENTITY] ## x fingers, y palm, z x cross y
 var _fingers: Array[Array] = [] ## [bone, curled local rotation, rest local rotation, side]
+var _save: float = 0.0 ## this pose's save, -1 falling left to +1 right
 
 
 static func has_all_bones(p_skeleton: Skeleton3D) -> bool:
@@ -173,6 +176,8 @@ func set_fingers(curl: float, side: int = -1) -> void:
 
 
 func solve(intent: Intent, mounts: Mounts) -> void:
+	_save = intent.save
+	var saving: float = smoothstep(0.03, 0.4, absf(_save))
 	var feet: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
 	var foot_turn: Array[Basis] = [Basis.IDENTITY, Basis.IDENTITY]
 	var wrists: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
@@ -191,10 +196,13 @@ func solve(intent: Intent, mounts: Mounts) -> void:
 			down.y = clampf((0.13 + 0.47 * sin(tilt)) / cos(tilt), 0.12, mounts.pegs[side].y - 0.05)
 			contact = contact.lerp(down, out) + Vector3(s * 0.05, 0.08, 0.0) * sin(out * PI)
 		contact.z += intent.foot_shift[side]
-		var dab: float = clampf(intent.dab * s, 0.0, 1.0)
+		var catching: float = saving if _save * s > 0.0 else 0.0
+		var dab: float = maxf(clampf(intent.dab * s, 0.0, 1.0), catching)
 		if dab > 0.0:
 			var tilt: float = clampf(intent.lean * s, -0.9, 0.9)
-			var down := Vector3(s * 0.44, clampf((0.1 + 0.44 * sin(tilt)) / cos(tilt), 0.08, mounts.pegs[side].y - 0.05), mounts.pegs[side].z - 0.02)
+			# A save plants the boot wider and ahead, where it can push.
+			var wide: float = 0.44 + 0.1 * catching
+			var down := Vector3(s * wide, clampf((0.1 + wide * sin(tilt)) / cos(tilt), 0.08, mounts.pegs[side].y - 0.05), mounts.pegs[side].z - 0.02 - 0.16 * catching)
 			contact = contact.lerp(down, dab) + Vector3(s * 0.05, 0.07, 0.0) * sin(dab * PI)
 		# Fast corners: the inside leg reaches forward, clear of the ground.
 		var ahead_leg: float = clampf(intent.corner * s, 0.0, 1.0)
@@ -241,6 +249,8 @@ func solve(intent: Intent, mounts: Mounts) -> void:
 	pitch += 0.12 * intent.takeoff + maxf(-intent.absorb, 0.0) * 1.6
 	var roll: float = clampf(-intent.chest_lean * lerpf(0.24, 0.42, intent.stand), -0.28, 0.28)
 	var yaw: float = clampf(intent.steer * 0.75, -0.45, 0.45)
+	# The trunk throws itself away from the fall.
+	roll = clampf(roll - 0.22 * saving * signf(_save), -0.36, 0.36)
 
 	# Bend the torso until both arms have a comfortable reach, then move the hips if that is not enough.
 	var braced: float = maxf(intent.brake, maxf(intent.wheelie, intent.descent))
@@ -360,6 +370,10 @@ func _place_hips(intent: Intent, mounts: Mounts, feet: Array[Vector3]) -> Vector
 	var hips: Vector3 = seated.lerp(standing, smoothstep(0.0, 1.0, intent.stand))
 	# Out over the outside peg in corners.
 	hips.x -= sin(clampf(intent.lean, -0.9, 0.9)) * lerpf(0.03, 0.09, intent.stand)
+	# Hips out to the high side, and up off the seat.
+	var saving: float = smoothstep(0.03, 0.4, absf(_save))
+	hips.x -= 0.09 * saving * signf(_save) * size
+	hips.y += 0.03 * saving * size
 	# Nobody sits crooked with the bars turned far: the inner arm needs the room.
 	var square: float = 1.0 - clampf(absf(intent.steer) * 1.6, 0.0, 1.0)
 	hips.x += intent.foot_out * 0.03 - intent.dab * 0.04 + intent.sway.z * 0.1 + intent.bias * square * 0.012 * size
@@ -480,6 +494,8 @@ func _arm(side: int, s: float, wrist: Vector3, intent: Intent) -> void:
 	raise -= 1.3 * smoothstep(0.42, 0.12, drop)
 	# Outside elbow high through a fast corner.
 	raise += 0.6 * clampf(-intent.corner * s, 0.0, 1.0)
+	# Elbows out to wrestle the bars through a save, the outside one most.
+	raise += smoothstep(0.03, 0.4, absf(_save)) * (0.5 if _save * s < 0.0 else 0.25)
 	var pole: Vector3 = turn[UPPER_CHEST] * Vector3(s * 1.0, lerpf(raise, -0.45, intent.tuck), 0.35 + s * intent.bias * 0.12)
 	# The arm left holding on while the other one strikes keeps its elbow out as the trunk turns away.
 	pole.x = s * maxf(s * pole.x, 0.4 + 0.7 * intent.strike_hand[1 - side])
