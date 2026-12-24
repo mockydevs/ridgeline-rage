@@ -6,12 +6,19 @@ const LIMIT: float = 14.0 ## rad/s for any bone, against the bike
 
 
 func test_no_sudden_jumps_over_a_scripted_ride() -> void:
+	# One rider whose right hand slips at the landing, one whose left hand does.
+	for temperament: int in [7919, 15838]:
+		await _ride(temperament)
+
+
+func _ride(temperament: int) -> void:
 	var ride := RideHarness.new(self)
 	var visual := BikeVisual.new()
 	ride.bike.add_child(visual)
 	visual.set_detail(2)
 	visual.build(ride.bike.spec, BikeCatalog.bike(&"savanna_450").look)
 	var figure := RiderFigure.new()
+	figure.temperament = temperament
 	tree.root.add_child(figure)
 	await ride.place(TestPark.JUMPS_X, 135.0)
 	figure.setup(ride.bike, visual)

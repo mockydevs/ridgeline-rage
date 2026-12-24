@@ -62,6 +62,7 @@ var _jolt: Vector3 = Vector3.ZERO
 var _wind: float = 0.0
 var _curl: PackedFloat32Array = [1.0, 1.0] ## how closed each hand is
 var _lever_curl: PackedFloat32Array = [1.0, 1.0] ## and the two fingers that work the lever
+var _hook: PackedFloat32Array = [0.0, 0.0] ## and how much these are hooked over it
 
 
 func setup(bike: Bike, visual: BikeVisual) -> void:
@@ -121,16 +122,19 @@ func update_pose(delta: float) -> void:
 		var wanted: float = 1.0 - 0.7 * smoothstep(0.1, 0.8, intent.hand_free[side])
 		wanted = lerpf(wanted, lerpf(1.0, 0.15, intent.open_hand), intent.strike_hand[side])
 		var curl: float = move_toward(_curl[side], wanted, (3.0 + 9.0 * intent.strike_hand[side]) * delta)
-		if _detail < 2 and absf(curl - _curl[side]) > 0.001:
+		var moved: bool = _detail < 2 and absf(curl - _curl[side]) > 0.001
+		if moved:
 			_curl[side] = curl
 			pose.set_fingers(curl, side)
-			_lever_curl[side] = curl
 		var busy: float = controls.cover[side] * (1.0 - intent.hand_free[side]) * (1.0 - intent.strike_hand[side])
 		var on_lever: float = lerpf(_curl[side], lerpf(LEVER_OPEN, LEVER_PULLED, controls.pull[side]), busy)
 		on_lever = move_toward(_lever_curl[side], on_lever, FINGER_SPEED * delta)
-		if _detail == 0 and absf(on_lever - _lever_curl[side]) > 0.004:
+		var hook: float = move_toward(_hook[side], float(busy > 0.3), FINGER_SPEED * delta)
+		if _detail == 0 and (moved or absf(on_lever - _lever_curl[side]) > 0.001 or hook != _hook[side]):
+			# After set_fingers: these two never jump to where the others are.
 			_lever_curl[side] = on_lever
-			pose.set_lever_fingers(on_lever, side)
+			_hook[side] = hook
+			pose.set_lever_fingers(on_lever, side, hook)
 	if fighting:
 		overlay.restore(intent)
 	_fresh = false
@@ -178,6 +182,7 @@ func on_crash() -> void:
 	pose.set_fingers(0.0)
 	_curl = PackedFloat32Array([0.0, 0.0])
 	_lever_curl = PackedFloat32Array([0.0, 0.0])
+	_hook = PackedFloat32Array([0.0, 0.0])
 	_bike.set_rider_collision(false)
 
 
@@ -250,6 +255,7 @@ func on_respawn() -> void:
 		pose.set_fingers(1.0 if _detail < 2 else 0.0)
 	_curl = PackedFloat32Array([1.0, 1.0])
 	_lever_curl = PackedFloat32Array([1.0, 1.0])
+	_hook = PackedFloat32Array([0.0, 0.0])
 	_fresh = true
 	update_pose(0.0)
 
@@ -302,6 +308,7 @@ func set_detail(level: int) -> void:
 	pose.set_fingers(1.0 if _detail < 2 else 0.0)
 	_curl = PackedFloat32Array([1.0, 1.0])
 	_lever_curl = PackedFloat32Array([1.0, 1.0])
+	_hook = PackedFloat32Array([0.0, 0.0])
 	RiderLook.set_detail(_model, _detail)
 	for node: Node in _model.find_children("*", "MeshInstance3D", true, false):
 		var mesh: MeshInstance3D = node
