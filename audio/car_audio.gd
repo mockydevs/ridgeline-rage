@@ -11,6 +11,7 @@ const ENGINE: Dictionary = {&"saloon": [&"parallel_twin", 1.25, 0.75], &"pickup"
 
 var horn: bool = false ## held by the driver
 var crashes: int = 0
+var running: bool = true ## the engine
 
 var _car: Car
 var _voices: Dictionary = {} # name -> AudioStreamPlayer
@@ -55,7 +56,8 @@ func update(delta: float) -> void:
 		return
 	_targets.clear()
 	var speed: float = _car.linear_velocity.length()
-	_engine(delta)
+	if running:
+		_engine(delta)
 	_tyres(speed)
 	_want(&"wind", pow(smoothstep(8.0, 45.0, speed), 1.3) * 0.45, 0.7 + speed / 100.0)
 	_want(&"horn", 0.8 if horn else 0.0, 1.0)

@@ -46,6 +46,9 @@ some clips sped up.
 | getup_side_a.res | 77_18 (ends eased with 111_28) |
 | roll_to_front.res | 111_08 |
 | crawl.res | 111_03 |
+| walk_slow.res | 07_04 |
+| swim_crawl.res | 126_12 |
+| swim_breast.res | 126_05 |
 | stand_idle.res | 111_28 |
 | walk.res | 02_01 |
 | run_loop_a.res | 09_01 |

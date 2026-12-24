@@ -52,8 +52,8 @@ func _init(count: int = 60, size: float = 0.05, high: float = 3.0, way_out: Vect
 
 
 ## One splash at a place, gone by itself.
-static func burst(parent: Node, at: Vector3, big: float = 1.0) -> void:
-	var splash := Splash.new(int(90 * big), 0.06 * big, 4.5 * sqrt(big))
+static func burst(parent: Node, at: Vector3, big: float = 1.0, fine: float = 1.0) -> void: ## fine: smaller drops, and more
+	var splash := Splash.new(int(90 * big * fine), 0.06 * big / fine, 4.5 * sqrt(big))
 	splash.one_shot = true
 	splash.explosiveness = 0.92
 	parent.add_child(splash)
