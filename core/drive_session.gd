@@ -335,7 +335,8 @@ func _set_view(to: View) -> void:
 	view = to
 	if profile != null:
 		profile.car_view = view
-	view_car.set_inside(view == View.INSIDE, lamps, _skin())
+	view_car.set_inside(view == View.INSIDE, lamps, _skin(),
+			str(profile.rider.get("body", "man")) if profile != null else "man")
 	_hud.set_compact(view == View.INSIDE)
 	if "inside" in audio:
 		audio.set("inside", 1.0 if view == View.INSIDE else 0.0)

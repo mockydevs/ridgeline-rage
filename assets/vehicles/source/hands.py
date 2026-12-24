@@ -1,0 +1,263 @@
+"""Builds the driver's hands and forearms for the inside view: assets/vehicles/cabins/hands.glb.
+
+    blender --background --factory-startup --python assets/vehicles/source/hands.py [-- <folder of man.glb>]
+
+The skin and its finger bones are those of the game's people (assets/people, MakeHuman, CC0), cut at
+the elbow. The fingers are closed round the steering wheel's rim here, once, by turning the finger
+joints until they lie on it. Frames as the game places them: a hand has its origin on the rim's
+middle line, +X outward, +Y up the rim at three o'clock, +Z to the driver; a forearm runs from its
+elbow along -Z.
+"""
+import json
+import math
+import os
+import random
+import sys
+
+import bpy
+from mathutils import Matrix
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+sys.dont_write_bytecode = True
+
+import cabins  # noqa: E402
+from cabins import Part, RIM, V  # noqa: E402
+
+PEOPLE = sys.argv[sys.argv.index("--") + 1] if "--" in sys.argv else os.path.join(HERE, "..", "..", "people")
+BODIES = ("man", "woman")
+FINGERS = ("Index", "Middle", "Ring", "Little")
+JOINTS = ("Proximal", "Intermediate", "Distal")
+THUMB = ("ThumbMetacarpal", "ThumbProximal", "ThumbDistal")
+SWING = math.radians(-50)  # the knuckles to the outer side, the wrist back towards the driver
+CLOSED = RIM + 0.0085  # the middle of a finger from the middle of the rim
+FORE = 0.31  # elbow to wrist, as the cabin's table has it
+PAST = 0.016  # how far into the hand the forearm's end reaches
+
+
+def read(path):
+    """(verts, normals unused, [(corner indices, uvs)], [{bone: weight}], {bone: (head, tail)})"""
+    for group in (bpy.data.objects, bpy.data.meshes, bpy.data.armatures, bpy.data.materials):
+        for item in list(group):
+            group.remove(item)
+    bpy.ops.import_scene.gltf(filepath=path)
+    skin = bpy.data.objects["Skin"]
+    rig = next(o for o in bpy.data.objects if o.type == "ARMATURE")
+    names = [g.name for g in skin.vertex_groups]
+    verts = [V(*(skin.matrix_world @ v.co)) for v in skin.data.vertices]
+    weights = []
+    for v in skin.data.vertices:
+        total = sum(g.weight for g in v.groups) or 1.0
+        weights.append({names[g.group]: g.weight / total for g in v.groups if g.weight > 0.0})
+    uv = skin.data.uv_layers.active.data
+    faces = [(list(p.vertices), [tuple(uv[i].uv) for i in p.loop_indices]) for p in skin.data.polygons]
+    bones = {b.name: (V(*(rig.matrix_world @ b.head_local)), V(*(rig.matrix_world @ b.tail_local))) for b in rig.data.bones}
+    return verts, faces, weights, bones
+
+
+def about(point, rotation):
+    return Matrix.Translation(point) @ rotation.to_4x4() @ Matrix.Translation(-point)
+
+
+def chain(bones, names, turns):
+    """The matrices of a finger's bones, each turned about its own head, carried by the one before."""
+    out, carried = {}, Matrix.Identity(4)
+    for name, turn in zip(names, turns):
+        carried = carried @ about(bones[name][0], turn)
+        out[name] = carried
+    return out
+
+
+def joints(bones, names, matrices):
+    points = [matrices[n] @ bones[n][0] for n in names]
+    points.append(matrices[names[-1]] @ bones[names[-1]][1])
+    return points
+
+
+def off_axis(p, centre):
+    """From the rim's middle line, which runs along the bind pose's Y."""
+    return math.hypot(p.x - centre.x, p.z - centre.z)
+
+
+def close_finger(bones, finger, centre):
+    names = ["Right" + finger + j for j in JOINTS]
+    angles = [0.0, 0.0, 0.0]
+    for k in range(3):
+        def miss(deg):
+            trial = angles[:k] + [deg] + [deg] * (2 - k)
+            pts = joints(bones, names, chain(bones, names, [Matrix.Rotation(math.radians(a), 3, "Y") for a in trial]))
+            seg = [(pts[k] + pts[k + 1]) / 2, pts[k + 1]]
+            return sum((off_axis(p, centre) - CLOSED) ** 2 for p in seg)
+        angles[k] = min(range(0, 101, 2), key=miss)
+    return chain(bones, names, [Matrix.Rotation(math.radians(a), 3, "Y") for a in angles])
+
+
+def swung(p, back=False):
+    """Bind pose offsets from the rim's middle to the hand's frame, or back."""
+    a = -SWING if back else SWING
+    return V(math.cos(a) * p.x - math.sin(a) * p.z, p.y, math.sin(a) * p.x + math.cos(a) * p.z)
+
+
+def lay_thumb(bones, centre):
+    """The thumb along the near side of the rim, pointing up it."""
+    names = ["Right" + n for n in THUMB]
+    head = bones[names[0]][0]
+    a = math.radians(128)
+    goal = centre + swung(V(math.cos(a) * (CLOSED + 0.002), 0.0, math.sin(a) * (CLOSED + 0.002)), True)
+    goal.y = head.y + 0.055
+    rng = random.Random(4)
+
+    def turns(q):
+        return [Matrix.Rotation(q[0], 3, "X") @ Matrix.Rotation(q[1], 3, "Y") @ Matrix.Rotation(q[2], 3, "Z"),
+                Matrix.Rotation(q[3], 3, "Y") @ Matrix.Rotation(q[4], 3, "Z"),
+                Matrix.Rotation(q[5], 3, "Y") @ Matrix.Rotation(q[6], 3, "Z")]
+
+    def miss(q):
+        pts = joints(bones, names, chain(bones, names, turns(q)))
+        total = (pts[3] - goal).length_squared * 4.0
+        for p in (pts[2], (pts[2] + pts[3]) / 2):
+            total += (off_axis(p, centre) - CLOSED - 0.003) ** 2
+        return total + sum(v * v for v in q) * 0.00004
+
+    best = [0.0] * 7
+    score = miss(best)
+    for step in range(6000):
+        size = 0.5 * (1.0 - step / 6000) + 0.02
+        trial = [max(-1.0, min(1.0, v + rng.gauss(0.0, size) * (rng.random() < 0.4))) for v in best]
+        s = miss(trial)
+        if s < score:
+            best, score = trial, s
+    return chain(bones, names, turns(best))
+
+
+def dominant(weight):
+    return max(weight, key=weight.get)
+
+
+def cut(faces, keep, verts, weights, place, mat="skin:skin"):
+    """The faces whose corners all pass `keep`, their points moved by `place(index)`."""
+    out, index = Part(), {}
+    for ids, uvs in faces:
+        if not all(keep(i) for i in ids):
+            continue
+        for i in ids:
+            if i not in index:
+                index[i] = out.v(place(i))
+        out.faces.append(([index[i] for i in ids], mat, uvs))
+    return out
+
+
+def oval(m, centre, wide, deep, thick, mat, around=28, sides=6):
+    loops = []
+    for i in range(around):
+        a = 2 * math.pi * i / around
+        out = V(math.cos(a), math.sin(a), 0)
+        at = centre + V(out.x * wide, out.y * deep, 0)
+        loops.append([m.v(at + out * thick * math.cos(b) + V(0, 0, thick * math.sin(b)))
+                      for b in (2 * math.pi * k / sides for k in range(sides))])
+    for i in range(around):
+        a, b = loops[i], loops[(i + 1) % around]
+        for k in range(sides):
+            ids = [a[k], a[(k + 1) % sides], b[(k + 1) % sides], b[k]]
+            mid = sum((m.verts[j] for j in ids), V(0, 0, 0)) / 4
+            m.face(ids, mat, cabins.none, out=mid - centre)
+
+
+def hand_and_arm(path):
+    verts, faces, weights, bones = read(path)
+    wrist = bones["RightHand"][0]
+    knuckle = bones["RightMiddleProximal"][0]
+    elbow = bones["RightLowerArm"][0]
+    centre = V(knuckle.x - 0.004, (bones["RightIndexProximal"][0].y + bones["RightRingProximal"][0].y) / 2,
+               knuckle.z - CLOSED - 0.001)
+    moves = {}
+    for finger in FINGERS:
+        moves.update(close_finger(bones, finger, centre))
+    moves.update(lay_thumb(bones, centre))
+
+    def posed(i):
+        p = verts[i]
+        q = V(0, 0, 0)
+        for bone, w in weights[i].items():
+            q += (moves[bone] @ p if bone in moves else p) * w
+        return swung(q - centre)
+
+    def of_hand(i):
+        d = dominant(weights[i])
+        return d.startswith("Right") and (any(k in d for k in ("Hand", "Index", "Middle", "Ring", "Little", "Thumb"))
+                                          or d == "RightLowerArm" and verts[i].x > wrist.x - 0.022)
+
+    hand = cut(faces, of_hand, verts, weights, posed)
+    # the forearm: along -Z from the elbow, its end a little inside the hand
+    stretch = FORE / (wrist.x - elbow.x)
+
+    def along(i):
+        p = verts[i] - elbow
+        return V(-p.y, p.z, -p.x * stretch)
+
+    def of_arm(i):
+        d = dominant(weights[i])
+        side = d.startswith("Right") and verts[i].x < wrist.x + PAST
+        return side and (d in ("RightLowerArm", "RightUpperArm", "RightHand")) and verts[i].x > elbow.x + 0.015
+
+    fore = cut(faces, of_arm, verts, weights, along)
+    # a sleeve rolled up to below the elbow
+    far = [p for p in fore.verts if -0.10 < p.z < -0.07]
+    radius = max(math.hypot(p.x - 0.0, p.y) for p in far) + 0.009
+    mid = V(sum(p.x for p in far) / len(far), sum(p.y for p in far) / len(far), 0)
+    cabins.tube(fore, [tuple(mid + V(0, 0, z)) for z in (0.0, -0.04, -0.085)], [radius + 0.006, radius + 0.003, radius],
+                cabins.soft("sleeve"), 16)
+    for z, r, thick in ((-0.070, radius, 0.0065), (-0.086, radius - 0.001, 0.0055)):
+        cabins.ring(fore, tuple(mid + V(0, 0, z)), r, thick, cabins.soft("cuff"), around=18, sides=7)
+    # a band where hand and forearm meet: a watch on one wrist, beads on the other
+    z = -FORE + 0.004
+    near = [p for p in fore.verts if abs(p.z - z) < 0.014]
+    mid = V(sum(p.x for p in near) / len(near), sum(p.y for p in near) / len(near), z)
+    wide = (max(p.x for p in near) - min(p.x for p in near)) / 2 + 0.0015
+    deep = (max(p.y for p in near) - min(p.y for p in near)) / 2 + 0.0015
+    bands = {}
+    for side in ("R", "L"):
+        band = Part()
+        # worked out for the right arm; the left one is mirrored afterwards
+        if side == "L":
+            for dz in (-0.007, 0.0, 0.007):
+                oval(band, mid + V(0, 0, dz), wide, deep, 0.0042, cabins.soft("rubber"))
+            face = mid + V(0, deep + 0.004, 0)
+            cabins.slab(band, face, 0.034, 0.034, 0.008, 0.016, cabins.gloss("alloy"), cabins.rx(-math.pi / 2), 4)
+            cabins.slab(band, face + V(0, 0.0045, 0), 0.027, 0.027, 0.002, 0.0132, cabins.gloss("piano"), cabins.rx(-math.pi / 2), 4)
+        else:
+            for k in range(30):
+                a = 2 * math.pi * k / 30
+                colour = ("red", "white", "black", "white", "green", "white")[k % 6]
+                band.ball(mid + V(math.cos(a) * (wide + 0.002), math.sin(a) * (deep + 0.002), 0), (0.0042,) * 3, 6, 4,
+                          cabins.gloss(colour), cabins.none)
+        bands[side] = band
+    at = swung(wrist + V(PAST, 0, 0) - centre)
+    return hand, fore, at, bands
+
+
+def main():
+    path = os.path.join(cabins.OUT, "hands.glb")
+    made, wrists = [], {}
+    for body in BODIES:
+        hand, fore, at, bands = hand_and_arm(os.path.join(PEOPLE, body + ".glb"))
+        made.append((body, hand, fore, bands))
+        wrists[body] = [round(v, 4) for v in at]
+    cabins.clear()
+    for body, hand, fore, bands in made:
+        for side, turn in (("R", lambda p: p), ("L", cabins.mirrored)):
+            cabins.to_object("%sHand%s" % (body.title(), side), turn(hand), None, cabins.SALOON, ao=0.0)
+            arm = Part()
+            arm.put(fore)
+            arm.put(bands[side])
+            cabins.to_object("%sFore%s" % (body.title(), side), turn(arm), None, cabins.SALOON, ao=0.0)
+        print("BUILT hands %s: hand %d, forearm %d triangles, wrist %s" % (body, hand.triangles(), fore.triangles(), wrists[body]))
+    bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", export_materials="EXPORT", export_animations=False,
+                              export_yup=True, export_tangents=False, export_normals=True, export_texcoords=True,
+                              export_vertex_color="ACTIVE", export_active_vertex_color_when_no_material=True)
+    with open(os.path.join(cabins.OUT, "hands.json"), "w", newline="\n") as handle:
+        json.dump({"wrist": wrists}, handle, indent=1)
+    print("BUILT %s %d bytes" % (path, os.path.getsize(path)))
+
+
+main()

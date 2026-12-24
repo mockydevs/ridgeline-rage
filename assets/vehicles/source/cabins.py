@@ -1012,38 +1012,6 @@ def rounded_glass(w, h, mat, corner, mirrored=False):
     return m
 
 
-def hand(spec):
-    """The right hand on the rim: origin on the rim's middle line, +X outward, +Y along the rim
-    (upwards at three o'clock), +Z to the driver. The fingers go round the outside to the back."""
-    m = Part()
-    skin = soft("skin")
-    reach = RIM + 0.0085
-    for k, y in enumerate((-0.032, -0.010, 0.012, 0.033)):
-        width = 0.0108 - 0.0007 * abs(k - 1.5)
-        pts = []
-        for i, deg in enumerate((75, 30, -15, -60, -105, -140)):
-            a = math.radians(deg)
-            r = reach - 0.0012 * i * 0.5
-            pts.append((math.cos(a) * r, y + 0.003 * i * 0.3, math.sin(a) * r))
-        tube(m, pts, [width, width * 1.04, width * 0.96, width * 0.98, width * 0.88, width * 0.82], skin, 9)
-        m.ball(V(*pts[-1]), (width * 0.82,) * 3, 9, 5, skin, none)
-        m.ball(V(*pts[1]), (width * 1.12,) * 3, 9, 5, skin, none)
-    # the palm and the heel of the hand
-    pillow(m, (0.017, -0.004, 0.030), (0.020, 0.044, 0.017), skin, 0.85, 14, 8, ry(0.55))
-    pillow(m, (0.020, -0.030, 0.040), (0.024, 0.034, 0.020), skin, 0.9, 14, 8, ry(0.35))
-    # the thumb lies up along the near side of the rim
-    pts = [(0.012, -0.030, 0.038), (-0.010, -0.004, 0.031), (-0.016, 0.022, 0.024), (-0.015, 0.043, 0.019)]
-    tube(m, pts, [0.0145, 0.0122, 0.0105, 0.009], skin, 9)
-    m.ball(V(*pts[-1]), (0.009,) * 3, 9, 5, skin, none)
-    # the wrist
-    tube(m, [(0.018, -0.028, 0.038), (0.030, -0.060, 0.058)], [0.026, 0.027], skin, 11)
-    m.ball(V(0.030, -0.060, 0.058), (0.027,) * 3, 11, 5, skin, none)
-    return m
-
-
-WRIST = (0.030, -0.060, 0.058)
-
-
 def limb(length, r0, r1, colour, cuff=False):
     """Along -Z from the origin, rounded at both ends."""
     m = Part()
@@ -1087,12 +1055,9 @@ def moving(shell):
     out["MirrorCentre"] = (rounded_glass(mi["size"][0], mi["size"][1], gloss("glass"), 0.024, True), mi["at"], (-mi["tilt"], mi["yaw"]))
     for name, (at, yaw) in mirror_places(shell).items():
         out[name] = (rounded_glass(0.165, 0.094, gloss("glass"), 0.028, True), tuple(at), (0.0, yaw))
-    up, fore = spec["arm"]
-    r = hand(spec)
-    for name, part in (("R", r), ("L", mirrored(r))):
-        out["Hand" + name] = (part, (0, 0, 0), (0.0, 0.0))
+    up = spec["arm"][0]
+    for name in ("R", "L"):
         out["ArmUpper" + name] = (limb(up, 0.050, 0.038, "sleeve"), (0, 0, 0), (0.0, 0.0))
-        out["ArmFore" + name] = (limb(fore, 0.038, 0.029, "sleeve", True), (0, 0, 0), (0.0, 0.0))
     return out
 
 
@@ -1212,7 +1177,7 @@ def build(name, spec):
               "Fittings": to_object("Fittings", fittings, tree, spec),
               "Outer": to_object("Outer", outside, None, spec, ao=0.0)}
     for part_name, (part, at, rot) in parts_.items():
-        arm = part_name.startswith(("Hand", "Arm")) or part_name.startswith(("Mirror", "Cluster", "Screen"))
+        arm = part_name.startswith("Arm") or part_name.startswith(("Mirror", "Cluster", "Screen"))
         counts[part_name] = to_object(part_name, part, None if arm else tree, spec, at, rot, 0.45)
     path = os.path.join(OUT, name + ".glb")
     bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", export_materials="EXPORT", export_animations=False,
@@ -1223,7 +1188,7 @@ def build(name, spec):
     sx, sy, sz = spec["shoulders"]
     ex = spec["eye"][0]
     return dict(eye=list(spec["eye"]), wheel=dict(at=list(wh["at"]), radius=wh["radius"], tilt=wh["tilt"]),
-                shoulders=[[ex - sx, sy, sz], [ex + sx, sy, sz]], arm=list(spec["arm"]), wrist=list(WRIST),
+                shoulders=[[ex - sx, sy, sz], [ex + sx, sy, sz]], arm=list(spec["arm"]),
                 cluster=dict(width=cl["width"], height=cl["height"], speed=list(cl["speed"]), revs=list(cl["revs"]), dial=cl["dial"]),
                 speed_max=spec["speed_max"], revs_max=spec["revs_max"], redline=spec["redline"])
 
@@ -1235,4 +1200,5 @@ def main():
         json.dump(info, handle, indent=1)
 
 
-main()
+if __name__ == "__main__":
+    main()

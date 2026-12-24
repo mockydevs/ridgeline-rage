@@ -138,7 +138,8 @@ func set_people(shown: bool) -> void:
 
 ## The body as seen from outside gives way to the cabin, which brings its own shell, or comes back.
 ## The wheels stay.
-func set_inside(on: bool, lamps: CarLamps = null, skin: Color = Color(0.3, 0.2, 0.15)) -> void:
+func set_inside(on: bool, lamps: CarLamps = null, skin: Color = Color(0.3, 0.2, 0.15),
+		body: String = "man") -> void:
 	on = on and CarCabin.has(_car.spec.model)
 	if on == (cabin != null):
 		return
@@ -148,7 +149,7 @@ func set_inside(on: bool, lamps: CarLamps = null, skin: Color = Color(0.3, 0.2, 
 	if on:
 		cabin = CarCabin.new()
 		add_child(cabin)
-		cabin.build(_car, lamps, skin)
+		cabin.build(_car, lamps, skin, body)
 	else:
 		remove_child(cabin)
 		cabin.queue_free()

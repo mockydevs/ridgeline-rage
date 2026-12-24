@@ -46,6 +46,8 @@ var mirrors: Array[SubViewport] = [] ## centre, outer right
 
 var _car: Car
 var _lamps: CarLamps
+var _wrist: Vector3
+var _hand_picture: Texture2D
 var _parts: Dictionary = {} # name -> Node3D
 var _rest: Dictionary = {} # name -> Transform3D
 var _cameras: Array[Camera3D] = []
@@ -96,7 +98,7 @@ static func hand_turn(turn: float) -> float:
 	return signf(turn) * (HAND_REACH - pingpong(amount - HAND_REACH, HAND_SHIFT))
 
 
-func build(car: Car, lamps: CarLamps, skin: Color) -> void:
+func build(car: Car, lamps: CarLamps, skin: Color, body: String = "man") -> void:
 	_car = car
 	_lamps = lamps
 	name = "Cabin"
@@ -106,10 +108,11 @@ func build(car: Car, lamps: CarLamps, skin: Color) -> void:
 	add_child(model)
 	for label: String in ["SteeringWheel", "NeedleSpeed", "NeedleRevs", "StalkLeft", "StalkRight", "GearLever",
 			"Handbrake", "MirrorCentre", "MirrorLeft", "MirrorRight", "Screen", "Cluster", "Cabin", "Fittings", "Outer",
-			"HandL", "HandR", "ArmUpperL", "ArmUpperR", "ArmForeL", "ArmForeR"]:
+			"ArmUpperL", "ArmUpperR"]:
 		var part: Node3D = model.find_child(label, true, false) as Node3D
 		_parts[label] = part
 		_rest[label] = part.transform
+	_build_hands(body)
 	_paint(skin)
 	_build_instruments()
 	_build_mirrors()
@@ -120,6 +123,25 @@ func build(car: Car, lamps: CarLamps, skin: Color) -> void:
 
 func part(label: String) -> Node3D:
 	return _parts[label]
+
+
+## The driver's own hands and forearms, those of the man or of the woman.
+func _build_hands(body: String) -> void:
+	var kind: String = "Woman" if body == "woman" else "Man"
+	var all: Node = (load(DIR.path_join("hands.glb")) as PackedScene).instantiate()
+	for side: String in ["L", "R"]:
+		for pair: Array in [["Hand", "Hand"], ["ArmFore", "Fore"]]:
+			var limb := all.find_child(kind + pair[1] + side, true, false) as Node3D
+			limb.get_parent().remove_child(limb)
+			limb.owner = null
+			model.add_child(limb)
+			_parts[pair[0] + side] = limb
+			_rest[pair[0] + side] = Transform3D.IDENTITY
+	all.free()
+	var made: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(DIR.path_join("hands.json")))
+	var at: Array = made["wrist"][kind.to_lower()]
+	_wrist = Vector3(at[0], at[1], at[2])
+	_hand_picture = load(DIR.path_join("skin_%s.jpg" % kind.to_lower()))
 
 
 func _paint(skin: Color) -> void:
@@ -154,17 +176,23 @@ func _paint(skin: Color) -> void:
 	painted.metallic = 0.3
 	painted.clearcoat_enabled = true
 	painted.clearcoat_roughness = 0.1
-	var made: Dictionary = {"soft": soft, "gloss": shiny, "paint": painted}
+	# The people's own skin picture, leant towards the tone the player chose.
+	var flesh := StandardMaterial3D.new()
+	flesh.resource_name = "skin"
+	flesh.albedo_texture = _hand_picture
+	var tone: Color = RiderLook.for_body("man").skin
+	flesh.albedo_color = Color.WHITE.lerp(Color(skin.r / tone.r, skin.g / tone.g, skin.b / tone.b), 0.6)
+	flesh.roughness = 0.55
+	flesh.metallic_specular = 0.35
+	flesh.subsurf_scatter_enabled = true
+	flesh.subsurf_scatter_strength = 0.25
+	flesh.subsurf_scatter_skin_mode = true
+	var made: Dictionary = {"soft": soft, "gloss": shiny, "paint": painted, "skin": flesh}
 	for node: Node in model.find_children("*", "MeshInstance3D", true, false):
 		var mesh := node as MeshInstance3D
 		for i: int in mesh.mesh.get_surface_count():
 			var label: String = mesh.mesh.surface_get_material(i).resource_name
 			var material: StandardMaterial3D = made.get(label, soft)
-			if mesh.name in [&"HandL", &"HandR"]:
-				material = soft.duplicate() as StandardMaterial3D
-				material.albedo_color = skin
-				material.roughness = 0.6
-				material.normal_scale = 0.2
 			mesh.set_surface_override_material(i, material)
 	# What the driver cannot see from outside the car has no business in its shadow.
 	for label: String in ["HandL", "HandR", "Cluster", "Screen", "MirrorCentre", "MirrorLeft", "MirrorRight"]:
@@ -360,8 +388,7 @@ func _steer(delta: float) -> void:
 func _arm(label: String, side: int, hand: Transform3D) -> void:
 	var shoulder_at: Array = info["shoulders"][0 if side < 0 else 1]
 	var shoulder := Vector3(shoulder_at[0], shoulder_at[1], shoulder_at[2])
-	var wrist_at: Array = info["wrist"]
-	var wrist: Vector3 = hand * Vector3(float(wrist_at[0]) * side, wrist_at[1], wrist_at[2])
+	var wrist: Vector3 = hand * Vector3(_wrist.x * side, _wrist.y, _wrist.z)
 	var upper: float = info["arm"][0]
 	var fore: float = info["arm"][1]
 	var span: Vector3 = wrist - shoulder
@@ -375,12 +402,13 @@ func _arm(label: String, side: int, hand: Transform3D) -> void:
 	var pole: Vector3 = (down - way * down.dot(way)).normalized()
 	var elbow: Vector3 = shoulder + way * along + pole * sqrt(maxf(a * a - along * along, 0.0))
 	_bone("ArmUpper" + label, shoulder, elbow, upper)
-	_bone("ArmFore" + label, elbow, wrist, fore)
+	# Rolled so that the back of the forearm runs on into the back of the hand.
+	_bone("ArmFore" + label, elbow, wrist, fore, hand.basis * Vector3(0.766 * side, 0.0, 0.643))
 
 
-func _bone(label: String, from: Vector3, to: Vector3, length: float) -> void:
+func _bone(label: String, from: Vector3, to: Vector3, length: float, up: Vector3 = Vector3.UP) -> void:
 	var span: Vector3 = to - from
-	var basis := Basis.looking_at(span.normalized(), Vector3.UP)
+	var basis := Basis.looking_at(span.normalized(), up)
 	basis.z *= span.length() / length
 	(_parts[label] as Node3D).transform = Transform3D(basis, from)
 
