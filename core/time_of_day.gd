@@ -16,6 +16,8 @@ const NIGHT_SKY: String = """
 shader_type sky;
 
 uniform vec3 moon_toward = vec3(-0.6, 0.55, 0.3);
+// The map's own cloud panorama, if it has one. Black, and so no cloud at all, if it has none.
+uniform sampler2D cover : source_color, hint_default_black, filter_linear, repeat_enable;
 
 float hash(vec3 p) {
 	p = fract(p * 0.3183099 + vec3(0.71, 0.113, 0.419));
@@ -30,6 +32,8 @@ void sky() {
 	// The Milky Way, a faint ragged band.
 	float band = exp(-pow(dot(EYEDIR, normalize(vec3(0.5, 0.35, -0.8))) * 4.5, 2.0));
 	col += vec3(0.006, 0.007, 0.011) * band * (0.5 + hash(floor(EYEDIR * 60.0)) * 0.7) * up;
+	vec4 cloud = texture(cover, SKY_COORDS);
+	float thick = cloud.a * dot(cloud.rgb, vec3(0.299, 0.587, 0.114));
 	if (!AT_CUBEMAP_PASS && EYEDIR.y > 0.0) {
 		vec3 cell = floor(EYEDIR * 230.0);
 		float h = hash(cell);
@@ -38,13 +42,19 @@ void sky() {
 			vec3 middle = (cell + 0.3 + 0.4 * vec3(hash(cell + 1.0), hash(cell + 2.0), hash(cell + 3.0))) / 230.0;
 			float away = length(EYEDIR - normalize(middle)) * 230.0;
 			float bright = pow((h - threshold) / (1.0 - threshold), 3.0);
+			// Cloud dims a star but never quite puts it out.
 			col += mix(vec3(0.75, 0.82, 1.0), vec3(1.0, 0.9, 0.75), hash(cell + 4.0)) * (0.12 + bright * 1.3)
-				* smoothstep(0.45, 0.12, away) * smoothstep(0.0, 0.12, EYEDIR.y);
+				* smoothstep(0.45, 0.12, away) * smoothstep(0.0, 0.12, EYEDIR.y) * (1.0 - 0.7 * clamp(thick, 0.0, 1.0));
 		}
 		float moon = acos(clamp(dot(EYEDIR, normalize(moon_toward)), -1.0, 1.0));
 		col += vec3(0.8, 0.84, 0.9) * smoothstep(0.0135, 0.0115, moon) * (0.75 + 0.25 * hash(floor(EYEDIR * 420.0)));
 		col += vec3(0.02, 0.026, 0.04) * exp(-moon * 16.0);
 	}
+	// Nearly black cloud, its thin parts catching a little moonlight, more so near the moon.
+	float near_moon = exp(-acos(clamp(dot(EYEDIR, normalize(moon_toward)), -1.0, 1.0)) * 2.5);
+	float edge = thick * (1.0 - thick);
+	col = mix(col, vec3(0.004, 0.006, 0.011), clamp(thick, 0.0, 1.0) * 0.6)
+		+ vec3(0.012, 0.017, 0.03) * edge * (0.5 + 2.0 * near_moon) * smoothstep(-0.02, 0.1, EYEDIR.y);
 	COLOR = col;
 }
 """
@@ -84,6 +94,8 @@ static func _dusk(env: Environment, sun: DirectionalLight3D, disc: DirectionalLi
 	sky.ground_horizon_color = Color(0.34, 0.22, 0.24)
 	sky.ground_bottom_color = Color(0.09, 0.07, 0.07)
 	sky.sun_angle_max = 14.0
+	# Any cloud the map hangs in this sky goes warm and dim with the evening.
+	sky.sky_cover_modulate = Color(0.62, 0.34, 0.24)
 	env.ambient_light_energy = 0.62
 	env.fog_light_color = Color(0.30, 0.21, 0.27)
 	env.fog_depth_begin = 500.0
@@ -104,6 +116,9 @@ static func _night(env: Environment, sun: DirectionalLight3D, disc: DirectionalL
 	var material := ShaderMaterial.new()
 	material.shader = shader
 	material.set_shader_parameter(&"moon_toward", moon_toward)
+	var day := env.sky.sky_material as ProceduralSkyMaterial
+	if day != null and day.sky_cover != null:
+		material.set_shader_parameter(&"cover", day.sky_cover)
 	env.sky.sky_material = material
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color(0.30, 0.40, 0.66)
