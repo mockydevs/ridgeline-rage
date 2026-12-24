@@ -143,9 +143,7 @@ static func _for_city(city: CityMap, share: float, seed_value: int) -> Traffic:
 	traffic.gone = 280.0
 	traffic.appear = 190.0
 	traffic.limit = 30
-	traffic.setup(city.streets().map(func(street: Dictionary) -> Dictionary:
-		return {"kind": street["kind"], "points": street["line"], "one": street["one"], "width": street["width"]}),
-			Callable(city, &"height_at"), seed_value)
+	traffic.setup(city.roads(), Callable(city, &"height_at"), seed_value)
 	if traffic.drawing:
 		BodaMeshes.warm_apart()
 	return traffic
