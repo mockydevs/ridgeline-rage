@@ -217,8 +217,8 @@ def seat(m, at, width=0.46, back=0.55):
     m.box(s + V(0, back * 0.45, 0.2), (width, back, 0.11), "trim", sw("seat"), r=0.05, pitch=-0.16)
 
 
-def driver(m, at, seed=1):
-    """A driver with hands on the wheel, and the wheel."""
+def driver(m, at, seed=1, who=None):
+    """A driver with hands on the wheel, and the wheel. `who` takes the person, if apart from the rest."""
     s = V(*at)
     wheel_c = s + V(0, 0.25, -0.40)
     tilt = 0.45
@@ -229,7 +229,7 @@ def driver(m, at, seed=1):
     m.tube(pts, 0.016, 5, "trim", sw("black"), caps=False)
     m.tube([wheel_c, wheel_c + V(0, -0.08, -0.17)], 0.028, 5, "trim", sw("black"))
     m.tube([wheel_c + V(-0.17, 0, 0), wheel_c + V(0.17, 0, 0)], 0.014, 4, "trim", sw("black"), caps=False)
-    person(m, s, seed, hands=(wheel_c + V(-0.16, 0.04, 0.01), wheel_c + V(0.16, 0.04, 0.01)), lean=0.0)
+    person(who or m, s, seed, hands=(wheel_c + V(-0.16, 0.04, 0.01), wheel_c + V(0.16, 0.04, 0.01)), lean=0.0)
     seat(m, s)
 
 

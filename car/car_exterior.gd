@@ -1,0 +1,203 @@
+class_name CarExterior
+extends RefCounted
+## Close-up finishes for the player's Duara models. No changes to traffic or shared GLBs.
+const DIR := "res://assets/vehicles/surfaces/"
+const DARK := Color(0.014, 0.017, 0.022)
+const SATIN := Color(0.36, 0.40, 0.44)
+const BRIGHT := Color(0.73, 0.76, 0.78)
+
+
+static func attach(view: CarView, car: Car) -> void:
+	if car.spec.model not in [&"saloon_new", &"pickup_new"]:
+		return
+	var pickup := car.spec.model == &"pickup_new"
+	var body := view.find_child("Body", true, false) as MeshInstance3D
+	# The imported surfaces are alphabetical. Preserve CarView's live light slots.
+	var path := "res://assets/vehicles/hero/%s.glb" % ("pickup" if pickup else "saloon")
+	var scene := (load(path) as PackedScene).instantiate()
+	var replacement := (scene.find_child("Body", true, false) as MeshInstance3D).mesh
+	scene.free()
+	var overrides: Array[Material] = []
+	for i in body.mesh.get_surface_count():
+		assert(body.mesh.surface_get_material(i).resource_name == replacement.surface_get_material(i).resource_name)
+		overrides.append(body.get_surface_override_material(i))
+	body.mesh = replacement
+	for i in overrides.size():
+		body.set_surface_override_material(i, overrides[i])
+	for lamp: MeshInstance3D in view._reverse:
+		var side := signf(lamp.position.x)
+		lamp.position = Vector3(side * 0.67, 0.904, 2.724) if pickup else Vector3(side * 0.407, 0.852, 2.39)
+		lamp.scale = Vector3(0.68, 0.35, 0.8)
+		lamp.rotation.y = side * (0.0 if pickup else 0.1)
+	var cover := SurfaceTool.new()
+	cover.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in body.mesh.get_surface_count():
+		var mat := body.get_active_material(i) as StandardMaterial3D
+		if mat == null:
+			continue
+		match body.mesh.surface_get_material(i).resource_name:
+			"paint":
+				var coat := mat.duplicate() as StandardMaterial3D
+				coat.clearcoat_enabled = true
+				coat.clearcoat = 0.69
+				coat.clearcoat_roughness = 0.16
+				coat.roughness = 0.66
+				coat.metallic = 0.38
+				body.set_surface_override_material(i, coat)
+			"trim":
+				_grille(body, i, pickup)
+			"light_front", "light_brake":
+				_shell(cover, body.mesh.surface_get_arrays(i))
+	var lens := StandardMaterial3D.new()
+	lens.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	lens.albedo_color = Color(0.48, 0.67, 0.78, 0.12)
+	lens.roughness = 0.075
+	lens.metallic_specular = 0.92
+	lens.clearcoat_enabled = true
+	_mount(body, cover, lens, "Optics")
+	var alloy := StandardMaterial3D.new()
+	alloy.vertex_color_use_as_albedo = true
+	alloy.roughness = 0.26
+	alloy.metallic = 0.74
+	for wheel in view.wheels:
+		_rim(wheel, pickup, alloy)
+	_plate(body, pickup, alloy)
+
+
+static func _mount(parent: Node3D, tool: SurfaceTool, material: Material, label: String) -> void:
+	var detail := MeshInstance3D.new()
+	detail.name = label
+	detail.mesh = tool.commit()
+	detail.material_override = material
+	detail.visibility_range_end = CarView.LOD_NEAR
+	detail.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(detail)
+
+
+static func _shell(tool: SurfaceTool, arrays: Array) -> void:
+	var positions: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+	for index in arrays[Mesh.ARRAY_INDEX]:
+		tool.set_normal(normals[index])
+		tool.add_vertex(positions[index] + normals[index] * 0.003)
+
+
+## Follow the curved gloss intake panel, leaving the original raised slats and plate in front.
+static func _grille(body: MeshInstance3D, i: int, pickup: bool) -> void:
+	var arrays := body.mesh.surface_get_arrays(i)
+	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var uv: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var count := 0
+	for k in range(0, indices.size(), 3):
+		var a := indices[k]
+		# Gloss tile in the shared 2048 px road vehicle atlas (source/atlas.py).
+		if not Rect2(1248, 1664, 80, 64).has_point(uv[a] * 2048.0):
+			continue
+		var p := (vertices[a] + vertices[indices[k+1]] + vertices[indices[k+2]]) / 3.0
+		var width := 0.31 if p.y > 0.52 else 0.49
+		if pickup:
+			width = 0.458
+			if p.y < 0.68:
+				width = 0.49
+		if p.z > -2.05 or absf(p.x) > width + 0.005 or p.y > (1.07 if pickup else 0.72):
+			continue
+		for j in 3:
+			var v := vertices[indices[k+j]]
+			tool.set_uv(Vector2(v.x, -v.y) * (1.25 if pickup else 1.6))
+			# Recess the center behind the stamped plate, which follows a flatter curve.
+			v.z -= 0.001
+			if absf(v.x) < 0.26 and absf(v.y - (0.80 if pickup else 0.43)) < 0.10:
+				v.z = maxf(v.z, -2.595 if pickup else -2.414)
+			tool.add_vertex(v)
+		count += 1
+	if count == 0:
+		return
+	tool.generate_normals()
+	tool.generate_tangents()
+	var mat := StandardMaterial3D.new()
+	mat.albedo_texture = load(DIR + "grille_albedo.png")
+	mat.normal_enabled = true
+	mat.normal_texture = load(DIR + "grille_normal.png")
+	mat.roughness_texture = load(DIR + "grille_roughness.png")
+	mat.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_RED
+	mat.metallic = 0.45
+	_mount(body, tool, mat, "Honeycomb")
+
+
+## A turned face between two radii. Local Z points outwards.
+static func _ring(tool: SurfaceTool, center: Vector3, inner: float, outer: float, depth: float,
+		colour: Color, steps: int = 48) -> void:
+	tool.set_color(colour)
+	for i in steps:
+		var a := Vector3.RIGHT.rotated(Vector3.BACK, TAU * i / steps)
+		var b := Vector3.RIGHT.rotated(Vector3.BACK, TAU * (i + 1) / steps)
+		var u := center + inner * a + Vector3.BACK * depth
+		var v := center + inner * b + Vector3.BACK * depth
+		var x := center + outer * a
+		var y := center + outer * b
+		tool.set_normal(((a+b).normalized() * depth + Vector3.BACK * (outer-inner)).normalized())
+		for point: Vector3 in [u, y, x]:
+			tool.add_vertex(point)
+		if inner > 0.0:
+			for point: Vector3 in [u, v, y]:
+				tool.add_vertex(point)
+
+
+static func _rim(wheel: Node3D, pickup: bool, alloy: Material) -> void:
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var face := 0.14 if pickup else 0.115
+	var lip := 0.278 if pickup else 0.268
+	var center := Vector3.BACK * (face + 0.009)
+	_ring(tool, center, lip - 0.010, lip, 0.003, BRIGHT, 72)
+	_ring(tool, center, lip - 0.016, lip - 0.010, 0.002, DARK, 72)
+	# Rotor faces and cooling perforations rotate with the hub.
+	var rotor := center - Vector3.BACK * 0.061
+	var radius := 0.199 if pickup else 0.182
+	_ring(tool, rotor, 0.048, 0.105, 0.012, Color(0.095, 0.106, 0.12))
+	_ring(tool, rotor, 0.105, radius, 0.001, SATIN, 64)
+	_ring(tool, rotor, radius, radius + 0.005, 0.0, DARK, 64)
+	for i in 18:
+		for row in 2:
+			var angle := TAU * (i + row * 0.28) / 18.0
+			var offset := Vector3.RIGHT.rotated(Vector3.BACK, angle) * (radius - 0.018 - row * 0.029)
+			_ring(tool, rotor + offset + Vector3.BACK * 0.002, 0, 0.004, 0.0, DARK, 7)
+	var bead := 0.34 if pickup else 0.288
+	_ring(tool, center, bead - 0.002, bead + 0.001, 0.001, Color(0.036, 0.038, 0.041), 72)
+	var hub := center + Vector3.BACK * 0.021
+	_ring(tool, hub, 0, 0.046, 0.004, DARK, 32)
+	_ring(tool, hub + Vector3.BACK * 0.005, 0.029, 0.035, 0.002, BRIGHT, 32)
+	var bolts := 6 if pickup else 5
+	for i in bolts:
+		var at := hub + Vector3.RIGHT.rotated(Vector3.BACK, TAU * i / bolts) * 0.063
+		_ring(tool, at, 0, 0.014, 0.001, DARK, 12)
+		_ring(tool, at + Vector3.BACK * 0.002, 0, 0.009, 0.002, SATIN, 6)
+	_mount(wheel, tool, alloy, "MachinedLip")
+	(wheel.get_node("MachinedLip") as Node3D).rotation.y = signf(wheel.position.x) * PI * 0.5
+
+
+static func _plate(body: MeshInstance3D, pickup: bool, material: Material) -> void:
+	for rear in [true, false]:
+		var tool := SurfaceTool.new()
+		tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for side in [-1.0, 1.0]:
+			var at := Vector3(0.232 * side, 0.04, 0)
+			_ring(tool, at, 0, 0.009, 0.001, DARK, 12)
+			_ring(tool, at + Vector3.BACK * 0.001, 0, 0.006, 0.002, SATIN, 6)
+		if rear:
+			# Twin offset circles are the Duara mark. Both sit above the registration.
+			var badge := Vector3(0, 0.115 if pickup else 0.127, 0)
+			_ring(tool, badge, 0, 0.047, 0.003, DARK, 40)
+			_ring(tool, badge + Vector3.BACK * 0.004, 0.038, 0.045, 0.003, BRIGHT, 40)
+			_ring(tool, badge + Vector3(0.008, 0, 0.005), 0.020, 0.026, 0.002, BRIGHT, 32)
+		var label := "RearPlateFixings" if rear else "FrontPlateFixings"
+		_mount(body, tool, material, label)
+		var fixings := body.get_node(label) as Node3D
+		if rear:
+			fixings.position = Vector3(0, 0.92, 2.734) if pickup else Vector3(0, 0.74, 2.429)
+		else:
+			fixings.rotation.y = PI
+			fixings.position = Vector3(0, 0.8, -2.601) if pickup else Vector3(0, 0.43, -2.420)
