@@ -10,6 +10,7 @@ const SETBACK: float = 4.7 ## m from the road's edge to the middle of the shelte
 const PAVE_HALF: float = 5.2 ## m of paving either side of the middle, along the road
 const PAVE_BACK: float = -2.15 ## m: its back edge
 const PAVE_LIFT: float = 0.015 ## m over the ground
+const BOOT_OUT: float = 0.36 ## m from a waiting bike's middle to its rider's boots
 const KERB: float = 0.06 ## m the kerb stands over the ground
 const CELL: float = 0.4 ## m between the paving's cross lines
 const PLOT_LEVEL: float = 0.3 ## m the ground of the plot may stray from the floor's plane
@@ -164,12 +165,36 @@ static func fill(traffic: Traffic) -> void:
 			v.size = Vector3(v.kind.width, v.kind.height, v.kind.length)
 			v.front = v.kind.length * 0.5
 			v.back = v.kind.length * 0.5
-			v.position = spot["at"]
-			v.basis = Basis.looking_at(spot["face"])
+			var stood: Transform3D = stand(traffic._height, spot["at"], spot["face"], v.kind.wheelbase)
+			v.position = stood.origin
+			v.basis = stood.basis
 			v.stage = spot["stage"]
 			v.colour = spot["colour"]
 			v.halt = 1000.0
 			traffic.parked.append(v)
+
+
+## A parked bike on the paving, lying with the ground: pitched so that both tyres stand on
+## it, however the ground slopes. at is under the middle of the bike, face the way it looks.
+static func stand(height: Callable, at: Vector3, face: Vector3, wheelbase: float) -> Transform3D:
+	var ahead := Vector3(face.x, 0.0, face.z).normalized()
+	var front: Vector3 = at
+	var rear: Vector3 = at
+	# The tyres come nearer together over the ground as the bike pitches, so look twice.
+	var reach: float = wheelbase * 0.5
+	for look: int in 2:
+		front = at + ahead * reach
+		rear = at - ahead * reach
+		front.y = float(height.call(front))
+		rear.y = float(height.call(rear))
+		reach = wheelbase * 0.5 * cos(atan2(front.y - rear.y, reach * 2.0))
+	var basis := Basis.looking_at(front - rear)
+	# A slope across the bike tips it about the line through its tyres, so that a centre stand has
+	# both feet down and neither of a rider's boots hangs or sinks.
+	var right := Vector3(-ahead.z, 0.0, ahead.x)
+	var across: float = float(height.call(at + right * BOOT_OUT)) - float(height.call(at - right * BOOT_OUT))
+	basis = basis.rotated(-basis.z, -atan2(across, BOOT_OUT * 2.0))
+	return Transform3D(basis, (front + rear) * 0.5 + Vector3.UP * PAVE_LIFT)
 
 
 ## The stages of a map: {"kind", "paint", "frame" (of the shelter), "road" (half its width), "piece",
