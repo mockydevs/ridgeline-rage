@@ -14,6 +14,8 @@ const HALTS: float = 0.8 ## m/s under which somebody who brakes takes the last s
 const SLIPS: float = 0.17 ## m a planted foot may be dragged before it lets go
 const STEP_FROM: float = 0.055 ## m a standing foot may be off its place before it steps there
 const STEP_S: float = 0.34
+const STEP_QUICK: float = 0.21 ## s, of somebody who turns round fast
+const TWISTS: Vector2 = Vector2(0.38, 0.75) ## rad a foot may point away from the body before it steps, and at most
 const STEP_HIGH: float = 0.055 ## m
 const SETTLE: float = 4.5 ## per second: how fast the body comes to rest over the feet
 const LET_GO: float = 11.0 ## per second: how fast a lifted foot comes back into the recording's path
@@ -49,11 +51,14 @@ var _strides: float = 0.0 ## 0 standing to 1 in full stride
 var _stands: bool = true
 var _look: float = 0.0 ## rad the head is turned ahead of a bend
 var _drop: float = 0.0
+var _behind: float = 0.0 ## rad the hips are behind the shoulders
 var _held: Array[bool] = [false, false]
 var _lock: PackedVector3Array = [Vector3.ZERO, Vector3.ZERO] ## in the world
 var _off: PackedVector3Array = [Vector3.ZERO, Vector3.ZERO]
 var _stepping: PackedFloat32Array = [-1.0, -1.0] ## s into a step on the spot
 var _from: PackedVector3Array = [Vector3.ZERO, Vector3.ZERO]
+var _aim: PackedFloat32Array = [0.0, 0.0] ## rad, in the world: where a planted foot points, against the body
+var _twist: PackedFloat32Array = [0.0, 0.0] ## rad each foot is turned from where the recording has it
 var _was := Vector3.INF
 var _hands := Vector2.INF
 var _out: Array[bool] = [false, false] ## hands that are over the water
@@ -120,6 +125,7 @@ func step(delta: float) -> void:
 		_held = [false, false]
 		_off.fill(Vector3.ZERO)
 		_stepping.fill(-1.0)
+		_twist.fill(0.0)
 		_drop = 0.0
 	_was = here.origin
 	_speed = lerpf(_speed, gait, 1.0 - exp(-14.0 * delta)) if delta > 0.0 else gait
@@ -141,6 +147,7 @@ func step(delta: float) -> void:
 		_hold_feet(pose, planted, delta)
 	else:
 		_held = [false, false]
+		_twist.fill(0.0)
 	for i: int in _moved:
 		_skeleton.set_bone_pose(i, pose[i])
 
@@ -344,6 +351,12 @@ func _bend(pose: Array[Transform3D], delta: float) -> void:
 		var rests: float = life.shift * (1.0 - _strides)
 		pose[hips].origin += Vector3(rests * 0.045, -absf(rests) * 0.008, 0.0)
 		_turn(pose, hips, Quaternion(Vector3.BACK, rests * 0.055))
+		# Turning on the spot goes from the head down: the hips come after the shoulders, the feet last.
+		_behind = lerpf(_behind, clampf(turning * 0.075, -0.32, 0.32) * (1.0 - _strides), ease)
+		if absf(_behind) > 0.004:
+			_turn(pose, hips, Quaternion(Vector3.UP, -_behind))
+			_turn(pose, _index("Spine"), Quaternion(Vector3.UP, _behind * 0.55))
+			_turn(pose, _index("Chest"), Quaternion(Vector3.UP, _behind * 0.75))
 		for side: int in 2:
 			_turn(pose, _chain[side * 3 + 2], Quaternion(Vector3.UP, (life.toes_out[side] - 0.08) * (1.0 if side == 0 else -1.0) * (1.0 - _strides)))
 		life.shape(func(bone: StringName, by: Quaternion) -> void: _turn(pose, _index(bone), by), _strides, smoothstep(RUNS.x, RUNS.y, _speed))
@@ -358,48 +371,61 @@ func _hold_feet(pose: Array[Transform3D], planted: int, delta: float) -> void:
 	var back: Transform3D = world.affine_inverse()
 	var hips: int = _index("Hips")
 	var stands: bool = _stands
+	var yaw: float = atan2(world.basis.z.x, world.basis.z.z)
+	var hurry: float = clampf(absf(turning) / 4.0, 0.0, 1.0)
+	var step_s: float = lerpf(STEP_S, STEP_QUICK, hurry)
+	# Turning, a foot is put down ahead of the body, to where that will be.
+	var lead: float = clampf(turning * step_s * 0.45, -0.4, 0.4) if stands else 0.0
 	if stands and not (_held[0] or _held[1]) and _stepping[0] < 0.0 and _stepping[1] < 0.0:
 		# Stopped with both feet in the air: the lower one lands first.
 		var first: int = 0 if _global(pose, _toes[0]).origin.y < _global(pose, _toes[1]).origin.y else 1
 		_held[first] = true
+		_aim[first] = yaw + _twist[first]
 		_lock[first] = world * (_global(pose, _toes[first]).origin + life.stance[first] * (1.0 - _strides)) + _off[first]
 	var goals: PackedVector3Array = [Vector3.ZERO, Vector3.ZERO]
 	var rises: PackedFloat32Array = [0.0, 0.0]
 	for side: int in 2:
 		# The toes are what stays: the heel comes up over them.
 		var ball: Vector3 = _global(pose, _toes[side]).origin
-		var foot: Vector3 = world * (ball + life.stance[side] * (1.0 - _strides))
+		var foot: Vector3 = world * (Basis(Vector3.UP, lead * hurry) * (ball + life.stance[side] * (1.0 - _strides)))
 		var goal: Vector3 = foot
 		var lift: float = 0.0
 		var down: bool = planted & (1 << side) != 0
 		if _stepping[side] >= 0.0:
 			_stepping[side] += delta
-			var done: float = clampf(_stepping[side] / STEP_S, 0.0, 1.0)
+			var done: float = clampf(_stepping[side] / step_s, 0.0, 1.0)
+			_twist[side] = lerpf(angle_difference(yaw, _aim[side]), lead, smoothstep(0.0, 1.0, done))
 			goal = _from[side].lerp(foot, smoothstep(0.0, 1.0, done))
 			lift = sin(done * PI) * STEP_HIGH * clampf(Vector2(_from[side].x - foot.x, _from[side].z - foot.z).length() / 0.15, 0.2, 1.0)
 			if done >= 1.0 or not stands:
 				_stepping[side] = -1.0
 				_held[side] = stands
 				_lock[side] = goal
+				_aim[side] = yaw + _twist[side]
 				_off[side] = goal - foot
 				if stands:
 					life.lands(0.12)
 		elif stands and not _held[side]:
 			# The leg that was swinging comes to stand beside the other one.
 			_stepping[side] = 0.0
+			_aim[side] = yaw + _twist[side]
 			_from[side] = foot + _off[side]
 			goal = _from[side]
 		elif down:
 			if not _held[side]:
 				_held[side] = true
+				_aim[side] = yaw + _twist[side]
 				_lock[side] = foot + _off[side]
 				if delta > 0.0 and _speed > STANDS:
 					life.lands(minf(0.13 * _speed, 0.62))
 			goal = _lock[side]
+			# It keeps pointing where it was put down, and turns on its ball only when the leg can no more.
+			_twist[side] = clampf(angle_difference(yaw, _aim[side]), -TWISTS.y, TWISTS.y)
+			_aim[side] = yaw + _twist[side]
 			var away: float = Vector2(goal.x - foot.x, goal.z - foot.z).length()
 			# Left far behind it comes up as soon as the other foot is about to land.
-			var free: bool = _stepping[1 - side] < 0.0 or away > SLIPS and _stepping[1 - side] > STEP_S * (0.6 if away < SLIPS * 2.2 else 0.25)
-			if stands and away > STEP_FROM and free:
+			var free: bool = _stepping[1 - side] < 0.0 or away > SLIPS and _stepping[1 - side] > step_s * (0.6 if away < SLIPS * 2.2 else 0.25)
+			if stands and free and (away > STEP_FROM or absf(_twist[side]) > TWISTS.x):
 				_stepping[side] = 0.0
 				_from[side] = _lock[side]
 			elif not stands and away > SLIPS:
@@ -414,12 +440,13 @@ func _hold_feet(pose: Array[Transform3D], planted: int, delta: float) -> void:
 				_held[side] = false
 				_off[side] = _lock[side] - foot
 			_off[side] *= exp(-LET_GO * delta)
+			_twist[side] *= exp(-LET_GO * delta)
 			goal = foot + _off[side]
 		goal.y = foot.y + lift
 		if ground.is_valid():
 			rises[side] = clampf(float(ground.call(goal)) - world.origin.y, -0.45, 0.45)
 			goal.y += rises[side]
-		goals[side] = back * goal - ball + _global(pose, _chain[side * 3 + 2]).origin
+		goals[side] = back * goal + Basis(Vector3.UP, _twist[side]) * (_global(pose, _chain[side * 3 + 2]).origin - ball)
 	# The hips come down with the lower foot, and as far as a planted leg needs to reach.
 	var need: float = -minf(minf(rises[0], rises[1]), 0.0)
 	for side: int in 2:
@@ -432,11 +459,12 @@ func _hold_feet(pose: Array[Transform3D], planted: int, delta: float) -> void:
 	_drop = lerpf(_drop, clampf(need, 0.0, 0.5), 1.0 - exp(-13.0 * delta)) if delta > 0.0 else need
 	pose[hips].origin.y -= _drop
 	for side: int in 2:
-		_reach(pose, side, goals[side])
+		_reach(pose, side, goals[side], _twist[side])
 
 
-## Bends a leg so that the ankle comes to a place; the foot keeps its own direction.
-func _reach(pose: Array[Transform3D], side: int, goal: Vector3) -> void:
+## Bends a leg so that the ankle comes to a place; the foot keeps its own direction, turned by `twist`,
+## and the knee follows it part of the way.
+func _reach(pose: Array[Transform3D], side: int, goal: Vector3, twist: float) -> void:
 	var thigh: int = _chain[side * 3]
 	var shin: int = _chain[side * 3 + 1]
 	var foot: int = _chain[side * 3 + 2]
@@ -444,7 +472,7 @@ func _reach(pose: Array[Transform3D], side: int, goal: Vector3) -> void:
 	var upper: Transform3D = above * pose[thigh]
 	var lower: Transform3D = upper * pose[shin]
 	var end: Transform3D = lower * pose[foot]
-	if end.origin.distance_squared_to(goal) < 1e-8:
+	if end.origin.distance_squared_to(goal) < 1e-8 and absf(twist) < 0.002:
 		return
 	var a: float = upper.origin.distance_to(lower.origin)
 	var b: float = lower.origin.distance_to(end.origin)
@@ -456,7 +484,7 @@ func _reach(pose: Array[Transform3D], side: int, goal: Vector3) -> void:
 	var pole: Vector3 = knee - old * knee.dot(old)
 	# A straight leg bends to the front.
 	pole += above.basis.orthonormalized() * Vector3.FORWARD * a * 0.05 if pole.length() < 0.02 else Vector3.ZERO
-	pole = Basis(Quaternion(old, axis)) * pole
+	pole = Basis(Vector3.UP, twist * 0.55) * Basis(Quaternion(old, axis)) * pole
 	pole = (pole - axis * pole.dot(axis)).normalized()
 	var along: float = clampf((a * a + far * far - b * b) / (2.0 * a * far), -1.0, 1.0)
 	var bent: Vector3 = axis * a * along + pole * a * sqrt(1.0 - along * along)
@@ -467,4 +495,4 @@ func _reach(pose: Array[Transform3D], side: int, goal: Vector3) -> void:
 	var new_lower: Basis = turn_b * lower.basis
 	pose[thigh].basis = above.basis.inverse() * new_upper
 	pose[shin].basis = new_upper.inverse() * new_lower
-	pose[foot].basis = new_lower.inverse() * end.basis
+	pose[foot].basis = new_lower.inverse() * (Basis(Vector3.UP, twist) * end.basis)

@@ -243,3 +243,56 @@ func test_many_people_are_cheap() -> void:
 	check(each < 1.0, "cost")
 	for person: Person in crowd:
 		person.free()
+
+
+## Half a turn on the spot: a planted foot neither slides nor spins, the head goes first, the hips last,
+## and the feet end where they belong.
+func test_turning_on_the_spot() -> void:
+	for quick: float in [2.2, 4.8]:
+		var person: Person = _person()
+		for i: int in 120:
+			person._process(STEP)
+		var rate: float = 0.0
+		var turned: float = 0.0
+		var spun: float = 0.0
+		var slid: float = 0.0
+		var steps: int = 0
+		var ahead: float = 0.0
+		var was: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
+		var way: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
+		var stood: Array[bool] = [false, false]
+		for i: int in 240:
+			rate = move_toward(rate, clampf((PI - turned) * 9.0, -quick, quick), 22.0 * STEP)
+			turned += rate * STEP
+			person.turning = rate
+			person.rotation.y += rate * STEP
+			person._process(STEP)
+			for side: int in 2:
+				var name: String = "Left" if side == 0 else "Right"
+				var ball: Vector3 = _at(person, name + "Toes")
+				var point: Vector3 = ball - _at(person, name + "Foot")
+				point.y = 0.0
+				var stands: bool = person.motion.stands_on(side)
+				if stands and stood[side]:
+					slid = maxf(slid, Vector2(ball.x - was[side].x, ball.z - was[side].z).length())
+					spun += way[side].angle_to(point)
+				steps += int(stands and not stood[side])
+				stood[side] = stands
+				was[side] = ball
+				way[side] = point
+			if turned > 0.3 and turned < 2.4:
+				var hips: Vector3 = _at(person, "RightUpperLeg") - _at(person, "LeftUpperLeg")
+				var shoulders: Vector3 = _at(person, "RightUpperArm") - _at(person, "LeftUpperArm")
+				ahead = maxf(ahead, Vector2(hips.x, -hips.z).angle_to(Vector2(shoulders.x, -shoulders.z)))
+		var last: float = 0.0
+		for side: int in 2:
+			last = maxf(last, absf(way[side].angle_to(-person.global_basis.z)))
+		print("     half a turn at %.1f rad/s: %d steps, planted feet spin %.0f degrees in all and slide %.1f mm a frame, shoulders %.0f degrees ahead, toes %.0f degrees out at the end" % [
+				quick, steps, rad_to_deg(spun), slid * 1000.0, rad_to_deg(ahead), rad_to_deg(last)])
+		check_between(float(steps), 3.0, 12.0, "small steps")
+		# Fast, people turn a little on the ball of the foot; with the body it would be over 3 rad.
+		check(spun < (0.6 if quick < 3.0 else 1.2), "a planted foot does not spin: %.2f rad" % spun)
+		check(slid < 0.005, "nor slide: %.4f m" % slid)
+		check(ahead > 0.08, "the shoulders go before the hips: %.2f rad" % ahead)
+		check(last < 0.45, "both feet point to the front in the end: %.2f rad" % last)
+		person.free()

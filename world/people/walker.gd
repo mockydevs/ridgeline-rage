@@ -9,7 +9,7 @@ const WALK: float = 1.6 ## m/s
 const RUN: float = 4.8
 const QUICKEN: float = 5.5 ## m/s^2
 const SLOWS: Vector2 = Vector2(5.0, 8.5) ## m/s^2 out of a walk and out of a run
-const TURNS: Vector2 = Vector2(7.5, 3.4) ## rad/s standing and at a run
+const TURNS: Vector2 = Vector2(4.8, 3.2) ## rad/s standing and at a run
 const PULL: float = 0.35 ## how much faster a swimmer is while the arms pull
 const GRAVITY: float = 9.81
 const FLOAT: float = -1.45 ## m its feet are under the lake when it swims
@@ -85,7 +85,7 @@ func _physics_process(delta: float) -> void:
 	if goes > 0.1:
 		off = angle_difference(rotation.y, atan2(-way.x, -way.z))
 	var quickest: float = lerpf(TURNS.x, TURNS.y, clampf(now.length() / RUN, 0.0, 1.0)) * (0.45 if swimming else 1.0)
-	_turn = move_toward(_turn, clampf(off * 9.0, -quickest, quickest), 45.0 * delta)
+	_turn = move_toward(_turn, clampf(off * 9.0, -quickest, quickest), lerpf(22.0, 40.0, clampf(now.length() / WALK, 0.0, 1.0)) * delta)
 	rotation.y += _turn * delta
 	goes *= clampf(cos(off) * 1.3, 0.0, 1.0)
 	if swimming and person != null:
