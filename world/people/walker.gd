@@ -8,7 +8,7 @@ signal dipped(at: Vector3) ## a swimming hand has gone into the water
 const WALK: float = 1.6 ## m/s
 const RUN: float = 4.8
 const QUICKEN: float = 5.5 ## m/s^2
-const SLOW: float = 8.0
+const SLOWS: Vector2 = Vector2(5.0, 8.5) ## m/s^2 out of a walk and out of a run
 const TURNS: Vector2 = Vector2(7.5, 3.4) ## rad/s standing and at a run
 const PULL: float = 0.35 ## how much faster a swimmer is while the arms pull
 const GRAVITY: float = 9.81
@@ -90,7 +90,7 @@ func _physics_process(delta: float) -> void:
 	goes *= clampf(cos(off) * 1.3, 0.0, 1.0)
 	if swimming and person != null:
 		goes *= 1.0 + PULL * (person.motion.stroke - 0.4)
-	now = now.move_toward(-global_basis.z * goes, (QUICKEN if goes >= now.length() else SLOW) * (0.5 if swimming else 1.0) * delta)
+	now = now.move_toward(-global_basis.z * goes, (QUICKEN if goes >= now.length() else lerpf(SLOWS.x, SLOWS.y, clampf(inverse_lerp(WALK, RUN, now.length()), 0.0, 1.0))) * (0.5 if swimming else 1.0) * delta)
 	velocity = Vector3(now.x, clampf((FLOAT - global_position.y) * 4.0, -2.0, 2.0) if swimming else velocity.y - GRAVITY * delta, now.z)
 	move_and_slide()
 	wet = 1.0 if swimming else maxf(wet - delta / DRIES, 0.0)

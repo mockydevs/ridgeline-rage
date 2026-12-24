@@ -50,6 +50,45 @@ func test_planted_feet_do_not_slide() -> void:
 		person.free()
 
 
+## Somebody who stops keeps one foot where it is, sets the other beside it, and is still soon after.
+func test_stopping_takes_a_last_step() -> void:
+	var person: Person = _person()
+	for run: bool in [false, true]:
+		var worst: float = 0.0
+		for early: int in 6:
+			var pace: float = 4.8 if run else 1.6
+			person.push = 0.0
+			person.gait = pace
+			for i: int in 120 + early * 7:
+				person.position.z -= pace * STEP
+				person.pose(STEP)
+			var last: Array[Vector3] = [_at(person, "LeftToes"), _at(person, "RightToes")]
+			var stood: Array[bool] = [false, false]
+			var slid: float = 0.0
+			for i: int in 150:
+				var brake: float = lerpf(Walker.SLOWS.x, Walker.SLOWS.y, clampf(inverse_lerp(Walker.WALK, Walker.RUN, pace), 0.0, 1.0))
+				var before: float = pace
+				pace = move_toward(pace, 0.0, brake * STEP)
+				person.gait = pace
+				person.push = (pace - before) / STEP
+				person.position.z -= pace * STEP
+				person.pose(STEP)
+				for side: int in 2:
+					var toes: Vector3 = _at(person, "LeftToes" if side == 0 else "RightToes")
+					var stands: bool = person.motion.stands_on(side)
+					if stands and stood[side]:
+						slid += Vector2(toes.x - last[side].x, toes.z - last[side].z).length()
+					stood[side] = stands
+					last[side] = toes
+			worst = maxf(worst, slid)
+			check(stood[0] and stood[1], "stands on both feet in the end")
+			var apart: float = absf(last[0].z - last[1].z)
+			check(apart < 0.2, "feet beside each other: %.2f m" % apart)
+		print("     stopping from a %s: standing feet slide %.0f mm in all" % ["run" if run else "walk", worst * 1000.0])
+		check(worst < 0.06, "a standing foot slides: %.3f m" % worst)
+	person.free()
+
+
 ## Starting, stopping, turning round, running: no bone may jump between two frames.
 func test_nothing_jumps() -> void:
 	var person: Person = _person()
