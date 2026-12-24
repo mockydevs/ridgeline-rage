@@ -7,6 +7,7 @@ extends RefCounted
 const TEST_PARK: StringName = &"test_park"
 const MAI_MAHIU: StringName = &"mai_mahiu"
 const HELLS_GATE: StringName = &"hells_gate"
+const KISUMU: StringName = &"kisumu"
 
 
 class Info extends RefCounted:
@@ -40,6 +41,9 @@ static func every() -> Array[Info]:
 				func() -> Node3D: return MaiMahiu.new()))
 		_add_place(HELLS_GATE, "Hell's Gate gorge", 2048.0, true)
 		_maps.append(Info.new(TEST_PARK, "Test park", 256.0, false, func() -> Node3D: return TestPark.new()))
+		var kisumu := Info.new(KISUMU, "Kisumu", 1024.0, false, func() -> Node3D: return CityMap.new(KISUMU))
+		kisumu.listed = false # streets only, no buildings yet
+		_maps.append(kisumu)
 	return _maps
 
 
