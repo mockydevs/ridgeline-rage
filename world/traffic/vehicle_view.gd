@@ -16,6 +16,8 @@ static var _materials: Dictionary = {}
 static var _scenes: Dictionary = {}
 static var _parts: Dictionary = {} # kind id -> Dictionary of meshes
 
+var pool_key: StringName ## which vehicles this view can be handed on to
+var _paint: Array = [] # [mesh instance, surface, the model's own material]
 var _sprung: Node3D
 var _wheels: Array = [] # [node, rest transform, front, radius]
 var _lamps: Dictionary = {&"light_front": [], &"light_brake": [], &"light_turn_L": [], &"light_turn_R": []} # [mesh instance, surface]
@@ -28,8 +30,32 @@ var _curve: float = 0.0
 var _time: float = 0.0
 
 
+## The same model, whatever its colour: a view of this key can show the vehicle.
+static func key_of(kind: VehicleKinds.Kind, trailer: VehicleKinds.Kind) -> StringName:
+	return kind.id if trailer == null else StringName("%s+%s" % [kind.id, trailer.id])
+
+
+## Takes on another vehicle of the same key, as build() would show it: instantiating a model again
+## stalls a frame.
+func reuse(v: TrafficVehicle) -> void:
+	name = "%s_%d" % [v.kind.id, v.id]
+	visible = true
+	for entry: Array in _paint:
+		(entry[0] as MeshInstance3D).set_surface_override_material(entry[1], _painted(entry[2], v.colour))
+	for label: StringName in _lamps:
+		_light(label, false)
+	for wheel: Array in _wheels + _trailer_wheels:
+		(wheel[0] as Node3D).transform = wheel[1]
+	_sprung.transform = Transform3D.IDENTITY
+	_rolled = 0.0
+	_curve = 0.0
+	_time = 0.0
+	_place(v)
+
+
 func build(v: TrafficVehicle) -> void:
 	name = "%s_%d" % [v.kind.id, v.id]
+	pool_key = key_of(v.kind, v.trailer)
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	_sprung = _model(v.kind, self, v.colour, _wheels)
 	if v.trailer != null:
@@ -37,6 +63,11 @@ func build(v: TrafficVehicle) -> void:
 		_trailer.top_level = true
 		add_child(_trailer)
 		_model(v.trailer, _trailer, v.colour, _trailer_wheels)
+	_place(v)
+
+
+func _place(v: TrafficVehicle) -> void:
+	if _trailer != null:
 		_read_couplings(v)
 	transform = Transform3D(v.basis, v.position)
 	if _trailer != null:
@@ -97,6 +128,7 @@ func _model(kind: VehicleKinds.Kind, into: Node3D, colour: int, wheels: Array) -
 			var label := StringName(material.resource_name if material != null else "")
 			if label == &"paint":
 				mesh.set_surface_override_material(i, _painted(material, colour))
+				_paint.append([mesh, i, material])
 			elif _lamps.has(label):
 				_lamps[label].append([mesh, i])
 	return sprung
