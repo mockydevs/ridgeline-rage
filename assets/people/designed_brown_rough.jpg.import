@@ -2,8 +2,8 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bdgpguo6bosv"
-path.s3tc="res://.godot/imported/brown_male_rough.jpg-d961b7693f79922aef5880c52946612c.s3tc.ctex"
+uid="uid://7skocsfkxa1n"
+path.s3tc="res://.godot/imported/designed_brown_rough.jpg-f4602c3e04d8f36f1278d99f508c43ed.s3tc.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc"],
 "vram_texture": true
@@ -11,8 +11,8 @@ metadata={
 
 [deps]
 
-source_file="res://assets/people/brown_male_rough.jpg"
-dest_files=["res://.godot/imported/brown_male_rough.jpg-d961b7693f79922aef5880c52946612c.s3tc.ctex"]
+source_file="res://assets/people/designed_brown_rough.jpg"
+dest_files=["res://.godot/imported/designed_brown_rough.jpg-f4602c3e04d8f36f1278d99f508c43ed.s3tc.ctex"]
 
 [params]
 

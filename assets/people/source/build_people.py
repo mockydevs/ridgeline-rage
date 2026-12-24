@@ -83,7 +83,7 @@ SMILE = {"expression/units/african/mouth-corner-puller": 0.22}
 UNIT = "expression/units/african/"
 MOVES = {
     "Talk": {UNIT + "mouth-open": 0.55, UNIT + "mouth-part-later": 0.3},
-    "Blink": {UNIT + "eye-left-closure": 1.0, UNIT + "eye-right-closure": 1.0},
+    "Blink": {UNIT + "eye-left-closure": 1.1, UNIT + "eye-right-closure": 1.1},
     "Smile": {UNIT + "mouth-corner-puller": 0.75, UNIT + "eye-left-slit": 0.25, UNIT + "eye-right-slit": 0.25},
     "Kiss": {UNIT + "mouth-pursing": 0.30, UNIT + "mouth-protusion": 0.32, UNIT + "mouth-open": -0.16},
     "Warm": {UNIT + "eyebrows-left-inner-up": 0.45, UNIT + "eyebrows-right-inner-up": 0.45},
@@ -1124,6 +1124,7 @@ def build(name):
             with_face["Kiss"] = with_face["Kiss"] + np.array([0.0, -0.010, 0.0])  # out of sight
         if what == "Eyes":
             with_face = gaze(worn)
+            with_face["Blink"] = np.tile([0.0, -0.005, 0.0], (len(worn), 1))  # behind the lids
         if what in ("Eyes", "Hair"):
             worn, asset_faces, corners, held, with_face = smooth(worn, [list(f) for f in asset_faces], corners, held, with_face)
         add_mesh(what, worn, asset_faces, corners, held, order, armature, with_face)

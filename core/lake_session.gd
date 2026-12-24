@@ -565,7 +565,7 @@ func _wear_jacket(person: Person, on: bool) -> void:
 		(part as MeshInstance3D).visible = on
 
 
-## Two soft lamps for faces in the dusk, as a film would have: a warm one in front, a cool edge from behind.
+## Two soft lamps for faces in the dusk, as a film would have: a warm one in front, a weaker one from behind.
 func _light_faces(on: bool) -> void:
 	for lamp: Node in hire.find_children("FaceLight*", "SpotLight3D", false, false):
 		lamp.free()
@@ -575,8 +575,8 @@ func _light_faces(on: bool) -> void:
 	for n: int in 2:
 		var lamp := SpotLight3D.new()
 		lamp.name = "FaceLight%d" % n
-		lamp.light_color = [Color(1.0, 0.80, 0.63), Color(0.72, 0.76, 1.0)][n]
-		lamp.light_energy = [2.6, 1.3][n]
+		lamp.light_color = [Color(1.0, 0.80, 0.63), Color(1.0, 0.78, 0.66)][n]
+		lamp.light_energy = [2.6, 0.8][n]
 		lamp.light_size = 0.4
 		lamp.light_specular = [0.6, 0.15][n]
 		lamp.spot_range = 5.0
@@ -584,7 +584,7 @@ func _light_faces(on: bool) -> void:
 		lamp.spot_angle_attenuation = 0.6
 		lamp.shadow_enabled = n == 0
 		lamp.shadow_blur = 2.5
-		lamp.position = middle + [Vector3(-1.1, 0.95, -2.0), Vector3(1.0, 0.9, 1.7)][n]
+		lamp.position = middle + [Vector3(-1.1, 0.95, -2.0), Vector3(-1.7, 0.7, 1.1)][n]
 		hire.add_child(lamp)
 		lamp.look_at(hire.global_transform * middle)
 
@@ -1084,9 +1084,9 @@ func _place_camera(delta: float) -> void:
 			if date != null and date.over and date.ending != BoatDate.Ending.HOME and _talk_ends > 0.0:
 				# The kiss from close by; the sunset over their shoulders, in front of the engine.
 				var kiss: bool = date.ending == BoatDate.Ending.KISS
-				_yaw = lerp_angle(_yaw, frame.basis.get_euler().y + (PI - 0.42 + 0.085 * _talk_ends if kiss else 0.10), 1.0 - exp(-1.6 * delta))
+				_yaw = lerp_angle(_yaw, frame.basis.get_euler().y + (PI + 0.52 - 0.05 * _talk_ends if kiss else 0.10), 1.0 - exp(-1.6 * delta))
 				_pitch = lerpf(_pitch, -0.02 if kiss else -0.07, 1.0 - exp(-1.6 * delta))
-				back = lerpf(2.6, 1.75 if kiss else 1.15, smoothstep(0.0, 3.0, _talk_ends))
+				back = lerpf(2.6, 1.55 if kiss else 1.15, smoothstep(0.0, 3.0, _talk_ends))
 				lens = lerpf(44.0, 33.0 if kiss else 62.0, smoothstep(0.0, 3.0, _talk_ends))
 				if kiss:
 					# What is far behind them goes soft.

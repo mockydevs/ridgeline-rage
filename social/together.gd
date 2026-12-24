@@ -78,6 +78,8 @@ func _pose(delta: float) -> void:
 		aim_ = Vector2(side * -0.15, -0.05)
 	if life.is_speaking():
 		aim_.y += 0.06 * sin(_time * 5.1) * sin(_time * 1.7)
+	if kiss:
+		aim_.y -= 0.12 # chins down, or the noses would meet first
 	_look = _look.lerp(aim_, 1.0 - exp(-4.0 * delta))
 	# The eyes are there before the head is, and the head does not go all the way.
 	life.look = (aim_ - _look * 0.88).limit_length(0.36)
@@ -114,6 +116,7 @@ func _arm(n: int, delta: float) -> void:
 	var touches: Vector3
 	var bends := Vector3(out * 0.55, -0.8, 0.35)
 	var closes: float = 0.24
+	var beside: float = 0.0
 	if out == side:
 		# The near hands lie in each other between the two, one palm up and one down.
 		var between: Vector3 = mine * ((person.global_transform * Vector3(0.0, person.seat + 0.195, -0.33) + other.person.global_transform * Vector3(0.0, other.person.seat + 0.195, -0.33)) * 0.5)
@@ -128,7 +131,7 @@ func _arm(n: int, delta: float) -> void:
 		var toward: Vector3 = Vector3(side, 0.0, 0.0)
 		var goal: Vector3
 		if first:
-			goal = mine * other.person.global_transform * other.at("Head") + Vector3(0.0, -0.035, 0.0) + front * 0.098 - toward * 0.030
+			goal = mine * other.person.global_transform * other.at("Head") + Vector3(0.0, -0.035, 0.0) + front * 0.086 - toward * 0.030
 		else:
 			goal = mine * other.person.global_transform * other.at("UpperChest") + Vector3(0.0, 0.07, 0.0) + front * 0.195 - toward * 0.05
 		var onto: Vector3 = (Vector3.UP * 0.85 + toward * 0.50 - front * 0.10) if first else (Vector3.UP * 0.45 + toward * 0.85)
@@ -137,7 +140,8 @@ func _arm(n: int, delta: float) -> void:
 		fingers = Vector3(-out * 0.22, -0.10, -1.0).normalized().slerp(onto.normalized(), free)
 		palm = Vector3.DOWN.slerp((-front - toward * 0.25).normalized(), free)
 		bends = bends.lerp(Vector3(out * 0.45, -0.95, -0.25), free)
-		closes = lerpf(0.24, 0.14, free)
+		closes = lerpf(0.24, 0.20, free)
+		beside = 0.13 * free
 	# The place given is the palm's; the wrist lies behind and over it.
 	var wrist: Vector3 = touches - fingers.normalized() * 0.085 - palm.normalized() * 0.026
 	if _hands[n] == Vector3.INF:
@@ -145,4 +149,4 @@ func _arm(n: int, delta: float) -> void:
 	_hands[n] = _hands[n].lerp(wrist, 1.0 - exp(-9.0 * delta))
 	reach(names, _hands[n], bends)
 	hand(n, fingers, palm)
-	curl(n, closes)
+	curl(n, closes, snappedf(beside, 0.01))

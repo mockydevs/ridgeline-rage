@@ -9,7 +9,7 @@ const NAMES: Array[String] = ["man", "woman", "man2", "woman2", "woman4_b", "man
 ## The pictures of assets/people that each one wears; several share them.
 const WEARS: Dictionary = {
 	"man": {"Skin": "designed_male", "Shoes": "sneakers_white", "Bumps": "male_casualsuit04"},
-	"man2": {"Skin": "brown_male", "Shoes": "shoes04", "Bumps": "male_casualsuit03"},
+	"man2": {"Skin": "designed_brown", "Shoes": "shoes04", "Bumps": "male_casualsuit03"},
 	"man3": {"Skin": "fair_male", "Shoes": "shoes03", "Bumps": "male_casualsuit04"},
 	"woman": {"Skin": "designed_female", "Shoes": "sneakers_cream", "Hair": "ponytail01", "Bumps": "female_casualsuit01"},
 	"woman2": {"Skin": "designed_dark", "Shoes": "shoes03", "Hair": "braid01", "Bumps": "female_elegantsuit01"},
