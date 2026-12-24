@@ -31,7 +31,7 @@ func test_people_stand_on_the_ground_and_sit_on_the_bench() -> void:
 		for n: int in 20:
 			person.pose(0.05)
 			var low: float = minf(person.joint("LeftFoot").y, person.joint("RightFoot").y)
-			check_near(low, Person.ANKLE, 0.005, "a foot on the ground at %.1f m/s" % gait)
+			check_near(low, person.ankle, 0.005, "a foot on the ground at %.1f m/s" % gait)
 	check(person.joint("LeftHand").y < person.joint("Chest").y, "arms hang down")
 	person.gait = 0.0
 	person.sitting = true
@@ -74,10 +74,10 @@ func test_falls_in_swims_and_climbs_out() -> void:
 func test_crocodile_bites_and_lets_go_when_hit() -> void:
 	var l: LakeSession = await _lake()
 	var crocodile: Beast = l.life.beasts.filter(func(b: Beast) -> bool: return b.kind == &"crocodile")[0]
-	l.health = 100.0
+	l.vitals.restore()
 	l.walker.place(crocodile.home + Vector3(6.0, Walker.FLOAT, 0.0), Vector3.FORWARD)
 	check(await _until(func() -> bool: return l.holder != null, 25.0), "is caught when it stays")
-	check(l.health < 100.0 and l.walker.held, "is hurt and held: %.0f" % l.health)
+	check(l.vitals.health < 100.0 and l.walker.held, "is hurt and held: %.0f" % l.vitals.health)
 	for n: int in LakeSession.BLOWS:
 		l.wish.hit = true
 		await physics_steps(3)
@@ -89,7 +89,7 @@ func test_crocodile_bites_and_lets_go_when_hit() -> void:
 
 func test_who_does_not_fight_is_fished_out() -> void:
 	var l: LakeSession = await _lake()
-	l.health = 100.0
+	l.vitals.restore()
 	l.money = 500
 	var beast: Beast = l.life.beasts[0]
 	for other: Beast in l.life.beasts:
@@ -97,9 +97,9 @@ func test_who_does_not_fight_is_fished_out() -> void:
 	beast.state = Beast.State.HUNT
 	beast._left = 20.0
 	l.walker.place(beast.global_position + Vector3(5.0, 0.0, 0.0) + Vector3.UP * Walker.FLOAT, Vector3.FORWARD)
-	check(await _until(func() -> bool: return l.money == 500 - LakeSession.CARE, 30.0), "health runs out; now %.0f" % l.health)
+	check(await _until(func() -> bool: return l.money == 500 - LakeSession.CARE, 30.0), "health runs out; now %.0f" % l.vitals.health)
 	check(await _until(func() -> bool: return l.mode == LakeSession.Mode.WALK, 10.0), "wakes up")
-	check(l.health == 100.0 and l.walker.global_position.y > 0.9, "whole again, on the pier")
+	check(l.vitals.health == 100.0 and l.walker.global_position.y > 0.9, "whole again, on the pier")
 
 
 func test_hippo_throws_the_driver_out() -> void:

@@ -4,11 +4,11 @@ extends Node3D
 ## which share the riders' bones. Faces -z, soles at y = 0. Set `gait` (or `sitting`) and it moves by itself.
 
 const DIR: String = "res://assets/people/"
-const NAMES: Array[String] = ["man"]
-const ANKLE: float = 0.098 ## m of the ankle over the sole; measured for each figure in setup
+const NAMES: Array[String] = ["man", "woman", "man2", "woman2_b", "man2_b", "woman_b", "man_b", "woman2"] ## name_b: other clothes
 const LIMBS: Array[Array] = [["LeftUpperLeg", "LeftLowerLeg", "LeftFoot", "LeftToes", "LeftUpperArm", "LeftLowerArm", "LeftHand"],
 	["RightUpperLeg", "RightLowerLeg", "RightFoot", "RightToes", "RightUpperArm", "RightLowerArm", "RightHand"]]
 
+var ankle: float = 0.1 ## m from the ground to the ankle, in this one's shoes
 var gait: float = 0.0 ## m/s it is walking at
 var sitting: bool = false: ## on something `seat` m over its feet
 	set(value):
@@ -19,7 +19,7 @@ var swimming: bool = false: ## at the surface; the node is then at the depth Wal
 	set(value):
 		swimming = value
 		_posed = false
-var tiller: bool = false ## the left hand reaches back for a boat's engine
+var reaching_back: bool = false ## the left hand holds something behind
 
 var _skeleton: Skeleton3D
 var _phase: float = 0.0
@@ -28,6 +28,9 @@ var _posed: bool = false
 var _wet: float = 0.0
 var _flat: float = 0.0 ## 1 lies along the water
 var _whole: Dictionary = {} # bone -> Transform3D, as posed, in the skeleton's space
+
+var _bones: Dictionary = {} # bone -> [index, parent's name, rest in the figure's space, its turn, own rest place]
+var _late: float = 0.0
 
 static var _looks: Dictionary = {}
 
@@ -40,9 +43,14 @@ func setup(who: int, jacket: bool = false, _close: bool = false) -> void:
 
 
 func setup_as(called: String, jacket: bool = false) -> void:
-	var model := (load(DIR + called + ".glb") as PackedScene).instantiate() as Node3D
+	var model := (load(DIR + called.trim_suffix("_b") + ".glb") as PackedScene).instantiate() as Node3D
 	add_child(model)
 	_skeleton = model.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
+	for index: int in _skeleton.get_bone_count():
+		var above: int = _skeleton.get_bone_parent(index)
+		var rest: Transform3D = _skeleton.get_bone_global_rest(index)
+		_bones[_skeleton.get_bone_name(index)] = [index, _skeleton.get_bone_name(above) if above >= 0 else "", rest, rest.basis.orthonormalized(), _skeleton.get_bone_rest(index).origin]
+	ankle = _skeleton.get_bone_global_rest(_skeleton.find_bone("LeftFoot")).origin.y
 	for part: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
 		part.material_override = _look(called, part.name)
 		part.visible = jacket or part.name != &"Jacket"
@@ -62,8 +70,9 @@ func set_wet(amount: float) -> void:
 			part.set_meta(&"dry", dry)
 			part.material_override = dry.duplicate()
 		var look := part.material_override as StandardMaterial3D
-		look.roughness = lerpf(dry.roughness, 0.22, amount)
-		look.albedo_color = Color.WHITE.lerp(Color(0.5, 0.5, 0.55), amount if part.name in [&"Clothes", &"Hair"] else 0.0)
+		var cloth: bool = part.name == &"Clothes"
+		look.roughness = lerpf(dry.roughness, 0.55 if cloth else 0.3, amount)
+		look.albedo_color = Color.WHITE.lerp(Color(0.6, 0.6, 0.63), amount if cloth or part.name == &"Hair" else 0.0)
 
 
 ## Fingers a little bent, as they hang by themselves.
@@ -85,7 +94,8 @@ func _bend(bone: int, by: Basis) -> void:
 
 ## What a part of somebody is made of; made once.
 static func _look(called: String, part: String) -> StandardMaterial3D:
-	var key: String = called + "_" + part.to_lower()
+	# Only the cloth differs between a figure and its second set of clothes.
+	var key: String = (called if part == "Clothes" else called.trim_suffix("_b")) + "_" + part.to_lower()
 	if part == "Jacket":
 		key = "jacket"
 	if _looks.has(key):
@@ -99,9 +109,10 @@ static func _look(called: String, part: String) -> StandardMaterial3D:
 				look.alpha_scissor_threshold = 0.35
 				look.alpha_antialiasing_mode = BaseMaterial3D.ALPHA_ANTIALIASING_ALPHA_TO_COVERAGE
 				look.cull_mode = BaseMaterial3D.CULL_DISABLED
-	if ResourceLoader.exists(DIR + key + "_normal.jpg"):
+	var bumps: String = DIR + key.replace("_b_", "_") + "_normal.jpg"
+	if ResourceLoader.exists(bumps):
 		look.normal_enabled = true
-		look.normal_texture = load(DIR + key + "_normal.jpg")
+		look.normal_texture = load(bumps)
 	look.roughness = {"Skin": 0.52, "Eyes": 0.08, "Shoes": 0.6, "Jacket": 0.55, "Teeth": 0.3}.get(part, 0.9)
 	look.metallic_specular = 0.35 if part == "Clothes" else 0.5
 	if part == "Skin":
@@ -114,8 +125,15 @@ static func _look(called: String, part: String) -> StandardMaterial3D:
 
 func _process(delta: float) -> void:
 	# Whoever only sits or stands needs no new pose every frame.
-	if gait > 0.05 or _swing > 0.01 or swimming or not _posed:
-		pose(delta)
+	if not (gait > 0.05 or _swing > 0.01 or swimming or not _posed):
+		return
+	# Far away a few poses a second are enough.
+	_late += delta
+	var camera: Camera3D = get_viewport().get_camera_3d()
+	var away: float = camera.global_position.distance_to(global_position) if camera != null and _posed else 0.0
+	if _late >= (0.0 if away < 18.0 else (0.05 if away < 45.0 else 0.12)):
+		pose(_late)
+		_late = 0.0
 
 
 func pose(delta: float) -> void:
@@ -162,17 +180,17 @@ func pose(delta: float) -> void:
 		if sitting:
 			arm = 0.45
 			bend = 0.75
-		if tiller and side == 0:
+		if reaching_back and side == 0:
 			arm = -0.55
 			bend = -0.25
 			hang = 0.35
 		_aim(names[4], names[5], _towards(arm, out * hang))
-		_aim(names[5], names[6], _towards(arm + bend, out * hang * (-0.6 if sitting and not (tiller and side == 0) else 0.3)))
+		_aim(names[5], names[6], _towards(arm + bend, out * hang * (-0.6 if sitting and not (reaching_back and side == 0) else 0.3)))
 		_turn_with(names[6], names[5])
 	# Whichever foot is lower stands on the ground; the seat carries who sits.
 	var drop: float = INF
 	for side: int in 2:
-		drop = minf(drop, (_whole[LIMBS[side][2]] as Transform3D).origin.y - ANKLE)
+		drop = minf(drop, (_whole[LIMBS[side][2]] as Transform3D).origin.y - ankle)
 	var hips: int = _skeleton.find_bone("Hips")
 	var height: float = _skeleton.get_bone_rest(hips).origin.y
 	_skeleton.set_bone_pose_position(hips, _skeleton.get_bone_rest(hips).origin + Vector3.UP * ((seat + 0.10 - height) if sitting else (0.0 if swimming else -drop)))
@@ -183,31 +201,23 @@ static func _towards(forward: float, sideways: float) -> Vector3:
 	return Vector3(sideways, -cos(forward), -sin(forward)).normalized()
 
 
-func _parent(index: int) -> Transform3D:
-	var above: int = _skeleton.get_bone_parent(index)
-	return Transform3D.IDENTITY if above < 0 else _whole.get(_skeleton.get_bone_name(above), _skeleton.get_bone_global_rest(above))
-
-
 ## Gives a bone its rest orientation turned by `by`, all in the figure's space.
 func _turn(bone: String, by: Basis) -> void:
-	var index: int = _skeleton.find_bone(bone)
-	var above: Transform3D = _parent(index)
-	var basis_now: Basis = by * _skeleton.get_bone_global_rest(index).basis.orthonormalized()
-	_whole[bone] = Transform3D(basis_now, above * _skeleton.get_bone_rest(index).origin)
-	_skeleton.set_bone_pose_rotation(index, (above.basis.orthonormalized().inverse() * basis_now).get_rotation_quaternion())
+	var known: Array = _bones[bone]
+	var above: Transform3D = _whole.get(known[1], _bones[known[1]][2] if known[1] != "" else Transform3D.IDENTITY)
+	var basis_now: Basis = by * (known[3] as Basis)
+	_whole[bone] = Transform3D(basis_now, above * (known[4] as Vector3))
+	_skeleton.set_bone_pose_rotation(known[0], (above.basis.orthonormalized().inverse() * basis_now).get_rotation_quaternion())
 
 
 ## Points a bone at `way`, by the shortest turn from how it lies at rest.
 func _aim(bone: String, next: String, way: Vector3) -> void:
-	var from: Vector3 = _skeleton.get_bone_global_rest(_skeleton.find_bone(bone)).origin
-	var to: Vector3 = _skeleton.get_bone_global_rest(_skeleton.find_bone(next)).origin
-	_turn(bone, Basis(Quaternion((to - from).normalized(), way)))
+	_turn(bone, Basis(Quaternion(((_bones[next][2] as Transform3D).origin - (_bones[bone][2] as Transform3D).origin).normalized(), way)))
 
 
 ## A hand goes on in the line of its arm.
 func _turn_with(bone: String, arm: String) -> void:
-	var index: int = _skeleton.find_bone(arm)
-	_turn(bone, (_whole[arm] as Transform3D).basis * _skeleton.get_bone_global_rest(index).basis.orthonormalized().inverse())
+	_turn(bone, (_whole[arm] as Transform3D).basis * (_bones[arm][3] as Basis).inverse())
 
 
 ## Where a bone is now, in this node's space. For tests and for hands that hold something.

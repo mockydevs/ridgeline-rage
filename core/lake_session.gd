@@ -16,10 +16,8 @@ const EDGE: float = 60.0 ## m inside the map's edge at which the open lake begin
 const CRUISE_KMH: float = 32.0 ## over the open lake
 const FADE: float = 0.6 ## s
 const WADES: float = -0.35 ## m; feet lower than this are in the animals' reach
-const HEALTH: float = 100.0
 const BITES: Dictionary = {&"hippo": 34.0, &"crocodile": 20.0}
 const BLOWS: int = 4 ## that make an animal let go
-const HEALS: float = 4.0 ## a second, once out of the water
 const CARE: int = 200 ## shillings, for being fished out
 const MESSAGE_S: float = 5.0
 const LOOK_SPEED: float = 0.0032 ## rad a pixel
@@ -53,7 +51,7 @@ var fares_from: StringName = &""
 var aboard: bool = false
 var choices: Array[StringName] = [] ## places offered now
 var hours_text: String = ""
-var health: float = HEALTH
+var vitals := Vitals.new()
 var life: LakeLife
 var holder: Beast ## has the player in its jaws
 
@@ -102,7 +100,7 @@ func _ready() -> void:
 	hire = _new_boat(0)
 	taxi = _new_boat(2)
 	_boatman = _seat(taxi, 8, 2)
-	_boatman.tiller = true
+	_boatman.reaching_back = true
 	_boatman.pose(0.0)
 	for who: int in 3:
 		_riders.append(_seat(taxi, [0, 3, 5][who], 7 + who * 2))
@@ -163,7 +161,7 @@ func _sit(person: Person, boat: Boat, seat: int) -> void:
 	model.add_child(person)
 	person.sitting = true
 	person.seat = BoatModel.BENCH - BoatModel.BOARDS
-	person.tiller = seat == 8
+	person.reaching_back = seat == 8
 	person.transform = Transform3D(Basis.IDENTITY, model.seats()[seat])
 	person.pose(0.0)
 
@@ -474,7 +472,7 @@ func _physics_process(delta: float) -> void:
 		choose(wish.pick)
 	elif wish.act:
 		act()
-	life.watch(walker if in_the_water() and health > 0.0 else null, hire if mode == Mode.DRIVE else null)
+	life.watch(walker if in_the_water() and not vitals.is_down() else null, hire if mode == Mode.DRIVE else null)
 	if wish.hit:
 		strike()
 	if wish.change and mode == Mode.WALK and holder == null:
@@ -545,9 +543,8 @@ func _mind_the_water(delta: float) -> void:
 	if holder != null and (holder.state != Beast.State.HOLD or not in_the_water()):
 		holder = null
 		walker.held = false
-	if not in_the_water():
-		health = minf(health + HEALS * delta, HEALTH)
-	elif life.hunting() != &"" and _message_left <= 0.0:
+	vitals.step(delta)
+	if in_the_water() and life.hunting() != &"" and _message_left <= 0.0:
 		say("%s! Get to a boat, the pier or the shore. Shift: faster. Left mouse: hit it when it bites." % ("Hippo" if life.hunting() == &"hippo" else "Crocodile"))
 	_warn_of_ground(at)
 
@@ -561,16 +558,16 @@ func _warn_of_ground(at: Vector3) -> void:
 
 
 func _on_bit(beast: Beast) -> void:
-	if not in_the_water() or health <= 0.0:
+	if not in_the_water() or vitals.is_down():
 		return
 	if holder != beast:
 		_blows = 0
 	holder = beast
 	walker.held = true
-	health = maxf(health - float(BITES[beast.kind]), 0.0)
+	vitals.hit(BITES[beast.kind], beast)
 	_red.modulate.a = 0.55
 	_thump.play()
-	if health <= 0.0:
+	if vitals.is_down():
 		_fished_out()
 	else:
 		say("It has you! Hit it: left mouse or E.")
@@ -621,7 +618,7 @@ func _fished_out() -> void:
 	_black_text.text = "Fishermen pulled you out just in time"
 	await _fade(1.0)
 	_moor(hire, "hire")
-	health = HEALTH
+	vitals.restore()
 	_stand_on_pier()
 	_red.modulate.a = 0.0
 	await _fade(0.0)
@@ -643,9 +640,9 @@ func _process(delta: float) -> void:
 		_message_left -= delta
 		_message.visible = _message_left > 0.0
 	_red.modulate.a = move_toward(_red.modulate.a, 0.0, delta * 0.8)
-	_bar.size.x = 220.0 * health / HEALTH
-	_bar.color = Color(0.75, 0.15, 0.1).lerp(Color(0.25, 0.65, 0.25), health / HEALTH)
-	(_bar.get_parent() as Control).visible = health < HEALTH or life.hunting() != &""
+	_bar.size.x = 220.0 * vitals.health / Vitals.FULL
+	_bar.color = Color(0.75, 0.15, 0.1).lerp(Color(0.25, 0.65, 0.25), vitals.health / Vitals.FULL)
+	(_bar.get_parent() as Control).visible = vitals.health < Vitals.FULL or life.hunting() != &""
 	var words: Array = offer()
 	if not choices.is_empty():
 		var lines: PackedStringArray = ["Where to?"]

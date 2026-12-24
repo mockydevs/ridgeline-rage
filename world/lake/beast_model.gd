@@ -34,6 +34,7 @@ func build(p_kind: StringName) -> void:
 	hide.vertex_color_use_as_albedo = true
 	hide.vertex_color_is_srgb = true
 	hide.roughness = 0.38 if hippo else 0.5
+	hide.metallic_specular = 0.5 if hippo else 0.3
 	_grain(hide, hippo)
 	hide.cull_mode = BaseMaterial3D.CULL_DISABLED
 	var top: Color = Color(0.27, 0.21, 0.21) if hippo else Color(0.20, 0.21, 0.13)
