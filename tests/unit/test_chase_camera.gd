@@ -18,6 +18,15 @@ func _rig(start: Transform3D) -> Array:
 	return [root, bike, cam]
 
 
+func test_distant_valley_is_in_view() -> void:
+	var rig: Array = _rig(Transform3D.IDENTITY)
+	var camera: ChaseCamera = rig[2]
+	camera.snap()
+	check(camera.is_position_in_frustum(Vector3(0, -800, -21500)), "far escarpment visible")
+	check(camera.is_position_in_frustum(Vector3.UP), "near rider still visible")
+	(rig[0] as Node).free()
+
+
 ## Exact pose at time t for constant speed on a constant-rate turn, starting at the origin heading -Z.
 ## Heading is (sin phi, 0, -cos phi) with phi = yaw_rate * t, so the bike's -Z axis is its heading.
 func _pose_on_turn(t: float, speed: float, yaw_rate: float) -> Transform3D:

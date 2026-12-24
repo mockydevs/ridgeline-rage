@@ -175,10 +175,12 @@ class PauseMenu extends CanvasLayer:
 
 func _ready() -> void:
 	map = RideMap.new(start_map)
-	add_child(map.node)
+	# On return from the garage Terrain3D reads its saved camera during tree entry.
+	# The camera must already be in the tree for its global transform to be valid.
 	_camera = ChaseCamera.new()
 	add_child(_camera)
 	_camera.make_current()
+	add_child(map.node)
 	player_input = PlayerInput.new()
 	add_child(player_input)
 	_hud = RideHud.new()
