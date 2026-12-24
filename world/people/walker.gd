@@ -3,6 +3,8 @@ extends CharacterBody3D
 ## The player on foot: walks and runs over ground, kerbs and piers, and swims where the water is deep. Whoever owns it sets `wish`
 ## before each physics step.
 
+signal dipped(at: Vector3) ## a swimming hand has gone into the water
+
 const WALK: float = 1.6 ## m/s
 const RUN: float = 4.8
 const QUICKEN: float = 5.5 ## m/s^2
@@ -50,6 +52,7 @@ func setup(who: String) -> void:
 	add_child(person)
 	person.setup_as(who)
 	person.ground = _ground
+	person.motion.dipped.connect(func(at: Vector3) -> void: dipped.emit(at))
 
 
 func place(at: Vector3, face: Vector3) -> void:

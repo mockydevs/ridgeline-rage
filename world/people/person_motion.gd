@@ -4,6 +4,8 @@ extends RefCounted
 ## blended by speed. A foot stays where it is put down until it is lifted, on slopes and kerbs too,
 ## and somebody who stops or turns on the spot takes the small steps that needs.
 
+signal dipped(at: Vector3) ## a swimmer's hand has gone into the water there, in the world
+
 const BONES: Array[StringName] = [&"LeftUpperLeg", &"LeftLowerLeg", &"LeftFoot", &"RightUpperLeg", &"RightLowerLeg", &"RightFoot"]
 const GAITS: Array[StringName] = [&"walk_slow", &"walk", &"run_loop_b", &"run_loop_a"]
 const RUNS: Vector2 = Vector2(2.0, 2.7) ## m/s between which a quick walk becomes a run
@@ -50,6 +52,7 @@ var _stepping: PackedFloat32Array = [-1.0, -1.0] ## s into a step on the spot
 var _from: PackedVector3Array = [Vector3.ZERO, Vector3.ZERO]
 var _was := Vector3.INF
 var _hands := Vector2.INF
+var _out: Array[bool] = [false, false] ## hands that are over the water
 var _whole: Array[Transform3D] = []
 var _above: PackedInt32Array = []
 var _bone: Dictionary = {} ## name -> index
@@ -208,6 +211,14 @@ func _in_water(delta: float) -> Array[Transform3D]:
 	var lying: float = SURFACE - lerpf(0.13, 0.05, crawls) - chest.y * 0.75
 	pose[hips].origin = Vector3(0.0, lerpf(upright, lying, swims), lerpf(0.05, 0.35, swims))
 	_keep_under(pose, lerpf(-0.10, 0.0, crawls))
+	for side: int in 2:
+		var hand: Vector3 = _global(pose, _index("LeftHand" if side == 0 else "RightHand")).origin
+		if hand.y > SURFACE + 0.05:
+			_out[side] = true
+		elif _out[side] and hand.y < SURFACE:
+			_out[side] = false
+			if _water > 0.9:
+				dipped.emit(_node.global_transform * hand)
 	# How hard the arms pull: how fast the hands go back along the body.
 	var left: float = _whole[_index("LeftHand")].origin.z
 	var right: float = _whole[_index("RightHand")].origin.z
