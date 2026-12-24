@@ -6,6 +6,7 @@ extends RefCounted
 
 const TEST_PARK: StringName = &"test_park"
 const MAI_MAHIU: StringName = &"mai_mahiu"
+const HELLS_GATE: StringName = &"hells_gate"
 
 
 class Info extends RefCounted:
@@ -14,6 +15,7 @@ class Info extends RefCounted:
 	var half_extent: float ## m from the origin to the map's edge, in x and in z
 	var has_trail: bool
 	var make: Callable ## returns a new map node, not yet in the tree
+	var listed: bool = true ## whether players are offered it; others are still being built
 
 	func _init(p_id: StringName, p_title: String, p_half_extent: float, p_has_trail: bool, p_make: Callable) -> void:
 		id = p_id
@@ -26,18 +28,31 @@ class Info extends RefCounted:
 static var _maps: Array[Info] = []
 
 
-## In the order a menu shows them.
+## The maps to offer players, in the order a menu shows them.
 static func all() -> Array[Info]:
+	return every().filter(func(entry: Info) -> bool: return entry.listed)
+
+
+## Every map there is, those not yet offered included.
+static func every() -> Array[Info]:
 	if _maps.is_empty():
 		_maps.append(Info.new(MAI_MAHIU, "Mai Mahiu escarpment", 2048.0, true,
 				func() -> Node3D: return MaiMahiu.new()))
+		_add_place(HELLS_GATE, "Hell's Gate gorge", 2048.0, true)
 		_maps.append(Info.new(TEST_PARK, "Test park", 256.0, false, func() -> Node3D: return TestPark.new()))
 	return _maps
 
 
+## A place from world/places, offered to players once it has been approved.
+static func _add_place(id: StringName, title: String, half_extent: float, approved: bool = false) -> void:
+	var entry := Info.new(id, title, half_extent, true, func() -> Node3D: return RegionMap.new(id))
+	entry.listed = approved
+	_maps.append(entry)
+
+
 ## Null for an unknown id.
 static func info(id: StringName) -> Info:
-	for entry: Info in all():
+	for entry: Info in every():
 		if entry.id == id:
 			return entry
 	return null

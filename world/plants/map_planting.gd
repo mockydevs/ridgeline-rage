@@ -548,6 +548,8 @@ func _thicket(out: _Tile) -> void:
 func _boulders(out: _Tile) -> void:
 	var rng: RandomNumberGenerator = out.rng
 	var kinds: Array = _rules["boulders"]
+	# Optional: on a cliff nothing loose stays up.
+	var steepest: float = _rules["rock"].get("boulders_below_deg", 90.0)
 	var from: Vector2i = Vector2i((out.area.position / ROCK_STEP).floor()) - Vector2i.ONE
 	var to: Vector2i = Vector2i((out.area.end / ROCK_STEP).ceil()) + Vector2i.ONE
 	for column: int in range(from.x, to.x):
@@ -579,6 +581,8 @@ func _boulders(out: _Tile) -> void:
 				if not out.area.has_point(Vector2(x, z)) or not _solid_room(x, z, _radius[kind] * size):
 					continue
 				if is_low(x, z) and _tall[kind] * size > LOW_HEIGHT:
+					continue
+				if _slope(x, z) > steepest:
 					continue
 				var group: int = ROCK_BIG if _radius[kind] > 0.6 and name != "rock_slab" else ROCK_SMALL
 				out.add(kind, group, x, height_at(x, z) - 0.08 * size, z, Vector2(size, size), yaw, 0.6, tint)
