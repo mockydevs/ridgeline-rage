@@ -11,13 +11,10 @@ enum State { RIDING, WAITING, EMPTY, FALLEN_BIKE, FALLEN_PEOPLE }
 
 const VARIANTS: int = 8
 const MODEL: StringName = &"tumaini_150"
-const NEAR_BIKE: int = 3800 ## triangles at most, close by, for each part
-const NEAR_WHEEL: int = 800
-const NEAR_RIDER: int = 3000
-const NEAR_PASSENGER: int = 2700
-const FAR_BIKE: int = 520
+const FAR_BIKE: int = 520 ## triangles at most far off, for each part
 const FAR_RIDER: int = 420
 const FAR_PASSENGER: int = 380
+const HAIR: int = 500 ## triangles of an uncovered head of hair
 const PASSENGER_BACK: float = 0.36 ## m behind the rider
 const SHADER: String = """
 shader_type spatial;
@@ -83,13 +80,14 @@ class Soup extends RefCounted:
 	func count() -> int:
 		return tags.size()
 
-	## The same shape with no more than `most` triangles: corners in one small cube become one.
+	## The same shape with no more than `most` triangles: corners in one small cube become one. Each
+	## pass works on what the last one left, so only the first is over everything.
 	func thinned(most: int) -> Soup:
-		var cell: float = 0.012
 		var result: Soup = self
+		var cell: float = 0.022 * sqrt(float(count()) / maxf(most * 4.0, 1.0))
 		while result.count() > most:
-			result = _clustered(cell)
-			cell *= 1.22
+			result = result._clustered(cell)
+			cell *= 1.3
 		return result
 
 	func _clustered(cell: float) -> Soup:
@@ -136,11 +134,12 @@ static func material() -> ShaderMaterial:
 	return _material
 
 
-## Makes every look now, so that none has to be made while somebody is riding.
+## Makes the upright looks while the map loads, so that none has to be made while somebody is
+## riding. A fallen one is made when somebody is knocked over.
 static func warm() -> void:
 	for variant: int in VARIANTS:
-		for state: int in State.size():
-			look(variant, state as State)
+		for state: State in [State.RIDING, State.WAITING, State.EMPTY]:
+			look(variant, state)
 
 
 ## The meshes of one variant in one state. Near: "Body", "Wheel_F", "Wheel_R"; far: "Far".
@@ -155,11 +154,8 @@ static func look(variant: int, state: State) -> Dictionary:
 	var far := Soup.new()
 	var has_bike: bool = state != State.FALLEN_PEOPLE
 	if has_bike:
-		_append(near, (bike["body"] as Soup).thinned(NEAR_BIKE), Vector3.ZERO)
-		var whole := Soup.new()
-		for part: String in ["body", "front", "rear"]:
-			_append(whole, bike[part], bike.get(part + "_at", Vector3.ZERO))
-		_append(far, whole.thinned(FAR_BIKE), Vector3.ZERO)
+		_append(near, bike["body"], Vector3.ZERO)
+		_append(far, bike["far"], Vector3.ZERO)
 		var extras := Soup.new()
 		_lamps(extras, bike)
 		if state == State.RIDING or state == State.FALLEN_BIKE:
@@ -169,35 +165,35 @@ static func look(variant: int, state: State) -> Dictionary:
 		_append(near, extras, Vector3.ZERO)
 		_append(far, extras, Vector3.ZERO)
 	var passenger: bool = int(who["passenger"]) >= 0
-	var riders: Array = [] # [pose, body, helmet, near budget, far budget, where, is the passenger]
+	var riders: Array = [] # [pose, body, helmet, far budget, where, is the passenger]
 	match state:
 		State.RIDING:
-			riders.append(["ride_two" if passenger else "ride", "man", who["helmet"], NEAR_RIDER, FAR_RIDER, Vector3.ZERO, false])
+			riders.append(["ride_two" if passenger else "ride", "man", who["helmet"], FAR_RIDER, Vector3.ZERO, false])
 			if passenger:
-				riders.append(["pillion", who["body"], who["too"], NEAR_PASSENGER, FAR_PASSENGER, Vector3.ZERO, true])
+				riders.append(["pillion", who["body"], who["too"], FAR_PASSENGER, Vector3.ZERO, true])
 		State.WAITING:
-			riders.append(["wait", "man", who["helmet"], NEAR_RIDER, FAR_RIDER, Vector3.ZERO, false])
+			riders.append(["wait", "man", who["helmet"], FAR_RIDER, Vector3.ZERO, false])
 		State.FALLEN_PEOPLE:
 			# Sat on the verge to the left of the bike, getting their breath back.
-			riders.append(["sat", "man", who["helmet"], NEAR_RIDER, FAR_RIDER, Vector3(-1.15, 0.0, -0.2), false])
+			riders.append(["sat", "man", who["helmet"], FAR_RIDER, Vector3(-1.15, 0.0, -0.2), false])
 			if passenger:
-				riders.append(["sat", who["body"], who["too"], NEAR_PASSENGER, FAR_PASSENGER, Vector3(-1.2, 0.0, 0.75), true])
+				riders.append(["sat", who["body"], who["too"], FAR_PASSENGER, Vector3(-1.2, 0.0, 0.75), true])
 	for rider: Array in riders:
-		var figure: Soup = _person(rider[0], rider[1], rider[2])
-		_append(near, figure.thinned(rider[3]), rider[5], "p:" if rider[6] else "d:")
-		_append(far, figure.thinned(rider[4]), rider[5], "p:" if rider[6] else "d:")
+		var prefix: String = "p:" if rider[5] else "d:"
+		var figure: Dictionary = _person(rider[0], rider[1], rider[2], rider[3])
+		_append(near, figure["near"], rider[4], prefix)
+		_append(far, figure["far"], rider[4], prefix)
 	var made: Dictionary = {"Body": _mesh(near, variant), "Far": _mesh(far, variant)}
 	if has_bike:
-		made["Wheel_F"] = _mesh((bike["front"] as Soup).thinned(NEAR_WHEEL), variant)
-		made["Wheel_R"] = _mesh((bike["rear"] as Soup).thinned(NEAR_WHEEL), variant)
+		made["Wheel_F"] = _mesh(bike["front"], variant)
+		made["Wheel_R"] = _mesh(bike["rear"], variant)
 		made["wheels"] = [bike["front_at"], bike["rear_at"]]
 	_looks[key] = made
 	return made
 
 
 static func _append(into: Soup, from: Soup, at: Vector3, prefix: String = "") -> void:
-	for p: Vector3 in from.points:
-		into.points.append(p + at)
+	into.points.append_array(Transform3D(Basis.IDENTITY, at) * from.points)
 	into.normals.append_array(from.normals)
 	for tag: String in from.tags:
 		into.tags.append(prefix + tag)
@@ -241,6 +237,10 @@ static func _bike_parts() -> Dictionary:
 			"seat": visual.seat_transform().origin, "peg": visual.peg_transform(true).origin,
 			"grip": visual.grip_transform(true).origin}
 	visual.free()
+	var whole := Soup.new()
+	for part: String in ["body", "front", "rear"]:
+		_append(whole, _bike[part], _bike.get(part + "_at", Vector3.ZERO))
+	_bike["far"] = whole.thinned(FAR_BIKE)
 	return _bike
 
 
@@ -276,9 +276,9 @@ static func _gather(into: Soup, mesh: Mesh, surface: int, place: Transform3D, ta
 
 # ----- people -----
 
-## One rider in one of the poses, in bike space.
-static func _person(pose_name: String, body: String, helmet: bool) -> Soup:
-	var key: String = "%s_%s_%s" % [pose_name, body, helmet]
+## One rider in one of the poses, in bike space: {"near": Soup, "far": Soup}.
+static func _person(pose_name: String, body: String, helmet: bool, far_most: int) -> Dictionary:
+	var key: String = "%s_%s_%s_%d" % [pose_name, body, helmet, far_most]
 	if _people.has(key):
 		return _people[key]
 	var bike: Dictionary = _bike_parts()
@@ -334,26 +334,39 @@ static func _person(pose_name: String, body: String, helmet: bool) -> Soup:
 	pose.solve(intent, mounts)
 	pose.set_fingers(1.0)
 
-	var out := Soup.new()
-	var groups: PackedStringArray = ["Rider", "Head"]
+	# The rider model's own far level is what is seen close to here: these stand for a whole person
+	# in traffic, not for the player's own rider.
+	var near := Soup.new()
+	var chest_low: float = pose.joint[RiderPose.HIPS].y + 0.1
+	var chest_high: float = pose.joint[RiderPose.UPPER_CHEST].y + 0.13
+	var parts: Array[String] = ["Rider_LOD2", "Head_LOD2" if helmet else "Head_LOD1"]
 	if helmet:
-		groups.append("Helmet")
-	var meshes: Array[MeshInstance3D] = []
-	for group: String in groups:
-		var mesh := model.find_child(group + "_LOD1", true, false) as MeshInstance3D
+		parts.append("Helmet_LOD2")
+	for part: String in parts:
+		var mesh := model.find_child(part, true, false) as MeshInstance3D
 		if mesh != null:
-			meshes.append(mesh)
+			_skin(near, mesh, skeleton, to_figure, chest_low, chest_high)
+	var far: Soup = near.thinned(far_most)
 	if not helmet:
 		var hair := model.find_child("Hair_cornrows" if body == "woman" else "Hair_crop", true, false) as MeshInstance3D
 		if hair != null:
-			meshes.append(hair)
-	var chest_low: float = pose.joint[RiderPose.HIPS].y + 0.1
-	var chest_high: float = pose.joint[RiderPose.UPPER_CHEST].y + 0.13
-	for mesh: MeshInstance3D in meshes:
-		_skin(out, mesh, skeleton, to_figure, chest_low, chest_high)
+			var strands := Soup.new()
+			_skin(strands, hair, skeleton, to_figure, chest_low, chest_high)
+			_append(near, strands.thinned(HAIR), Vector3.ZERO)
 	model.free()
-	_people[key] = out
-	return out
+	var made: Dictionary = {"near": near, "far": far}
+	_people[key] = made
+	return made
+
+
+## A bone as posed, in skeleton space. Composed here: a skeleton outside the tree does not update.
+static func _posed(skeleton: Skeleton3D, bone: int) -> Transform3D:
+	var result: Transform3D = skeleton.get_bone_pose(bone)
+	var above: int = skeleton.get_bone_parent(bone)
+	while above >= 0:
+		result = skeleton.get_bone_pose(above) * result
+		above = skeleton.get_bone_parent(above)
+	return result
 
 
 ## A skinned mesh as it stands in the skeleton's present pose.
@@ -361,12 +374,23 @@ static func _skin(into: Soup, node: MeshInstance3D, skeleton: Skeleton3D, to_fig
 		chest_low: float, chest_high: float) -> void:
 	var skin: Skin = node.skin
 	var binds: Array[Transform3D] = []
+	# A helmet is not skinned: it rides on the head bone.
+	var rigid := Transform3D.IDENTITY
+	if skin == null:
+		var place: Transform3D = node.transform
+		var above: Node = node.get_parent()
+		while above != skeleton and not above is BoneAttachment3D:
+			place = (above as Node3D).transform * place
+			above = above.get_parent()
+		if above is BoneAttachment3D:
+			place = _posed(skeleton, skeleton.find_bone((above as BoneAttachment3D).bone_name)) * place
+		rigid = to_figure * place
 	if skin != null:
 		for i: int in skin.get_bind_count():
 			var bone: int = skin.get_bind_bone(i)
 			if bone < 0:
 				bone = skeleton.find_bone(skin.get_bind_name(i))
-			binds.append(to_figure * skeleton.get_bone_global_pose(bone) * skin.get_bind_pose(i))
+			binds.append(to_figure * _posed(skeleton, bone) * skin.get_bind_pose(i))
 	for surface: int in node.mesh.get_surface_count():
 		var material_: Material = node.mesh.surface_get_material(surface)
 		var slot: String = material_.resource_name if material_ != null else "hair"
@@ -376,6 +400,10 @@ static func _skin(into: Soup, node: MeshInstance3D, skeleton: Skeleton3D, to_fig
 		var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 		var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
 		var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+		if binds.is_empty():
+			for v: int in points.size():
+				points[v] = rigid * points[v]
+				normals[v] = (rigid.basis * normals[v]).normalized()
 		if not binds.is_empty() and arrays[Mesh.ARRAY_BONES] != null:
 			var bones: PackedInt32Array = arrays[Mesh.ARRAY_BONES]
 			var weights: PackedFloat32Array = arrays[Mesh.ARRAY_WEIGHTS]

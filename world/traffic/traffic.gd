@@ -102,6 +102,9 @@ static func for_map(map: RideMap, share: float = 1.0, seed_value: int = 1, race:
 		for line: Curve3D in lines:
 			roads = RoadNet.clear_of(roads, line.get_baked_points())
 	traffic.setup(roads, Callable(map.node, &"height_at"), seed_value)
+	# Behind the loading of the map, not in the middle of a ride.
+	if traffic.drawing:
+		BodaMeshes.warm()
 	for line: Curve3D in lines:
 		traffic.net.add_crossings(line.get_baked_points())
 	return traffic
@@ -188,8 +191,6 @@ func step(dt: float) -> void:
 		_clear_teleported(dt)
 		if not _staged:
 			_staged = true
-			if drawing:
-				BodaMeshes.warm()
 			BodaStages.fill(self)
 		_since_populate += dt
 		if _since_populate >= POPULATE:
