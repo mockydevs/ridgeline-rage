@@ -26,6 +26,7 @@ var normal: Vector3 = Vector3.UP
 var load: float = 0.0 ## newtons along the normal
 var slip_ratio: float = 0.0
 var slip_angle: float = 0.0 ## radians, positive when the patch slides right
+var long_use: float = 0.0 ## share of the tyre's grip taken by driving or braking
 var surface_id: StringName = &"hardpack"
 var spin: float = 0.0 ## rad/s, forward positive
 var spin_angle: float = 0.0 ## radians, wrapped
@@ -52,6 +53,7 @@ func clear() -> void:
 	load = 0.0
 	slip_ratio = 0.0
 	slip_angle = 0.0
+	long_use = 0.0
 	spin = 0.0
 	spin_angle = 0.0
 	kappa = 0.0

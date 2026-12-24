@@ -496,6 +496,8 @@ func _think(dt: float) -> void:
 			_absorb_speed += (ABSORB_STIFFNESS * (absorb - intent.absorb) - ABSORB_DAMPING * _absorb_speed) * h
 			intent.absorb = clampf(intent.absorb + _absorb_speed * h, -0.19, 0.07)
 
+	# Already eased by the bike, and nothing while it flies or lies.
+	intent.save = bike.balance.saving * bike.balance.saving_side
 	intent.upright = _upright * (1.0 - intent.stand)
 	intent.world_up = basis_.transposed() * Vector3.UP
 	_react(dt, lean, speed, load_, airborne)
