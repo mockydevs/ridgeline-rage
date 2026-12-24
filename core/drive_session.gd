@@ -100,6 +100,7 @@ func _ready() -> void:
 	view_car.name = "View"
 	car.add_child(view_car)
 	view_car.build(car)
+	CarExterior.attach(view_car, car)
 	lamps = CarLamps.new()
 	lamps.name = "Lamps"
 	car.add_child(lamps)
