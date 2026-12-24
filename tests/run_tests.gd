@@ -1,6 +1,7 @@
 extends SceneTree
 ## Headless runner. Use tests/run_tests.sh, which also fails on script errors.
 ## Optional filters: -- <part of file name>... runs the files that match any of them, in one process.
+## --part=1/2 runs every second file of those, and --part=2/2 the others, for two processes side by side.
 
 const TEST_DIR: String = "res://tests/unit"
 
@@ -10,11 +11,24 @@ func _initialize() -> void:
 
 
 func _run() -> void:
-	var args: PackedStringArray = OS.get_cmdline_user_args()
+	var args: PackedStringArray = []
+	var part: int = 0
+	var parts: int = 1
+	for arg: String in OS.get_cmdline_user_args():
+		if arg.begins_with("--part="):
+			var numbers: PackedStringArray = arg.trim_prefix("--part=").split("/")
+			part = int(numbers[0]) - 1
+			parts = int(numbers[1])
+		else:
+			args.append(arg)
+	var at: int = -1
 	var total: int = 0
 	var failed: int = 0
 	for file: String in DirAccess.get_files_at(TEST_DIR):
 		if not (file.begins_with("test_") and file.ends_with(".gd")) or not _wanted(file, args):
+			continue
+		at += 1
+		if at % parts != part:
 			continue
 		var script: GDScript = load(TEST_DIR.path_join(file))
 		if script == null or not script.can_instantiate():
