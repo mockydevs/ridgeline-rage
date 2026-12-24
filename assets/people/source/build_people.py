@@ -256,6 +256,54 @@ def paint_eyes(source, name, size):
     picture(save_pixels(rgb, name), name, size)
 
 
+def hang(worn, w, index):
+    """A narrow skirt is one tube: at each height all of it goes along with the legs as much, and the middle with
+    both alike, so that the hem stays a line when the legs part."""
+    left, right = index["LeftUpperLeg"], index["RightUpperLeg"]
+    x, z = worn[:, 0] - np.median(worn[:, 0]), worn[:, 2]
+    legs = w[:, left] + w[:, right]
+    leans = np.sign((x * (w[:, right] - w[:, left])).sum())
+    wide = np.abs(x).max()
+    levels = np.linspace(z.min(), z.max(), 16)
+    step = levels[1] - levels[0]
+    share = []
+    for level in levels:
+        at = (np.abs(z - level) < step) & (np.abs(x) > wide * 0.25)
+        share.append(np.percentile(legs[at], 92) if at.any() else np.nan)
+    share = np.array(share)
+    good = ~np.isnan(share)
+    share = np.interp(z, levels[good], share[good])
+    side = likeness.smoothstep(x * leans, -wide * 0.26, wide * 0.26)
+    new = w.copy()
+    rest = np.delete(np.arange(w.shape[1]), [left, right])
+    others = w[:, rest].sum(axis=1)
+    new[:, index["Hips"]] += np.where(others < 1e-3, 1e-3, 0)
+    others = new[:, rest].sum(axis=1)
+    new[:, rest] *= ((1 - share) / others)[:, None]
+    new[:, right] = share * side
+    new[:, left] = share * (1 - side)
+    # The waistband stays with the hips.
+    top = likeness.smoothstep(z, z.min() + 0.35 * np.ptp(z), z.min() + 0.70 * np.ptp(z))[:, None]
+    return w * top + new * (1 - top)
+
+
+def flat_sole(p, faces):
+    """Trainers stand on all of their sole, without the heel of a leather shoe."""
+    down = np.zeros(len(p))
+    for f in faces:
+        n = np.cross(p[f[1]] - p[f[0]], p[f[-1]] - p[f[0]])
+        down[f] += n[2] / max(np.linalg.norm(n), 1e-12)
+    low = p[:, 2].min()
+    tall = np.ptp(p[:, 2])
+    under = (p[:, 2] < low + 0.030) & (down < -0.8)
+    ahead = p[:, 1].max() - p[:, 1]
+    p = p.copy()
+    # The toes stay a little off the ground.
+    p[under, 2] = low + 0.010 * likeness.smoothstep(0.045 - ahead[under], 0.0, 0.045)
+    print("  sole", int(under.sum()), "of", len(p), "tall %.3f" % tall)
+    return p
+
+
 def hairline(rgb, points, faces, corners, hair, colour, eyes):
     """Short hairs on the skin where the hair begins, each as long as it likes, so that it does not end like a cap.
     hair: points on it that are not cut out. eyes: their height; lower down hair only hangs over the skin."""
@@ -1120,6 +1168,8 @@ def build(name):
             w[:, index["Head"]] = 1.0
         if piece[0] == "Clothes":
             w = soft_weights(piece[2], w, 5)
+        if piece[0] == "Skirt":
+            w = hang(piece[1], w / w.sum(axis=1, keepdims=True), index)
         stacked_weights.append(w / w.sum(axis=1, keepdims=True))
     everything = np.concatenate(stacked)
     all_weights = np.concatenate(stacked_weights)
@@ -1145,6 +1195,10 @@ def build(name):
             lift[2] = -everything[start:end, 2].min()
         piece.append((start, end))
         start = end
+    if like and "shoes" in like.d:
+        for piece in pieces:
+            if piece[0] == "Shoes":
+                everything[piece[-1][0]:piece[-1][1]] = flat_sole(everything[piece[-1][0]:piece[-1][1]], piece[2])
     everything += lift
     for b in bones.values():
         b[0] = (b[0] - centre) * scale + lift

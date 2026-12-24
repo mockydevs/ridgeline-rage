@@ -752,6 +752,8 @@ func _light_faces(on: bool) -> void:
 		lamp.spot_angle_attenuation = 0.6
 		lamp.shadow_enabled = n == 0
 		lamp.shadow_blur = 2.5
+		lamp.shadow_bias = 0.09
+		lamp.shadow_normal_bias = 2.5
 		lamp.position = middle + [Vector3(-1.1, 0.95, -2.0), Vector3(-1.7, 0.7, 1.1)][n]
 		hire.add_child(lamp)
 		lamp.look_at(hire.global_transform * middle)
