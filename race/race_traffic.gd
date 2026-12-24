@@ -14,8 +14,8 @@ const SQUEEZE_SPEED: float = 4.0
 const ROUND_END: float = 4.0 ## m off the trail a rider will go to get round the end of a standing vehicle
 const MOVING: float = 1.0 ## m/s over which a vehicle is judged by where it will be
 const LOOK_AHEAD: float = 40.0 ## m of line watched for vehicles about to cross it
-const STOP_SHORT: float = 3.0 ## m short of a vehicle that a rider waits
-const EASY_BRAKING: float = 3.5 ## m/s^2
+const STOP_SHORT: float = 4.0 ## m short of a vehicle that a rider waits
+const EASY_BRAKING: float = 2.5 ## m/s^2; the rider lags behind what is asked, so it is asked early
 
 
 ## Something in the way: a bike, or a rider on the ground or on foot.
@@ -42,11 +42,20 @@ class Thing extends RefCounted:
 		return Thing.new(bike.global_position, bike.linear_velocity, forward.normalized() * (1.0 if lying else 0.6),
 				0.45 if lying else OWN_HALF, lying)
 
-	static func of_vehicle(vehicle: TrafficVehicle) -> Thing:
-		var forward: Vector3 = -vehicle.basis.z
+	## A road vehicle, and whatever it is pulling.
+	static func of_vehicle(vehicle: TrafficVehicle) -> Array[Thing]:
+		var parts: Array[Thing] = [_box(vehicle.position, vehicle.velocity, vehicle.basis, vehicle.size.x, vehicle.size.z)]
+		if vehicle.trailer != null:
+			var middle: Vector3 = vehicle.trailer_position \
+					+ vehicle.trailer_basis.z * Traffic.trailer_middle(vehicle.trailer)
+			parts.append(_box(middle, vehicle.velocity, vehicle.trailer_basis, vehicle.trailer.width,
+					vehicle.trailer.length))
+		return parts
+
+	static func _box(p_position: Vector3, p_velocity: Vector3, p_basis: Basis, width: float, p_length: float) -> Thing:
+		var forward: Vector3 = -p_basis.z
 		forward.y = 0.0
-		var thing := Thing.new(vehicle.position, vehicle.velocity, forward.normalized() * vehicle.size.z * 0.5,
-				vehicle.size.x * 0.5)
+		var thing := Thing.new(p_position, p_velocity, forward.normalized() * p_length * 0.5, width * 0.5)
 		thing.solid = true
 		return thing
 

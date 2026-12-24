@@ -366,6 +366,8 @@ func _think(delta: float) -> void:
 	if traffic != null:
 		for vehicle: TrafficVehicle in traffic.vehicles:
 			scene.traffic.append(vehicle.position)
+			if vehicle.trailer != null:
+				scene.traffic.append(vehicle.trailer_position)
 	one.temper.think(scene)
 	one.temper_usec += Time.get_ticks_usec() - started
 
@@ -426,7 +428,7 @@ func _give_way(delta: float) -> void:
 	if traffic != null:
 		for vehicle: TrafficVehicle in traffic.vehicles:
 			if vehicle.position.distance_squared_to(one.bike.global_position) < 100.0 * 100.0:
-				others.append(RaceTraffic.Thing.of_vehicle(vehicle))
+				others.append_array(RaceTraffic.Thing.of_vehicle(vehicle))
 	var room: float = SHORTCUT_ROOM if one.route.on_shortcut(driver.progress) \
 			else _map.half_width(one.main_progress()) - EDGE_ROOM
 	var chosen: Vector2 = RaceTraffic.choose(one.line, maxf(driver.progress, 0.0), one.bike.global_position,
