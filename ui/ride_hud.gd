@@ -15,7 +15,7 @@ const BASE_TEXT_FONT: int = 22
 const BASE_PANEL_WIDTH: float = 340.0
 const BASE_MARGIN: float = 16.0
 const BASE_BAR_HEIGHT: float = 14.0
-const CONTROLS_TEXT: String = "Controls\nW / right trigger: throttle\nS / left trigger: front brake, plus part of the rear\nSpace / A: rear brake\nA D / left stick: steer\nUp Down / left stick: weight\nShift Ctrl / D-pad: gear up / down\nQ E / LB RB: punch left / right, hold to kick\nSteer into a close rider and attack: shove\nF / B: block\nBackspace / Back: reset bike\nF1: hide this list"
+const CONTROLS_TEXT: String = "Controls\nW / right trigger: throttle\nS / left trigger: front brake, plus part of the rear\nSpace / A: rear brake\nA D / left stick: steer\nUp Down / left stick: weight\nShift Ctrl / D-pad: gear up / down\nQ E / LB RB: punch left / right, hold to kick\nSteer into a close rider and attack: shove\nF / B: block\nBackspace / Back: reset bike\nL / right stick: tap to flash, hold for high beam\nZ C / X Y buttons: indicate left / right\nX / left stick: hazard lights\nF1: hide this list"
 
 var speed_label: Label
 var gear_label: Label
@@ -27,6 +27,7 @@ var front_susp_bar: ProgressBar
 var rear_susp_bar: ProgressBar
 var surface_label: Label
 var help_panel: PanelContainer
+var tell_tales: TellTales
 
 var speed_kmh: float = 0.0
 var lean_degrees: float = 0.0 ## right positive
@@ -93,6 +94,14 @@ func show_state(state: BikeState, throttle: float, brake: float, surface_id: Str
 	rear_susp_bar.value = _fraction(state.rear_compression, _spec.rear_travel) * 100.0
 
 	surface_label.text = str(surface_id).capitalize()
+
+
+## The warning lights a dash has: indicators and high beam.
+func show_lamps(lights: BikeLights) -> void:
+	if lights == null:
+		tell_tales.set_lit(false, false, false)
+	else:
+		tell_tales.set_lit(lights.left_level > 0.5, lights.right_level > 0.5, lights.high_level > 0.5)
 
 
 func toggle_help() -> void:
@@ -173,6 +182,9 @@ func _build() -> void:
 	surface_label = _label(BASE_TEXT_FONT)
 	_column.add_child(surface_label)
 
+	tell_tales = TellTales.new()
+	_column.add_child(tell_tales)
+
 	help_panel = PanelContainer.new()
 	help_panel.add_theme_stylebox_override("panel", _box(Color(0.0, 0.0, 0.0, 0.7), 10))
 	help_panel.set_anchors_preset(Control.PRESET_TOP_LEFT)
@@ -235,7 +247,43 @@ func _apply_scale() -> void:
 	_column.custom_minimum_size = Vector2(BASE_PANEL_WIDTH * _scale, 0.0)
 	for bar: ProgressBar in _bars:
 		bar.custom_minimum_size = Vector2(0.0, BASE_BAR_HEIGHT * _scale)
+	tell_tales.custom_minimum_size = Vector2(0.0, 30.0 * _scale)
 	_panel.offset_right = -BASE_MARGIN * _scale
 	_panel.offset_bottom = -BASE_MARGIN * _scale
 	help_panel.offset_left = BASE_MARGIN * _scale
 	help_panel.offset_top = BASE_MARGIN * _scale
+
+
+## Green arrows for the indicators and the blue lamp for high beam, dim until lit.
+class TellTales extends Control:
+	var left: bool = false
+	var right: bool = false
+	var high: bool = false
+
+	func set_lit(p_left: bool, p_right: bool, p_high: bool) -> void:
+		if p_left != left or p_right != right or p_high != high:
+			left = p_left
+			right = p_right
+			high = p_high
+			queue_redraw()
+
+	func _draw() -> void:
+		var s: float = size.y / 30.0
+		var mid: float = size.y * 0.5
+		var centre: float = size.x * 0.5
+		for side: float in [-1.0, 1.0]:
+			var lit: bool = left if side < 0.0 else right
+			var x: float = centre + side * 56.0 * s
+			var arrow := PackedVector2Array([Vector2(x + side * 17 * s, mid), Vector2(x, mid - 12 * s), Vector2(x, mid - 5 * s),
+				Vector2(x - side * 13 * s, mid - 5 * s), Vector2(x - side * 13 * s, mid + 5 * s), Vector2(x, mid + 5 * s),
+				Vector2(x, mid + 12 * s)])
+			draw_colored_polygon(arrow, Color(0.2, 1.0, 0.35) if lit else Color(1, 1, 1, 0.14))
+		var colour: Color = Color(0.25, 0.55, 1.0) if high else Color(1, 1, 1, 0.14)
+		var bowl := PackedVector2Array()
+		for i: int in 13:
+			var a: float = -PI * 0.5 + PI * i / 12.0
+			bowl.append(Vector2(centre + 2 * s + cos(a) * 11 * s, mid + sin(a) * 10 * s))
+		draw_colored_polygon(bowl, colour)
+		for row: int in 4:
+			var y: float = mid + (row - 1.5) * 5.5 * s
+			draw_line(Vector2(centre - 18 * s, y), Vector2(centre - 3 * s, y), colour, 2.2 * s)

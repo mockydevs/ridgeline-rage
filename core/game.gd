@@ -97,6 +97,7 @@ func _show_menu() -> void:
 	menu.map_id = profile.map if profile.has_ridden_choice else MapCatalog.MAI_MAHIU
 	menu.mode = profile.mode
 	menu.skill = profile.rival_skill
+	menu.time = profile.time
 	menu.ride_chosen.connect(_on_menu_ride)
 	menu.garage_requested.connect(_on_menu_garage)
 	menu.quit_requested.connect(quit_game)
@@ -109,6 +110,7 @@ func _keep_choice() -> void:
 	profile.map = menu.map_id
 	profile.mode = menu.mode
 	profile.rival_skill = menu.skill
+	profile.time = menu.time
 	profile.has_ridden_choice = true
 	if not profile.path.is_empty():
 		profile.save_to(profile.path)
@@ -217,6 +219,7 @@ func _start_ride(build: BikeBuild) -> void:
 	session.start_map = profile.map
 	session.start_mode = profile.mode
 	session.rival_skill = profile.rival_skill
+	session.start_time = profile.time
 	session.catch_up = true
 	session.menu_requested.connect(_on_menu_requested)
 	session.garage_requested.connect(_on_garage_requested)

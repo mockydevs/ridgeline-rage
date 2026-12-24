@@ -1,0 +1,119 @@
+class_name TimeOfDay
+extends RefCounted
+## Day, dusk or night over a map. Day is the map as built (a late afternoon); the others repaint its
+## sky, turn its sun into a low one or a moon and close the light down.
+##
+## Anything that switches lamps on by the hour asks is_dark().
+
+const DAY: StringName = &"day"
+const DUSK: StringName = &"dusk"
+const NIGHT: StringName = &"night"
+const TITLES: Dictionary[StringName, String] = {DAY: "Day", DUSK: "Dusk", NIGHT: "Night"}
+
+static var current: StringName = DAY
+
+const NIGHT_SKY: String = """
+shader_type sky;
+
+uniform vec3 moon_toward = vec3(-0.6, 0.55, 0.3);
+
+float hash(vec3 p) {
+	p = fract(p * 0.3183099 + vec3(0.71, 0.113, 0.419));
+	p *= 17.0;
+	return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+}
+
+void sky() {
+	float up = clamp(EYEDIR.y, 0.0, 1.0);
+	vec3 col = mix(vec3(0.016, 0.026, 0.05), vec3(0.002, 0.004, 0.014), pow(up, 0.45));
+	if (EYEDIR.y < 0.0) col = vec3(0.006, 0.008, 0.012);
+	// The Milky Way, a faint ragged band.
+	float band = exp(-pow(dot(EYEDIR, normalize(vec3(0.5, 0.35, -0.8))) * 4.5, 2.0));
+	col += vec3(0.006, 0.007, 0.011) * band * (0.5 + hash(floor(EYEDIR * 60.0)) * 0.7) * up;
+	if (!AT_CUBEMAP_PASS && EYEDIR.y > 0.0) {
+		vec3 cell = floor(EYEDIR * 230.0);
+		float h = hash(cell);
+		float threshold = 0.9965 - band * 0.004;
+		if (h > threshold) {
+			vec3 middle = (cell + 0.3 + 0.4 * vec3(hash(cell + 1.0), hash(cell + 2.0), hash(cell + 3.0))) / 230.0;
+			float away = length(EYEDIR - normalize(middle)) * 230.0;
+			float bright = pow((h - threshold) / (1.0 - threshold), 3.0);
+			col += mix(vec3(0.75, 0.82, 1.0), vec3(1.0, 0.9, 0.75), hash(cell + 4.0)) * (0.12 + bright * 1.3)
+				* smoothstep(0.45, 0.12, away) * smoothstep(0.0, 0.12, EYEDIR.y);
+		}
+		float moon = acos(clamp(dot(EYEDIR, normalize(moon_toward)), -1.0, 1.0));
+		col += vec3(0.8, 0.84, 0.9) * smoothstep(0.0135, 0.0115, moon) * (0.75 + 0.25 * hash(floor(EYEDIR * 420.0)));
+		col += vec3(0.02, 0.026, 0.04) * exp(-moon * 16.0);
+	}
+	COLOR = col;
+}
+"""
+
+
+## Whether headlamps are wanted.
+static func is_dark() -> bool:
+	return current != DAY
+
+
+static func known(id: StringName) -> bool:
+	return TITLES.has(id)
+
+
+## Call once a map is in the tree. A freshly built map is in daylight, so day changes nothing.
+static func apply(map: Node, id: StringName) -> void:
+	current = id if known(id) else DAY
+	if current == DAY:
+		return
+	var world := map.find_child("Sky", false, false) as WorldEnvironment
+	var sun := map.find_child("Sun", false, false) as DirectionalLight3D
+	if world == null or sun == null:
+		return
+	var disc := map.find_child("SunDisc", false, false) as DirectionalLight3D
+	var env: Environment = world.environment
+	if current == DUSK:
+		_dusk(env, sun, disc)
+	else:
+		_night(env, sun, disc)
+
+
+static func _dusk(env: Environment, sun: DirectionalLight3D, disc: DirectionalLight3D) -> void:
+	var sky := env.sky.sky_material as ProceduralSkyMaterial
+	sky.sky_top_color = Color(0.09, 0.13, 0.30)
+	sky.sky_horizon_color = Color(0.78, 0.40, 0.24)
+	sky.sky_curve = 0.16
+	sky.ground_horizon_color = Color(0.34, 0.22, 0.24)
+	sky.ground_bottom_color = Color(0.09, 0.07, 0.07)
+	sky.sun_angle_max = 14.0
+	env.ambient_light_energy = 0.62
+	env.fog_light_color = Color(0.30, 0.21, 0.27)
+	env.fog_depth_begin = 500.0
+	env.fog_depth_end = 14000.0
+	sun.basis = Basis.looking_at(Vector3(0.95, -0.11, -0.3).normalized())
+	sun.light_color = Color(1.0, 0.48, 0.22)
+	sun.light_energy = 0.75
+	if disc != null:
+		disc.basis = sun.basis
+		disc.light_color = Color(1.0, 0.42, 0.15)
+		disc.light_energy = 3.0
+
+
+static func _night(env: Environment, sun: DirectionalLight3D, disc: DirectionalLight3D) -> void:
+	var moon_toward := Vector3(-0.62, 0.55, 0.36).normalized()
+	var shader := Shader.new()
+	shader.code = NIGHT_SKY
+	var material := ShaderMaterial.new()
+	material.shader = shader
+	material.set_shader_parameter(&"moon_toward", moon_toward)
+	env.sky.sky_material = material
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color(0.30, 0.40, 0.66)
+	env.ambient_light_energy = 0.16
+	env.fog_light_color = Color(0.014, 0.022, 0.042)
+	env.fog_depth_begin = 120.0
+	env.fog_depth_end = 6000.0
+	env.fog_sun_scatter = 0.0
+	sun.basis = Basis.looking_at(-moon_toward)
+	sun.light_color = Color(0.55, 0.68, 1.0)
+	sun.light_energy = 0.13
+	if disc != null:
+		disc.visible = false
