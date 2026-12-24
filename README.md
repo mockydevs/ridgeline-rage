@@ -43,6 +43,9 @@ Windows may say it protected your PC, because the installer is not signed yet. C
 | Change bike (free ride) | N / P | D-pad left / right |
 | Punch left / right (hold to kick) | Q / E | LB / RB |
 | Block | F | B |
+| Headlamp: tap to flash, hold for high / low beam | L | Right stick press |
+| Indicate left / right | Z / C | X / Y |
+| Hazard lights | X | Left stick press |
 | Riding help (assist level) | T | |
 | Jump to a place on the map (free ride) | 1 to 9, 0 | |
 | Pause, garage and main menu | Esc | Start |

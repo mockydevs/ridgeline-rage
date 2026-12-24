@@ -21,6 +21,7 @@ var assist: int = 1 ## Bike.Assist
 var map: StringName = MapCatalog.TEST_PARK
 var mode: StringName = &"free" ## "free" or "race"
 var rival_skill: StringName = &"normal"
+var time: StringName = TimeOfDay.DAY
 var has_ridden_choice: bool = false ## false until a map has been chosen: a menu then offers its own
 ## Where this profile was loaded from. Empty for one made in code, which screens then do not save.
 var path: String = ""
@@ -80,6 +81,7 @@ func _to_data() -> Dictionary:
 		data["map"] = String(map)
 		data["mode"] = String(mode)
 		data["rival_skill"] = String(rival_skill)
+		data["time"] = String(time)
 	return data
 
 
@@ -109,6 +111,9 @@ func _apply(data: Dictionary) -> void:
 	var level_name: Variant = data.get("rival_skill")
 	if level_name is String and level_name.length() <= MAX_TEXT and RivalRace.SKILLS.has(StringName(level_name)):
 		rival_skill = StringName(level_name)
+	var hour: Variant = data.get("time")
+	if hour is String and hour.length() <= MAX_TEXT and TimeOfDay.known(StringName(hour)):
+		time = StringName(hour)
 	var looks: Variant = data.get("rider")
 	if looks is Dictionary:
 		rider = _clean(looks, 0)
