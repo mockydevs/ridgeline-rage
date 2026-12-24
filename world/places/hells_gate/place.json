@@ -1,0 +1,53 @@
+{
+	"title": "Hell's Gate gorge",
+	"centre": [-0.92307, 36.32011],
+	"zero": 1160,
+	"regions": [4, 4],
+	"seed": 1200,
+	"osm": "hells_gate.json",
+	"ground": {
+		"soil": ["dust", "grass"],
+		"tint": [0.97, 0.93, 0.87],
+		"bush": [0.02, 0.28],
+		"gully": 1.0,
+		"rough": 0.5,
+		"stream": 0.7,
+		"cliffs": {"reach": 56, "from": 32, "width": 0.5, "strength": 0.85, "bed": 13}
+	},
+	"trail": {
+		"through": [[120, -1200], [-564, -1290], [-610, -900], [-834, -420], [-726, 64], [-390, 448], [-234, 832], [-60, 1130], [30, 1420], [-120, 1792], [-190, 1950]],
+		"steep": 0.17, "half": 2.2, "down": 0.24, "up": 0.16, "jumps": 6, "meander": 6,
+		"surface": ["dust", "gravel"],
+		"zones": {"rim": 0.06, "descent": 0.14, "gorge_mouth": 0.32, "narrows": 0.52, "red_walls": 0.7, "river_bed": 0.86}
+	},
+	"look": {
+		"macro": [[1.0, 0.94, 0.86], [0.9, 0.88, 0.86]],
+		"green_heights": [5000, 5100],
+		"sky": {"top": [0.20, 0.39, 0.70], "horizon": [0.72, 0.75, 0.79]},
+		"haze": {"colour": [0.66, 0.68, 0.73], "begin": 1200, "end": 26000},
+		"sun": {"towards": [0.62, -0.62, -0.48], "colour": [1.0, 0.91, 0.76], "energy": 1.9},
+		"far": {"grass": [0.55, 0.46, 0.29], "soil": [0.50, 0.38, 0.25], "rock": [0.55, 0.40, 0.29], "bush": [0.05, 0.4]}
+	},
+	"plants": {
+		"seed": 1200,
+		"valley_floor": {"height": [5000, 5100], "slope_deg": [9, 20]},
+		"rock": {"surfaces": ["dry_rock"], "slope_deg": [38, 50]},
+		"bush": {
+			"kinds": ["leleshwa_a", "bush_searsia", "leleshwa_b", "thorn_scrub"],
+			"dull": ["leleshwa_a", "leleshwa_b"],
+			"greens": [[1.0, 1.0, 0.9], [1.12, 1.06, 0.82], [1.06, 0.98, 0.78], [0.95, 0.96, 0.9]]
+		},
+		"trees": {
+			"escarpment": {"acacia_b": 0.05, "tree_lone": 0.03, "euphorbia_a": 0.02},
+			"floor": {"acacia_a": 0.05, "acacia_b": 0.04, "acacia_c": 0.03, "euphorbia_a": 0.01, "dead_tree": 0.012}
+		},
+		"floor_shrubs": {"leleshwa_a": 0.45, "leleshwa_b": 0.2, "thorn_scrub": 0.4, "whistling_thorn": 0.35, "aloe": 0.08},
+		"boulders": ["boulder_b", "boulder_c", "boulder_d", "boulder_d", "boulder_e", "rock_slab"],
+		"grass": {
+			"green": ["grass_verge_b", "grass_tuft", "grass_straw"],
+			"dry": [["grass_red_oat", "grass_oat_pale", "grass_straw"], ["grass_straw", "grass_oat_pale", "grass_dry"], ["grass_grey", "grass_dry", "grass_tuft"]],
+			"verge": ["grass_straw", "grass_verge_b"],
+			"green_tint": [0.92, 0.96, 0.72], "dry_tint": [1.08, 0.99, 0.84], "verge_tint": [1.03, 1.0, 0.86]
+		}
+	}
+}

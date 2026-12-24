@@ -1,0 +1,293 @@
+'use strict';
+// Builds the map_data folder of one place from its place.json.
+// Usage: node world/region/source/bake.js <place id> <folder with the .hgt files and the place's OpenStreetMap file> [top_view.png]
+// Heights: U.S. Geological Survey SRTM. Roads, streams, buildings: © OpenStreetMap contributors.
+const fs = require('fs');
+const path = require('path');
+const { clamp, lerp, smooth, noise, fbm, resample, blur } = require('./util.js');
+const { natural, doubled } = require('./ground.js');
+const { buildGrid, route } = require('./route.js');
+const { meander, design, features } = require('./trail.js');
+const png = require('./png.js');
+const { run, shared } = require('./parallel.js');
+
+const started = Date.now();
+const log = text => console.log(`${((Date.now() - started) / 1000).toFixed(1)}s ${text}`);
+const [, , id, folder, picture] = process.argv;
+const HOME = path.join(__dirname, '..', '..', 'places', id), OUT = path.join(HOME, 'map_data');
+const place = JSON.parse(fs.readFileSync(path.join(HOME, 'place.json'), 'utf8'));
+const geo = require('./geo.js').open(folder, place);
+const seed = place.seed;
+
+// --- the ground as it lies ---
+const size = place.regions.map(v => v * 1024), [W, D] = size, HX = W / 2, HZ = D / 2;
+const nat = natural(geo, size, { seed, ...place.ground }, { folder, place });
+let lowest = Infinity, highest = -Infinity;
+for (const v of nat.height) { lowest = Math.min(lowest, v); highest = Math.max(highest, v); }
+// Heights are rounded to these, in metres: as fine as wheels can feel on the lines, coarser elsewhere.
+const STEP = 1 / 64, COARSE_STEP = 1 / 16;
+const base = nat.height.map(v => Math.round(v / COARSE_STEP) * COARSE_STEP);
+log(`ground ${lowest.toFixed(0)} to ${highest.toFixed(0)} m`);
+
+const col = x => clamp(Math.round(x + HX), 0, W - 1), row = z => clamp(Math.round(z + HZ), 0, D - 1);
+const postAt = (x, z) => row(z) * W + col(x);
+function sample(grid, x, z) {
+	const gx = clamp(x + HX, 0, W - 1.001), gz = clamp(z + HZ, 0, D - 1.001), c = gx | 0, r = gz | 0, u = gx - c, v = gz - r, i = r * W + c;
+	return lerp(lerp(grid[i], grid[i + 1], u), lerp(grid[i + W], grid[i + W + 1], u), v);
+}
+const inside = (x, z) => Math.abs(x) < HX && Math.abs(z) < HZ;
+
+// Nearest line to every post within reach: distance, side, and where along it.
+function corridor(lines, reach) {
+	const dist = new Float32Array(W * D).fill(1e9), side = new Float32Array(W * D), which = new Int32Array(W * D).fill(-1), touched = [], legs = [];
+	for (const line of lines) for (let k = 0; k + 1 < line.points.length; k++) {
+		const a = line.points[k], b = line.points[k + 1], dx = b.x - a.x, dz = b.z - a.z, len2 = dx * dx + dz * dz || 1e-9, n = legs.push([line, a, b]) - 1;
+		if (Math.max(a.x, b.x) < -HX - reach || Math.min(a.x, b.x) > HX + reach || Math.max(a.z, b.z) < -HZ - reach || Math.min(a.z, b.z) > HZ + reach) continue;
+		for (let z = row(Math.min(a.z, b.z) - reach); z <= row(Math.max(a.z, b.z) + reach); z++) for (let x = col(Math.min(a.x, b.x) - reach); x <= col(Math.max(a.x, b.x) + reach); x++) {
+			const wx = x - HX - a.x, wz = z - HZ - a.z, t = clamp((wx * dx + wz * dz) / len2, 0, 1), d = Math.hypot(wx - dx * t, wz - dz * t), i = z * W + x;
+			if (d > reach || d >= dist[i]) continue;
+			if (which[i] < 0) touched.push(i);
+			dist[i] = d; which[i] = n; side[i] = (dx * wz - dz * wx >= 0 ? 1 : -1) * d;
+		}
+	}
+	const at = i => {
+		const [line, a, b] = legs[which[i]], dx = b.x - a.x, dz = b.z - a.z;
+		return { line, a, b, t: clamp(((i % W - HX - a.x) * dx + (((i / W) | 0) - HZ - a.z) * dz) / (dx * dx + dz * dz || 1e-9), 0, 1) };
+	};
+	return { dist, side, touched, at };
+}
+// Something that changes slowly, worked out every 4 m and read between.
+function field(fn) {
+	const n = 4, w = W / n + 2, d = D / n + 2, g = new Float32Array(w * d);
+	for (let z = 0; z < d; z++) for (let x = 0; x < w; x++) g[z * w + x] = fn(x * n - HX, z * n - HZ);
+	return (x, z) => {
+		const gx = (x + HX) / n, gz = (z + HZ) / n, c = gx | 0, r = gz | 0, i = r * w + c;
+		return lerp(lerp(g[i], g[i + 1], gx - c), lerp(g[i + w], g[i + w + 1], gx - c), gz - r);
+	};
+}
+const bench = (h, y, d, half, cut, fill) => d <= half ? y : h > y ? Math.min(h, y + (d - half) * cut) : Math.max(h, y - (d - half) * fill);
+
+// --- streams, dry for most of the year: a soft bed, which the 2 m grid can hold ---
+const streams = geo.ways.filter(w => w.water).map(w => ({ points: resample(w.points, 4).map(p => ({ x: p[0], z: p[1] })) }));
+const beds = corridor(streams, 9);
+for (const i of beds.touched) {
+	const x = i % W, z = (i / W) | 0, j = (z >> 1) * (W / 2) + (x >> 1);
+	if (!(x & 1) && !(z & 1)) base[j] = Math.round((base[j] - place.ground.stream * (1 - smooth(1, 8, beds.dist[i]))) / COARSE_STEP) * COARSE_STEP;
+}
+const plain = doubled(base, W / 2, D / 2), height = plain.slice();
+
+// --- what the ground is made of ---
+const HARD = 0, MURRAM = 1, GRAVEL = 2, GRASS = 3, ROCK = 4, TARMAC = 5, DUST = 6, LEDGE = 7;
+const SURFACES = ['hardpack', 'dry_murram', 'gravel', 'grass', 'dry_rock', 'tarmac', 'loose_dirt', 'dry_rock'];
+const SLOT = { hardpack: HARD, murram: MURRAM, gravel: GRAVEL, grass: GRASS, dust: DUST };
+const word = new Uint8Array(W * D * 4); // a Terrain3D control word: under 5 bits, over 5, blend 8, then nothing
+const setGround = (i, under, over, blend) => {
+	const b = Math.round(clamp(blend, 0, 1) * 7) * 36;
+	word[i * 4 + 3] = under << 3 | over >> 2;
+	word[i * 4 + 2] = (over & 3) << 6 | b >> 2;
+	word[i * 4 + 1] = (b & 3) << 6;
+};
+const steepness = i => {
+	const x = i % W, z = (i / W) | 0;
+	return Math.hypot(plain[z * W + Math.min(x + 1, W - 1)] - plain[z * W + Math.max(x - 1, 0)], plain[Math.min(z + 1, D - 1) * W + x] - plain[Math.max(z - 1, 0) * W + x]) / 2;
+};
+const slope = new Float32Array(W * D);
+const cover = Buffer.alloc(W * D * 4), clearOf = new Float32Array(W * D).fill(99), dirtEdge = new Float32Array(W * D).fill(99), tarEdge = new Float32Array(W * D).fill(99);
+const look = place.ground, soilA = SLOT[look.soil[0]], soilB = SLOT[look.soil[1]];
+const patches = field((x, z) => fbm(x / 60, z / 60, seed + 20)), thickets = field((x, z) => fbm(x / 70, z / 70, seed + 22)), mottle = field((x, z) => noise(x / 13, z / 13, seed + 21));
+for (let i = 0; i < W * D; i++) {
+	const x = i % W, z = (i / W) | 0, wx = x - HX, wz = z - HZ, s = slope[i] = steepness(i);
+	const wet = nat.wet[(z >> 1) * (W / 2) + (x >> 1)], patch = patches(wx, wz);
+	if (s > 1.0) setGround(i, LEDGE, ROCK, smooth(1.0, 1.5, s));
+	else if (s > 0.62) setGround(i, GRAVEL, LEDGE, smooth(0.6, 0.85, s + 0.2 * patch));
+	else if (wet > 1.4) setGround(i, GRAVEL, soilA, 0.45 + 0.4 * patch);
+	else if (s > 0.42) setGround(i, soilB, GRAVEL, smooth(0.36, 0.62, s + 0.25 * patch));
+	else setGround(i, soilA, soilB, smooth(-0.25, 0.3, patch + 0.35 * mottle(wx, wz)));
+	// Bush: in the gullies and on broken slopes, thin on the open ground, none on the faces.
+	const bush = look.bush[0] + look.bush[1] * smooth(0.12, 0.5, s) + 0.3 * smooth(0.5, 2, wet) + 0.9 * thickets(wx, wz);
+	cover[i * 4] = Math.round(clamp(bush, 0, 1) * (1 - smooth(0.75, 1.1, s)) * 15) * 17;
+}
+for (const i of beds.touched) if (beds.dist[i] < 3.5 && slope[i] < 0.8) setGround(i, GRAVEL, DUST, 0.3 + 0.5 * noise((i % W) / 6, ((i / W) | 0) / 6, seed + 24));
+log('surfaces');
+
+// --- roads ---
+// kind: what the traffic calls it (see RoadNet); without one nobody drives there.
+const ROADS = {
+	trunk: { kind: 'trunk', half: 4.5, tar: true }, primary: { kind: 'trunk', half: 4.0, tar: true },
+	secondary: { kind: 'tertiary', half: 3.4, tar: true }, tertiary: { kind: 'tertiary', half: 3.2, tar: true },
+	unclassified: { kind: 'unclassified', half: 2.8 }, residential: { kind: 'unclassified', half: 2.6 },
+	service: { kind: 'service', half: 2.0 }, track: { kind: 'track', half: 1.8 },
+	path: { half: 0.6, paint: true }, footway: { half: 0.6, paint: true },
+};
+const roads = geo.ways.filter(w => ROADS[w.road]).map(w => {
+	const spec = ROADS[w.road], raw = resample(w.points, 3);
+	const y = blur(raw.map(p => sample(plain, p[0], p[1])), 6);
+	return { spec, points: raw.map((p, i) => ({ x: p[0], z: p[1], y: y[i] })) };
+}).filter(r => r.points.some(p => inside(p.x, p.z)));
+// Ends that meet must meet at one height.
+for (const r of roads) for (const [k, inward] of [[0, 1], [r.points.length - 1, -1]]) {
+	const end = r.points[k];
+	let near = null, least = 5;
+	for (const o of roads) if (o !== r && !o.spec.paint) for (const q of o.points) { const d = Math.hypot(q.x - end.x, q.z - end.z); if (d < least) { least = d; near = q; } }
+	if (near) { const by = near.y - end.y; for (let n = 0; n < 14 && r.points[k + n * inward]; n++) r.points[k + n * inward].y += by * (1 - n / 14); }
+}
+const onRoad = new Float32Array(W * D).fill(NaN);
+for (const half of [...new Set(roads.map(r => r.spec.half))].sort((a, b) => a - b)) {
+	const group = roads.filter(r => r.spec.half === half), { spec } = group[0], near = corridor(group, half + 12);
+	for (const i of near.touched) {
+		const d = near.dist[i], { a, b, t } = near.at(i);
+		clearOf[i] = Math.min(clearOf[i], d - half);
+		if (spec.tar) tarEdge[i] = Math.min(tarEdge[i], d - half); else dirtEdge[i] = Math.min(dirtEdge[i], d - half);
+		if (spec.paint) continue;
+		const y = lerp(a.y, b.y, t);
+		if (d <= half + 0.6) { height[i] = y; onRoad[i] = y; } else if (Number.isNaN(onRoad[i])) height[i] = bench(height[i], y, d, half + 0.6, 1.0, 0.8);
+		if (d <= half + 0.5) setGround(i, spec.tar ? TARMAC : MURRAM, spec.tar ? TARMAC : HARD, spec.tar ? 0 : 0.4);
+	}
+}
+log(`${roads.length} roads, ${streams.length} streams`);
+
+// --- the trail ---
+const grid = buildGrid(geo, size);
+const roadAt = (x, z) => { const v = onRoad[postAt(x, z)]; return Number.isNaN(v) ? null : v; };
+const before = height.slice(), groundAt = (x, z) => sample(before, x, z);
+const T = place.trail;
+const line = meander(route(grid, T.through, T.steep), seed + 30, T.meander ?? 6, []);
+const main = design(line, groundAt, roadAt, { half: T.half, seed: seed + 31, maxDown: T.down, maxUp: T.up });
+const nearest = at => main.reduce((best, p, i) => Math.hypot(p.x - at[0], p.z - at[1]) < Math.hypot(main[best].x - at[0], main[best].z - at[1]) ? i : best, 0);
+const cuts = (place.shortcuts || []).map(s => [nearest(s.from), nearest(s.to)]);
+const extras = features(main, cuts, T.jumps);
+const shortcuts = cuts.map(([from, to], n) => {
+	const a = main[from], b = main[to], raw = route(grid, [[a.x, a.z], ...(place.shortcuts[n].through || []), [b.x, b.z]], 0.28);
+	raw[0] = [a.x, a.z]; raw[raw.length - 1] = [b.x, b.z];
+	return design(raw, groundAt, roadAt, { half: 1.4, seed: seed + 40 + n, maxDown: 0.27, maxUp: 0.2, ends: [[0, a.y], [-1, b.y]] });
+});
+let deepest = 0;
+function carve(lines) {
+	const near = corridor(lines.map(points => ({ points })), 22);
+	for (const i of near.touched) {
+		const { a, b, t } = near.at(i), d = near.dist[i], half = lerp(a.w, b.w, t), out = -Math.sign(lerp(a.k, b.k, t)) * near.side[i], bank = lerp(a.bank, b.bank, t);
+		clearOf[i] = Math.min(clearOf[i], d - half);
+		dirtEdge[i] = Math.min(dirtEdge[i], d - half);
+		if (!Number.isNaN(onRoad[i]) && d <= half + 4) continue;
+		const y = lerp(a.y, b.y, t) + bank * clamp(out, -half, half + 0.4);
+		if (d < 1) deepest = Math.max(deepest, Math.abs(before[i] - y));
+		let h = bench(before[i] === height[i] ? before[i] : height[i], y, d, half + 0.35, 1.3, 0.85);
+		const berm = smooth(0.08, 0.18, bank);
+		if (berm > 0 && out > half && out < half + 2.2) h = Math.max(h, y + berm * 0.5 * Math.sin(Math.PI * (out - half) / 2.2));
+		height[i] = h;
+		if (d <= half + 0.4) setGround(i, SLOT[T.surface[0]], SLOT[T.surface[1]], 0.35 + 0.3 * noise((i % W) / 9, ((i / W) | 0) / 9, seed + 33));
+	}
+}
+if (shortcuts.length) carve(shortcuts);
+carve([main]);
+log(`trail ${main.length} m, ${shortcuts.length} shortcuts, deepest cut or fill ${deepest.toFixed(1)} m`);
+
+// --- files ---
+for (let i = 0; i < W * D; i++) {
+	height[i] = Math.round(height[i] / STEP) * STEP;
+	const edge = d => Math.round(clamp((d + 4) * 32, 0, 255));
+	if (clearOf[i] < 2.4) cover[i * 4] = 0;
+	cover[i * 4 + 2] = edge(dirtEdge[i]);
+	cover[i * 4 + 3] = edge(tarEdge[i]);
+}
+fs.mkdirSync(OUT, { recursive: true });
+const pictures = [];
+const write = (name, width, height, pixels, channels = 4) => pictures.push([require.resolve('./png.js'), { file: path.join(OUT, name), width, height, pixels: shared(new Uint8Array(pixels.buffer, pixels.byteOffset, pixels.length)), channels }]);
+// The four bytes of a 32 bit float as four colours: Godot then has the grid without a loop, and
+// between 512 and 1024 (or 1024 and 2048) m a float packs as small as a whole number would.
+const floats = values => Buffer.from(values.buffer, values.byteOffset, values.length * 4);
+// Every so many posts: the ground away from the lines needs no more.
+const thinned = (grid4, n) => {
+	const w = W / n, h = D / n, out = Buffer.alloc(w * h * 4);
+	for (let z = 0; z < h; z++) for (let x = 0; x < w; x++) for (let k = 0; k < 4; k++) out[(z * w + x) * 4 + k] = grid4[(z * n * W + x * n) * 4 + k];
+	return out;
+};
+const COVER = 4;
+write('base.bin', W / 2, D / 2, floats(base));
+write('ground.bin', W / 2, D / 2, thinned(word, 2));
+
+// Whole blocks at 1 m wherever something was cut or built.
+const BLOCK = 32, ACROSS = 32, blocks = [];
+for (let z = 0; z < D / BLOCK; z++) for (let x = 0; x < W / BLOCK; x++) {
+	let changed = false;
+	for (let i = 0; i < BLOCK * BLOCK && !changed; i++) { const p = (z * BLOCK + ((i / BLOCK) | 0)) * W + x * BLOCK + i % BLOCK; changed = Math.abs(height[p] - plain[p]) > 0.03 || Math.min(dirtEdge[p], tarEdge[p]) < 0.5; }
+	if (changed) blocks.push(z * (W / BLOCK) + x);
+}
+const sheetRows = Math.max(1, Math.ceil(blocks.length / ACROSS)), sw = ACROSS * BLOCK, sh = sheetRows * BLOCK;
+const fine = new Float32Array(sw * sh).fill(Math.floor(lowest)), fineWord = Buffer.alloc(sw * sh * 4), fineCover = Buffer.alloc(sw * sh * 4);
+blocks.forEach((b, n) => {
+	const bx = b % (W / BLOCK), bz = (b / (W / BLOCK)) | 0, ox = n % ACROSS * BLOCK, oz = ((n / ACROSS) | 0) * BLOCK;
+	for (let z = 0; z < BLOCK; z++) for (let x = 0; x < BLOCK; x++) {
+		const from = (bz * BLOCK + z) * W + bx * BLOCK + x, to = (oz + z) * sw + ox + x;
+		fine[to] = height[from];
+		for (let k = 0; k < 4; k++) { fineWord[to * 4 + k] = word[from * 4 + k]; fineCover[to * 4 + k] = cover[from * 4 + k]; }
+	}
+});
+write('fine_height.bin', sw, sh, floats(fine));
+write('fine_ground.bin', sw, sh, fineWord);
+write('fine_cover.bin', sw, sh, fineCover);
+write('cover.bin', W / COVER, D / COVER, thinned(cover, COVER));
+
+// Broad changes of tone, multiplied over the textures. They have their colour already, so this stays
+// close to white; a place with other ground needs another texture, not a stronger tint.
+const TINT = 16, tw = W / TINT, th = D / TINT, tint = Buffer.alloc(tw * th * 4, 128), TINT_LOW = 0.8;
+for (let z = 0; z < th; z++) for (let x = 0; x < tw; x++) {
+	const wx = (x + 0.5) * TINT - HX, wz = (z + 0.5) * TINT - HZ, warm = fbm(wx / 300, wz / 300, seed + 50, 4), pale = fbm(wx / 110, wz / 110, seed + 51);
+	const shade = 1 - 0.1 * smooth(0.1, 0.45, fbm(wx / 95, wz / 95, seed + 52)) + 0.1 * fbm(wx / 45, wz / 45, seed + 53);
+	look.tint.forEach((c, k) => tint[(z * tw + x) * 4 + k] = Math.round(clamp((c + [0.08, 0.01, -0.08][k] * warm + 0.07 * pale) * shade, TINT_LOW, 1) * 255));
+}
+write('tint.bin', tw, th, tint);
+
+const FAR = { step: 60, reach: 11400 }, fw = Math.floor(2 * (HX + FAR.reach) / FAR.step) + 1, fd = Math.floor(2 * (HZ + FAR.reach) / FAR.step) + 1;
+const far = new Float32Array(fw * fd);
+for (let z = 0; z < fd; z++) for (let x = 0; x < fw; x++) far[z * fw + x] = Math.round(geo.elevation(x * FAR.step - HX - FAR.reach, z * FAR.step - HZ - FAR.reach) * 4) / 4;
+write('far.bin', fw, fd, floats(far));
+
+const r2 = v => Math.round(v * 100) / 100;
+const path3 = t => t.map(p => [r2(p.x), r2(sample(height, p.x, p.z)), r2(p.z), r2(p.w)]);
+const lengthTo = (points, n) => { let s = 0; for (let i = 1; i <= n; i++) s += Math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1], points[i][2] - points[i - 1][2]); return Math.round(s * 10) / 10; };
+const trail = path3(main), length = lengthTo(trail, trail.length - 1), zones = { start: 10 };
+for (const [name, share] of Object.entries(T.zones)) zones[name] = Math.round(length * share);
+zones.finish = Math.round(length - 30);
+const whole = [];
+for (const r of roads) if (r.spec.kind) {
+	// A road that leaves the place and comes back is two roads here.
+	let part = [];
+	for (const p of [...r.points, null]) {
+		if (p && inside(p.x, p.z)) part.push([r2(p.x), r2(p.z)]);
+		else { if (part.length > 1) whole.push({ kind: r.spec.kind, points: part }); part = []; }
+	}
+}
+const middle = w => [0, 1].map(k => Math.round(w.points.reduce((s, p) => s + p[k], 0) / w.points.length));
+fs.writeFileSync(path.join(OUT, 'map.json'), JSON.stringify({
+	size, offset: geo.centre, surfaces: SURFACES,
+	block: BLOCK, across: ACROSS, blocks, far: { ...FAR, columns: fw, rows: fd },
+	zones, trail, shortcuts: shortcuts.map((t, n) => ({ from: cuts[n][0], to: cuts[n][1], points: path3(t) })),
+	jumps: extras.jumps.map(j => ({ s: lengthTo(trail, j.s), height: j.height })), dips: extras.dips.map(s => lengthTo(trail, s)),
+	roads: whole, buildings: geo.ways.filter(w => w.building).map(middle).filter(p => inside(p[0], p[1])),
+}) + '\n');
+run(pictures);
+let total = 0;
+for (const name of fs.readdirSync(OUT).filter(n => /^(map\.json|.*\.bin)$/.test(n))) {
+	const { size: bytes } = fs.statSync(path.join(OUT, name));
+	total += bytes;
+	log(`${name} ${(bytes / 1e6).toFixed(2)} MB`);
+}
+let steepest = 0;
+for (let i = 5; i < trail.length; i++) steepest = Math.max(steepest, Math.abs(trail[i][1] - trail[i - 5][1]) / Math.max(1, Math.hypot(trail[i][0] - trail[i - 5][0], trail[i][2] - trail[i - 5][2])));
+log(`total ${(total / 1e6).toFixed(2)} MB; trail ${length.toFixed(0)} m from ${trail[0][1]} to ${trail[trail.length - 1][1]} m, steepest 5 m ${(steepest * 100).toFixed(0)}%, ${extras.jumps.length} jumps`);
+
+if (picture) {
+	const S = 4, w = W / S, d = D / S, img = Buffer.alloc(w * d * 3), tone = { [TARMAC]: [95, 98, 104], [ROCK]: [150, 104, 78], [LEDGE]: [168, 126, 94], [GRAVEL]: [160, 142, 116], [GRASS]: [176, 160, 96] };
+	for (let z = 0; z < d; z++) for (let x = 0; x < w; x++) {
+		const i = z * S * W + x * S, e = height[i + (x < w - 1 ? S : 0)] - height[i], s = height[i + (z < d - 1 ? S * W : 0)] - height[i];
+		const light = clamp(0.95 - e * 0.09 - s * 0.09, 0.3, 1.35), c = tone[word[i * 4 + 3] >> 3] || [186, 154, 112];
+		for (let k = 0; k < 3; k++) img[(z * w + x) * 3 + k] = clamp(c[k] * light, 0, 255);
+	}
+	const dots = (points, c) => { for (const p of points) for (let a = 0; a < 2; a++) for (let b = 0; b < 2; b++) { const x = Math.round((p.x + HX) / S) + a, z = Math.round((p.z + HZ) / S) + b; if (x >= 0 && z >= 0 && x < w && z < d) c.forEach((v, k) => img[(z * w + x) * 3 + k] = v); } };
+	for (const r of roads) dots(r.points, r.spec.tar ? [70, 74, 82] : [235, 225, 205]);
+	for (const s of shortcuts) dots(s, [255, 150, 40]);
+	dots(main, [255, 240, 90]);
+	fs.mkdirSync(path.dirname(picture), { recursive: true });
+	fs.writeFileSync(picture, png.encode(w, d, img, 3));
+}
