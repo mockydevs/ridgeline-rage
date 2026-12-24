@@ -83,8 +83,31 @@ for (const s of streets) {
 	narrowed++;
 	s.walk = Math.max(0, Math.min(s.walk, room - s.width / 2));
 	if (s.walk < 0.6) s.walk = 0;
-	s.width = clamp(2 * (room - s.walk), 3, s.width);
+	s.width = clamp(2 * (room - s.walk), place.narrowest || 3, s.width);
 }
+// Where a town is drawn so tightly that this leaves only a path, streets keep the width the place
+// asks for and the few houses in the way step back.
+let moved = 0;
+if (place.narrowest) for (const b of buildings) {
+	const was = b.at;
+	for (let pass = 0; pass < 6; pass++) {
+		let deep = 0.02, by = null;
+		for (const s of streets) for (let i = 1; i < s.line.length; i++) {
+			const [p, q] = [s.line[i - 1], s.line[i]], dx = q[0] - p[0], dz = q[1] - p[1], l = dx * dx + dz * dz || 1e-9;
+			for (const c of b.shape) {
+				const t = clamp(((c[0] - p[0]) * dx + (c[1] - p[1]) * dz) / l, 0, 1), into = s.width / 2 + 0.15 - Math.hypot(c[0] - p[0] - t * dx, c[1] - p[1] - t * dz);
+				if (into <= deep) continue;
+				const m = [b.at[0] - p[0] - t * dx, b.at[1] - p[1] - t * dz], len = Math.hypot(...m) || 1;
+				deep = into; by = [m[0] / len * into, m[1] / len * into];
+			}
+		}
+		if (!by) break;
+		b.shape = b.shape.map(c => [c[0] + by[0], c[1] + by[1]]);
+		b.at = [b.at[0] + by[0], b.at[1] + by[1]];
+	}
+	if (b.at !== was) { moved++; b.far = Math.hypot(b.at[0] - was[0], b.at[1] - was[1]); }
+}
+if (moved) console.log(`${moved} houses moved off the streets, the farthest ${Math.max(...buildings.map(b => b.far || 0)).toFixed(1)} m`);
 
 const areas = [];
 for (const e of elements) {
@@ -157,7 +180,7 @@ if (place.lake) for (const e of everything) {
 const CELL = 4, REST = LAND + 40, cellsWide = 2 * REST / CELL, wet = new Uint8Array(cellsWide * cellsWide); // 1 shore, 2 lake
 const cellOf = q => { const x = Math.floor((q[0] + REST) / CELL), z = Math.floor((q[1] + REST) / CELL); return x < 0 || z < 0 || x >= cellsWide || z >= cellsWide ? -1 : z * cellsWide + x; };
 for (const [a, b] of shore) for (let k = 0, steps = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1])); k <= steps; k++) { const c = cellOf([a[0] + (b[0] - a[0]) * k / (steps || 1), a[1] + (b[1] - a[1]) * k / (steps || 1)]); if (c >= 0) wet[c] = 1; }
-if (place.lake) for (const todo = [cellOf(place.lake)]; todo.length;) {
+if (place.lake) for (const todo = (Array.isArray(place.lake[0]) ? place.lake : [place.lake]).map(cellOf); todo.length;) {
 	const c = todo.pop();
 	if (wet[c]) continue;
 	wet[c] = 2;
@@ -183,6 +206,48 @@ function fromShore(q) {
 for (let z = 0; z < n; z++) for (let x = 0; x < n; x++) {
 	const h = soft[(z + REACH * 4) * m + x + REACH * 4], d = shore.length ? fromShore([x * STEP - LAND, z * STEP - LAND]) : Infinity;
 	heights.push(r2(d < 0 ? Math.max(-3.5, d * 0.2) : Math.min(shore.length ? Math.max(h, 1) : h, d * 0.25)));
+}
+// Bridges over water: a deck high enough for a boat, and the land raised to meet it at both ends.
+const CLEAR = 3.8, RISE = 0.045, LAP = 10; // m over the lake, slope of the ramps, m the deck lies on the land
+const decks = [];
+{
+	const ground = q => { const u = clamp((q[0] + LAND) / STEP, 0, n - 1.001), v = clamp((q[1] + LAND) / STEP, 0, n - 1.001), i = Math.floor(u), j = Math.floor(v), k = j * n + i; return (heights[k] * (1 - u + i) + heights[k + 1] * (u - i)) * (1 - v + j) + (heights[k + n] * (1 - u + i) + heights[k + n + 1] * (u - i)) * (v - j); };
+	const parts = streets.filter(s => s.bridge && s.line.every(p => inside(p, LAND))).map(s => ({ line: [...s.line], width: s.width, walk: s.walk }));
+	const same = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) < 0.1, end = p => p.line[p.line.length - 1];
+	for (let i = 0; i < parts.length; i++) for (let k = 0; k < parts.length; k++) {
+		const a = parts[i], b = parts[k];
+		if (i === k || !(same(end(a), b.line[0]) || same(end(a), end(b)) || same(a.line[0], b.line[0]) || same(a.line[0], end(b)))) continue;
+		if (same(a.line[0], b.line[0]) || same(a.line[0], end(b))) a.line.reverse();
+		if (!same(end(a), b.line[0])) b.line.reverse();
+		a.line.push(...b.line.slice(1));
+		parts.splice(k, 1); i = -1; break;
+	}
+	for (const part of parts) {
+		const at = [];
+		for (let i = 1; i < part.line.length; i++) {
+			const a = part.line[i - 1], b = part.line[i], pieces = Math.max(1, Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) / 2));
+			for (let k = i === 1 ? 0 : 1; k <= pieces; k++) at.push([a[0] + (b[0] - a[0]) * k / pieces, a[1] + (b[1] - a[1]) * k / pieces]);
+		}
+		const own = at.map(ground), wetAt = own.map((h, i) => h < 0.6 ? i : -1).filter(i => i >= 0);
+		if (!wetAt.length) continue;
+		const along = [0];
+		for (let i = 1; i < at.length; i++) along.push(along[i - 1] + Math.hypot(at[i][0] - at[i - 1][0], at[i][1] - at[i - 1][1]));
+		const from = along[wetAt[0]], to = along[wetAt[wetAt.length - 1]], off = i => Math.max(0, from - along[i], along[i] - to);
+		let y = own.map((h, i) => Math.max(h, CLEAR - RISE * off(i)));
+		for (let pass = 0; pass < 12; pass++) y = y.map((h, i) => i === 0 || i === y.length - 1 ? h : (y[i - 1] + 2 * h + y[i + 1]) / 4);
+		const half = part.width / 2 + part.walk + 6;
+		for (let i = 0; i < heights.length; i++) {
+			const q = [(i % n) * STEP - LAND, Math.floor(i / n) * STEP - LAND];
+			let best = Infinity, k = 0;
+			at.forEach((p, j) => { const d = Math.hypot(p[0] - q[0], p[1] - q[1]); if (d < best) { best = d; k = j; } });
+			if (best > 40) continue;
+			const out = off(k) > 0 ? 0 : Math.min(along[k] - from, to - along[k]) + 2;
+			const raised = y[k] - 0.6 * Math.max(0, best - half) - 0.9 * out;
+			if (raised > heights[i] && y[k] > own[k] + 0.05) heights[i] = r2(raised);
+		}
+		const deck = at.map((p, i) => [r2(p[0]), r2(p[1]), r2(y[i])]).filter((_, i) => off(i) <= LAP && (i % 2 === 0));
+		decks.push({ width: r2(part.width), walk: r2(part.walk), line: deck });
+	}
 }
 let steep = 0;
 for (let i = 0; i < heights.length; i++) { if (i % n < n - 1) steep = Math.max(steep, Math.abs(heights[i + 1] - heights[i]) / STEP); if (i + n < heights.length) steep = Math.max(steep, Math.abs(heights[i + n] - heights[i]) / STEP); }
@@ -298,7 +363,7 @@ const rounded = l => l.map(p => p.map(r2));
 fs.writeFileSync(path.join(OUT, 'city_map.json'), JSON.stringify({
 	size: place.size, land: place.land, offset: [cx, cz], step: STEP, columns: n, heights,
 	streets: streets.map(s => ({ kind: s.kind, one: s.one, round: s.round, bridge: s.bridge, width: r2(s.width), walk: r2(s.walk), line: rounded(s.back ? [...s.line].reverse() : s.line) })),
-	walks: walks.map(w => ({ ...w, line: rounded(w.line) })), rails: rails.map(l => rounded(l.filter((q, i) => [q, l[i - 1], l[i + 1]].some(v => v && inside(v, LAND))))), areas, buildings: made, dashes, crossings, piers,
+	walks: walks.map(w => ({ ...w, line: rounded(w.line) })), rails: rails.map(l => rounded(l.filter((q, i) => [q, l[i - 1], l[i + 1]].some(v => v && inside(v, LAND))))), areas, buildings: made, dashes, crossings, piers, decks,
 	fields: { size: wide, step: FINE, far: FAR }, pavements: { tile: CHUNK, scale: SCALE, bytes: words.byteLength, tiles: tiles.map(t => [t.faces.length, t.kerbs.length]) },
 }) + '\n');
 const count = (l, k) => JSON.stringify(l.reduce((o, x) => (o[x[k]] = (o[x[k]] || 0) + 1, o), {}));
