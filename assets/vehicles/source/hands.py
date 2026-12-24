@@ -16,6 +16,7 @@ import sys
 
 import bpy
 from mathutils import Matrix
+from mathutils.bvhtree import BVHTree
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -185,7 +186,7 @@ def hand_and_arm(path):
     def of_hand(i):
         d = dominant(weights[i])
         return d.startswith("Right") and (any(k in d for k in ("Hand", "Index", "Middle", "Ring", "Little", "Thumb"))
-                                          or d == "RightLowerArm" and verts[i].x > wrist.x - 0.022)
+                                          or d == "RightLowerArm" and verts[i].x > wrist.x - 0.032)
 
     hand = cut(faces, of_hand, verts, weights, posed)
     # the forearm: along -Z from the elbow, its end a little inside the hand
@@ -210,27 +211,50 @@ def hand_and_arm(path):
     for z, r, thick in ((-0.070, radius, 0.0065), (-0.086, radius - 0.001, 0.0055)):
         cabins.ring(fore, tuple(mid + V(0, 0, z)), r, thick, cabins.soft("cuff"), around=18, sides=7)
     # a band where hand and forearm meet: a watch on one wrist, beads on the other
-    z = -FORE + 0.004
-    near = [p for p in fore.verts if abs(p.z - z) < 0.014]
+    # up the arm from the joint, clear of where the hand overlaps it, and lying on the skin itself
+    z = -FORE + 0.040
+    near = [p for p in fore.verts if abs(p.z - z) < 0.02]
     mid = V(sum(p.x for p in near) / len(near), sum(p.y for p in near) / len(near), z)
-    wide = (max(p.x for p in near) - min(p.x for p in near)) / 2 + 0.0015
-    deep = (max(p.y for p in near) - min(p.y for p in near)) / 2 + 0.0015
+    skin = BVHTree.FromPolygons(fore.verts, [f[0] for f in fore.faces])
+
+    def surface_at(a, dz, lift):
+        out = V(math.cos(a), math.sin(a), 0)
+        from_ = mid + V(0, 0, dz)
+        hit = skin.ray_cast(from_ + out * 0.12, -out)[0]
+        return (hit if hit else from_ + out * 0.028) + out * lift
+
     bands = {}
     for side in ("R", "L"):
         band = Part()
         # worked out for the right arm; the left one is mirrored afterwards
         if side == "L":
-            for dz in (-0.007, 0.0, 0.007):
-                oval(band, mid + V(0, 0, dz), wide, deep, 0.0042, cabins.soft("rubber"))
-            face = mid + V(0, deep + 0.004, 0)
+            around = 40
+            # a strap of one piece: (along the arm, out from the skin)
+            section = ((-0.009, -0.001), (-0.009, 0.0022), (-0.006, 0.0032), (0.006, 0.0032), (0.009, 0.0022), (0.009, -0.001))
+            loops = [[band.v(surface_at(2 * math.pi * i / around, dz, lift)) for dz, lift in section] for i in range(around)]
+            for i in range(around):
+                a, b = loops[i], loops[(i + 1) % around]
+                for k in range(len(section)):
+                    ids = [a[k], a[(k + 1) % len(section)], b[(k + 1) % len(section)], b[k]]
+                    middle = sum((band.verts[j] for j in ids), V(0, 0, 0)) / 4
+                    band.face(ids, cabins.soft("rubber"), cabins.none, out=middle - (mid + V(0, 0, middle.z - mid.z)))
+            face = surface_at(math.pi / 2, 0.0, 0.0050)
             cabins.slab(band, face, 0.034, 0.034, 0.008, 0.016, cabins.gloss("alloy"), cabins.rx(-math.pi / 2), 4)
             cabins.slab(band, face + V(0, 0.0045, 0), 0.027, 0.027, 0.002, 0.0132, cabins.gloss("piano"), cabins.rx(-math.pi / 2), 4)
         else:
-            for k in range(30):
-                a = 2 * math.pi * k / 30
-                colour = ("red", "white", "black", "white", "green", "white")[k % 6]
-                band.ball(mid + V(math.cos(a) * (wide + 0.002), math.sin(a) * (deep + 0.002), 0), (0.0042,) * 3, 6, 4,
-                          cabins.gloss(colour), cabins.none)
+            # beads touching one another, each resting on the skin
+            ring_ = [surface_at(2 * math.pi * i / 90, 0.0, 0.0030) for i in range(91)]
+            round_ = sum((b - a).length for a, b in zip(ring_, ring_[1:]))
+            count = max(12, round(round_ / 0.0074))
+            gone, k = 0.0, 0
+            for a, b in zip(ring_, ring_[1:]):
+                step = (b - a).length
+                while k < count and k * round_ / count <= gone + step:
+                    at_ = a.lerp(b, (k * round_ / count - gone) / step)
+                    colour = ("red", "white", "black", "white", "green", "white")[k % 6]
+                    band.ball(at_, (0.0040,) * 3, 8, 5, cabins.gloss(colour), cabins.none)
+                    k += 1
+                gone += step
         bands[side] = band
     at = swung(wrist + V(PAST, 0, 0) - centre)
     return hand, fore, at, bands

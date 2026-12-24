@@ -40,7 +40,7 @@ SALOON = dict(
     dash=dict(front=(-1.07, 0.905), crest=(-0.74, 0.945), lip=(-0.655, 0.915), knee=(-0.66, 0.68), foot=(-0.80, 0.55), half=0.80),
     wheel=dict(at=(0.40, 0.795, -0.42), radius=0.178, tilt=0.38),
     cluster=dict(at=(0.40, 0.928, -0.605), tilt=0.30, width=0.34, height=0.125, speed=(-0.088, -0.004), revs=(0.088, -0.004), dial=0.054),
-    screen=dict(at=(-0.01, 0.928, -0.625), size=(0.25, 0.135), yaw=0.22, tilt=0.14),
+    screen=dict(at=(-0.01, 0.928, -0.600), size=(0.25, 0.135), yaw=0.22, tilt=0.14),
     mirror=dict(at=(0.035, 1.300, -0.33), size=(0.19, 0.058), yaw=0.60, tilt=0.14),
     door_mirror=(0.03, 0.01, 0.16),
     stalks=dict(at=(0.40, 0.795, -0.50)),
@@ -58,7 +58,7 @@ PICKUP = dict(
     dash=dict(front=(-1.16, 1.295), crest=(-1.02, 1.325), lip=(-0.99, 1.295), knee=(-0.99, 1.04), foot=(-1.07, 0.90), half=0.78),
     wheel=dict(at=(0.42, 1.17, -0.73), radius=0.186, tilt=0.50),
     cluster=dict(at=(0.42, 1.304, -0.945), tilt=0.34, width=0.34, height=0.125, speed=(-0.088, -0.004), revs=(0.088, -0.004), dial=0.054),
-    screen=dict(at=(0.01, 1.255, -0.955), size=(0.23, 0.13), yaw=0.22, tilt=0.14),
+    screen=dict(at=(0.01, 1.255, -0.933), size=(0.23, 0.13), yaw=0.22, tilt=0.14),
     mirror=dict(at=(0.035, 1.695, -0.67), size=(0.19, 0.060), yaw=0.58, tilt=0.14),
     door_mirror=(0.03, 0.0, 0.15),
     stalks=dict(at=(0.42, 1.17, -0.815)),
@@ -241,7 +241,7 @@ def smooth(points, n=3):
     return out
 
 
-def stitches(m, a, b, mat, length=0.028, gap=0.018, lift=(0, 0, 0)):
+def stitches(m, a, b, mat, length=0.0055, gap=0.002, lift=(0, 0, 0)):
     """A line of little threads from a to b."""
     a, b = V(*a) + V(*lift), V(*b) + V(*lift)
     d = b - a
@@ -249,7 +249,17 @@ def stitches(m, a, b, mat, length=0.028, gap=0.018, lift=(0, 0, 0)):
     d.normalize()
     for i in range(n):
         p = a + d * (i * (length + gap))
-        m.tube([p, p + d * length], 0.0017, 3, mat, none)
+        # a thread thick in the middle and pulled tight at both ends: closed, in six triangles
+        side = d.orthogonal().normalized()
+        other = d.cross(side)
+        middle = p + d * (length / 2)
+        ends = m.v(p), m.v(p + d * length)
+        girth = [m.v(middle + (side * math.cos(t) + other * math.sin(t)) * 0.001) for t in (0.0, 2.094, 4.189)]
+        for k in range(3):
+            u, w = girth[k], girth[(k + 1) % 3]
+            for end in ends:
+                out = (m.verts[u] + m.verts[w]) / 2 - middle
+                m.face([end, u, w], mat, none, out=out)
 
 
 def decimate(part, ratio):
@@ -436,12 +446,71 @@ def sunk(z, foot, deep, shallow):
     return deep + (shallow - deep) * max(0.0, min(1.0, (z - foot - 0.05) / 0.16))
 
 
+def split(poly, f):
+    """A polygon of (point, normal) cut where f passes nought: (the part at or above, the part below, the cut)."""
+    above, below, cut_ = [], [], []
+    for i, (p, n) in enumerate(poly):
+        q, o = poly[(i + 1) % len(poly)]
+        a, b = f(p, n), f(q, o)
+        (above if a >= 0.0 else below).append((p, n))
+        if (a >= 0.0) != (b >= 0.0):
+            t = a / (a - b)
+            at = (p.lerp(q, t), n.lerp(o, t).normalized())
+            above.append(at)
+            below.append(at)
+            cut_.append(at)
+    return (above if len(above) > 2 else []), (below if len(below) > 2 else []), cut_
+
+
+def strips(segments):
+    """Lines of points from loose two-point pieces that share their ends."""
+    def key(p):
+        return (round(p.x, 3), round(p.y, 3), round(p.z, 3))
+
+    near, where = {}, {}
+    for a, b in segments:
+        i, j = key(a), key(b)
+        if i != j:
+            where[i], where[j] = a, b
+            near.setdefault(i, set()).add(j)
+            near.setdefault(j, set()).add(i)
+    lines = []
+    while near:
+        start = min(near, key=lambda k: (len(near[k]) != 1, k))
+        line = [start]
+        while line[-1] in near:
+            at = line[-1]
+            if not near[at]:
+                del near[at]
+                break
+            to = min(near[at])
+            near[at].discard(to)
+            near[to].discard(at)
+            if not near[at]:
+                del near[at]
+            line.append(to)
+        if not near.get(line[-1], True):
+            del near[line[-1]]
+        points = [where[k] for k in line]
+        kept = [points[0]]
+        for p in points[1:-1]:
+            if (p - kept[-1]).length > 0.035:
+                kept.append(p)
+        kept.append(points[-1])
+        if sum((b - a).length for a, b in zip(kept, kept[1:])) > 0.03:
+            lines.append(kept)
+    return lines
+
+
 def lining(into, shell):
+    """The skin seen from within. It is cut along clean lines, never by whole triangles, and a padded
+    strip lies over the edge of the headlining."""
     m = Part()
     spec, c = shell.spec, shell.c
     gap = 0.02
     front = c["screen"][0] - 0.02
-    index = {}
+    foot = c["screen"][0] - spec["cowl"]
+    index, edge = {}, []
 
     def vert(p):
         key = (round(p.x, 4), round(p.y, 4), round(p.z, 4))
@@ -449,34 +518,68 @@ def lining(into, shell):
             index[key] = m.v(p)
         return index[key]
 
+    def belt(p):
+        return table(c["belt"], p.z)
+
+    def inward(p, n):
+        return p - n * (gap + (sunk(p.z, foot, 0.040, gap) - gap) * max(0.0, min(1.0, (n.y - 0.2) / 0.5)))
+
+    def add(poly, mat, normal):
+        ids = [vert(inward(p, n)) for p, n in poly]
+        for k in range(1, len(ids) - 1):
+            if len({ids[0], ids[k], ids[k + 1]}) == 3:
+                m.face([ids[0], ids[k], ids[k + 1]], mat, none, out=-normal)
+
+    def keep_above(poly, z, far_side, f):
+        """Beyond z (backwards if far_side) only what has f at or above nought stays."""
+        a, b, _ = split(poly, lambda p, n: (p.z - z) * far_side)
+        out = [b] if b else []
+        if a:
+            high = split(a, f)[0]
+            if high:
+                out.append(high)
+        return out
+
     for pts, ns, tag in shell.skin():
         if tag in ("glass", "under"):
             continue
         centre = (pts[0] + pts[1] + pts[2]) / 3
-        if centre.z < front or centre.z > spec["back_of_glass"] or centre.y < spec["floor"] + 0.02:
-            continue
-        belt = table(c["belt"], centre.z)
-        # the shards of skin left where screen and side glass meet; the dash's end stands there
-        if abs(centre.x) > 0.45 and centre.z < c["screen"][0] + 0.30 and centre.y < belt + (0.14 if spec["rough"] else 0.09):
-            continue
-        # in the corners under the screen the dash and cowl close the cabin
-        if centre.z < c["screen"][0] + 0.26 and centre.y < spec["dash"]["crest"][1] - 0.02:
-            continue
-        # the boot lid is not part of the cabin
-        if centre.z > spec["rear"] and centre.y < belt + 0.06:
-            continue
-        q = [p - n * (gap + (sunk(p.z, c["screen"][0] - spec["cowl"], 0.040, gap) - gap) * max(0.0, min(1.0, (n.y - 0.2) / 0.5)))
-             for p, n in zip(pts, ns)]
         normal = (ns[0] + ns[1] + ns[2]) / 3
-        if centre.y > belt + 0.22 and normal.y > 0.72:
-            mat = soft("head")
-        elif centre.y > belt - 0.02:
-            mat = soft("pillar")
-        elif centre.y > belt - 0.16:
-            mat = soft("pk_dash" if spec["rough"] else "dash")
-        else:
-            mat = soft("dash_low")
-        m.face([vert(p) for p in q], mat, none, out=-normal)
+        poly = list(zip(pts, ns))
+        for f in (lambda p, n: p.z - front, lambda p, n: spec["back_of_glass"] - p.z, lambda p, n: p.y - spec["floor"] - 0.02):
+            poly = split(poly, f)[0] if poly else []
+        polys = [poly] if poly else []
+        # where screen and side glass meet the dash's end stands; under the screen dash and cowl close the cabin
+        if abs(centre.x) > 0.45:
+            polys = [r for q in polys for r in keep_above(q, c["screen"][0] + 0.30, -1, lambda p, n: p.y - belt(p) - 0.005)]
+        # nothing of the skin stays out in those corners, ahead of where the pillar begins
+        polys = [r for q in polys for r in keep_above(q, c["screen"][0] + 0.14, -1, lambda p, n: 0.55 - abs(p.x))]
+        polys = [r for q in polys for r in keep_above(q, c["screen"][0] + 0.22, -1,
+                                                      lambda p, n: max(0.55 - abs(p.x), p.y - belt(p) - 0.15))]
+        # inside the screen's own outline no skin is left standing
+        polys = [r for q in polys for r in keep_above(q, c["screen"][0] + 0.32, -1,
+                                                      lambda p, n: max(0.55 - abs(p.x), abs(p.x) - 0.74, p.y - belt(p) - 0.17))]
+        polys = [r for q in polys for r in keep_above(q, c["screen"][0] + 0.26, -1, lambda p, n: p.y - spec["dash"]["crest"][1] + 0.02)]
+        # the boot lid is not part of the cabin
+        polys = [r for q in polys for r in keep_above(q, spec["rear"], 1, lambda p, n: p.y - belt(p) - 0.06)]
+        for q in polys:
+            head, rest, cut_ = split(q, lambda p, n: min(p.y - belt(p) - 0.22, (n.y - 0.72) * 0.4))
+            if len(cut_) == 2:
+                edge.append(tuple(inward(p, n) - n * 0.004 for p, n in cut_))
+            if head:
+                add(head, soft("head"), normal)
+            if rest:
+                high, low, _ = split(rest, lambda p, n: p.y - belt(p) + 0.02)
+                if high:
+                    add(high, soft("pillar"), normal)
+                if low:
+                    upper, lower, _ = split(low, lambda p, n: p.y - belt(p) + 0.16)
+                    if upper:
+                        add(upper, soft("pk_dash" if spec["rough"] else "dash"), normal)
+                    if lower:
+                        add(lower, soft("dash_low"), normal)
+    for line in strips(edge):
+        tube(m, line, 0.008, soft("head"), 8)
     into.put(m)
 
 
@@ -485,6 +588,12 @@ def frames(m, shell):
     for chain in shell.glass_edges():
         # along the foot of the screen it lies lower, out of the way of the road
         foot = shell.c["screen"][0] - shell.spec["cowl"]
+        # the two cuts at the foot of the screen leave a sliver of a pane in the corner, and a step
+        # in the edge: neither gets rubber of its own
+        if len(chain) < 10:
+            continue
+        screen = shell.c["screen"][0]
+        chain = [(p, n) for p, n in chain if not (abs(p.x) > 0.60 and p.z <= screen + 0.045)]
         pts = [p - n * sunk(p.z, foot, 0.040, 0.011) for p, n in chain]
         thin = [pts[0]]
         for p in pts[1:-1]:
@@ -805,7 +914,7 @@ def seat(m, shell, side):
         rod(m, [(x + dx * 0.78, y + 0.004, z - 0.23), (x + dx * 0.76, y + 0.012, z - 0.02), (x + dx * 0.78, y + 0.004, z + 0.17)],
             0.0046, cord, 6)
     for dz in (-0.12, -0.03, 0.06):
-        stitches(m, (x - 0.09, y + 0.003, z + dz), (x + 0.09, y + 0.003, z + dz), soft("stitch"), 0.008, 0.006)
+        stitches(m, (x - 0.09, y + 0.003, z + dz), (x + 0.09, y + 0.003, z + dz), soft("stitch"))
     lean = rx(0.20)
     foot = V(x, y - 0.03, z + 0.22)
 
@@ -816,7 +925,7 @@ def seat(m, shell, side):
     padded(m, at(0, 0.29, -0.045), (0.112, 0.235, 0.022), soft(middle), lean, 0.4, ((-0.13, 0.05), (-0.17, 0.035)))
     loop(m, [at(px, 0.29 + py, -0.060) for px, py in rounded_path(0.216, 0.455, 0.05)], 0.0048, cord)
     for py in (0.20, 0.31, 0.42):
-        stitches(m, at(-0.085, py, -0.0665), at(0.085, py, -0.0665), soft("stitch"), 0.008, 0.006)
+        stitches(m, at(-0.085, py, -0.0665), at(0.085, py, -0.0665), soft("stitch"))
     for dx in (-0.172, 0.172):
         padded(m, at(dx, 0.29, -0.034), (0.052, 0.275, 0.068), soft(hide), lean, 0.6, ((-0.18, 0.07),), 20, 18)
         rod(m, [at(dx * 0.80, 0.05, -0.088), at(dx * 0.76, 0.29, -0.100), at(dx * 0.80, 0.52, -0.080)], 0.0046, cord, 6)
@@ -940,8 +1049,8 @@ def doors(m, shell):
                 return V(x_of(z, y, side) - side * out, y, z)
 
             for a, b in zip(zs, zs[1:]):
-                stitches(m, near(a, arm + 0.064, 0.0015), near(b, arm + 0.064, 0.0015), soft("stitch"), 0.012, 0.008)
-                stitches(m, near(a, belt - 0.095, 0.0015), near(b, belt - 0.095, 0.0015), soft("stitch"), 0.012, 0.008)
+                stitches(m, near(a, arm + 0.064, 0.0015), near(b, arm + 0.064, 0.0015), soft("stitch"))
+                stitches(m, near(a, belt - 0.095, 0.0015), near(b, belt - 0.095, 0.0015), soft("stitch"))
             if not front:
                 continue
             # the pull handle in its recess
