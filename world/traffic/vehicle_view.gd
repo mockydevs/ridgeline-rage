@@ -51,6 +51,10 @@ static var _glows: Dictionary = {} # body mesh -> {label: ArrayMesh}, the far st
 var pool_key: StringName ## which vehicles this view can be handed on to
 var _paint: Array = [] # [mesh instance, surface, the model's own material]
 var _sprung: Node3D
+var _springs: BodySprings
+var _trailer_sprung: Node3D
+var _trailer_springs: BodySprings
+var _steer: float = 0.0
 var _wheels: Array = [] # [node, rest transform, front, radius]
 var _lamps: Dictionary = {&"light_front": [], &"light_brake": [], &"light_turn_L": [], &"light_turn_R": []} # [mesh instance, surface]
 var _lit: Dictionary = {}
@@ -94,6 +98,11 @@ func reuse(v: TrafficVehicle) -> void:
 	for wheel: Array in _wheels + _trailer_wheels:
 		(wheel[0] as Node3D).transform = wheel[1]
 	_sprung.transform = Transform3D.IDENTITY
+	_springs = BodySprings.new(v.kind, v.id)
+	if _trailer != null:
+		_trailer_sprung.transform = Transform3D.IDENTITY
+		_trailer_springs = BodySprings.new(v.trailer, v.id + 7)
+	_steer = 0.0
 	_rolled = 0.0
 	_curve = 0.0
 	_time = 0.0
@@ -104,6 +113,7 @@ func build(v: TrafficVehicle) -> void:
 	name = "%s_%d" % [v.kind.id, v.id]
 	pool_key = key_of(v.kind, v.trailer)
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	_springs = BodySprings.new(v.kind, v.id)
 	if v.kind.group == &"boda":
 		_build_boda(v)
 	else:
@@ -112,7 +122,8 @@ func build(v: TrafficVehicle) -> void:
 		_trailer = Node3D.new()
 		_trailer.top_level = true
 		add_child(_trailer)
-		_model(v.trailer, _trailer, v.colour, _trailer_wheels)
+		_trailer_sprung = _model(v.trailer, _trailer, v.colour, _trailer_wheels)
+		_trailer_springs = BodySprings.new(v.trailer, v.id + 7)
 	_place(v)
 
 
@@ -228,9 +239,16 @@ func _show_boda(v: TrafficVehicle, distance: float, blink: bool, delta: float) -
 			_yaw = yaw
 			_rolled = v.odometer
 		lean = clampf(atan(v.speed * v.speed * _curve / 9.81), -0.6, 0.6)
-		for wheel: Array in _wheels:
+		if v.stage == 0:
+			_springs.step(delta, v.speed, v.accel, 0.0, v.odometer, v.rough)
+			# Slowly ridden it is never quite steady.
+			lean += sin(_time * 2.3 + v.id) * sin(_time * 1.1 + v.id * 0.7) * 0.05 * smoothstep(0.3, 1.5, v.speed) * (1.0 - smoothstep(3.0, 9.0, v.speed))
+			_boda[0].transform = _springs.place(0.45)
+		for n: int in _wheels.size():
+			var wheel: Array = _wheels[n]
 			var rest: Transform3D = wheel[1]
-			(wheel[0] as Node3D).transform = Transform3D(Basis(Vector3.RIGHT, fmod(-v.odometer / wheel[3], TAU)), rest.origin)
+			var up: float = _springs.wheels[n * 2]
+			(wheel[0] as Node3D).transform = Transform3D(Basis(Vector3.RIGHT, fmod(-v.odometer / wheel[3], TAU)), rest.origin + Vector3(0.0, up, 0.0))
 	var now: float = _lean.rotation.z
 	_lean.rotation.z = lean if v.down >= 0.0 else lerpf(now, lean, minf(delta * 5.0, 1.0))
 
@@ -414,20 +432,20 @@ func show_vehicle(v: TrafficVehicle, distance: float, shift: Vector3, delta: flo
 		_yaw = yaw
 		_rolled = v.odometer
 	var spin: float = -v.odometer
-	var steer: float = atan(v.kind.wheelbase * _curve)
+	_steer = lerpf(_steer, atan(v.kind.wheelbase * _curve), 1.0 - exp(-7.0 * delta))
+	_springs.step(delta, v.speed, v.accel, _curve, v.odometer, v.rough)
 	for wheel: Array in _wheels:
 		var rest: Transform3D = wheel[1]
-		var turned := Basis(Vector3.UP, steer if wheel[2] else 0.0) * Basis(Vector3.RIGHT, fmod(spin / wheel[3], TAU))
-		(wheel[0] as Node3D).transform = Transform3D(turned * rest.basis, rest.origin)
+		var turned := Basis(Vector3.UP, _steer if wheel[2] else 0.0) * Basis(Vector3.RIGHT, fmod(spin / wheel[3], TAU))
+		var up: float = _springs.wheels[(0 if rest.origin.z < 0.0 else 2) + (0 if rest.origin.x < 0.0 else 1)]
+		(wheel[0] as Node3D).transform = Transform3D(turned * rest.basis, rest.origin + Vector3(0.0, up, 0.0))
 	for wheel: Array in _trailer_wheels:
 		var rest: Transform3D = wheel[1]
 		(wheel[0] as Node3D).transform = Transform3D(Basis(Vector3.RIGHT, fmod(spin / wheel[3], TAU)) * rest.basis, rest.origin)
-	var roll: float = -clampf(v.speed * v.speed * _curve * 0.012, -0.05, 0.05) * (0.4 + v.kind.height * 0.2)
-	var dip: float = clampf(v.accel * 0.006, -0.035, 0.015)
-	var sway := Basis(Vector3.BACK, roll) * Basis(Vector3.RIGHT, dip)
-	var pivot := Vector3(0.0, v.kind.wheel_radius * 1.5, 0.0)
-	var target := Transform3D(sway, pivot - sway * pivot)
-	_sprung.transform = _sprung.transform.interpolate_with(target, minf(delta * 6.0, 1.0))
+	_sprung.transform = _springs.place(v.kind.wheel_radius * 1.5)
+	if _trailer != null:
+		_trailer_springs.step(delta, v.speed, v.accel, _curve, v.odometer - 7.0, v.rough)
+		_trailer_sprung.transform = _trailer_springs.place(v.trailer.wheel_radius * 1.5)
 
 
 func _light(label: StringName, level: int) -> void:
