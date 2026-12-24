@@ -119,7 +119,12 @@ func _ready() -> void:
 
 	grid = _label(30)
 	grid.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	grid.position = Vector2(40.0, 470.0)
+	grid.position = Vector2(16.0, 580.0)
+	var roster := StyleBoxFlat.new()
+	roster.bg_color = Color(0, 0, 0, 0.68)
+	roster.set_corner_radius_all(10)
+	roster.set_content_margin_all(14)
+	grid.add_theme_stylebox_override("normal", roster)
 	grid.visible = false
 	root.add_child(grid)
 
