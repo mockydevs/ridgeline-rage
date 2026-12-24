@@ -132,3 +132,24 @@ func test_is_never_put_back_into_a_vehicle_and_a_knock_is_heard() -> void:
 	await physics_steps(360)
 	check(drive.audio.crashes == 1, "%d bangs for one crash" % drive.audio.crashes)
 	await _done(drive)
+
+
+func test_starts_with_a_long_road_ahead_and_says_when_the_map_ends() -> void:
+	var drive: DriveSession = await _drive()
+	var found: Dictionary = _lane_here(drive)
+	check(not found.is_empty(), "no lane under the start")
+	if not found.is_empty():
+		var lane: RoadNet.Lane = drive.traffic.net.lanes[found["lane"]]
+		check(lane.length - float(found["s"]) > 1500.0, "only %.0f m of road ahead" % (lane.length - float(found["s"])))
+	check(not drive.nearing_edge(), "warned at the start")
+	var edge: float = drive.map.info.half_extent
+	var at := Vector3(edge - 60.0, 0.0, 0.0)
+	at.y = drive.map.height_at(at) + 1.0
+	drive.car.place(Transform3D(Basis(Vector3.UP, -PI * 0.5), at))
+	drive.car.linear_velocity = Vector3(15.0, 0.0, 0.0)
+	await physics_steps(1)
+	check(drive.nearing_edge() and drive._hint.visible and drive._hint.text == DriveSession.EDGE_HINT, "no warning at the edge")
+	drive.car.linear_velocity = Vector3(-15.0, 0.0, 0.0)
+	await physics_steps(1)
+	check(not drive.nearing_edge() and not drive._hint.visible, "warned when driving back")
+	await _done(drive)

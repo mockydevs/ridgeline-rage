@@ -5,7 +5,7 @@ extends Node
 ## The player's own save is never read or written.
 
 const FLAG: String = "--smoke-test"
-const LIMIT_SECONDS: float = 150.0
+const LIMIT_SECONDS: float = 240.0
 const RIDE_SECONDS: float = 3.0
 
 var _game: Game

@@ -33,6 +33,9 @@ const START_OFF_TRAIL: float = 40.0 ## m
 const CLEAR_AHEAD: float = 12.0 ## m of room wanted round a place the car is put back to
 const MESSAGE_SECONDS: float = 3.0
 const HINT: String = "Backspace to get back on the road"
+const EDGE_WARNING_S: float = 6.0 ## s before the map's edge at which it is announced
+const EDGE_HINT: String = "The map ends ahead: turn round"
+const TURNED_ROUND: String = "The map ends here: you have been turned round"
 
 var profile: PlayerProfile ## may be null
 var car_id: StringName = &"saloon" ## set before adding to the tree
@@ -120,8 +123,8 @@ func _ready() -> void:
 	_set_view(view)
 
 
-## On the tarmac in the left lane, facing along it, clear of the race trail. Where there are no
-## roads, the map's own spawn point.
+## On the tarmac in the left lane, facing along it, clear of the race trail, with as much road ahead
+## as the map has. Where there are no roads, the map's own spawn point.
 func start_pose() -> Transform3D:
 	var spawn: Transform3D = map.spawn_transform()
 	if traffic == null:
@@ -131,23 +134,22 @@ func start_pose() -> Transform3D:
 		lines.append(map.trail())
 		lines.append_array(map.shortcuts())
 	var best: Transform3D = spawn
-	var best_d: float = INF
+	var most: float = 0.0
 	for lane: RoadNet.Lane in traffic.net.lanes:
 		if lane.node >= 0 or lane.kind != &"trunk":
 			continue
 		var s: float = 40.0
-		while s < lane.length - 120.0:
+		while s < lane.length - 120.0 and lane.length - s > most:
 			var at: Vector3 = lane.point(s)
-			var d: float = at.distance_squared_to(spawn.origin)
-			if d < best_d and map.inside(at, 80.0) and lane.radius_at(s) > START_STRAIGHT \
+			if map.inside(at, 80.0) and lane.radius_at(s) > START_STRAIGHT \
 					and lane.radius_at(s + 40.0) > START_STRAIGHT and absf(lane.grade_at(s)) < 0.02 \
 					and map.surface_at(at).id == &"tarmac" and lines.all(func(line: Curve3D) -> bool:
 							return line.get_closest_point(at).distance_to(at) > START_OFF_TRAIL):
-				best_d = d
+				most = lane.length - s
 				best = ground_pose(at, lane.heading(s))
+				break
 			s += 10.0
 	return best
-
 
 
 ## Upright on the ground at the xz of at, with the nose along forward.
@@ -264,8 +266,11 @@ func _physics_process(delta: float) -> void:
 	_feel_crash(delta)
 	_watch_stuck(delta)
 	var at: Vector3 = car.global_position
-	if player_input.reset or not map.inside(at, EDGE) or at.y < map.height_at(at) - FALLEN:
+	var left_map: bool = not map.inside(at, EDGE)
+	if player_input.reset or left_map or at.y < map.height_at(at) - FALLEN:
 		respawn()
+		if left_map:
+			_flash(TURNED_ROUND)
 
 
 ## A sharp change of speed while the body touches something is a knock: a dull bang and a shake.
@@ -293,7 +298,15 @@ func _watch_stuck(delta: float) -> void:
 		_stuck = 0.0
 	elif trying:
 		_stuck += delta
-	_hint.visible = _rolled >= ROLLED_AFTER or _stuck >= STUCK_AFTER
+	var helpless: bool = _rolled >= ROLLED_AFTER or _stuck >= STUCK_AFTER
+	_hint.text = HINT if helpless else EDGE_HINT
+	_hint.visible = helpless or nearing_edge()
+
+
+## Whether the car leaves the map within a few seconds if it goes on as it does.
+func nearing_edge() -> bool:
+	var velocity := Vector3(car.linear_velocity.x, 0.0, car.linear_velocity.z)
+	return velocity.length() > 5.0 and not map.inside(car.global_position + velocity * EDGE_WARNING_S, EDGE)
 
 
 func _process(delta: float) -> void:
