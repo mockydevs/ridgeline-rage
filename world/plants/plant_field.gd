@@ -14,6 +14,7 @@ const COLLISION_INTERVAL: float = 0.2
 ## Godot treats a margin as hysteresis and draws nothing at all for a chunk first seen inside it, so
 ## a camera that cuts or a rider who spawns there would find holes in the bush. Keep it at zero.
 const LEVEL_MARGIN: float = 0.0
+const SMALL_LAYER: int = 1 << 1 ## the visual layer of grass and other low growth
 
 ## Multiplies every level distance; lower it for weak machines.
 @export var detail_scale: float = 1.0
@@ -91,6 +92,9 @@ func set_instances(kind: StringName, transforms: Array[Transform3D], colours := 
 			var node: MultiMeshInstance3D = _make_chunk("%s_%d_%d_%s" % [kind, key.x, key.y,
 					PlantLibrary.LEVELS[level]], multimesh, chunk, centre, begin, end)
 			node.cast_shadow = _shadow(category, level, info["height"])
+			# Too small to matter in a mirror, and many: the mirrors' cameras leave this layer out.
+			if category == &"grass" or category == &"ground" or info["height"] < 0.6:
+				node.layers = SMALL_LAYER
 			var lump: bool = (level == 0 and category == &"bush") or (level == 1 and category == &"tree")
 			if lump and node.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_ON and not board.is_empty():
 				# Alpha-tested leaves are dear in every shadow cascade: a small solid lump casts instead,

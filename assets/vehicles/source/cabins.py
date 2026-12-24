@@ -1,0 +1,1370 @@
+"""Builds the cabins seen from the driver's seat: one .glb per car and cabins.json.
+
+    blender --background --factory-startup --python assets/vehicles/source/cabins.py
+
+The outside that shows from inside (bonnet, pillars, mirrors, load bed) is cut from the very same
+body as the car's model, so the two fit exactly. Every position is in the table of its model in
+CABINS, in Godot axes (+X right, +Y up, -Z forward); what the game needs of it goes to cabins.json.
+Three materials: "soft", "gloss" and "paint" (the game tints it); colour is per vertex.
+"""
+import json
+import math
+import os
+import random
+import sys
+
+import bpy
+from mathutils import Matrix
+from mathutils.bvhtree import BVHTree
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+sys.dont_write_bytecode = True
+
+import kit  # noqa: E402
+import modern  # noqa: E402
+import modern_cars  # noqa: E402
+from kit import Mesh, V, table  # noqa: E402
+
+OUT = os.path.join(os.path.dirname(HERE), "cabins")
+RIM = 0.0165  # the radius of the wheel's rim tube
+SLIM = 0.045  # how much is taken off the front pillars
+
+# ---------------------------------------------------------------- the tables, one per model
+
+SALOON = dict(
+    body=modern_cars.SEDAN, rough=False,
+    eye=(0.40, 1.17, 0.10), floor=0.30,
+    firewall=-0.93, rear=1.30, back_of_glass=1.72,
+    cowl=0.08,
+    # the dashboard: (z, y) of its top from the screen back to the driver, then down the face
+    dash=dict(front=(-1.07, 0.905), crest=(-0.74, 0.945), lip=(-0.655, 0.915), knee=(-0.66, 0.68), foot=(-0.80, 0.55), half=0.80),
+    wheel=dict(at=(0.40, 0.795, -0.42), radius=0.178, tilt=0.38),
+    cluster=dict(at=(0.40, 0.928, -0.605), tilt=0.30, width=0.34, height=0.125, speed=(-0.088, -0.004), revs=(0.088, -0.004), dial=0.054),
+    screen=dict(at=(-0.01, 0.928, -0.625), size=(0.25, 0.135), yaw=0.22, tilt=0.14),
+    mirror=dict(at=(0.035, 1.300, -0.33), size=(0.19, 0.058), yaw=0.60, tilt=0.14),
+    door_mirror=(0.03, 0.01, 0.16),
+    stalks=dict(at=(0.40, 0.795, -0.50)),
+    lever=(0.0, 0.615, -0.30), handbrake=(0.075, 0.61, -0.02), console=0.60,
+    seat=(0.39, 0.475, 0.17), rear_seat=(0.50, 0.90),
+    visor=(1.385, -0.06), shoulders=(0.19, 0.965, 0.19), arm=(0.31, 0.31),
+    speed_max=220, revs_max=8, redline=6.4,
+)
+
+PICKUP = dict(
+    body=modern_cars.DOUBLE, rough=True,
+    eye=(0.42, 1.55, -0.24), floor=0.66,
+    firewall=-1.09, rear=0.70, back_of_glass=0.80,
+    cowl=0.0,
+    dash=dict(front=(-1.16, 1.295), crest=(-1.02, 1.325), lip=(-0.99, 1.295), knee=(-0.99, 1.04), foot=(-1.07, 0.90), half=0.78),
+    wheel=dict(at=(0.42, 1.17, -0.73), radius=0.186, tilt=0.50),
+    cluster=dict(at=(0.42, 1.304, -0.945), tilt=0.34, width=0.34, height=0.125, speed=(-0.088, -0.004), revs=(0.088, -0.004), dial=0.054),
+    screen=dict(at=(0.01, 1.255, -0.955), size=(0.23, 0.13), yaw=0.22, tilt=0.14),
+    mirror=dict(at=(0.035, 1.695, -0.67), size=(0.19, 0.060), yaw=0.58, tilt=0.14),
+    door_mirror=(0.03, 0.0, 0.15),
+    stalks=dict(at=(0.42, 1.17, -0.815)),
+    lever=(0.0, 1.00, -0.62), handbrake=(0.08, 0.99, -0.34), console=0.99,
+    seat=(0.41, 0.87, -0.17), rear_seat=(0.28, 0.58),
+    visor=(1.765, -0.48), shoulders=(0.19, 1.345, -0.16), arm=(0.31, 0.31),
+    speed_max=200, revs_max=6, redline=4.6,
+)
+
+CABINS = {"saloon_cabin": SALOON, "pickup_cabin": PICKUP}
+
+# ---------------------------------------------------------------- colours (sRGB) and finishes
+
+COLOURS = {
+    "dash": (0.20, 0.205, 0.215), "dash_low": (0.20, 0.202, 0.21), "leather": (0.50, 0.30, 0.19),
+    "leather_dark": (0.30, 0.18, 0.12), "seat": (0.19, 0.19, 0.20), "cloth": (0.25, 0.255, 0.265),
+    "head": (0.72, 0.72, 0.70), "pillar": (0.34, 0.34, 0.345), "carpet": (0.13, 0.13, 0.135),
+    "rubber": (0.09, 0.09, 0.095), "wheel": (0.11, 0.11, 0.115), "stitch": (0.78, 0.66, 0.48),
+    "alloy": (0.70, 0.72, 0.74), "gun": (0.34, 0.35, 0.37), "piano": (0.045, 0.048, 0.055),
+    "steel": (0.45, 0.46, 0.47), "red": (0.92, 0.12, 0.08), "green": (0.05, 0.40, 0.18),
+    "white": (0.88, 0.88, 0.86), "grille": (0.16, 0.165, 0.175), "perf": (0.46, 0.28, 0.18), "black": (0.03, 0.03, 0.03), "yellow": (0.92, 0.68, 0.08),
+    "skin": (1.0, 1.0, 1.0), "nail": (1.0, 0.94, 0.92), "sleeve": (0.16, 0.27, 0.42), "cuff": (0.20, 0.33, 0.50),
+    "pk_dash": (0.205, 0.20, 0.19), "pk_seat": (0.25, 0.23, 0.19), "pk_cloth": (0.34, 0.31, 0.25),
+    "water": (0.45, 0.68, 0.80), "dust": (0.55, 0.36, 0.23), "ext_dark": (0.06, 0.062, 0.07),
+    "ext_grey": (0.20, 0.21, 0.22), "ext_red": (0.55, 0.03, 0.03), "ext_amber": (0.85, 0.45, 0.02),
+    "paint": (1.0, 1.0, 1.0), "glass": (1.0, 1.0, 1.0),
+}
+
+
+def linear(c):
+    return tuple(v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4 for v in c)
+
+
+def paintbrush(colour):
+    return lambda p, c, n: (0.0, 0.0)
+
+
+class Part(Mesh):
+    """A mesh whose faces carry "material:colour" in place of a material name."""
+
+    def put(self, other, at=V(0, 0, 0), rot=None):
+        base = len(self.verts)
+        for p in other.verts:
+            self.verts.append((rot @ p if rot else p.copy()) + at)
+        for idx, mat, uvs in other.faces:
+            self.faces.append(([i + base for i in idx], mat, uvs))
+
+
+def none(p, c, n):
+    return (0.0, 0.0)
+
+
+def soft(colour):
+    return "soft:" + colour
+
+
+def gloss(colour):
+    return "gloss:" + colour
+
+
+def rx(a):
+    return Matrix.Rotation(a, 3, "X")
+
+
+def ry(a):
+    return Matrix.Rotation(a, 3, "Y")
+
+
+def rz(a):
+    return Matrix.Rotation(a, 3, "Z")
+
+
+# ---------------------------------------------------------------- soft shapes
+
+def pillow(m, centre, radii, mat, e=0.35, around=14, rows=8, rot=None):
+    """A superellipsoid: e near 0 is a box with fat rounded edges, 1 an egg."""
+    def sp(v, p):
+        return math.copysign(abs(v) ** p, v)
+
+    q = Part()
+    top, bottom = q.v((0, radii[1], 0)), q.v((0, -radii[1], 0))
+    rings = []
+    for j in range(1, rows):
+        a = -math.pi / 2 + math.pi * j / rows
+        rings.append([q.v((radii[0] * sp(math.cos(a), e) * sp(math.cos(b), e), radii[1] * sp(math.sin(a), e),
+                           radii[2] * sp(math.cos(a), e) * sp(math.sin(b), e)))
+                      for b in (2 * math.pi * (k + 0.5) / around for k in range(around))])
+    for k in range(around):
+        n = (k + 1) % around
+        for ids in ([bottom, rings[0][k], rings[0][n]], [top, rings[-1][n], rings[-1][k]]):
+            mid = sum((q.verts[i] for i in ids), V(0, 0, 0))
+            q.face(ids, mat, none, out=mid)
+        for a, b in zip(rings, rings[1:]):
+            ids = [a[k], a[n], b[n], b[k]]
+            mid = sum((q.verts[i] for i in ids), V(0, 0, 0))
+            q.face(ids, mat, none, out=mid)
+    m.put(q, V(*centre), rot)
+
+
+def tube(m, points, radius, mat, sides=8):
+    """A tube closed at both ends."""
+    m.tube([V(*p) for p in points], radius, sides, mat, none)
+
+
+def rod(m, points, radius, mat, sides=8):
+    """A tube with rounded ends."""
+    tube(m, points, radius, mat, sides)
+    for p in (points[0], points[-1]):
+        r = radius[0] if isinstance(radius, (list, tuple)) else radius
+        if p is points[-1] and isinstance(radius, (list, tuple)):
+            r = radius[-1]
+        m.ball(V(*p), (r, r, r), sides, 4, mat, none)
+
+
+def ring(m, centre, radius, thick, mat, rot=None, around=14, sides=5):
+    """A torus in its own XY."""
+    q = Part()
+    loops = []
+    for i in range(around):
+        out = V(math.cos(2 * math.pi * i / around), math.sin(2 * math.pi * i / around), 0)
+        loops.append([q.v(out * (radius + thick * math.cos(b)) + V(0, 0, thick * math.sin(b)))
+                      for b in (2 * math.pi * k / sides for k in range(sides))])
+    for i in range(around):
+        a, b = loops[i], loops[(i + 1) % around]
+        for k in range(sides):
+            ids = [a[k], a[(k + 1) % sides], b[(k + 1) % sides], b[k]]
+            mid = sum((q.verts[j] for j in ids), V(0, 0, 0)) / 4
+            out = V(math.cos(2 * math.pi * (i + 0.5) / around), math.sin(2 * math.pi * (i + 0.5) / around), 0) * radius
+            q.face(ids, mat, none, out=mid - out)
+    m.put(q, V(*centre), rot)
+
+
+def slab(m, centre, w, h, depth, round_, mat, rot=None, n=2):
+    """A plate with rounded corners in its own XY, rounded off at the rim, facing +Z."""
+    def outline(inset):
+        r = max(round_ - inset, 0.001)
+        pts = []
+        for cx, cy, a0 in ((1, 1, 0), (-1, 1, 1), (-1, -1, 2), (1, -1, 3)):
+            for i in range(n + 1):
+                a = (a0 + i / n) * math.pi / 2
+                pts.append((cx * (w / 2 - inset - r) + math.cos(a) * r, cy * (h / 2 - inset - r) + math.sin(a) * r))
+        return pts
+
+    q = Part()
+    edge = min(depth * 0.45, 0.012)
+    layers = [(edge, -depth / 2), (0.0, -depth / 2 + edge), (0.0, depth / 2 - edge), (edge * 0.3, depth / 2 - edge * 0.3), (edge, depth / 2)]
+    q.rings([[V(x, y, z) for x, y in outline(i)] for i, z in layers], mat, none, caps=True)
+    m.put(q, V(*centre), rot)
+
+
+def sweep(m, xs, profile, mat_of, cap=True):
+    """Closed (y, z) profiles joined along x. mat_of(j) names the finish of the strip after point j."""
+    q = Part()
+    ids = []
+    for x in xs:
+        ids.append([q.v((x, y, z)) for y, z in profile(x)])
+    n = len(ids[0])
+    for i in range(len(ids) - 1):
+        mid = sum((q.verts[k] for k in ids[i] + ids[i + 1]), V(0, 0, 0)) / (2 * n)
+        for j in range(n):
+            f = [ids[i][j], ids[i][(j + 1) % n], ids[i + 1][(j + 1) % n], ids[i + 1][j]]
+            c = sum((q.verts[k] for k in f), V(0, 0, 0)) / 4
+            q.face(f, mat_of(j), none, out=c - mid)
+    if cap:
+        q.face(ids[0], mat_of(1), none, out=V(-1, 0, 0))
+        q.face(ids[-1], mat_of(1), none, out=V(1, 0, 0))
+    m.put(q)
+
+
+def smooth(points, n=3):
+    """Catmull-Rom through a closed list of (y, z)."""
+    out = []
+    count = len(points)
+    for i in range(count):
+        p0, p1, p2, p3 = (points[(i + k - 1) % count] for k in range(4))
+        for s in range(n):
+            t = s / n
+            out.append(tuple(0.5 * (2 * p1[a] + (p2[a] - p0[a]) * t + (2 * p0[a] - 5 * p1[a] + 4 * p2[a] - p3[a]) * t * t
+                                    + (3 * p1[a] - p0[a] - 3 * p2[a] + p3[a]) * t ** 3) for a in (0, 1)))
+    return out
+
+
+def stitches(m, a, b, mat, length=0.028, gap=0.018, lift=(0, 0, 0)):
+    """A line of little threads from a to b."""
+    a, b = V(*a) + V(*lift), V(*b) + V(*lift)
+    d = b - a
+    n = max(1, int(d.length / (length + gap)))
+    d.normalize()
+    for i in range(n):
+        p = a + d * (i * (length + gap))
+        m.tube([p, p + d * length], 0.0017, 3, mat, none)
+
+
+def decimate(part, ratio):
+    """The same shape in fewer triangles; each keeps its finish."""
+    data = bpy.data.meshes.new("dense")
+    data.from_pydata([tuple(v) for v in part.verts], [], [f[0] for f in part.faces])
+    mats = sorted({f[1] for f in part.faces})
+    for n in mats:
+        data.materials.append(bpy.data.materials.get(n) or bpy.data.materials.new(n))
+    data.polygons.foreach_set("material_index", [mats.index(f[1]) for f in part.faces])
+    obj = bpy.data.objects.new("dense", data)
+    bpy.context.scene.collection.objects.link(obj)
+    mod = obj.modifiers.new("d", "DECIMATE")
+    mod.ratio = ratio
+    out = obj.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh()
+    q = Part()
+    q.verts = [V(*v.co) for v in out.vertices]
+    q.faces = [(list(p.vertices), mats[p.material_index], [(0.0, 0.0)] * len(p.vertices)) for p in out.polygons]
+    bpy.data.objects.remove(obj)
+    bpy.data.meshes.remove(data)
+    return q
+
+
+# ---------------------------------------------------------------- the shell, from the body's numbers
+
+class Shell:
+    def __init__(self, spec):
+        self.c = dict(spec["body"])
+        self.spec = spec
+        c = self.c
+        self.b = b = modern.Body(c, 0)
+        self.detail = Mesh()
+        style, cap = modern_cars.car_style(c)
+        b.build(self.detail, style, cap)
+        if "tail_window" in c:
+            b.cut("back", c["tail_window"], "glass")
+        # seen from inside the pillar is slimmer than the body's: the side glass reaches further forward
+        low_front, high_front = c["windows"][0][:2]
+        y0, y1 = b.section(low_front)[7][1], b.section(high_front)[9][1]
+        b.cut("side", [(low_front - SLIM, y0 + 0.02), (low_front + 0.02, y0 + 0.02), (high_front + 0.02, y1 - 0.01),
+                       (high_front - SLIM, y1 - 0.01)], "glass", sides=(1, -1))
+        if spec["cowl"] > 0.0:
+            # the foot of the screen a little further forward, so that the cowl hides less road
+            foot = c["screen"][0]
+            w = 0.66
+            b.cut("top", [(-w, foot - spec["cowl"]), (w, foot - spec["cowl"]), (w, foot + 0.09), (-w, foot + 0.09)], "glass")
+
+    def skin(self):
+        """[(points, normals, tag)] of the finished skin."""
+        return [([self.b.V[i] for i in ids], [self.b.N[i] for i in ids], tag) for ids, tag in self.b.T]
+
+    def glass_edges(self):
+        """Chains of (point, normal) round every pane."""
+        def key(p):
+            return (round(p.x, 3), round(p.y, 3), round(p.z, 3))
+
+        edges, where = {}, {}
+        for pts, ns, tag in self.skin():
+            if tag != "glass":
+                continue
+            for i in range(3):
+                a, b = key(pts[i]), key(pts[(i + 1) % 3])
+                if a == b:
+                    continue
+                where[a], where[b] = (pts[i], ns[i]), (pts[(i + 1) % 3], ns[(i + 1) % 3])
+                e = (a, b) if a < b else (b, a)
+                edges[e] = edges.get(e, 0) + 1
+        near = {}
+        for (a, b), n in edges.items():
+            if n == 1:
+                near.setdefault(a, []).append(b)
+                near.setdefault(b, []).append(a)
+        used, chains = set(), []
+        for start in sorted(near):
+            for first in near[start]:
+                if (start, first) in used:
+                    continue
+                chain = [start, first]
+                used.update({(start, first), (first, start)})
+                while True:
+                    at = chain[-1]
+                    nxt = next((p for p in near[at] if (at, p) not in used), None)
+                    if nxt is None:
+                        break
+                    used.update({(at, nxt), (nxt, at)})
+                    chain.append(nxt)
+                chains.append([where[k] for k in chain])
+        return chains
+
+    def height(self, x, z):
+        """The top of the skin over (x, z), or None."""
+        p, _, _, _ = self.b.tree.ray_cast(V(x, 4.0, z), V(0, -1, 0))
+        return p.y if p else None
+
+    def half_width(self, y, z, inset=0.0):
+        """How far out the skin is at this height, measured from the middle."""
+        p, _, _, _ = self.b.tree.ray_cast(V(0.0, y, z), V(1, 0, 0))
+        return (p.x if p else 0.75) - inset
+
+
+# ---------------------------------------------------------------- the outside that shows from inside
+
+def outer(shell):
+    spec, c, b = shell.spec, shell.c, shell.b
+    m = Part()
+    index = {}
+
+    def vert(p):
+        key = (round(p.x, 4), round(p.y, 4), round(p.z, 4))
+        if key not in index:
+            index[key] = m.v(p)
+        return index[key]
+
+    for pts, ns, tag in shell.skin():
+        centre = (pts[0] + pts[1] + pts[2]) / 3
+        normal = (ns[0] + ns[1] + ns[2]) / 3
+        if tag in ("glass", "under"):
+            continue
+        # the nose and, on the saloon, the tail are out of sight from the seat and in the mirrors
+        if centre.z < c["z0"] + 0.45 and normal.z < -0.55:
+            continue
+        mat = "paint:paint" if tag == "paint" else (gloss("ext_dark") if tag == "gloss" else soft("ext_dark"))
+        m.face([vert(p) for p in pts], mat, none, out=normal)
+
+    extra = Mesh()
+    b.mesh = extra
+    modern_cars.arch_band(b, c, c.get("arch_width", 0.075), c.get("arch_tag", "lower"))
+    modern_cars.shut_lines(b, c)
+    # at rest along the foot of the screen, lying flat, out of the way of the road
+    base = c["screen"][0]
+    for x0, _, x1, _ in c.get("wipers", ()):
+        low = base - spec["cowl"] - 0.015
+        blade = [b.surface("top", max(-0.46, min(0.46, x0 + (x1 - x0) * t)), low + 0.02 * t, 0.002)[0] for t in (0.0, 0.5, 1.0)]
+        extra.tube(blade, 0.006, 4, "trim", none, caps=False)
+    if "extra" in c:
+        # the load bed and its frame show in the mirrors only: thinned hard
+        behind = Mesh()
+        b.mesh = behind
+        c["extra"](behind, b)
+        b.mesh = extra
+        dense = Part()
+        dense.verts, dense.faces = behind.verts, behind.faces
+        thin = decimate(dense, 0.5)
+        base_i = len(extra.verts)
+        extra.verts.extend(thin.verts)
+        extra.faces.extend(([base_i + i for i in idx], mat, uvs) for idx, mat, uvs in thin.faces)
+    z, y = c["mirror"]
+    for side in (1, -1):
+        base, _ = b.hit("side", z, y, side)
+        head = mirror_head(shell, base, side)
+        extra.tube([base - V(side * 0.02, 0, 0), head - V(side * 0.07, 0.04, 0)], 0.022, 6, "trim", none)
+        modern.pod(extra, head, (0.19, 0.115, 0.085), c.get("mirror_tag", "paint"), 0)
+    colour = {"paint": "paint:paint", "light_brake": gloss("ext_red"), "light_turn_L": gloss("ext_amber"),
+              "light_turn_R": gloss("ext_amber"), "light_front": gloss("white")}
+    base_i = len(m.verts)
+    m.verts.extend(extra.verts)
+    for idx, mat, uvs in extra.faces:
+        m.faces.append(([base_i + i for i in idx], colour.get(mat, soft("ext_dark")), uvs))
+    return m
+
+
+def mirror_head(shell, base, side):
+    """A little further out and back than on the model, so that the pillar does not hide it."""
+    dx, dy, dz = shell.spec["door_mirror"]
+    return base + V(side * (0.16 + dx), 0.075 + dy, 0.015 + dz)
+
+
+def mirror_places(shell):
+    """The glass of the two outer mirrors: (centre, facing yaw)."""
+    z, y = shell.c["mirror"]
+    out = {}
+    for name, side in (("MirrorRight", 1), ("MirrorLeft", -1)):
+        base, _ = shell.b.hit("side", z, y, side)
+        head = mirror_head(shell, base, side)
+        out[name] = (head + V(0, 0, 0.064), -side * 0.22)
+    return out
+
+
+# ---------------------------------------------------------------- the lining and the window frames
+
+def sunk(z, foot, deep, shallow):
+    """How far inside the skin: further at the foot of the screen, sloping away without a step."""
+    return deep + (shallow - deep) * max(0.0, min(1.0, (z - foot - 0.05) / 0.16))
+
+
+def lining(into, shell):
+    m = Part()
+    spec, c = shell.spec, shell.c
+    gap = 0.02
+    front = c["screen"][0] - 0.02
+    index = {}
+
+    def vert(p):
+        key = (round(p.x, 4), round(p.y, 4), round(p.z, 4))
+        if key not in index:
+            index[key] = m.v(p)
+        return index[key]
+
+    for pts, ns, tag in shell.skin():
+        if tag in ("glass", "under"):
+            continue
+        centre = (pts[0] + pts[1] + pts[2]) / 3
+        if centre.z < front or centre.z > spec["back_of_glass"] or centre.y < spec["floor"] + 0.02:
+            continue
+        belt = table(c["belt"], centre.z)
+        # in the corners under the screen the dash and cowl close the cabin
+        if centre.z < c["screen"][0] + 0.26 and centre.y < spec["dash"]["crest"][1] - 0.02:
+            continue
+        # the boot lid is not part of the cabin
+        if centre.z > spec["rear"] and centre.y < belt + 0.06:
+            continue
+        q = [p - n * (gap + (sunk(p.z, c["screen"][0] - spec["cowl"], 0.040, gap) - gap) * max(0.0, min(1.0, (n.y - 0.2) / 0.5)))
+             for p, n in zip(pts, ns)]
+        normal = (ns[0] + ns[1] + ns[2]) / 3
+        if centre.y > belt + 0.22 and normal.y > 0.72:
+            mat = soft("head")
+        elif centre.y > belt - 0.02:
+            mat = soft("pillar")
+        elif centre.y > belt - 0.16:
+            mat = soft("pk_dash" if spec["rough"] else "dash")
+        else:
+            mat = soft("dash_low")
+        m.face([vert(p) for p in q], mat, none, out=-normal)
+    into.put(m)
+
+
+def frames(m, shell):
+    """Rounded rubber round every pane: it closes the edge between the skin and the lining."""
+    for chain in shell.glass_edges():
+        # along the foot of the screen it lies lower, out of the way of the road
+        foot = shell.c["screen"][0] - shell.spec["cowl"]
+        pts = [p - n * sunk(p.z, foot, 0.040, 0.011) for p, n in chain]
+        thin = [pts[0]]
+        for p in pts[1:-1]:
+            if (p - thin[-1]).length > 0.10:
+                thin.append(p)
+        thin.append(pts[-1])
+        if len(thin) > 2:
+            m.tube(thin, 0.0105, 8, soft("rubber"), none)
+
+
+# ---------------------------------------------------------------- the furniture
+
+def cowl(m, shell):
+    """Closes the space between the foot of the screen and the front of the dash."""
+    spec, c = shell.spec, shell.c
+    z = c["screen"][0] - spec["cowl"] - 0.005
+    fz, fy = spec["dash"]["front"]
+    near, far = [], []
+    for i in range(17):
+        x = -0.78 + 1.56 * i / 16
+        top = (shell.height(x, z) or fy) - 0.042
+        far.append(m.v(V(x, top, z)))
+        drop = 0.03 * max(0.0, abs(x) / spec["dash"]["half"] - 0.55) / 0.45
+        near.append(m.v(V(x, fy - drop - 0.012, fz + 0.03)))
+    for i in range(16):
+        m.face([far[i], far[i + 1], near[i + 1], near[i]], soft("rubber") + ":k", none, out=V(0, 1, 0))
+
+
+def dashboard(m, shell):
+    spec = shell.spec
+    d = spec["dash"]
+    rough = spec["rough"]
+    wx = spec["wheel"]["at"][0]
+    half = d["half"]
+    top_colour = "pk_dash" if rough else "dash"
+    band = "pk_cloth" if rough else "leather"
+
+    def profile(x):
+        t = abs(x) / half
+        # the corners come down with the wings of the bonnet
+        drop = 0.03 * max(0.0, t - 0.55) / 0.45
+        fz, fy = d["front"]
+        cz, cy = d["crest"]
+        lz, ly = d["lip"]
+        kz, ky = d["knee"]
+        oz, oy = d["foot"]
+        # in front of the driver the lip is drawn back to make room for the instruments
+        inset = 0.045 * max(0.0, 1.0 - (abs(x - wx) / 0.23) ** 6)
+        pts = [(fy - drop - 0.05, fz), (fy - drop, fz + 0.005), (cy - drop, cz), (ly - drop * 0.7, lz - inset),
+               (ly - 0.035, lz + 0.012 - inset), (ly - 0.085, lz - 0.012 - inset), (ly - 0.11, lz - 0.028 - inset * 0.6),
+               (ky + 0.04, kz), (ky, kz - 0.015), (oy, oz), (oy - 0.02, oz - 0.10), (fy - 0.20, fz - 0.01)]
+        return smooth(pts, 2)
+
+    def finish(j):
+        k = j // 2
+        if k in (4, 5):
+            return soft(band)
+        if k >= 7:
+            return soft("dash_low")
+        return soft(top_colour)
+
+    xs = sorted({-half + 2 * half * i / 16 for i in range(17)} | {wx - 0.23, wx - 0.19, wx + 0.19, wx + 0.23})
+    sweep(m, xs, profile, finish)
+    lz, ly = d["lip"]
+    for x0, x1 in ((-half + 0.04, wx - 0.24), (wx + 0.24, half - 0.04)):
+        stitches(m, (x0, ly - 0.012, lz + 0.011), (x1, ly - 0.012, lz + 0.011), soft("stitch"))
+    # a metal blade under the band, from door to door
+    tube(m, [(-half + 0.03, ly - 0.105, lz - 0.014), (-0.20, ly - 0.105, lz - 0.012), (0.12, ly - 0.105, lz - 0.012)],
+         0.006 if not rough else 0.011, gloss("steel" if rough else "alloy"), 6)
+    # the vents
+    for x in (-half + 0.11, half - 0.085, -0.19, 0.19 if wx > 0.3 else -0.19):
+        if abs(x - 0.19) < 0.01:
+            continue
+        vent(m, (x, ly - 0.055, lz + 0.006), rough)
+    vent(m, (-0.07, ly - 0.125, lz - 0.004), rough, 0.11)
+    vent(m, (0.07, ly - 0.125, lz - 0.004), rough, 0.11)
+    # the glove box, its seam and handle
+    kz, ky = d["knee"]
+    seam = [(-0.66, ly - 0.135, lz - 0.035), (-0.22, ly - 0.135, lz - 0.035), (-0.20, ky + 0.05, kz + 0.004),
+            (-0.66, ky + 0.05, kz + 0.004), (-0.66, ly - 0.135, lz - 0.035)]
+    tube(m, seam, 0.0035, soft("black"), 4)
+    slab(m, (-0.44, ly - 0.17, lz - 0.026), 0.12, 0.028, 0.02, 0.012, gloss("gun"))
+    if rough:
+        rng = random.Random(7)
+        fz, fy = d["front"]
+        cz, cy = d["crest"]
+        # murram dust lying in the corners of the dash top
+        for _ in range(130):
+            x = rng.choice((-1, 1)) * (half - abs(rng.gauss(0.0, 0.22))) * 0.93
+            t = rng.random() * 0.7
+            y = fy + (cy - fy) * t - 0.03 * max(0.0, abs(x) / half - 0.55) / 0.45
+            z = fz + (cz - fz) * t
+            q = Part()
+            r = rng.uniform(0.002, 0.008)
+            ids = [q.v((math.cos(a) * r, 0, math.sin(a) * r)) for a in (0.3, 2.2, 3.6, 5.2)]
+            q.face(ids, soft("dust"), none, out=V(0, 1, 0))
+            m.put(q, V(x, y + 0.0035, z))
+        # a grab handle on the passenger's side of the dash, bare metal
+        rod(m, [(-0.62, ly - 0.02, lz + 0.015), (-0.60, ly - 0.02, lz + 0.05), (-0.34, ly - 0.02, lz + 0.05), (-0.32, ly - 0.02, lz + 0.015)],
+            0.012, gloss("steel"))
+
+
+def vent(m, at, rough, w=0.13):
+    x, y, z = at
+    if rough:
+        ring(m, (x, y, z), 0.038, 0.009, gloss("gun"), around=12, sides=4)
+        slab(m, (x, y, z - 0.012), 0.066, 0.066, 0.01, 0.032, soft("black"))
+        for dy in (-0.016, 0.004, 0.024):
+            tube(m, [(x - 0.03, y + dy - 0.004, z - 0.004), (x + 0.03, y + dy - 0.004, z - 0.004)], 0.0035, soft("rubber"), 4)
+        return
+    slab(m, (x, y, z - 0.008), w, 0.045, 0.02, 0.016, gloss("piano"))
+    for dy in (-0.01, 0.006):
+        tube(m, [(x - w * 0.4, y + dy, z + 0.003), (x + w * 0.4, y + dy, z + 0.003)], 0.0028, gloss("alloy"), 4)
+    pillow(m, (x, y - 0.001, z + 0.008), (0.006, 0.010, 0.005), gloss("gun"), 0.7, 8, 6)
+
+
+def instruments(m, shell):
+    """The hood over the dials and the pocket they sit in."""
+    spec = shell.spec
+    cl = spec["cluster"]
+    x, y, z = cl["at"]
+    w, h = cl["width"], cl["height"]
+    top = "pk_dash" if spec["rough"] else "dash"
+    q = Part()
+    # the back plate behind the glass
+    slab(q, (0, 0, -0.012), w + 0.03, h + 0.024, 0.016, 0.04, gloss("piano"))
+    m.put(q, V(x, y, z), rx(-cl["tilt"]))
+    # the hood: an arch swept from over the glass back into the dash
+    rows = []
+    for dz, lift, shrink, thick in ((0.040, -0.002, 1.0, 0.006), (0.037, 0.008, 1.02, 0.011), (-0.02, 0.014, 1.04, 0.014), (-0.085, -0.02, 1.04, 0.010)):
+        arc = []
+        for i in range(21):
+            a = math.pi * i / 20
+            cx = math.cos(a)
+            sy = math.sin(a)
+            px = math.copysign(abs(cx) ** 0.55, cx) * (w / 2 + 0.022) * shrink
+            py = -h * 0.30 + (abs(sy) ** 0.55) * (h * 0.86 + 0.012) + lift * sy
+            arc.append((px, py, dz))
+        rows.append((arc, thick))
+    outer_rows = [[V(x + px, y + py, z + dz) for px, py, dz in arc] for arc, _ in rows]
+    inner_rows = [[V(x + px * 0.955, y + py - t, z + dz) for px, py, dz in arc] for (arc, t) in rows]
+    loops = []
+    for i in range(21):
+        loops.append([r[i] for r in outer_rows] + [r[i] for r in reversed(inner_rows)])
+    m.rings(loops, soft(top) + ":k", none, caps=True)
+    # a chrome edge to the hood
+    tube(m, [outer_rows[0][i] + V(0, -0.003, 0.001) for i in range(21)], 0.0025, gloss("gun"), 5)
+
+
+def screen_and_stack(m, shell):
+    spec = shell.spec
+    s = spec["screen"]
+    w, h = s["size"]
+    rot = ry(s["yaw"]) @ rx(-s["tilt"])
+    at = V(*s["at"])
+    slab(m, at + rot @ V(0, 0, -0.012), w + 0.018, h + 0.018, 0.018, 0.018, gloss("piano"), rot)
+    rod(m, [(at.x, at.y - h * 0.45, at.z - 0.03), (at.x, at.y - h * 0.75, at.z - 0.075)], 0.016, gloss("gun"))
+    # the row of switches and the two dials below the middle vents
+    lz, ly = spec["dash"]["lip"]
+    y = ly - 0.185
+    slab(m, (0, y, lz - 0.03), 0.30, 0.055, 0.02, 0.022, gloss("piano"))
+    for x in (-0.105, 0.105):
+        q = Part()
+        ring(q, (0, 0, 0), 0.015, 0.006, gloss("alloy"), around=16, sides=6)
+        slab(q, (0, 0, 0.0), 0.028, 0.028, 0.016, 0.013, gloss("gun"))
+        m.put(q, V(x, y, lz - 0.014))
+    for x in (-0.05, -0.02, 0.01, 0.04):
+        slab(m, (x + 0.005, y, lz - 0.016), 0.022, 0.014, 0.012, 0.005, gloss("alloy" if x != 0.01 else "red"))
+
+
+def steering_column(m, shell):
+    spec = shell.spec
+    wh = spec["wheel"]
+    hub = V(*wh["at"])
+    axis = V(0, math.sin(wh["tilt"]), math.cos(wh["tilt"]))
+    rod(m, [hub - axis * 0.045, hub - axis * 0.20], [0.045, 0.055], soft("dash_low"), 12)
+    pillow(m, hub - axis * 0.085, (0.075, 0.048, 0.055), soft("dash_low"), 0.45, 16, 8, rx(-wh["tilt"]))
+
+
+def console(m, shell):
+    spec = shell.spec
+    rough = spec["rough"]
+    top = spec["console"]
+    floor = spec["floor"]
+    z0 = spec["dash"]["knee"][0]
+    z1 = spec["seat"][2] + 0.28
+    body = "pk_dash" if rough else "dash"
+    mid = (z0 + z1) / 2
+    pillow(m, (0, (floor + top) / 2 - 0.02, mid), (0.125, (top - floor) / 2, (z1 - z0) / 2), soft(body), 0.16, 20, 12)
+    # the padded arm rest at the back of it
+    pillow(m, (0, top + 0.01, z1 - 0.17), (0.105, 0.045, 0.16), soft("pk_seat" if rough else "leather"), 0.35, 18, 10)
+    stitches(m, (-0.085, top + 0.054, z1 - 0.29), (-0.085, top + 0.054, z1 - 0.06), soft("stitch"))
+    stitches(m, (0.085, top + 0.054, z1 - 0.29), (0.085, top + 0.054, z1 - 0.06), soft("stitch"))
+    lx, ly, lz = spec["lever"]
+    slab(m, (0, ly - 0.014, lz + 0.02), 0.17, 0.22, 0.014, 0.05, gloss("steel" if rough else "piano"), rx(-math.pi / 2))
+    # the gaiter round the lever
+    for i, r in enumerate((0.052, 0.044, 0.035, 0.027)):
+        pillow(m, (lx, ly - 0.005 + i * 0.012, lz), (r, 0.012, r * 1.15), soft("rubber" if rough else "leather_dark"), 0.6, 14, 6)
+    # cup holders
+    for x in (-0.048, 0.048):
+        ring(m, (x, ly - 0.004, lz + 0.17), 0.036, 0.006, gloss("gun"), rx(math.pi / 2), 18, 6)
+        slab(m, (x, ly - 0.02, lz + 0.17), 0.064, 0.064, 0.008, 0.031, soft("black"), rx(-math.pi / 2))
+    if rough:
+        # a bottle of water in one of them
+        bx, by, bz = -0.048, ly - 0.02, lz + 0.17
+        rod(m, [(bx, by + 0.02, bz), (bx, by + 0.15, bz)], 0.031, gloss("water"), 12)
+        tube(m, [(bx, by + 0.15, bz), (bx, by + 0.19, bz)], [0.031, 0.013], gloss("water"), 12)
+        tube(m, [(bx, by + 0.19, bz), (bx, by + 0.215, bz)], 0.0145, soft("green"), 10)
+        tube(m, [(bx, by + 0.065, bz), (bx, by + 0.11, bz)], 0.0318, soft("white"), 12)
+    # the handbrake's gate
+    hx, hy, hz = spec["handbrake"]
+    pillow(m, (hx, hy - 0.012, hz + 0.02), (0.028, 0.018, 0.065), soft("rubber"), 0.5, 12, 6)
+
+
+def pedals(m, shell):
+    spec = shell.spec
+    floor = spec["floor"]
+    z = spec["firewall"] + 0.16
+    x = spec["wheel"]["at"][0]
+    for dx, w, h in ((-0.075, 0.075, 0.055), (0.085, 0.045, 0.14)):
+        slab(m, (x + dx, floor + 0.10, z), w, h, 0.022, 0.016, soft("rubber"), rx(-0.55))
+        for k in range(3):
+            tube(m, [(x + dx - w * 0.35, floor + 0.085 + k * 0.016, z + 0.022 - k * 0.011),
+                     (x + dx + w * 0.35, floor + 0.085 + k * 0.016, z + 0.022 - k * 0.011)], 0.004, gloss("steel"), 4)
+        rod(m, [(x + dx, floor + 0.11, z - 0.01), (x + dx, floor + 0.22, z - 0.13)], 0.009, gloss("gun"), 6)
+
+
+def loop(m, pts, thick, mat, sides=6):
+    """A closed cord through the points: piping."""
+    n = len(pts)
+    rings = []
+    side = None
+    for i in range(n):
+        d = (pts[(i + 1) % n] - pts[i - 1]).normalized()
+        side = d.orthogonal().normalized() if side is None else (side - d * side.dot(d)).normalized()
+        other = d.cross(side)
+        rings.append([m.v(pts[i] + (side * math.cos(a) + other * math.sin(a)) * thick)
+                      for a in (2 * math.pi * k / sides for k in range(sides))])
+    # the frame comes round turned: join the last ring to the nearest corner of the first
+    turn = min(range(sides), key=lambda o: sum((m.verts[rings[-1][k]] - m.verts[rings[0][(k + o) % sides]]).length
+                                               for k in range(sides)))
+    rings.append([rings[0][(k + turn) % sides] for k in range(sides)])
+    for i in range(n):
+        for k in range(sides):
+            ids = [rings[i][k], rings[i][(k + 1) % sides], rings[i + 1][(k + 1) % sides], rings[i + 1][k]]
+            mid = sum((m.verts[j] for j in ids), V(0, 0, 0)) / 4
+            m.face(ids, mat, none, out=mid - (pts[i] + pts[(i + 1) % n]) / 2)
+
+
+def padded(m, centre, radii, mat, lean, e=0.45, creases=(), around=30, rows=16):
+    """A stuffed cushion, rotated by `lean`; creases are (height, depth) folds across it, in its own y
+    or, for a flat one, z."""
+    q = Part()
+    pillow(q, (0, 0, 0), radii, mat, e, around, rows)
+    axis = 2 if radii[1] < radii[2] else 1
+    for p in q.verts:
+        for at, deep in creases:
+            d = (p[axis] - at - 0.012 * math.sin(p.x * 31)) / 0.017
+            if abs(p.x) < radii[0] * 0.85:
+                p *= 1.0 - deep * math.exp(-d * d) * (1.0 - (p.x / radii[0]) ** 2)
+    m.put(q, V(*centre) if not isinstance(centre, type(V(0, 0, 0))) else centre, lean)
+
+
+def rounded_path(w, h, r, n=6):
+    pts = []
+    for cx, cy, a0 in ((1, 1, 0), (-1, 1, 1), (-1, -1, 2), (1, -1, 3)):
+        for i in range(n + 1):
+            a = (a0 + i / n) * math.pi / 2
+            pts.append((cx * (w / 2 - r) + math.cos(a) * r, cy * (h / 2 - r) + math.sin(a) * r))
+    out = []
+    for i, p in enumerate(pts):
+        q = pts[(i + 1) % len(pts)]
+        steps = max(1, int(math.hypot(q[0] - p[0], q[1] - p[1]) / 0.06))
+        out += [(p[0] + (q[0] - p[0]) * k / steps, p[1] + (q[1] - p[1]) * k / steps) for k in range(steps)]
+    return [p for i, p in enumerate(out) if math.hypot(p[0] - out[i - 1][0], p[1] - out[i - 1][1]) > 1e-4]
+
+
+def seat(m, shell, side):
+    spec = shell.spec
+    rough = spec["rough"]
+    x, y, z = spec["seat"]
+    x *= side
+    hide = "pk_seat" if rough else "leather"
+    cloth = "pk_cloth" if rough else "seat"
+    middle = "pk_cloth" if rough else "perf"
+    cord = soft("leather_dark")
+    # the cushion: a base, a sewn middle panel standing proud of it, and two side bolsters
+    padded(m, V(x, y - 0.072, z - 0.02), (0.175, 0.062, 0.245), soft(cloth), None, 0.45, ((-0.12, 0.05),))
+    padded(m, V(x, y - 0.022, z - 0.035), (0.118, 0.024, 0.200), soft(middle), None, 0.4, ((0.10, 0.06), (0.02, 0.035)))
+    loop(m, [V(x + px, y - 0.008, z - 0.035 + pz) for px, pz in rounded_path(0.226, 0.385, 0.05)], 0.0048, cord)
+    for dx in (-0.172, 0.172):
+        padded(m, V(x + dx, y - 0.038, z - 0.02), (0.056, 0.066, 0.25), soft(hide), None, 0.6, ((0.11, 0.05),), 20, 12)
+        rod(m, [(x + dx * 0.78, y + 0.004, z - 0.23), (x + dx * 0.76, y + 0.012, z - 0.02), (x + dx * 0.78, y + 0.004, z + 0.17)],
+            0.0046, cord, 6)
+    for dz in (-0.12, -0.03, 0.06):
+        stitches(m, (x - 0.09, y + 0.003, z + dz), (x + 0.09, y + 0.003, z + dz), soft("stitch"), 0.008, 0.006)
+    lean = rx(0.20)
+    foot = V(x, y - 0.03, z + 0.22)
+
+    def at(px, py, pz=0.0):
+        return foot + lean @ V(px, py, pz)
+
+    padded(m, at(0, 0.33, 0.008), (0.165, 0.30, 0.052), soft(cloth), lean, 0.45, ((-0.19, 0.08),))
+    padded(m, at(0, 0.29, -0.045), (0.112, 0.235, 0.022), soft(middle), lean, 0.4, ((-0.13, 0.05), (-0.17, 0.035)))
+    loop(m, [at(px, 0.29 + py, -0.060) for px, py in rounded_path(0.216, 0.455, 0.05)], 0.0048, cord)
+    for py in (0.20, 0.31, 0.42):
+        stitches(m, at(-0.085, py, -0.0665), at(0.085, py, -0.0665), soft("stitch"), 0.008, 0.006)
+    for dx in (-0.172, 0.172):
+        padded(m, at(dx, 0.29, -0.034), (0.052, 0.275, 0.068), soft(hide), lean, 0.6, ((-0.18, 0.07),), 20, 18)
+        rod(m, [at(dx * 0.80, 0.05, -0.088), at(dx * 0.76, 0.29, -0.100), at(dx * 0.80, 0.52, -0.080)], 0.0046, cord, 6)
+    padded(m, at(0, 0.578, -0.004), (0.20, 0.070, 0.062), soft(hide), lean, 0.55, (), 30, 10)
+    # the head rest on its two posts
+    for dx in (-0.052, 0.052):
+        tube(m, [at(dx, 0.62), at(dx, 0.70)], 0.0072, gloss("alloy"), 10)
+        tube(m, [at(dx, 0.642), at(dx, 0.655)], 0.013, gloss("piano"), 10)
+    padded(m, at(0, 0.755, -0.014), (0.115, 0.078, 0.052), soft(hide), lean, 0.55, ((-0.045, 0.05),), 26, 14)
+    loop(m, [at(px, 0.755 + py, -0.062) for px, py in rounded_path(0.150, 0.092, 0.035)], 0.0035, cord)
+
+
+def rear_seat(m, shell):
+    spec = shell.spec
+    rough = spec["rough"]
+    z0, z1 = spec["rear_seat"]
+    y = spec["seat"][1]
+    w = shell.half_width(y, z0, 0.14)
+    cloth = "pk_cloth" if rough else "seat"
+    pillow(m, (0, y - 0.08, z0 + 0.04), (w, 0.085, 0.24), soft(cloth), 0.2, 12, 6)
+    pillow(m, (0, y + 0.27, z1 - 0.04), (w, 0.31, 0.07), soft(cloth), 0.2, 12, 7, rx(0.14))
+    for x in (-0.38, 0.38):
+        pillow(m, (x, y + 0.62, z1 - 0.01), (0.11, 0.062, 0.045), soft("pk_seat" if rough else "leather"), 0.55, 10, 6, rx(0.14))
+    for x in (-w / 3, w / 3):
+        tube(m, [(x, y + 0.02, z0 - 0.16), (x, y + 0.0, z0 + 0.20)], 0.004, soft("black"), 4)
+
+
+def ease(t):
+    t = max(0.0, min(1.0, t))
+    return t * t * (3.0 - 2.0 * t)
+
+
+def band(v, low, high, soft_=0.014):
+    """1 between low and high, easing off over `soft_` at each end."""
+    return ease((v - low) / soft_ + 0.5) * ease((high - v) / soft_ + 0.5)
+
+
+def moulded(m, zs, ys, x_of, mat_of, thick=0.012):
+    """A closed shell over a grid: the face at x_of(z, y), its back `thick` behind, edges joined."""
+    front = [[m.v(V(x_of(z, y), y, z)) for y in ys] for z in zs]
+    back = [[m.v(V(x_of(z, y) + math.copysign(thick, x_of(z, y)), y, z)) for y in ys] for z in zs]
+    inward = V(-math.copysign(1.0, x_of(zs[0], ys[0])), 0, 0)
+    for i in range(len(zs) - 1):
+        for j in range(len(ys) - 1):
+            ids = [front[i][j], front[i + 1][j], front[i + 1][j + 1], front[i][j + 1]]
+            m.face(ids, mat_of((zs[i] + zs[i + 1]) / 2, (ys[j] + ys[j + 1]) / 2), none, out=inward)
+            ids = [back[i][j], back[i + 1][j], back[i + 1][j + 1], back[i][j + 1]]
+            m.face(ids, soft("dash_low"), none, out=-inward)
+    edge = [(i, 0) for i in range(len(zs))] + [(len(zs) - 1, j) for j in range(1, len(ys))]
+    edge += [(i, len(ys) - 1) for i in range(len(zs) - 2, -1, -1)] + [(0, j) for j in range(len(ys) - 2, 0, -1)]
+    mid = V(x_of(zs[len(zs) // 2], ys[len(ys) // 2]), ys[len(ys) // 2], zs[len(zs) // 2])
+    for k, (i, j) in enumerate(edge):
+        p, q = edge[(k + 1) % len(edge)]
+        ids = [front[i][j], front[p][q], back[p][q], back[i][j]]
+        c = sum((m.verts[v] for v in ids), V(0, 0, 0)) / 4
+        m.face(ids, soft("dash_low"), none, out=c - mid)
+
+
+def steps(low, high, marks, fine):
+    """Grid lines from low to high, no more than `fine` apart, with a line at every mark."""
+    marks = sorted({low, high, *(v for v in marks if low < v < high)})
+    out = [low]
+    for a, b in zip(marks, marks[1:]):
+        n = max(1, int(math.ceil((b - a) / fine - 1e-6)))
+        out += [a + (b - a) * k / n for k in range(1, n + 1)]
+    return out
+
+
+def doors(m, shell):
+    spec, c = shell.spec, shell.c
+    rough = spec["rough"]
+    eye = spec["eye"]
+    hide = "pk_cloth" if rough else "leather"
+    plastic = "pk_dash" if rough else "dash"
+    firewall = spec["firewall"]
+    bottom = spec["floor"] + 0.05
+    for front, z0, z1 in ((True, firewall + 0.12, eye[2] + 0.24), (False, eye[2] + 0.29, spec["rear"] - 0.10)):
+        belt = table(c["belt"], (z0 + z1) / 2)
+        top = belt - 0.026
+        arm = belt - 0.245
+        rest0, rest1 = z0 + (0.20 if front else 0.04), z1 - 0.03
+        pocket = (z0 + 0.24, z0 + 0.24 + (z1 - z0) * 0.5)
+        hz, hy = z0 + 0.17, belt - 0.115
+        lip = bottom + 0.125
+
+        def inset(z, y):
+            v = 0.040
+            # the roll along the sill, the padded band under it and the groove between them
+            v += 0.016 * band(y, belt - 0.062, top + 0.02, 0.02) + 0.014 * band(y, arm + 0.055, belt - 0.085, 0.022)
+            v -= 0.008 * band(y, belt - 0.078, belt - 0.068, 0.008)
+            # the arm rest stands out
+            v += 0.075 * band(y, arm - 0.038, arm + 0.016, 0.022) * band(z, rest0, rest1, 0.09)
+            # the pocket: a lip that stands out, the panel drawn back above it
+            v += 0.048 * band(y, bottom + 0.035, lip, 0.018) * band(z, pocket[0], pocket[1], 0.06)
+            v -= 0.016 * band(y, lip + 0.008, lip + 0.075, 0.016) * band(z, pocket[0], pocket[1], 0.06)
+            if front:
+                v -= 0.024 * band(y, hy - 0.030, hy + 0.028, 0.014) * band(z, hz - 0.075, hz + 0.070, 0.022)
+            return v
+
+        def x_of(z, y, side=1):
+            return side * shell.half_width(y, z, inset(z, y))
+
+        def finish(z, y):
+            if y > belt - 0.062:
+                return soft("rubber")
+            if y > arm + 0.05:
+                return soft(hide)
+            if front and band(y, hy - 0.030, hy + 0.028) * band(z, hz - 0.075, hz + 0.070) > 0.5:
+                return gloss("piano")
+            if abs(y - arm) < 0.04 and rest0 + 0.02 < z < rest1:
+                return soft("leather_dark" if not rough else "rubber")
+            return soft(plastic if y > lip + 0.01 else "dash_low")
+
+        ys = steps(bottom, top, (lip, lip + 0.075, arm - 0.038, arm + 0.016, arm + 0.055, hy - 0.03, hy + 0.028,
+                                 belt - 0.085, belt - 0.068, belt - 0.062), 0.026 if front else 0.05)
+        zs = steps(z0, z1, (rest0, rest1, pocket[0], pocket[1], hz - 0.075, hz + 0.070), 0.04 if front else 0.12)
+        for side in (1, -1):
+            moulded(m, zs, ys, lambda z, y: x_of(z, y, side), finish)
+
+            def near(z, y, out=0.0):
+                return V(x_of(z, y, side) - side * out, y, z)
+
+            for a, b in zip(zs, zs[1:]):
+                stitches(m, near(a, arm + 0.064, 0.0015), near(b, arm + 0.064, 0.0015), soft("stitch"), 0.012, 0.008)
+                stitches(m, near(a, belt - 0.095, 0.0015), near(b, belt - 0.095, 0.0015), soft("stitch"), 0.012, 0.008)
+            if not front:
+                continue
+            # the pull handle in its recess
+            rod(m, [tuple(near(hz - 0.045, hy, 0.006)), tuple(near(hz - 0.02, hy, 0.022)), tuple(near(hz + 0.048, hy - 0.002, 0.020))],
+                0.0095, gloss("steel" if rough else "alloy"), 12)
+            # the window switches on a gloss plate in the arm rest
+            sz = rest0 + 0.13
+            top_of = arm + 0.020
+            plate = near((sz), arm, 0.0) + V(-side * 0.004, 0.022, 0)
+            pillow(m, tuple(plate), (0.030, 0.008, 0.075), gloss("piano"), 0.3, 18, 8)
+            for k in range(2):
+                for dx in (-0.012, 0.012):
+                    pillow(m, tuple(plate + V(dx, 0.010, -0.035 + k * 0.035)), (0.0075, 0.0055, 0.012), gloss("gun"), 0.45, 10, 6)
+            # the speaker: a grille in a bezel
+            sp_z, sp_y = z0 + 0.13, lip + 0.02
+            centre = near(sp_z, sp_y, 0.006)
+            pillow(m, tuple(centre), (0.012, 0.078, 0.078), soft("grille"), 0.9, 28, 10)
+            ring(m, tuple(centre - V(side * 0.006, 0, 0)), 0.078, 0.007, gloss("gun"), ry(math.pi / 2), 36, 8)
+
+
+def floor_and_walls(m, shell):
+    spec = shell.spec
+    floor = spec["floor"]
+    z0, z1 = spec["firewall"], spec["rear"]
+
+    def panel(pts, mat, out):
+        m.face([m.v(V(*p)) for p in pts], mat, none, out=V(*out))
+
+    n = 8
+    zs = [z0 + (z1 - z0) * i / n for i in range(n + 1)]
+    xs = [-1.0, -0.66, -0.33, 0.0, 0.33, 0.66, 1.0]
+    for a, b in zip(zs, zs[1:]):
+        wa, wb = shell.half_width(floor + 0.25, a, 0.04), shell.half_width(floor + 0.25, b, 0.04)
+        for u, v in zip(xs, xs[1:]):
+            panel([(u * wa, floor, a), (v * wa, floor, a), (v * wb, floor, b), (u * wb, floor, b)], soft("carpet"), (0, 1, 0))
+        # the sills below the doors
+        for side in (1, -1):
+            panel([(side * wa, floor, a), (side * wb, floor, b), (side * shell.half_width(floor + 0.2, b, 0.035), floor + 0.2, b),
+                   (side * shell.half_width(floor + 0.2, a, 0.035), floor + 0.2, a)], soft("dash_low"), (-side, 0, 0))
+    for z, facing in ((z0, 1), (z1, -1)):
+        top = table(shell.c["belt"], z) - (0.06 if facing > 0 else 0.02)
+        w = shell.half_width(top - 0.05, z, 0.04)
+        low = shell.half_width(floor + 0.2, z, 0.04)
+        ys = [floor, floor + (top - floor) * 0.5, top]
+        ws = [low, w, w]
+        for i in range(2):
+            for u, v in zip(xs, xs[1:]):
+                panel([(u * ws[i], ys[i], z), (v * ws[i], ys[i], z), (v * ws[i + 1], ys[i + 1], z), (u * ws[i + 1], ys[i + 1], z)],
+                      soft("carpet"), (0, 0, facing))
+    # the parcel shelf under a sloping rear window
+    end = spec["back_of_glass"]
+    if end - z1 > 0.2:
+        y = table(shell.c["belt"], z1) - 0.02
+        steps = 4
+        for i in range(steps):
+            a, b = z1 + (end - z1) * i / steps, z1 + (end - z1) * (i + 1) / steps
+            wa, wb = shell.half_width(y - 0.03, a, 0.03), shell.half_width(y - 0.03, b, 0.03)
+            ya = min(y, (shell.height(0.0, a) or 9.0) - 0.04)
+            yb = min(y, (shell.height(0.0, b) or 9.0) - 0.04)
+            panel([(-wa, ya, a), (wa, ya, a), (wb, yb, b), (-wb, yb, b)], soft("cloth"), (0, 1, 0))
+
+
+def overhead(m, shell):
+    spec = shell.spec
+    y, z = spec["visor"]
+    for x in (-0.36, 0.36):
+        slab(m, (x, y - 0.012, z + 0.05), 0.34, 0.14, 0.022, 0.05, soft("head"), rx(math.pi / 2 - 0.12))
+        rod(m, [(x - 0.19, y - 0.004, z - 0.02), (x + 0.13, y - 0.004, z - 0.02)], 0.006, gloss("gun"), 6)
+    # the lamp and the holder of the mirror
+    slab(m, (0, y + 0.005, z + 0.13), 0.16, 0.085, 0.024, 0.03, soft("pillar"), rx(math.pi / 2 - 0.1))
+    slab(m, (0, y - 0.01, z + 0.13), 0.07, 0.04, 0.012, 0.016, gloss("white"), rx(math.pi / 2 - 0.1))
+
+
+def mirror_housing(m, shell):
+    """The centre mirror's shell and arm; its glass is a part of its own."""
+    spec = shell.spec
+    mi = spec["mirror"]
+    w, h = mi["size"]
+    rot = ry(mi["yaw"]) @ rx(-mi["tilt"])
+    at = V(*mi["at"])
+    slab(m, at + rot @ V(0, 0, -0.018), w + 0.022, h + 0.022, 0.03, 0.03, gloss("piano"), rot)
+    top = spec["visor"][0]
+    z = mi["at"][2]
+    above = (shell.height(0.0, z - 0.04) or top + 0.04) - 0.04
+    rod(m, [at + rot @ V(0, 0, -0.035), V(at.x, above, z - 0.045)], 0.0095, soft("rubber"), 8)
+    # a beaded string hanging from the arm, in the colours of the flag
+    rng = random.Random(5)
+    colours = ["red", "white", "black", "white", "green", "white", "yellow"]
+    start = at + rot @ V(0, -h * 0.5, -0.02)
+    n = 18
+    for i in range(n + 1):
+        t = i / n
+        # a loop, so two strands meeting in a little tassel
+        for side in (-1, 1):
+            p = start + V(side * 0.016 * math.sin(math.pi * t) + 0.004 * side * (1 - t), -0.135 * t, 0.004 * math.sin(3 * t))
+            m.ball(p, (0.0054, 0.0064, 0.0054), 5, 3, gloss(colours[(i + (side > 0) * 2) % len(colours)]), none)
+    end = start + V(0, -0.145, 0)
+    m.ball(end, (0.011, 0.014, 0.011), 10, 6, gloss("red"), none)
+    for _ in range(9):
+        tube(m, [end + V(0, -0.008, 0), end + V(rng.uniform(-0.012, 0.012), -0.045, rng.uniform(-0.012, 0.012))], 0.0016, soft("red"), 3)
+
+
+def flag(m, shell):
+    """A small Kenyan flag stuck in the lower corner of the screen, on the passenger's side."""
+    c = shell.c
+    z = c["screen"][0] + 0.17
+    x = -0.52
+    y = (shell.height(x, z) or 1.0) - 0.03
+    slope = math.atan2((shell.height(x, z + 0.04) or y) - (shell.height(x, z - 0.04) or y), 0.08)
+    rot = rx(-slope)
+    w, h = 0.095, 0.063
+    for low, high, colour in ((0.5, 0.21, "black"), (0.21, 0.15, "white"), (0.15, -0.15, "red"), (-0.15, -0.21, "white"), (-0.21, -0.5, "green")):
+        q = Part()
+        ids = [q.v((-w / 2, 0, -h * low)), q.v((w / 2, 0, -h * low)), q.v((w / 2, 0, -h * high)), q.v((-w / 2, 0, -h * high))]
+        q.face(ids, soft(colour), none, out=V(0, 1, 0))
+        m.put(q, V(x, y, z), rot)
+
+
+def furniture(shell):
+    """(sheets, fittings): the lining and floor are open sheets; every fitting is a closed solid."""
+    sheets, m = Part(), Part()
+    lining(sheets, shell)
+    floor_and_walls(sheets, shell)
+    cowl(sheets, shell)
+    flag(sheets, shell)
+    frames(m, shell)
+    dashboard(m, shell)
+    instruments(m, shell)
+    screen_and_stack(m, shell)
+    steering_column(m, shell)
+    console(m, shell)
+    pedals(m, shell)
+    for side in (1, -1):
+        seat(m, shell, side)
+    rear_seat(m, shell)
+    doors(m, shell)
+    overhead(m, shell)
+    mirror_housing(m, shell)
+    # the grains of dust lie flat on the dash: sheets too
+    fittings = Part()
+    fittings.verts = m.verts
+    fittings.faces = [f for f in m.faces if ":dust" not in f[1]]
+    dust = Part()
+    dust.verts, dust.faces = m.verts, [f for f in m.faces if ":dust" in f[1]]
+    base = len(sheets.verts)
+    sheets.verts.extend(dust.verts)
+    sheets.faces.extend(([base + i for i in idx], mat, uvs) for idx, mat, uvs in dust.faces)
+    return sheets, fittings
+
+
+# ---------------------------------------------------------------- the moving parts, each about its own origin
+
+def steering_wheel(spec):
+    """In the plane XY, its column along +Z; +Y is twelve o'clock."""
+    r = spec["wheel"]["radius"]
+    rough = spec["rough"]
+    m = Part()
+    around = 64
+    loops = []
+    for i in range(around):
+        a = 2 * math.pi * i / around
+        out = V(math.cos(a), math.sin(a), 0)
+        loops.append([out * (r + RIM * math.cos(b)) + V(0, 0, RIM * math.sin(b)) for b in (2 * math.pi * k / 12 for k in range(12))])
+    m.rings(loops + [loops[0]], soft("wheel"), none, caps=False)
+    # the seam that sews the leather on, along the inside of the rim
+    for i in range(96):
+        a = 2 * math.pi * i / 96
+        ends = []
+        for turn, lift in ((-0.014, 0.0045), (0.014, -0.0045)):
+            rr = r - RIM * math.cos(lift / RIM) - 0.0002
+            ends.append((math.cos(a + turn) * rr, math.sin(a + turn) * rr, RIM * math.sin(lift / RIM)))
+        tube(m, ends, 0.00125, soft("stitch" if not rough else "black"), 3)
+    for a in (math.radians(-8), math.radians(188), math.radians(270)):
+        d = V(math.cos(a), math.sin(a), 0)
+        pts = [d * 0.05 + V(0, 0, -0.012), d * r * 0.62 + V(0, 0, -0.006), d * (r - 0.01)]
+        tube(m, pts, [0.02, 0.015, 0.019], soft("wheel"), 8)
+        tube(m, [p + V(0, 0, 0.014) for p in pts[:2]], 0.006, gloss("gun"), 6)
+    pillow(m, (0, -0.008, -0.004), (0.072, 0.056, 0.03), soft("rubber" if rough else "dash"), 0.45, 24, 10)
+    ring(m, (0, -0.008, 0.026), 0.016, 0.0028, gloss("alloy"), around=20, sides=5)
+    for side in (-1, 1):
+        for k in range(2):
+            pillow(m, (side * (0.082 + k * 0.022), -0.022, -0.002), (0.010, 0.012, 0.008), gloss("piano"), 0.7, 10, 6)
+    return m
+
+
+def needle(spec):
+    """Pointing along +Y from the origin."""
+    r = spec["cluster"]["dial"]
+    m = Part()
+    tube(m, [(0, -0.012, 0), (0, 0.0, 0), (0, r * 0.93, 0)], [0.0035, 0.0032, 0.0016], gloss("red"), 6)
+    m.ball(V(0, 0, 0.003), (0.008, 0.008, 0.004), 12, 6, gloss("gun"), none)
+    return m
+
+
+def stalk(side):
+    """A lever out of the column to one side, the origin at its pivot."""
+    m = Part()
+    pts = [(0.045 * side, 0, 0), (0.10 * side, 0.006, 0.010), (0.165 * side, 0.016, 0.022)]
+    tube(m, pts, [0.011, 0.009, 0.012], soft("wheel"), 10)
+    rod(m, [pts[2], (0.182 * side, 0.020, 0.027)], 0.0128, soft("dash_low"), 10)
+    ring(m, (0.168 * side, 0.018, 0.0245), 0.0125, 0.002, gloss("alloy"), ry(math.pi / 2), 14, 4)
+    return m
+
+
+def gear_lever(spec):
+    m = Part()
+    rough = spec["rough"]
+    h = 0.20 if rough else 0.105
+    tube(m, [(0, 0.02, 0), (0, h, 0.012)], 0.0095, gloss("steel" if rough else "alloy"), 10)
+    pillow(m, (0, h + 0.025, 0.014), (0.029, 0.036, 0.035), soft("rubber" if rough else "leather_dark"), 0.6, 18, 10)
+    ring(m, (0, h + 0.002, 0.012), 0.014, 0.004, gloss("alloy"), rx(math.pi / 2), 16, 6)
+    return m
+
+
+def handbrake(spec):
+    """Lying along -Z... the grip points forward from its pivot at the back."""
+    m = Part()
+    rod(m, [(0, 0, 0.06), (0, 0.035, -0.06)], 0.012, gloss("gun"), 8)
+    rod(m, [(0, 0.035, -0.06), (0, 0.062, -0.145)], 0.019, soft("rubber" if spec["rough"] else "leather_dark"), 12)
+    pillow(m, (0, 0.066, -0.168), (0.009, 0.009, 0.008), gloss("alloy"), 0.8, 10, 6)
+    return m
+
+
+def rounded_glass(w, h, mat, corner, mirrored=False):
+    """A flat pane facing +Z with texture coordinates over it; a mirror's run right to left."""
+    m = Part()
+    pts = []
+    for cx, cy, a0 in ((1, 1, 0), (-1, 1, 1), (-1, -1, 2), (1, -1, 3)):
+        for i in range(5):
+            a = (a0 + i / 4) * math.pi / 2
+            pts.append((cx * (w / 2 - corner) + math.cos(a) * corner, cy * (h / 2 - corner) + math.sin(a) * corner))
+
+    def uv(x, y):
+        u = x / w + 0.5
+        return (1.0 - u if mirrored else u, y / h + 0.5)
+
+    ids = [m.v((x, y, 0)) for x, y in pts]
+    centre = m.v((0, 0, 0))
+    for i in range(len(ids)):
+        j = (i + 1) % len(ids)
+        tri = [centre, ids[i], ids[j]]
+        m.faces.append((tri, mat, [uv(m.verts[k].x, m.verts[k].y) for k in tri]))
+    return m
+
+
+def limb(length, r0, r1, colour, cuff=False):
+    """Along -Z from the origin, rounded at both ends."""
+    m = Part()
+    n = 6
+    pts = [(0, 0, -length * i / n) for i in range(n + 1)]
+    swell = lambda t: r0 + (r1 - r0) * t + 0.006 * math.sin(math.pi * min(t * 1.6, 1.0))
+    radii = [swell(i / n) + (0.0016 if i % 2 else 0.0) * (1 if i < n - 1 else 0) for i in range(n + 1)]
+    tube(m, pts, radii, soft(colour), 10)
+    m.ball(V(0, 0, 0), (radii[0],) * 3, 10, 4, soft(colour), none)
+    m.ball(V(0, 0, -length), (radii[-1],) * 3, 10, 4, soft(colour), none)
+    if cuff:
+        tube(m, [(0, 0, -length + 0.035), (0, 0, -length + 0.002)], r1 + 0.0035, soft("cuff"), 10)
+        ring(m, (0, 0, -length + 0.035), r1 + 0.002, 0.003, soft("cuff"), around=10, sides=4)
+    return m
+
+
+def mirrored(part):
+    q = Part()
+    q.verts = [V(-p.x, p.y, p.z) for p in part.verts]
+    q.faces = [(idx[::-1], mat, uvs[::-1]) for idx, mat, uvs in part.faces]
+    return q
+
+
+def moving(shell):
+    """{name: (part, origin, rotation about (x, y) in Godot)}"""
+    spec = shell.spec
+    out = {}
+    wh, cl, sc, mi = spec["wheel"], spec["cluster"], spec["screen"], spec["mirror"]
+    out["SteeringWheel"] = (steering_wheel(spec), wh["at"], (-wh["tilt"], 0.0))
+    tilt = rx(-cl["tilt"])
+    out["Cluster"] = (rounded_glass(cl["width"], cl["height"], gloss("glass"), 0.03), cl["at"], (-cl["tilt"], 0.0))
+    for name, key in (("NeedleSpeed", "speed"), ("NeedleRevs", "revs")):
+        at = V(*cl["at"]) + tilt @ V(cl[key][0], cl[key][1], 0.006)
+        out[name] = (needle(spec), tuple(at), (-cl["tilt"], 0.0))
+    st = spec["stalks"]["at"]
+    out["StalkRight"] = (stalk(1), st, (-wh["tilt"], 0.0))
+    out["StalkLeft"] = (stalk(-1), st, (-wh["tilt"], 0.0))
+    out["GearLever"] = (gear_lever(spec), spec["lever"], (0.0, 0.0))
+    out["Handbrake"] = (handbrake(spec), spec["handbrake"], (0.0, 0.0))
+    out["Screen"] = (rounded_glass(sc["size"][0], sc["size"][1], gloss("glass"), 0.012), sc["at"], (-sc["tilt"], sc["yaw"]))
+    out["MirrorCentre"] = (rounded_glass(mi["size"][0], mi["size"][1], gloss("glass"), 0.024, True), mi["at"], (-mi["tilt"], mi["yaw"]))
+    for name, (at, yaw) in mirror_places(shell).items():
+        out[name] = (rounded_glass(0.165, 0.094, gloss("glass"), 0.028, True), tuple(at), (0.0, yaw))
+    up = spec["arm"][0]
+    for name in ("R", "L"):
+        out["ArmUpper" + name] = (limb(up, 0.050, 0.038, "sleeve"), (0, 0, 0), (0.0, 0.0))
+    return out
+
+
+# ---------------------------------------------------------------- shading, objects and files
+
+def directions(n=24):
+    out = []
+    for i in range(n):
+        z = 1.0 - (i + 0.5) / n
+        r = math.sqrt(1.0 - z * z)
+        a = i * 2.39996
+        out.append(V(math.cos(a) * r, math.sin(a) * r, z))
+    return out
+
+
+DIRS = directions()
+
+
+def occlusion(tree, p, n):
+    """0 open, 1 shut in: baked into the colours, as the sky's light does not know of walls."""
+    t = n.orthogonal().normalized()
+    u = n.cross(t)
+    start = p + n * 0.006
+    hit = 0.0
+    for d in DIRS:
+        w = t * d.x + u * d.y + n * d.z
+        where, _, _, dist = tree.ray_cast(start, w, 0.32)
+        if where is not None:
+            hit += 1.0 - 0.5 * dist / 0.32
+    return hit / len(DIRS)
+
+
+# the game gives each name a material of its own, by name
+SURFACES = {
+    "dash": "SoftPlastic", "dash_low": "SoftPlastic", "pk_dash": "SoftPlastic", "rubber": "SoftPlastic",
+    "piano": "GlossBlack", "water": "GlossBlack", "alloy": "Metal", "gun": "Metal", "steel": "Metal",
+    "leather": "Leather", "leather_dark": "Leather", "wheel": "Leather", "perf": "Perforated",
+    "seat": "Cloth", "cloth": "Cloth", "pk_seat": "Cloth", "pk_cloth": "Cloth", "sleeve": "Cloth", "cuff": "Cloth",
+    "head": "Headlining", "pillar": "Headlining", "carpet": "Carpet", "grille": "Grille",
+}
+
+
+def surface(mat):
+    finish, colour = mat.split(":")[:2]
+    if finish in ("paint", "skin"):
+        return finish
+    if colour == "glass":
+        return "Screen"
+    return SURFACES.get(colour, "GlossBlack" if finish == "gloss" else "SoftPlastic")
+
+
+def to_object(name, part, tree, spec, at=(0, 0, 0), rot=(0.0, 0.0), ao=0.55):
+    data = bpy.data.meshes.new(name)
+    used = sorted({i for f in part.faces for i in f[0]})
+    index = {old: new for new, old in enumerate(used)}
+    verts = [(part.verts[i].x, -part.verts[i].z, part.verts[i].y) for i in used]
+    data.from_pydata(verts, [], [[index[i] for i in f[0]] for f in part.faces])
+    mats = sorted({surface(f[1]) for f in part.faces})
+    for n in mats:
+        data.materials.append(bpy.data.materials.get(n) or bpy.data.materials.new(n))
+    assert len(data.polygons) == len(part.faces), name
+    data.polygons.foreach_set("material_index", [mats.index(surface(f[1])) for f in part.faces])
+    data.polygons.foreach_set("use_smooth", [True] * len(part.faces))
+    uv = data.uv_layers.new(name="UVMap")
+    flat = []
+    for _, _, uvs in part.faces:
+        for u, v in uvs:
+            flat += [u, v]
+    uv.data.foreach_set("uv", flat)
+    data.update()
+    data.set_sharp_from_angle(angle=math.radians(55))
+    normals = [V(0, 0, 0) for _ in part.verts]
+    for idx, _, _ in part.faces:
+        pts = [part.verts[i] for i in idx]
+        n = V(0, 0, 0)
+        for a, b in zip(pts, pts[1:] + pts[:1]):
+            n += V((a.y - b.y) * (a.z + b.z), (a.z - b.z) * (a.x + b.x), (a.x - b.x) * (a.y + b.y))
+        for i in idx:
+            normals[i] += n
+    shade = {}
+    origin = V(*at)
+    colours = []
+    rng = random.Random(11)
+    for idx, mat, _ in part.faces:
+        colour = mat.split(":")[1]
+        base = linear(COLOURS[colour])
+        for i in idx:
+            f = 1.0
+            if tree is not None and ao > 0:
+                if i not in shade:
+                    n = normals[i].normalized()
+                    shade[i] = 1.0 - ao * occlusion(tree, part.verts[i] + origin, n) if n.length > 0.5 else 1.0
+                f = shade[i]
+            c = [v * f for v in base]
+            if colour in ("pk_dash", "carpet", "dash_low", "dash") and tree is not None:
+                # dust settles on what looks up, most in the footwells
+                up = max(0.0, normals[i].normalized().y)
+                k = up * (0.22 if colour == "carpet" else 0.05) * (1.0 if spec["rough"] else 0.3) * (0.6 + 0.4 * math.sin(part.verts[i].x * 23 + part.verts[i].z * 31))
+                c = [a * (1 - k) + b * k for a, b in zip(c, linear(COLOURS["dust"]))]
+            colours += [c[0], c[1], c[2], 1.0]
+    attr = data.color_attributes.new("Color", "FLOAT_COLOR", "CORNER")
+    attr.data.foreach_set("color", colours)
+    obj = bpy.data.objects.new(name, data)
+    obj.location = (at[0], -at[2], at[1])
+    obj.rotation_euler = (rot[0], 0.0, rot[1])
+    bpy.context.scene.collection.objects.link(obj)
+    return sum(len(f[0]) - 2 for f in part.faces)
+
+
+def tree_of(parts):
+    verts, tris = [], []
+    for part in parts:
+        base = len(verts)
+        verts.extend(part.verts)
+        for idx, _, _ in part.faces:
+            for i in range(1, len(idx) - 1):
+                tris.append((base + idx[0], base + idx[i], base + idx[i + 1]))
+    return BVHTree.FromPolygons(verts, tris)
+
+
+def clear():
+    for group in (bpy.data.objects, bpy.data.meshes, bpy.data.materials):
+        for item in list(group):
+            group.remove(item)
+
+
+def build(name, spec):
+    kit.SHARED = True
+    clear()
+    shell = Shell(spec)
+    cabin, fittings = furniture(shell)
+    outside = outer(shell)
+    parts_ = moving(shell)
+    tree = tree_of([cabin, fittings, outside])
+    counts = {"Cabin": to_object("Cabin", cabin, tree, spec),
+              "Fittings": to_object("Fittings", fittings, tree, spec),
+              "Outer": to_object("Outer", outside, None, spec, ao=0.0)}
+    for part_name, (part, at, rot) in parts_.items():
+        arm = part_name.startswith("Arm") or part_name.startswith(("Mirror", "Cluster", "Screen"))
+        counts[part_name] = to_object(part_name, part, None if arm else tree, spec, at, rot, 0.55)
+    path = os.path.join(OUT, name + ".glb")
+    bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", export_materials="EXPORT", export_animations=False,
+                              export_yup=True, export_tangents=False, export_normals=True, export_texcoords=True,
+                              export_vertex_color="ACTIVE", export_active_vertex_color_when_no_material=True)
+    print("BUILT %s triangles %d, %d bytes: %s" % (name, sum(counts.values()), os.path.getsize(path), counts))
+    wh, cl = spec["wheel"], spec["cluster"]
+    sx, sy, sz = spec["shoulders"]
+    ex = spec["eye"][0]
+    return dict(eye=list(spec["eye"]), wheel=dict(at=list(wh["at"]), radius=wh["radius"], tilt=wh["tilt"]),
+                shoulders=[[ex - sx, sy, sz], [ex + sx, sy, sz]], arm=list(spec["arm"]),
+                cluster=dict(width=cl["width"], height=cl["height"], speed=list(cl["speed"]), revs=list(cl["revs"]), dial=cl["dial"]),
+                speed_max=spec["speed_max"], revs_max=spec["revs_max"], redline=spec["redline"])
+
+
+def main():
+    os.makedirs(OUT, exist_ok=True)
+    info = {name.replace("_cabin", "_new"): build(name, spec) for name, spec in CABINS.items()}
+    with open(os.path.join(OUT, "cabins.json"), "w", newline="\n") as handle:
+        json.dump(info, handle, indent=1)
+
+
+if __name__ == "__main__":
+    main()

@@ -7,9 +7,9 @@ extends Node3D
 signal quit_requested ## unheard when the session runs alone, which then quits by itself
 signal menu_requested ## back to the start screen; the pause menu offers it only when heard
 
-enum View { CHASE, FAR, BONNET }
+enum View { CHASE, FAR, BONNET, INSIDE }
 
-const VIEW_NAMES: PackedStringArray = ["Chase view", "Far view", "Bonnet view"]
+const VIEW_NAMES: PackedStringArray = ["Chase view", "Far view", "Bonnet view", "Inside view"]
 ## Distance and height of the chase views, m, for a saloon; a taller car is seen from higher up.
 const CHASE: Array[Vector2] = [Vector2(6.2, 2.35), Vector2(9.5, 3.4)]
 const LOOK_HEIGHT: float = 1.1
@@ -123,6 +123,8 @@ func _ready() -> void:
 	_hud.set_car(car.spec)
 	_build_overlay()
 	_place(start_pose())
+	if profile != null:
+		view = profile.car_view as View
 	_set_view(view)
 
 
@@ -316,10 +318,15 @@ func _process(delta: float) -> void:
 	_pose_focus(delta)
 	if view == View.BONNET:
 		_pose_bonnet()
+	elif view == View.INSIDE:
+		view_car.cabin.turn_head(player_input.look, delta)
+		_pose_inside()
 	_shake = move_toward(_shake, 0.0, delta * 2.5)
 	_shake_time += delta
-	_camera.h_offset = sin(_shake_time * 61.0) * 0.12 * _shake
-	_camera.v_offset = sin(_shake_time * 47.0) * 0.09 * _shake
+	# From inside the same jolt would throw the whole cabin about.
+	var jolt: float = 0.02 if view == View.INSIDE else 0.12
+	_camera.h_offset = sin(_shake_time * 61.0) * jolt * _shake
+	_camera.v_offset = sin(_shake_time * 47.0) * jolt * 0.75 * _shake
 	_update_rear(delta)
 	_hud.show_car(car, car.drivetrain.drive_pedal, car.drivetrain.brake_pedal, lamps)
 	if _message_left > 0.0:
@@ -388,6 +395,19 @@ static func rear_gap(pose: Transform3D, half: Vector2, car_half: Vector2) -> flo
 
 func _set_view(to: View) -> void:
 	view = to
+	if profile != null:
+		profile.car_view = view
+	view_car.set_inside(view == View.INSIDE, lamps, _skin(),
+			str(profile.rider.get("body", "man")) if profile != null else "man")
+	_hud.set_compact(view == View.INSIDE)
+	if "inside" in audio:
+		audio.set("inside", 1.0 if view == View.INSIDE else 0.0)
+	if view == View.INSIDE:
+		_camera.target = null
+		_camera.look_yaw = 0.0
+		_camera.fov = CarCabin.FOV
+		_pose_inside()
+		return
 	if view == View.BONNET:
 		_camera.target = null
 		_camera.look_yaw = 0.0
@@ -423,7 +443,7 @@ func _pose_focus(delta: float) -> void:
 	if _swing < 0.1 and car.forward_speed() > 2.0:
 		wanted = clampf(car.angular_velocity.y * BEND_LOOK, -BEND_MOST, BEND_MOST)
 	_bend = lerpf(_bend, wanted, 1.0 - exp(-3.0 * delta))
-	if view != View.BONNET:
+	if view == View.CHASE or view == View.FAR:
 		_camera.look_yaw = _bend
 
 
@@ -433,6 +453,20 @@ func _pose_bonnet() -> void:
 	var eye: Vector3 = BOOT[car.spec.model] if back else BONNET[car.spec.model]
 	var basis: Basis = xform.basis * Basis(Vector3.UP, PI if back else 0.0) * Basis(Vector3.RIGHT, -0.07)
 	_camera.global_transform = Transform3D(basis.orthonormalized(), xform * eye)
+
+
+## The driver's eye: it moves with the car's body and with the head.
+func _pose_inside() -> void:
+	var body: Transform3D = car.get_global_transform_interpolated()
+	var eye: Transform3D = view_car.cabin.eye_transform()
+	_camera.global_transform = Transform3D((body.basis * eye.basis).orthonormalized(), body * eye.origin)
+
+
+## The player's own skin, for the hands on the wheel.
+func _skin() -> Color:
+	var saved: Dictionary = profile.rider if profile != null else {}
+	var own: Color = RiderLook.for_body(str(saved.get("body", "man"))).skin
+	return Color.from_string(str(saved.get("skin", "")), own)
 
 
 func _unhandled_input(event: InputEvent) -> void:

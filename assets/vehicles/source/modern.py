@@ -908,10 +908,10 @@ def wiper(body, m, x0, y0, x1, y1, view="front"):
     m.tube([a, mid, b], 0.009, 4, "trim", flat("gloss"), caps=False)
 
 
-def people(m, specs, lod=0):
+def people(m, specs, lod=0, who=None):
     for x, y, z, kind, seed in specs:
         if kind == "driver":
-            parts.driver(m, (x, y, z), seed)
+            parts.driver(m, (x, y, z), seed, who)
         else:
-            parts.person(m, (x, y, z), seed)
+            parts.person(who or m, (x, y, z), seed)
             parts.seat(m, (x, y, z))

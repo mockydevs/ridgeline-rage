@@ -88,13 +88,20 @@ def interior(m, b, c):
     w = table(c["width"], dz)
     block(m, (0, table(c["belt"], dz) - 0.09, dz), (w * 1.75, 0.15, 0.3), "interior", r=0.06)
     block(m, (0.04, table(c["belt"], dz) + 0.035, dz + 0.13), (0.34, 0.17, 0.035), "gloss", r=0.012)
-    modern.people(m, c["people"][:1])
-    for x, y, z, _, _ in c["people"][1:]:
+    driver = others = None
+    if c.get("apart"):
+        # Nodes of their own, which a player's car hides. "Body_" makes traffic treat them as body.
+        m.extra = {"Body_Driver": Mesh(), "Body_Passengers": Mesh()}
+        driver, others = m.extra["Body_Driver"], m.extra["Body_Passengers"]
+    modern.people(m, c["people"][:1], who=driver)
+    for x, y, z, _, seed in c["people"][1:]:
         if len(c["people"]) > 2:
             # many seats: plain backs are all that shows through the dark glass
             m.box((x, y + 0.18, z + 0.17), (0.4, 0.66, 0.1), "trim", sw("seat"))
         else:
             parts.seat(m, (x, y, z))
+            if others is not None:
+                parts.person(others, (x, y, z), seed)
 
 
 def plates_and_mirrors(m, b, c, lod):
@@ -544,7 +551,7 @@ SEDAN = dict(
     gaps=[[(-0.97, 0.37), (-0.97, 0.89), (-0.91, 0.93)], [(0.375, 0.37), (0.375, 0.96)], [(1.22, 0.70), (1.42, 1.0)], [(1.22, 0.70), (0.99, 0.37), (-0.97, 0.37)]],
     handles=[(0.14, 0.82), (1.04, 0.85)],
     cabin=(-0.90, 1.35), dash=-0.76, mirror=(-0.82, 0.98),
-    people=[(0.40, 0.52, 0.05, "driver", 64), (-0.38, 0.54, 0.85, "p", 19)],
+    people=[(0.40, 0.52, 0.05, "driver", 64), (-0.38, 0.54, 0.85, "p", 19)], apart=True,
     wipers=((0.60, -0.95, 0.06, -0.78), (0.0, -0.96, -0.54, -0.80)),
     plate_front=0.43, plate_rear=0.74, lamp_at=(0.55, 0.70), arch_width=0.035, arch_tag="gloss",
     front=sedan_front, rear=sedan_rear, far=sedan_far,
@@ -675,7 +682,7 @@ DOUBLE = dict(
     gaps=[[(-1.14, 0.66), (-1.14, 1.19), (-1.09, 1.23)], [(-0.09, 0.66), (-0.09, 1.25)], [(0.68, 0.66), (0.68, 1.25)], [(-1.14, 0.66), (0.68, 0.66)]],
     handles=[(-0.30, 1.10), (0.50, 1.11)],
     cabin=(-1.05, 0.70), dash=-0.92, mirror=(-1.02, 1.31), mirror_tag="paint",
-    people=[(0.42, 0.90, -0.30, "driver", 17), (-0.42, 0.90, -0.30, "p", 6)],
+    people=[(0.42, 0.90, -0.30, "driver", 17), (-0.42, 0.90, -0.30, "p", 6)], apart=True,
     wipers=((0.62, -1.13, 0.08, -1.0), (0.02, -1.14, -0.56, -1.01)),
     plate_front=0.80, plate_rear=None, lamp_at=(0.70, 1.0),
     front=pickup_front, rear=pickup_rear, extra=pickup_extra, far=pickup_far,
