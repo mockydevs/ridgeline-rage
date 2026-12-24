@@ -31,6 +31,9 @@ var _has_last_origin: bool = false
 
 
 func _ready() -> void:
+	# Mai Mahiu's far mesh reaches the opposite side of the valley. Keep the far plane
+	# beyond the 30 km fog fade so even the diagonal view has no visible cutoff.
+	far = 32000.0
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	doppler_tracking = Camera3D.DOPPLER_TRACKING_IDLE_STEP
 

@@ -5,6 +5,7 @@ extends RaceFixture
 func test_the_bold_one_cuts_the_corner_and_is_counted_right() -> void:
 	await _go()
 	var race: RivalRace = _race()
+	race.cast_names = CastNames.new() # by their nicknames
 	var routes: Array = race.rivals.map(func(one: Rival) -> bool: return one.route.span.x >= 0.0)
 	check(routes == [false, true, false], "only Radi takes it: %s" % [routes])
 	var radi: Rival = race.rivals[1]

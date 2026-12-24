@@ -14,6 +14,11 @@ var profile_path: String = PlayerProfile.DEFAULT_PATH ## set before adding to th
 var quit_action: Callable ## what quitting does; empty quits the program
 var fade_seconds: float = 0.2
 
+var graphics_path: String = "user://graphics.json"
+var graphics: GraphicsSettings
+var graphics_panel: GraphicsPanel
+var names_panel: NamesPanel
+var _original_limit: int
 var profile: PlayerProfile
 var garage: Garage
 var menu: StartMenu ## the start screen, over the garage
@@ -30,8 +35,15 @@ var _build_ms: Dictionary[StringName, float] = {} ## how long each screen took t
 func _ready() -> void:
 	if SmokeTest.wanted():
 		add_child.call_deferred(SmokeTest.new(self))
+	_original_limit = Engine.max_fps
+	if profile_path != PlayerProfile.DEFAULT_PATH and graphics_path == "user://graphics.json":
+		graphics_path = ""
+	_apply_graphics(GraphicsSettings.load_from(graphics_path))
 	_build_fade()
 	profile = PlayerProfile.load_from(profile_path)
+	# Names drawn for the rivals are kept from the start.
+	if profile.names.fresh and not profile.path.is_empty():
+		profile.save_to(profile.path)
 	_change(&"garage", _open_menu)
 
 
@@ -100,10 +112,57 @@ func _show_menu() -> void:
 	menu.time = profile.time
 	menu.ride_chosen.connect(_on_menu_ride)
 	menu.garage_requested.connect(_on_menu_garage)
+	menu.graphics_requested.connect(_show_graphics)
+	menu.names_requested.connect(_show_names)
 	menu.quit_requested.connect(quit_game)
 	# The garage's own panels would take the focus from under the menu.
 	garage.ui.root.visible = false
 	add_child(menu)
+
+
+func _show_graphics() -> void:
+	if busy or graphics_panel != null:
+		return
+	menu.hide()
+	graphics_panel = GraphicsPanel.new(graphics, graphics_path)
+	graphics_panel.applied.connect(_apply_graphics)
+	graphics_panel.closed.connect(_close_graphics)
+	add_child(graphics_panel)
+
+
+func _close_graphics() -> void:
+	graphics_panel.hide()
+	graphics_panel.queue_free()
+	graphics_panel = null
+	menu.show()
+	menu.graphics_button.grab_focus()
+
+
+func _show_names() -> void:
+	if busy or names_panel != null or graphics_panel != null:
+		return
+	menu.hide()
+	names_panel = NamesPanel.new(profile)
+	names_panel.closed.connect(_close_names)
+	add_child(names_panel)
+
+
+func _close_names() -> void:
+	names_panel.hide()
+	names_panel.queue_free()
+	names_panel = null
+	menu.show()
+	menu.names_button.grab_focus()
+
+
+func _apply_graphics(options: GraphicsSettings) -> void:
+	graphics = options
+	graphics.apply_viewport(get_viewport())
+	Engine.max_fps = graphics.limit if graphics.limit > 0 else _original_limit
+
+
+func _exit_tree() -> void:
+	Engine.max_fps = _original_limit
 
 
 func _keep_choice() -> void:
@@ -225,6 +284,9 @@ func _start_ride(build: BikeBuild) -> void:
 	session.garage_requested.connect(_on_garage_requested)
 	session.quit_requested.connect(quit_game)
 	add_child(session)
+	graphics.apply_map(session.map.node)
+	if graphics.adaptive or graphics.show_stats:
+		session.add_child(GraphicsMonitor.new(graphics))
 
 
 ## Back from the garage without pressing Ride: the same ride, on the bike as it is now.
