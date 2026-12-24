@@ -50,14 +50,33 @@ func test_out_on_the_lake_and_home() -> void:
 	await _press(l, func() -> void: pass)
 	check(l.offer()[0] == &"stop", "quiet enough to stop")
 	await _press(l, func() -> void: l.wish.act = true)
+	var waited: int = 0
+	while l.mode != LakeSession.Mode.DATE and waited < 600:
+		await tree.physics_frame
+		waited += 1
+	check(l._pair.size() == 2 and TimeOfDay.current == TimeOfDay.DUSK, "side by side in the evening")
 	for n: int in 3:
 		await _press(l, func() -> void: l.wish.pick = 1)
 	check(l.date.over and l.date.ending == BoatDate.Ending.KISS, "a kiss")
+	for n: int in 480:
+		await tree.physics_frame
+	if not l._pair.is_empty():
+		check(l._pair[0]._apart < 0.30, "the faces meet: %.2f m" % l._pair[0]._apart)
 	var frames: int = 0
 	while l.mode != LakeSession.Mode.WALK and frames < 1500:
 		await tree.physics_frame
 		frames += 1
 	check(l.mode == LakeSession.Mode.WALK and l.date == null and l.folk.people[0].visible, "home again")
+	check(TimeOfDay.current == TimeOfDay.DAY, "another day")
+	l.memory = "user://test_people_met.json"
+	l._keep()
+	var again := LakeSession.new()
+	again.memory = l.memory
+	again._recall()
+	var kept: Acquaintance = again.known.get(l.folk.number(0))
+	check(kept != null and kept.stage == Acquaintance.Stage.DATING and kept.outings == 1, "remembered after the game was closed")
+	again.free()
+	DirAccess.remove_absolute(l.memory)
 	l.free()
 
 

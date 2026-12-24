@@ -56,6 +56,7 @@ var hours_text: String = ""
 var vitals := Vitals.new()
 var life: LakeLife
 var folk: Townsfolk
+var memory: String = "" ## the file that keeps `known` when the game is closed; empty, none is kept
 var known: Dictionary = {} ## number -> Acquaintance: whom the player has met
 var talk: Conversation ## the one going on, or null
 var date: BoatDate ## somebody comes along in the hired boat, or null
@@ -95,6 +96,8 @@ var _looked: float = 10.0 ## s since the view was last turned by hand
 var _held: Dictionary = {}
 var _message: Label
 var _box: ChoiceBox
+var _spoken_to: int = -1
+var _pair: Array[Together] = []
 var _talk_ends: float = 0.0
 var _message_left: float = 0.0
 var _prompt: Label
@@ -106,6 +109,9 @@ var _pause_menu: RideSession.PauseMenu
 
 
 func _ready() -> void:
+	if sampling and memory == "":
+		memory = "user://people_met.json"
+	_recall()
 	waves.rough = 0.06
 	_camera = Camera3D.new()
 	_camera.far = 14000.0
@@ -343,6 +349,33 @@ func _stop_walking() -> void:
 	walker.global_position = Vector3(0.0, -200.0, 0.0)
 
 
+## Whom the player knows, from the last time.
+func _recall() -> void:
+	if memory == "" or not FileAccess.file_exists(memory):
+		return
+	var kept: Variant = JSON.parse_string(FileAccess.get_file_as_string(memory))
+	if not kept is Dictionary:
+		return
+	for number: String in kept:
+		if kept[number] is Dictionary:
+			var who := Acquaintance.new(int(number))
+			who.remember(kept[number])
+			known[int(number)] = who
+
+
+func _keep() -> void:
+	if memory == "":
+		return
+	var kept: Dictionary = {}
+	for number: int in known:
+		var who: Acquaintance = known[number]
+		if who.stage != Acquaintance.Stage.STRANGER or absf(who.liking) > 0.5:
+			kept[number] = who.to_dict()
+	var file := FileAccess.open(memory, FileAccess.WRITE)
+	if file != null:
+		file.store_string(JSON.stringify(kept, "\t"))
+
+
 # What the player can do.
 
 ## The nearest thing F would do: [name, words]. Empty when there is none.
@@ -410,15 +443,7 @@ func act() -> void:
 		&"taxi":
 			_offer_places()
 		&"stop":
-			mode = Mode.DATE
-			_yaw = hire.global_rotation.y + PI - 0.5
-			_pitch = -0.12
-			_looked = 0.0
-			_talk_ends = 0.0
-			_message.visible = false
-			_message_left = 0.0
-			date.begin()
-			_box.open(date.name, date.words, date.answers())
+			_sit_together()
 		&"dock":
 			if date != null:
 				_end_date()
@@ -456,6 +481,9 @@ func _start_talking(n: int) -> void:
 	_message.visible = false
 	_message_left = 0.0
 	_box.open(talk.name, talk.words, talk.answers())
+	FaceLife.of(folk.people[n]).say(talk.words)
+	FaceLife.of(folk.people[n]).smile = clampf(_acquaintance(n).liking / 60.0, 0.0, 0.9)
+	_spoken_to = n
 
 
 func _go_on_talking(delta: float) -> void:
@@ -473,6 +501,11 @@ func _go_on_talking(delta: float) -> void:
 		return
 	talk.pick(wish.pick)
 	_box.open(talk.name, talk.words, talk.answers() if not talk.over else PackedStringArray())
+	var face: FaceLife = FaceLife.of(folk.people[_spoken_to])
+	face.say(talk.words)
+	face.smile = clampf(talk.who.liking / 60.0, 0.0, 0.9)
+	if talk.over:
+		_keep()
 
 
 ## Into the boat with somebody, from wherever on the landing the two were talking.
@@ -490,19 +523,58 @@ func _go_out(n: int) -> void:
 	say("Take %s out on the lake, away from the pier, and stop." % date.name)
 
 
+## The engine off, side by side on a bench, and evening comes.
+func _sit_together() -> void:
+	mode = Mode.BUSY
+	_message.visible = false
+	_message_left = 0.0
+	_black_text.text = "The sun goes down"
+	await _fade(1.0)
+	TimeOfDay.apply(map, TimeOfDay.DUSK)
+	# The bow to the evening sun.
+	var sun: Vector3 = (map.find_child("Sun", true, false) as Node3D).global_basis.z
+	var face_it: float = atan2(-sun.x, -sun.z)
+	hire.linear_velocity = Vector3.ZERO
+	hire.place(Transform3D(Basis(Vector3.UP, face_it), hire.global_position))
+	(_wakes[hire] as BoatWake).clear()
+	var seats: Array[Vector3] = (_models[hire] as BoatModel).seats()
+	for who: int in 2:
+		var person: Person = [_player, _guest][who]
+		var at: Vector3 = seats[6 + who]
+		person.reaching_back = false
+		person.transform = Transform3D(Basis(Vector3.UP, 0.30 * (who * 2 - 1)), Vector3((who * 2 - 1) * 0.255, at.y, at.z))
+	_pair = Together.pair(_player, _guest)
+	_talk_ends = 0.0
+	_yaw = face_it + PI - 0.35
+	_pitch = -0.06
+	mode = Mode.DATE
+	date.begin()
+	_box.open(date.name, date.words, date.answers())
+	_pair[1].life.say(date.words)
+	await _fade(0.0)
+
+
 func _go_on_dating(delta: float) -> void:
 	hire.throttle = 0.0
 	hire.steer = 0.0
 	if date.over:
 		_talk_ends += delta
-		if _talk_ends > 2.0:
+		if _talk_ends > {BoatDate.Ending.HOME: 2.0, BoatDate.Ending.HANDS: 8.0, BoatDate.Ending.KISS: 5.5}[date.ending]:
 			_come_home()
+		elif _talk_ends > 1.6 and date.ending != BoatDate.Ending.HOME:
+			# Nobody else is needed now: the words go, and the view with them.
+			_box.close()
+			_help.visible = false
 		return
 	if wish.pick == 0:
 		return
 	date.pick(wish.pick)
 	_talk_ends = 0.0
 	_box.open(date.name, date.words, date.answers() if not date.over else PackedStringArray())
+	_pair[1].life.say(date.words)
+	if date.ending in [BoatDate.Ending.KISS, BoatDate.Ending.HANDS]:
+		for one: Together in _pair:
+			one.mood = Together.Mood.KISS if date.ending == BoatDate.Ending.KISS else Together.Mood.HANDS
 
 
 ## The rest of the evening is theirs: black, and the pier again.
@@ -513,8 +585,11 @@ func _come_home() -> void:
 	_black_text.text = {BoatDate.Ending.HOME: "Back at the pier", BoatDate.Ending.HANDS: "You watch the sun go down together",
 			BoatDate.Ending.KISS: "A kiss, and the lake is very quiet"}[date.ending]
 	await _fade(1.0)
+	_help.visible = true
 	_end_date()
-	_moor(hire, "hire")
+	# Another day.
+	TimeOfDay.current = TimeOfDay.DAY
+	_load_place(place)
 	_stand_on_pier()
 	await get_tree().create_timer(1.2).timeout
 	await _fade(0.0)
@@ -522,6 +597,12 @@ func _come_home() -> void:
 
 
 func _end_date() -> void:
+	for one: Together in _pair:
+		one.on = false
+		one.queue_free()
+	_pair.clear()
+	_sit(_player, hire, 8)
+	_keep()
 	folk.people[date.number].visible = true
 	_guest.free()
 	_guest = null
@@ -954,7 +1035,14 @@ func _place_camera(delta: float) -> void:
 		if mode == Mode.DATE:
 			# Close on the two, and not on the boat.
 			on = frame * ((_player.position + _guest.position) * 0.5) + Vector3.UP * 0.75
-			back = 2.4
+			back = 2.1
+			if date != null and date.over and date.ending != BoatDate.Ending.HOME and _talk_ends > 0.0:
+				# The kiss from close by; the sunset over their shoulders, in front of the engine.
+				var kiss: bool = date.ending == BoatDate.Ending.KISS
+				_yaw = lerp_angle(_yaw, frame.basis.get_euler().y + (PI - 0.12 if kiss else 0.10), 1.0 - exp(-1.6 * delta))
+				_pitch = lerpf(_pitch, 0.0 if kiss else -0.07, 1.0 - exp(-1.6 * delta))
+				back = lerpf(2.1, 1.25 if kiss else 1.15, smoothstep(0.0, 3.0, _talk_ends))
+				on += Vector3.UP * (0.16 if kiss else 0.34)
 		if _looked > 2.5 and mode != Mode.DATE:
 			_yaw = lerp_angle(_yaw, frame.basis.get_euler().y, 1.0 - exp(-2.0 * delta))
 	if holder != null:

@@ -145,6 +145,18 @@ func was_pressed() -> bool:
 	return _pressed
 
 
+## What lasts from day to day, for a file.
+func to_dict() -> Dictionary:
+	return {"stage": stage, "liking": liking, "number": number_given, "outings": outings}
+
+
+func remember(what: Dictionary) -> void:
+	stage = clampi(int(what.get("stage", 0)), 0, Stage.size() - 1) as Stage
+	liking = clampf(float(what.get("liking", 0.0)), -100.0, 100.0)
+	number_given = bool(what.get("number", false))
+	outings = maxi(int(what.get("outings", 0)), 0)
+
+
 func _over() -> bool:
 	if _left <= 0:
 		return true
