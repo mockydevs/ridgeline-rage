@@ -56,6 +56,8 @@ var respawns: int = 0
 var _camera: ChaseCamera
 var _focus: Node3D ## what the chase camera follows
 var _hud: DriveHud
+var _rear: Label
+var _rear_in := 0.0
 var _pause_menu: RideSession.PauseMenu
 var _title: Label
 var _hint: Label
@@ -317,11 +319,70 @@ func _process(delta: float) -> void:
 	_shake_time += delta
 	_camera.h_offset = sin(_shake_time * 61.0) * 0.12 * _shake
 	_camera.v_offset = sin(_shake_time * 47.0) * 0.09 * _shake
+	_update_rear(delta)
 	_hud.show_car(car, car.drivetrain.drive_pedal, car.drivetrain.brake_pedal, lamps)
 	if _message_left > 0.0:
 		_message_left -= delta
 		if _message_left <= 0.0:
 			_title.visible = false
+
+
+## Traffic only. Silence says nothing about rocks, walls or the edge of the road.
+func _update_rear(delta: float) -> void:
+	if car.drivetrain.gear >= 0 or traffic == null:
+		_rear.visible = false
+		_rear_in = 0.0
+		return
+	_rear_in -= delta
+	if _rear_in > 0.0:
+		return
+	_rear_in = 0.1
+	var local := car.global_transform.affine_inverse()
+	var half := Vector2(car.spec.width, car.spec.length) * 0.5
+	var gap := INF
+	for group in [traffic.vehicles, traffic.parked]:
+		for v: TrafficVehicle in group:
+			if car.global_position.distance_squared_to(v.position) > 1600.0:
+				continue
+			gap = minf(gap, rear_gap(local * Transform3D(v.basis, v.position),
+					Vector2(v.size.x, v.size.z) * 0.5, half))
+			if v.trailer != null:
+				var middle := v.hitch.z - 1.2 + v.trailer.length * 0.5
+				var center := v.trailer_position + v.trailer_basis.z * middle
+				gap = minf(gap, rear_gap(local * Transform3D(v.trailer_basis, center),
+						Vector2(v.trailer.width, v.trailer.length) * 0.5, half))
+	_rear.visible = gap <= 6.0
+	if _rear.visible:
+		_rear.text = "STOP   Vehicle behind" if gap <= 0.8 else "Vehicle behind   %.1f m" % gap
+		_rear.modulate = Color("#ff7763") if gap <= 0.8 else Color("#ffda54")
+
+
+## Clip each footprint edge to the reversing corridor in car space (+Z behind).
+static func rear_gap(pose: Transform3D, half: Vector2, car_half: Vector2) -> float:
+	if absf(pose.origin.y) > 3.0:
+		return INF
+	var x := pose.basis.x * half.x
+	var z := pose.basis.z * half.y
+	var p := pose.origin + x + z
+	var nearest := INF
+	var farthest := -INF
+	for edge: Vector3 in [-2.0 * x, -2.0 * z, 2.0 * x, 2.0 * z]:
+		var lo := 0.0
+		var hi := 1.0
+		if absf(edge.x) > 0.00001:
+			var a := (-car_half.x - p.x) / edge.x
+			var b := (car_half.x - p.x) / edge.x
+			lo = maxf(lo, minf(a, b))
+			hi = minf(hi, maxf(a, b))
+		elif absf(p.x) > car_half.x:
+			lo = 2.0
+		if lo <= hi:
+			var first := p.z + edge.z * lo
+			var last := p.z + edge.z * hi
+			nearest = minf(nearest, minf(first, last))
+			farthest = maxf(farthest, maxf(first, last))
+		p += edge
+	return maxf(0.0, nearest - car_half.y) if farthest >= car_half.y else INF
 
 
 func _set_view(to: View) -> void:
@@ -397,6 +458,12 @@ func _build_overlay() -> void:
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	overlay.add_child(root)
+	_rear = _label(30)
+	_rear.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_rear.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_rear.offset_top = 112.0
+	_rear.visible = false
+	root.add_child(_rear)
 	_title = _label(28)
 	_title.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	_title.grow_horizontal = Control.GROW_DIRECTION_BOTH

@@ -22,6 +22,7 @@ func test_grid_readout_and_results_show_the_names() -> void:
 	await tree.process_frame
 	await tree.process_frame
 	var grid: Label = _hud().grid
+	check(grid.position.y > session._hud.help_panel.get_rect().end.y, "roster below the controls")
 	check(grid.visible and grid.text.contains("Wanjiru Ng'ang'a (you)") and grid.text.contains("Faith \"Radi\" Chebet")
 			and grid.text.contains("Brian \"Polepole\" Otieno") and grid.text.contains("Kevin \"Kisiki\" Mutua"), grid.text)
 	await physics_steps(int(RivalRace.COUNT_SECONDS * 120.0) + 2)
