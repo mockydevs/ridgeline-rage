@@ -38,7 +38,8 @@ func _run() -> void:
 		await _ride(model.id)
 	for id: StringName in CarSpec.IDS:
 		await _drive(id)
-	await _race()
+	for id: StringName in [MapCatalog.MAI_MAHIU, MapCatalog.HELLS_GATE]:
+		await _race(id)
 	_finish()
 
 
@@ -85,31 +86,32 @@ func _drive(id: StringName) -> void:
 	_game.profile.vehicle = PlayerProfile.MOTORBIKE
 
 
-## The real map is baked data that an export leaves out unless told to take it along. A race on it,
-## chosen on the start screen, is what most players do first.
-func _race() -> void:
-	_game.profile.map = MapCatalog.MAI_MAHIU
+## The real places are baked data that an export leaves out unless told to take it along. A race on
+## one, chosen on the start screen, is what most players do first.
+func _race(id: StringName) -> void:
+	var title: String = MapCatalog.info(id).title
+	_game.profile.map = id
 	_game.profile.mode = &"race"
 	_game.garage.ride_requested.emit(BikeBuild.stock(BikeCatalog.bikes()[0].id))
 	await _screen()
 	var race: RivalRace = _game.session.race if _game.session != null else null
 	if race == null:
-		_problems.append("Mai Mahiu: no race")
+		_problems.append("%s: no race" % title)
 		return
-	_check(race.line.length > 4000.0, "Mai Mahiu: the trail is %.0f m long" % race.line.length)
+	_check(race.line.length > 4000.0, "%s: the trail is %.0f m long" % [title, race.line.length])
 	var from: float = race.tracker.progress
 	var theirs: Array = range(race.rivals.size()).map(func(i: int) -> float: return race.rival_progress(i))
-	_check(race.rivals.size() == 3, "Mai Mahiu: %d rivals" % race.rivals.size())
+	_check(race.rivals.size() == 3, "%s: %d rivals" % [title, race.rivals.size()])
 	Input.action_press(&"ride_throttle", 0.4)
 	await get_tree().create_timer(RivalRace.COUNT_SECONDS + 5.0, false, true).timeout
 	Input.action_release(&"ride_throttle")
 	var ridden: float = INF
 	for i: int in race.rivals.size():
 		ridden = minf(ridden, race.rival_progress(i) - theirs[i])
-	_check(race.state != RivalRace.State.COUNTDOWN, "Mai Mahiu: the race did not start")
-	_check(ridden > 5.0, "Mai Mahiu: a rival rode %.1f m" % ridden)
-	_check(race.tracker.progress > from + 5.0, "Mai Mahiu: the player rode %.1f m" % (race.tracker.progress - from))
-	print("SMOKE Mai Mahiu: %.0f m of trail, every rival rode %.1f m or more" % [race.line.length, ridden])
+	_check(race.state != RivalRace.State.COUNTDOWN, "%s: the race did not start" % title)
+	_check(ridden > 5.0, "%s: a rival rode %.1f m" % [title, ridden])
+	_check(race.tracker.progress > from + 5.0, "%s: the player rode %.1f m" % [title, race.tracker.progress - from])
+	print("SMOKE %s: %.0f m of trail, every rival rode %.1f m or more" % [title, race.line.length, ridden])
 
 
 func _screen() -> void:
