@@ -1,0 +1,20 @@
+{
+	"title": "Kisumu",
+	"centre": [-0.1017, 34.7521],
+	"zero": 1134,
+	"size": 1500,
+	"land": 2048,
+	"fine": 1.0,
+	"lake": [-1000, -900],
+	"seed": 1901,
+	"start": {"at": [57, 196], "towards": [2, 78]},
+	"look": {
+		"sky": {"top": [0.20, 0.40, 0.72], "horizon": [0.74, 0.79, 0.83]},
+		"haze": {"colour": [0.68, 0.73, 0.77], "begin": 250, "end": 9000},
+		"sun": {"towards": [0.55, -0.72, 0.42], "colour": [1.0, 0.93, 0.80], "energy": 1.9}
+	},
+	"osm": "kisumu.json",
+	"landmarks": [
+		{"id": "clock_tower", "at": [-45.3, -23.3], "height": 10, "note": "On the island of a roundabout on the main street; unveiled in 1938. Height from press reports. Shape not known yet."}
+	]
+}

@@ -13,9 +13,20 @@ extends RefCounted
 
 const DIR: String = "res://assets/vehicles"
 ## Share of the vehicles of each road that are modern ones, once there are modern rows for it.
-const MODERN_SHARE: Dictionary = {&"trunk": 0.7, &"tertiary": 0.55, &"unclassified": 0.35}
+const MODERN_SHARE: Dictionary = {&"trunk": 0.7, &"tertiary": 0.55, &"unclassified": 0.35,
+		&"high_street": 0.6, &"street": 0.5, &"alley": 0.4}
 ## Share of a kind's highway pace that this road is driven at.
-const PACE: Dictionary = {&"trunk": 1.0, &"tertiary": 0.68, &"unclassified": 0.48}
+const PACE: Dictionary = {&"trunk": 1.0, &"tertiary": 0.68, &"unclassified": 0.48,
+		&"high_street": 0.52, &"street": 0.36, &"alley": 0.22}
+## The shares of the streets of a town (RoadNet.TOWN), where long lorries and coaches do not go.
+const IN_TOWN: Dictionary = {
+	&"high_street": {&"saloon": 14, &"hatch": 8, &"estate": 12, &"pickup": 10, &"matatu": 20, &"minibus": 4, &"lorry": 4,
+			&"tuktuk": 26, &"suv_ev": 5, &"hatch_ev": 4, &"hatch_new": 14, &"saloon_new": 12, &"pickup_new": 14,
+			&"matatu_new": 22, &"box_truck": 3, &"box_truck_beba": 3, &"bus_ev": 4},
+	&"street": {&"saloon": 14, &"hatch": 10, &"estate": 14, &"pickup": 10, &"matatu": 8, &"tuktuk": 34,
+			&"suv_ev": 4, &"hatch_ev": 4, &"hatch_new": 14, &"saloon_new": 10, &"pickup_new": 10, &"matatu_new": 6, &"box_truck": 2},
+	&"alley": {&"saloon": 10, &"hatch": 12, &"tuktuk": 50, &"hatch_new": 12, &"hatch_ev": 4},
+}
 
 const TABLE: Dictionary = {
 	&"saloon": {"class": &"car", "share": {&"trunk": 12, &"tertiary": 14, &"unclassified": 10},
@@ -52,7 +63,8 @@ const TABLE: Dictionary = {
 			"cruise": 11.0, "accel": 1.2, "brake": 6.0, "sideways": 2.0, "descent": 0.6, "sound": &"petrol"},
 	# The motorcycle taxi. Its share is apart, in "taxi": the fraction of a road's vehicles that are
 	# one. It has no model file: BodaMeshes makes it from the game's own bike and riders.
-	&"boda": {"class": &"boda", "taxi": {&"trunk": 0.12, &"tertiary": 0.2, &"unclassified": 0.25},
+	&"boda": {"class": &"boda", "taxi": {&"trunk": 0.12, &"tertiary": 0.2, &"unclassified": 0.25,
+			&"high_street": 0.22, &"street": 0.28, &"alley": 0.35},
 			"size": [1.95, 0.75, 1.7, 1.29, 0.0, 0.3], "mass": 122, "load": 150, "power": 8, "top": 85,
 			"cruise": 14.0, "accel": 1.6, "brake": 6.5, "sideways": 2.8, "descent": 0.3, "sound": &"small_petrol"},
 	&"trailer_box": {"class": &"trailer", "size": [12.4, 2.5, 3.9, 8.6, 2.05, 0.52], "mass": 20000,
@@ -175,7 +187,10 @@ static func from_row(id: StringName, row: Dictionary) -> Kind:
 	var kind := Kind.new()
 	kind.id = id
 	kind.group = row["class"]
-	kind.share = row.get("share", {})
+	kind.share = (row.get("share", {}) as Dictionary).duplicate()
+	for street: StringName in IN_TOWN:
+		if IN_TOWN[street].has(id):
+			kind.share[street] = IN_TOWN[street][id]
 	kind.modern = row.get("modern", false)
 	var size: Array = row["size"]
 	kind.length = size[0]
