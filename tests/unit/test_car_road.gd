@@ -67,6 +67,7 @@ func test_follows_the_highway_in_its_lane() -> void:
 		var deepest: float = 0.0
 		var least_up: float = 1.0
 		var cost: PackedInt32Array = []
+		var quickest_yard: float = INF
 		var steps: int = 0
 		var tarmac: int = 0
 		var rays := PhysicsRayQueryParameters3D.new()
@@ -75,6 +76,8 @@ func test_follows_the_highway_in_its_lane() -> void:
 			await tree.physics_frame
 			steps += 1
 			cost.append(car.last_step_usec)
+			if steps % 10 == 0:
+				quickest_yard = minf(quickest_yard, yard())
 			if steps > 120:
 				widest = maxf(widest, absf(follower.offset))
 			least_up = minf(least_up, car.global_basis.y.y)
@@ -100,5 +103,5 @@ func test_follows_the_highway_in_its_lane() -> void:
 		# Flat rays against triangles: a few centimetres on a camber are no wheel through the road.
 		check(sunk < 0.06 and deepest < 0.02, "%s: wheel %.3f m into the ground, %.3f m past travel" % [id, sunk, deepest])
 		# Only players drive these; traffic has its own simple cars. The bike it replaces may cost 400.
-		check(quick < 250.0, "%s costs %.0f us a step" % [id, quick])
+		check(quick < 250.0 * slower(quickest_yard), "%s costs %.0f us a step" % [id, quick])
 		car.free()
