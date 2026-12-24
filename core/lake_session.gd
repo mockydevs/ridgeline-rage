@@ -7,7 +7,7 @@ extends Node3D
 signal quit_requested ## unheard when the session runs alone, which then quits by itself
 signal menu_requested
 
-enum Mode { WALK, DRIVE, RIDE, BUSY }
+enum Mode { WALK, DRIVE, RIDE, BUSY, TALK }
 
 const PEOPLE_KG: float = 70.0
 const REACH: float = 4.5 ## m from a boat at which one can get in
@@ -21,7 +21,7 @@ const BLOWS: int = 4 ## that make an animal let go
 const CARE: int = 200 ## shillings, for being fished out
 const MESSAGE_S: float = 5.0
 const LOOK_SPEED: float = 0.0032 ## rad a pixel
-const HELP: String = "W A S D: walk or steer     Shift: run     Mouse: look round     F: get in, get out, talk     Left mouse or E: hit\n1 2 3: choose     T: skip the taxi ride     C: man or woman     Esc: pause     F1: hide this"
+const HELP: String = "W A S D: walk or steer     Shift: run     Mouse: look round     F: get in, get out, talk     Left mouse or E: hit\n1 to 5: choose     T: skip the taxi ride     C: man or woman     Esc: pause     F1: hide this"
 
 ## What the player asks for in one physics step. Tests fill it themselves with `sampling` off.
 class Wish extends RefCounted:
@@ -53,6 +53,9 @@ var choices: Array[StringName] = [] ## places offered now
 var hours_text: String = ""
 var vitals := Vitals.new()
 var life: LakeLife
+var folk: Townsfolk
+var known: Dictionary = {} ## number -> Acquaintance: whom the player has met
+var talk: Conversation ## the one going on, or null
 var holder: Beast ## has the player in its jaws
 
 var _models: Dictionary = {} # Boat -> BoatModel
@@ -79,6 +82,8 @@ var _pitch: float = -0.22
 var _looked: float = 10.0 ## s since the view was last turned by hand
 var _held: Dictionary = {}
 var _message: Label
+var _box: ChoiceBox
+var _talk_ends: float = 0.0
 var _message_left: float = 0.0
 var _prompt: Label
 var _status: Label
@@ -206,11 +211,50 @@ func _load_place(id: StringName) -> void:
 	for beast: Beast in life.beasts:
 		beast.bit.connect(_on_bit)
 		beast.rammed.connect(_on_rammed)
+	if folk != null:
+		remove_child(folk)
+		folk.free()
+	talk = null
+	folk = Townsfolk.new()
+	add_child(folk)
+	folk.setup(id, _standing_spots(), Landings.ALL[id]["stand"], known)
 	walker.depth_at = map.water_depth
 	_moor(hire, "hire")
 	_moor(taxi, "taxi")
 	if not aboard:
 		_gather_fares()
+
+
+## Dry places for people, about where the pier meets the land.
+func _standing_spots() -> PackedVector3Array:
+	var spots: PackedVector3Array = []
+	var stand: Vector3 = Landings.ALL[place]["stand"]
+	var way: Vector3 = Landings.ALL[place]["way"]
+	var side: Vector3 = way.cross(Vector3.UP)
+	for back: float in [5.0, 9.0, 14.0, 19.0, 25.0, 32.0, 40.0, 50.0, 60.0]:
+		for aside: float in [1.6, -1.8, 6.0, -6.5, 12.0, -12.0, 20.0, -20.0]:
+			var at: Vector3 = stand - way * (back + absf(aside) * 0.2) + side * aside
+			var high: float = map.height_at(at)
+			if map.water_depth(at) > 0.0 or high < 0.25 or high > 7.0 or spots.size() >= 6:
+				continue
+			at.y = high
+			var clear: bool = true
+			for other: Vector3 in spots:
+				clear = clear and other.distance_to(at) > 4.5
+			if clear and _open_ground(at):
+				spots.append(at)
+	return spots
+
+
+## No house within a step.
+func _open_ground(at: Vector3) -> bool:
+	for building: Dictionary in map.buildings():
+		var shape: PackedVector2Array = []
+		for corner: Array in building["shape"]:
+			shape.append(Vector2(corner[0], corner[1]))
+		if Geometry2D.is_point_in_polygon(Vector2(at.x, at.z), shape):
+			return false
+	return true
 
 
 func _moor(boat: Boat, berth: String) -> void:
@@ -300,6 +344,9 @@ func offer() -> Array:
 				return [&"drive", "F: take the boat"]
 			if _away(at, taxi) < REACH:
 				return [&"taxi", "F: ask the boatman where he is going"]
+			var someone: int = folk.near(at) if not walker.swimming else -1
+			if someone >= 0:
+				return [&"talk", "F: talk to %s" % (folk.name_of(someone) if _acquaintance(someone).stage > Acquaintance.Stage.STRANGER else ("her" if folk.is_woman(someone) else "him"))]
 			if walker.swimming and _shore(at, 0.0) != Vector3.INF:
 				return [&"climb", "F: climb out"]
 		Mode.DRIVE:
@@ -354,9 +401,45 @@ func act() -> void:
 			var at: Vector3 = _shore(hire.global_position, 1.0)
 			walker.place(at + Vector3.UP * 0.1, at - hire.global_position)
 			_start_walking()
+		&"talk":
+			_start_talking(folk.near(walker.global_position))
 		&"climb":
 			var at: Vector3 = _shore(walker.global_position, 0.0)
 			walker.place(at + Vector3.UP * 0.1, at - walker.global_position)
+
+
+func _acquaintance(n: int) -> Acquaintance:
+	return known[folk.number(n)]
+
+
+func _start_talking(n: int) -> void:
+	mode = Mode.TALK
+	walker.wish = Vector3.ZERO
+	folk.turn_to(n, walker.global_position)
+	var way: Vector3 = folk.people[n].global_position - walker.global_position
+	walker.rotation.y = atan2(-way.x, -way.z)
+	# From over the shoulder, so that both are seen.
+	_yaw = walker.rotation.y + 0.45
+	_pitch = -0.08
+	talk = Conversation.new(_acquaintance(n), folk.name_of(n), StringName(plays))
+	_talk_ends = 0.0
+	_message.visible = false
+	_message_left = 0.0
+	_box.open(talk.name, talk.words, talk.answers())
+
+
+func _go_on_talking(delta: float) -> void:
+	if talk.over:
+		_talk_ends += delta
+		if _talk_ends > 2.5 or wish.act or wish.pick > 0:
+			talk = null
+			_box.close()
+			mode = Mode.WALK
+		return
+	if wish.pick == 0:
+		return
+	talk.pick(wish.pick)
+	_box.open(talk.name, talk.words, talk.answers() if not talk.over else PackedStringArray())
 
 
 func _board_hire() -> void:
@@ -490,6 +573,8 @@ func _physics_process(delta: float) -> void:
 	if wish.change and mode == Mode.WALK and holder == null:
 		play_as("woman" if plays == "man" else "man")
 	match mode:
+		Mode.TALK:
+			_go_on_talking(delta)
 		Mode.WALK:
 			var way: Vector3 = Basis(Vector3.UP, _yaw) * Vector3(wish.move.x, 0.0, -wish.move.y)
 			walker.wish = way
@@ -678,8 +763,10 @@ func _process(delta: float) -> void:
 func _place_camera(delta: float) -> void:
 	var on: Vector3
 	var back: float = 3.4
-	if mode == Mode.WALK or not (hire.visible and _player.visible):
+	if mode in [Mode.WALK, Mode.TALK] or not (hire.visible and _player.visible):
 		on = walker.get_global_transform_interpolated().origin + Vector3.UP * 1.55
+		if mode == Mode.TALK:
+			back = 1.9
 	else:
 		var boat: Boat = taxi if _player.get_parent() == _models[taxi] else hire
 		var frame: Transform3D = boat.get_global_transform_interpolated()
@@ -752,7 +839,7 @@ func _sample() -> void:
 	wish.change = _pressed(&"change", Input.is_physical_key_pressed(KEY_C) or Input.is_joy_button_pressed(0, JOY_BUTTON_DPAD_UP))
 	wish.hit = _pressed(&"hit", Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) or Input.is_physical_key_pressed(KEY_E) or Input.is_joy_button_pressed(0, JOY_BUTTON_B))
 	wish.pick = 0
-	for n: int in range(1, 5):
+	for n: int in range(1, 6):
 		if _pressed(StringName("pick%d" % n), Input.is_physical_key_pressed((KEY_0 + n) as Key)):
 			wish.pick = n
 	var turn := Vector2(Input.get_joy_axis(0, JOY_AXIS_RIGHT_X), Input.get_joy_axis(0, JOY_AXIS_RIGHT_Y))
@@ -804,6 +891,8 @@ func _build_overlay() -> void:
 	_prompt.add_theme_color_override("font_color", Color(1.0, 0.87, 0.35))
 	_status = _label(root, 26, Control.PRESET_BOTTOM_RIGHT, Vector2(-24.0, -20.0))
 	_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_box = ChoiceBox.new()
+	root.add_child(_box)
 	_help = _label(root, 18, Control.PRESET_BOTTOM_LEFT, Vector2(20.0, -16.0))
 	_help.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_help.text = HELP

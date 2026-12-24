@@ -27,6 +27,7 @@ var number_given: bool = false
 var _left: int = 0
 var _greeted: bool = false
 var _refused: bool = false
+var _pressed: bool = false
 var _said: Dictionary = {}
 
 
@@ -48,6 +49,7 @@ func meet(good_name: float = 0.0) -> void:
 	_left = patience + roundi(good_name * 2.0)
 	_greeted = stage != Stage.STRANGER
 	_refused = false
+	_pressed = false
 	_said.clear()
 
 
@@ -124,6 +126,11 @@ func fancies(plays: StringName) -> bool:
 	return heart == Heart.OPEN and (taste == &"any" or taste == plays)
 
 
+## Whether they left because the player went on after a no.
+func was_pressed() -> bool:
+	return _pressed
+
+
 func _over() -> bool:
 	if _left <= 0:
 		return true
@@ -138,6 +145,7 @@ func _refuse() -> Answer:
 
 ## Asked again after a no.
 func _pressed_on() -> Answer:
+	_pressed = true
 	_like(-30.0)
 	_left = 0
 	return Answer.LEFT
