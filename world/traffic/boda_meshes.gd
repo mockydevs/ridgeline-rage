@@ -448,7 +448,7 @@ static func _person(pose_name: String, body: String, helmet: bool, far_most: int
 			"wait":
 				mounts.seat = seat
 				# Both feet down.
-				sole = Vector3(s * 0.34, 0.03, seat.z - 0.24)
+				sole = Vector3(s * 0.34, 0.0, seat.z - 0.24)
 			"sat":
 				mounts.seat = Vector3(0.0, 0.06, 0.0)
 				sole = Vector3(s * 0.19, 0.04, -0.66)

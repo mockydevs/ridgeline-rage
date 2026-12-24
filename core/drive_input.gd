@@ -19,6 +19,7 @@ var horn: bool = false ## held
 var reset: bool = false
 var view: bool = false ## next view, on the press
 var look: float = 0.0 ## the head turned, held: -1 left to 1 right
+var leave: bool = false ## get out, on the press
 
 var _pedal_keys: Vector2 = Vector2.ZERO ## throttle, brake
 var _wheel: float = 0.0
@@ -39,6 +40,7 @@ func _init() -> void:
 	_add_action(&"drive_hazards", [_key(KEY_X), _button(JOY_BUTTON_LEFT_STICK)])
 	_add_action(&"drive_horn", [_key(KEY_H), _button(JOY_BUTTON_B)])
 	_add_action(&"drive_reset", [_key(KEY_BACKSPACE), _button(JOY_BUTTON_BACK)])
+	_add_action(&"drive_leave", [_key(KEY_F), _button(JOY_BUTTON_LEFT_SHOULDER)])
 	_add_action(&"drive_view", [_key(KEY_V), _button(JOY_BUTTON_RIGHT_SHOULDER)])
 	_add_action(&"drive_look_left", [_key(KEY_Q), _axis(JOY_AXIS_RIGHT_X, -1.0)])
 	_add_action(&"drive_look_right", [_key(KEY_E), _axis(JOY_AXIS_RIGHT_X, 1.0)])
@@ -72,6 +74,7 @@ func sample_car(dt: float, speed: float) -> CarInput:
 	view = _one_shot(&"drive_view")
 	var glance: float = _analog(&"drive_look_right") - _analog(&"drive_look_left")
 	look = glance if glance != 0.0 else _digital_target(&"drive_look_right") - _digital_target(&"drive_look_left")
+	leave = _one_shot(&"drive_leave")
 	return car_input
 
 

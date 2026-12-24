@@ -16,6 +16,7 @@ var past: PackedInt32Array = PackedInt32Array() ## lanes its tail is still on, t
 var s: float = 0.0 ## along route[0]
 var speed: float = 0.0
 var accel: float = 0.0
+var rough: float = 1.0 ## of the road it is on: 1 good tarmac, 5 murram; only for how it looks
 var lateral: float = 0.0 ## from the lane's middle, right positive
 var lateral_target: float = 0.0
 var home: float = 0.0 ## the lateral it rides at when nothing else asks: a boda keeps to the left

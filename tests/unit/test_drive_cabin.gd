@@ -294,3 +294,19 @@ func test_the_car_can_be_emptied_and_only_the_driver_comes_back() -> void:
 		await _to(drive, DriveSession.View.INSIDE)
 		check(not driver.visible, "%s: the figure does not sit in the driver's eye" % id)
 		await _done(drive)
+
+
+## Out of the inside view the street sees a whole car with an empty seat; back in, the cabin is there.
+func test_getting_out_of_the_inside_view() -> void:
+	var drive: DriveSession = await _drive(&"saloon")
+	await _to(drive, DriveSession.View.INSIDE)
+	check(drive.view_car.cabin != null and not _body_shown(drive), "sits inside")
+	check(drive.get_out(), "gets out")
+	await tree.process_frame
+	check(drive.view_car.cabin == null and _body_shown(drive), "the whole car stands there")
+	check(not drive.view_car.people, "with nobody at the wheel")
+	drive.get_in()
+	await tree.process_frame
+	check(drive.view == DriveSession.View.INSIDE and drive.view_car.cabin != null, "back to the same view")
+	check(drive.view_car.people, "and the driver sits there again")
+	await _done(drive)

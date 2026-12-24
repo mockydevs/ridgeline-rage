@@ -13,6 +13,8 @@ const APRON: float = 12.0 ## times as far out as the land reaches
 const KERB: float = 0.12 ## m the pavements stand over the road
 const SLABS_TO: float = 420.0 ## m the slabs are drawn to; the ground is painted like them beyond
 const DECK: float = 1.1 ## m the piers stand over the lake
+const DECK_LIFT: float = 0.02 ## m the road of a bridge lies over the land at its ends
+const BEAM: float = 0.9 ## m from the road of a bridge down to its underside
 const GAUGE: float = 1.0 ## m between the rails
 const FLOOR: float = 3.2 ## m, of the plain boxes
 const PLINTH: float = 0.4 ## m the ground floor stands over the highest corner, at least a step
@@ -33,6 +35,32 @@ var _field_far: float = 4.0
 var _material: ShaderMaterial
 var _ground: Node3D
 var _piers: Array[PackedVector2Array] = []
+var _decks: Array[Deck] = []
+
+
+## A bridge: its middle line with the height of the road, and half its widths in metres.
+class Deck extends RefCounted:
+	var line: PackedVector3Array = []
+	var road: float = 0.0
+	var edge: float = 0.0 ## to the outer side of the pavements
+	var bounds: Rect2
+
+	## Height of the road and metres from its middle at a point, or INF twice off the bridge.
+	func at(x: float, z: float) -> Vector2:
+		var here := Vector2(x, z)
+		var best := Vector2(INF, INF)
+		if not bounds.has_point(here):
+			return best
+		for i: int in range(1, line.size()):
+			var a := Vector2(line[i - 1].x, line[i - 1].z)
+			var b := Vector2(line[i].x, line[i].z)
+			var along: float = (here - a).dot(b - a) / a.distance_squared_to(b)
+			if along < -0.001 or along > 1.001:
+				continue
+			var away: float = here.distance_to(a.lerp(b, along))
+			if away <= edge and away < best.y:
+				best = Vector2(lerpf(line[i - 1].y, line[i].y, along) + DECK_LIFT, away)
+		return best
 
 
 func _init(p_id: StringName) -> void:
@@ -61,8 +89,10 @@ func _ready() -> void:
 	_ground = Node3D.new()
 	_ground.name = "Ground"
 	add_child(_ground)
+	_read_decks()
 	_build_land()
 	_build_pavements()
+	_build_decks()
 	_build_dashes()
 	_build_rails()
 	_build_apron()
@@ -81,15 +111,18 @@ func _read(file: String) -> Dictionary:
 
 # Public queries, all in world space.
 
-## Height of what one stands on out of doors: road, ground, pavement or pier. In the lake, its bed.
+## Height of what one stands on out of doors: road, bridge, ground, pavement or pier. In the lake, its bed.
 func height_at(world_position: Vector3) -> float:
 	var local: Vector3 = to_local(world_position)
 	if _on_pier(local):
 		return DECK + global_position.y
+	var deck: Vector2 = _deck_at(local)
+	if deck.y < INF:
+		return deck.x + (KERB if _on_pavement(local) else 0.0) + global_position.y
 	return _land(local.x, local.z) + (KERB if _on_pavement(local) else 0.0) + global_position.y
 
 
-## How deep the lake is here, in metres; 0 on land and on the piers.
+## How deep the lake is here, in metres; 0 on land and on the piers. Under a bridge there is water.
 func water_depth(at: Vector3) -> float:
 	var local: Vector3 = to_local(at)
 	return 0.0 if not _place.has("lake") or _on_pier(local) else maxf(-_land(local.x, local.z), 0.0)
@@ -97,6 +130,11 @@ func water_depth(at: Vector3) -> float:
 
 func normal_at(world_position: Vector3) -> Vector3:
 	var local: Vector3 = to_local(world_position)
+	var deck: float = _deck_at(local).x
+	if deck < INF:
+		var east: float = _deck_at(local + Vector3(0.5, 0.0, 0.0)).x
+		var south: float = _deck_at(local + Vector3(0.0, 0.0, 0.5)).x
+		return (global_basis * Vector3(deck - east if east < INF else 0.0, 0.5, deck - south if south < INF else 0.0)).normalized()
 	var x: float = floorf((local.x + _half) / _step) * _step - _half
 	var z: float = floorf((local.z + _half) / _step) * _step - _half
 	# Two points on the same triangle as this one, so the slope is that of the triangle.
@@ -111,6 +149,8 @@ func normal_at(world_position: Vector3) -> Vector3:
 
 func surface_at(world_position: Vector3) -> SurfaceSpec:
 	var local: Vector3 = to_local(world_position)
+	if _deck_at(local).y < INF:
+		return Surfaces.get_surface(&"tarmac")
 	if _on_pier(local):
 		return Surfaces.get_surface(&"hardpack")
 	if water_depth(world_position) > 0.0:
@@ -132,7 +172,7 @@ func spawn_transform() -> Transform3D:
 	var at := Vector2(_place["start"]["at"][0], _place["start"]["at"][1])
 	var to := Vector2(_place["start"]["towards"][0], _place["start"]["towards"][1])
 	var way: Vector2 = to - at
-	var here := Vector3(at.x, _land(at.x, at.y), at.y)
+	var here := Vector3(at.x, _road_height(at.x, at.y), at.y)
 	return global_transform * Transform3D(Basis(Vector3.UP, atan2(-way.x, -way.y)), here)
 
 
@@ -194,7 +234,25 @@ func _on_pier(local: Vector3) -> bool:
 	return false
 
 
+func _deck_at(local: Vector3) -> Vector2:
+	for deck: Deck in _decks:
+		var found: Vector2 = deck.at(local.x, local.z)
+		if found.y < INF:
+			return found
+	return Vector2(INF, INF)
+
+
+## The land, or the road of a bridge over it.
+func _road_height(x: float, z: float) -> float:
+	var deck: float = _deck_at(Vector3(x, 0.0, z)).x
+	return deck if deck < INF else _land(x, z)
+
+
 func _on_pavement(local: Vector3) -> bool:
+	for deck: Deck in _decks:
+		var away: float = deck.at(local.x, local.z).y
+		if away < INF:
+			return away > deck.road
 	return _field(local, Field.WALK) < 0.0 and _field(local, Field.ROAD) >= 0.0
 
 
@@ -351,7 +409,7 @@ func _add_piece(title: String, vertices: PackedVector3Array, normals: PackedVect
 func _add_strip(tool: SurfaceTool, middle: Vector2, along: Vector2, side: Vector2, lift: float) -> void:
 	var corners: Array[Vector3] = []
 	for corner: Vector2 in [middle - along + side, middle + along + side, middle + along - side, middle - along - side]:
-		corners.append(Vector3(corner.x, _land(corner.x, corner.y) + lift, corner.y))
+		corners.append(Vector3(corner.x, _road_height(corner.x, corner.y) + lift, corner.y))
 	for i: int in [0, 1, 2, 0, 2, 3]:
 		tool.set_normal(Vector3.UP)
 		tool.add_vertex(corners[i])
@@ -469,6 +527,97 @@ func _build_apron() -> void:
 	instance.material_override = earth
 	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(instance)
+
+
+func _read_decks() -> void:
+	for entry: Dictionary in _info.get("decks", []):
+		var deck := Deck.new()
+		deck.road = float(entry["width"]) * 0.5
+		deck.edge = deck.road + float(entry["walk"])
+		for point: Array in entry["line"]:
+			deck.line.append(Vector3(point[0], point[2], point[1]))
+			var here := Rect2(point[0], point[1], 0.0, 0.0).grow(deck.edge)
+			deck.bounds = here if deck.line.size() == 1 else deck.bounds.merge(here)
+		_decks.append(deck)
+
+
+## Two triangles seen from the side `out` points to.
+static func _quad(to: PackedVector3Array, normals: PackedVector3Array, a: Vector3, b: Vector3, c: Vector3, d: Vector3, out: Vector3) -> void:
+	to.append_array([a, c, b, a, d, c] if (b - a).cross(c - a).dot(out) > 0.0 else [a, b, c, a, c, d])
+	for corner: int in 6:
+		normals.append(out)
+
+
+static func _box(to: PackedVector3Array, normals: PackedVector3Array, middle: Vector3, along: Vector3, up: Vector3, side: Vector3) -> void:
+	for axes: Array in [[along, up, side], [up, side, along], [side, along, up]]:
+		for way: float in [-1.0, 1.0]:
+			var face: Vector3 = middle + axes[0] * way
+			_quad(to, normals, face - axes[1] - axes[2], face + axes[1] - axes[2], face + axes[1] + axes[2],
+					face - axes[1] + axes[2], (axes[0] as Vector3).normalized() * way)
+
+
+## Bridges: road, pavements, beams, pillars and railings. A railing stops whoever runs into it.
+func _build_decks() -> void:
+	var concrete := StandardMaterial3D.new()
+	concrete.albedo_color = Color(0.50, 0.48, 0.44)
+	concrete.roughness = 0.95
+	var tar := StandardMaterial3D.new()
+	tar.albedo_texture = load(TEXTURES.path_join("tarmac_albedo.webp"))
+	tar.normal_enabled = true
+	tar.normal_texture = load(TEXTURES.path_join("tarmac_normal.webp"))
+	tar.uv1_scale = Vector3.ONE / 3.0
+	tar.roughness = 0.9
+	for deck: Deck in _decks:
+		var road: PackedVector3Array = []
+		var road_normals: PackedVector3Array = []
+		var body: PackedVector3Array = []
+		var body_normals: PackedVector3Array = []
+		var stops: PackedVector3Array = []
+		var unused: PackedVector3Array = []
+		var sides: PackedVector3Array = []
+		for i: int in deck.line.size():
+			var way: Vector3 = deck.line[mini(i + 1, deck.line.size() - 1)] - deck.line[maxi(i - 1, 0)]
+			sides.append(Vector3(-way.z, 0.0, way.x).normalized())
+		var since: float = 0.0
+		for i: int in range(1, deck.line.size()):
+			var a: Vector3 = deck.line[i - 1] + Vector3.UP * DECK_LIFT
+			var b: Vector3 = deck.line[i] + Vector3.UP * DECK_LIFT
+			var sa: Vector3 = sides[i - 1]
+			var sb: Vector3 = sides[i]
+			_quad(road, road_normals, a - sa * deck.road, b - sb * deck.road, b + sb * deck.road, a + sa * deck.road, Vector3.UP)
+			var kerb := Vector3.UP * KERB
+			var under := Vector3.DOWN * BEAM
+			_quad(body, body_normals, a - sa * deck.edge + under, b - sb * deck.edge + under, b + sb * deck.edge + under,
+					a + sa * deck.edge + under, Vector3.DOWN)
+			for hand: float in [-1.0, 1.0]:
+				var ia: Vector3 = a + sa * deck.road * hand
+				var ib: Vector3 = b + sb * deck.road * hand
+				var oa: Vector3 = a + sa * deck.edge * hand
+				var ob: Vector3 = b + sb * deck.edge * hand
+				_quad(body, body_normals, ia, ib, ib + kerb, ia + kerb, -sa * hand)
+				_quad(body, body_normals, ia + kerb, ib + kerb, ob + kerb, oa + kerb, Vector3.UP)
+				_quad(body, body_normals, oa + kerb, ob + kerb, ob + under, oa + under, sa * hand)
+				var rail := Vector3.UP * (KERB + 1.1)
+				for out: float in [-1.0, 1.0]:
+					_quad(stops, unused, oa, ob, ob + rail, oa + rail, sa * out)
+				var inset: Vector3 = sa * hand * 0.08
+				_box(body, body_normals, oa - inset + rail * 0.5, (b - a).normalized() * 0.06, Vector3.UP * (KERB + 1.1) * 0.5, sa * 0.06)
+				for level: float in [0.55, 1.1]:
+					_box(body, body_normals, (oa + ob) * 0.5 - inset + Vector3.UP * (KERB + level), (ob - oa) * 0.5, Vector3.UP * 0.04, sa * 0.04)
+			since += a.distance_to(b)
+			if since >= 16.0 and _land(b.x, b.z) < 0.0:
+				since = 0.0
+				var top: float = b.y - BEAM
+				_box(body, body_normals, Vector3(b.x, (top - 6.0) * 0.5, b.z), (b - a).normalized() * 0.5, Vector3.UP * (top + 6.0) * 0.5,
+						sb * deck.edge * 0.7)
+		_add_piece("BridgeRoad", road, road_normals, [], road, tar)
+		var beams: MeshInstance3D = _add_piece("Bridge", body, body_normals, [], body, concrete)
+		beams.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		var wall := ConcavePolygonShape3D.new()
+		wall.set_faces(stops)
+		var collider := CollisionShape3D.new()
+		collider.shape = wall
+		beams.get_parent().add_child(collider)
 
 
 ## White paint: the middle of the wider streets, and zebra crossings.

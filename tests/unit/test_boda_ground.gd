@@ -45,7 +45,8 @@ func test_parked_at_every_stage_with_both_tyres_on_the_ground() -> void:
 		var gaps: Array[float] = []
 		for sole: Vector3 in _soles(v.colour, state):
 			var at: Vector3 = v.position + v.basis * sole
-			gaps.append(at.y - ride_map.height_at(at))
+			# On the paving, which lies this far above the ground.
+			gaps.append(at.y - ride_map.height_at(at) - BodaStages.PAVE_LIFT)
 		print("     boda %d: front %+.0f mm, rear %+.0f mm, ground slope %.1f deg" % [v.id, gaps[0] * 1000.0, gaps[1] * 1000.0,
 				rad_to_deg(ride_map.normal_at(v.position).angle_to(Vector3.UP))])
 		for gap: float in gaps:

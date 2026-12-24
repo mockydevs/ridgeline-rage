@@ -7,6 +7,8 @@ extends Node3D
 ## Others read `vehicles` (position, velocity, basis, size). Everything that moves here is seeded,
 ## and step() may be called by hand with any dt up to 0.1 s.
 
+signal struck_walker(walker: CharacterBody3D, speed: float, way: Vector3)
+
 const APPEAR: float = 350.0 ## m: closer than this nothing comes or goes in view
 const SIGHT_STEP: float = 4.0 ## m between the looks at the ground along a line of sight
 const SIGHT_CLEAR: float = 0.6 ## m the ground must rise above the line to count as blocking it
@@ -22,6 +24,8 @@ const NEAR_STEP: float = 0.016 ## s between its moves; one with a body moves eve
 const FAR_STEP: float = 0.05 ## s between moves of the others
 const POPULATE: float = 0.25
 const SPARES: int = 2 ## hidden views kept ready of each model
+## How much the bodies are shaken on each kind of road.
+const ROUGH: Dictionary = {&"trunk": 1.0, &"primary": 1.0, &"high_street": 1.2, &"tertiary": 2.2, &"street": 1.8, &"alley": 4.0, &"unclassified": 4.5}
 const DENSITY: Dictionary = {&"trunk": 16.0, &"tertiary": 6.0, &"unclassified": 3.0,
 		&"high_street": 24.0, &"street": 9.0, &"alley": 4.0} ## per km of road
 const SPAWN_EVERY: float = 20.0 ## m between the places a vehicle may start from
@@ -130,9 +134,9 @@ static func for_map(map: RideMap, share: float = 1.0, seed_value: int = 1, race:
 	BodaStages.fill(traffic)
 	if map.node.has_method(&"clear_ground"):
 		map.node.call(&"clear_ground", BodaStages.clearings(traffic))
-	traffic.add_child(BodaStages.earth(traffic))
+	traffic.add_child(BodaStages.paving(traffic))
 	for stage: Dictionary in traffic.stages:
-		traffic.add_child(BodaShade.build(stage["kind"], stage["paint"], stage["frame"]))
+		traffic.add_child(BodaStage.build(stage["kind"], stage["paint"], stage["frame"], traffic._height), true)
 	return traffic
 
 
@@ -192,6 +196,10 @@ func _on_node_added(node: Node) -> void:
 func track(bike: Node3D) -> void:
 	if not _bikes.has(bike):
 		_bikes.append(bike)
+
+
+func forget(bike: Node3D) -> void:
+	_bikes.erase(bike)
 
 
 func clear() -> void:
@@ -578,16 +586,22 @@ func _wants_to_go(v: TrafficVehicle) -> bool:
 static func _bike_half(bike: Node3D) -> Vector2:
 	if bike is Car:
 		return Vector2((bike as Car).spec.length, (bike as Car).spec.width) * 0.5
+	if bike is CharacterBody3D:
+		return Vector2(0.4, 0.4) # on foot
 	return Vector2(1.1, 0.45)
+
+
+static func _bike_velocity(bike: Node3D) -> Vector3:
+	if bike is CharacterBody3D:
+		return (bike as CharacterBody3D).velocity
+	return (bike as RigidBody3D).linear_velocity if bike is RigidBody3D else Vector3.ZERO
 
 
 ## Bikes, cars and fallen riders, where they are on the lanes and where they are about to be.
 func _find_blocks() -> void:
 	_blocks.clear()
 	for bike: Node3D in _bikes:
-		var velocity := Vector3.ZERO
-		if bike is RigidBody3D:
-			velocity = (bike as RigidBody3D).linear_velocity
+		var velocity: Vector3 = _bike_velocity(bike)
 		var half: Vector2 = _bike_half(bike)
 		# A car is long enough for it to matter which way it stands across a lane.
 		_add_block(bike.global_position, velocity, half.x, half.y, bike.get_instance_id(),
@@ -1320,6 +1334,9 @@ func _touching_bikes() -> void:
 		for v: TrafficVehicle in vehicles + parked:
 			if v.position.distance_squared_to(at) > 400.0 or v.down >= 0.0:
 				continue
+			if bike is CharacterBody3D:
+				_touching_walker(v, bike as CharacterBody3D)
+				continue
 			var car: Car = bike as Car
 			if (_car_touches(v.basis, v.position, v.size, car) if car != null else _overlaps(v.basis, v.position, v.size, at)) \
 					or (v.trailer != null and (_car_touches if car != null else _overlaps).call(v.trailer_basis,
@@ -1339,6 +1356,21 @@ func _touching_bikes() -> void:
 				v.passing_left = 0.0
 				v.lateral_target = v.lateral
 				v.signal_pull = 0
+
+
+## Somebody on foot can lean on a vehicle that stands; one that moves hits them, and stops.
+func _touching_walker(v: TrafficVehicle, walker: CharacterBody3D) -> void:
+	var local: Vector3 = walker.global_position - v.position
+	if v.speed < 0.5 or local.y < -1.5 or local.y > v.size.y or absf(local.dot(v.basis.x)) > v.size.x * 0.5 + 0.38 \
+			or absf(local.dot(v.basis.z)) > v.size.z * 0.5 + 0.4:
+		return
+	if v.halt <= 0.0:
+		_sound(v, 1.2)
+		struck_walker.emit(walker, v.speed, v.forward() + v.basis.x * signf(local.dot(v.basis.x)) * 0.8)
+	v.halt = 4.0
+	v.speed = minf(v.speed, 1.0)
+	v.passing_left = 0.0
+	v.lateral_target = v.lateral
 
 
 ## A boda goes down on its left side and stays there, its people sat on the verge beside it. It is
@@ -1511,6 +1543,8 @@ func _process(delta: float) -> void:
 	var lag: float = (1.0 - Engine.get_physics_interpolation_fraction()) / Engine.physics_ticks_per_second
 	for v: TrafficVehicle in vehicles:
 		if v.view != null:
+			if not v.route.is_empty():
+				v.rough = ROUGH.get(net.lanes[v.route[0]].kind, 1.5)
 			(v.view as VehicleView).show_vehicle(v, eye.distance_to(v.position), v.velocity * (v.age - lag), delta)
 	_update_parked_views(eye, delta)
 	if _audio == null:

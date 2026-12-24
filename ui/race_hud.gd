@@ -13,6 +13,56 @@ const MAX_WIDTH: float = 1800.0 ## of the 1920 the screen is laid out in; long n
 const GRID_WIDTH: float = 1400.0 ## of the grid list, which has the speedometer to its right
 const PLACES: PackedStringArray = ["You won!", "Second place", "Third place", "Fourth place"]
 
+## Distances follow the main trail, including when a rival uses a shortcut.
+class CourseStrip extends Control:
+	const SPAN := 480.0
+	const GOLD := Color("#ffda54")
+	const INK := Color("#10161eef")
+	var player_x: int = 0
+	var rivals := PackedInt32Array()
+
+	func update_positions(list: Array[RivalRace.Standing], start: float, finish: float) -> void:
+		var changed := rivals.size() != list.size() - 1
+		if changed:
+			rivals.resize(maxi(0, list.size() - 1))
+		for one in list:
+			var fraction := clampf((one.progress - start) / maxf(1.0, finish - start), 0.0, 1.0)
+			var x := roundi(SPAN * fraction) if one.time < 0.0 else int(SPAN)
+			if one.rider == 0:
+				changed = changed or player_x != x
+				player_x = x
+			else:
+				changed = changed or rivals[one.rider - 1] != x
+				rivals[one.rider - 1] = x
+		if changed:
+			queue_redraw()
+
+	func _draw() -> void:
+		var end := Vector2(SPAN, 0)
+		draw_line(Vector2.ZERO, end, INK, 10.0)
+		draw_line(Vector2.ZERO, end, Color("#909aa5"), 4.0)
+		if player_x > 0:
+			draw_line(Vector2.ZERO, Vector2(player_x, 0), GOLD, 4.0)
+		for i in range(1, 4):
+			draw_circle(end * (i * 0.25), 3.0, INK)
+		for x in rivals:
+			draw_circle(Vector2(x, -5), 6.0, INK, true, -1.0, true)
+			draw_circle(Vector2(x, -5), 4.0, Color.WHITE, true, -1.0, true)
+		var tip := Vector2(player_x, 1)
+		var pointer := PackedVector2Array([tip, tip + Vector2(9, 14), tip + Vector2(-9, 14)])
+		draw_colored_polygon(pointer, GOLD)
+		pointer.append(tip)
+		draw_polyline(pointer, INK, 2.0, true)
+		for row in 3:
+			for col in 3:
+				draw_rect(Rect2(SPAN + 10 + col * 5, -7 + row * 5, 5, 5),
+						Color.WHITE if (row + col) % 2 == 0 else INK)
+
+
+var course := CourseStrip.new()
+var guidance: Label
+var _last_metre := -1
+var _last_branch := -2
 var status: Label
 var note: Label
 var count: Label
@@ -41,6 +91,16 @@ func _ready() -> void:
 	status.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	status.offset_top = 16.0
 	root.add_child(status)
+	course.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(course)
+	course.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	course.position = Vector2(root.size.x * 0.5 - CourseStrip.SPAN * 0.5, 120.0)
+	guidance = _label(26)
+	guidance.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	guidance.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	guidance.offset_top = 142.0
+	guidance.visible = false
+	root.add_child(guidance)
 	note = _label(32)
 	note.add_theme_color_override("font_color", Color(1.0, 0.85, 0.3))
 	note.set_anchors_preset(Control.PRESET_CENTER_TOP)
@@ -59,7 +119,12 @@ func _ready() -> void:
 
 	grid = _label(30)
 	grid.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	grid.position = Vector2(40.0, 470.0)
+	grid.position = Vector2(16.0, 580.0)
+	var roster := StyleBoxFlat.new()
+	roster.bg_color = Color(0, 0, 0, 0.68)
+	roster.set_corner_radius_all(10)
+	roster.set_content_margin_all(14)
+	grid.add_theme_stylebox_override("normal", roster)
 	grid.visible = false
 	root.add_child(grid)
 
@@ -91,8 +156,44 @@ func _ready() -> void:
 	result.visible = false
 
 
+## These non-colliding flags leave with the race HUD, including on a return to free riding.
+func mark_finish(map: RideMap, race: RivalRace) -> void:
+	var image := Image.create(8, 16, false, Image.FORMAT_RGB8)
+	for y in 16:
+		for x in 8:
+			var colour := Color("#151824") if (x + y) % 2 == 0 else Color.WHITE
+			image.set_pixel(x, y, Color("#ffbd29") if x == 0 or x == 7 else colour)
+	var cloth := StandardMaterial3D.new()
+	cloth.albedo_texture = ImageTexture.create_from_image(image)
+	cloth.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	cloth.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var panel := QuadMesh.new()
+	panel.size = Vector2(1.2, 2.4)
+	panel.material = cloth
+	var post := CylinderMesh.new()
+	post.top_radius = 0.04
+	post.bottom_radius = 0.07
+	post.radial_segments = 8
+	post.height = 4.4
+	var center := race.line.point_at(race.finish_at)
+	var forward := race.line.direction_at(race.finish_at)
+	var right := forward.cross(Vector3.UP)
+	for side in [-1.0, 1.0]:
+		var base: Vector3 = center + right * side * (map.half_width(race.finish_at) + 0.8)
+		base.y = map.height_at(base)
+		var pole := MeshInstance3D.new()
+		pole.mesh = post
+		pole.position = base + Vector3.UP * 1.8
+		add_child(pole)
+		var flag := MeshInstance3D.new()
+		flag.mesh = panel
+		flag.transform = Transform3D(Basis(right, Vector3.UP, -forward),
+				Vector3.UP + right * side * 0.6)
+		pole.add_child(flag)
+
+
 ## Shows the race as it stands. Called every frame.
-func show_race(race: RivalRace, delta: float) -> void:
+func show_race(race: RivalRace, delta: float, controls_bottom: float = 0.0) -> void:
 	var counting: bool = race.state == RivalRace.State.COUNTDOWN
 	if counting:
 		count.text = str(ceili(race.countdown))
@@ -105,6 +206,7 @@ func show_race(race: RivalRace, delta: float) -> void:
 	count.visible = counting or _go_left > 0.0
 	grid.visible = counting
 	if counting:
+		grid.position.y = maxf(580.0, controls_bottom + 16.0)
 		var riders: PackedStringArray = ["On the grid"]
 		for i: int in race.times.size():
 			riders.append(race.full_name_of(i))
@@ -120,6 +222,20 @@ func show_race(race: RivalRace, delta: float) -> void:
 	note.visible = _note_left > 0.0 and not done
 
 	var list: Array[RivalRace.Standing] = race.standings()
+	course.visible = not counting and not done
+	if course.visible:
+		course.update_positions(list, race.start_at, race.finish_at)
+	if course.visible:
+		var tracker := race.tracker
+		var metre := floori(tracker.along)
+		if metre != _last_metre or tracker.branch != _last_branch:
+			_last_metre = metre
+			_last_branch = tracker.branch
+			var end := race.finish_at if tracker.branch < 0 else tracker.line().length
+			guidance.text = route_note(tracker.line(), metre, end, tracker.branch >= 0)
+	else:
+		_last_branch = -2
+	guidance.visible = course.visible and not guidance.text.is_empty()
 	var place: int = 1
 	for i: int in list.size():
 		if list[i].rider == 0:
@@ -154,13 +270,34 @@ func show_race(race: RivalRace, delta: float) -> void:
 		again_button.grab_focus()
 
 
+## Compare headings across 18 m, stopping at the end of the current route.
+static func route_note(line: RacingLine, at: float, end: float, shortcut: bool) -> String:
+	if end - at <= 35.0:
+		return "Rejoin trail" if shortcut else "Finish ahead"
+	for ahead in range(0, 61, 5):
+		var start := at + ahead
+		if start + 18.0 > end:
+			break
+		var turn := rad_to_deg(angle_difference(line.heading_at(start), line.heading_at(start + 18.0)))
+		if absf(turn) < 32.0:
+			continue
+		var side := "Right" if turn > 0.0 else "Left"
+		return "%s bend   %d m" % [side, ahead + 9] if ahead > 5 else "%s bend" % side
+	return "Shortcut" if shortcut else ""
+
+
 ## The result list, a line a rider in order.
 static func result_rows(race: RivalRace) -> PackedStringArray:
 	var rows: PackedStringArray = []
+	var winner_time := -1.0
 	for one: RivalRace.Standing in race.standings():
 		var how: String
 		if one.time >= 0.0:
 			how = time_text(one.time)
+			if winner_time < 0.0:
+				winner_time = one.time
+			else:
+				how += "   +%.2f s" % (one.time - winner_time)
 		else:
 			how = "%s, %s to go" % ["did not finish" if race.timed_out() else "still riding",
 					distance_text(maxf(race.finish_at - one.progress, 0.0))]

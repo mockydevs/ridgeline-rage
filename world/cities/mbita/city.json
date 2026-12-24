@@ -1,0 +1,20 @@
+{
+	"title": "Mbita and Rusinga",
+	"centre": [-0.42224, 34.2060],
+	"zero": 1134,
+	"size": 1500,
+	"land": 2048,
+	"fine": 1.0,
+	"lake": [[700, -500], [-700, 200]],
+	"dredged": [[153, -283, 20]],
+	"narrowest": 4.5,
+	"seed": 2207,
+	"start": { "at": [75.5, -262.9], "towards": [-16.8, -383.2] },
+	"look": {
+		"sky": { "top": [0.20, 0.40, 0.72], "horizon": [0.74, 0.79, 0.83] },
+		"haze": { "colour": [0.68, 0.73, 0.77], "begin": 250, "end": 9000 },
+		"sun": { "towards": [0.55, -0.72, 0.42], "colour": [1.0, 0.93, 0.80], "energy": 1.9 }
+	},
+	"osm": "rusinga.json",
+	"landmarks": []
+}
