@@ -52,7 +52,15 @@ void fragment() {
 		vec3 grass = texture(litter, at.xz / 3.0).rgb;
 		grass = dot(grass, vec3(0.33)) * mix(vec3(0.62, 0.86, 0.26), vec3(1.05, 0.95, 0.42), smoothstep(0.35, 0.7, broad)) * 1.25;
 		colour = mix(colour, grass, inside(d.g + ragged, 0.25 + soft) * 0.92);
+		// Rain is plentiful here: rough grass wherever nobody walks or drives, worn thin near the streets.
+		float worn = smoothstep(0.0, 3.5, min(d.r, min(d.a, d.b)) + ragged);
+		float wild = smoothstep(0.30, 0.52, broad * 0.6 + patches * 0.4 + (speck - 0.5) * 0.25);
+		colour = mix(colour, grass * vec3(0.95, 0.92, 0.85), worn * wild * 0.85);
 		colour = mix(colour, texture(gravel, at.xz / 2.6).rgb * vec3(0.92, 0.84, 0.74), inside(d.b + ragged * 0.4, 0.12 + soft) * 0.85);
+		// The pavements as they look from where their slabs are no longer drawn.
+		colour = mix(colour, vec3(0.36, 0.335, 0.30) * (0.8 + 0.2 * patches), inside(d.a, soft));
+		// Wet mud by the lake.
+		colour *= mix(0.45, 1.0, smoothstep(0.05, 0.7, at.y + ragged * 0.3));
 		float road = inside(d.r + ragged * 0.12, 0.03 + soft);
 		vec3 black = texture(tarmac, at.xz / 3.0).rgb * mix(0.75, 1.12, broad);
 		// Old repairs, and dust and grit gathered along the edges.

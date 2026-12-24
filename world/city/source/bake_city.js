@@ -27,7 +27,8 @@ const WIDTHS = {
 };
 const ON_FOOT = { pedestrian: 5, footway: 2, path: 1.6, steps: 2 };
 
-const elements = JSON.parse(fs.readFileSync(path.join(GEO, place.osm), 'utf8')).elements.filter(e => e.type === 'way' && e.tags && e.geometry);
+const everything = JSON.parse(fs.readFileSync(path.join(GEO, place.osm), 'utf8')).elements;
+const elements = everything.filter(e => e.type === 'way' && e.tags && e.geometry);
 const local = e => e.geometry.filter(Boolean).map(p => { const c = toCountry(p.lat, p.lon); return [c[0] - cx, c[1] - cz]; });
 const inside = (p, by) => Math.abs(p[0]) <= by && Math.abs(p[1]) <= by;
 const area = l => { let s = 0; for (let i = 0; i < l.length; i++) { const a = l[i], b = l[(i + 1) % l.length]; s += a[0] * b[1] - b[0] * a[1]; } return s / 2; };
@@ -139,7 +140,50 @@ const pass = (src, fn) => { let a = src; for (const [dx, dz] of [[1, 0], [0, 1]]
 const low = pass(raw, v => { const s = v.filter(p => Math.abs(p[1]) <= REACH).map(p => p[0]).sort((a, b) => a - b); return s[2]; });
 const soft = pass(low, v => { let s = 0, w = 0; for (const [h, k] of v) { const g = Math.exp(-k * k / 40); s += h * g; w += g; } return s / w; });
 const heights = [];
-for (let z = 0; z < n; z++) for (let x = 0; x < n; x++) heights.push(r2(soft[(z + REACH * 4) * m + x + REACH * 4]));
+
+// The lake: everything the shore cuts off from a point known to be water. Its level is zero.
+const shore = [];
+if (place.lake) for (const e of everything) {
+	if (e.type !== 'relation' || !e.tags || e.tags.natural !== 'water' || !e.members) continue;
+	for (const m of e.members) {
+		let last = null;
+		for (const g of m.geometry || []) {
+			const c = g && toCountry(g.lat, g.lon), q = c && [c[0] - cx, c[1] - cz];
+			if (q && last && [q, last].some(v => inside(v, LAND + 300))) shore.push([last, q]);
+			last = q;
+		}
+	}
+}
+const CELL = 4, REST = LAND + 40, cellsWide = 2 * REST / CELL, wet = new Uint8Array(cellsWide * cellsWide); // 1 shore, 2 lake
+const cellOf = q => { const x = Math.floor((q[0] + REST) / CELL), z = Math.floor((q[1] + REST) / CELL); return x < 0 || z < 0 || x >= cellsWide || z >= cellsWide ? -1 : z * cellsWide + x; };
+for (const [a, b] of shore) for (let k = 0, steps = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1])); k <= steps; k++) { const c = cellOf([a[0] + (b[0] - a[0]) * k / (steps || 1), a[1] + (b[1] - a[1]) * k / (steps || 1)]); if (c >= 0) wet[c] = 1; }
+if (place.lake) for (const todo = [cellOf(place.lake)]; todo.length;) {
+	const c = todo.pop();
+	if (wet[c]) continue;
+	wet[c] = 2;
+	const x = c % cellsWide;
+	if (x > 0) todo.push(c - 1);
+	if (x < cellsWide - 1) todo.push(c + 1);
+	if (c >= cellsWide) todo.push(c - cellsWide);
+	if (c < cellsWide * (cellsWide - 1)) todo.push(c + cellsWide);
+}
+// Metres to the shore, below zero in the lake.
+function fromShore(q) {
+	let best = Infinity, at = null;
+	for (const [a, b] of shore) {
+		if (Math.min(a[0], b[0]) - best > q[0] || Math.max(a[0], b[0]) + best < q[0] || Math.min(a[1], b[1]) - best > q[1] || Math.max(a[1], b[1]) + best < q[1]) continue;
+		const d = toSegment(q, a, b);
+		if (d < best) { best = d; const dx = b[0] - a[0], dz = b[1] - a[1], t = clamp(((q[0] - a[0]) * dx + (q[1] - a[1]) * dz) / (dx * dx + dz * dz || 1e-9), 0, 1); at = [a[0] + t * dx, a[1] + t * dz]; }
+	}
+	if (!at) return Infinity;
+	let c = wet[cellOf(q)];
+	for (let out = 6; c === 1 && out <= 30; out += 6) c = wet[cellOf([q[0] + (q[0] - at[0]) / (best || 1) * out, q[1] + (q[1] - at[1]) / (best || 1) * out])] || 0;
+	return c === 2 ? -best : best;
+}
+for (let z = 0; z < n; z++) for (let x = 0; x < n; x++) {
+	const h = soft[(z + REACH * 4) * m + x + REACH * 4], d = shore.length ? fromShore([x * STEP - LAND, z * STEP - LAND]) : Infinity;
+	heights.push(r2(d < 0 ? Math.max(-3.5, d * 0.2) : Math.min(shore.length ? Math.max(h, 1) : h, d * 0.25)));
+}
 let steep = 0;
 for (let i = 0; i < heights.length; i++) { if (i % n < n - 1) steep = Math.max(steep, Math.abs(heights[i + 1] - heights[i]) / STEP); if (i + n < heights.length) steep = Math.max(steep, Math.abs(heights[i + n] - heights[i]) / STEP); }
 
@@ -157,7 +201,12 @@ function field(count, step, first, draw) {
 		for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) { const d = fn([first + x * step, first + z * step]), i = z * count + x; if (d < out[i]) out[i] = d; }
 	};
 	draw({
-		band: (l, half) => { for (let i = 1; i < l.length; i++) each([l[i - 1], l[i]], half + FAR, p => toSegment(p, l[i - 1], l[i]) - half); },
+		band: (l, half) => {
+			for (let i = 1; i < l.length; i++) {
+				const a = l[i - 1], b = l[i], pieces = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 16) || 1, at = t => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+				for (let k = 0; k < pieces; k++) { const c = at(k / pieces), d = at((k + 1) / pieces); each([c, d], half + FAR, p => toSegment(p, c, d) - half); }
+			}
+		},
 		fill: l => each(l, FAR, p => { let d = Infinity; for (let i = 0; i < l.length; i++) d = Math.min(d, toSegment(p, l[i], l[(i + 1) % l.length])); return contains(l, p) ? -d : d; }),
 	});
 	return out;
@@ -165,22 +214,32 @@ function field(count, step, first, draw) {
 const DRAW = {
 	road: f => { streets.forEach(s => f.band(s.line, s.width / 2)); joins.forEach(j => f.band(j, 2)); },
 	green: f => areas.forEach(a => a.kind === 'green' && f.fill(a.shape)),
-	yard: f => { areas.forEach(a => a.kind === 'yard' && f.fill(a.shape)); walks.forEach(w => w.area ? f.fill(w.line) : f.band(w.line, w.width / 2)); },
+	yard: f => { areas.forEach(a => a.kind === 'yard' && f.fill(a.shape)); walks.forEach(w => w.area ? f.fill(w.line) : f.band(w.line, w.width / 2)); rails.forEach(l => f.band(l, 1.6)); },
 	// The island of a roundabout is raised like the pavements.
 	walk: f => streets.forEach(s => { if (s.walk) f.band(s.line, s.width / 2 + s.walk); if (s.round) f.fill(ring(s.line)); }),
 };
-const FINE = 0.5, wide = place.land / FINE, cells = Buffer.alloc(wide * wide * 4);
+const FINE = place.fine || 0.5, wide = place.land / FINE, cells = Buffer.alloc(wide * wide * 4);
 Object.values(DRAW).forEach((draw, c) => field(wide, FINE, -LAND + FINE / 2, draw).forEach((d, i) => { cells[i * 4 + c] = clamp(Math.round((d / FAR + 1) * 127.5), 0, 255); }));
 fs.writeFileSync(path.join(OUT, 'fields.bin'), png.encode(wide, wide, cells, 4));
 
 // Pavements as slabs: triangles seen from above, and the kerb as segments with the slab on their right.
-// Sorted into tiles of 128 m. Each point is two 16-bit numbers, in 1/60 m.
+// Sorted into tiles of 128 m. Each point is two 16-bit numbers, in 1 / SCALE m.
 const side = place.land + 1, road1 = field(side, 1, -LAND, DRAW.road), walk1 = field(side, 1, -LAND, DRAW.walk);
 const slab = walk1.map((w, i) => Math.max(w, -road1[i])), CHUNK = 128, across = place.land / CHUNK;
 const tiles = Array.from({ length: across * across }, () => ({ faces: [], kerbs: [] }));
 for (let z = 0; z < place.land; z++) for (let x = 0; x < place.land; x++) {
 	const corners = [[x, z], [x + 1, z], [x + 1, z + 1], [x, z + 1]], v = corners.map(c => slab[c[1] * side + c[0]]);
 	if (v.every(d => d >= 0)) continue;
+	const whole = X => [[X, z], [X + 1, z], [X + 1, z + 1], [X, z + 1]].every(c => slab[c[1] * side + c[0]] < 0);
+	if (v.every(d => d < 0)) {
+		// Whole squares in a row, within one cell of the land, become one.
+		if (x % STEP && whole(x - 1)) continue;
+		let end = x + 1;
+		while (end % STEP && whole(end)) end++;
+		const t = tiles[Math.floor(z / CHUNK) * across + Math.floor(x / CHUNK)];
+		t.faces.push([x, z], [end, z], [end, z + 1], [x, z], [end, z + 1], [x, z + 1]);
+		continue;
+	}
 	const poly = [], tile = tiles[Math.floor(z / CHUNK) * across + Math.floor(x / CHUNK)];
 	for (let k = 0; k < 4; k++) {
 		const a = corners[k], b = corners[(k + 1) % 4], da = v[k], db = v[(k + 1) % 4];
@@ -190,11 +249,39 @@ for (let z = 0; z < place.land; z++) for (let x = 0; x < place.land; x++) {
 	for (let k = 1; k < poly.length - 1; k++) if (area([poly[0], poly[k], poly[k + 1]]) > 1e-4) tile.faces.push(poly[0], poly[k], poly[k + 1]);
 	poly.forEach((p, k) => { const q = poly[(k + 1) % poly.length]; if (p[2] === 1 && q[2] === 2 && Math.hypot(p[0] - q[0], p[1] - q[1]) > 0.02) tile.kerbs.push(p, q); });
 }
-const words = new Int16Array(tiles.flatMap(t => [...t.faces, ...t.kerbs]).flatMap(p => [Math.round((p[0] - LAND) * 60), Math.round((p[1] - LAND) * 60)]));
+const SCALE = Math.floor(32000 / LAND);
+const words = new Int16Array(tiles.flatMap(t => [...t.faces, ...t.kerbs]).flatMap(p => [Math.round((p[0] - LAND) * SCALE), Math.round((p[1] - LAND) * SCALE)]));
 fs.writeFileSync(path.join(OUT, 'pavements.bin'), zlib.deflateSync(Buffer.from(words.buffer), { level: 9 }));
 
+// Zebra crossings on the main streets, on every arm of a junction: x, z, direction of the street, width.
+const crossings = [], corner = q => q.map(v => v.toFixed(1)).join();
+const meets = {};
+for (const s of streets) if (s.kind !== 'service') for (const q of s.line) (meets[corner(q)] = meets[corner(q)] || new Set()).add(s);
+for (const s of lead) {
+	if (s.round || s.bridge) continue;
+	s.line.forEach((q, i) => {
+		const others = [...meets[corner(q)]].filter(o => o !== s && !(o.kind === s.kind && [0, o.line.length - 1].includes(o.line.findIndex(v => corner(v) === corner(q))) && (i === 0 || i === s.line.length - 1) && meets[corner(q)].size === 2));
+		if (!others.length) return;
+		const away = Math.max(...others.map(o => o.width / 2 + o.walk)) + 2.5;
+		for (const way of [-1, 1]) {
+			let left = away;
+			for (let k = i; s.line[k + way]; k += way) {
+				const a = s.line[k], b = s.line[k + way], len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+				if (left > len) { left -= len; continue; }
+				const u = [(b[0] - a[0]) / len, (b[1] - a[1]) / len], c = [a[0] + u[0] * left, a[1] + u[1] * left];
+				const twin = o => s.one && o.one && !o.round && onto(c, o)[0] < 10 && Math.abs(onto(c, o)[2][0] * u[0] + onto(c, o)[2][1] * u[1]) > 0.9;
+				if (inside(c, LAND - 5) && s.walk > 0 && len - left + 0.1 > 0 && crossings.every(o => Math.hypot(o[0] - c[0], o[1] - c[1]) > (Math.abs(o[2] * u[0] + o[3] * u[1]) > 0.9 && Math.abs((o[0] - c[0]) * u[0] + (o[1] - c[1]) * u[1]) < 3 ? 3 : 14))
+					&& streets.every(o => o === s || twin(o) || near(c, [o]) > o.width / 2 + 2)) crossings.push([r2(c[0]), r2(c[1]), r2(u[0]), r2(u[1]), r2(s.width)]);
+				break;
+			}
+		}
+	});
+}
+const zebra = q => crossings.some(c => Math.hypot(c[0] - q[0], c[1] - q[1]) < 6 && Math.abs((q[0] - c[0]) * c[2] + (q[1] - c[1]) * c[3]) < 2.8);
+const piers = elements.filter(e => e.tags.man_made === 'pier').map(local).filter(l => l.length > 3 && l.some(q => inside(q, LAND)) && Math.hypot(l[0][0] - l[l.length - 1][0], l[0][1] - l[l.length - 1][1]) < 0.5).map(l => ring(l).map(q => q.map(r2)));
+
 // The broken white middle line of streets with two ways, not across junctions: x, z and direction.
-const dashes = lines.filter(d => inside(d, LAND - 2));
+const dashes = lines.filter(d => inside(d, LAND - 2) && !zebra(d));
 for (const s of streets) {
 	if (s.one || s.width < 6.4 || !/trunk|primary|secondary|tertiary|residential/.test(s.kind)) continue;
 	let done = 0, next = 3;
@@ -202,7 +289,7 @@ for (const s of streets) {
 		const a = s.line[i - 1], b = s.line[i], len = Math.hypot(b[0] - a[0], b[1] - a[1]);
 		for (; next < done + len; next += 7) {
 			const t = (next - done) / len, p = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
-			if (inside(p, LAND - 2) && streets.every(o => o === s || near(p, [o]) > o.width / 2 + 1.5)) dashes.push([r2(p[0]), r2(p[1]), r2((b[0] - a[0]) / len), r2((b[1] - a[1]) / len)]);
+			if (inside(p, LAND - 2) && !zebra(p) && streets.every(o => o === s || near(p, [o]) > o.width / 2 + 1.5)) dashes.push([r2(p[0]), r2(p[1]), r2((b[0] - a[0]) / len), r2((b[1] - a[1]) / len)]);
 		}
 		done += len;
 	}
@@ -211,13 +298,13 @@ const rounded = l => l.map(p => p.map(r2));
 fs.writeFileSync(path.join(OUT, 'city_map.json'), JSON.stringify({
 	size: place.size, land: place.land, offset: [cx, cz], step: STEP, columns: n, heights,
 	streets: streets.map(s => ({ kind: s.kind, one: s.one, round: s.round, bridge: s.bridge, width: r2(s.width), walk: r2(s.walk), line: rounded(s.back ? [...s.line].reverse() : s.line) })),
-	walks: walks.map(w => ({ ...w, line: rounded(w.line) })), rails: rails.map(rounded), areas, buildings: made, dashes,
-	fields: { size: wide, step: FINE, far: FAR }, pavements: { tile: CHUNK, scale: 60, bytes: words.byteLength, tiles: tiles.map(t => [t.faces.length, t.kerbs.length]) },
+	walks: walks.map(w => ({ ...w, line: rounded(w.line) })), rails: rails.map(l => rounded(l.filter((q, i) => [q, l[i - 1], l[i + 1]].some(v => v && inside(v, LAND))))), areas, buildings: made, dashes, crossings, piers,
+	fields: { size: wide, step: FINE, far: FAR }, pavements: { tile: CHUNK, scale: SCALE, bytes: words.byteLength, tiles: tiles.map(t => [t.faces.length, t.kerbs.length]) },
 }) + '\n');
 const count = (l, k) => JSON.stringify(l.reduce((o, x) => (o[x[k]] = (o[x[k]] || 0) + 1, o), {}));
 console.log(`${city}: ${(fs.statSync(path.join(OUT, 'city_map.json')).size / 1e6).toFixed(2)} MB; land ${Math.min(...heights)} to ${Math.max(...heights)} m, steepest ${(steep * 100).toFixed(1)}%`);
 console.log(`${made.length} buildings ${count(made, 'kind')}, floors ${count(made, 'floors')}, ${made.filter(b => b.known).length} known; ${shapes.length - buildings.length} drawn twice`);
-console.log(`fields ${(fs.statSync(path.join(OUT, 'fields.bin')).size / 1e6).toFixed(2)} MB, pavements ${(fs.statSync(path.join(OUT, 'pavements.bin')).size / 1e6).toFixed(2)} MB with ${tiles.reduce((s, t) => s + t.faces.length / 3, 0)} triangles, ${dashes.length} dashes`);
+console.log(`fields ${(fs.statSync(path.join(OUT, 'fields.bin')).size / 1e6).toFixed(2)} MB, pavements ${(fs.statSync(path.join(OUT, 'pavements.bin')).size / 1e6).toFixed(2)} MB with ${tiles.reduce((s, t) => s + t.faces.length / 3, 0)} triangles, ${dashes.length} dashes, ${crossings.length} crossings, ${piers.length} piers, ${heights.filter(h => h < 0).length * STEP * STEP / 1e6} km2 of lake`);
 console.log(`${streets.length} streets ${count(streets, 'kind')}, ${narrowed} narrowed; ${walks.length} walks, ${rails.length} rails, ${areas.length} areas`);
 
 if (picture) {
@@ -228,10 +315,13 @@ if (picture) {
 	const fill = (l, c) => far(l) || paint(p => contains(l, p), box(l, 0), c);
 	const band = (l, half, c) => { for (let i = 1; i < l.length; i++) if (!far([l[i - 1], l[i]])) paint(p => toSegment(p, l[i - 1], l[i]) <= half, box([l[i - 1], l[i]], half), c); };
 	paint(() => true, [-HALF, -HALF, HALF, HALF], [205, 190, 165]);
+	if (shore.length) paint(p => heights[Math.round((p[1] + LAND) / STEP) * n + Math.round((p[0] + LAND) / STEP)] < 0, [-HALF, -HALF, HALF, HALF], [130, 175, 205]);
+	for (const l of piers) fill(l, [150, 145, 140]);
 	for (const a of areas) fill(a.shape, { water: [130, 175, 205], green: [165, 190, 130], yard: [185, 180, 172] }[a.kind]);
 	for (const s of streets) if (s.walk) band(s.line, s.width / 2 + s.walk, [222, 216, 205]);
 	for (const w of walks) w.area ? fill(w.line, [222, 216, 205]) : band(w.line, w.width / 2, [222, 216, 205]);
 	for (const s of streets) band(s.line, s.width / 2, [88, 90, 96]);
+	for (const c of crossings) band([[c[0] - c[2] * 1.5, c[1] - c[3] * 1.5], [c[0] + c[2] * 1.5, c[1] + c[3] * 1.5]], 2.5, [240, 240, 240]);
 	for (const l of rails) band(l, 0.8, [60, 50, 45]);
 	const tone = { shops: [205, 120, 80], office: [110, 130, 175], public: [170, 110, 150], market: [215, 170, 60], godown: [140, 120, 105], house: [180, 150, 120], flats: [120, 150, 130], kiosk: [90, 160, 90] };
 	for (const b of made) fill(b.shape, tone[b.kind].map(c => clamp(c * (0.8 + 0.09 * b.floors), 0, 255)));

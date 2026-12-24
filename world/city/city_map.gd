@@ -11,6 +11,9 @@ const CITIES: String = "res://world/cities"
 const TEXTURES: String = "res://world/mai_mahiu/textures"
 const APRON: float = 12.0 ## times as far out as the land reaches
 const KERB: float = 0.12 ## m the pavements stand over the road
+const SLABS_TO: float = 420.0 ## m the slabs are drawn to; the ground is painted like them beyond
+const DECK: float = 1.1 ## m the piers stand over the lake
+const GAUGE: float = 1.0 ## m between the rails
 const FLOOR: float = 3.2 ## m, of the plain boxes
 const PLINTH: float = 0.4 ## m the ground floor stands over the highest corner, at least a step
 ## Channels of the fields picture: signed distance to the edge, below zero inside.
@@ -29,6 +32,7 @@ var _field_step: float = 0.5
 var _field_far: float = 4.0
 var _material: ShaderMaterial
 var _ground: Node3D
+var _piers: Array[PackedVector2Array] = []
 
 
 func _init(p_id: StringName) -> void:
@@ -60,7 +64,10 @@ func _ready() -> void:
 	_build_land()
 	_build_pavements()
 	_build_dashes()
+	_build_rails()
 	_build_apron()
+	if _place.has("lake"):
+		_build_lake()
 	RegionMap.build_sky(self, _place["look"])
 
 
@@ -74,10 +81,18 @@ func _read(file: String) -> Dictionary:
 
 # Public queries, all in world space.
 
-## Height of what one stands on out of doors: road, ground or pavement.
+## Height of what one stands on out of doors: road, ground, pavement or pier. In the lake, its bed.
 func height_at(world_position: Vector3) -> float:
 	var local: Vector3 = to_local(world_position)
+	if _on_pier(local):
+		return DECK + global_position.y
 	return _land(local.x, local.z) + (KERB if _on_pavement(local) else 0.0) + global_position.y
+
+
+## How deep the lake is here, in metres; 0 on land and on the piers.
+func water_depth(at: Vector3) -> float:
+	var local: Vector3 = to_local(at)
+	return 0.0 if not _place.has("lake") or _on_pier(local) else maxf(-_land(local.x, local.z), 0.0)
 
 
 func normal_at(world_position: Vector3) -> Vector3:
@@ -96,6 +111,10 @@ func normal_at(world_position: Vector3) -> Vector3:
 
 func surface_at(world_position: Vector3) -> SurfaceSpec:
 	var local: Vector3 = to_local(world_position)
+	if _on_pier(local):
+		return Surfaces.get_surface(&"hardpack")
+	if water_depth(world_position) > 0.0:
+		return Surfaces.get_surface(&"mud")
 	if _field(local, Field.ROAD) < 0.0 or _field(local, Field.WALK) < 0.0:
 		return Surfaces.get_surface(&"tarmac")
 	if _field(local, Field.YARD) < 0.0:
@@ -166,6 +185,13 @@ func offset() -> Vector2:
 
 func extent() -> Vector2:
 	return Vector2(_half, _half) * 2.0
+
+
+func _on_pier(local: Vector3) -> bool:
+	for pier: PackedVector2Array in _piers:
+		if Geometry2D.is_point_in_polygon(Vector2(local.x, local.z), pier):
+			return true
+	return false
 
 
 func _on_pavement(local: Vector3) -> bool:
@@ -241,35 +267,52 @@ func _build_pavements() -> void:
 	assert(bytes.size() == int(about["bytes"]), "pavements.bin of %s is damaged" % id)
 	var material: ShaderMaterial = _material.duplicate()
 	material.set_shader_parameter(&"raised", true)
-	var scale_by: float = 1.0 / float(about["scale"])
-	var at: int = 0
 	var tiles: Array = about["tiles"]
+	var starts: PackedInt32Array = []
+	var results: Array = []
+	var at: int = 0
+	for tile: Array in tiles:
+		starts.append(at)
+		at += (int(tile[0]) + int(tile[1])) * 4
+	results.resize(tiles.size())
+	var work: Callable = func(n: int) -> void:
+		results[n] = _slabs(bytes, starts[n], int(tiles[n][0]), int(tiles[n][1]), 1.0 / float(about["scale"]))
+	# Numbers only: nothing in here asks the rendering server.
+	WorkerThreadPool.wait_for_group_task_completion(WorkerThreadPool.add_group_task(work, tiles.size()))
 	for n: int in tiles.size():
-		var vertices: PackedVector3Array = []
-		var normals: PackedVector3Array = []
-		for i: int in int(tiles[n][0]):
-			var x: float = bytes.decode_s16(at) * scale_by
-			var z: float = bytes.decode_s16(at + 2) * scale_by
-			at += 4
-			vertices.append(Vector3(x, _land(x, z) + KERB, z))
-			normals.append(Vector3.UP)
-		for i: int in int(tiles[n][1]) >> 1:
-			var a := Vector3(bytes.decode_s16(at), 0.0, bytes.decode_s16(at + 2)) * scale_by
-			var b := Vector3(bytes.decode_s16(at + 4), 0.0, bytes.decode_s16(at + 6)) * scale_by
-			at += 8
-			a.y = _land(a.x, a.z) + KERB
-			b.y = _land(b.x, b.z) + KERB
-			var down := Vector3(0.0, -KERB - 0.05, 0.0)
-			vertices.append_array([b, a, a + down, b, a + down, b + down])
-			var out := Vector3(b.z - a.z, 0.0, a.x - b.x).normalized()
-			for corner: int in 6:
-				normals.append(out)
-		if not vertices.is_empty():
-			_add_piece("Pavement_%d" % n, vertices, normals, [], vertices, material)
+		if results[n][0].is_empty():
+			continue
+		var mesh: MeshInstance3D = _add_piece("Pavement_%d" % n, results[n][0], results[n][1], [], results[n][0], material)
+		mesh.visibility_range_end = SLABS_TO
+
+
+## Corners and normals of one tile's slabs: tops first, then kerbs.
+func _slabs(bytes: PackedByteArray, start: int, tops: int, kerbs: int, scale_by: float) -> Array:
+	var vertices: PackedVector3Array = []
+	var normals: PackedVector3Array = []
+	var at: int = start
+	for i: int in tops:
+		var x: float = bytes.decode_s16(at) * scale_by
+		var z: float = bytes.decode_s16(at + 2) * scale_by
+		at += 4
+		vertices.append(Vector3(x, _land(x, z) + KERB, z))
+		normals.append(Vector3.UP)
+	for i: int in kerbs >> 1:
+		var a := Vector3(bytes.decode_s16(at), 0.0, bytes.decode_s16(at + 2)) * scale_by
+		var b := Vector3(bytes.decode_s16(at + 4), 0.0, bytes.decode_s16(at + 6)) * scale_by
+		at += 8
+		a.y = _land(a.x, a.z) + KERB
+		b.y = _land(b.x, b.z) + KERB
+		var down := Vector3(0.0, -KERB - 0.05, 0.0)
+		vertices.append_array([b, a, a + down, b, a + down, b + down])
+		var out := Vector3(b.z - a.z, 0.0, a.x - b.x).normalized()
+		for corner: int in 6:
+			normals.append(out)
+	return [vertices, normals]
 
 
 func _add_piece(title: String, vertices: PackedVector3Array, normals: PackedVector3Array,
-		indices: PackedInt32Array, faces: PackedVector3Array, material: Material) -> void:
+		indices: PackedInt32Array, faces: PackedVector3Array, material: Material) -> MeshInstance3D:
 	var arrays: Array = []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = vertices
@@ -301,6 +344,95 @@ func _add_piece(title: String, vertices: PackedVector3Array, normals: PackedVect
 	body.add_child(collider)
 	body.add_child(instance)
 	_ground.add_child(body)
+	return instance
+
+
+## A flat strip lying on the land, its middle and half its length and width given.
+func _add_strip(tool: SurfaceTool, middle: Vector2, along: Vector2, side: Vector2, lift: float) -> void:
+	var corners: Array[Vector3] = []
+	for corner: Vector2 in [middle - along + side, middle + along + side, middle + along - side, middle - along - side]:
+		corners.append(Vector3(corner.x, _land(corner.x, corner.y) + lift, corner.y))
+	for i: int in [0, 1, 2, 0, 2, 3]:
+		tool.set_normal(Vector3.UP)
+		tool.add_vertex(corners[i])
+
+
+## The railway: sleepers and two rails, looks only.
+func _build_rails() -> void:
+	var wood := SurfaceTool.new()
+	var steel := SurfaceTool.new()
+	wood.begin(Mesh.PRIMITIVE_TRIANGLES)
+	steel.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for line: Array in _info["rails"]:
+		for i: int in range(1, line.size()):
+			var a := Vector2(line[i - 1][0], line[i - 1][1])
+			var b := Vector2(line[i][0], line[i][1])
+			var along: Vector2 = (b - a).normalized()
+			var across: Vector2 = along.orthogonal()
+			var count: int = maxi(roundi(a.distance_to(b) / 0.8), 1)
+			for k: int in count:
+				var at: Vector2 = a.lerp(b, (k + 0.5) / count)
+				if maxf(absf(at.x), absf(at.y)) > _half - 1.0:
+					continue
+				_add_strip(wood, at, along * 0.12, across * 0.95, 0.03)
+				if k % 5 == 0:
+					var half: float = minf(5.0, count - k) * a.distance_to(b) / count * 0.5
+					var middle: Vector2 = a + along * (a.distance_to(b) * k / count + half)
+					for way: float in [-0.5, 0.5]:
+						_add_strip(steel, middle + across * GAUGE * way, along * half, across * 0.035, 0.12)
+	for part: Array in [["Sleepers", wood, Color(0.13, 0.10, 0.08), 0.0], ["Rails", steel, Color(0.33, 0.27, 0.23), 0.5]]:
+		var material := StandardMaterial3D.new()
+		material.albedo_color = part[2]
+		material.metallic = part[3]
+		material.roughness = 0.6
+		material.cull_mode = BaseMaterial3D.CULL_DISABLED
+		var instance := MeshInstance3D.new()
+		instance.name = part[0]
+		instance.mesh = (part[1] as SurfaceTool).commit()
+		instance.material_override = material
+		instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(instance)
+
+
+## The lake at height zero, out to the horizon: all land stands over it. And its piers.
+func _build_lake() -> void:
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(_half, _half) * 2.0 * APRON
+	var water := ShaderMaterial.new()
+	water.shader = load("res://world/city/city_water.gdshader")
+	water.set_shader_parameter(&"ripples", load(TEXTURES.path_join("dust_normal.webp")))
+	var lake := MeshInstance3D.new()
+	lake.name = "Lake"
+	lake.mesh = plane
+	lake.material_override = water
+	lake.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(lake)
+	var concrete := StandardMaterial3D.new()
+	concrete.albedo_color = Color(0.45, 0.43, 0.39)
+	concrete.roughness = 0.95
+	for shape: Array in _info["piers"]:
+		var ring: PackedVector2Array = []
+		for corner: Array in shape:
+			ring.append(Vector2(corner[0], corner[1]))
+		_piers.append(ring)
+		var vertices: PackedVector3Array = []
+		var normals: PackedVector3Array = []
+		for i: int in Geometry2D.triangulate_polygon(ring):
+			vertices.append(Vector3(ring[i].x, DECK, ring[i].y))
+			normals.append(Vector3.UP)
+		for i: int in range(0, vertices.size(), 3):
+			if (vertices[i + 1] - vertices[i]).cross(vertices[i + 2] - vertices[i]).y > 0.0:
+				var swap: Vector3 = vertices[i + 1]
+				vertices[i + 1] = vertices[i + 2]
+				vertices[i + 2] = swap
+		for i: int in ring.size():
+			var a := Vector3(ring[i].x, DECK, ring[i].y)
+			var b := Vector3(ring[(i + 1) % ring.size()].x, DECK, ring[(i + 1) % ring.size()].y)
+			var down := Vector3(0.0, -5.0, 0.0)
+			vertices.append_array([b, a, a + down, b, a + down, b + down])
+			for corner: int in 6:
+				normals.append(Vector3(b.z - a.z, 0.0, a.x - b.x).normalized())
+		_add_piece("Pier_%d" % _piers.size(), vertices, normals, [], vertices, concrete)
 
 
 ## Looks only: plain country from the edge of the land out into the haze.
@@ -339,20 +471,21 @@ func _build_apron() -> void:
 	add_child(instance)
 
 
-## White paint down the middle of the wider streets.
+## White paint: the middle of the wider streets, and zebra crossings.
 func _build_dashes() -> void:
 	var tool := SurfaceTool.new()
 	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for dash: Array in _info["dashes"]:
 		var along := Vector2(dash[2], dash[3]).normalized() * 1.0
 		var side: Vector2 = along.orthogonal() * 0.055
-		var middle := Vector2(dash[0], dash[1])
-		var corners: Array[Vector3] = []
-		for corner: Vector2 in [middle - along + side, middle + along + side, middle + along - side, middle - along - side]:
-			corners.append(Vector3(corner.x, _land(corner.x, corner.y) + 0.012, corner.y))
-		for i: int in [0, 1, 2, 0, 2, 3]:
-			tool.set_normal(Vector3.UP)
-			tool.add_vertex(corners[i])
+		_add_strip(tool, Vector2(dash[0], dash[1]), along, side, 0.012)
+	for crossing: Array in _info["crossings"]:
+		var along := Vector2(crossing[2], crossing[3]).normalized() * 1.5
+		var across: Vector2 = along.orthogonal().normalized()
+		var bars: int = int(float(crossing[4]) - 0.2)
+		for bar: int in bars:
+			var middle: Vector2 = Vector2(crossing[0], crossing[1]) + across * (bar - (bars - 1) * 0.5)
+			_add_strip(tool, middle, along, across * 0.25, 0.012)
 	var paint := StandardMaterial3D.new()
 	paint.albedo_color = Color(0.62, 0.61, 0.56)
 	paint.roughness = 0.8

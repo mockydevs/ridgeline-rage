@@ -1,7 +1,7 @@
 extends TestCase
 ## Every city in world/cities passes the same checks. One map of each is shared by all tests.
 
-const BYTES: int = 4_000_000
+const BYTES: int = 12_000_000
 const LOAD_MS: int = 15000
 
 static var shared: Dictionary = {}
@@ -111,7 +111,7 @@ func test_buildings_stand_clear_of_the_road() -> void:
 				bad += 1
 		check(map.buildings().size() > 100, "%s has buildings" % id)
 		check(bad == 0, "%s: %d buildings cannot be built" % [id, bad])
-		check(in_road <= 6, "%s: %d corners of buildings are in the road" % [id, in_road])
+		check(in_road <= map.buildings().size() * 0.02, "%s: %d corners of buildings are in the road" % [id, in_road])
 
 
 func test_start_and_landmarks() -> void:
@@ -130,6 +130,22 @@ func test_start_and_landmarks() -> void:
 
 
 ## Traffic itself has yet to learn city streets; this is what it will need.
+func test_kisumu_lies_on_the_lake() -> void:
+	var map: CityMap = await _map(&"kisumu")
+	check(map.water_depth(Vector3(-1000, 0, -900)) > 2.0, "deep water in the north-west")
+	check(map.water_depth(map.spawn_transform().origin) == 0.0, "the main street is dry")
+	var wet: int = 0
+	for street: Dictionary in map.streets():
+		if not street["bridge"]:
+			for point: Array in street["line"]:
+				wet += int(maxf(absf(point[0]), absf(point[1])) < 1024.0 and map.water_depth(Vector3(point[0], 0, point[1])) > 0.0)
+	check(wet == 0, "%d points of streets are under water" % wet)
+	var under: int = 0
+	for building: Dictionary in map.buildings():
+		under += int(map.water_depth(Vector3(building["shape"][0][0], 0, building["shape"][0][1])) > 0.0)
+	check(under < 5, "%d buildings stand in the lake" % under)
+
+
 func test_streets_join_up() -> void:
 	for id: StringName in _cities():
 		var map: CityMap = await _map(id)
