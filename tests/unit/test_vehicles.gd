@@ -20,17 +20,44 @@ const VEHICLES: Dictionary = {
 	"trailer_box": [12.4, 2.50, 3.90, 0.0, 25000],
 	"trailer_tank": [12.4, 2.50, 3.50, 0.0, 25000],
 	"tuktuk": [2.75, 1.35, 1.80, 1.95, 18000],
+	# the 2020s fleet
+	"tractor_kifaru": [6.62, 2.5, 3.9, 3.9, 25000],
+	"tractor_nyati": [6.62, 2.5, 3.82, 3.9, 25000],
+	"suv_ev": [4.54, 1.9, 1.68, 2.9, 18000],
+	"hatch_ev": [3.75, 1.74, 1.56, 2.55, 18000],
+	"suv_4x4": [4.95, 1.98, 1.98, 2.86, 18000],
+	"hatch_new": [4.28, 1.8, 1.47, 2.66, 18000],
+	"saloon_new": [4.75, 1.84, 1.45, 2.82, 18000],
+	"pickup_new": [5.3, 1.89, 1.9, 3.2, 18000],
+	"matatu_new": [5.4, 1.95, 2.55, 3.33, 18000],
+	"coach_new": [12.1, 2.55, 3.73, 6.4, 25000],
+	"coach_upepo": [12.1, 2.55, 3.73, 6.4, 25000],
+	"coach_savanna": [12.1, 2.55, 3.73, 6.4, 25000],
+	"box_truck": [7.3, 2.5, 3.3, 4.4, 25000],
+	"box_truck_beba": [7.3, 2.5, 3.3, 4.4, 25000],
+	"box_truck_rift": [7.3, 2.5, 3.3, 4.4, 25000],
+	"tipper": [8.85, 2.5, 3.2, 5.9, 25000],
+	"bus_ev": [10.9, 2.55, 3.34, 5.6, 25000],
+	"trailer_curtain": [12.4, 2.5, 3.9, 0.0, 25000],
+	"trailer_flat": [12.4, 2.5, 3.9, 0.0, 25000],
 }
 const MATERIALS: Array[String] = ["paint", "art", "trim", "glass", "metal", "rubber", "cargo", "light_front",
 	"light_brake", "light_turn_L", "light_turn_R", "interior"]
+const EIGHT: Array[String] = ["Wheel_FL", "Wheel_FR", "Wheel_F2L", "Wheel_F2R", "Wheel_RL", "Wheel_RR", "Wheel_R2L",
+	"Wheel_R2R"]
+const TRACTORS: Array[String] = ["truck", "tractor_kifaru", "tractor_nyati"]
+const TRAILERS: Array[String] = ["trailer_box", "trailer_tank", "trailer_curtain", "trailer_flat"]
+const LIVERIED: Array[String] = ["matatu", "minibus", "matatu_new"]
 const LODS: Array[String] = ["Body", "Body_LOD1", "Body_LOD2"]
 
 
 func _wheel_names(id: String) -> Array[String]:
 	if id.begins_with("trailer"):
 		return TRAILER
-	if id == "truck":
+	if id in TRACTORS:
 		return SIX
+	if id == "tipper":
+		return EIGHT
 	if id == "tuktuk":
 		return ["Wheel_F", "Wheel_RL", "Wheel_RR"]
 	return FOUR
@@ -93,7 +120,7 @@ func test_nodes_and_materials() -> void:
 			lamps.append("light_front")
 		for lamp: String in lamps:
 			check(near.has(lamp), "%s has no %s" % [id, lamp])
-		check(near.has("art" if id in ["matatu", "minibus"] else "paint"), id + " has no body colour")
+		check(near.has("art" if id in LIVERIED else "paint"), id + " has no body colour")
 		check((near["light_turn_L"] as AABB).end.x < 0.0, id + " left indicator is not on the left")
 		check((near["light_turn_R"] as AABB).position.x > 0.0, id + " right indicator is not on the right")
 		check((near["light_brake"] as AABB).position.z > 0.0, id + " brake lamps are not at the back")
@@ -169,21 +196,22 @@ func test_wheels_stand_on_the_ground() -> void:
 		root.free()
 
 
-func test_trailers_couple_to_the_truck() -> void:
-	var truck: Node3D = _load("truck")
-	var fifth := truck.get_node_or_null("Fifth") as Node3D
-	check(fifth != null, "truck has no Fifth")
-	for id: String in ["trailer_box", "trailer_tank"]:
-		var trailer: Node3D = _load(id)
-		var hitch := trailer.get_node_or_null("Hitch") as Node3D
-		check(hitch != null, id + " has no Hitch")
-		if hitch != null and fifth != null:
-			check_near(hitch.position.y, fifth.position.y, 0.01, id + " coupling height")
-			# Coupled up, the trailer's nose must clear the back of the cab.
-			var nose: float = fifth.position.z + _box(trailer.get_node("Body")).position.z - hitch.position.z
-			check(nose > -0.65, "%s runs into the cab: nose at %.2f" % [id, nose])
-		trailer.free()
-	truck.free()
+func test_trailers_couple_to_the_tractor_units() -> void:
+	for tractor: String in TRACTORS:
+		var truck: Node3D = _load(tractor)
+		var fifth := truck.get_node_or_null("Fifth") as Node3D
+		check(fifth != null, tractor + " has no Fifth")
+		for id: String in TRAILERS:
+			var trailer: Node3D = _load(id)
+			var hitch := trailer.get_node_or_null("Hitch") as Node3D
+			check(hitch != null, id + " has no Hitch")
+			if hitch != null and fifth != null:
+				check_near(hitch.position.y, fifth.position.y, 0.01, id + " coupling height")
+				# Coupled up, the trailer's nose must clear the back of the cab.
+				var nose: float = fifth.position.z + _box(trailer.get_node("Body")).position.z - hitch.position.z
+				check(nose > -0.65, "%s runs into the cab of %s: nose at %.2f" % [id, tractor, nose])
+			trailer.free()
+		truck.free()
 
 
 func test_folder_size() -> void:

@@ -13,7 +13,7 @@ extends RefCounted
 
 const DIR: String = "res://assets/vehicles"
 ## Share of the vehicles of each road that are modern ones, once there are modern rows for it.
-const MODERN_SHARE: Dictionary = {&"trunk": 0.7, &"tertiary": 0.55, &"unclassified": 0.4}
+const MODERN_SHARE: Dictionary = {&"trunk": 0.7, &"tertiary": 0.55, &"unclassified": 0.35}
 ## Share of a kind's highway pace that this road is driven at.
 const PACE: Dictionary = {&"trunk": 1.0, &"tertiary": 0.68, &"unclassified": 0.48}
 
@@ -54,6 +54,64 @@ const TABLE: Dictionary = {
 			"coupling": [0.0, 1.25, -8.6]},
 	&"trailer_tank": {"class": &"trailer", "size": [12.4, 2.5, 3.5, 8.6, 2.05, 0.52], "mass": 24000,
 			"coupling": [0.0, 1.25, -8.6]},
+	# ---- the 2020s fleet, our own makes (assets/vehicles/source/modern_*.py)
+	&"tractor_kifaru": {"class": &"tractor", "modern": true, "share": {&"trunk": 11},
+			"size": [6.62, 2.5, 3.9, 3.9, 2.1, 0.52], "mass": 8900, "load": 0, "power": 340, "top": 90,
+			"cruise": 18.0, "accel": 0.8, "brake": 5.5, "sideways": 1.8, "descent": 0.95, "sound": &"big_diesel",
+			"tows": [&"trailer_box", &"trailer_tank", &"trailer_curtain", &"trailer_flat"], "coupling": [0.0, 1.25, 1.75], "lamps_on": true},
+	&"tractor_nyati": {"class": &"tractor", "modern": true, "share": {&"trunk": 9},
+			"size": [6.62, 2.5, 3.82, 3.9, 2.1, 0.52], "mass": 8600, "load": 0, "power": 300, "top": 85,
+			"cruise": 17.0, "accel": 0.75, "brake": 5.5, "sideways": 1.8, "descent": 0.95, "sound": &"big_diesel",
+			"tows": [&"trailer_box", &"trailer_tank", &"trailer_curtain", &"trailer_flat"], "coupling": [0.0, 1.25, 1.75], "lamps_on": true},
+	&"suv_ev": {"class": &"car", "modern": true, "share": {&"trunk": 4, &"tertiary": 3},
+			"size": [4.54, 1.9, 1.68, 2.9, 1.64, 0.4], "mass": 2050, "load": 250, "power": 160, "top": 170,
+			"cruise": 26.0, "accel": 2.8, "brake": 8.5, "sideways": 3.0, "descent": 0.1, "sound": &"electric"},
+	&"hatch_ev": {"class": &"car", "modern": true, "share": {&"trunk": 3, &"tertiary": 2},
+			"size": [3.75, 1.74, 1.56, 2.55, 1.52, 0.32], "mass": 1350, "load": 200, "power": 80, "top": 140,
+			"cruise": 22.0, "accel": 2.4, "brake": 8.0, "sideways": 3.0, "descent": 0.15, "sound": &"electric"},
+	&"suv_4x4": {"class": &"car", "modern": true, "share": {&"trunk": 10, &"tertiary": 18, &"unclassified": 28},
+			"size": [4.95, 1.98, 1.98, 2.86, 1.7, 0.41], "mass": 2500, "load": 400, "power": 150, "top": 170,
+			"cruise": 25.0, "accel": 2.0, "brake": 7.8, "sideways": 2.7, "descent": 0.2, "sound": &"diesel"},
+	&"hatch_new": {"class": &"car", "modern": true, "share": {&"trunk": 7, &"tertiary": 10, &"unclassified": 4},
+			"size": [4.28, 1.8, 1.47, 2.66, 1.58, 0.33], "mass": 1300, "load": 200, "power": 90, "top": 180,
+			"cruise": 25.0, "accel": 2.3, "brake": 8.5, "sideways": 3.2, "descent": 0.1, "sound": &"petrol"},
+	&"saloon_new": {"class": &"car", "modern": true, "share": {&"trunk": 7, &"tertiary": 8},
+			"size": [4.75, 1.84, 1.45, 2.82, 1.6, 0.34], "mass": 1500, "load": 250, "power": 110, "top": 190,
+			"cruise": 26.0, "accel": 2.3, "brake": 8.5, "sideways": 3.2, "descent": 0.1, "sound": &"petrol"},
+	&"pickup_new": {"class": &"pickup", "modern": true, "share": {&"trunk": 10, &"tertiary": 24, &"unclassified": 34},
+			"size": [5.3, 1.89, 1.9, 3.2, 1.66, 0.4], "mass": 2100, "load": 600, "power": 120, "top": 165,
+			"cruise": 23.0, "accel": 2.0, "brake": 7.8, "sideways": 2.7, "descent": 0.2, "sound": &"diesel"},
+	&"matatu_new": {"class": &"matatu", "modern": true, "share": {&"trunk": 14, &"tertiary": 22, &"unclassified": 20},
+			"size": [5.4, 1.95, 2.55, 3.33, 1.7, 0.36], "mass": 2800, "load": 1100, "power": 110, "top": 140,
+			"cruise": 26.0, "accel": 1.9, "brake": 7.5, "sideways": 2.9, "descent": 0.3, "sound": &"diesel"},
+	&"coach_new": {"class": &"coach", "modern": true, "share": {&"trunk": 3},
+			"size": [12.1, 2.55, 3.73, 6.4, 2.14, 0.52], "mass": 14500, "load": 4500, "power": 300, "top": 110,
+			"cruise": 24.0, "accel": 1.0, "brake": 6.5, "sideways": 2.1, "descent": 0.7, "sound": &"big_diesel", "lamps_on": true},
+	&"coach_upepo": {"class": &"coach", "modern": true, "share": {&"trunk": 3},
+			"size": [12.1, 2.55, 3.73, 6.4, 2.14, 0.52], "mass": 14500, "load": 4500, "power": 300, "top": 110,
+			"cruise": 24.0, "accel": 1.0, "brake": 6.5, "sideways": 2.1, "descent": 0.7, "sound": &"big_diesel", "lamps_on": true},
+	&"coach_savanna": {"class": &"coach", "modern": true, "share": {&"trunk": 3},
+			"size": [12.1, 2.55, 3.73, 6.4, 2.14, 0.52], "mass": 14500, "load": 4500, "power": 300, "top": 110,
+			"cruise": 24.0, "accel": 1.0, "brake": 6.5, "sideways": 2.1, "descent": 0.7, "sound": &"big_diesel", "lamps_on": true},
+	&"box_truck": {"class": &"lorry", "modern": true, "share": {&"trunk": 4, &"tertiary": 2, &"unclassified": 2},
+			"size": [7.3, 2.5, 3.3, 4.4, 2.1, 0.52], "mass": 9000, "load": 6000, "power": 180, "top": 100,
+			"cruise": 19.0, "accel": 0.9, "brake": 6.0, "sideways": 2.0, "descent": 0.85, "sound": &"big_diesel"},
+	&"box_truck_beba": {"class": &"lorry", "modern": true, "share": {&"trunk": 3, &"tertiary": 2, &"unclassified": 2},
+			"size": [7.3, 2.5, 3.3, 4.4, 2.1, 0.52], "mass": 9000, "load": 6000, "power": 180, "top": 100,
+			"cruise": 19.0, "accel": 0.9, "brake": 6.0, "sideways": 2.0, "descent": 0.85, "sound": &"big_diesel"},
+	&"box_truck_rift": {"class": &"lorry", "modern": true, "share": {&"trunk": 3, &"tertiary": 1},
+			"size": [7.3, 2.5, 3.3, 4.4, 2.1, 0.52], "mass": 9000, "load": 6000, "power": 180, "top": 100,
+			"cruise": 19.0, "accel": 0.9, "brake": 6.0, "sideways": 2.0, "descent": 0.85, "sound": &"big_diesel"},
+	&"tipper": {"class": &"lorry", "modern": true, "share": {&"trunk": 5, &"tertiary": 8, &"unclassified": 10},
+			"size": [8.85, 2.5, 3.2, 5.9, 2.1, 0.52], "mass": 14000, "load": 16000, "power": 290, "top": 85,
+			"cruise": 16.0, "accel": 0.65, "brake": 5.0, "sideways": 1.7, "descent": 1.0, "sound": &"big_diesel"},
+	&"bus_ev": {"class": &"bus", "modern": true, "share": {&"trunk": 1},
+			"size": [10.9, 2.55, 3.34, 5.6, 2.14, 0.48], "mass": 13000, "load": 3500, "power": 250, "top": 90,
+			"cruise": 20.0, "accel": 1.3, "brake": 6.5, "sideways": 2.1, "descent": 0.6, "sound": &"electric", "lamps_on": true},
+	&"trailer_curtain": {"class": &"trailer", "size": [12.4, 2.5, 3.9, 8.6, 1.92, 0.52], "mass": 19000,
+			"coupling": [0.0, 1.25, -8.6]},
+	&"trailer_flat": {"class": &"trailer", "size": [12.4, 2.5, 3.9, 8.6, 1.92, 0.52], "mass": 22000,
+			"coupling": [0.0, 1.25, -8.6]},
 }
 
 
@@ -83,12 +141,23 @@ class Kind extends RefCounted:
 
 
 static var _cache: Dictionary = {}
+static var _tallest: float = 0.0
 
 
 static func of(id: StringName) -> Kind:
 	if _cache.is_empty():
 		_load()
 	return _cache[id]
+
+
+## m: the height of the tallest kind there is, for whatever must hide any of them.
+static func tallest() -> float:
+	if _tallest <= 0.0:
+		if _cache.is_empty():
+			_load()
+		for kind: Kind in _cache.values():
+			_tallest = maxf(_tallest, kind.height)
+	return _tallest
 
 
 ## A kind made from a row, not kept: what TABLE's rows are read by.

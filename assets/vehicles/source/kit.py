@@ -13,11 +13,18 @@ def V(x, y, z):
 
 # ---------------------------------------------------------------- texture mappings (point, face centre, normal) -> pixels
 
+# The modern fleet reads its swatches by height only, so that faces share vertices and files stay small.
+SHARED = False
+
+
 def sw(name):
     """A body swatch: read by height so dust gathers low down."""
     bx, by, bw, bh = atlas.swatch_box(name)
 
     def at(p, c, n):
+        if SHARED:
+            v = by + bh - max(0.01, min(0.99, p.y / atlas.HEIGHT_SPAN)) * bh if bh == atlas.SWATCH_H else by + bh * 0.5
+            return bx + bw * 0.5, v
         along = (p.x - c.x) * (1.0 if abs(n.z) > 0.6 else 0.0) + (p.z - c.z) * (0.0 if abs(n.z) > 0.6 else 1.0)
         u = bx + bw * 0.5 + max(-0.45, min(0.45, along * 0.9 + 0.18 * math.sin(c.z * 7.3 + c.x * 3.1))) * bw
         if bh == atlas.SWATCH_H:

@@ -47,8 +47,8 @@ func _road(traffic: Traffic, kind: StringName, nth: int = 0) -> RoadNet.Lane:
 
 
 ## Whether the ground leaves a line of sight, measured finely.
-func _sees(eye: Vector3, at: Vector3) -> bool:
-	var top: Vector3 = at + Vector3.UP * 3.5
+func _sees(eye: Vector3, at: Vector3, roof: float) -> bool:
+	var top: Vector3 = at + Vector3.UP * roof
 	var count: int = ceili(eye.distance_to(top) / 4.0)
 	for i: int in range(1, count):
 		var p: Vector3 = eye.lerp(top, float(i) / count)
@@ -57,15 +57,33 @@ func _sees(eye: Vector3, at: Vector3) -> bool:
 	return true
 
 
+## The height of a vehicle, its trailer included.
+func _roof(v: TrafficVehicle) -> float:
+	return v.size.y if v.trailer == null else maxf(v.size.y, v.trailer.height)
+
+
+func test_a_roof_as_tall_as_a_vehicle_s_shows_over_a_crest_that_hides_a_lower_one() -> void:
+	# An eye 1.6 m up, a ridge 3 m high half way, something standing 200 m off.
+	var traffic := Traffic.new()
+	traffic._height = func(p: Vector3) -> float: return 3.0 if absf(p.x - 100.0) < 5.0 else 0.0
+	var eye := Vector3(0.0, 1.6, 0.0)
+	var at := Vector3(200.0, 0.0, 0.0)
+	check(traffic.hidden(eye, at, 1.5), "a car behind the ridge should be hidden")
+	check(not traffic.hidden(eye, at, 3.9), "a trailer's roof clears the ridge")
+	check(not traffic.hidden(eye, at), "nothing may appear where the tallest kind would show")
+	check(VehicleKinds.tallest() >= 3.9, "tallest kind %.2f m" % VehicleKinds.tallest())
+	traffic.free()
+
+
 func test_nothing_appears_or_vanishes_in_view() -> void:
 	await _map()
 	var traffic: Traffic = _traffic()
 	var lane: RoadNet.Lane = _road(traffic, &"trunk")
 	var bike: Node3D = _bike(traffic, lane.point(100.0) + Vector3.UP)
 	traffic.step(0.1)
-	var last: Dictionary = {}
+	var last: Dictionary = {} # id -> [where, how tall it really is]
 	for v: TrafficVehicle in traffic.vehicles:
-		last[v.id] = v.position
+		last[v.id] = [v.position, _roof(v)]
 	var came: int = 0
 	var went: int = 0
 	var seen_coming: PackedStringArray = []
@@ -75,16 +93,17 @@ func test_nothing_appears_or_vanishes_in_view() -> void:
 		traffic.step(0.1)
 		var now: Dictionary = {}
 		for v: TrafficVehicle in traffic.vehicles:
-			now[v.id] = v.position
+			now[v.id] = [v.position, _roof(v)]
 			if not last.has(v.id):
 				came += 1
-				if eye.distance_to(v.position) < 345.0 and _sees(eye, v.position):
+				if eye.distance_to(v.position) < 345.0 and _sees(eye, v.position, _roof(v)):
 					seen_coming.append("came at %.0f m" % eye.distance_to(v.position))
 		for id: int in last:
 			if not now.has(id):
 				went += 1
-				if eye.distance_to(last[id]) < 345.0 and _sees(eye, last[id]):
-					seen_coming.append("went at %.0f m" % eye.distance_to(last[id]))
+				var at: Vector3 = last[id][0]
+				if eye.distance_to(at) < 345.0 and _sees(eye, at, last[id][1]):
+					seen_coming.append("went at %.0f m" % eye.distance_to(at))
 		last = now
 	check(came > 15 and went > 15, "too little happened to tell: %d came, %d went" % [came, went])
 	check(seen_coming.is_empty(), "in view: %s" % [seen_coming.slice(0, 6)])

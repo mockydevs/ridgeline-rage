@@ -8,6 +8,10 @@ extends Node3D
 ## and step() may be called by hand with any dt up to 0.1 s.
 
 const APPEAR: float = 350.0 ## m: closer than this nothing comes or goes in view
+const SIGHT_STEP: float = 4.0 ## m between the looks at the ground along a line of sight
+const SIGHT_CLEAR: float = 0.6 ## m the ground must rise above the line to count as blocking it
+const ROOF_MARGIN: float = 0.3 ## m above a roof that must be hidden too
+const LOOKS_PER_FILL: int = 500 ## height samples after which a top-up waits for the next one
 const HIDDEN_APPEAR: float = 120.0 ## m: closer than this nothing comes even behind a hill
 const GONE: float = 450.0 ## m: further than this from everybody a vehicle is taken away
 const BODY_REACH: float = 40.0 ## m from a bike within which a vehicle can be touched
@@ -37,6 +41,7 @@ var racing: bool = false
 var vehicles: Array[TrafficVehicle] = []
 var net: RoadNet = RoadNet.new()
 var step_usec: int = 0 ## script time of the last step
+var _looks: int = 0 ## height samples taken so far, to spread the work of looking
 
 var _height: Callable
 var _rng := RandomNumberGenerator.new()
@@ -222,23 +227,36 @@ func _clear_teleported(dt: float) -> void:
 		_was[id] = at
 
 
-## Whether the ground stands between an eye and a vehicle's roof.
-func hidden(eye: Vector3, at: Vector3) -> bool:
-	var top: Vector3 = at + Vector3.UP * 3.5
-	var count: int = ceili(eye.distance_to(top) / 10.0)
-	for i: int in range(1, count):
-		var p: Vector3 = eye.lerp(top, float(i) / count)
-		if float(_height.call(p)) > p.y + 0.3:
+## Whether the ground between an eye and a place hides even the tallest thing standing there.
+## roof is its height in m; left out, the tallest of any kind.
+func hidden(eye: Vector3, at: Vector3, roof: float = 0.0) -> bool:
+	var top: Vector3 = at + Vector3.UP * ((roof if roof > 0.0 else VehicleKinds.tallest()) + ROOF_MARGIN)
+	var count: int = ceili(eye.distance_to(top) / SIGHT_STEP)
+	# Every third look first: a hill that hides anything is mostly met by one of those, and the
+	# looks between are only needed where the line turns out to be nearly clear.
+	for offset: int in [3, 1, 2]:
+		for i: int in range(offset, count, 3):
+			var p: Vector3 = eye.lerp(top, float(i) / count)
+			_looks += 1
+			if float(_height.call(p)) > p.y + SIGHT_CLEAR:
+				return true
+	return false
+
+
+func _in_view(at: Vector3, roof: float = 0.0) -> bool:
+	for eye: Vector3 in _nearest_first(at):
+		if eye.distance_to(at) < APPEAR and not hidden(eye, at, roof):
 			return true
 	return false
 
 
-func _in_view(at: Vector3) -> bool:
-	for eye: Vector3 in _eyes:
-		var far: float = eye.distance_to(at)
-		if far < APPEAR and not hidden(eye, at):
-			return true
-	return false
+## The eyes, the nearest to a place first: it is the likeliest to see it, which ends the search soonest.
+func _nearest_first(at: Vector3) -> Array:
+	var eyes: Array = Array(_eyes)
+	if eyes.size() > 1:
+		eyes.sort_custom(func(a: Vector3, b: Vector3) -> bool:
+				return a.distance_squared_to(at) < b.distance_squared_to(at))
+	return eyes
 
 
 func _nearest_eye(at: Vector3) -> float:
@@ -272,6 +290,7 @@ func _populate() -> void:
 		for road: StringName in here:
 			total += here[road]["weight"] * amount
 	var share: float = minf(1.0, limit / maxf(total, 0.001))
+	var before: int = _looks
 	for c: int in centres.size():
 		var count: Dictionary = {}
 		for v: TrafficVehicle in vehicles:
@@ -284,7 +303,8 @@ func _populate() -> void:
 			var missing: int = target - int(count.get(road, 0))
 			var tries: int = mini(missing * 12, 24) if not _primed else missing * 6
 			var made: int = 0
-			while tries > 0 and made < missing and vehicles.size() < limit and (made < 2 or not _primed):
+			while tries > 0 and made < missing and vehicles.size() < limit and (made < 2 or not _primed) \
+					and (_looks - before < LOOKS_PER_FILL or not _primed):
 				tries -= 1
 				var running: PackedFloat32Array = here["running"]
 				var place: Dictionary = here["places"][mini(running.bsearch(_rng.randf() * running[-1]), running.size() - 1)]
@@ -330,7 +350,7 @@ func _may_appear(at: Vector3) -> bool:
 	# The first filling happens behind the loading screen.
 	if not _primed:
 		return true
-	for eye: Vector3 in _eyes:
+	for eye: Vector3 in _nearest_first(at):
 		var far: float = eye.distance_to(at)
 		if far < APPEAR and (far < HIDDEN_APPEAR or not hidden(eye, at)):
 			return false
@@ -416,7 +436,11 @@ func _wants_to_go(v: TrafficVehicle) -> bool:
 			and lane.length - v.s < 40.0
 	if not ending and v.standing < 45.0:
 		return false
-	return not _in_view(v.position)
+	if v.trailer == null:
+		return not _in_view(v.position, v.size.y)
+	# The tail of an outfit can show while its cab is hidden.
+	var roof: float = maxf(v.size.y, v.trailer.height)
+	return not _in_view(v.position, roof) and not _in_view(v.trailer_position, roof)
 
 
 # ----- looking -----
