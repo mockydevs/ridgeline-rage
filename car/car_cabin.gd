@@ -145,30 +145,6 @@ func _build_hands(body: String) -> void:
 
 
 func _paint(skin: Color) -> void:
-	var grain := NoiseTexture2D.new()
-	grain.width = 256
-	grain.height = 256
-	grain.seamless = true
-	grain.as_normal_map = true
-	grain.bump_strength = 2.5
-	var noise := FastNoiseLite.new()
-	noise.frequency = 0.11
-	grain.noise = noise
-	var soft := StandardMaterial3D.new()
-	soft.resource_name = "soft"
-	soft.vertex_color_use_as_albedo = true
-	soft.roughness = 0.82
-	soft.metallic_specular = 0.3
-	soft.normal_enabled = true
-	soft.normal_texture = grain
-	soft.normal_scale = 0.35
-	soft.uv1_triplanar = true
-	soft.uv1_scale = Vector3.ONE * 14.0
-	var shiny := StandardMaterial3D.new()
-	shiny.resource_name = "gloss"
-	shiny.vertex_color_use_as_albedo = true
-	shiny.roughness = 0.3
-	shiny.metallic = 0.35
 	var painted := StandardMaterial3D.new()
 	painted.resource_name = "paint"
 	painted.albedo_color = _car.spec.paint
@@ -187,12 +163,12 @@ func _paint(skin: Color) -> void:
 	flesh.subsurf_scatter_enabled = true
 	flesh.subsurf_scatter_strength = 0.25
 	flesh.subsurf_scatter_skin_mode = true
-	var made: Dictionary = {"soft": soft, "gloss": shiny, "paint": painted, "skin": flesh}
+	var made: Dictionary = {"paint": painted, "skin": flesh}
 	for node: Node in model.find_children("*", "MeshInstance3D", true, false):
 		var mesh := node as MeshInstance3D
 		for i: int in mesh.mesh.get_surface_count():
 			var label: String = mesh.mesh.surface_get_material(i).resource_name
-			var material: StandardMaterial3D = made.get(label, soft)
+			var material: StandardMaterial3D = made[label] if made.has(label) else CabinSurfaces.material(label)
 			mesh.set_surface_override_material(i, material)
 	# What the driver cannot see from outside the car has no business in its shadow.
 	for label: String in ["HandL", "HandR", "Cluster", "Screen", "MirrorCentre", "MirrorLeft", "MirrorRight"]:

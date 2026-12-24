@@ -79,7 +79,7 @@ COLOURS = {
     "rubber": (0.09, 0.09, 0.095), "wheel": (0.11, 0.11, 0.115), "stitch": (0.78, 0.66, 0.48),
     "alloy": (0.70, 0.72, 0.74), "gun": (0.34, 0.35, 0.37), "piano": (0.045, 0.048, 0.055),
     "steel": (0.45, 0.46, 0.47), "red": (0.92, 0.12, 0.08), "green": (0.05, 0.40, 0.18),
-    "white": (0.88, 0.88, 0.86), "black": (0.03, 0.03, 0.03), "yellow": (0.92, 0.68, 0.08),
+    "white": (0.88, 0.88, 0.86), "grille": (0.16, 0.165, 0.175), "perf": (0.46, 0.28, 0.18), "black": (0.03, 0.03, 0.03), "yellow": (0.92, 0.68, 0.08),
     "skin": (1.0, 1.0, 1.0), "nail": (1.0, 0.94, 0.92), "sleeve": (0.16, 0.27, 0.42), "cuff": (0.20, 0.33, 0.50),
     "pk_dash": (0.205, 0.20, 0.19), "pk_seat": (0.25, 0.23, 0.19), "pk_cloth": (0.34, 0.31, 0.25),
     "water": (0.45, 0.68, 0.80), "dust": (0.55, 0.36, 0.23), "ext_dark": (0.06, 0.062, 0.07),
@@ -1090,17 +1090,36 @@ def occlusion(tree, p, n):
     return hit / len(DIRS)
 
 
-def to_object(name, part, tree, spec, at=(0, 0, 0), rot=(0.0, 0.0), ao=0.45):
+# the game gives each name a material of its own, by name
+SURFACES = {
+    "dash": "SoftPlastic", "dash_low": "SoftPlastic", "pk_dash": "SoftPlastic", "rubber": "SoftPlastic",
+    "piano": "GlossBlack", "water": "GlossBlack", "alloy": "Metal", "gun": "Metal", "steel": "Metal",
+    "leather": "Leather", "leather_dark": "Leather", "wheel": "Leather", "perf": "Perforated",
+    "seat": "Cloth", "cloth": "Cloth", "pk_seat": "Cloth", "pk_cloth": "Cloth", "sleeve": "Cloth", "cuff": "Cloth",
+    "head": "Headlining", "pillar": "Headlining", "carpet": "Carpet", "grille": "Grille",
+}
+
+
+def surface(mat):
+    finish, colour = mat.split(":")[:2]
+    if finish in ("paint", "skin"):
+        return finish
+    if colour == "glass":
+        return "Screen"
+    return SURFACES.get(colour, "GlossBlack" if finish == "gloss" else "SoftPlastic")
+
+
+def to_object(name, part, tree, spec, at=(0, 0, 0), rot=(0.0, 0.0), ao=0.55):
     data = bpy.data.meshes.new(name)
     used = sorted({i for f in part.faces for i in f[0]})
     index = {old: new for new, old in enumerate(used)}
     verts = [(part.verts[i].x, -part.verts[i].z, part.verts[i].y) for i in used]
     data.from_pydata(verts, [], [[index[i] for i in f[0]] for f in part.faces])
-    mats = sorted({f[1].split(":")[0] for f in part.faces})
+    mats = sorted({surface(f[1]) for f in part.faces})
     for n in mats:
         data.materials.append(bpy.data.materials.get(n) or bpy.data.materials.new(n))
     assert len(data.polygons) == len(part.faces), name
-    data.polygons.foreach_set("material_index", [mats.index(f[1].split(":")[0]) for f in part.faces])
+    data.polygons.foreach_set("material_index", [mats.index(surface(f[1])) for f in part.faces])
     data.polygons.foreach_set("use_smooth", [True] * len(part.faces))
     uv = data.uv_layers.new(name="UVMap")
     flat = []
@@ -1133,10 +1152,10 @@ def to_object(name, part, tree, spec, at=(0, 0, 0), rot=(0.0, 0.0), ao=0.45):
                     shade[i] = 1.0 - ao * occlusion(tree, part.verts[i] + origin, n) if n.length > 0.5 else 1.0
                 f = shade[i]
             c = [v * f for v in base]
-            if spec["rough"] and colour in ("pk_dash", "carpet", "dash_low") and tree is not None:
+            if colour in ("pk_dash", "carpet", "dash_low", "dash") and tree is not None:
                 # dust settles on what looks up, most in the footwells
                 up = max(0.0, normals[i].normalized().y)
-                k = up * (0.22 if colour == "carpet" else 0.05) * (0.6 + 0.4 * math.sin(part.verts[i].x * 23 + part.verts[i].z * 31))
+                k = up * (0.22 if colour == "carpet" else 0.05) * (1.0 if spec["rough"] else 0.3) * (0.6 + 0.4 * math.sin(part.verts[i].x * 23 + part.verts[i].z * 31))
                 c = [a * (1 - k) + b * k for a, b in zip(c, linear(COLOURS["dust"]))]
             colours += [c[0], c[1], c[2], 1.0]
     attr = data.color_attributes.new("Color", "FLOAT_COLOR", "CORNER")
@@ -1178,7 +1197,7 @@ def build(name, spec):
               "Outer": to_object("Outer", outside, None, spec, ao=0.0)}
     for part_name, (part, at, rot) in parts_.items():
         arm = part_name.startswith("Arm") or part_name.startswith(("Mirror", "Cluster", "Screen"))
-        counts[part_name] = to_object(part_name, part, None if arm else tree, spec, at, rot, 0.45)
+        counts[part_name] = to_object(part_name, part, None if arm else tree, spec, at, rot, 0.55)
     path = os.path.join(OUT, name + ".glb")
     bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", export_materials="EXPORT", export_animations=False,
                               export_yup=True, export_tangents=False, export_normals=True, export_texcoords=True,
