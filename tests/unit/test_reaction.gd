@@ -168,6 +168,27 @@ func test_hit_hard_they_fall_and_get_up_again() -> void:
 	ground.free()
 
 
+func test_others_turn_when_somebody_is_hit() -> void:
+	var ground: StaticBody3D = _floor()
+	var hit: Reaction = _somebody(0)
+	var other: Reaction = _somebody(1)
+	other.person.global_position = Vector3(5.0, 0.0, 0.0)
+	other.person.rotation.y = 0.0
+	await physics_steps(2)
+	var around := Commotion.new()
+	around.add(1, Vector3(0.0, 0.0, 2.3), Vector3(0.0, 0.0, -9.0), Vector3.FORWARD, Vector2(0.9, 2.2))
+	hit.step(STEP, Vector3.ZERO, around)
+	check(hit.mood == Reaction.Mood.DOWN, "the car knocks one over")
+	for i: int in 45:
+		other.step(STEP, Vector3.ZERO, around)
+		other.person.pose(STEP)
+		around.begin(STEP)
+	check(other.fright > 0.2 or other.mood == Reaction.Mood.FLEES, "the other has a fright")
+	check(other.person.motion.life.glance.x > 0.5 or other.mood == Reaction.Mood.FLEES, "and looks there, %.2f" % other.person.motion.life.glance.x)
+	_clear()
+	ground.free()
+
+
 func test_makes_way_for_somebody_on_foot() -> void:
 	var one: Reaction = _somebody(2)
 	var nearest: float = await _drive(one, Commotion.new(), 5.0, Vector3(0.05, 0.0, 5.0), Vector3(0.0, 0.0, -1.6), Vector2(0.28, 0.2), true)

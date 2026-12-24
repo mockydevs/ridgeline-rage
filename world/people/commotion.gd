@@ -5,6 +5,7 @@ extends RefCounted
 
 const CRASH: float = 1.0
 const HORN: float = 0.45
+const KNOCK: float = 0.7 ## a vehicle hits somebody
 const CARRIES: float = 60.0 ## m at which a noise of 1 is no longer heard
 
 

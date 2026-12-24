@@ -283,6 +283,7 @@ func _touch(around: Commotion) -> void:
 			continue
 		if not mover.walks and hard > FELLS:
 			knock(mover.velocity * 0.72 + off * minf(hard * 0.25, 2.0) + Vector3.UP * minf(hard * 0.16, 2.2), mover.at)
+			around.noise(person.global_position, Commotion.KNOCK)
 			return
 		_touched = 0.35
 		_look(mover.at + Vector3.UP * 0.4, 1.8, mover.id)
