@@ -13,6 +13,53 @@ const MAX_WIDTH: float = 1800.0 ## of the 1920 the screen is laid out in; long n
 const GRID_WIDTH: float = 1400.0 ## of the grid list, which has the speedometer to its right
 const PLACES: PackedStringArray = ["You won!", "Second place", "Third place", "Fourth place"]
 
+## Distances follow the main trail, including when a rival uses a shortcut.
+class CourseStrip extends Control:
+	const SPAN := 480.0
+	const GOLD := Color("#ffda54")
+	const INK := Color("#10161eef")
+	var player_x: int = 0
+	var rivals := PackedInt32Array()
+
+	func update_positions(list: Array[RivalRace.Standing], start: float, finish: float) -> void:
+		var changed := rivals.size() != list.size() - 1
+		if changed:
+			rivals.resize(maxi(0, list.size() - 1))
+		for one in list:
+			var fraction := clampf((one.progress - start) / maxf(1.0, finish - start), 0.0, 1.0)
+			var x := roundi(SPAN * fraction) if one.time < 0.0 else int(SPAN)
+			if one.rider == 0:
+				changed = changed or player_x != x
+				player_x = x
+			else:
+				changed = changed or rivals[one.rider - 1] != x
+				rivals[one.rider - 1] = x
+		if changed:
+			queue_redraw()
+
+	func _draw() -> void:
+		var end := Vector2(SPAN, 0)
+		draw_line(Vector2.ZERO, end, INK, 10.0)
+		draw_line(Vector2.ZERO, end, Color("#909aa5"), 4.0)
+		if player_x > 0:
+			draw_line(Vector2.ZERO, Vector2(player_x, 0), GOLD, 4.0)
+		for i in range(1, 4):
+			draw_circle(end * (i * 0.25), 3.0, INK)
+		for x in rivals:
+			draw_circle(Vector2(x, -5), 6.0, INK, true, -1.0, true)
+			draw_circle(Vector2(x, -5), 4.0, Color.WHITE, true, -1.0, true)
+		var tip := Vector2(player_x, 1)
+		var pointer := PackedVector2Array([tip, tip + Vector2(9, 14), tip + Vector2(-9, 14)])
+		draw_colored_polygon(pointer, GOLD)
+		pointer.append(tip)
+		draw_polyline(pointer, INK, 2.0, true)
+		for row in 3:
+			for col in 3:
+				draw_rect(Rect2(SPAN + 10 + col * 5, -7 + row * 5, 5, 5),
+						Color.WHITE if (row + col) % 2 == 0 else INK)
+
+
+var course := CourseStrip.new()
 var status: Label
 var note: Label
 var count: Label
@@ -41,6 +88,10 @@ func _ready() -> void:
 	status.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	status.offset_top = 16.0
 	root.add_child(status)
+	course.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(course)
+	course.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	course.position = Vector2(root.size.x * 0.5 - CourseStrip.SPAN * 0.5, 120.0)
 	note = _label(32)
 	note.add_theme_color_override("font_color", Color(1.0, 0.85, 0.3))
 	note.set_anchors_preset(Control.PRESET_CENTER_TOP)
@@ -120,6 +171,9 @@ func show_race(race: RivalRace, delta: float) -> void:
 	note.visible = _note_left > 0.0 and not done
 
 	var list: Array[RivalRace.Standing] = race.standings()
+	course.visible = not counting and not done
+	if course.visible:
+		course.update_positions(list, race.start_at, race.finish_at)
 	var place: int = 1
 	for i: int in list.size():
 		if list[i].rider == 0:
@@ -157,10 +211,15 @@ func show_race(race: RivalRace, delta: float) -> void:
 ## The result list, a line a rider in order.
 static func result_rows(race: RivalRace) -> PackedStringArray:
 	var rows: PackedStringArray = []
+	var winner_time := -1.0
 	for one: RivalRace.Standing in race.standings():
 		var how: String
 		if one.time >= 0.0:
 			how = time_text(one.time)
+			if winner_time < 0.0:
+				winner_time = one.time
+			else:
+				how += "   +%.2f s" % (one.time - winner_time)
 		else:
 			how = "%s, %s to go" % ["did not finish" if race.timed_out() else "still riding",
 					distance_text(maxf(race.finish_at - one.progress, 0.0))]

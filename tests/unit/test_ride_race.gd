@@ -87,6 +87,7 @@ func test_both_start_side_by_side_and_wait_for_go() -> void:
 	stand.command.throttle = 1.0
 	await physics_steps(130)
 	await tree.process_frame
+	check(not _hud().course.visible, "hide progress until the start")
 	check(_hud().count.visible and _hud().count.text == "2", "2 after a second: %s" % _hud().count.text)
 	await physics_steps(170)
 	check(session.bike.global_position.distance_to(mine) < 0.05, "player held")
@@ -94,6 +95,7 @@ func test_both_start_side_by_side_and_wait_for_go() -> void:
 	await physics_steps(240)
 	await tree.process_frame
 	check(race.state == RivalRace.State.RACING, "go")
+	check(_hud().course.visible and _hud().course.rivals.size() == 3, "show all riders during the race")
 	check(session.bike.global_position.distance_to(mine) > 1.0, "player off")
 	check(race.rival.bike.global_position.distance_to(theirs) > 1.0, "rival off")
 
