@@ -6,7 +6,7 @@
 	"seed": 1200,
 	"osm": "hells_gate.json",
 	"ground": {
-		"soil": ["dust", "grass"],
+		"soil": ["dust", "hardpack"],
 		"tint": [0.97, 0.93, 0.87],
 		"bush": [0.02, 0.28],
 		"gully": 1.0,
@@ -31,7 +31,7 @@
 	"plants": {
 		"seed": 1200,
 		"valley_floor": {"height": [5000, 5100], "slope_deg": [9, 20]},
-		"rock": {"surfaces": ["dry_rock"], "slope_deg": [38, 50]},
+		"rock": {"surfaces": ["dry_rock"], "slope_deg": [38, 50], "boulders_below_deg": 40},
 		"bush": {
 			"kinds": ["leleshwa_a", "bush_searsia", "leleshwa_b", "thorn_scrub"],
 			"dull": ["leleshwa_a", "leleshwa_b"],
@@ -44,9 +44,9 @@
 		"floor_shrubs": {"leleshwa_a": 0.45, "leleshwa_b": 0.2, "thorn_scrub": 0.4, "whistling_thorn": 0.35, "aloe": 0.08},
 		"boulders": ["boulder_b", "boulder_c", "boulder_d", "boulder_d", "boulder_e", "rock_slab"],
 		"grass": {
-			"green": ["grass_verge_b", "grass_tuft", "grass_straw"],
+			"green": ["grass_tuft", "grass_straw", "grass_oat_pale"],
 			"dry": [["grass_red_oat", "grass_oat_pale", "grass_straw"], ["grass_straw", "grass_oat_pale", "grass_dry"], ["grass_grey", "grass_dry", "grass_tuft"]],
-			"verge": ["grass_straw", "grass_verge_b"],
+			"verge": ["grass_straw", "grass_red_oat", "grass_oat_pale"],
 			"green_tint": [0.92, 0.96, 0.72], "dry_tint": [1.08, 0.99, 0.84], "verge_tint": [1.03, 1.0, 0.86]
 		}
 	}
