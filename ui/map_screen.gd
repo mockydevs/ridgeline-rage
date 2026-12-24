@@ -26,7 +26,7 @@ const MAX_ZOOM: float = 12.0
 const PAN_SPEED_PX_PER_S: float = 540.0
 const ZOOM_TRIGGER_RATE: float = 2.0 ## log-scale speed per second when holding triggers
 const DRAG_THRESHOLD_PX: float = 6.0
-const SIDE_PANEL_BASE_W: float = 400.0
+const SIDE_PANEL_BASE_W: float = 424.0
 const MARGIN_BASE: float = 20.0
 const PAD_DEADZONE: float = 0.16
 
@@ -498,7 +498,7 @@ func _build_ui() -> void:
 	add_child(_root)
 
 	var shade := ColorRect.new()
-	shade.color = Color(0.01, 0.02, 0.03, 0.86)
+	shade.color = Color(0.01, 0.02, 0.03, 0.94)
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_root.add_child(shade)
 
@@ -697,7 +697,7 @@ func _apply_scale() -> void:
 			(label as Label).add_theme_font_size_override("font_size", roundi(int(_base_fonts[label]) * _scale))
 	for btn: Button in mode_buttons.values():
 		btn.custom_minimum_size.y = 46.0 * _scale
-		btn.add_theme_font_size_override("font_size", roundi(18.0 * _scale))
+		btn.add_theme_font_size_override("font_size", roundi(17.0 * _scale))
 	if clear_button != null:
 		clear_button.custom_minimum_size.y = 50.0 * _scale
 		clear_button.add_theme_font_size_override("font_size", roundi(21.0 * _scale))
@@ -787,7 +787,7 @@ class MapCanvas extends Control:
 			poly.append(pp + (lp * arrow_scale).rotated(ang))
 		draw_colored_polygon(poly, PLAYER_FILL)
 		poly.append(poly[0])
-		draw_polyline(poly, PLAYER_OUTLINE, 2.2 * sc, true)
+		draw_polyline(poly, PLAYER_OUTLINE, 3.0 * sc, true)
 
 		# Centre crosshair when focused (for keyboard / gamepad destination picking).
 		if has_focus():

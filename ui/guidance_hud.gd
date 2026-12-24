@@ -4,9 +4,9 @@ extends CanvasLayer
 ## low on the left, a small round rotating map (heading up) with the active route drawn on it,
 ## plus a next-turn arrow card with metres, distance and time left.
 
-const BASE_MAP_SIZE: float = 216.0
+const BASE_MAP_SIZE: float = 208.0
 const BASE_MARGIN: float = 16.0
-const BASE_BOTTOM_CLEAR: float = 54.0 ## sits above DriveSession's one-line controls hint
+const BASE_BOTTOM_CLEAR: float = 68.0 ## clean gap above DriveSession's one-line controls hint
 const BASE_CARD_W: float = 240.0
 const CITY_VIEW_RADIUS_M: float = 210.0
 const COUNTRY_VIEW_RADIUS_M: float = 420.0

@@ -59,6 +59,7 @@ var map_screen: MapScreen
 var _camera: ChaseCamera
 var _focus: Node3D ## what the chase camera follows
 var _hud: DriveHud
+var _overlay: CanvasLayer
 var _pause_menu: RideSession.PauseMenu
 var _drive_time: float = 0.0
 var _title: Label
@@ -261,12 +262,20 @@ func open_map() -> void:
 	get_tree().paused = true
 	if guidance_hud != null:
 		guidance_hud.visible = false
+	if _hud != null:
+		_hud.visible = false
+	if _overlay != null:
+		_overlay.visible = false
 	map_screen.open(car.global_position, _car_forward())
 
 
 func _on_map_closed() -> void:
 	if not _pause_menu.visible:
 		get_tree().paused = false
+		if _hud != null:
+			_hud.visible = true
+		if _overlay != null:
+			_overlay.visible = true
 		if guidance_hud != null:
 			guidance_hud.visible = true
 			guidance_hud.update_view(car.global_position, _car_forward(), guidance, _drive_time)
@@ -458,6 +467,7 @@ func _build_overlay() -> void:
 	var overlay := CanvasLayer.new()
 	overlay.name = "Overlay"
 	overlay.layer = 11
+	_overlay = overlay
 	add_child(overlay)
 	var root := Control.new()
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
