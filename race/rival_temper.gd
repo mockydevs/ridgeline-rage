@@ -197,12 +197,12 @@ func _fit_place(scene: Scene) -> bool:
 	var speed: float = bike.linear_velocity.length()
 	if scene.clock < lerpf(15.0, 8.0, bold) or speed < 4.0:
 		return false
-	if _airborne < lerpf(2.5, 1.0, bold) or absf(bike.lean_angle()) > lerpf(0.18, 0.4, bold):
+	if _airborne < lerpf(2.5, 1.0, bold) or absf(bike.lean_angle()) > lerpf(0.25, 0.45, bold):
 		return false
-	# No tight bend and no fast one in the next two seconds, nor the one just left.
-	var tightest: float = 1.0 / lerpf(90.0, 30.0, bold)
-	var hardest: float = lerpf(1.2, 3.0, bold)
-	var reach: float = maxf(speed * 2.0, 12.0)
+	# No tight bend and no fast one in the next second or so, nor the one just left.
+	var tightest: float = 1.0 / lerpf(40.0, 20.0, bold)
+	var hardest: float = lerpf(1.8, 3.5, bold)
+	var reach: float = maxf(speed * 1.2, 8.0)
 	var s: float = -4.0
 	while s <= reach:
 		var bend: float = absf(line.curvature_at(scene.progress + s))

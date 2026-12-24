@@ -22,7 +22,7 @@ const CATCH_UP_PUSH: float = 0.03 ## most a rider far behind adds to the speeds 
 const CATCH_UP_EASE: float = 0.06 ## most a rider far ahead takes off them
 const DETAIL_AT: Array[float] = [10.0, 22.0, 90.0, 220.0] ## m from the camera where a rival gets cheaper
 const SEED: int = 5
-const SKILL_PACE: float = 0.3 ## of a character's skill, added to the share of the limits they ride to
+const SKILL_PACE: float = 0.5 ## of a character's skill, added to the share of the limits they ride to
 ## What each rival rides to on a real trail, tried over its whole length: the driver's own limits
 ## are for smoother courses and drop it in most corners here.
 const SKILLS: Dictionary = {
@@ -133,7 +133,7 @@ static func tune_for(set_: Dictionary, risk: float, skill: float = 0.0) -> Calla
 	return func(limits: RacingLine.Limits) -> void:
 		limits.lateral_use = float(set_["lateral"]) * (1.0 + 0.1 * bold + knows)
 		limits.brake_use = float(set_["brake"]) * (1.0 + 0.2 * bold + knows)
-		limits.top_speed = minf(limits.top_speed, float(set_["top"]) * (1.0 + 0.1 * bold + knows))
+		limits.top_speed = minf(limits.top_speed, float(set_["top"]) * (1.0 + 0.04 * bold + knows))
 		limits.landing_speed = float(set_["landing"]) * (1.0 + 0.1 * bold)
 
 
