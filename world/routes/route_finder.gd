@@ -16,6 +16,9 @@ var kind_speed_mps: Dictionary = {
 	&"trunk": 22.0,
 	&"tertiary": 15.0,
 	&"unclassified": 10.5,
+	&"high_street": 11.5,
+	&"street": 8.0,
+	&"alley": 4.8,
 }
 var default_speed_mps: float = 12.0
 var min_speed_mps: float = 2.5
@@ -28,6 +31,9 @@ var tarmac_kinds: Dictionary = {
 	&"trunk": true,
 	&"tertiary": true,
 	&"unclassified": false,
+	&"high_street": true,
+	&"street": true,
+	&"alley": false,
 }
 
 ## Scenic mode reduces effective cost by up to scenic_bonus on high-scenic stretches (0..0.8).
@@ -40,11 +46,17 @@ var allow_junction_u_turn_kinds: Dictionary = {
 	&"trunk": false,
 	&"tertiary": true,
 	&"unclassified": true,
+	&"high_street": false,
+	&"street": true,
+	&"alley": true,
 }
 var allow_mid_road_u_turn: Dictionary = {
 	&"trunk": false,
 	&"tertiary": false,
 	&"unclassified": true,
+	&"high_street": false,
+	&"street": true,
+	&"alley": true,
 }
 var mid_road_u_turn_penalty_s: float = 12.0 ## s added for turning around mid-road
 var junction_u_turn_penalty_s: float = 8.0 ## s added for a U-turn at a junction
@@ -185,7 +197,7 @@ func rebuild_costs() -> void:
 		var kind_bonus: float = 0.10
 		if lane.kind == &"tertiary":
 			kind_bonus = 0.45
-		elif lane.kind == &"unclassified":
+		elif lane.kind == &"unclassified" or lane.kind == &"street":
 			kind_bonus = 0.65
 
 		for k: int in range(n - 1):
@@ -1486,6 +1498,12 @@ func _road_label(lane_id: int, kind: StringName) -> String:
 			return "paved road"
 		&"unclassified":
 			return "murram road"
+		&"high_street":
+			return "main street"
+		&"street":
+			return "street"
+		&"alley":
+			return "lane"
 		_:
 			return "road"
 
