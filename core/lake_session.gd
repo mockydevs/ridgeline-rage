@@ -23,7 +23,7 @@ const HEALS: float = 4.0 ## a second, once out of the water
 const CARE: int = 200 ## shillings, for being fished out
 const MESSAGE_S: float = 5.0
 const LOOK_SPEED: float = 0.0032 ## rad a pixel
-const HELP: String = "W A S D: walk or steer     Shift: run     Mouse: look round     F: get in, get out, talk     Left mouse or E: hit\n1 2 3: choose     T: skip the taxi ride     Esc: pause     F1: hide this"
+const HELP: String = "W A S D: walk or steer     Shift: run     Mouse: look round     F: get in, get out, talk     Left mouse or E: hit\n1 2 3: choose     T: skip the taxi ride     C: man or woman     Esc: pause     F1: hide this"
 
 ## What the player asks for in one physics step. Tests fill it themselves with `sampling` off.
 class Wish extends RefCounted:
@@ -32,6 +32,7 @@ class Wish extends RefCounted:
 	var act: bool = false
 	var skip: bool = false
 	var hit: bool = false
+	var change: bool = false ## play the other person
 	var pick: int = 0 ## 1 to 9 on the press
 	var look := Vector2.ZERO ## rad
 
@@ -41,6 +42,7 @@ var mode: Mode = Mode.BUSY
 var walker: Walker
 var hire: Boat ## the boat to drive
 var taxi: Boat
+var plays: String = "man" ## or "woman"
 var money: int = 200 ## shillings, of this visit to the lake
 var wish := Wish.new()
 var sampling: bool = true
@@ -96,7 +98,7 @@ func _ready() -> void:
 	_build_overlay()
 	walker = Walker.new()
 	add_child(walker)
-	walker.setup(0)
+	walker.setup(plays)
 	hire = _new_boat(0)
 	taxi = _new_boat(2)
 	_boatman = _seat(taxi, 8, 2)
@@ -104,7 +106,9 @@ func _ready() -> void:
 	_boatman.pose(0.0)
 	for who: int in 3:
 		_riders.append(_seat(taxi, [0, 3, 5][who], 7 + who * 2))
-	_player = _seat(hire, 8, 0)
+	_player = Person.new()
+	_player.setup_as(plays, true)
+	_sit(_player, hire, 8)
 	_player.visible = false
 	_load_place(place)
 	_stand_on_pier()
@@ -207,6 +211,17 @@ func _moor(boat: Boat, berth: String) -> void:
 	boat.freeze = false
 	(_wakes[boat] as BoatWake).clear()
 	(_sounds[boat] as BoatSound).running = false
+
+
+func play_as(who: String) -> void:
+	plays = who
+	walker.setup(who)
+	var seated: Node = _player.get_parent()
+	_player.free()
+	_player = Person.new()
+	_player.setup_as(who, true)
+	_sit(_player, hire if seated == _models[hire] else taxi, 8 if seated == _models[hire] else 6)
+	_player.visible = false
 
 
 func _people_in(boat: Boat) -> int:
@@ -462,6 +477,8 @@ func _physics_process(delta: float) -> void:
 	life.watch(walker if in_the_water() and health > 0.0 else null, hire if mode == Mode.DRIVE else null)
 	if wish.hit:
 		strike()
+	if wish.change and mode == Mode.WALK and holder == null:
+		play_as("woman" if plays == "man" else "man")
 	match mode:
 		Mode.WALK:
 			var way: Vector3 = Basis(Vector3.UP, _yaw) * Vector3(wish.move.x, 0.0, -wish.move.y)
@@ -484,6 +501,7 @@ func _physics_process(delta: float) -> void:
 	wish.act = false
 	wish.skip = false
 	wish.hit = false
+	wish.change = false
 	wish.pick = 0
 
 
@@ -704,6 +722,7 @@ func _sample() -> void:
 	wish.run = Input.is_physical_key_pressed(KEY_SHIFT) or Input.is_joy_button_pressed(0, JOY_BUTTON_LEFT_STICK)
 	wish.act = _pressed(&"act", Input.is_physical_key_pressed(KEY_F) or Input.is_joy_button_pressed(0, JOY_BUTTON_Y))
 	wish.skip = _pressed(&"skip", Input.is_physical_key_pressed(KEY_T) or Input.is_joy_button_pressed(0, JOY_BUTTON_X))
+	wish.change = _pressed(&"change", Input.is_physical_key_pressed(KEY_C) or Input.is_joy_button_pressed(0, JOY_BUTTON_DPAD_UP))
 	wish.hit = _pressed(&"hit", Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) or Input.is_physical_key_pressed(KEY_E) or Input.is_joy_button_pressed(0, JOY_BUTTON_B))
 	wish.pick = 0
 	for n: int in range(1, 5):

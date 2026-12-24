@@ -16,7 +16,10 @@ const CROCODILE: Array[Array] = [
 const TAIL: Array[Array] = [
 	[0.80, -0.05, 0.20, 0.15], [1.20, -0.05, 0.14, 0.14], [1.60, -0.04, 0.09, 0.13], [2.00, -0.03, 0.05, 0.11],
 	[2.35, -0.02, 0.03, 0.08], [2.55, -0.02, 0.01, 0.02]]
-const ROUND: int = 14
+const ROUND: int = 28
+const FINER: int = 4 ## rings between two of those above
+
+static var _grains: Dictionary = {}
 
 var kind: StringName
 var jaw: Node3D
@@ -30,17 +33,19 @@ func build(p_kind: StringName) -> void:
 	var hide := StandardMaterial3D.new()
 	hide.vertex_color_use_as_albedo = true
 	hide.vertex_color_is_srgb = true
-	hide.roughness = 0.35 if hippo else 0.55
+	hide.roughness = 0.38 if hippo else 0.5
+	_grain(hide, hippo)
 	hide.cull_mode = BaseMaterial3D.CULL_DISABLED
 	var top: Color = Color(0.27, 0.21, 0.21) if hippo else Color(0.20, 0.21, 0.13)
 	var under: Color = Color(0.55, 0.38, 0.35) if hippo else Color(0.55, 0.52, 0.36)
 	var tool := _tool()
-	_rings(tool, HIPPO if hippo else CROCODILE, top, under, 0.0 if hippo else 0.025)
+	_rings(tool, HIPPO if hippo else CROCODILE, top, under)
 	if hippo:
 		for side: float in [-1.0, 1.0]:
 			_ball(tool, Vector3(side * 0.19, 0.27, -1.28), Vector3(0.075, 0.075, 0.085), top * 1.1)
 			_ball(tool, Vector3(side * 0.225, 0.29, -1.32), Vector3(0.035, 0.035, 0.035), Color(0.03, 0.02, 0.02))
-			_ball(tool, Vector3(side * 0.22, 0.36, -1.02), Vector3(0.055, 0.085, 0.03), under)
+			_ball(tool, Vector3(side * 0.20, 0.29, -1.02), Vector3(0.050, 0.085, 0.028), top * 1.25)
+			_ball(tool, Vector3(side * 0.205, 0.295, -1.043), Vector3(0.030, 0.055, 0.015), under)
 			_ball(tool, Vector3(side * 0.14, 0.15, -1.88), Vector3(0.05, 0.04, 0.06), top * 0.6)
 	else:
 		for side: float in [-1.0, 1.0]:
@@ -59,13 +64,13 @@ func build(p_kind: StringName) -> void:
 	var chin := _tool()
 	if hippo:
 		_rings(chin, [[-0.78, -0.10, 0.02, 0.02], [-0.76, -0.10, 0.22, 0.08], [-0.55, -0.12, 0.29, 0.11], [-0.25, -0.12, 0.23, 0.12],
-				[0.0, -0.10, 0.18, 0.10], [0.05, -0.10, 0.02, 0.02]], Color(0.62, 0.33, 0.32), under, 0.0)
+				[0.0, -0.10, 0.18, 0.10], [0.05, -0.10, 0.02, 0.02]], Color(0.62, 0.33, 0.32), under)
 		for side: float in [-1.0, 1.0]:
 			_spike(chin, Vector3(side * 0.17, -0.05, -0.66), 0.04, 0.22, Color(0.86, 0.82, 0.68))
 			_spike(chin, Vector3(side * 0.06, -0.05, -0.70), 0.03, 0.14, Color(0.86, 0.82, 0.68))
 	else:
 		_rings(chin, [[-0.84, -0.03, 0.01, 0.01], [-0.82, -0.03, 0.075, 0.025], [-0.45, -0.03, 0.085, 0.03], [-0.1, -0.03, 0.15, 0.05],
-				[0.1, -0.03, 0.17, 0.06]], Color(0.66, 0.50, 0.38), under, 0.0)
+				[0.1, -0.03, 0.17, 0.06]], Color(0.66, 0.50, 0.38), under)
 		for side: float in [-1.0, 1.0]:
 			for i: int in 8:
 				_spike(chin, Vector3(side * 0.07, -0.01, -0.78 + i * 0.09), 0.016, 0.045, Color(0.85, 0.82, 0.70))
@@ -76,7 +81,7 @@ func build(p_kind: StringName) -> void:
 		add_child(tail)
 		var back := _tool()
 		var moved: Array = TAIL.map(func(ring: Array) -> Array: return [ring[0] - 0.8, ring[1], ring[2], ring[3]])
-		_rings(back, moved, top, under, 0.02)
+		_rings(back, moved, top, under)
 		for i: int in 12:
 			_spike(back, Vector3(0.0, 0.10 - 0.004 * i, 0.05 + i * 0.13), 0.05, 0.085, top * 0.75)
 		_part(tail, back, hide)
@@ -105,7 +110,59 @@ static func _part(to: Node3D, tool: SurfaceTool, material: Material) -> void:
 	to.add_child(mesh)
 
 
-static func _rings(tool: SurfaceTool, rings: Array, top: Color, under: Color, rough: float) -> void:
+## Folds for a hippo, scales for a crocodile, laid on from all sides.
+static func _grain(hide: StandardMaterial3D, hippo: bool) -> void:
+	var key: String = "hippo" if hippo else "crocodile"
+	if not _grains.has(key):
+		var noise := FastNoiseLite.new()
+		noise.seed = 5
+		if hippo:
+			noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+			noise.fractal_type = FastNoiseLite.FRACTAL_RIDGED
+			noise.frequency = 0.012
+		else:
+			noise.noise_type = FastNoiseLite.TYPE_CELLULAR
+			noise.cellular_return_type = FastNoiseLite.RETURN_DISTANCE2_SUB
+			noise.cellular_jitter = 0.55
+			noise.frequency = 0.05
+			noise.fractal_type = FastNoiseLite.FRACTAL_NONE
+		var bumps := NoiseTexture2D.new()
+		bumps.noise = noise
+		bumps.seamless = true
+		bumps.as_normal_map = true
+		bumps.bump_strength = 5.0 if hippo else 9.0
+		var tones := NoiseTexture2D.new()
+		tones.noise = noise
+		tones.seamless = true
+		var ramp := Gradient.new()
+		ramp.set_color(0, Color(0.72, 0.68, 0.66) if hippo else Color(0.45, 0.45, 0.42))
+		ramp.set_color(1, Color(1.12, 1.08, 1.06) if hippo else Color(1.25, 1.22, 1.1))
+		tones.color_ramp = ramp
+		_grains[key] = [bumps, tones]
+	hide.uv1_triplanar = true
+	hide.uv1_scale = Vector3.ONE * (0.9 if hippo else 1.5)
+	hide.normal_enabled = true
+	hide.normal_texture = _grains[key][0]
+	hide.normal_scale = 0.8
+	hide.albedo_texture = _grains[key][1]
+
+
+## The rings with more between them, on a smooth line.
+static func _finer(rings: Array) -> Array:
+	var result: Array = []
+	for i: int in rings.size() - 1:
+		for n: int in FINER:
+			var ring: Array = []
+			for k: int in 4:
+				var value: float = cubic_interpolate(rings[i][k], rings[i + 1][k], rings[maxi(i - 1, 0)][k], rings[mini(i + 2, rings.size() - 1)][k], float(n) / FINER)
+				ring.append(value if k < 2 else maxf(value, 0.005))
+			result.append(ring)
+	result.append(rings[-1])
+	return result
+
+
+static func _rings(tool: SurfaceTool, rings: Array, top: Color, under: Color) -> void:
+	rings = _finer(rings)
 	tool.set_smooth_group(0)
 	for i: int in rings.size() - 1:
 		for k: int in ROUND:
@@ -114,8 +171,7 @@ static func _rings(tool: SurfaceTool, rings: Array, top: Color, under: Color, ro
 			for pick: Vector2i in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(1, 1), Vector2i(0, 1)]:
 				var ring: Array = rings[i + pick.x]
 				var a: float = (k + pick.y) % ROUND * TAU / ROUND
-				var bump: float = 1.0 + rough / maxf(float(ring[2]), 0.05) * (0.5 if (k + pick.y + i + pick.x) % 2 == 0 else -0.5)
-				corners.append(Vector3(sin(a) * float(ring[2]) * bump, float(ring[1]) + cos(a) * float(ring[3]) * bump, ring[0]))
+				corners.append(Vector3(sin(a) * float(ring[2]), float(ring[1]) + cos(a) * float(ring[3]), ring[0]))
 				colours.append(under.lerp(top, smoothstep(-0.55, 0.15, cos(a))))
 			for n: int in [0, 1, 2, 0, 2, 3]:
 				tool.set_color(colours[n])

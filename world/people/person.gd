@@ -1,21 +1,11 @@
 class_name Person
 extends Node3D
-## Somebody in everyday clothes who can stand, walk, run and sit. Uses the riders' two bodies with
-## their own faces and hair; what they wear is painted by where it is on the body. Faces -z, soles
-## at y = 0. Set `gait` (or `sitting`) and it moves by itself.
+## Somebody in everyday clothes who can stand, walk, run, sit and swim: the figures of assets/people,
+## which share the riders' bones. Faces -z, soles at y = 0. Set `gait` (or `sitting`) and it moves by itself.
 
-const SLEEVE: float = 0.40 ## m from the middle of the body to the end of a short sleeve
-const ANKLE: float = 0.098 ## m over the sole
-const JACKET := Color(0.90, 0.30, 0.05)
-## Shirt, trousers, shoes.
-const CLOTHES: Array[Array] = [
-	[Color(0.60, 0.48, 0.14), Color(0.16, 0.19, 0.30), Color(0.10, 0.07, 0.05)],
-	[Color(0.16, 0.34, 0.42), Color(0.24, 0.22, 0.19), Color(0.07, 0.07, 0.07)],
-	[Color(0.50, 0.13, 0.20), Color(0.11, 0.11, 0.14), Color(0.16, 0.10, 0.07)],
-	[Color(0.66, 0.66, 0.62), Color(0.20, 0.26, 0.38), Color(0.09, 0.08, 0.07)],
-	[Color(0.20, 0.36, 0.20), Color(0.30, 0.25, 0.18), Color(0.08, 0.07, 0.06)],
-]
-const HAIR: Array[String] = ["crop", "shaved", "twists", "cornrows"]
+const DIR: String = "res://assets/people/"
+const NAMES: Array[String] = ["man"]
+const ANKLE: float = 0.098 ## m of the ankle over the sole; measured for each figure in setup
 const LIMBS: Array[Array] = [["LeftUpperLeg", "LeftLowerLeg", "LeftFoot", "LeftToes", "LeftUpperArm", "LeftLowerArm", "LeftHand"],
 	["RightUpperLeg", "RightLowerLeg", "RightFoot", "RightToes", "RightUpperArm", "RightLowerArm", "RightHand"]]
 
@@ -35,68 +25,91 @@ var _skeleton: Skeleton3D
 var _phase: float = 0.0
 var _swing: float = 0.0
 var _posed: bool = false
+var _wet: float = 0.0
 var _flat: float = 0.0 ## 1 lies along the water
 var _whole: Dictionary = {} # bone -> Transform3D, as posed, in the skeleton's space
 
-static var _dressed: Dictionary = {}
+static var _looks: Dictionary = {}
 
 
-## who: any number; the same number is the same person. jacket: wears a life jacket.
-func setup(who: int, jacket: bool = false, close: bool = false) -> void:
-	var body: String = "woman" if who % 5 in [1, 3] else "man"
-	var look: RiderLook = RiderLook.for_body(body)
-	look.helmet_on = false
-	look.hair = HAIR[3 if body == "woman" else who % 3]
-	look.skin = RiderLook.SKIN_TONES[(who * 7 + 3) % RiderLook.SKIN_TONES.size()]
-	var model := (load(RiderFigure.MODELS[body]) as PackedScene).instantiate() as Node3D
-	add_child(model)
-	look.apply_to(model)
-	RiderLook.set_detail(model, 1)
-	if close:
-		(model.find_child("Head_LOD0", true, false) as MeshInstance3D).visible = true
-		(model.find_child("Head_LOD1", true, false) as MeshInstance3D).visible = false
-	_skeleton = model.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
-	for node: Node in _skeleton.find_children("*", "RiderCorrectives", true, false):
-		node.free()
-	var suit := model.find_child("Rider_LOD1", true, false) as MeshInstance3D
-	suit.mesh = _dress(body, who % CLOTHES.size(), jacket, look.skin, suit.mesh)
-	for surface: int in suit.mesh.get_surface_count():
-		suit.set_surface_override_material(surface, null)
+## who: any number; the same number is the same person. jacket: wears a life jacket. The player is
+## "man" or "woman" by name.
+func setup(who: int, jacket: bool = false, _close: bool = false) -> void:
+	setup_as(NAMES[who % NAMES.size()], jacket)
 	_phase = who * 1.7
+
+
+func setup_as(called: String, jacket: bool = false) -> void:
+	var model := (load(DIR + called + ".glb") as PackedScene).instantiate() as Node3D
+	add_child(model)
+	_skeleton = model.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
+	for part: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+		part.material_override = _look(called, part.name)
+		part.visible = jacket or part.name != &"Jacket"
+	_relax_hands()
 	pose(0.0)
 
 
-static func _dress(body: String, clothes: int, jacket: bool, skin: Color, from: Mesh) -> ArrayMesh:
-	var key: String = "%s %d %s %s" % [body, clothes, jacket, skin]
-	if _dressed.has(key):
-		return _dressed[key]
-	var cloth := StandardMaterial3D.new()
-	cloth.vertex_color_use_as_albedo = true
-	cloth.vertex_color_is_srgb = true
-	cloth.roughness = 0.88
-	var made := ArrayMesh.new()
-	var tall: float = 0.94 if body == "woman" else 1.0
-	for surface: int in from.get_surface_count():
-		var arrays: Array = from.surface_get_arrays(surface)
-		var slot: String = from.surface_get_material(surface).resource_name
-		var colours: PackedColorArray = []
-		for point: Vector3 in arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array:
-			var at: Vector3 = point / tall
-			var colour: Color = CLOTHES[clothes][0]
-			if slot == "gloves" or absf(at.x) > SLEEVE:
-				colour = skin
-			elif at.y < BodaMeshes.SHOE_TOP:
-				colour = CLOTHES[clothes][2]
-			elif at.y < BodaMeshes.WAIST:
-				colour = CLOTHES[clothes][1]
-			elif jacket and at.y > 1.08 and absf(at.x) < 0.19:
-				colour = JACKET
-			colours.append(colour)
-		arrays[Mesh.ARRAY_COLOR] = colours
-		made.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, from.surface_get_format(surface) & Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS)
-		made.surface_set_material(surface, cloth)
-	_dressed[key] = made
-	return made
+## 0 dry to 1 soaked: cloth turns dark, everything shines. For one who swims; gives them materials of
+## their own.
+func set_wet(amount: float) -> void:
+	if is_equal_approx(amount, _wet):
+		return
+	_wet = amount
+	for part: MeshInstance3D in _skeleton.find_children("*", "MeshInstance3D", true, false):
+		var dry: StandardMaterial3D = part.get_meta(&"dry", part.material_override)
+		if not part.has_meta(&"dry"):
+			part.set_meta(&"dry", dry)
+			part.material_override = dry.duplicate()
+		var look := part.material_override as StandardMaterial3D
+		look.roughness = lerpf(dry.roughness, 0.22, amount)
+		look.albedo_color = Color.WHITE.lerp(Color(0.5, 0.5, 0.55), amount if part.name in [&"Clothes", &"Hair"] else 0.0)
+
+
+## Fingers a little bent, as they hang by themselves.
+func _relax_hands() -> void:
+	for side: String in ["Left", "Right"]:
+		var out: float = -1.0 if side == "Left" else 1.0
+		for finger: int in 4:
+			for joint_: int in 3:
+				var bone: int = _skeleton.find_bone(side + ["Index", "Middle", "Ring", "Little"][finger] + ["Proximal", "Intermediate", "Distal"][joint_])
+				_bend(bone, Basis(Vector3.BACK, -out * ([0.30, 0.42, 0.25][joint_] + 0.06 * finger)))
+		_bend(_skeleton.find_bone(side + "ThumbProximal"), Basis(Vector3.UP, -out * 0.35))
+
+
+## Turns a bone against its parent, by a turn given for the T-pose.
+func _bend(bone: int, by: Basis) -> void:
+	var above: Basis = _skeleton.get_bone_global_rest(_skeleton.get_bone_parent(bone)).basis.orthonormalized()
+	_skeleton.set_bone_pose_rotation(bone, (above.inverse() * by * _skeleton.get_bone_global_rest(bone).basis.orthonormalized()).get_rotation_quaternion())
+
+
+## What a part of somebody is made of; made once.
+static func _look(called: String, part: String) -> StandardMaterial3D:
+	var key: String = called + "_" + part.to_lower()
+	if part == "Jacket":
+		key = "jacket"
+	if _looks.has(key):
+		return _looks[key]
+	var look := StandardMaterial3D.new()
+	for ending: String in [".jpg", ".png"]:
+		if ResourceLoader.exists(DIR + key + ending):
+			look.albedo_texture = load(DIR + key + ending)
+			if ending == ".png":
+				look.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+				look.alpha_scissor_threshold = 0.35
+				look.alpha_antialiasing_mode = BaseMaterial3D.ALPHA_ANTIALIASING_ALPHA_TO_COVERAGE
+				look.cull_mode = BaseMaterial3D.CULL_DISABLED
+	if ResourceLoader.exists(DIR + key + "_normal.jpg"):
+		look.normal_enabled = true
+		look.normal_texture = load(DIR + key + "_normal.jpg")
+	look.roughness = {"Skin": 0.52, "Eyes": 0.08, "Shoes": 0.6, "Jacket": 0.55, "Teeth": 0.3}.get(part, 0.9)
+	look.metallic_specular = 0.35 if part == "Clothes" else 0.5
+	if part == "Skin":
+		look.subsurf_scatter_enabled = true
+		look.subsurf_scatter_strength = 0.12
+		look.subsurf_scatter_skin_mode = true
+	_looks[key] = look
+	return look
 
 
 func _process(delta: float) -> void:

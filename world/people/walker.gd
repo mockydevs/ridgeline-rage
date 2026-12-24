@@ -9,6 +9,7 @@ const QUICKEN: float = 12.0 ## m/s^2
 const GRAVITY: float = 9.81
 const FLOAT: float = -1.45 ## m its feet are under the lake when it swims
 const SWIM: float = 1.3 ## m/s
+const DRIES: float = 40.0 ## s until the clothes are dry
 const SPRINT: float = 2.5
 
 var wish := Vector3.ZERO ## which way, in the world; length 0 to 1
@@ -16,6 +17,7 @@ var running: bool = false
 var person: Person
 var depth_at: Callable ## (Vector3) -> m of water; none, no water
 var swimming: bool = false
+var wet: float = 0.0 ## 1 when it has just been in the lake
 var held: bool = false ## cannot get away
 
 
@@ -34,10 +36,13 @@ func _init() -> void:
 	add_child(shape)
 
 
-func setup(who: int) -> void:
+## who: "man" or "woman", or another name of Person.NAMES.
+func setup(who: String) -> void:
+	if person != null:
+		person.free()
 	person = Person.new()
 	add_child(person)
-	person.setup(who, false, true)
+	person.setup_as(who)
 
 
 func place(at: Vector3, face: Vector3) -> void:
@@ -63,7 +68,9 @@ func _physics_process(delta: float) -> void:
 	move_and_slide()
 	if flat.length() > 0.1:
 		rotation.y = lerp_angle(rotation.y, atan2(-flat.x, -flat.z), 1.0 - exp(-10.0 * delta))
+	wet = 1.0 if swimming else maxf(wet - delta / DRIES, 0.0)
 	if person != null:
+		person.set_wet(snappedf(wet, 0.05))
 		if person.swimming != swimming:
 			person.swimming = swimming
 		person.gait = Vector2(get_real_velocity().x, get_real_velocity().z).length() if flat.length() > 0.1 or now.length() > 0.3 else 0.0
