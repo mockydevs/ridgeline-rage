@@ -80,7 +80,7 @@ func test_the_eye_is_in_the_cabin_on_the_right() -> void:
 		check_between(eye.z, -0.6, 0.4, "%s: between screen and seat back" % id)
 		check_near(camera.fov, 68.0, 4.5, "%s: field of view" % id)
 		# Under a roof, over a floor, between two sides.
-		var solid: Array = _triangles(drive, ["Cabin", "Outer"])
+		var solid: Array = _triangles(drive, ["Cabin", "Fittings", "Outer"])
 		for way: Array in [[Vector3.UP, 0.1, 0.45], [Vector3.DOWN, 0.6, 1.2], [Vector3(1.0, -0.8, 0.0).normalized(), 0.2, 0.75]]:
 			var far: float = _cast(solid, eye, way[0])
 			check_between(far, way[1], way[2], "%s: from the eye towards %s" % [id, way[0]])
@@ -115,7 +115,7 @@ func test_the_road_ahead_is_not_covered() -> void:
 		await _to(drive, DriveSession.View.INSIDE)
 		var eye: Vector3 = drive.view_car.cabin.eye_at()
 		var base: float = -1.02 if id == &"saloon" else -1.19
-		var solid: Array = _triangles(drive, ["Cabin", "Outer", "SteeringWheel", "HandL", "HandR", "ArmUpperL",
+		var solid: Array = _triangles(drive, ["Cabin", "Fittings", "Outer", "SteeringWheel", "HandL", "HandR", "ArmUpperL",
 				"ArmUpperR", "ArmForeL", "ArmForeR", "Screen", "MirrorCentre", "Cluster", "StalkLeft", "StalkRight"])
 		for down: float in [0.0, 2.0, 4.0, 6.0, 8.0]:
 			var run: float = 0.0
@@ -136,6 +136,35 @@ func test_the_road_ahead_is_not_covered() -> void:
 			check(widest <= 6.0, "%s: %.0f degrees down, something %.1f degrees wide" % [id, down, widest])
 			check(blocked <= 12.0, "%s: %.0f degrees down, %.1f degrees covered" % [id, down, blocked])
 		await _done(drive)
+
+
+## What is near the eye is built of closed solids: a hole in one would show as a broken shape.
+func test_the_fittings_have_no_holes() -> void:
+	for id: StringName in CARS:
+		var root: Node3D = CarCabin.scene_of(StringName("%s_new" % id)).instantiate()
+		for label: String in ["Fittings", "SteeringWheel", "GearLever", "Handbrake", "StalkLeft", "StalkRight",
+				"NeedleSpeed", "NeedleRevs"]:
+			var open: int = _open_edges((root.find_child(label, true, false) as MeshInstance3D).mesh)
+			check(open == 0, "%s: %s has %d open edges" % [id, label, open])
+		root.free()
+
+
+## Edges with a triangle on one side only, corners at the same place counting as one.
+func _open_edges(mesh: Mesh) -> int:
+	var points: Dictionary = {}
+	var edges: Dictionary = {}
+	var faces: PackedVector3Array = mesh.get_faces()
+	for i: int in range(0, faces.size(), 3):
+		var corner: Array[int] = []
+		for k: int in 3:
+			corner.append(points.get_or_add(Vector3i((faces[i + k] * 20000.0).round()), points.size()))
+		for k: int in 3:
+			var a: int = corner[k]
+			var b: int = corner[(k + 1) % 3]
+			if a != b:
+				var edge := Vector2i(mini(a, b), maxi(a, b))
+				edges[edge] = int(edges.get(edge, 0)) + 1
+	return edges.values().count(1)
 
 
 func test_needles_point_at_the_speed() -> void:

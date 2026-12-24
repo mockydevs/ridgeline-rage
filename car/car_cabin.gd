@@ -105,7 +105,7 @@ func build(car: Car, lamps: CarLamps, skin: Color) -> void:
 	model = scene_of(car.spec.model).instantiate()
 	add_child(model)
 	for label: String in ["SteeringWheel", "NeedleSpeed", "NeedleRevs", "StalkLeft", "StalkRight", "GearLever",
-			"Handbrake", "MirrorCentre", "MirrorLeft", "MirrorRight", "Screen", "Cluster", "Cabin", "Outer",
+			"Handbrake", "MirrorCentre", "MirrorLeft", "MirrorRight", "Screen", "Cluster", "Cabin", "Fittings", "Outer",
 			"HandL", "HandR", "ArmUpperL", "ArmUpperR", "ArmForeL", "ArmForeR"]:
 		var part: Node3D = model.find_child(label, true, false) as Node3D
 		_parts[label] = part
