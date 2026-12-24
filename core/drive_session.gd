@@ -117,6 +117,9 @@ func _ready() -> void:
 	lamps.name = "Lamps"
 	car.add_child(lamps)
 	lamps.setup(car, view_car)
+	if profile != null and profile.rider.get("body") is String and profile.rider["body"] == "woman":
+		plays = "woman"
+	view_car.seat(lamps, plays)
 	audio = CarAudio.new()
 	audio.name = "Audio"
 	add_child(audio)
@@ -134,8 +137,6 @@ func _ready() -> void:
 	add_child(_hud)
 	_hud.set_car(car.spec)
 	_build_overlay()
-	if profile != null and profile.rider.get("body") is String and profile.rider["body"] == "woman":
-		plays = "woman"
 	foot = FootMode.new()
 	foot.name = "Foot"
 	add_child(foot)

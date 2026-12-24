@@ -281,7 +281,7 @@ func test_the_car_can_be_emptied_and_only_the_driver_comes_back() -> void:
 	for id: StringName in CARS:
 		var drive: DriveSession = await _drive(id)
 		var view: CarView = drive.view_car
-		var driver := view.find_child("Body_Driver", true, false) as MeshInstance3D
+		var driver: Person = view.driver.person
 		var others := view.find_child("Body_Passengers", true, false) as MeshInstance3D
 		check(driver.visible and not others.visible, "%s: a driver and no strangers" % id)
 		view.set_people(false)

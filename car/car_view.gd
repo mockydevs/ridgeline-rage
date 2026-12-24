@@ -16,6 +16,7 @@ var braking: bool = false ## as shown
 var reversing: bool = false ## as shown
 var cabin: CarCabin ## while the view is from inside, else null
 var people: bool = true ## the driver sits in it; a car's passengers are never shown
+var driver: CarDriver ## the person at the wheel; the flat one of the model shows without it
 
 var _car: Car
 var _model: Node3D
@@ -23,6 +24,7 @@ var _rest: Array[Transform3D] = []
 var _lamps: Dictionary = {} # label -> Array of [mesh instance, surface, material when dark]
 var _levels: Dictionary = {} # label -> level shown, as VehicleView has them
 var _reverse: Array[MeshInstance3D] = []
+var _daylight: OmniLight3D ## inside, for whoever looks in
 
 
 func build(car: Car) -> void:
@@ -125,15 +127,41 @@ func _light(label: StringName, to: int) -> void:
 				VehicleView._lamp(label, to) if to > 0 else entry[2])
 
 
+## Puts a real person at the wheel in place of the model's own flat one. body: "man" or "woman".
+func seat(lamps: CarLamps, body: String) -> void:
+	if driver != null or not CarCabin.has(_car.spec.model):
+		return
+	driver = CarDriver.new()
+	driver.sit(self, _car, lamps, body)
+	# The light that comes in by all the windows; the sky alone leaves a black hole under the roof.
+	if not TimeOfDay.is_dark():
+		var lamp := OmniLight3D.new()
+		lamp.name = "Daylight"
+		lamp.light_color = Color(0.93, 0.96, 1.0)
+		lamp.light_energy = 0.55
+		lamp.light_specular = 0.0
+		lamp.omni_range = 1.5
+		lamp.omni_attenuation = 0.7
+		var eye: Array = CarCabin.info_of(_car.spec.model)["eye"]
+		lamp.position = Vector3(eye[0] + 0.12, eye[1] + 0.05, eye[2] - 0.62)
+		add_child(lamp)
+		_daylight = lamp
+	set_people(people)
+
+
 ## Seats the driver or empties the car, as when its player gets out and walks. The models' other
 ## people are strangers, for traffic only.
 func set_people(shown: bool) -> void:
 	people = shown
 	for node: Node in _model.find_children("Body_*", "MeshInstance3D", true, false):
 		if node.name == &"Body_Driver":
-			(node as MeshInstance3D).visible = people and cabin == null
+			(node as MeshInstance3D).visible = people and cabin == null and driver == null
 		elif node.name == &"Body_Passengers":
 			(node as MeshInstance3D).visible = false
+	if driver != null:
+		driver.person.visible = people and cabin == null
+	if _daylight != null:
+		_daylight.visible = cabin == null
 
 
 ## The body as seen from outside gives way to the cabin, which brings its own shell, or comes back.
