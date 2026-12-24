@@ -30,6 +30,7 @@ class Piece:
         self.closed = closed
         self.verts = []
         self.faces = []  # (ids, uvs, tile index or -1, tint)
+        self.anchor = -1
 
     def volume(self):
         total = 0.0
@@ -44,9 +45,13 @@ class Model:
     def __init__(self, lod=0):
         self.lod = lod
         self.pieces = []
+        # things that stand out on the plot: [x, z] each, set on the ground by the game
+        self.anchors = []
+        self.anchor = -1
 
     def piece(self, name, mat="atlas", closed=True):
         made = Piece(name, mat, closed)
+        made.anchor = self.anchor
         self.pieces.append(made)
         return made
 
@@ -76,10 +81,12 @@ def _index(tile):
 
 def mesh(model, name, verts, faces, tile, mat="atlas", closed=True, tint=WHITE, uvs=None):
     p = model.piece(name, mat, closed)
-    p.verts = [Vector(v) for v in verts]
+    used = sorted({i for ids in faces for i in ids})
+    new = {old: k for k, old in enumerate(used)}
+    p.verts = [Vector(verts[i]) for i in used]
     for k, ids in enumerate(faces):
-        coords = uvs[k] if uvs else _planar([p.verts[i] for i in ids], tile)
-        p.faces.append((list(ids), coords, _index(tile), tint))
+        coords = uvs[k] if uvs else _planar([p.verts[new[i]] for i in ids], tile)
+        p.faces.append(([new[i] for i in ids], coords, _index(tile), tint))
     return p
 
 
@@ -310,12 +317,10 @@ def text(model, words, centre, right, up, cap, depth, tile="letter", mat="lit", 
     curve.size = cap / cap_of_one
     curve.align_x = "CENTER"
     curve.space_character = 1.08
-    curve.resolution_u = 2 if model.lod == 0 else 1
+    curve.resolution_u = 4 if model.lod == 0 else 1
     curve.offset = curve.size * weight
     if model.lod == 0:
-        curve.extrude = max(0.0, depth / 2 - 0.0015)
-        curve.bevel_depth = 0.0015
-        curve.bevel_resolution = 0
+        curve.extrude = depth / 2
     data = made()
     bm = bmesh.new()
     bm.from_mesh(data)
@@ -333,3 +338,17 @@ def text(model, words, centre, right, up, cap, depth, tile="letter", mat="lit", 
     verts = [c + r * v.x * squeeze + u * (v.y - cap / 2) + n * (v.z + (depth / 2 if model.lod == 0 else 0.0))
              for v in local]
     return mesh(model, "text", verts, faces, tile, mat, closed=False)
+
+
+class standing:
+    """What is made inside stands at (x, z) on the plot, not on the shelter's floor."""
+
+    def __init__(self, model, x, z):
+        self.model, self.at = model, [round(x, 3), round(z, 3)]
+
+    def __enter__(self):
+        self.model.anchor = len(self.model.anchors)
+        self.model.anchors.append(self.at)
+
+    def __exit__(self, *_):
+        self.model.anchor = -1

@@ -121,9 +121,9 @@ static func for_map(map: RideMap, share: float = 1.0, seed_value: int = 1, race:
 	BodaStages.fill(traffic)
 	if map.node.has_method(&"clear_ground"):
 		map.node.call(&"clear_ground", BodaStages.clearings(traffic))
-	traffic.add_child(BodaStages.earth(traffic))
+	traffic.add_child(BodaStages.paving(traffic))
 	for stage: Dictionary in traffic.stages:
-		traffic.add_child(BodaShade.build(stage["kind"], stage["paint"], stage["frame"]))
+		traffic.add_child(BodaStage.build(stage["kind"], stage["paint"], stage["frame"], traffic._height), true)
 	return traffic
 
 

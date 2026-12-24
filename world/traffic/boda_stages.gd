@@ -1,12 +1,18 @@
 class_name BodaStages
 extends RefCounted
-## Where boda bodas wait: under a shade on open, level ground beside a road just off a junction,
+## Where boda bodas wait: at a stage on open, level ground beside a road just off a junction,
 ## clear of every lane and racing trail. A junction with no room for one has none. Deterministic for
 ## a map.
 
 const SHOWN: float = 220.0 ## m from the camera within which the bikes are drawn
 const HALF_ROAD: Dictionary = {&"trunk": 4.6, &"tertiary": 3.4, &"unclassified": 2.6}
-const SETBACK: float = 4.7 ## m from the road's edge to the middle of the shade
+const SETBACK: float = 4.7 ## m from the road's edge to the middle of the shelter
+const PAVE_HALF: float = 5.2 ## m of paving either side of the middle, along the road
+const PAVE_BACK: float = -2.15 ## m: its back edge
+const PAVE_LIFT: float = 0.015 ## m over the ground
+const KERB: float = 0.06 ## m the kerb stands over the ground
+const CELL: float = 0.4 ## m between the paving's cross lines
+const PLOT_LEVEL: float = 0.3 ## m the ground of the plot may stray from the floor's plane
 const CLEAR: float = 2.45 ## m at least from the middle of any lane
 const TRAIL_CLEAR: float = 6.0 ## m at least from a racing line
 const APART: float = 45.0 ## m between stages
@@ -15,22 +21,26 @@ const REACH: float = 200.0 ## m from a junction: further out, nobody would get o
 const MOUTH_REACH: float = 90.0 ## m from where a trail leaves the road
 const EDGE: float = MaiMahiu.HALF - 40.0 ## m from the middle of the map: beyond, it is unfinished
 const BUSH_MOST: float = 0.45 ## of the ground round about under bush: more is forest
-const LEVEL: float = 0.03 ## m the ground under a shade may stray from a flat floor
-## The shades in turn, with their paint.
+const LEVEL: float = 0.03 ## m the ground under a shelter may stray from a flat floor
+## The stages in turn, with their paint.
 const STYLES: Array[Array] = [
-	[&"county", Color(0.07, 0.36, 0.17)], [&"curved", Color(0.06, 0.34, 0.24)], [&"home", Color(0.4, 0.2, 0.1)],
-	[&"county", Color(0.93, 0.70, 0.04)], [&"county", Color(0.06, 0.22, 0.55)],
+	[&"wing", Color(0.05, 0.38, 0.18)], [&"wing", Color(0.06, 0.26, 0.60)], [&"wing", Color(0.72, 0.23, 0.07)],
+	[&"wing", Color(0.95, 0.68, 0.03)], [&"wing", Color(0.02, 0.40, 0.42)],
 ]
-const EARTH: String = """
+## UV is the place on the stage's plot (metres), along the kerb for kerb stones. UV2.x: 0 blocks,
+## 1 kerb, 2 grass. UV2.y: metres to the tarmac.
+const PAVING: String = """
 shader_type spatial;
-render_mode blend_mix, depth_draw_never, cull_disabled;
+render_mode blend_mix, depth_draw_opaque, cull_disabled;
 
-// The same two textures, tiled alike, as the terrain's dusty verge.
-uniform sampler2D dust : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
-uniform sampler2D gravel : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
-uniform sampler2D dust_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D blocks : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D blocks_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D atlas : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
+uniform float metres = 1.6;
+uniform vec4 bikemark;
+uniform vec4 drain;
 
-varying vec3 at;
+varying vec3 world;
 
 float hash(vec2 p) {
 	return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453);
@@ -43,40 +53,100 @@ float noise(vec2 p) {
 	return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0)), f.x), f.y);
 }
 
+float band(float x, float at, float half_width) {
+	float soft = max(fwidth(x), 0.003);
+	return 1.0 - smoothstep(half_width - soft, half_width + soft, abs(x - at));
+}
+
 void vertex() {
-	at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	vec4 seen = MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
-	seen.xyz *= 0.997;
-	POSITION = PROJECTION_MATRIX * seen;
+	world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	// A little toward the eye, so that the ground never shows through from far off.
+	VERTEX += inverse(mat3(MODEL_MATRIX)) * (CAMERA_POSITION_WORLD - world) * 0.0012;
 }
 
 void fragment() {
-	// UV is the place in the stage's own frame; UV2.x says there is a concrete slab to keep clear of.
-	if (UV2.x > 0.5 && abs(UV.x) < 3.82 && abs(UV.y) < 1.63) {
-		discard;
+	float x = UV.x;
+	float z = UV.y;
+	float broad = noise(world.xz * 0.9);
+	float fine = noise(world.xz * 7.0);
+	float grit = noise(world.xz * 55.0);
+	vec3 murram = vec3(0.34, 0.19, 0.10);
+	vec3 albedo;
+	float rough = 0.88;
+	float metal = 0.0;
+	if (UV2.x > 1.5) {
+		albedo = mix(vec3(0.10, 0.17, 0.035), vec3(0.45, 0.36, 0.12), noise(world.xz * 1.7)) * (0.55 + 0.8 * UV.y);
+		rough = 0.95;
+		// A blade is lit alike from both sides.
+		if (!FRONT_FACING) {
+			NORMAL = -NORMAL;
+		}
+	} else if (UV2.x > 0.5) {
+		// Concrete kerb stones, 600 mm long with a dark joint between.
+		float stone = floor(x / 0.6);
+		albedo = vec3(0.45, 0.43, 0.39) * (0.86 + 0.25 * hash(vec2(stone, 3.0)) + 0.18 * (grit - 0.5));
+		albedo *= 1.0 - 0.7 * band(fract(x / 0.6), 0.0, 0.012) - 0.7 * band(fract(x / 0.6), 1.0, 0.012);
+		albedo = mix(albedo, murram, smoothstep(0.55, 0.9, broad) * 0.4);
+	} else {
+		vec2 st = UV / metres;
+		vec3 block = texture(blocks, st).rgb;
+		NORMAL_MAP = texture(blocks_normal, st).rgb;
+		// Two greys: pale where people stand, dark where the bikes do, and a dark course round the rim.
+		float bays = step(1.68, z);
+		float rim = max(max(step(5.2 - 0.21, abs(x)), step(z, (-2.15) + 0.21)), step(UV2.y, 0.1));
+		vec3 grey = mix(vec3(0.60, 0.57, 0.52), vec3(0.27, 0.27, 0.27), max(bays, rim));
+		grey = mix(grey, vec3(0.46, 0.20, 0.13), step(abs(z - 1.55), 0.1) * (1.0 - rim));
+		albedo = block * grey;
+		// Painted bays: a line between each, one across their backs, the yellow line by the road.
+		float worn = smoothstep(0.12, 0.6, fine * 0.55 + grit * 0.45);
+		float along = step(1.72, z) * step(z, 4.0);
+		float white = 0.0;
+		for (int n = 0; n < 7; n++) {
+			white = max(white, band(x, -3.72 + 1.24 * float(n), 0.035) * along);
+		}
+		white = max(white, band(z, 1.75, 0.035) * step(abs(x), 3.755));
+		// The bike in each bay.
+		float bay = clamp(floor((x + 3.72) / 1.24), 0.0, 5.0);
+		vec2 mark = vec2(x - (-3.1 + 1.24 * bay), z - 4.1) / 0.68 + 0.5;
+		if (mark.x > 0.0 && mark.x < 1.0 && mark.y > 0.0 && mark.y < 1.0 && abs(x) < 3.72) {
+			white = max(white, textureGrad(atlas, bikemark.xy + mark * bikemark.zw, dFdx(UV) / 0.68 * bikemark.zw,
+					dFdy(UV) / 0.68 * bikemark.zw).r);
+		}
+		float yellow = band(UV2.y, 0.19, 0.055);
+		albedo = mix(albedo, vec3(0.78, 0.76, 0.70) * (0.9 + 0.2 * grit), white * worn);
+		albedo = mix(albedo, vec3(0.80, 0.52, 0.02) * (0.9 + 0.2 * grit), yellow * worn);
+		rough = mix(rough, 0.62, max(white, yellow) * worn);
+		// Where bikes swing in from the road and stand: rubber, and drips of oil.
+		float tyres = 0.0;
+		float oil = 0.0;
+		for (int n = 0; n < 6; n++) {
+			float k = float(n);
+			float lane = -3.1 + 1.24 * k + sin(z * (0.5 + 0.11 * k) + k * 2.1) * 0.2 * (z - 2.4)
+					+ (z - 2.4) * (fract(k * 0.37) - 0.5) * 0.35;
+			tyres = max(tyres, band(x, lane, 0.045) * smoothstep(2.2, 3.4, z) * smoothstep(0.25, 0.8, noise(vec2(k * 7.0, z * 1.6))));
+			vec2 drip = vec2(x - (-3.1 + 1.24 * k) + 0.06, (z - 2.55) * 0.7);
+			oil = max(oil, smoothstep(0.17, 0.02, length(drip) - 0.07 * noise(world.xz * 13.0)) * step(0.3, hash(vec2(k, 11.0))));
+		}
+		albedo *= 1.0 - 0.34 * tyres - 0.45 * oil;
+		rough = mix(rough, 0.45, oil);
+		// Murram walked and ridden in from the sides.
+		float near_edge = max(smoothstep(5.2 - 1.1, 5.2, abs(x)), smoothstep((-2.15) + 0.8, (-2.15), z));
+		near_edge = max(near_edge, smoothstep(0.55, 0.0, UV2.y));
+		float dust = smoothstep(0.42, 0.95, broad * 0.6 + fine * 0.4 + near_edge * 0.34) * 0.6;
+		albedo = mix(albedo, murram * (0.85 + 0.3 * grit), dust);
+		// The drain's iron grate.
+		vec2 grate = vec2(x + 4.35, z - 3.75) / 0.42 + 0.5;
+		if (grate.x > 0.0 && grate.x < 1.0 && grate.y > 0.0 && grate.y < 1.0) {
+			albedo = textureLod(atlas, drain.xy + grate * drain.zw, 1.0).rgb;
+			metal = 0.6;
+			rough = 0.5;
+			NORMAL_MAP = vec3(0.5, 0.5, 1.0);
+		}
 	}
-	float broad = noise(at.xz * 0.7);
-	float ragged = noise(at.xz * 2.6);
-	vec3 ground = mix(texture(dust, at.xz / 3.0).rgb, texture(gravel, at.xz / 2.6).rgb, smoothstep(0.4, 0.75, noise(at.xz * 1.3)));
-	ground *= mix(vec3(1.0, 0.93, 0.86), vec3(0.86, 0.87, 0.9), broad);
-	// Tyre marks: where bikes swing in from the road and stop.
-	float mark = 0.0;
-	for (int n = 0; n < 6; n++) {
-		float k = float(n);
-		float lane = -2.9 + k * 1.15 + sin(UV.y * (0.6 + 0.1 * k) + k * 2.1) * 0.35 + (UV.y - 2.0) * (fract(k * 0.37) - 0.5) * 0.5;
-		mark = max(mark, (1.0 - smoothstep(0.025, 0.07, abs(UV.x - lane))) * smoothstep(0.9, 2.2, UV.y) * noise(vec2(k * 7.0, UV.y * 1.7)));
-	}
-	ground *= 1.0 - 0.38 * mark;
-	// Loose stones, each in its own little square, some dark and some pale.
-	vec2 cell = floor(at.xz * 9.0);
-	vec2 spot = vec2(hash(cell + 3.1), hash(cell + 8.7)) * 0.5 + 0.25;
-	float stone = step(0.86, hash(cell)) * (1.0 - smoothstep(0.12, 0.24, length(fract(at.xz * 9.0) - spot)));
-	ground = mix(ground, ground * (0.55 + 1.1 * hash(cell + 1.7)), stone);
-	ALBEDO = ground;
-	NORMAL_MAP = texture(dust_normal, at.xz / 3.0).rgb;
-	ROUGHNESS = 0.95;
-	SPECULAR = 0.2;
-	ALPHA = clamp(COLOR.a * 1.7 - (broad * 0.45 + ragged * 0.3), 0.0, 1.0);
+	ALBEDO = albedo;
+	ROUGHNESS = rough;
+	METALLIC = metal;
+	SPECULAR = 0.3;
 }
 """
 
@@ -102,7 +172,7 @@ static func fill(traffic: Traffic) -> void:
 			traffic.parked.append(v)
 
 
-## The stages of a map: {"kind", "paint", "frame" (of the shade), "road" (half its width), "piece",
+## The stages of a map: {"kind", "paint", "frame" (of the shelter), "road" (half its width), "piece",
 ## "anchor", "bikes"}. People get off at junctions and where a track leaves the road, so a stage is
 ## near one of those, two at the most and then on different roads.
 static func places(traffic: Traffic) -> Array[Dictionary]:
@@ -187,7 +257,7 @@ static func _bush_about(traffic: Traffic, centre: Vector2, ahead: Vector2) -> fl
 	return total / count
 
 
-## The shade's floor, fitted to the ground and facing `ahead`, or null where the ground is not flat.
+## The shelter's floor, fitted to the ground and facing `ahead`, or null where the ground is not flat.
 static func _floor(traffic: Traffic, centre: Vector2, ahead: Vector2) -> Variant:
 	var across := Vector2(-ahead.y, ahead.x)
 	var samples: Array[Vector3] = [] # across, ahead, height
@@ -221,14 +291,14 @@ static func _floor(traffic: Traffic, centre: Vector2, ahead: Vector2) -> Variant
 	return Transform3D(Basis(x_axis, up, z_axis), Vector3(centre.x, middle + 0.02, centre.y))
 
 
-## Whether the whole plot, from behind the shade to the tarmac, is clear of lanes, trails and
+## Whether the whole plot, from behind the shelter to the tarmac, is clear of lanes, trails and
 ## crossings, and no step from the road.
 static func _free(traffic: Traffic, frame: Transform3D) -> bool:
-	for x: float in [-4.4, -2.9, -1.45, 0.0, 1.45, 2.9, 4.4]:
-		for z: float in [-1.8, -0.4, 1.0, 2.4, 3.6, SETBACK - 0.2]:
+	for x: float in [-5.3, -4.4, -2.9, -1.45, 0.0, 1.45, 2.9, 4.4, 5.3]:
+		for z: float in [-2.2, -0.4, 1.0, 2.4, 3.6, SETBACK - 0.2]:
 			var p: Vector3 = frame * Vector3(x, 0.0, z)
 			var ground: float = float(traffic._height.call(p))
-			if absf(ground - p.y) > 0.3:
+			if absf(ground - p.y) > PLOT_LEVEL:
 				return false
 			p.y = ground
 			if not traffic.net.near(p, CLEAR).is_empty():
@@ -245,20 +315,20 @@ static func _free(traffic: Traffic, frame: Transform3D) -> bool:
 	return true
 
 
-## Two to six of them in front of the shade, nose to the road, none quite in line.
+## Two to six of them in the painted bays, nose to the road, none quite in line.
 static func _bikes(traffic: Traffic, frame: Transform3D, seed_value: int) -> Array[Dictionary]:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value
-	var places_: Array[float] = [-3.1, -1.9, -0.65, 0.6, 1.85, 3.1]
+	var places_: Array[float] = [-3.1, -1.86, -0.62, 0.62, 1.86, 3.1]
 	var wanted: int = rng.randi_range(2, 6)
 	var bikes: Array[Dictionary] = []
 	for n: int in wanted:
 		var x: float = places_.pop_at(rng.randi_range(0, places_.size() - 1))
-		var at: Vector3 = frame * Vector3(x, 0.0, rng.randf_range(2.6, 3.0))
+		var at: Vector3 = frame * Vector3(x, 0.0, rng.randf_range(2.68, 2.85))
 		at.y = float(traffic._height.call(at))
 		var ahead := Vector3(frame.basis.z.x, 0.0, frame.basis.z.z).normalized()
 		# The first always has its rider by it; one in three of the rest has stepped away.
-		bikes.append({"at": at, "face": ahead.rotated(Vector3.UP, rng.randf_range(-0.45, 0.45)),
+		bikes.append({"at": at, "face": ahead.rotated(Vector3.UP, rng.randf_range(-0.12, 0.12)),
 				"stage": 2 if n > 0 and rng.randf() < 0.33 else 1,
 				"colour": rng.randi_range(0, BodaMeshes.VARIANTS - 1)})
 	return bikes
@@ -269,47 +339,153 @@ static func clearings(traffic: Traffic) -> PackedVector3Array:
 	var found := PackedVector3Array()
 	for stage: Dictionary in traffic.stages:
 		var frame: Transform3D = stage["frame"]
-		for x: float in [-4.0, -2.0, 0.0, 2.0, 4.0]:
-			for z: float in [-1.8, 0.8, 3.4]:
+		for x: float in [-5.0, -2.5, 0.0, 2.5, 5.0]:
+			for z: float in [-1.9, 0.8, 3.5]:
 				var p: Vector3 = frame * Vector3(x, 0.0, z)
 				found.append(Vector3(p.x, p.z, 2.8))
 	return found
 
 
-## Trampled red earth from each shade out to the tarmac, ragged at its edges.
-static func earth(traffic: Traffic) -> MeshInstance3D:
-	const CELL: float = 0.4
+## The block paving of every stage, from behind the shelter to the edge of the tarmac, lying on the
+## ground, with kerb stones round the back and ends and grass coming up beyond them.
+static func paving(traffic: Traffic) -> MeshInstance3D:
+	var mesh := MeshInstance3D.new()
+	mesh.name = "StagePaving"
+	if traffic.stages.is_empty():
+		return mesh
 	var tool_ := SurfaceTool.new()
 	tool_.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for stage: Dictionary in traffic.stages:
-		var frame: Transform3D = stage["frame"]
-		var slab := Vector2(float(stage["kind"] != &"home"), 0.0)
-		for column: int in 28:
-			for row: int in 17:
-				for corner: Vector2i in [Vector2i(0, 0), Vector2i(1, 1), Vector2i(1, 0), Vector2i(0, 0), Vector2i(0, 1),
-						Vector2i(1, 1)]:
-					var x: float = -5.6 + (column + corner.x) * CELL
-					var z: float = -2.0 + (row + corner.y) * CELL
-					var strength: float = minf(1.0 - smoothstep(3.4, 5.6, absf(x)), smoothstep(-2.0, -1.0, z))
-					strength *= 1.0 - smoothstep(SETBACK - 0.1, SETBACK + 0.15, z)
-					var p: Vector3 = frame * Vector3(x, 0.0, z)
-					p.y = float(traffic._height.call(p)) + 0.008
-					tool_.set_color(Color(1.0, 1.0, 1.0, strength))
-					tool_.set_normal(Vector3.UP)
-					tool_.set_tangent(Plane(1.0, 0.0, 0.0, 1.0))
-					tool_.set_uv(Vector2(x, z))
-					tool_.set_uv2(slab)
-					tool_.add_vertex(p)
-	var patch := MeshInstance3D.new()
-	patch.name = "StageEarth"
-	if not traffic.stages.is_empty():
-		var shader := Shader.new()
-		shader.code = EARTH
-		var material := ShaderMaterial.new()
-		material.shader = shader
-		for texture: Array in [["dust", "dust_albedo"], ["gravel", "gravel_albedo"], ["dust_normal", "dust_normal"]]:
-			material.set_shader_parameter(texture[0], load(MaiMahiu.TEXTURE_DIR.path_join("%s.webp" % texture[1])))
-		material.render_priority = -2
-		patch.mesh = tool_.commit()
-		patch.mesh.surface_set_material(0, material)
-	return patch
+	for n: int in traffic.stages.size():
+		_pave(tool_, traffic, traffic.stages[n], 90 + n)
+	var shader := Shader.new()
+	shader.code = PAVING
+	var material := ShaderMaterial.new()
+	material.shader = shader
+	var made: Dictionary = BodaStage.info()
+	for map: Array in [["blocks", "paving_colour"], ["blocks_normal", "paving_normal"], ["atlas", "atlas_colour"]]:
+		material.set_shader_parameter(map[0], load(BodaStage.DIR.path_join("%s.png" % map[1])))
+	material.set_shader_parameter(&"metres", float(made["paving_metres"]))
+	for rect: String in ["bikemark", "drain"]:
+		var r: Array = made[rect]
+		material.set_shader_parameter(rect, Vector4(r[0], r[1], r[2], r[3]))
+	tool_.generate_tangents()
+	mesh.mesh = tool_.commit()
+	mesh.mesh.surface_set_material(0, material)
+	return mesh
+
+
+## Where the tarmac begins, straight ahead of the point x along the stage.
+static func road_edge(traffic: Traffic, stage: Dictionary, line: PackedVector2Array, x: float) -> float:
+	var frame: Transform3D = stage["frame"]
+	var half: float = stage["road"]
+	var low: float = 3.0
+	var high: float = 6.5
+	for n: int in 20:
+		var z: float = (low + high) * 0.5
+		var p: Vector3 = frame * Vector3(x, 0.0, z)
+		var here := Vector2(p.x, p.z)
+		var away: float = INF
+		for i: int in line.size() - 1:
+			away = minf(away, here.distance_to(Geometry2D.get_closest_point_to_segment(here, line[i], line[i + 1])))
+		if away > half:
+			low = z
+		else:
+			high = z
+	return (low + high) * 0.5
+
+
+## A point of the plot laid on the ground, `lift` above it.
+static func _ground(traffic: Traffic, frame: Transform3D, x: float, z: float, lift: float) -> Vector3:
+	var p: Vector3 = frame * Vector3(x, 0.0, z)
+	p.y = float(traffic._height.call(p)) + lift
+	return p
+
+
+static func _corner(tool_: SurfaceTool, at: Vector3, uv: Vector2, kind: float, to_road: float,
+		normal: Vector3 = Vector3.UP) -> void:
+	tool_.set_normal(normal)
+	tool_.set_uv(uv)
+	tool_.set_uv2(Vector2(kind, to_road))
+	tool_.add_vertex(at)
+
+
+## A quad of four corners (0 1 over 2 3), turned so that its lit side faces `facing`.
+static func _quad(tool_: SurfaceTool, at: Array, uv: Array, kind: float, to_road: Array, facing: Vector3) -> void:
+	var out: Vector3 = (at[2] - at[0]).cross(at[1] - at[0]).normalized()
+	var order: Array = [0, 1, 3, 0, 3, 2]
+	if out.dot(facing) < 0.0:
+		out = -out
+		order = [1, 0, 2, 1, 2, 3]
+	for i: int in order:
+		_corner(tool_, at[i], uv[i], kind, to_road[i], out)
+
+
+static func _pave(tool_: SurfaceTool, traffic: Traffic, stage: Dictionary, seed_value: int) -> void:
+	var frame: Transform3D = stage["frame"]
+	var line: PackedVector2Array = RoadMarkings._even(traffic.net.pieces[stage["piece"]]["points"], 1.0)
+	var near := PackedVector2Array()
+	for p: Vector2 in line:
+		if p.distance_to(Vector2(frame.origin.x, frame.origin.z)) < 18.0:
+			near.append(p)
+	var columns: Array[float] = []
+	var edges: PackedFloat32Array = []
+	var across: int = int(ceil(PAVE_HALF * 2.0 / CELL))
+	for c: int in across + 1:
+		columns.append(-PAVE_HALF + PAVE_HALF * 2.0 * c / across)
+		edges.append(road_edge(traffic, stage, near, columns[c]))
+	var rows: int = int(ceil((SETBACK - PAVE_BACK) / CELL))
+	for c: int in across:
+		for r: int in rows:
+			var at: Array = []
+			var uv: Array = []
+			var to_road: Array = []
+			for corner: Vector2i in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1)]:
+				var x: float = columns[c + corner.x]
+				var z: float = lerpf(PAVE_BACK, edges[c + corner.x], float(r + corner.y) / rows)
+				at.append(_ground(traffic, frame, x, z, PAVE_LIFT))
+				uv.append(Vector2(x, z))
+				to_road.append(edges[c + corner.x] - z)
+			_quad(tool_, at, uv, 0.0, to_road, Vector3.UP)
+	# Kerb stones along the back and both ends; a face going down hides any fall of the land.
+	var runs: Array = [[Vector2(-PAVE_HALF, PAVE_BACK), Vector2(PAVE_HALF, PAVE_BACK), Vector2(0.0, -1.0)],
+			[Vector2(-PAVE_HALF, edges[0] - 0.35), Vector2(-PAVE_HALF, PAVE_BACK), Vector2(-1.0, 0.0)],
+			[Vector2(PAVE_HALF, PAVE_BACK), Vector2(PAVE_HALF, edges[across] - 0.35), Vector2(1.0, 0.0)]]
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value
+	for run: Array in runs:
+		var from: Vector2 = run[0]
+		var to: Vector2 = run[1]
+		var out: Vector2 = run[2]
+		var length: float = from.distance_to(to)
+		var steps: int = int(ceil(length / CELL))
+		for s: int in steps:
+			var a: Vector2 = from.lerp(to, float(s) / steps)
+			var b: Vector2 = from.lerp(to, float(s + 1) / steps)
+			var u := Vector2(length * s / steps, length * (s + 1) / steps)
+			# inner foot, inner top, outer top, outer foot
+			var section: Array = [[0.0, PAVE_LIFT], [0.012, KERB], [0.13, KERB], [0.145, -0.2]]
+			var outward: Vector3 = frame.basis.x * out.x + frame.basis.z * out.y
+			var facing: Array[Vector3] = [Vector3.UP - outward, Vector3.UP, outward]
+			for k: int in 3:
+				var p0: Array = section[k]
+				var p1: Array = section[k + 1]
+				_quad(tool_, [_ground(traffic, frame, a.x + out.x * p0[0], a.y + out.y * p0[0], p0[1]),
+						_ground(traffic, frame, b.x + out.x * p0[0], b.y + out.y * p0[0], p0[1]),
+						_ground(traffic, frame, a.x + out.x * p1[0], a.y + out.y * p1[0], p1[1]),
+						_ground(traffic, frame, b.x + out.x * p1[0], b.y + out.y * p1[0], p1[1])],
+						[Vector2(u.x, k * 0.1), Vector2(u.y, k * 0.1), Vector2(u.x, k * 0.1 + 0.1), Vector2(u.y, k * 0.1 + 0.1)],
+						1.0, [9.0, 9.0, 9.0, 9.0], facing[k])
+		# Tufts of grass against the outer face.
+		for t: int in int(length * 5.0):
+			var along: Vector2 = from.lerp(to, rng.randf()) + out * rng.randf_range(0.14, 0.34)
+			var tall: float = rng.randf_range(0.07, 0.2)
+			for blade: int in 6:
+				var turn: float = rng.randf() * TAU
+				var lean := Vector2(cos(turn), sin(turn))
+				var foot: Vector2 = along + lean * rng.randf_range(0.0, 0.05)
+				var wide := Vector2(-lean.y, lean.x) * 0.007
+				var tip: Vector2 = foot + lean * tall * rng.randf_range(0.2, 0.8)
+				var high: float = tall * rng.randf_range(0.6, 1.2)
+				_corner(tool_, _ground(traffic, frame, foot.x - wide.x, foot.y - wide.y, 0.0), Vector2(turn, 0.0), 2.0, 9.0)
+				_corner(tool_, _ground(traffic, frame, foot.x + wide.x, foot.y + wide.y, 0.0), Vector2(turn, 0.0), 2.0, 9.0)
+				_corner(tool_, _ground(traffic, frame, tip.x, tip.y, high), Vector2(turn, 1.0), 2.0, 9.0)
