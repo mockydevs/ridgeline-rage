@@ -59,6 +59,7 @@ var _absorb_speed: float = 0.0
 var _pitch: float = 0.0
 var _pitch_rate: float = 0.0
 var _jolt: Vector3 = Vector3.ZERO
+var _wind: float = 0.0
 var _curl: PackedFloat32Array = [1.0, 1.0] ## how closed each hand is
 var _lever_curl: PackedFloat32Array = [1.0, 1.0] ## and the two fingers that work the lever
 
@@ -360,6 +361,7 @@ func _load_model() -> void:
 		to_figure = _relative(skeleton)
 	pose = RiderPose.new()
 	pose.bind(skeleton, to_figure)
+	_wind = 0.0
 	_dress()
 	set_detail(_detail)
 
@@ -393,6 +395,10 @@ static func _ease(value: float, target: float, rate: float, dt: float) -> float:
 ## Hands and feet at work, and what they work: the levers move and the engine shakes the bars before the
 ## grips are read. The bike keeps no shake once its rider is off it.
 func _work_controls(dt: float) -> void:
+	var wind: float = smoothstep(4.0, 30.0, _bike.linear_velocity.length())
+	if _dressed and _detail < 2 and absf(wind - _wind) > 0.03:
+		_wind = wind
+		RiderLook.set_wind(_model, wind)
 	if _detail > 0:
 		if controls.shake != Vector3.ZERO or controls.pull != Vector2.ZERO:
 			controls.reset(_bike.drivetrain.gear)
@@ -473,7 +479,8 @@ func _think(dt: float) -> void:
 	stand = maxf(stand, 1.0 if airborne else 0.0)
 	stand = maxf(stand, _stands_always)
 	stand = maxf(stand, maxf(wheelie, maxf(descent, 0.75 * climb)))
-	stand = maxf(stand, 0.6 * brake * smoothstep(6.0, 12.0, speed))
+	# Off the seat for the brakes on a trail bike; on a bench the arms and knees do it.
+	stand = maxf(stand, 0.6 * brake * smoothstep(6.0, 12.0, speed) * (1.0 - 0.85 * maxf(_upright, 0.0)))
 	stand = maxf(stand, preload_)
 	stand *= 1.0 - 0.8 * absf(corner)
 

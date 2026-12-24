@@ -24,6 +24,8 @@ const SURFACE_MAPS: Dictionary[String, Array] = {
 	"rubber": ["rubber", 2.0, 0.7],
 	"metal": ["metal_brushed", 2.0, 0.4],
 }
+## Which pieces flutter, and how much.
+const LOOSE: Dictionary[String, float] = {"jersey": 1.0, "jersey_accent": 1.0, "trousers": 0.65, "trousers_accent": 0.65}
 const SLOTS: PackedStringArray = ["helmet", "helmet_accent", "goggle_lens", "jersey", "jersey_accent",
 	"armour", "trousers", "trousers_accent", "gloves", "boots", "rubber", "metal", "skin"]
 const DIGITS: PackedStringArray = [
@@ -47,6 +49,8 @@ uniform float normal_depth = 0.6;
 uniform float dirt = 0.0;
 uniform vec4 dust : source_color;
 uniform bool beads = false;
+uniform float cloth = 0.0; // how loose this piece hangs
+instance uniform float wind = 0.0; // 0 still air, 1 flat out
 
 // Bead-inspired band: white and blue borders round a run of red and yellow points on black.
 vec3 bead_colour(float around, float across) {
@@ -60,6 +64,22 @@ vec3 bead_colour(float around, float across) {
 	if (point + middle < 4.0) { return vec3(0.50, 0.02, 0.01); }
 	if (point + middle < 5.0) { return vec3(0.82, 0.80, 0.74); }
 	return middle < 1.0 ? vec3(0.01, 0.16, 0.05) : vec3(0.012);
+}
+
+// Loose cloth ripples in the wind. Only ever inwards, so that it stays under the armour.
+void vertex() {
+	float blown = cloth * wind;
+	if (blown > 0.01) {
+		vec3 one = vec3(9.0, 23.0, 31.0);
+		vec3 two = vec3(-17.0, 38.0, 19.0);
+		float a = dot(VERTEX, one) - TIME * 47.0;
+		float b = dot(VERTEX, two) - TIME * 71.0;
+		float gust = 0.65 + 0.35 * sin(TIME * 3.1 + VERTEX.y * 4.0) * sin(TIME * 1.3);
+		float depth = 0.0035 * blown * gust;
+		vec3 slope = (cos(a) * one + cos(b) * two) * depth * 1.4;
+		VERTEX += NORMAL * (0.5 * sin(a) + 0.5 * sin(b) - 1.0) * depth;
+		NORMAL = normalize(NORMAL - slope + NORMAL * dot(NORMAL, slope));
+	}
 }
 
 void fragment() {
@@ -194,6 +214,12 @@ func apply_to(rider: Node3D) -> void:
 		skeletons[0].add_child(RiderCorrectives.new())
 
 
+## How hard the wind of the ride pulls at the clothes, 0..1.
+static func set_wind(rider: Node3D, wind: float) -> void:
+	for mesh: MeshInstance3D in _lods(rider, "Rider"):
+		mesh.set_instance_shader_parameter(&"wind", wind)
+
+
 ## Shows one level: 0 close up, 1 nearby, 2 far off (which also stops the joint correction).
 static func set_detail(rider: Node3D, level: int) -> void:
 	for group: String in GROUPS:
@@ -246,6 +272,7 @@ func _material(slot: String, base: BaseMaterial3D) -> Material:
 	material.set_shader_parameter(&"metallic_value", base.metallic)
 	material.set_shader_parameter(&"dirt", dirt)
 	material.set_shader_parameter(&"dust", DUST)
+	material.set_shader_parameter(&"cloth", LOOSE.get(slot, 0.0))
 	if SURFACE_MAPS.has(slot):
 		var maps: Array = SURFACE_MAPS[slot]
 		material.set_shader_parameter(&"normal_map", load(TEXTURES + maps[0] + "_normal.jpg"))

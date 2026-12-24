@@ -33,6 +33,7 @@ var _dab_wanted: float = 0.0
 var _dab_left: float = 0.0
 var _halted: float = 0.0 ## s the bike has all but stood still
 var _rests: bool = false ## a foot is down because the bike stands
+var _unhurried: bool = false ## and has not come all the way up again
 var _phase: float = 0.0
 var _lean: float = 0.0
 var _lean_rate: float = 0.0
@@ -62,6 +63,7 @@ func reset(seed_: int, lean: float) -> void:
 	_dab_left = 0.0
 	_halted = 0.0
 	_rests = false
+	_unhurried = false
 	effort = 0.0
 	breath = 0.0
 	_phase = _random.randf_range(0.0, TAU)
@@ -165,10 +167,20 @@ func update(dt: float, lean: float, speed: float, jolt: Vector3, load_: float, r
 			_rests = true
 			_dab_wanted = -1.0
 			_dab_left = 0.05
+	elif absf(lean) > 0.3:
+		_halted = 0.0
+		_unhurried = false
+		_rests = false
 	else:
 		_halted = 0.0
 		_rests = false
-	dab = lerpf(dab, _dab_wanted if _dab_left > 0.0 else 0.0, 1.0 - exp(-9.0 * dt))
+	# Quick when it saves a fall; put down and taken up without hurry when the bike just stops.
+	var asked: float = _dab_wanted if _dab_left > 0.0 else 0.0
+	if _rests or _unhurried:
+		_unhurried = _rests or absf(dab) > 0.02
+		dab = move_toward(dab, asked, 2.3 * dt)
+	else:
+		dab = lerpf(dab, asked, 1.0 - exp(-9.0 * dt))
 
 	var working: float = clampf(rough * 0.9 + absf(lean) * 0.4 + absf(speed) / 60.0 + _wobble, 0.0, 1.0)
 	# Wind is lost far faster than it comes back.
