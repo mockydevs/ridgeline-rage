@@ -102,6 +102,21 @@ func set_detail(level: int) -> void:
 		_apply_meshes()
 
 
+## Makes the meshes of every detail level now, behind a loading screen: made when first wanted, a
+## level costs more than a tenth of a second in the middle of a ride.
+func prepare_details() -> void:
+	var now: int = _detail
+	for level: int in [2, 1, 0]:
+		if _meshes[level].is_empty():
+			set_detail(level)
+	set_detail(now)
+
+
+## Whether switching to this level would build nothing.
+func has_detail(level: int) -> bool:
+	return not _meshes[level].is_empty()
+
+
 func pose(steer_angle: float, front_compression: float, rear_compression: float, front_spin: float,
 		rear_spin: float) -> void:
 	_steer_angle = steer_angle
