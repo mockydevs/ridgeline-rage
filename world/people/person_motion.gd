@@ -58,6 +58,7 @@ var _off: PackedVector3Array = [Vector3.ZERO, Vector3.ZERO]
 var _stepping: PackedFloat32Array = [-1.0, -1.0] ## s into a step on the spot
 var _from: PackedVector3Array = [Vector3.ZERO, Vector3.ZERO]
 var _aim: PackedFloat32Array = [0.0, 0.0] ## rad, in the world: where a planted foot points, against the body
+var _turned: PackedFloat32Array = [0.0, 0.0] ## rad the hips and the stance turn each foot in the pose
 var _twist: PackedFloat32Array = [0.0, 0.0] ## rad each foot is turned from where the recording has it
 var _was := Vector3.INF
 var _hands := Vector2.INF
@@ -341,6 +342,7 @@ func _bend(pose: Array[Transform3D], delta: float) -> void:
 	life.step(delta, _speed, push, turning, wanted, _water > 0.5)
 	var lean: Vector2 = life.lean
 	_look = lerpf(_look, clampf(turning * 0.16, -0.55, 0.55), ease)
+	_turned.fill(0.0)
 	var hips: int = _index("Hips")
 	if lean.length() > 0.002:
 		# About the feet, so that these stay where they are.
@@ -358,7 +360,9 @@ func _bend(pose: Array[Transform3D], delta: float) -> void:
 			_turn(pose, _index("Spine"), Quaternion(Vector3.UP, _behind * 0.55))
 			_turn(pose, _index("Chest"), Quaternion(Vector3.UP, _behind * 0.75))
 		for side: int in 2:
-			_turn(pose, _chain[side * 3 + 2], Quaternion(Vector3.UP, (life.toes_out[side] - 0.08) * (1.0 if side == 0 else -1.0) * (1.0 - _strides)))
+			var out: float = (life.toes_out[side] - 0.08) * (1.0 if side == 0 else -1.0) * (1.0 - _strides)
+			_turn(pose, _chain[side * 3 + 2], Quaternion(Vector3.UP, out))
+			_turned[side] = out - (_behind if absf(_behind) > 0.004 else 0.0)
 		life.shape(func(bone: StringName, by: Quaternion) -> void: _turn(pose, _index(bone), by), _strides, smoothstep(RUNS.x, RUNS.y, _speed))
 	if absf(_look) > 0.005 and close:
 		_turn(pose, _index("Neck"), Quaternion(Vector3.UP, _look * 0.4))
@@ -372,6 +376,10 @@ func _hold_feet(pose: Array[Transform3D], planted: int, delta: float) -> void:
 	var hips: int = _index("Hips")
 	var stands: bool = _stands
 	var yaw: float = atan2(world.basis.z.x, world.basis.z.z)
+	# Where each foot of the pose points: the hips and the stance turn it as well as the body.
+	var points: PackedFloat32Array = [0.0, 0.0]
+	for side: int in 2:
+		points[side] = yaw + _turned[side]
 	var hurry: float = clampf(absf(turning) / 4.0, 0.0, 1.0)
 	var step_s: float = lerpf(STEP_S, STEP_QUICK, hurry)
 	# Turning, a foot is put down ahead of the body, to where that will be.
@@ -380,7 +388,7 @@ func _hold_feet(pose: Array[Transform3D], planted: int, delta: float) -> void:
 		# Stopped with both feet in the air: the lower one lands first.
 		var first: int = 0 if _global(pose, _toes[0]).origin.y < _global(pose, _toes[1]).origin.y else 1
 		_held[first] = true
-		_aim[first] = yaw + _twist[first]
+		_aim[first] = points[first] + _twist[first]
 		_lock[first] = world * (_global(pose, _toes[first]).origin + life.stance[first] * (1.0 - _strides)) + _off[first]
 	var goals: PackedVector3Array = [Vector3.ZERO, Vector3.ZERO]
 	var rises: PackedFloat32Array = [0.0, 0.0]
@@ -394,34 +402,34 @@ func _hold_feet(pose: Array[Transform3D], planted: int, delta: float) -> void:
 		if _stepping[side] >= 0.0:
 			_stepping[side] += delta
 			var done: float = clampf(_stepping[side] / step_s, 0.0, 1.0)
-			_twist[side] = lerpf(angle_difference(yaw, _aim[side]), lead, smoothstep(0.0, 1.0, done))
+			_twist[side] = lerpf(angle_difference(points[side], _aim[side]), lead, smoothstep(0.0, 1.0, done))
 			goal = _from[side].lerp(foot, smoothstep(0.0, 1.0, done))
 			lift = sin(done * PI) * STEP_HIGH * clampf(Vector2(_from[side].x - foot.x, _from[side].z - foot.z).length() / 0.15, 0.2, 1.0)
 			if done >= 1.0 or not stands:
 				_stepping[side] = -1.0
 				_held[side] = stands
 				_lock[side] = goal
-				_aim[side] = yaw + _twist[side]
+				_aim[side] = points[side] + _twist[side]
 				_off[side] = goal - foot
 				if stands:
 					life.lands(0.12)
 		elif stands and not _held[side]:
 			# The leg that was swinging comes to stand beside the other one.
 			_stepping[side] = 0.0
-			_aim[side] = yaw + _twist[side]
+			_aim[side] = points[side] + _twist[side]
 			_from[side] = foot + _off[side]
 			goal = _from[side]
 		elif down:
 			if not _held[side]:
 				_held[side] = true
-				_aim[side] = yaw + _twist[side]
+				_aim[side] = points[side] + _twist[side]
 				_lock[side] = foot + _off[side]
 				if delta > 0.0 and _speed > STANDS:
 					life.lands(minf(0.13 * _speed, 0.62))
 			goal = _lock[side]
 			# It keeps pointing where it was put down, and turns on its ball only when the leg can no more.
-			_twist[side] = clampf(angle_difference(yaw, _aim[side]), -TWISTS.y, TWISTS.y)
-			_aim[side] = yaw + _twist[side]
+			_twist[side] = clampf(angle_difference(points[side], _aim[side]), -TWISTS.y, TWISTS.y)
+			_aim[side] = points[side] + _twist[side]
 			var away: float = Vector2(goal.x - foot.x, goal.z - foot.z).length()
 			# Left far behind it comes up as soon as the other foot is about to land.
 			var free: bool = _stepping[1 - side] < 0.0 or away > SLIPS and _stepping[1 - side] > step_s * (0.6 if away < SLIPS * 2.2 else 0.25)

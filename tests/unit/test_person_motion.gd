@@ -248,8 +248,11 @@ func test_many_people_are_cheap() -> void:
 ## Half a turn on the spot: a planted foot neither slides nor spins, the head goes first, the hips last,
 ## and the feet end where they belong.
 func test_turning_on_the_spot() -> void:
-	for quick: float in [2.2, 4.8]:
+	# Everybody shifts their weight at their own moments: some of these do it during the turn.
+	for one: int in 8:
+		var quick: float = [2.2, 4.8][one % 2]
 		var person: Person = _person()
+		person.motion.life.setup(one)
 		for i: int in 120:
 			person._process(STEP)
 		var rate: float = 0.0
@@ -290,8 +293,8 @@ func test_turning_on_the_spot() -> void:
 		print("     half a turn at %.1f rad/s: %d steps, planted feet spin %.0f degrees in all and slide %.1f mm a frame, shoulders %.0f degrees ahead, toes %.0f degrees out at the end" % [
 				quick, steps, rad_to_deg(spun), slid * 1000.0, rad_to_deg(ahead), rad_to_deg(last)])
 		check_between(float(steps), 3.0, 12.0, "small steps")
-		# Fast, people turn a little on the ball of the foot; with the body it would be over 3 rad.
-		check(spun < (0.6 if quick < 3.0 else 1.2), "a planted foot does not spin: %.2f rad" % spun)
+		# With the body it would be over 3 rad.
+		check(spun < (0.3 if quick < 3.0 else 0.45), "a planted foot does not spin: %.2f rad" % spun)
 		check(slid < 0.005, "nor slide: %.4f m" % slid)
 		check(ahead > 0.08, "the shoulders go before the hips: %.2f rad" % ahead)
 		check(last < 0.45, "both feet point to the front in the end: %.2f rad" % last)
