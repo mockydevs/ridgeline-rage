@@ -300,7 +300,7 @@ func _start_tasks(most: int) -> void:
 
 func _wait(record: _Record) -> void:
 	if record.task >= 0:
-		WorkerThreadPool.wait_for_task_completion(record.task)
+		Workers.finish(record.task)
 		record.task = -1
 		_running -= 1
 

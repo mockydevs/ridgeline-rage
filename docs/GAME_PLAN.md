@@ -3,6 +3,8 @@
 Off-road motorcycle combat racing in the Kenyan highlands, for Windows, macOS and Linux.
 Plan date: 23 December 2026. Status: Milestone 1 in progress.
 
+**New direction, 24 December 2026:** the game grows from a race into a journey through Kenya: driving, the train to Mombasa, parks with animals, towns by the lake and the sea. [TEMBEA_KENYA.md](TEMBEA_KENYA.md) leads; where the two differ, it counts. What follows stays the plan for the bikes, races, people and missions inside that journey.
+
 ## 1. The game in one page
 
 You race enduro bikes down mountain trails against rivals who punch, kick and shove. The trail is as dangerous as they are: loose gravel, mud, rock steps, cliffs, jumps and weather. Win money, buy better bikes, make enemies, and move on to harder mountains.
@@ -712,7 +714,8 @@ Current defaults.
 | Violence | Hard hits, no gore | Milestone 3 |
 | Buy bike/rider models? | Not until the slice | Milestone 3 |
 | Can players kill wild animals? | Decided: yes, predators, in self-defence only, without gore or reward | Done |
-| Final name | Ridgeline Rage as placeholder | Milestone 5 |
+| Final name | Ridgeline Rage as placeholder; a name that fits the journey is needed | Milestone 5 |
+| Racing game or travel game? | Travel through Kenya, with racing inside it (24 December 2026) | Decided |
 | Mac for testing | Borrow or rent | Milestone 8 |
 | Community map packs | Free, data only | Milestone 6C |
 | Official map packs: free or paid | Undecided | Milestone 6C |

@@ -212,3 +212,21 @@ func test_every_stage_has_a_shade_on_level_clear_ground() -> void:
 		check(grown == 0, "%d plants inside the plot at %s" % [grown, frame.origin.round()])
 	traffic.free()
 	map.free()
+
+
+## Would stand still for ever if the main thread only waited: the worker needs it to answer for the
+## rendering server.
+func test_a_ride_left_at_once_does_not_wait_for_all_the_looks() -> void:
+	BodaMeshes.settle()
+	BodaMeshes._looks = {}
+	BodaMeshes.warm_apart()
+	await physics_steps(2)
+	BodaMeshes.stop()
+	check(not BodaMeshes.baking(), "the worker has stopped")
+	var made: int = BodaMeshes._looks.size()
+	print("  %d looks made before it was stopped" % made)
+	check(made < BodaMeshes.VARIANTS * BodaMeshes.UPRIGHT.size(), "stopped early")
+	BodaMeshes.warm_apart()
+	check(BodaMeshes.baking() or BodaMeshes._warmed(), "the next ride goes on with it")
+	BodaMeshes.settle()
+	check(BodaMeshes._warmed(), "and makes the rest")

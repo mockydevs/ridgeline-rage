@@ -179,7 +179,7 @@ func build(map: MaiMahiu, info: Dictionary) -> void:
 func finish_markings() -> void:
 	if _painting < 0:
 		return
-	WorkerThreadPool.wait_for_task_completion(_painting)
+	Workers.finish(_painting)
 	_painting = -1
 	add_child(_painted[0])
 
@@ -192,7 +192,7 @@ func _process(_delta: float) -> void:
 ## The worker must be done before the height grid it reads goes.
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_PREDELETE and _painting >= 0:
-		WorkerThreadPool.wait_for_task_completion(_painting)
+		Workers.finish(_painting)
 		_painting = -1
 		(_painted[0] as Node).free()
 

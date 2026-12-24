@@ -21,6 +21,7 @@ const STYLES: Array[Array] = [
 	[&"county", Color(0.07, 0.36, 0.17)], [&"curved", Color(0.06, 0.34, 0.24)], [&"home", Color(0.4, 0.2, 0.1)],
 	[&"county", Color(0.93, 0.70, 0.04)], [&"county", Color(0.06, 0.22, 0.55)],
 ]
+const EARTH_LIFT: float = 0.008 ## m the trampled earth lies above the ground, and the bikes with it
 const EARTH: String = """
 shader_type spatial;
 render_mode blend_mix, depth_draw_never, cull_disabled;
@@ -94,12 +95,30 @@ static func fill(traffic: Traffic) -> void:
 			v.size = Vector3(v.kind.width, v.kind.height, v.kind.length)
 			v.front = v.kind.length * 0.5
 			v.back = v.kind.length * 0.5
-			v.position = spot["at"]
-			v.basis = Basis.looking_at(spot["face"])
+			var stood: Transform3D = stand(traffic._height, spot["at"], spot["face"], v.kind.wheelbase)
+			v.position = stood.origin
+			v.basis = stood.basis
 			v.stage = spot["stage"]
 			v.colour = spot["colour"]
 			v.halt = 1000.0
 			traffic.parked.append(v)
+
+
+## A parked bike on the ground: upright from side to side, and pitched so that both tyres touch,
+## however the ground slopes. at is under the middle of the bike, face the way it looks.
+static func stand(height: Callable, at: Vector3, face: Vector3, wheelbase: float) -> Transform3D:
+	var ahead := Vector3(face.x, 0.0, face.z).normalized()
+	var front: Vector3 = at
+	var rear: Vector3 = at
+	# The tyres come nearer together over the ground as the bike pitches, so look twice.
+	var reach: float = wheelbase * 0.5
+	for look: int in 2:
+		front = at + ahead * reach
+		rear = at - ahead * reach
+		front.y = float(height.call(front))
+		rear.y = float(height.call(rear))
+		reach = wheelbase * 0.5 * cos(atan2(front.y - rear.y, reach * 2.0))
+	return Transform3D(Basis.looking_at(front - rear), (front + rear) * 0.5 + Vector3.UP * EARTH_LIFT)
 
 
 ## The stages of a map: {"kind", "paint", "frame" (of the shade), "road" (half its width), "piece",
@@ -293,7 +312,7 @@ static func earth(traffic: Traffic) -> MeshInstance3D:
 					var strength: float = minf(1.0 - smoothstep(3.4, 5.6, absf(x)), smoothstep(-2.0, -1.0, z))
 					strength *= 1.0 - smoothstep(SETBACK - 0.1, SETBACK + 0.15, z)
 					var p: Vector3 = frame * Vector3(x, 0.0, z)
-					p.y = float(traffic._height.call(p)) + 0.008
+					p.y = float(traffic._height.call(p)) + EARTH_LIFT
 					tool_.set_color(Color(1.0, 1.0, 1.0, strength))
 					tool_.set_normal(Vector3.UP)
 					tool_.set_tangent(Plane(1.0, 0.0, 0.0, 1.0))

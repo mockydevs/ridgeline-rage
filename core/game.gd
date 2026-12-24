@@ -25,6 +25,7 @@ var menu: StartMenu ## the start screen, over the garage
 var _from_menu: bool = false ## the garage was opened from the start screen, so Back goes there
 ## The ride in progress. Out of the tree while the garage is open from its pause menu.
 var session: RideSession
+var drive: DriveSession ## the drive in progress, when travelling by car instead
 var busy: bool = false ## true while changing screens
 
 var _shade: ColorRect
@@ -94,6 +95,10 @@ func _leave_ride() -> void:
 		session.set_paused(false)
 		session.free()
 		session = null
+	if drive != null:
+		drive.set_paused(false)
+		drive.free()
+		drive = null
 	_open_menu()
 
 
@@ -110,6 +115,7 @@ func _show_menu() -> void:
 	menu.mode = profile.mode
 	menu.skill = profile.rival_skill
 	menu.time = profile.time
+	menu.vehicle = profile.vehicle
 	menu.ride_chosen.connect(_on_menu_ride)
 	menu.garage_requested.connect(_on_menu_garage)
 	menu.graphics_requested.connect(_show_graphics)
@@ -170,6 +176,7 @@ func _keep_choice() -> void:
 	profile.mode = menu.mode
 	profile.rival_skill = menu.skill
 	profile.time = menu.time
+	profile.vehicle = menu.vehicle
 	profile.has_ridden_choice = true
 	if not profile.path.is_empty():
 		profile.save_to(profile.path)
@@ -179,7 +186,34 @@ func _on_menu_ride() -> void:
 	if busy:
 		return
 	_keep_choice()
-	garage.ui.ride_button.pressed.emit()
+	if profile.vehicle == PlayerProfile.MOTORBIKE:
+		garage.ui.ride_button.pressed.emit()
+	else:
+		start_drive()
+
+
+## Sets off in the profile's car, from the start screen.
+func start_drive() -> void:
+	_change(StringName("drive_" + profile.map), _start_drive)
+
+
+func _start_drive() -> void:
+	_close_garage()
+	if session != null:
+		session.free()
+		session = null
+	drive = DriveSession.new()
+	drive.name = "Drive"
+	drive.profile = profile
+	drive.car_id = profile.vehicle
+	drive.start_map = profile.map
+	drive.start_time = profile.time
+	drive.menu_requested.connect(_on_menu_requested)
+	drive.quit_requested.connect(quit_game)
+	add_child(drive)
+	graphics.apply_map(drive.map.node)
+	if graphics.adaptive or graphics.show_stats:
+		drive.add_child(GraphicsMonitor.new(graphics))
 
 
 func _on_menu_garage() -> void:

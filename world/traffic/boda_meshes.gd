@@ -79,8 +79,10 @@ static var _looks: Dictionary = {} # variant * 8 + state -> {name: ArrayMesh}
 static var _people: Dictionary = {} # pose key -> Soup of slot names
 static var _far: Dictionary = {} # pose -> Soup: far off, who it is makes no difference
 static var _task: int = -1 ## the worker baking the looks, -1 before there is one
+static var _enough: bool = false ## tells the worker to stop after the look it is making
 static var _thinned: Dictionary = {} # mesh and part -> simplified indices: the same in every pose
 static var _bike: Dictionary = {} # "body", "front", "rear", "far" -> Soup, and where things are
+const UPRIGHT: Array[State] = [State.RIDING, State.WAITING, State.EMPTY]
 const AMBER: String = "#e66603" ## the bike's indicator lenses
 const PLATE: String = "#e6e6db" ## its number plate
 
@@ -157,7 +159,9 @@ static func material() -> ShaderMaterial:
 ## riding. A fallen one is made when somebody is knocked over.
 static func warm() -> void:
 	for variant: int in VARIANTS:
-		for state: State in [State.RIDING, State.WAITING, State.EMPTY]:
+		for state: State in UPRIGHT:
+			if _enough:
+				return
 			look(variant, state)
 
 
@@ -165,10 +169,19 @@ static func warm() -> void:
 ## taken apart here first, since that shares the player's bike materials. Until it is done, nothing
 ## else may ask for a look: see `baking`.
 static func warm_apart() -> void:
-	if _task < 0 and _looks.is_empty():
+	if _task < 0 and not _warmed():
+		_enough = false
 		material()
 		_bike_parts()
 		_task = WorkerThreadPool.add_task(warm)
+
+
+static func _warmed() -> bool:
+	for variant: int in VARIANTS:
+		for state: State in UPRIGHT:
+			if not _looks.has(variant * 8 + state):
+				return false
+	return true
 
 
 static func baking() -> bool:
@@ -177,10 +190,17 @@ static func baking() -> bool:
 	return _task >= 0
 
 
+## Stops the worker, if there is one: the ride is being left. The next ride makes what is missing.
+static func stop() -> void:
+	_enough = true
+	settle()
+	_enough = false
+
+
 ## Waits for the worker, if there is one.
 static func settle() -> void:
 	if _task >= 0:
-		WorkerThreadPool.wait_for_task_completion(_task)
+		Workers.finish(_task)
 		_task = -1
 
 
