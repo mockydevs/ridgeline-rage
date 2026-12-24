@@ -1,0 +1,636 @@
+class_name RegionMap
+extends Node3D
+## One real place in Kenya, built from the files in world/places/<id>: place.json says how it is made
+## and looks, map_data is what source/bake.js made of it (heights: U.S. Geological Survey SRTM; roads:
+## © OpenStreetMap contributors). Offers the same queries as MaiMahiu.
+##
+## +X is east and -Z is north, one unit is one metre, the origin is the middle of the place. offset()
+## says where that is in the frame all places share, so that neighbours can be joined.
+##
+## One height grid with 1 m posts feeds the queries, the collision tiles and the drawn terrain, all
+## split into triangles along the same diagonal.
+
+const PLACES: String = "res://world/places"
+const TEXTURE_DIR: String = "res://world/mai_mahiu/textures"
+const REGION: int = 1024 ## a place measures whole Terrain3D regions
+const TILE: int = 256 ## metres per side of one collision tile
+## Tiles overlap by a metre: a ray straight down a shared edge can slip between two height maps.
+const TILE_STEP: int = 255
+const TILES_PER_STEP: int = 6 ## collision tiles away from every line, built after loading
+const SPAWN_AT: float = 10.0 ## metres along the trail
+
+## Texture slot: name of the packed set and the metres one copy covers.
+const TEXTURES: Array[Array] = [
+	["hardpack", 3.2], ["murram", 3.6], ["gravel", 2.6], ["litter", 3.4],
+	["rock_wall", 7.0], ["tarmac", 3.0], ["dust", 4.0], ["rock_ledge", 5.0],
+]
+
+var id: StringName
+var _place: Dictionary = {}
+var _info: Dictionary = {}
+var _size: Vector2i = Vector2i.ZERO ## posts from west to east and from north to south
+var _half: Vector2 = Vector2.ZERO ## post (i, j) sits at (i, j) - _half metres
+var _heights: PackedFloat32Array = [] ## row-major
+var _control: PackedInt32Array = [] ## Terrain3D control words, same layout
+var _cover: PackedByteArray = [] ## four bytes a post: bush, darkening, distance to the unpaved and paved edges
+var _cover_texture: ImageTexture
+var _surface_ids: Array[StringName] = [] ## by texture slot
+var _trail: Curve3D
+var _shortcuts: Array[Curve3D] = []
+var _terrain: Terrain3D
+var _camera: Camera3D
+var _plants: PlantStreamer
+var _ground: Node3D
+var _tiles_waiting: Array[Vector2i] = []
+var _collision_source: Image
+
+
+func _init(p_id: StringName) -> void:
+	id = p_id
+	name = String(p_id).to_pascal_case()
+
+
+func _ready() -> void:
+	if not _heights.is_empty():
+		return
+	_place = _read_json("place.json")
+	_info = _read_json("map_data/map.json")
+	_size = Vector2i(int(_info["size"][0]), int(_info["size"][1]))
+	_half = Vector2(_size) * 0.5
+	for surface: String in _info["surfaces"]:
+		_surface_ids.append(StringName(surface))
+	var heights: Image = _full_grid("base.bin", "fine_height.bin", Image.INTERPOLATE_BILINEAR, true)
+	var control: Image = _full_grid("ground.bin", "fine_ground.bin", Image.INTERPOLATE_NEAREST, false)
+	var cover: Image = _full_grid("cover.bin", "fine_cover.bin", Image.INTERPOLATE_BILINEAR, false)
+	_heights = heights.get_data().to_float32_array()
+	_control = control.get_data().to_int32_array()
+	_cover = cover.get_data()
+	_trail = _curve(_info["trail"])
+	for shortcut: Dictionary in _info["shortcuts"]:
+		_shortcuts.append(_curve(shortcut["points"]))
+	_build_collision(heights)
+	_build_terrain(heights, control)
+	_build_far()
+	_build_sky()
+	_build_plants()
+
+
+func _read_json(file: String) -> Dictionary:
+	return JSON.parse_string(FileAccess.get_file_as_string(PLACES.path_join(id).path_join(file)))
+
+
+## The baked grids are PNG pictures whose four colours are the four bytes of one post.
+func _picture(file: String, as_floats: bool) -> Image:
+	var image := Image.new()
+	var error: Error = image.load_png_from_buffer(
+			FileAccess.get_file_as_bytes(PLACES.path_join(id).path_join("map_data").path_join(file)))
+	assert(error == OK, "%s of %s is missing or damaged; is Git LFS installed?" % [file, id])
+	if image.get_format() != Image.FORMAT_RGBA8:
+		image.convert(Image.FORMAT_RGBA8)
+	if as_floats:
+		return Image.create_from_data(image.get_width(), image.get_height(), false, Image.FORMAT_RF, image.get_data())
+	return image
+
+
+## A coarse grid spread to one post a metre, with the exact blocks along the trail and roads laid over it.
+func _full_grid(coarse: String, fine: String, how: Image.Interpolation, as_floats: bool) -> Image:
+	var image: Image = _picture(coarse, as_floats)
+	image.resize(_size.x, _size.y, how)
+	var sheet: Image = _picture(fine, as_floats)
+	var block: int = _info["block"]
+	var across: int = _info["across"]
+	@warning_ignore("integer_division")
+	var columns: int = _size.x / block
+	var blocks: Array = _info["blocks"]
+	for n: int in blocks.size():
+		var at: int = int(blocks[n])
+		@warning_ignore("integer_division")
+		image.blit_rect(sheet, Rect2i(Vector2i(n % across, n / across) * block, Vector2i(block, block)),
+				Vector2i(at % columns, at / columns) * block)
+	return image
+
+
+func _build_plants() -> void:
+	# The planting works on a square.
+	if not _place.has("plants") or _size.x != _size.y:
+		return
+	var lines: Array = []
+	var curves: Array[Curve3D] = [_trail]
+	curves.append_array(_shortcuts)
+	var recorded: Array = [_info["trail"]]
+	for shortcut: Dictionary in _info["shortcuts"]:
+		recorded.append(shortcut["points"])
+	for n: int in curves.size():
+		var baked: PackedVector3Array = curves[n].get_baked_points()
+		var line: Array = recorded[n]
+		var points: PackedVector3Array = []
+		var half: PackedFloat32Array = []
+		for i: int in range(0, baked.size() + 1, 2):
+			var at: int = mini(i, baked.size() - 1)
+			points.append(baked[at])
+			half.append(line[roundi(float(at) / maxi(baked.size() - 1, 1) * (line.size() - 1))][3])
+		lines.append({"points": points, "half": half, "sight": true})
+	var jumps_at: Array = []
+	for jump: Dictionary in _info["jumps"]:
+		jumps_at.append([0, float(jump["s"])])
+	var planting := MapPlanting.new()
+	planting.setup({"heights": _heights, "cover": _cover, "control": _control, "surfaces": _info["surfaces"],
+			"lines": lines, "jumps": jumps_at, "rules": _place["plants"]})
+	_plants = PlantStreamer.new()
+	_plants.name = "Plants"
+	_plants.setup(planting)
+	add_child(_plants)
+	if DisplayServer.get_name() != "headless":
+		_plants.prime(spawn_transform().origin, 300.0)
+
+
+## Bares some circles of ground (x, z, radius), as where people stand about all day.
+func clear_ground(circles: PackedVector3Array) -> void:
+	if _plants != null:
+		_plants.clear_ground(circles)
+
+
+## The trees, bush, rocks and grass, planted around cameras and bikes. Null where nothing grows.
+func plants() -> PlantStreamer:
+	return _plants
+
+
+## The drawn terrain follows whichever camera is looking. Collision and queries never depend on it.
+func _process(_delta: float) -> void:
+	var camera: Camera3D = get_viewport().get_camera_3d()
+	if camera != _camera and camera != null and _terrain != null:
+		_camera = camera
+		_terrain.set_camera(camera)
+		_terrain.set_clipmap_target(camera)
+
+
+# Public queries, all in world space.
+
+## Height of the ground under a world position, on the same triangles as the collision.
+func height_at(world_position: Vector3) -> float:
+	var local: Vector3 = to_local(world_position)
+	return _height_in(_heights, _size, local.x, local.z) + global_position.y
+
+
+func normal_at(world_position: Vector3) -> Vector3:
+	var local: Vector3 = to_local(world_position)
+	var gx: float = clampf(local.x + _half.x, 0.0, _size.x - 1)
+	var gz: float = clampf(local.z + _half.y, 0.0, _size.y - 1)
+	var x: int = mini(int(gx), _size.x - 2)
+	var z: int = mini(int(gz), _size.y - 2)
+	var i: int = z * _size.x + x
+	var far: float = _heights[i + _size.x + 1]
+	var dx: float
+	var dz: float
+	if gx - x >= gz - z:
+		dx = _heights[i + 1] - _heights[i]
+		dz = far - _heights[i + 1]
+	else:
+		dx = far - _heights[i + _size.x]
+		dz = _heights[i + _size.x] - _heights[i]
+	return (global_basis * Vector3(-dx, 1.0, -dz)).normalized()
+
+
+func surface_at(world_position: Vector3) -> SurfaceSpec:
+	var i: int = _nearest(to_local(world_position))
+	return Surfaces.get_surface(_surface_ids[_slot(_control[i])])
+
+
+## How much of the ground here is under bush, 0 to 1. Zero on roads and trails.
+func bush_cover(at: Vector3) -> float:
+	return _cover[_nearest(to_local(at)) * 4] / 255.0
+
+
+## Upright on the start of the trail, nose along it.
+func spawn_transform() -> Transform3D:
+	var here: Vector3 = _trail.sample_baked(SPAWN_AT)
+	var ahead: Vector3 = _trail.sample_baked(SPAWN_AT + 4.0)
+	var yaw: float = atan2(-(ahead.x - here.x), -(ahead.z - here.z))
+	here.y = _height_in(_heights, _size, here.x, here.z)
+	return global_transform * Transform3D(Basis(Vector3.UP, yaw), here)
+
+
+func zones() -> Array[StringName]:
+	var result: Array[StringName] = []
+	result.assign((_info["zones"] as Dictionary).keys())
+	return result
+
+
+func zone_center(zone: StringName) -> Vector3:
+	var places: Dictionary = _info["zones"]
+	if not places.has(String(zone)):
+		push_warning("Unknown zone '%s'" % zone)
+		return spawn_transform().origin
+	var at: Vector3 = _trail.sample_baked(places[String(zone)])
+	at.y = _height_in(_heights, _size, at.x, at.z)
+	return to_global(at)
+
+
+## The main line from start to finish. Treat it as read-only.
+func trail() -> Curve3D:
+	return _in_world(_trail)
+
+
+## Shorter, harder lines that leave the trail and rejoin it. Treat them as read-only.
+func shortcuts() -> Array[Curve3D]:
+	var result: Array[Curve3D] = []
+	for curve: Curve3D in _shortcuts:
+		result.append(_in_world(curve))
+	return result
+
+
+## Metres along the trail of the point of it nearest to a world position.
+func trail_progress(at: Vector3) -> float:
+	return _trail.get_closest_offset(to_local(at))
+
+
+## Half the rideable width of the trail at a distance along it.
+func trail_half_width(offset: float) -> float:
+	var points: Array = _info["trail"]
+	return points[clampi(roundi(offset / _trail.get_baked_length() * (points.size() - 1)), 0, points.size() - 1)][3]
+
+
+## Where the jumps' lips are, as metres along the trail.
+func jumps() -> PackedFloat32Array:
+	var result: PackedFloat32Array = []
+	for jump: Dictionary in _info["jumps"]:
+		result.append(float(jump["s"]))
+	return result
+
+
+## Every road as {kind, points: [[x, z], ...]}, the form RoadNet.build() takes.
+func roads() -> Array:
+	return _info["roads"]
+
+
+## Middles of the real buildings, x and z. Nothing stands there yet.
+func buildings() -> Array:
+	return _info["buildings"]
+
+
+## Where the middle of this place is in the frame shared by all of Kenya (see source/country.js):
+## metres east of 37 E and south of the equator.
+func offset() -> Vector2:
+	return Vector2(_info["offset"][0], _info["offset"][1])
+
+
+## East-west and north-south, in metres.
+func extent() -> Vector2:
+	return Vector2(_size)
+
+
+## A copy of the ground that another thread can read without touching this node.
+func ground() -> Callable:
+	var heights: PackedFloat32Array = _heights
+	var size: Vector2i = _size
+	return func(at: Vector3) -> float: return RegionMap._height_in(heights, size, at.x, at.z)
+
+
+## The bush cover as a picture, one texel a metre, for shaders.
+func cover_texture() -> ImageTexture:
+	if _cover_texture == null:
+		var image: Image = Image.create_from_data(_size.x, _size.y, false, Image.FORMAT_RGBA8, _cover)
+		image.generate_mipmaps()
+		_cover_texture = ImageTexture.create_from_image(image)
+	return _cover_texture
+
+
+static func _slot(word: int) -> int:
+	return (word >> 22) & 31 if (word >> 14) & 255 > 127 else (word >> 27) & 31
+
+
+func _nearest(local: Vector3) -> int:
+	return clampi(roundi(local.z + _half.y), 0, _size.y - 1) * _size.x + clampi(roundi(local.x + _half.x), 0, _size.x - 1)
+
+
+static func _height_in(heights: PackedFloat32Array, size: Vector2i, local_x: float, local_z: float) -> float:
+	var gx: float = clampf(local_x + size.x * 0.5, 0.0, size.x - 1)
+	var gz: float = clampf(local_z + size.y * 0.5, 0.0, size.y - 1)
+	var x: int = mini(int(gx), size.x - 2)
+	var z: int = mini(int(gz), size.y - 2)
+	var fx: float = gx - x
+	var fz: float = gz - z
+	var i: int = z * size.x + x
+	var near: float = heights[i]
+	var far: float = heights[i + size.x + 1]
+	if fx >= fz:
+		var east: float = heights[i + 1]
+		return near + (east - near) * fx + (far - east) * fz
+	var south: float = heights[i + size.x]
+	return near + (far - south) * fx + (south - near) * fz
+
+
+func _in_world(curve: Curve3D) -> Curve3D:
+	if global_transform.is_equal_approx(Transform3D.IDENTITY):
+		return curve
+	var moved := Curve3D.new()
+	moved.bake_interval = curve.bake_interval
+	for i: int in curve.point_count:
+		moved.add_point(global_transform * curve.get_point_position(i))
+	return moved
+
+
+static func _curve(points: Array) -> Curve3D:
+	var curve := Curve3D.new()
+	curve.bake_interval = 1.0
+	for point: Array in points:
+		curve.add_point(Vector3(point[0], point[1], point[2]))
+	return curve
+
+
+# Collision.
+
+## Collision under every line a bike is meant to follow is built at once; the rest, a few tiles each
+## physics step, within half a second.
+func _build_collision(heights: Image) -> void:
+	var tiles: Vector2i = _tile_count()
+	# The last tiles reach past the grid: its edge posts are repeated out to them.
+	var reach: Vector2i = (tiles - Vector2i.ONE) * TILE_STEP + Vector2i(TILE + 1, TILE + 1)
+	_collision_source = Image.create_empty(reach.x, reach.y, false, Image.FORMAT_RF)
+	_collision_source.blit_rect(heights, Rect2i(Vector2i.ZERO, _size), Vector2i.ZERO)
+	for row: int in range(_size.y, reach.y):
+		_collision_source.blit_rect(heights, Rect2i(0, _size.y - 1, _size.x, 1), Vector2i(0, row))
+	var last: Image = _collision_source.get_region(Rect2i(_size.x - 1, 0, 1, reach.y))
+	for column: int in range(_size.x, reach.x):
+		_collision_source.blit_rect(last, Rect2i(0, 0, 1, reach.y), Vector2i(column, 0))
+	_ground = Node3D.new()
+	_ground.name = "Ground"
+	add_child(_ground)
+	var wanted: Dictionary = {}
+	var lines: Array[Curve3D] = [_trail]
+	lines.append_array(_shortcuts)
+	for line: Curve3D in lines:
+		for point: Vector3 in line.get_baked_points():
+			for corner: Vector2 in [Vector2(-60, -60), Vector2(60, -60), Vector2(-60, 60), Vector2(60, 60)]:
+				var at: Vector2 = (Vector2(point.x, point.z) + corner + _half) / TILE_STEP
+				wanted[Vector2i(at.floor()).clamp(Vector2i.ZERO, tiles - Vector2i.ONE)] = true
+	for z: int in tiles.y:
+		for x: int in tiles.x:
+			var tile := Vector2i(x, z)
+			if wanted.has(tile):
+				_add_tile(tile)
+			else:
+				_tiles_waiting.append(tile)
+
+
+func _tile_count() -> Vector2i:
+	return Vector2i(ceili(float(_size.x) / TILE_STEP), ceili(float(_size.y) / TILE_STEP))
+
+
+## Builds whatever collision is still to come, for those who cannot wait for it.
+func finish_collision() -> void:
+	for tile: Vector2i in _tiles_waiting:
+		_add_tile(tile)
+	_tiles_waiting.clear()
+	_collision_source = null
+
+
+func _physics_process(_delta: float) -> void:
+	if _tiles_waiting.is_empty():
+		set_physics_process(false)
+		_collision_source = null
+		return
+	for n: int in mini(TILES_PER_STEP, _tiles_waiting.size()):
+		_add_tile(_tiles_waiting.pop_back())
+
+
+func _add_tile(tile: Vector2i) -> void:
+	# A HeightMapShape3D splits its cells along the other diagonal from the drawn terrain.
+	# Turned a quarter turn, with its posts turned back to match, the two agree.
+	var region: Image = _collision_source.get_region(Rect2i(tile * TILE_STEP, Vector2i(TILE + 1, TILE + 1)))
+	region.rotate_90(CLOCKWISE)
+	var shape := HeightMapShape3D.new()
+	shape.map_width = TILE + 1
+	shape.map_depth = TILE + 1
+	shape.map_data = region.get_data().to_float32_array()
+	var collider := CollisionShape3D.new()
+	collider.name = "Collider"
+	collider.shape = shape
+	# A body per tile: one body for all would be rebuilt with every tile it gained.
+	var body := StaticBody3D.new()
+	body.name = "Tile_%d_%d" % [tile.x, tile.y]
+	body.collision_layer = 1
+	body.collision_mask = 0
+	# Exactly a quarter turn: rounding would open a hair's gap between tiles.
+	body.transform = Transform3D(Basis(Vector3(0, 0, -1), Vector3.UP, Vector3(1, 0, 0)),
+			Vector3(tile.x * TILE_STEP + TILE * 0.5 - _half.x, 0.0, tile.y * TILE_STEP + TILE * 0.5 - _half.y))
+	body.add_child(collider)
+	_ground.add_child(body)
+
+
+# Looks.
+
+func _build_terrain(heights: Image, control: Image) -> void:
+	var terrain := Terrain3D.new()
+	terrain.name = "Terrain"
+	terrain.region_size = Terrain3D.SIZE_1024
+	terrain.collision_mode = Terrain3DCollision.DISABLED
+	terrain.mesh_size = 48
+	terrain.mesh_lods = 7
+	terrain.free_editor_textures = false
+	terrain.assets = _assets()
+	terrain.material = _material()
+	add_child(terrain)
+	_terrain = terrain
+	# Without this it complains until a camera exists.
+	terrain.set_clipmap_target(self)
+	var words: Image = Image.create_from_data(_size.x, _size.y, false, Image.FORMAT_RF, control.get_data())
+	var tint: Image = _picture("tint.bin", false)
+	tint.resize(_size.x, _size.y, Image.INTERPOLATE_BILINEAR)
+	var images: Array[Image] = [heights, words, tint]
+	# Terrain3D keeps its regions on a fixed grid; an odd number of them would not be centred on it.
+	terrain.data.import_images(images, Vector3(-_half.x, 0.0, -_half.y), 0.0, 1.0)
+	var green: Array = _place["look"]["green_heights"]
+	MaiMahiuScenery.paint_cover(terrain.material, cover_texture(), Vector2(green[0], green[1]))
+	_fit_shader(terrain.material)
+
+
+## The shared ground shader was written for a square of four regions.
+func _fit_shader(material: Terrain3DMaterial) -> void:
+	var shader: Shader = material.shader_override
+	if shader == null or _size == Vector2i(4096, 4096):
+		return
+	shader.code = shader.code.replace("(v_vertex.xz + vec2(2048.5)) / 4096.0",
+			"(v_vertex.xz + vec2(%.1f, %.1f)) / vec2(%.1f, %.1f)" % [_half.x + 0.5, _half.y + 0.5, _size.x, _size.y])
+	material.shader_override = shader
+
+
+func _assets() -> Terrain3DAssets:
+	var assets := Terrain3DAssets.new()
+	for slot: int in TEXTURES.size():
+		var texture := Terrain3DTextureAsset.new()
+		texture.name = TEXTURES[slot][0]
+		texture.id = slot
+		texture.albedo_texture = load(TEXTURE_DIR.path_join("%s_albedo.webp" % texture.name))
+		texture.normal_texture = load(TEXTURE_DIR.path_join("%s_normal.webp" % texture.name))
+		texture.uv_scale = 1.0 / float(TEXTURES[slot][1])
+		texture.detiling_rotation = 0.0 if texture.name == "rock_wall" else 0.2
+		texture.detiling_shift = 0.1
+		texture.normal_depth = 1.1
+		assets.set_texture_asset(slot, texture)
+	return assets
+
+
+func _material() -> Terrain3DMaterial:
+	var material := Terrain3DMaterial.new()
+	material.world_background = Terrain3DMaterial.NONE
+	material.auto_shader_enabled = false
+	material.dual_scaling_enabled = false
+	material.macro_variation_enabled = true
+	material.projection_enabled = true
+	material.set_shader_param(&"blend_sharpness", 0.45)
+	var macro: Array = _place["look"]["macro"]
+	material.set_shader_param(&"macro_variation1", _colour(macro[0]))
+	material.set_shader_param(&"macro_variation2", _colour(macro[1]))
+	return material
+
+
+static func _colour(list: Array) -> Color:
+	return Color(list[0], list[1], list[2])
+
+
+## Looks only: the country beyond the place.
+func _build_far() -> void:
+	var far: Dictionary = _info["far"]
+	var posts: Image = _picture("far.bin", true)
+	var step: float = far["step"]
+	var origin: Vector2 = -_half - Vector2.ONE * float(far["reach"])
+	var last := Vector2(posts.get_width() - 1, posts.get_height() - 1)
+	var data: PackedFloat32Array = posts.get_data().to_float32_array()
+	var width: int = posts.get_width()
+	var xs: PackedFloat32Array = _far_lines(_half.x, origin.x + 1.0)
+	var zs: PackedFloat32Array = _far_lines(_half.y, origin.y + 1.0)
+	var columns: int = xs.size()
+	var vertices: PackedVector3Array = []
+	var normals: PackedVector3Array = []
+	var indices: PackedInt32Array = []
+	vertices.resize(columns * zs.size())
+	normals.resize(vertices.size())
+	for j: int in zs.size():
+		for i: int in columns:
+			var x: float = xs[i]
+			var z: float = zs[j]
+			var out: float = maxf(maxf(-_half.x - x, x - (_half.x - 1)), maxf(-_half.y - z, z - (_half.y - 1)))
+			var y: float
+			if out <= 0.5:
+				# Under the near terrain, hiding the join.
+				y = _height_in(_heights, _size, x, z) - (6.0 if out < -1.0 else 0.6)
+			else:
+				var at: Vector2 = ((Vector2(x, z) - origin) / step).clamp(Vector2.ZERO, last - Vector2(0.001, 0.001))
+				var k: int = int(at.y) * width + int(at.x)
+				var u: float = at.x - int(at.x)
+				y = lerpf(lerpf(data[k], data[k + 1], u), lerpf(data[k + width], data[k + width + 1], u), at.y - int(at.y))
+				if out < 300.0:
+					y = lerpf(_height_in(_heights, _size, x, z), y, out / 300.0)
+			vertices[j * columns + i] = Vector3(x, y, z)
+	for j: int in zs.size():
+		for i: int in columns:
+			var k: int = j * columns + i
+			var east: Vector3 = vertices[k + (1 if i < columns - 1 else 0)] - vertices[k - (1 if i > 0 else 0)]
+			var south: Vector3 = vertices[k + (columns if j < zs.size() - 1 else 0)] - vertices[k - (columns if j > 0 else 0)]
+			normals[k] = south.cross(east).normalized()
+	var inner: Vector2 = _half - Vector2(40.0, 40.0)
+	for j: int in zs.size() - 1:
+		for i: int in columns - 1:
+			if xs[i] >= -inner.x and xs[i + 1] <= inner.x and zs[j] >= -inner.y and zs[j + 1] <= inner.y:
+				continue
+			var a: int = j * columns + i
+			indices.append_array([a, a + 1, a + columns, a + 1, a + columns + 1, a + columns])
+	var arrays: Array = []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = vertices
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_INDEX] = indices
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	var shader := ShaderMaterial.new()
+	shader.shader = load("res://world/region/region_far.gdshader")
+	var look: Dictionary = _place["look"]["far"]
+	shader.set_shader_parameter(&"canopy", PlantLibrary.canopy()["albedo_height"])
+	shader.set_shader_parameter(&"canopy_tint", MaiMahiuScenery.CANOPY_TINT)
+	shader.set_shader_parameter(&"cover_map", cover_texture())
+	shader.set_shader_parameter(&"half_size", _half)
+	shader.set_shader_parameter(&"grass", _colour(look["grass"]))
+	shader.set_shader_parameter(&"soil", _colour(look["soil"]))
+	shader.set_shader_parameter(&"rock", _colour(look["rock"]))
+	shader.set_shader_parameter(&"bush", Vector2(look["bush"][0], look["bush"][1]))
+	var instance := MeshInstance3D.new()
+	instance.name = "FarCountry"
+	instance.mesh = mesh
+	instance.material_override = shader
+	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(instance)
+
+
+## Grid lines for the far mesh: 32 m apart round the place, wider further out.
+static func _far_lines(half: float, low: float) -> PackedFloat32Array:
+	var lines: PackedFloat32Array = [-half, half - 1.0]
+	for i: int in range(1, int(half / 16.0)):
+		lines.append(-half + i * 32.0)
+	var step: float = 40.0
+	var out: float = 0.0
+	while -half - out > low:
+		out += step
+		lines.append(-half - out)
+		lines.append(half - 1.0 + out)
+		step = minf(step * 1.09, 450.0)
+	lines.sort()
+	return lines
+
+
+## TimeOfDay finds these by name: Sky, Sun and SunDisc.
+func _build_sky() -> void:
+	var look: Dictionary = _place["look"]
+	var haze: Dictionary = look["haze"]
+	var sky_material := ProceduralSkyMaterial.new()
+	sky_material.sky_top_color = _colour(look["sky"]["top"])
+	sky_material.sky_horizon_color = _colour(look["sky"]["horizon"])
+	sky_material.sky_curve = 0.12
+	sky_material.sky_cover = preload("res://world/mai_mahiu/clouds.png")
+	sky_material.ground_horizon_color = _colour(haze["colour"])
+	sky_material.ground_bottom_color = Color(0.36, 0.30, 0.24)
+	sky_material.sun_angle_max = 7.0
+	sky_material.sun_curve = 0.12
+	var sky := Sky.new()
+	sky.sky_material = sky_material
+	var environment := Environment.new()
+	environment.background_mode = Environment.BG_SKY
+	environment.sky = sky
+	environment.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	environment.ambient_light_energy = 0.95
+	environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	environment.tonemap_white = 6.0
+	environment.fog_enabled = true
+	environment.fog_mode = Environment.FOG_MODE_DEPTH
+	environment.fog_light_color = _colour(haze["colour"])
+	environment.fog_depth_begin = haze["begin"]
+	environment.fog_depth_end = haze["end"]
+	environment.fog_depth_curve = 0.65
+	environment.fog_density = 0.9
+	environment.fog_sun_scatter = 0.1
+	environment.fog_sky_affect = 0.0
+	var world := WorldEnvironment.new()
+	world.name = "Sky"
+	world.environment = environment
+	add_child(world)
+	var towards: Array = look["sun"]["towards"]
+	var sun := DirectionalLight3D.new()
+	sun.name = "Sun"
+	sun.basis = Basis.looking_at(Vector3(towards[0], towards[1], towards[2]).normalized())
+	sun.light_color = _colour(look["sun"]["colour"])
+	sun.light_energy = look["sun"]["energy"]
+	sun.shadow_enabled = true
+	sun.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+	sun.directional_shadow_max_distance = 300.0
+	sun.directional_shadow_blend_splits = true
+	add_child(sun)
+	# The disc in the sky is its own light: giving the real sun a size would soften every shadow.
+	var disc := DirectionalLight3D.new()
+	disc.name = "SunDisc"
+	disc.basis = sun.basis
+	disc.light_color = sun.light_color
+	disc.light_energy = 4.0
+	disc.light_angular_distance = 0.9
+	disc.sky_mode = DirectionalLight3D.SKY_MODE_SKY_ONLY
+	add_child(disc)

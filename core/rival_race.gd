@@ -17,11 +17,13 @@ const SHORTCUT_ROOM: float = 0.8 ## m either side of the middle of a shortcut
 const SHORTCUTS_TAKEN: Array[int] = [1] ## the map's shortcuts that the riders can ride
 const PASSED_BY: float = 1.5 ## m clear before a pass is called
 const CLEAR_SPOT: float = 2.3 ## m between riders when one is put back on the trail
+const HELD_AIR: float = 0.1 ## m of air a rider being come up beside still asks for
 const CATCH_UP_FROM: float = 40.0 ## m apart before any help is given
 const CATCH_UP_PUSH: float = 0.03 ## most a rider far behind adds to the speeds aimed for
 const CATCH_UP_EASE: float = 0.06 ## most a rider far ahead takes off them
 const DETAIL_AT: Array[float] = [10.0, 22.0, 90.0, 220.0] ## m from the camera where a rival gets cheaper
 const SEED: int = 5
+const SKILL_PACE: float = 0.35 ## of a character's skill, added to the share of the limits they ride to
 ## What each rival rides to on a real trail, tried over its whole length: the driver's own limits
 ## are for smoother courses and drop it in most corners here.
 const SKILLS: Dictionary = {
@@ -54,6 +56,9 @@ var race_seed: int = SEED ## set before setup
 var start_at: float = START_AT ## m along the trail of the front row, before restart()
 var finish_wait: float = FINISH_WAIT
 var player_foot: Callable ## () -> Vector3 where the player is off the bike, or null
+var traffic: Traffic ## the road vehicles the rivals must look out for, or null
+var fighting: bool = false ## set before setup: whether the rivals start fights
+var claims: RivalTemper.Claims = RivalTemper.Claims.new()
 var note: String = "" ## the latest pass, to show
 var note_count: int = 0 ## goes up with each one
 
@@ -73,6 +78,7 @@ var _marks: Array[PackedFloat32Array] = [] ## by rider: clock when each metre wa
 var _sides: PackedInt32Array = PackedInt32Array() ## by rival: 1 the player is ahead of it, -1 behind
 var _first_home: float = -1.0
 var _turn: int = 0 ## which rival looks round this step
+var _step: int = 0
 var _finish_width: float = 4.0
 
 
@@ -107,24 +113,28 @@ func setup(map: RideMap, player: Bike, build: BikeBuild, p_skill: StringName) ->
 				race_seed + rivals.size() * 101, true, START_AT)
 		one.route = route
 		one.driver.risk = character.risk
-		one.driver.tune = tune_for(set_, character.risk)
+		one.driver.tune = tune_for(set_, character.risk, character.skill)
 		one.driver.prepare(one.bike, route.line)
 		var jersey: Color = paint if paint != character.paint else character.jersey
 		one.dress({"body": character.body, "jersey": jersey.to_html(false), "pants": character.pants.to_html(false),
 				"helmet": character.helmet.to_html(false), "number": theirs.number})
 		one.add_extras(map.node, theirs.effective_look())
+		if fighting:
+			one.temper = RivalTemper.new(character, skill_name, race_seed * 13 + rivals.size(), claims)
 		rivals.append(one)
 		characters.append(character)
 	restart()
 
 
-## What a rider of this much risk asks of a bike at this difficulty: later braking, more lean.
-static func tune_for(set_: Dictionary, risk: float) -> Callable:
+## What a rider of this much risk and skill asks of a bike at this difficulty. Risk brings later
+## braking and more lean, and so does knowing how: a skilled rider carries more speed on better lines.
+static func tune_for(set_: Dictionary, risk: float, skill: float = 0.0) -> Callable:
+	var knows: float = SKILL_PACE * skill
 	var bold: float = risk - 0.45
 	return func(limits: RacingLine.Limits) -> void:
-		limits.lateral_use = float(set_["lateral"]) * (1.0 + 0.1 * bold)
-		limits.brake_use = float(set_["brake"]) * (1.0 + 0.2 * bold)
-		limits.top_speed = minf(limits.top_speed, float(set_["top"]) * (1.0 + 0.1 * bold))
+		limits.lateral_use = float(set_["lateral"]) * (1.0 + 0.1 * bold + knows)
+		limits.brake_use = float(set_["brake"]) * (1.0 + 0.08 * bold)
+		limits.top_speed = minf(limits.top_speed, float(set_["top"]) * (1.0 + 0.04 * bold + knows))
 		limits.landing_speed = float(set_["landing"]) * (1.0 + 0.1 * bold)
 
 
@@ -154,6 +164,8 @@ func restart() -> void:
 	clock = 0.0
 	_first_home = -1.0
 	_turn = 0
+	_step = 0
+	claims.clear()
 	note = ""
 	times.resize(rivals.size() + 1)
 	times.fill(-1.0)
@@ -173,6 +185,8 @@ func restart() -> void:
 		one.crashes = 0
 		one.placed_back = 0
 		one.recoveries = 0
+		if one.temper != null:
+			one.temper.reset()
 		one.bike.input = RiderInput.new()
 		one.bike.reset_to(_grid_pose(slot))
 		one.bike.freeze = true
@@ -333,10 +347,61 @@ func _physics_process(delta: float) -> void:
 			_first_home = clock
 	if state == State.RACING and (player_time >= 0.0 or timed_out()):
 		state = State.DONE
+	_think(delta)
 	_call_passes()
 	_give_way(delta)
-	if catch_up:
-		_help()
+	_help(delta)
+
+
+## Lets the rivals weigh a fight: one of them every few steps, so that each looks round five times a
+## second.
+func _think(delta: float) -> void:
+	claims.pass_time(delta)
+	_step += 1
+	var every: int = maxi(roundi(RivalTemper.THINK / delta / rivals.size()), 1)
+	if _step % every != 0:
+		return
+	@warning_ignore("integer_division")
+	var one: Rival = rivals[(_step / every) % rivals.size()]
+	var mine: Fighter = Fighter.of(one.bike)
+	if one.temper == null or mine == null or one.is_down() or one.driver.finished:
+		return
+	var started: int = Time.get_ticks_usec()
+	one.temper.join(mine)
+	var scene := RivalTemper.Scene.new()
+	scene.line = one.line
+	scene.progress = maxf(one.driver.progress, 0.0)
+	scene.clock = clock
+	for bike: Bike in _bikes():
+		var other: Fighter = Fighter.of(bike)
+		if other != null:
+			scene.others.append(other)
+			if bike == _player:
+				scene.players.append(other)
+		if bike.is_crashed:
+			scene.fallen.append(bike.global_position)
+	var feet: Variant = player_foot.call() if player_foot.is_valid() else null
+	if feet != null:
+		scene.fallen.append(feet)
+	for rival_: Rival in rivals:
+		var at: Variant = rival_.foot_position()
+		if at != null:
+			scene.fallen.append(at)
+	if traffic != null:
+		for vehicle: TrafficVehicle in traffic.vehicles:
+			scene.traffic.append(vehicle.position)
+			if vehicle.trailer != null:
+				scene.traffic.append(vehicle.trailer_position)
+	one.temper.think(scene)
+	one.temper_usec += Time.get_ticks_usec() - started
+
+
+## The player's and every rival's, by rider.
+func _bikes() -> Array[Bike]:
+	var bikes: Array[Bike] = [_player]
+	for one: Rival in rivals:
+		bikes.append(one.bike)
+	return bikes
 
 
 ## Says who has just gone by whom, where one of the two is the player.
@@ -375,24 +440,82 @@ func _give_way(delta: float) -> void:
 	if one.is_down():
 		return
 	var driver: RivalDriver = one.driver
-	var others: Array[RaceTraffic.Thing] = things.duplicate()
-	others.remove_at(i + 1)
+	# By rider, as in things, until all are weighed; null is somebody not to be kept away from.
+	var as_seen: Array[RaceTraffic.Thing] = things.duplicate()
+	as_seen[i + 1] = null
+	# Closing in on somebody for a fight, they are not somebody to be kept away from.
+	var temper: RivalTemper = one.temper
+	# A rider who is being come up beside holds their line, all but the guard, who gets out of the way.
+	if characters[i].style != "guard":
+		var mine: Fighter = Fighter.of(one.bike)
+		for k: int in rivals.size():
+			var other: RivalTemper = rivals[k].temper
+			if k != i and mine != null and other != null and other.closing_on() == mine:
+				as_seen[k + 1] = _held_against(things[k + 1], characters[i].margin)
+	var sought: Fighter = null if temper == null else temper.closing_on()
+	if sought != null:
+		var at_index: int = _bikes().find(sought.bike)
+		if at_index >= 0:
+			as_seen[at_index] = null
+	elif temper != null and temper.drawing_up_to() != null:
+		# Not yet to be fought, so still kept off, but not queued behind as a stranger would be.
+		var at_index: int = _bikes().find(temper.drawing_up_to().bike)
+		if at_index >= 0:
+			as_seen[at_index] = _held_against(things[at_index], characters[i].margin)
+	var others: Array[RaceTraffic.Thing] = as_seen.filter(func(thing: RaceTraffic.Thing) -> bool: return thing != null)
 	others.append_array(on_foot)
+	if traffic != null:
+		for vehicle: TrafficVehicle in traffic.vehicles:
+			if vehicle.position.distance_squared_to(one.bike.global_position) < 100.0 * 100.0:
+				others.append_array(RaceTraffic.Thing.of_vehicle(vehicle))
 	var room: float = SHORTCUT_ROOM if one.route.on_shortcut(driver.progress) \
 			else _map.half_width(one.main_progress()) - EDGE_ROOM
 	var chosen: Vector2 = RaceTraffic.choose(one.line, maxf(driver.progress, 0.0), one.bike.global_position,
 			one.bike.linear_velocity.length(), driver.lane, room, characters[i].margin, characters[i].yields,
-			others, delta * rivals.size())
+			others, delta * rivals.size(), NAN if temper == null else temper.wished_lane(one.line, maxf(driver.progress, 0.0)))
 	driver.lane = chosen.x
-	driver.speed_limit = chosen.y
+	driver.speed_limit = chosen.y if temper == null else minf(chosen.y, temper.speed_wish())
 
 
-## Small and capped: it changes how hard a rider tries, never what the bike can do.
-func _help() -> void:
+## The same bike, given only the room it takes and not the air this rider likes to leave.
+static func _held_against(thing: RaceTraffic.Thing, margin: float) -> RaceTraffic.Thing:
+	return RaceTraffic.Thing.new(thing.position, thing.velocity, thing.along,
+			thing.radius - maxf(margin - HELD_AIR, 0.0))
+
+
+## How hard each rival tries: the help to whoever is far behind the player, if asked for, and the
+## rival's own wish for company. Small and capped: it never changes what the bike can do.
+func _help(delta: float) -> void:
 	for i: int in rivals.size():
-		var behind: float = tracker.progress - rival_progress(i)
-		var share: float = clampf((absf(behind) - CATCH_UP_FROM) / 200.0, 0.0, 1.0)
-		rivals[i].driver.effort = 1.0 + share * (CATCH_UP_PUSH if behind > 0.0 else -CATCH_UP_EASE)
+		var one: Rival = rivals[i]
+		var help: float = 0.0
+		if catch_up:
+			var behind: float = tracker.progress - rival_progress(i)
+			var share: float = clampf((absf(behind) - CATCH_UP_FROM) / 200.0, 0.0, 1.0)
+			help = share * (CATCH_UP_PUSH if behind > 0.0 else -CATCH_UP_EASE)
+		if one.temper != null:
+			help = _with_company(help, one.temper.keep_company(_gaps_from(i + 1),
+					finish_at - rival_progress(i), delta))
+		elif not catch_up:
+			continue
+		one.driver.effort = 1.0 + help
+
+
+## Two reasons to try harder, or less hard, never add up to more than the stronger of them.
+static func _with_company(help: float, company: float) -> float:
+	if help * company <= 0.0:
+		return help + company
+	return help if absf(help) > absf(company) else company
+
+
+## How far on along the trail from a rider every other one still racing is.
+func _gaps_from(rider: int) -> PackedFloat32Array:
+	var mine: float = progress_of(rider)
+	var gaps := PackedFloat32Array()
+	for other: int in times.size():
+		if other != rider and times[other] < 0.0:
+			gaps.append(progress_of(other) - mine)
+	return gaps
 
 
 func _process(_delta: float) -> void:

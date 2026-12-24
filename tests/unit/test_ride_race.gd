@@ -100,6 +100,21 @@ func test_both_start_side_by_side_and_wait_for_go() -> void:
 	check(race.rival.bike.global_position.distance_to(theirs) > 1.0, "rival off")
 
 
+func test_the_rivals_of_a_real_race_fight() -> void:
+	await _ride()
+	await _go()
+	await physics_steps(120)
+	for one: Rival in session.race.rivals:
+		check(one.temper != null, "%s rides without a mind to fight" % one.name)
+		check(Fighter.of(one.bike) != null, "%s cannot be fought" % one.name)
+		if one.temper == null:
+			continue
+		one.temper.reset()
+		Fighter.of(one.bike).was_hit.emit(Fighter.of(session.bike), RiderInput.Attack.PUNCH, Vector3.RIGHT, false)
+		check(one.temper.grudge_against(Fighter.of(session.bike)) > 0.0, "%s does not mind being struck by the player" % one.name)
+		one.temper.reset()
+
+
 func test_the_gap_and_place_follow_the_race() -> void:
 	await _ride()
 	var stand: Stand = await _go()

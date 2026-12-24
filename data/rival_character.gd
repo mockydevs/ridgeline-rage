@@ -23,8 +23,11 @@ const DIR: String = "res://data/rivals"
 @export_group("Personality")
 @export_range(-0.3, 0.3) var skill: float = 0.0 ## added to the difficulty's
 @export_range(0.0, 1.0) var risk: float = 0.5 ## brakes later, errs more, takes shortcuts
-@export_range(0.0, 1.0) var aggression: float = 0.5 ## for fighting; unused in riding
-@export_range(0.0, 1.0) var loyalty: float = 0.5 ## for fighting; unused in riding
+@export_range(0.0, 1.0) var aggression: float = 0.5 ## how soon they start a fight; 0 never does
+## How they fight: "guard" covers up and drops back, "raid" strikes going by and rides on,
+## "hold" keeps the middle and shoves whoever comes alongside.
+@export_enum("guard", "raid", "hold") var style: String = "guard"
+@export_range(0.0, 1.0) var loyalty: float = 0.5 ## how long a wrong done to them is remembered
 @export var margin: float = 0.7 ## m of air wanted beside another rider when passing
 @export_range(0.0, 1.0) var yields: float = 0.5 ## how readily they move over for a faster rider
 
