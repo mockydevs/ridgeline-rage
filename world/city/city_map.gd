@@ -9,6 +9,7 @@ extends Node3D
 
 const CITIES: String = "res://world/cities"
 const TEXTURES: String = "res://world/mai_mahiu/textures"
+const APRON: float = 12.0 ## times as far out as the land reaches
 const KERB: float = 0.12 ## m the pavements stand over the road
 const FLOOR: float = 3.2 ## m, of the plain boxes
 const PLINTH: float = 0.4 ## m the ground floor stands over the highest corner, at least a step
@@ -59,6 +60,8 @@ func _ready() -> void:
 	_build_land()
 	_build_pavements()
 	_build_dashes()
+	_build_apron()
+	RegionMap.build_sky(self, _place["look"])
 
 
 func _path(file: String) -> String:
@@ -298,6 +301,42 @@ func _add_piece(title: String, vertices: PackedVector3Array, normals: PackedVect
 	body.add_child(collider)
 	body.add_child(instance)
 	_ground.add_child(body)
+
+
+## Looks only: plain country from the edge of the land out into the haze.
+func _build_apron() -> void:
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	tool.set_normal(Vector3.UP)
+	var last: int = _columns - 1
+	var edge: Array[Vector2i] = []
+	for i: int in last:
+		edge.append(Vector2i(i, 0))
+	for i: int in last:
+		edge.append(Vector2i(last, i))
+	for i: int in last:
+		edge.append(Vector2i(last - i, last))
+	for i: int in last:
+		edge.append(Vector2i(0, last - i))
+	for n: int in edge.size():
+		var a: Vector2i = edge[n]
+		var b: Vector2i = edge[(n + 1) % edge.size()]
+		var near_a := Vector3(a.x * _step - _half, _heights[a.y * _columns + a.x], a.y * _step - _half)
+		var near_b := Vector3(b.x * _step - _half, _heights[b.y * _columns + b.x], b.y * _step - _half)
+		var far_a := Vector3(near_a.x * APRON, near_a.y, near_a.z * APRON)
+		var far_b := Vector3(near_b.x * APRON, near_b.y, near_b.z * APRON)
+		for corner: Vector3 in [near_a, far_a, near_b, near_b, far_a, far_b]:
+			tool.add_vertex(corner)
+	var earth := StandardMaterial3D.new()
+	earth.albedo_color = Color(0.42, 0.40, 0.25)
+	earth.roughness = 1.0
+	earth.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var instance := MeshInstance3D.new()
+	instance.name = "Apron"
+	instance.mesh = tool.commit()
+	instance.material_override = earth
+	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(instance)
 
 
 ## White paint down the middle of the wider streets.

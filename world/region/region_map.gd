@@ -71,7 +71,7 @@ func _ready() -> void:
 	_build_collision(heights)
 	_build_terrain(heights, control)
 	_build_far()
-	_build_sky()
+	build_sky(self, _place["look"])
 	_build_plants()
 
 
@@ -579,8 +579,7 @@ static func _far_lines(half: float, low: float) -> PackedFloat32Array:
 
 
 ## TimeOfDay finds these by name: Sky, Sun and SunDisc.
-func _build_sky() -> void:
-	var look: Dictionary = _place["look"]
+static func build_sky(map: Node3D, look: Dictionary) -> void:
 	var haze: Dictionary = look["haze"]
 	var sky_material := ProceduralSkyMaterial.new()
 	sky_material.sky_top_color = _colour(look["sky"]["top"])
@@ -612,7 +611,7 @@ func _build_sky() -> void:
 	var world := WorldEnvironment.new()
 	world.name = "Sky"
 	world.environment = environment
-	add_child(world)
+	map.add_child(world)
 	var towards: Array = look["sun"]["towards"]
 	var sun := DirectionalLight3D.new()
 	sun.name = "Sun"
@@ -624,7 +623,7 @@ func _build_sky() -> void:
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 	sun.directional_shadow_max_distance = 300.0
 	sun.directional_shadow_blend_splits = true
-	add_child(sun)
+	map.add_child(sun)
 	# The disc in the sky is its own light: giving the real sun a size would soften every shadow.
 	var disc := DirectionalLight3D.new()
 	disc.name = "SunDisc"
@@ -633,4 +632,4 @@ func _build_sky() -> void:
 	disc.light_energy = 4.0
 	disc.light_angular_distance = 0.9
 	disc.sky_mode = DirectionalLight3D.SKY_MODE_SKY_ONLY
-	add_child(disc)
+	map.add_child(disc)
