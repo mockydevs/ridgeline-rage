@@ -63,7 +63,7 @@ def build(name, cfg):
 
     lining(goes, panel, out, cfg)
     frame(stays, panel, out, ring, name, b)
-    hinge = hinge_of(name, cfg, b)
+    hinge = door.hinge(name, b)
     card(goes, name, cfg, b)
     for idx, mat, uvs in held["mirrors"].faces:
         p = [held["mirrors"].verts[i] for i in idx]
@@ -75,14 +75,6 @@ def build(name, cfg):
     z, y = door.MODELS[name]["handle"]
     handle = V(door.side_x(b.tree, y, z) + 0.012, y, z)
     return stays, goes, hinge, handle, cut
-
-
-def hinge_of(name, cfg, b):
-    """On the front shut line, at the skin: the door swings about the upright through here."""
-    spec = door.MODELS[name]
-    z = spec["front"] + 0.012
-    y = table(cfg["belt"], z) - 0.2
-    return V(door.side_x(b.tree, y, z) - 0.004, spec["foot"], z)
 
 
 def lining(into, panel, out, cfg):

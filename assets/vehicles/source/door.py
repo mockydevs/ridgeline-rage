@@ -18,6 +18,14 @@ def side_x(tree, y, z):
     return hit.x if hit else None
 
 
+def hinge(name, body):
+    """On the front shut line, at the skin: the door swings about the upright through here."""
+    spec = MODELS[name]
+    z = spec["front"] + 0.012
+    y = table(body.c["belt"], z) - 0.2
+    return V(side_x(body.tree, y, z) - 0.004, spec["foot"], z)
+
+
 def outline(name, body):
     """The door's edge seen from the side: a convex ring of (z, y), anticlockwise in that plane.
     `body` is a built modern.Body of the car."""
