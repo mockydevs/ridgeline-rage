@@ -241,7 +241,7 @@ static func places(traffic: Traffic) -> Array[Dictionary]:
 		if others == found.size() and spot[5] >= HUB_JOINS and _free(traffic, frame, PLOT_HALF[&"hub"]):
 			style = [&"hub", HUB_PAINT]
 		if studio_kind != &"":
-			style = [studio_kind, style[1]]
+			style = [studio_kind, HUB_PAINT if studio_kind == &"hub" else style[1]]
 		found.append({"frame": frame, "road": spot[2], "piece": spot[3], "anchor": spot[4], "kind": style[0],
 				"paint": style[1], "bikes": _bikes(traffic, frame, 40 + found.size())})
 	return found
