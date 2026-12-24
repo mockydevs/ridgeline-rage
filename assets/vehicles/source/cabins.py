@@ -21,6 +21,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.dont_write_bytecode = True
 
+import door  # noqa: E402
 import kit  # noqa: E402
 import modern  # noqa: E402
 import modern_cars  # noqa: E402
@@ -583,7 +584,7 @@ def lining(into, shell):
     into.put(m)
 
 
-def front_posts(m, shell):
+def front_posts(m, shell, lip):
     """A continuous trim from cowl to roof, with separate inboard and door weather seals."""
     truck = shell.spec["rough"]
     if truck:
@@ -612,7 +613,7 @@ def front_posts(m, shell):
         # A lip behind the glass, aligned with the mirror plane rather than the pod.
         pos, yaw = mirror_places(shell)["MirrorRight" if s>0 else "MirrorLeft"]
         rot = ry(yaw)
-        slab(m,pos-rot@V(0,0,.014),.184,.111,.024,.017,soft("rubber"),rot,4)
+        slab(lip if s>0 else m,pos-rot@V(0,0,.014),.184,.111,.024,.017,soft("rubber"),rot,4)
         # Bridge the roof return to the side window above the driver.
         edge = upper[1]
         # One continuous door seal overlaps the front post and the side headliner.
@@ -625,9 +626,9 @@ def front_posts(m, shell):
         tube(m,[start,elbow,end],.007,soft("rubber"))
 
 
-def frames(m, shell):
+def frames(m, shell, posts, lip):
     """Rounded rubber round every pane: it closes the edge between the skin and the lining."""
-    front_posts(m,shell)
+    front_posts(posts,shell,lip)
     for chain in shell.glass_edges():
         # along the foot of the screen it lies lower, out of the way of the road
         foot = shell.c["screen"][0] - shell.spec["cowl"]
@@ -1267,13 +1268,15 @@ def windscreen(shell):
 
 
 def furniture(shell):
-    """(sheets, fittings): the lining and floor are open sheets; every fitting is a closed solid."""
-    sheets, m = Part(), Part()
+    """(sheets, fittings, rubber): the lining and floor are open sheets; every fitting is a closed
+    solid; the rubber round the panes is apart so that the door can take its share."""
+    sheets, m, rubber = Part(), Part(), Part()
     lining(sheets, shell)
     floor_and_walls(sheets, shell)
     cowl(sheets, shell)
     flag(sheets, shell)
-    frames(m, shell)
+    posts, lip = Part(), Part()
+    frames(rubber, shell, posts, lip)
     pillars(m, shell)
     dashboard(m, shell)
     instruments(m, shell)
@@ -1284,19 +1287,22 @@ def furniture(shell):
     for side in (1, -1):
         seat(m, shell, side)
     rear_seat(m, shell)
+    first = len(m.verts)
     doors(m, shell)
+    last = len(m.verts)
     overhead(m, shell)
     mirror_housing(m, shell)
     # the grains of dust lie flat on the dash: sheets too
     fittings = Part()
     fittings.verts = m.verts
+    fittings.door_verts = range(first, last)
     fittings.faces = [f for f in m.faces if ":dust" not in f[1]]
     dust = Part()
     dust.verts, dust.faces = m.verts, [f for f in m.faces if ":dust" in f[1]]
     base = len(sheets.verts)
     sheets.verts.extend(dust.verts)
     sheets.faces.extend(([base + i for i in idx], mat, uvs) for idx, mat, uvs in dust.faces)
-    return sheets, fittings
+    return sheets, fittings, rubber, posts, lip
 
 
 # ---------------------------------------------------------------- the moving parts, each about its own origin
@@ -1571,21 +1577,118 @@ def clear():
             group.remove(item)
 
 
+def doors_share(name, shell, sheets, fittings, rubber, outside):
+    """Takes out of the cabin what belongs to the driver's door: {object: part}, what stays, the hinge."""
+    kind = name.split("_")[0]
+    ring = door.outline(kind, shell.b)
+    tree = shell.b.tree
+
+    def centre(points):
+        return sum(points, V(0, 0, 0)) / len(points)
+
+    def near_skin(points):
+        at = centre(points)
+        if at.x < 0.3:
+            return False
+        x = door.side_x(tree, at.y, at.z)
+        return x is not None and at.x >= x - 0.12
+
+    # the outer mirror goes whole, though it stands out past the door's outline
+    glass = mirror_places(shell)["MirrorRight"][0]
+    shell_stays, mirror = Part(), Part()
+    for part, whole in ((shell_stays, False), (mirror, True)):
+        part.verts = outside.verts
+    for face in outside.faces:
+        at = centre([outside.verts[i] for i in face[0]])
+        x = door.side_x(tree, at.y, at.z)
+        out = at.x > 0.3 and (at - glass).length < 0.24 and (x is None or at.x > x - 0.03)
+        (mirror if out else shell_stays).faces.append(face)
+
+    # of the lining only what is below the sill of the window goes: the pillars and the headlining are
+    # the body's and stay when the door swings
+    spec = door.MODELS[kind]
+    belt = shell.c["belt"]
+    low = door.hull([(spec["front"], spec["foot"]), (spec["rear"], spec["foot"])]
+                    + [(z, table(belt, z) - 0.005) for z in (spec["front"], (spec["front"] + spec["rear"]) / 2, spec["rear"])])
+    sheets_stay, sheets_go = door.split(sheets, low, near_skin, Part)
+    rubber_stays, rubber_goes = door.split(rubber, ring, near_skin, Part)
+    sheets_stay.put(rubber_stays)
+    sheets_go.put(rubber_goes)
+    outer_stays, outer_goes = door.split(shell_stays, ring, near_skin, Part)
+    outer_goes.put(mirror)
+
+    # the card of the front door on the driver's side: whole solids, so it stays closed
+    card, kept = Part(), Part()
+    card.verts = kept.verts = fittings.verts
+    front = shell.spec["eye"][2] + 0.265  # between the front card and the rear one
+    for face in fittings.faces:
+        at = centre([fittings.verts[i] for i in face[0]])
+        mine = face[0][0] in fittings.door_verts and at.x > 0.3 and at.z < front
+        (card if mine else kept).faces.append(face)
+    # the frame round the door's window, or an open door shows its pane's rubber as a wire
+    run = []
+    for (z0, y0), (z1, y1) in zip(ring, ring[1:] + ring[:1]):
+        for i in range(24):
+            z, y = z0 + (z1 - z0) * i / 24, y0 + (y1 - y0) * i / 24
+            sill = table(belt, z)
+            if y < sill + 0.01:
+                continue
+            x = door.side_x(tree, min(y, table(belt, z) + 0.01), z)
+            top = shell.b.section(z)[9]
+            if x is None:
+                continue
+            high = min(1.0, max(0.0, (y - sill) / max(0.05, top[1] - sill)))
+            # down the front it lies close to the skin, behind the body's post as the driver sees it
+            inset = 0.008 if z < shell.c["windows"][0][1] - 0.02 else 0.030
+            run.append(V(x + (top[0] - x) * high - inset, min(y, top[1]) - inset * 0.7, z))
+    frame = Part()
+    start = max(range(len(run)), key=lambda i: (run[i] - run[i - 1]).length)
+    frame.tube(run[start:] + run[:start], 0.012, 8, soft("pillar"), none)
+    sheets_go.put(frame)
+    goes = {"DoorCabin": sheets_go, "DoorFittings": card, "DoorOuter": outer_goes}
+    return goes, sheets_stay, kept, outer_stays, door.hinge(kind, shell.b)
+
+
+def moved(part, by):
+    out = Part()
+    out.verts = [v - by for v in part.verts]
+    out.faces = part.faces
+    return out
+
+
 def build(name, spec):
     kit.SHARED = True
     clear()
     shell = Shell(spec)
-    cabin, fittings = furniture(shell)
+    cabin, fittings, rubber, posts, lip = furniture(shell)
     outside = outer(shell)
     parts_ = moving(shell)
-    tree = tree_of([cabin, fittings, outside])
+    tree = tree_of([cabin, fittings, rubber, posts, lip, outside])
+    goes, cabin, fittings, outside, hinge = doors_share(name, shell, cabin, fittings, rubber, outside)
+    # the posts and the roof's edge are the body's; the lip behind the mirror is the door's
+    cabin.put(posts)
+    goes["DoorCabin"].put(lip)
+    leaf = bpy.data.objects.new("Door_FR", None)
+    leaf.location = (hinge.x, -hinge.z, hinge.y)
+    bpy.context.scene.collection.objects.link(leaf)
+
+    def hang(part_name, at=V(0, 0, 0)):
+        obj = bpy.data.objects[part_name]
+        obj.parent = leaf
+        obj.location = (at.x - hinge.x, -(at.z - hinge.z), at.y - hinge.y)
+
     counts = {"Cabin": to_object("Cabin", cabin, tree, spec),
               "Fittings": to_object("Fittings", fittings, tree, spec),
               "Outer": to_object("Outer", outside, None, spec, ao=0.0)}
     counts["Glass"] = to_object("Glass", windscreen(shell), None, spec, ao=0.0)
+    for part_name, part in goes.items():
+        counts[part_name] = to_object(part_name, moved(part, hinge), None if part_name == "DoorOuter" else tree, spec,
+                                      tuple(hinge), (0.0, 0.0), 0.0 if part_name == "DoorOuter" else 0.55)
+        hang(part_name, hinge)
     for part_name, (part, at, rot) in parts_.items():
         arm = part_name.startswith("Arm") or part_name.startswith(("Mirror", "Cluster", "Screen"))
         counts[part_name] = to_object(part_name, part, None if arm else tree, spec, at, rot, 0.55)
+    hang("MirrorRight", V(*parts_["MirrorRight"][1]))
     path = os.path.join(OUT, name + ".glb")
     bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", export_materials="EXPORT", export_animations=False,
                               export_yup=True, export_tangents=False, export_normals=True, export_texcoords=True,
