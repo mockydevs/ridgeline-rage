@@ -40,6 +40,9 @@ var _phase: float = 0.0
 var _swing: float = 0.0
 var _posed: bool = false
 var _wet: float = 0.0
+var _face: Dictionary = {} # move -> [[part, its key], ...]
+var _hurt: float = 0.0
+var _bloody: ShaderMaterial
 var _flat: float = 0.0 ## 1 lies along the water
 var _whole: Dictionary = {} # bone -> Transform3D, as posed, in the skeleton's space
 
@@ -47,6 +50,25 @@ var _bones: Dictionary = {} # bone -> [index, parent's name, rest in the figure'
 var _late: float = 0.0
 
 static var _looks: Dictionary = {}
+
+const BLOODY: String = "
+shader_type spatial;
+render_mode blend_mix, depth_draw_never;
+uniform float hurt = 0.0;
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float noise(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = p - i;
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+void fragment() {
+	float spots = noise(UV * 9.0 + 3.0) * 0.6 + noise(UV * 31.0) * 0.28 + noise(UV * 90.0) * 0.12;
+	float wet = smoothstep(0.80 - 0.34 * hurt, 0.86 - 0.34 * hurt, spots);
+	ALBEDO = mix(vec3(0.20, 0.006, 0.006), vec3(0.07, 0.002, 0.002), smoothstep(0.7, 0.9, spots));
+	ROUGHNESS = 0.22;
+	ALPHA = wet * 0.9;
+}"
 
 
 ## who: any number; the same number is the same person. jacket: wears a life jacket. The player is
@@ -87,6 +109,33 @@ func set_wet(amount: float) -> void:
 		var cloth: bool = part.name in [&"Clothes", &"Skirt"]
 		look.roughness = lerpf(dry.roughness, 0.55 if cloth else 0.3, amount)
 		look.albedo_color = Color.WHITE.lerp(Color(0.6, 0.6, 0.63), amount if cloth or part.name == &"Hair" else 0.0)
+
+
+## 0 whole to 1 badly bitten: torn, bloody places on clothes and skin.
+func set_hurt(amount: float) -> void:
+	amount = snappedf(amount, 0.05)
+	if is_equal_approx(amount, _hurt):
+		return
+	_hurt = amount
+	if _bloody == null:
+		_bloody = ShaderMaterial.new()
+		_bloody.shader = Shader.new()
+		_bloody.shader.code = BLOODY
+	for part: MeshInstance3D in _skeleton.find_children("*", "MeshInstance3D", true, false):
+		if part.name in [&"Clothes", &"Skirt", &"Skin", &"Jacket"]:
+			part.material_overlay = _bloody if amount > 0.0 else null
+	_bloody.set_shader_parameter(&"hurt", amount)
+
+
+## Moves the face: Talk, Blink or Smile, 0 to 1.
+func face(move: StringName, amount: float) -> void:
+	if _face.is_empty():
+		for part: MeshInstance3D in _skeleton.find_children("*", "MeshInstance3D", true, false):
+			for key: int in part.get_blend_shape_count():
+				var called: StringName = part.mesh.get_blend_shape_name(key)
+				_face[called] = _face.get(called, []) + [[part, key]]
+	for place: Array in _face.get(move, []):
+		(place[0] as MeshInstance3D).set_blend_shape_value(place[1], amount)
 
 
 ## Fingers a little bent, as they hang by themselves.

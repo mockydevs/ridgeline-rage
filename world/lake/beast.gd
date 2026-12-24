@@ -8,6 +8,7 @@ signal bit(beast: Beast) ## the swimmer, once at each bite
 signal rammed(beast: Beast) ## a boat
 
 enum State { REST, WARN, HUNT, HOLD, LEAVE }
+enum Act { SHAKE, HEAVE, ROLL, DRAG, WAIT } ## of one that holds somebody
 
 ## Per kind: calm and hunting speed in m/s, how near it bears a swimmer and a boat in m, s it warns, s it
 ## can chase, s until it hunts again, how far its mouth reaches.
@@ -25,7 +26,22 @@ var boat: Boat ## the boat the player is in, or null
 var depth_at: Callable ## (Vector3) -> m of water
 var speed: float = 0.0
 
+var rolling: float = 0.0 ## 0 to 1, how much of a death roll it is in
+var violence: float = 0.0 ## 0 to 1, for sound, water and the view
+
 var _model: BeastModel
+var _act: Act = Act.SHAKE
+var _act_left: float = 0.0
+var _act_time: float = 0.0
+var _act_long: float = 1.0
+var _side: float = 1.0
+var _rolls: float = 1.0 ## turns of this roll, left positive
+var _jerk := Vector3.ZERO
+var _jerk_left: float = 0.0
+var _neck := Poser.Spring.new(19.0, 0.42)
+var _voice: AudioStreamPlayer3D
+var _water: AudioStreamPlayer3D
+var _fight: float = 0.0 ## s it has held on
 var _left: float = 0.0 ## s of the present state
 var _tired: float = 0.0
 var _open: float = 0.0
@@ -43,9 +59,28 @@ func setup(p_kind: StringName, at: Vector3, p_ground: float, p_seed: int) -> voi
 	add_child(_model)
 	_model.build(kind)
 	_model.scale = Vector3.ONE * _rng.randf_range(0.92, 1.12)
+	_voice = _speaker("beast_hippo" if kind == &"hippo" else "beast_growl", 6.0)
+	_water = _speaker("beast_thrash", 2.0)
+	bit.connect(func(_who: Beast) -> void: _speaker_once("beast_snap"))
 	_goal = _somewhere()
 	position = _somewhere()
 	rotation.y = _rng.randf() * TAU
+
+
+func _speaker(called: String, loud: float) -> AudioStreamPlayer3D:
+	var speaker := AudioStreamPlayer3D.new()
+	speaker.stream = load(BikeAudio.DIR + called + ".wav")
+	speaker.volume_db = loud
+	speaker.unit_size = 9.0
+	speaker.max_distance = 140.0
+	add_child(speaker)
+	return speaker
+
+
+func _speaker_once(called: String) -> void:
+	var speaker: AudioStreamPlayer3D = _speaker(called, 6.0)
+	speaker.finished.connect(speaker.queue_free)
+	speaker.play()
 
 
 func _somewhere() -> Vector3:
@@ -99,6 +134,13 @@ func step(delta: float) -> void:
 				wanted = traits["fast"]
 				dive = 0.28 if kind == &"crocodile" and away > 6.0 else 0.0
 				open = 1.0 - smoothstep(3.0, 6.0, away)
+				if kind == &"crocodile":
+					# The last metres in one leap.
+					open = float(away < 3.4)
+					if away < 4.6:
+						wanted = 8.5
+						_model.beating = 1.0
+						_model.toss = _neck.step(Vector3(0.28, 0.0, 0.0), delta)
 				var reach: float = float(traits["reach"]) + (0.9 if prey == boat else 0.0)
 				if away < reach:
 					if prey == boat:
@@ -109,23 +151,117 @@ func step(delta: float) -> void:
 						_go(State.HOLD, 1.0)
 						bit.emit(self)
 		State.HOLD:
-			wanted = 0.0
-			open = 0.5 + 0.5 * sin(_left * 20.0)
+			if _fight <= 0.0:
+				_begin_act(Act.SHAKE)
+			_fight += delta
+			# Shut on what it has; it opens only to bite again, further up.
+			open = 0.85 if _left < 0.13 else 0.34
+			dive = _struggle(delta)
+			# Always away from the shore, pulling.
+			wanted = {Act.DRAG: -1.7, Act.SHAKE: -0.5, Act.ROLL: -0.3}.get(_act, 0.0)
 			if swimmer == null:
 				_tired = traits["rests"]
 				_go(State.LEAVE, 4.0)
 			elif _left <= 0.0:
-				_left = 1.1
+				_left = _rng.randf_range(0.8, 1.4)
 				bit.emit(self)
 		State.LEAVE:
 			wanted = float(traits["fast"]) * 0.5
 			dive = 0.5
 			if _left <= 0.0:
 				_go(State.REST, 2.0)
-	_open = move_toward(_open, open, delta * 5.0)
+	if state != State.HOLD:
+		_fight = 0.0
+		rolling = 0.0
+		violence = 0.0
+		if _model.roll != 0.0:
+			_model.roll = 0.0
+			_model._past.clear()
+		if not (state == State.HUNT and kind == &"crocodile" and away < 4.6):
+			_model.toss = _neck.step(Vector3.ZERO, delta)
+			_model.beating = move_toward(_model.beating, 0.6 if state == State.LEAVE else 0.0, delta * 2.0)
+	_open = move_toward(_open, open, delta * (5.0 if state != State.HOLD else 14.0))
+	if violence > 0.0 and not _water.playing:
+		_water.play()
+	elif violence <= 0.0 and _water.playing:
+		_water.stop()
 	_under = move_toward(_under, dive, delta * 0.7)
 	_swim(delta, wanted)
 	_model.move(delta, _open, speed)
+
+
+## What it does with what it holds, never twice the same. Returns how deep it goes, m.
+func _struggle(delta: float) -> float:
+	_act_left -= delta
+	_act_time += delta
+	if _act_left <= 0.0:
+		_next_act()
+	var aim := Vector3.ZERO
+	var deep: float = 0.0
+	rolling = 0.0
+	match _act:
+		Act.SHAKE:
+			# Jerks of uneven strength and length, mostly from one side to the other.
+			_jerk_left -= delta
+			if _jerk_left <= 0.0:
+				_jerk_left = _rng.randf_range(0.11, 0.30)
+				_side = -_side if _rng.randf() < 0.82 else _side
+				_jerk = Vector3(_rng.randf_range(-0.05, 0.55), _side * _rng.randf_range(0.35, 1.05), _side * _rng.randf_range(-0.1, 0.5))
+			aim = _jerk
+			violence = lerpf(violence, 0.9, 1.0 - exp(-9.0 * delta))
+		Act.HEAVE:
+			# Out of the water with it, and down.
+			aim = Vector3(0.95 if _act_time < _act_long * 0.55 else -0.45, _side * 0.25, 0.0)
+			violence = lerpf(violence, 0.8, 1.0 - exp(-9.0 * delta))
+		Act.ROLL:
+			var u: float = clampf(_act_time / _act_long, 0.0, 1.0)
+			_model.roll = _rolls * TAU * smoothstep(0.0, 1.0, pow(u, 0.85))
+			rolling = smoothstep(0.0, 0.18, u) * (1.0 - smoothstep(0.86, 1.0, u))
+			aim = Vector3(0.05, 0.12 * sin(_act_time * 9.0), 0.0)
+			violence = lerpf(violence, 1.0, 1.0 - exp(-9.0 * delta))
+			deep = 0.10
+		Act.DRAG:
+			aim = Vector3(-0.25, 0.18 * sin(_act_time * 2.7 + _side), 0.0)
+			violence = lerpf(violence, 0.45, 1.0 - exp(-5.0 * delta))
+			deep = 0.42
+		Act.WAIT:
+			# Only holds on, and gathers itself.
+			aim = Vector3(0.06, _side * 0.10, 0.05 * sin(_act_time * 1.9))
+			violence = lerpf(violence, 0.12, 1.0 - exp(-4.0 * delta))
+	_model.toss = _neck.step(aim, delta)
+	_model.beating = violence
+	return deep
+
+
+func _next_act() -> void:
+	if _act == Act.ROLL:
+		_model.roll = 0.0
+		_model._past = _model._past.map(func(was: Array) -> Array: return [was[0], was[1] - _rolls * TAU])
+	var after: Array = {Act.SHAKE: [Act.ROLL, Act.ROLL, Act.HEAVE, Act.WAIT], Act.HEAVE: [Act.SHAKE, Act.ROLL, Act.DRAG], Act.ROLL: [Act.WAIT, Act.DRAG, Act.SHAKE],
+			Act.DRAG: [Act.HEAVE, Act.SHAKE], Act.WAIT: [Act.SHAKE, Act.HEAVE, Act.ROLL]}[_act]
+	if kind == &"hippo":
+		after = [Act.SHAKE, Act.HEAVE, Act.WAIT]
+	_begin_act(after[_rng.randi() % after.size()])
+
+
+func _begin_act(act: Act) -> void:
+	_act = act
+	_act_time = 0.0
+	_side = -1.0 if _rng.randf() < 0.5 else 1.0
+	_rolls = _side * float([1, 2, 2, 3][_rng.randi() % 4])
+	_act_long = {Act.SHAKE: _rng.randf_range(0.9, 2.0), Act.HEAVE: _rng.randf_range(0.6, 0.9), Act.ROLL: 0.45 + 0.52 * absf(_rolls),
+			Act.DRAG: _rng.randf_range(0.8, 1.5), Act.WAIT: _rng.randf_range(0.35, 0.9)}[act]
+	_act_left = _act_long
+
+
+## Between its teeth, in the world, turned as the head is.
+func grip() -> Transform3D:
+	var at: Transform3D = _model.head()
+	return Transform3D(at.basis.orthonormalized(), at * Vector3(0.0, 0.02, -0.62 if kind == &"crocodile" else -0.45))
+
+
+func head() -> Transform3D:
+	return _model.head().orthonormalized()
 
 
 ## Beaten off: it lets go, dives and has to rest.
@@ -139,6 +275,8 @@ func hunting() -> bool:
 
 
 func _go(to: State, seconds: float) -> void:
+	if (to == State.WARN and kind == &"hippo" or to == State.HOLD) and state != to and not _voice.playing:
+		_voice.play()
 	state = to
 	_left = seconds
 	if to == State.LEAVE:
@@ -166,7 +304,7 @@ func _swim(delta: float, wanted: float) -> void:
 	if state != State.HOLD and to.length() > 0.3:
 		var turn: float = 0.8 if state == State.REST else 2.4
 		rotation.y = rotate_toward(rotation.y, atan2(-to.x, -to.z), turn * delta)
-	speed = move_toward(speed, wanted, delta * (4.0 if state == State.HUNT else 2.0))
+	speed = move_toward(speed, wanted, delta * ((18.0 if wanted > 6.0 else 4.0) if state == State.HUNT else (5.0 if state == State.HOLD else 2.0)))
 	var next: Vector3 = global_position - global_basis.z * speed * delta
 	# It stays where it can swim.
 	if depth_at.is_valid() and float(depth_at.call(next)) < 0.55:

@@ -14,6 +14,9 @@ func _init(count: int = 60, size: float = 0.05, high: float = 3.0, way_out: Vect
 		look.shading_mode = BaseMaterial3D.SHADING_MODE_PER_VERTEX
 		look.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		look.vertex_color_use_as_albedo = true
+		# Light goes through drops: lit from one side alone they look blue.
+		look.emission_enabled = true
+		look.emission = Color(0.42, 0.45, 0.45)
 		look.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
 		look.billboard_keep_scale = true # or every drop is a metre wide
 		var spot := GradientTexture2D.new()

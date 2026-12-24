@@ -17,7 +17,9 @@ const CRUISE_KMH: float = 32.0 ## over the open lake
 const FADE: float = 0.6 ## s
 const WADES: float = -0.35 ## m; feet lower than this are in the animals' reach
 const BITES: Dictionary = {&"hippo": 34.0, &"crocodile": 20.0}
-const BLOWS: int = 4 ## that make an animal let go
+const BLOWS: int = 4 ## that make an animal let go, one soon after the other
+const WRENCH: float = 0.07 ## of its grip, lost at every pull to the other side
+const REGRIPS: float = 0.09 ## of its grip a second
 const CARE: int = 200 ## shillings, for being fished out
 const MESSAGE_S: float = 5.0
 const LOOK_SPEED: float = 0.0032 ## rad a pixel
@@ -69,11 +71,19 @@ var _riders: Array[Person] = []
 var _pilot: BoatPilot
 var _fishers: FishingBoats
 var _arriving: bool = false
-var _blows: int = 0
+var _caught: Caught
+var _grip: float = 0.0 ## 1 held fast, 0 free
+var _pulled: float = 0.0 ## the side the player last pulled to
+var _bleeds: float = 0.0 ## s until the next blood
+var _wound: float = 0.0 ## s the player still leaves blood in the water
+var _shake: float = 0.0
+var _churn: Splash ## the water round a fight
 var _rams: int = 0
 var _warned: StringName = &""
 var _red: ColorRect
 var _bar: ColorRect
+var _hold: ColorRect ## how firmly an animal has the player
+var _hold_bar: ColorRect
 var _thump: AudioStreamPlayer
 var _bows: Dictionary = {} # Boat -> its two splashes at the bow
 var _strokes: Splash ## where the swimmer's arms go in
@@ -116,6 +126,8 @@ func _ready() -> void:
 		_riders.append(_seat(taxi, [0, 3, 5][who], 7 + who * 2))
 	_strokes = Splash.new(26, 0.03, 1.3)
 	add_child(_strokes)
+	_churn = Splash.new(320, 0.05, 4.6)
+	add_child(_churn)
 	_player = Person.new()
 	_player.setup_as(plays, true)
 	_sit(_player, hire, 8)
@@ -712,7 +724,7 @@ func _step_ashore() -> void:
 
 
 func in_the_water() -> bool:
-	return mode == Mode.WALK and walker.global_position.y < WADES and map.water_depth(walker.global_position) > 0.0
+	return holder != null and mode == Mode.WALK or mode == Mode.WALK and walker.global_position.y < WADES and map.water_depth(walker.global_position) > 0.0
 
 
 func _mind_the_water(delta: float) -> void:
@@ -720,8 +732,15 @@ func _mind_the_water(delta: float) -> void:
 	if at.y < map.height_at(at) - 8.0 and at.y < -8.0:
 		_stand_on_pier()
 	if holder != null and (holder.state != Beast.State.HOLD or not in_the_water()):
-		holder = null
-		walker.held = false
+		_let_go()
+	if holder != null:
+		_struggle(delta)
+	elif _wound > 0.0:
+		_wound -= delta
+		_bleeds -= delta
+		if _bleeds <= 0.0 and in_the_water():
+			_bleeds = 0.8
+			Blood.spill(self, walker.global_position, 0.45)
 	vitals.step(delta)
 	if in_the_water() and life.hunting() != &"" and _message_left <= 0.0:
 		say("%s! Get to a boat, the pier or the shore. Shift: faster. Left mouse: hit it when it bites." % ("Hippo" if life.hunting() == &"hippo" else "Crocodile"))
@@ -740,30 +759,96 @@ func _on_bit(beast: Beast) -> void:
 	if not in_the_water() or vitals.is_down():
 		return
 	if holder != beast:
-		_blows = 0
+		_grip = 1.0
+		_pulled = 0.0
+		_bleeds = 0.0
+		# From here on its jaws move the player.
+		walker.set_physics_process(false)
+		walker.velocity = Vector3.ZERO
+		if _caught == null or _caught.person != walker.person:
+			_caught = Caught.new()
+			_caught.setup(walker.person)
+		_caught.seize(beast)
 	holder = beast
 	walker.held = true
+	_wound = 14.0
+	_shake = 1.0
 	vitals.hit(BITES[beast.kind], beast)
-	_red.modulate.a = 0.55
+	_red.modulate.a = 0.38
 	_thump.play()
 	Splash.burst(self, Vector3(walker.global_position.x, 0.05, walker.global_position.z), 1.6)
+	Blood.spill(self, beast.grip().origin, 1.0 if beast.kind == &"crocodile" else 1.3)
 	if vitals.is_down():
 		_fished_out()
 	else:
-		say("It has you! Hit it: left mouse or E.")
+		say("It has you! Hit it: left mouse or E. Pull free: A, D, A, D!")
+
+
+## Thrown about in its jaws, until the grip gives.
+func _struggle(delta: float) -> void:
+	var teeth: Transform3D = holder.grip()
+	var flat: Vector3 = -teeth.basis.z
+	flat.y = 0.0
+	flat = flat.normalized()
+	# Held by the middle: leaning over the head as long as it can, stretched out ahead of it and spun
+	# with it in a roll.
+	var upright := Basis(flat.cross(Vector3.UP), 0.62) * Basis.looking_at(-flat)
+	var thrown: Basis = Basis.looking_at(flat)
+	thrown = Basis(teeth.basis.orthonormalized() * thrown.inverse())
+	upright = Basis(Quaternion.IDENTITY.slerp(thrown.get_rotation_quaternion(), 0.75)) * upright
+	var spun := teeth.basis * Basis(Vector3.RIGHT, -PI * 0.5 + 0.08) * Basis(Vector3.UP, PI)
+	var lies: Quaternion = upright.get_rotation_quaternion().slerp(spun.get_rotation_quaternion(), smoothstep(0.0, 0.6, holder.rolling))
+	# The body has weight: it comes after the head, and firmly only where the teeth are.
+	var body := Basis(walker.global_basis.get_rotation_quaternion().slerp(lies, 1.0 - exp(-(30.0 if holder.rolling > 0.3 else 13.0) * delta)))
+	var there: Vector3 = teeth.origin - body.y * 0.95
+	walker.global_transform = Transform3D(body, there if holder._fight > 0.15 else walker.global_position.lerp(there, 1.0 - exp(-25.0 * delta)))
+	_churn.global_position = Vector3(teeth.origin.x, 0.05, teeth.origin.z)
+	_churn.flow = holder.violence
+	_bleeds -= delta
+	if _bleeds <= 0.0:
+		_bleeds = 0.42
+		Blood.throw_up(self, teeth.origin, 0.6)
+		if randf() < 0.45:
+			Blood.spill(self, teeth.origin, 0.8)
+	_shake = maxf(_shake, holder.violence * 0.6)
+	var side: float = signf(wish.move.x) if absf(wish.move.x) > 0.5 else 0.0
+	if side != 0.0 and side != _pulled:
+		_pulled = side
+		_loosen(WRENCH)
+	_grip = minf(_grip + REGRIPS * delta, 1.0) if holder != null else 0.0
+
+
+func _loosen(by: float) -> void:
+	_grip -= by
+	if _grip > 0.0:
+		return
+	holder.repel()
+	_let_go()
+	Splash.burst(self, Vector3(walker.global_position.x, 0.05, walker.global_position.z), 1.8)
+	say("It let go. Get out of the water!")
+
+
+func _let_go() -> void:
+	holder = null
+	walker.held = false
+	_churn.flow = 0.0
+	if _caught != null and is_instance_valid(_caught):
+		_caught.let_go()
+	if walker.is_physics_processing():
+		return
+	walker.set_physics_process(true)
+	walker.global_transform = Transform3D(Basis(Vector3.UP, _yaw), Vector3(walker.global_position.x, maxf(Walker.FLOAT, map.height_at(walker.global_position) + 0.05), walker.global_position.z))
+	walker.reset_physics_interpolation()
 
 
 ## A blow at whatever holds the player.
 func strike() -> void:
 	if holder == null:
 		return
-	_blows += 1
+	_caught.punch()
 	_thump.play()
-	if _blows >= BLOWS:
-		holder.repel()
-		holder = null
-		walker.held = false
-		say("It let go. Get out of the water!")
+	_shake = 1.0
+	_loosen(1.0 / BLOWS + 0.02)
 
 
 ## The first charge shakes the boat, every second one throws the driver out.
@@ -800,7 +885,8 @@ func _spoil_date() -> void:
 
 func _fished_out() -> void:
 	mode = Mode.BUSY
-	holder = null
+	_let_go()
+	_wound = 0.0
 	life.watch(null, null)
 	var paid: int = mini(CARE, money)
 	money -= paid
@@ -829,8 +915,11 @@ func _process(delta: float) -> void:
 	if _message_left > 0.0:
 		_message_left -= delta
 		_message.visible = _message_left > 0.0
-	_red.modulate.a = move_toward(_red.modulate.a, 0.0, delta * 0.8)
+	_red.modulate.a = move_toward(_red.modulate.a, 0.0, delta * 1.6)
 	_bar.size.x = 220.0 * vitals.health / Vitals.FULL
+	_hold.visible = holder != null
+	_hold_bar.size.x = 220.0 * maxf(_grip, 0.0)
+	walker.person.set_hurt(clampf(1.0 - vitals.health / Vitals.FULL, 0.0, 1.0))
 	_bar.color = Color(0.75, 0.15, 0.1).lerp(Color(0.25, 0.65, 0.25), vitals.health / Vitals.FULL)
 	(_bar.get_parent() as Control).visible = vitals.health < Vitals.FULL or life.hunting() != &""
 	var words: Array = offer()
@@ -868,7 +957,18 @@ func _place_camera(delta: float) -> void:
 			back = 2.4
 		if _looked > 2.5 and mode != Mode.DATE:
 			_yaw = lerp_angle(_yaw, frame.basis.get_euler().y, 1.0 - exp(-2.0 * delta))
+	if holder != null:
+		# Low over the water and from the side, so that both are seen.
+		on = Vector3(on.x, 0.45, on.z).lerp(holder.grip().origin * Vector3(1.0, 0.0, 1.0) + Vector3.UP * 0.45, 0.8)
+		back = 2.5
+		if _looked > 1.0:
+			_yaw = lerp_angle(_yaw, holder.global_rotation.y + 1.15, 1.0 - exp(-3.0 * delta))
+			_pitch = lerpf(_pitch, -0.22, 1.0 - exp(-3.0 * delta))
+	_shake = maxf(_shake - delta * 2.2, 0.0)
 	var way := Basis.from_euler(Vector3(_pitch, _yaw, 0.0))
+	if _shake > 0.0:
+		var beat: float = Time.get_ticks_msec() * 0.001
+		way *= Basis.from_euler(Vector3(sin(beat * 47.0), sin(beat * 39.0 + 1.0), sin(beat * 31.0 + 2.0)) * 0.022 * _shake)
 	var eye: Vector3 = on + way * Vector3(0.0, 0.0, back)
 	var query := PhysicsRayQueryParameters3D.create(on, eye, 1, [hire.get_rid(), taxi.get_rid()])
 	var hit: Dictionary = get_world_3d().direct_space_state.intersect_ray(query)
@@ -1007,6 +1107,13 @@ func _build_overlay() -> void:
 	_bar.size = Vector2(220.0, 14.0)
 	_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	frame.add_child(_bar)
+	_hold = frame.duplicate() as ColorRect
+	_hold.position.y = 48.0
+	_hold.visible = false
+	overlay.add_child(_hold)
+	_hold_bar = _hold.get_child(0) as ColorRect
+	_hold_bar.color = Color(0.85, 0.55, 0.12)
+	_label(_hold, 16, Control.PRESET_CENTER, Vector2.ZERO).text = "Its grip"
 	_thump = AudioStreamPlayer.new()
 	_thump.stream = load(BikeAudio.DIR + "thump.wav")
 	add_child(_thump)
