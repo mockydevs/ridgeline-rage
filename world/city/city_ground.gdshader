@@ -19,6 +19,14 @@ void vertex() {
 	at = VERTEX;
 }
 
+// Even noise from 0 to 1, a metre to the cell.
+float noise(vec2 p) {
+	vec2 cell = floor(p);
+	vec2 f = smoothstep(0.0, 1.0, p - cell);
+	vec4 v = fract(sin(vec4(0.0, 1.0, 157.0, 158.0) + mod(cell.x, 157.0) + mod(cell.y, 113.0) * 157.0) * 43758.5453);
+	return mix(mix(v.x, v.y, f.x), mix(v.z, v.w, f.x), f.y);
+}
+
 float inside(float d, float soft) {
 	return 1.0 - smoothstep(-soft, soft, d);
 }
@@ -54,7 +62,7 @@ void fragment() {
 		colour = mix(colour, grass, inside(d.g + ragged, 0.25 + soft) * 0.92);
 		// Rain is plentiful here: rough grass wherever nobody walks or drives, worn thin near the streets.
 		float worn = smoothstep(0.0, 3.5, min(d.r, min(d.a, d.b)) + ragged);
-		float wild = smoothstep(0.30, 0.52, broad * 0.6 + patches * 0.4 + (speck - 0.5) * 0.25);
+		float wild = smoothstep(0.30, 0.50, noise(at.xz / 31.0) * 0.5 + noise(at.xz / 9.0) * 0.3 + noise(at.xz / 1.7) * 0.2);
 		colour = mix(colour, grass * vec3(0.95, 0.92, 0.85), worn * wild * 0.85);
 		colour = mix(colour, texture(gravel, at.xz / 2.6).rgb * vec3(0.92, 0.84, 0.74), inside(d.b + ragged * 0.4, 0.12 + soft) * 0.85);
 		// The pavements as they look from where their slabs are no longer drawn.
