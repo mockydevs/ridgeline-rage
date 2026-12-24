@@ -113,6 +113,8 @@ func test_fifty_seeded_crashes() -> void:
 func test_respawn_restores_the_pose_and_leaks_nothing() -> void:
 	var ground: StaticBody3D = _floor()
 	var rig: Rig = Rig.new(self, &"savanna_450", Vector3(0.0, HEIGHT, 0.0))
+	# Otherwise drawn by chance, and with it how far two steps of riding move the rider.
+	rig.figure.temperament = 7
 	rig.figure.on_respawn()
 	var before: Array[Transform3D] = _bones(rig)
 	var nodes: int = rig.figure.find_children("*", "", true, false).size()
