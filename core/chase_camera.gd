@@ -22,6 +22,11 @@ const GROUND_CLEARANCE: float = 0.6
 const GROUND_SEARCH: float = 50.0
 
 var target: Node3D
+## Where the camera sits and aims: a bike's by default, set otherwise for something bigger.
+var base_distance: float = BASE_DISTANCE
+var height: float = HEIGHT
+var look_height: float = LOOK_HEIGHT
+var look_yaw: float = 0.0 ## rad the aim is turned from straight ahead, left positive
 
 var _has_state: bool = false
 var _direction: Vector3 = Vector3.FORWARD ## smoothed horizontal direction the camera sits behind
@@ -67,16 +72,16 @@ func advance(dt: float) -> void:
 		wanted = heading.lerp(travel, blend).normalized()
 
 	var fraction: float = clampf(speed / FULL_EFFECT_SPEED, 0.0, 1.0)
-	var distance: float = BASE_DISTANCE + SPEED_DISTANCE_GAIN * fraction
+	var distance: float = base_distance + SPEED_DISTANCE_GAIN * fraction
 	var fov_wanted: float = lerpf(FOV_REST, FOV_FULL_SPEED, fraction)
-	var ideal_offset: Vector3 = -wanted * distance + Vector3.UP * HEIGHT
+	var ideal_offset: Vector3 = -wanted * distance + Vector3.UP * height
 
 	if _has_state:
 		var k_dir: float = 1.0 - exp(-DIRECTION_RATE * dt)
 		var k_offset: float = 1.0 - exp(-OFFSET_RATE * dt)
 		var k_fov: float = 1.0 - exp(-FOV_RATE * dt)
 		_direction = _horizontal(_direction.lerp(wanted, k_dir), wanted)
-		_offset = _offset.lerp(-_direction * distance + Vector3.UP * HEIGHT, k_offset)
+		_offset = _offset.lerp(-_direction * distance + Vector3.UP * height, k_offset)
 		fov = lerpf(fov, fov_wanted, k_fov)
 	else:
 		_direction = wanted
@@ -89,7 +94,7 @@ func advance(dt: float) -> void:
 	var final_position: Vector3 = _clear_of_ground(clear)
 
 	global_position = final_position
-	look_at(origin + _direction * LOOK_AHEAD + Vector3.UP * LOOK_HEIGHT, Vector3.UP)
+	look_at(origin + _direction.rotated(Vector3.UP, look_yaw) * LOOK_AHEAD + Vector3.UP * look_height, Vector3.UP)
 
 
 ## Horizontal unit vector; returns fallback when v has no horizontal part.

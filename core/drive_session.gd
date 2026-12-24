@@ -1,0 +1,429 @@
+class_name DriveSession
+extends Node3D
+## One drive: a map, one car, and the camera, input, HUD, traffic and pause menu that go with it.
+## The car's counterpart of RideSession. Input is sampled once per physics step and handed to the car
+## before it integrates.
+
+signal quit_requested ## unheard when the session runs alone, which then quits by itself
+signal menu_requested ## back to the start screen; the pause menu offers it only when heard
+
+enum View { CHASE, FAR, BONNET }
+
+const VIEW_NAMES: PackedStringArray = ["Chase view", "Far view", "Bonnet view"]
+## Distance and height of the chase views, m, for a saloon; a taller car is seen from higher up.
+const CHASE: Array[Vector2] = [Vector2(6.2, 2.35), Vector2(9.5, 3.4)]
+const LOOK_HEIGHT: float = 1.1
+## The driver's eye in the bonnet view and the one that looks back, by model.
+const BONNET: Dictionary = {&"saloon_new": Vector3(0.0, 1.27, -0.85), &"pickup_new": Vector3(0.0, 1.68, -1.2)}
+const BOOT: Dictionary = {&"saloon_new": Vector3(0.0, 1.2, 2.45), &"pickup_new": Vector3(0.0, 1.7, 2.8)}
+const BEND_LOOK: float = 0.25 ## rad of view per rad/s of turning
+const BEND_MOST: float = 0.2 ## rad
+const SWING_S: float = 0.8 ## s for the view to swing round to look back
+const BUMP_RATE: float = 7.0 ## per second: how quickly the view follows the car up and down
+const BUMP_MOST: float = 0.5 ## m it may lag behind
+const EDGE: float = 12.0 ## m inside the map's edge at which the car is brought back
+const FALLEN: float = 6.0 ## m under the ground
+const ROLLED_AFTER: float = 1.0 ## s on its side before the way back is offered
+const STUCK_AFTER: float = 3.0 ## s of trying to move and not moving
+const STUCK_SPEED: float = 0.6 ## m/s
+const CRASH_DV: float = 2.2 ## m/s lost or gained within CRASH_STEPS against something
+const CRASH_STEPS: int = 4
+const START_STRAIGHT: float = 250.0 ## m: the least radius of the bend the drive starts on
+const START_OFF_TRAIL: float = 40.0 ## m
+const CLEAR_AHEAD: float = 12.0 ## m of room wanted round a place the car is put back to
+const MESSAGE_SECONDS: float = 3.0
+const HINT: String = "Backspace to get back on the road"
+
+var profile: PlayerProfile ## may be null
+var car_id: StringName = &"saloon" ## set before adding to the tree
+var start_map: StringName = MapCatalog.MAI_MAHIU
+var start_time: StringName = TimeOfDay.DAY
+var traffic_share: float = 1.0
+
+var map: RideMap
+var car: Car
+var view_car: CarView
+var lamps: CarLamps
+var audio: CarAudio
+var traffic: Traffic ## null on a map without roads
+var player_input: DriveInput
+var view: View = View.CHASE
+var respawns: int = 0
+
+var _camera: ChaseCamera
+var _focus: Node3D ## what the chase camera follows
+var _hud: DriveHud
+var _pause_menu: RideSession.PauseMenu
+var _title: Label
+var _hint: Label
+var _swing: float = 0.0 ## rad the view has swung round to look back
+var _bend: float = 0.0
+var _height: float = 0.0
+var _went: Vector3 = Vector3.FORWARD ## the way it last drove
+var _stuck: float = 0.0
+var _rolled: float = 0.0
+var _velocities: PackedVector3Array = PackedVector3Array()
+var _crash_wait: float = 0.0
+var _shake: float = 0.0
+var _shake_time: float = 0.0
+var _message_left: float = 0.0
+var _parked: bool = true ## the handbrake stays on from being put down until a pedal is touched
+
+
+func _ready() -> void:
+	map = RideMap.new(start_map)
+	_camera = ChaseCamera.new()
+	add_child(_camera)
+	_camera.make_current()
+	add_child(map.node)
+	TimeOfDay.apply(map.node, start_time)
+	# The car starts away from the trail, where the ground would otherwise arrive a little later.
+	if map.node is MaiMahiu:
+		(map.node as MaiMahiu).finish_collision()
+	player_input = DriveInput.new()
+	add_child(player_input)
+
+	car = Car.new()
+	car.name = "Car"
+	car.setup(CarSpec.of(car_id))
+	car.ground = map
+	car.input = player_input.car_input
+	# Traffic and the plants know a bike by this: they see, brake for and make room for the car too.
+	car.add_to_group(&"bikes")
+	add_child(car)
+	view_car = CarView.new()
+	view_car.name = "View"
+	car.add_child(view_car)
+	view_car.build(car)
+	lamps = CarLamps.new()
+	lamps.name = "Lamps"
+	car.add_child(lamps)
+	lamps.setup(car, view_car)
+	audio = CarAudio.new()
+	audio.name = "Audio"
+	add_child(audio)
+	audio.setup(car)
+
+	traffic = Traffic.for_map(map, traffic_share)
+	if traffic != null:
+		add_child(traffic)
+
+	_focus = Node3D.new()
+	_focus.name = "Focus"
+	_focus.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	add_child(_focus)
+	_hud = DriveHud.new()
+	add_child(_hud)
+	_hud.set_car(car.spec)
+	_build_overlay()
+	_place(start_pose())
+	_set_view(view)
+
+
+## On the tarmac in the left lane, facing along it, clear of the race trail. Where there are no
+## roads, the map's own spawn point.
+func start_pose() -> Transform3D:
+	var spawn: Transform3D = map.spawn_transform()
+	if traffic == null:
+		return ground_pose(spawn.origin, -spawn.basis.z)
+	var lines: Array[Curve3D] = []
+	if map.has_trail():
+		lines.append(map.trail())
+		lines.append_array(map.shortcuts())
+	var best: Transform3D = spawn
+	var best_d: float = INF
+	for lane: RoadNet.Lane in traffic.net.lanes:
+		if lane.node >= 0 or lane.kind != &"trunk":
+			continue
+		var s: float = 40.0
+		while s < lane.length - 120.0:
+			var at: Vector3 = lane.point(s)
+			var d: float = at.distance_squared_to(spawn.origin)
+			if d < best_d and map.inside(at, 80.0) and lane.radius_at(s) > START_STRAIGHT \
+					and lane.radius_at(s + 40.0) > START_STRAIGHT and absf(lane.grade_at(s)) < 0.02 \
+					and map.surface_at(at).id == &"tarmac" and lines.all(func(line: Curve3D) -> bool:
+							return line.get_closest_point(at).distance_to(at) > START_OFF_TRAIL):
+				best_d = d
+				best = ground_pose(at, lane.heading(s))
+			s += 10.0
+	return best
+
+
+
+## Upright on the ground at the xz of at, with the nose along forward.
+func ground_pose(at: Vector3, forward: Vector3) -> Transform3D:
+	var point := Vector3(at.x, 0.0, at.z)
+	point.y = map.height_at(point)
+	var up: Vector3 = map.normal_at(point)
+	var nose: Vector3 = (forward - up * forward.dot(up)).normalized()
+	if nose.length_squared() < 0.5:
+		nose = Vector3.FORWARD
+	return Transform3D(Basis(nose.cross(up), up, -nose), point)
+
+
+## Puts the car back on the nearest lane, upright, facing the way it went, never into a vehicle.
+func respawn() -> void:
+	respawns += 1
+	var at: Vector3 = car.global_position
+	if traffic == null:
+		var here: Vector3 = at if map.inside(at, EDGE * 2.0) else map.spawn_transform().origin
+		_place(ground_pose(here, _went))
+		return
+	# At the map's edge the way it went leads off it: then it is turned round.
+	var way: Vector3 = _went
+	if not map.inside(at + way * 60.0, EDGE):
+		way = -way
+	var places: Array = [] # of [rank, lane, s]
+	for lane: RoadNet.Lane in traffic.net.lanes:
+		if lane.node >= 0:
+			continue
+		var near: int = -1
+		var near_d: float = INF
+		for i: int in lane.points.size():
+			var p: Vector3 = lane.points[i]
+			var d: float = Vector2(p.x - at.x, p.z - at.z).length()
+			if d < near_d and map.inside(p, EDGE * 3.0):
+				near_d = d
+				near = i
+		if near < 0:
+			continue
+		var s: float = near * lane.step
+		# A lane the wrong way is only for where no other is near.
+		places.append([near_d + (0.0 if lane.heading(s).dot(way) >= 0.0 else 12.0), lane.id, s])
+	places.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	for place: Array in places.slice(0, 6):
+		var lane: RoadNet.Lane = traffic.net.lanes[place[1]]
+		for back: float in [0.0, -10.0, -20.0, -35.0, -50.0, 10.0, 25.0, 45.0, -75.0]:
+			var s: float = clampf(float(place[2]) + back, minf(4.0, lane.length * 0.5), maxf(lane.length - 4.0, lane.length * 0.5))
+			if _free(lane.point(s), lane.heading(s)):
+				_place(ground_pose(lane.point(s), lane.heading(s)))
+				return
+	_place(start_pose())
+
+
+## Room for the car here: no vehicle standing near, and none about to arrive.
+func _free(at: Vector3, heading: Vector3) -> bool:
+	for v: TrafficVehicle in traffic.vehicles + traffic.parked:
+		var to: Vector3 = at - v.position
+		if to.length() < CLEAR_AHEAD * 0.5 + v.back:
+			return false
+		# Coming up on it.
+		var coming: float = v.velocity.dot(to.normalized())
+		if coming > 1.0 and to.length() < CLEAR_AHEAD + v.back + coming * 3.0 and absf(to.cross(heading).y) < 3.0:
+			return false
+		if v.trailer != null and at.distance_to(v.trailer_position) < CLEAR_AHEAD * 0.5 + v.trailer.length * 0.5:
+			return false
+	return true
+
+
+func _place(pose: Transform3D) -> void:
+	car.place(pose)
+	_went = Vector3(-pose.basis.z.x, 0.0, -pose.basis.z.z).normalized()
+	_parked = true
+	_stuck = 0.0
+	_rolled = 0.0
+	_swing = 0.0
+	_bend = 0.0
+	_velocities.clear()
+	_height = pose.origin.y
+	_pose_focus(0.0)
+	_camera.snap()
+
+
+func set_paused(value: bool) -> void:
+	get_tree().paused = value
+	if value:
+		_pause_menu.garage_button.visible = false
+		_pause_menu.menu_button.visible = not menu_requested.get_connections().is_empty()
+		_pause_menu.open()
+	else:
+		_pause_menu.visible = false
+
+
+func _physics_process(delta: float) -> void:
+	var asked: CarInput = player_input.sample_car(delta, car.forward_speed())
+	# Or it would roll away down any slope before anybody had touched it.
+	_parked = _parked and asked.throttle < 0.1 and asked.brake < 0.1
+	asked.handbrake = asked.handbrake or _parked
+	if player_input.flash:
+		lamps.flash()
+	if player_input.high_beam:
+		lamps.high_beam = not lamps.high_beam
+	if player_input.indicator != 0:
+		lamps.press(player_input.indicator)
+	if player_input.hazards:
+		lamps.toggle_hazards()
+	audio.horn = player_input.horn
+	if player_input.view:
+		_set_view(((int(view) + 1) % View.size()) as View)
+		_flash(VIEW_NAMES[view])
+
+	var velocity: Vector3 = car.linear_velocity
+	if car.forward_speed() > 2.0 and not car.is_rolled_over():
+		_went = Vector3(velocity.x, 0.0, velocity.z).normalized()
+	_feel_crash(delta)
+	_watch_stuck(delta)
+	var at: Vector3 = car.global_position
+	if player_input.reset or not map.inside(at, EDGE) or at.y < map.height_at(at) - FALLEN:
+		respawn()
+
+
+## A sharp change of speed while the body touches something is a knock: a dull bang and a shake.
+func _feel_crash(delta: float) -> void:
+	_crash_wait -= delta
+	_velocities.append(car.linear_velocity)
+	if _velocities.size() <= CRASH_STEPS:
+		return
+	_velocities.remove_at(0)
+	var change: float = (car.linear_velocity - _velocities[0]).length()
+	if car.body_contacts > 0 and change > CRASH_DV and _crash_wait <= 0.0:
+		_crash_wait = 0.6
+		var strength: float = clampf(change / 10.0, 0.2, 1.0)
+		audio.crash(strength)
+		_shake = strength
+		_shake_time = 0.0
+
+
+func _watch_stuck(delta: float) -> void:
+	var slow: bool = car.linear_velocity.length() < STUCK_SPEED
+	_rolled = _rolled + delta if car.is_rolled_over() and car.linear_velocity.length() < 3.0 else 0.0
+	var trying: bool = (car.input.throttle > 0.5 or (car.drivetrain.gear < 0 and car.input.brake > 0.5)
+			or car.wheels_on_ground() < 2) and not car.input.handbrake
+	if not slow:
+		_stuck = 0.0
+	elif trying:
+		_stuck += delta
+	_hint.visible = _rolled >= ROLLED_AFTER or _stuck >= STUCK_AFTER
+
+
+func _process(delta: float) -> void:
+	_pose_focus(delta)
+	if view == View.BONNET:
+		_pose_bonnet()
+	_shake = move_toward(_shake, 0.0, delta * 2.5)
+	_shake_time += delta
+	_camera.h_offset = sin(_shake_time * 61.0) * 0.12 * _shake
+	_camera.v_offset = sin(_shake_time * 47.0) * 0.09 * _shake
+	_hud.show_car(car, car.drivetrain.drive_pedal, car.drivetrain.brake_pedal, lamps)
+	if _message_left > 0.0:
+		_message_left -= delta
+		if _message_left <= 0.0:
+			_title.visible = false
+
+
+func _set_view(to: View) -> void:
+	view = to
+	if view == View.BONNET:
+		_camera.target = null
+		_camera.look_yaw = 0.0
+		_camera.fov = 72.0
+		_pose_bonnet()
+		return
+	var taller: float = maxf(car.spec.height - 1.45, 0.0)
+	_camera.base_distance = CHASE[view].x + taller * 1.5
+	_camera.height = CHASE[view].y + taller
+	_camera.look_height = LOOK_HEIGHT + taller * 0.5
+	_camera.target = _focus
+	_camera.snap()
+
+
+## The point the chase views follow: the car's place and heading, without its pitch and roll, calmed
+## over bumps, and turned round to look back when it reverses.
+func _pose_focus(delta: float) -> void:
+	var xform: Transform3D = car.global_transform if delta <= 0.0 else car.get_global_transform_interpolated()
+	var forward := Vector3(-xform.basis.z.x, 0.0, -xform.basis.z.z)
+	if forward.length_squared() < 0.01 or car.is_rolled_over():
+		forward = _went
+	var back: bool = car.drivetrain.gear < 0 and car.forward_speed() < -0.8
+	if back:
+		_swing = move_toward(_swing, PI, delta * PI / SWING_S)
+	elif car.drivetrain.gear > 0:
+		_swing = move_toward(_swing, 0.0, delta * PI / SWING_S)
+	var yaw: float = atan2(-forward.x, -forward.z) + _swing
+	var origin: Vector3 = xform.origin
+	_height = origin.y if delta <= 0.0 else lerpf(_height, origin.y, 1.0 - exp(-BUMP_RATE * delta))
+	_height = clampf(_height, origin.y - BUMP_MOST, origin.y + BUMP_MOST)
+	_focus.global_transform = Transform3D(Basis(Vector3.UP, yaw), Vector3(origin.x, _height, origin.z))
+	var wanted: float = 0.0
+	if _swing < 0.1 and car.forward_speed() > 2.0:
+		wanted = clampf(car.angular_velocity.y * BEND_LOOK, -BEND_MOST, BEND_MOST)
+	_bend = lerpf(_bend, wanted, 1.0 - exp(-3.0 * delta))
+	if view != View.BONNET:
+		_camera.look_yaw = _bend
+
+
+func _pose_bonnet() -> void:
+	var xform: Transform3D = car.get_global_transform_interpolated()
+	var back: bool = _swing > PI * 0.5
+	var eye: Vector3 = BOOT[car.spec.model] if back else BONNET[car.spec.model]
+	var basis: Basis = xform.basis * Basis(Vector3.UP, PI if back else 0.0) * Basis(Vector3.RIGHT, -0.07)
+	_camera.global_transform = Transform3D(basis.orthonormalized(), xform * eye)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	var key: InputEventKey = event as InputEventKey
+	var pad: InputEventJoypadButton = event as InputEventJoypadButton
+	if (key != null and key.pressed and not key.echo and key.keycode == KEY_ESCAPE) \
+			or (pad != null and pad.pressed and pad.button_index == JOY_BUTTON_START):
+		set_paused(true)
+		get_viewport().set_input_as_handled()
+
+
+func _flash(text: String) -> void:
+	_title.text = text
+	_title.visible = true
+	_message_left = MESSAGE_SECONDS
+
+
+func _build_overlay() -> void:
+	var overlay := CanvasLayer.new()
+	overlay.name = "Overlay"
+	overlay.layer = 11
+	add_child(overlay)
+	var root := Control.new()
+	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	overlay.add_child(root)
+	_title = _label(28)
+	_title.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_title.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_title.offset_top = 16.0
+	_title.visible = false
+	root.add_child(_title)
+	_hint = _label(28)
+	_hint.text = HINT
+	_hint.add_theme_color_override("font_color", Color(1.0, 0.85, 0.3))
+	_hint.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_hint.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_hint.offset_top = 64.0
+	_hint.visible = false
+	root.add_child(_hint)
+	var controls: Label = _label(20)
+	controls.text = "L: lights   Z / C: indicate   X: hazards   H: horn   V: view   Backspace / Back: back on the road   Esc / Start: pause"
+	controls.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	controls.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	controls.offset_left = 16.0
+	controls.offset_bottom = -16.0
+	root.add_child(controls)
+
+	_pause_menu = RideSession.PauseMenu.new()
+	_pause_menu.name = "PauseMenu"
+	add_child(_pause_menu)
+	_pause_menu.resume_requested.connect(set_paused.bind(false))
+	_pause_menu.quit_requested.connect(func() -> void:
+		if quit_requested.get_connections().is_empty():
+			get_tree().quit()
+		else:
+			quit_requested.emit())
+	_pause_menu.menu_requested.connect(func() -> void: menu_requested.emit())
+
+
+func _label(font_size: int) -> Label:
+	var label := Label.new()
+	label.add_theme_font_size_override("font_size", font_size)
+	label.add_theme_color_override("font_color", Color.WHITE)
+	label.add_theme_color_override("font_shadow_color", Color.BLACK)
+	label.add_theme_constant_override("shadow_offset_x", 2)
+	label.add_theme_constant_override("shadow_offset_y", 2)
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	return label

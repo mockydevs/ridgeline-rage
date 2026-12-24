@@ -1,0 +1,134 @@
+extends TestCase
+## A drive on Mai Mahiu: where it starts, the controls, the lamps and views, and getting back on the
+## road.
+
+const DT: float = 1.0 / 120.0
+
+
+func _drive(id: StringName = &"saloon", traffic: float = 0.0) -> DriveSession:
+	var drive := DriveSession.new()
+	drive.car_id = id
+	drive.traffic_share = traffic
+	tree.root.add_child(drive)
+	await physics_steps(60)
+	return drive
+
+
+func _done(drive: DriveSession) -> void:
+	for action: StringName in [&"drive_throttle", &"drive_brake", &"drive_left", &"drive_right", &"drive_handbrake"]:
+		Input.action_release(action)
+	drive.free()
+	await physics_steps(2)
+
+
+func _tap(action: StringName) -> void:
+	Input.action_press(action)
+	await physics_steps(3)
+	Input.action_release(action)
+	await physics_steps(3)
+
+
+## The road lane under the car that runs its way, or an empty one.
+func _lane_here(drive: DriveSession) -> Dictionary:
+	var forward: Vector3 = -drive.car.global_basis.z
+	for found: Dictionary in drive.traffic.net.near(drive.car.global_position, 3.0):
+		var lane: RoadNet.Lane = drive.traffic.net.lanes[found["lane"]]
+		if lane.node < 0 and lane.heading(found["s"]).dot(forward) > 0.9:
+			return found
+	return {}
+
+
+func _check_on_the_left(drive: DriveSession, what: String) -> void:
+	var found: Dictionary = _lane_here(drive)
+	check(not found.is_empty() and absf(found["lateral"]) < 0.4, "%s: not in a lane going its way, %s" % [what, found])
+	if found.is_empty():
+		return
+	# The lane the other way is to the right: traffic keeps left.
+	var lane: RoadNet.Lane = drive.traffic.net.lanes[found["lane"]]
+	var other: Dictionary = drive.traffic.net.project(lane.twin, drive.car.global_position)
+	var to: Vector3 = drive.traffic.net.lanes[lane.twin].point(other["s"]) - drive.car.global_position
+	check(to.dot(drive.car.global_basis.x) > 2.0, "%s: the other lane is not on the right" % what)
+	check(drive.map.surface_at(drive.car.global_position).id == &"tarmac", what + ": not on tarmac")
+	check(drive.car.global_basis.y.y > 0.95, what + ": not upright")
+
+
+func test_starts_in_the_left_lane_of_the_tarmac_away_from_the_trail() -> void:
+	for id: StringName in CarSpec.IDS:
+		var drive: DriveSession = await _drive(id, 1.0)
+		_check_on_the_left(drive, "%s start" % id)
+		var at: Vector3 = drive.car.global_position
+		var trail: Curve3D = drive.map.trail()
+		check(trail.get_closest_point(at).distance_to(at) > 30.0, "%s starts on the race trail" % id)
+		for v: TrafficVehicle in drive.traffic.vehicles:
+			check(v.position.distance_to(at) > 10.0, "%s starts in a vehicle" % id)
+		check(drive.car.wheels_on_ground() == 4 and drive.car.linear_velocity.length() < 1.5, "%s does not sit still" % id)
+		await _done(drive)
+
+
+func test_from_its_roof_the_car_is_put_back_on_the_road() -> void:
+	var drive: DriveSession = await _drive()
+	var car: Car = drive.car
+	var way: Vector3 = -car.global_basis.z
+	var over := Transform3D(Basis(way, PI) * car.global_basis, car.global_position + car.global_basis.x * 4.0 + Vector3.UP * 2.2)
+	car.global_transform = over
+	car.reset_physics_interpolation()
+	await physics_steps(360)
+	check(car.is_rolled_over(), "on its roof")
+	var hint: bool = false
+	for label: Node in drive.find_children("*", "Label", true, false):
+		hint = hint or ((label as Label).text == DriveSession.HINT and (label as Label).visible)
+	check(hint, "told how to get back")
+	await _tap(&"drive_reset")
+	await physics_steps(120)
+	_check_on_the_left(drive, "after the reset")
+	check((-car.global_basis.z).dot(way) > 0.9, "facing the way it went")
+	check(drive.respawns == 1, "once")
+	await _done(drive)
+
+
+func test_under_the_ground_and_off_the_map_it_comes_back_by_itself() -> void:
+	var drive: DriveSession = await _drive()
+	var car: Car = drive.car
+	car.global_position += Vector3.DOWN * 40.0
+	car.reset_physics_interpolation()
+	await physics_steps(120)
+	check(drive.respawns == 1 and car.global_position.y > drive.map.height_at(car.global_position) - 0.5, "from below")
+	_check_on_the_left(drive, "from below")
+	var edge: float = drive.map.info.half_extent
+	car.global_position = Vector3(edge - 3.0, 900.0, 0.0)
+	car.reset_physics_interpolation()
+	await physics_steps(120)
+	check(drive.respawns == 2 and drive.map.inside(car.global_position, DriveSession.EDGE), "from the edge")
+	await _done(drive)
+
+
+func test_is_never_put_back_into_a_vehicle_and_a_knock_is_heard() -> void:
+	var drive: DriveSession = await _drive(&"saloon", 1.0)
+	drive.traffic.spawning = false
+	drive.traffic.clear()
+	var here: Dictionary = _lane_here(drive)
+	var lorry: TrafficVehicle = drive.traffic.spawn(&"lorry", here["lane"], here["s"], 0.0)
+	check(lorry != null, "a lorry where the car was")
+	if lorry == null:
+		await _done(drive)
+		return
+	lorry.halt = 1000.0
+	# The car is taken well away first, so that the lorry is not cleared as for a teleport.
+	drive.respawn()
+	var apart: float = drive.car.global_position.distance_to(lorry.position)
+	check(drive.traffic.vehicles.has(lorry) and apart > lorry.back + 3.0, "put back %.1f m from the lorry" % apart)
+	for part: Array in TrafficRig.footprints(lorry):
+		check(not TrafficRig.overlap(part[0], part[1], drive.car.global_transform, Vector2(0.92, 2.4)), "not in it")
+	await _done(drive)
+
+	drive = await _drive(&"saloon", 1.0)
+	drive.traffic.spawning = false
+	drive.traffic.clear()
+	here = _lane_here(drive)
+	lorry = drive.traffic.spawn(&"lorry", here["lane"], float(here["s"]) + 25.0, 0.0)
+	lorry.halt = 1000.0
+	await physics_steps(2)
+	drive.car.linear_velocity = -drive.car.global_basis.z * 14.0
+	await physics_steps(360)
+	check(drive.audio.crashes == 1, "%d bangs for one crash" % drive.audio.crashes)
+	await _done(drive)

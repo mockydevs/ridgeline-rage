@@ -10,6 +10,7 @@ const MAX_FILE_BYTES: int = 262144
 const MAX_ENTRIES: int = 64 ## per dictionary or list in the rider data
 const MAX_TEXT: int = 128
 const MAX_DEPTH: int = 4
+const MOTORBIKE: StringName = &"bike"
 
 var builds: Dictionary[StringName, BikeBuild] = {}
 var selected: StringName = DEFAULT_BIKE
@@ -22,6 +23,8 @@ var map: StringName = MapCatalog.TEST_PARK
 var mode: StringName = &"free" ## "free" or "race"
 var rival_skill: StringName = &"normal"
 var time: StringName = TimeOfDay.DAY
+## What to travel in: MOTORBIKE, or the id of a car.
+var vehicle: StringName = MOTORBIKE
 var has_ridden_choice: bool = false ## false until a map has been chosen: a menu then offers its own
 ## Where this profile was loaded from. Empty for one made in code, which screens then do not save.
 var path: String = ""
@@ -82,6 +85,7 @@ func _to_data() -> Dictionary:
 		data["mode"] = String(mode)
 		data["rival_skill"] = String(rival_skill)
 		data["time"] = String(time)
+		data["vehicle"] = String(vehicle)
 	return data
 
 
@@ -114,6 +118,9 @@ func _apply(data: Dictionary) -> void:
 	var hour: Variant = data.get("time")
 	if hour is String and hour.length() <= MAX_TEXT and TimeOfDay.known(StringName(hour)):
 		time = StringName(hour)
+	var travel: Variant = data.get("vehicle")
+	if travel is String and travel.length() <= MAX_TEXT and CarSpec.IDS.has(StringName(travel)):
+		vehicle = StringName(travel)
 	var looks: Variant = data.get("rider")
 	if looks is Dictionary:
 		rider = _clean(looks, 0)

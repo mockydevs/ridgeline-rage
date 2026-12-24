@@ -552,14 +552,24 @@ func _wants_to_go(v: TrafficVehicle) -> bool:
 
 # ----- looking -----
 
-## Bikes and fallen riders, where they are on the lanes and where they are about to be.
+## Half the length and half the width of what is tracked: a car's own, else a bike's.
+static func _bike_half(bike: Node3D) -> Vector2:
+	if bike is Car:
+		return Vector2((bike as Car).spec.length, (bike as Car).spec.width) * 0.5
+	return Vector2(1.1, 0.45)
+
+
+## Bikes, cars and fallen riders, where they are on the lanes and where they are about to be.
 func _find_blocks() -> void:
 	_blocks.clear()
 	for bike: Node3D in _bikes:
 		var velocity := Vector3.ZERO
 		if bike is RigidBody3D:
 			velocity = (bike as RigidBody3D).linear_velocity
-		_add_block(bike.global_position, velocity, 1.1, 0.45, bike.get_instance_id())
+		var half: Vector2 = _bike_half(bike)
+		# A car is long enough for it to matter which way it stands across a lane.
+		_add_block(bike.global_position, velocity, half.x, half.y, bike.get_instance_id(),
+				-bike.global_basis.z if bike is Car else Vector3.ZERO)
 	for i: int in range(_ragdolls.size() - 1, -1, -1):
 		if not is_instance_valid(_ragdolls[i]) or not _ragdolls[i].is_inside_tree():
 			_ragdolls.remove_at(i)
@@ -570,7 +580,8 @@ func _find_blocks() -> void:
 					_ragdolls[i].get_instance_id())
 
 
-func _add_block(at: Vector3, velocity: Vector3, half: float, width: float, id: int) -> void:
+func _add_block(at: Vector3, velocity: Vector3, half: float, width: float, id: int,
+		facing: Vector3 = Vector3.ZERO) -> void:
 	var fast: bool = Vector2(velocity.x, velocity.z).length() > 1.0
 	for ahead: float in ([0.0, 0.5, 1.0] if fast else [0.0]):
 		for found: Dictionary in net.near(at + velocity * ahead, 4.0):
@@ -580,6 +591,12 @@ func _add_block(at: Vector3, velocity: Vector3, half: float, width: float, id: i
 			block.half = half
 			block.lateral = found["lateral"]
 			block.width = width
+			if facing != Vector3.ZERO:
+				var heading: Vector3 = net.lanes[lane].heading(block.s)
+				var along: float = minf(absf(Vector2(facing.x, facing.z).normalized().dot(Vector2(heading.x, heading.z))), 1.0)
+				var across: float = sqrt(1.0 - along * along)
+				block.half = half * along + width * across
+				block.width = half * across + width * along
 			block.speed = velocity.dot(net.lanes[lane].heading(block.s))
 			block.id = id
 			# Where it is about to be sideways, but no further along than it is now.
@@ -1052,7 +1069,8 @@ func _start_passing(v: TrafficVehicle, obstacle: Array) -> void:
 			return
 	for bike: Node3D in _bikes:
 		var rel: Vector3 = bike.global_position - v.position
-		if rel.dot(right) + v.lateral > side - v.kind.width * 0.5 - 0.6 and rel.dot(right) < 2.0 * lane.offset + 2.0 \
+		var wide: float = maxf(_bike_half(bike).y, 0.6) if bike is Car else 0.6
+		if rel.dot(right) + v.lateral > side - v.kind.width * 0.5 - wide and rel.dot(right) < 2.0 * lane.offset + 2.0 \
 				and rel.dot(forward) > -6.0 and rel.dot(forward) < need + 25.0:
 			return
 	v.lateral_target = side
@@ -1240,10 +1258,11 @@ func _touching_bikes() -> void:
 		for v: TrafficVehicle in vehicles + parked:
 			if v.position.distance_squared_to(at) > 400.0 or v.down >= 0.0:
 				continue
-			if _overlaps(v.basis, v.position, v.size, at) \
-					or (v.trailer != null and _overlaps(v.trailer_basis,
+			var car: Car = bike as Car
+			if (_car_touches(v.basis, v.position, v.size, car) if car != null else _overlaps(v.basis, v.position, v.size, at)) \
+					or (v.trailer != null and (_car_touches if car != null else _overlaps).call(v.trailer_basis,
 					v.trailer_position + v.trailer_basis.z * trailer_middle(v.trailer),
-					Vector3(v.trailer.width, v.trailer.height, v.trailer.length), at)):
+					Vector3(v.trailer.width, v.trailer.height, v.trailer.length), car if car != null else at)):
 				if v.kind.group == &"boda":
 					var theirs: Vector3 = (bike as RigidBody3D).linear_velocity if bike is RigidBody3D else Vector3.ZERO
 					if (v.velocity - theirs).length() > KNOCK:
@@ -1251,7 +1270,9 @@ func _touching_bikes() -> void:
 						continue
 				if v.halt <= 0.0:
 					_sound(v, 1.2)
-					_throw(v, bike as RigidBody3D)
+					# A car is not thrown: its body and the vehicle's push each other as they are.
+					if car == null:
+						_throw(v, bike as RigidBody3D)
 				v.halt = 4.0
 				v.passing_left = 0.0
 				v.lateral_target = v.lateral
@@ -1281,6 +1302,25 @@ static func _overlaps(basis: Basis, position: Vector3, size: Vector3, at: Vector
 	var local: Vector3 = at - position
 	return absf(local.dot(basis.x)) < size.x * 0.5 + 0.45 and absf(local.dot(basis.z)) < size.z * 0.5 + 0.9 \
 			and local.y > -1.5 and local.y < size.y
+
+
+## Whether a car's rectangle on the ground is as near as touching a vehicle's.
+static func _car_touches(basis: Basis, position: Vector3, size: Vector3, car: Car) -> bool:
+	var apart: Vector3 = car.global_position - position
+	if apart.y < -1.5 or apart.y > size.y:
+		return false
+	var theirs: Array[Vector2] = [Vector2(basis.x.x, basis.x.z).normalized(), Vector2(basis.z.x, basis.z.z).normalized()]
+	var ours: Array[Vector2] = [Vector2(car.global_basis.x.x, car.global_basis.x.z).normalized(),
+			Vector2(car.global_basis.z.x, car.global_basis.z.z).normalized()]
+	var half: Vector2 = Vector2(size.x, size.z) * 0.5 + Vector2(0.15, 0.15)
+	var mine: Vector2 = Vector2(car.spec.width, car.spec.length) * 0.5
+	var flat := Vector2(apart.x, apart.z)
+	for axis: Vector2 in theirs + ours:
+		var reach: float = half.x * absf(axis.dot(theirs[0])) + half.y * absf(axis.dot(theirs[1])) \
+				+ mine.x * absf(axis.dot(ours[0])) + mine.y * absf(axis.dot(ours[1]))
+		if absf(flat.dot(axis)) > reach:
+			return false
+	return true
 
 
 ## A hard knock: the bike goes up and out of the vehicle's way, not under its wheels, and the
