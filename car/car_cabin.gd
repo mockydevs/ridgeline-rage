@@ -108,11 +108,13 @@ func build(car: Car, lamps: CarLamps, skin: Color, body: String = "man") -> void
 	model = scene_of(car.spec.model).instantiate()
 	add_child(model)
 	for label: String in ["SteeringWheel", "NeedleSpeed", "NeedleRevs", "StalkLeft", "StalkRight", "GearLever",
-			"Handbrake", "MirrorCentre", "MirrorLeft", "MirrorRight", "Screen", "Cluster", "Cabin", "Fittings", "Outer", "Glass",
+			"Handbrake", "MirrorCentre", "MirrorLeft", "MirrorRight", "Screen", "Cluster", "Cabin", "Fittings", "Outer", "Glass", "DoorCabin", "DoorFittings", "DoorOuter",
 			"ArmUpperL", "ArmUpperR"]:
 		var part: Node3D = model.find_child(label, true, false) as Node3D
 		_parts[label] = part
-		_rest[label] = part.transform
+		# as seen from the car, also for what hangs on the door
+		var parent := part.get_parent() as Node3D
+		_rest[label] = parent.transform * part.transform if parent.name == &"Door_FR" else part.transform
 	_leaf = model.find_child("Door_FR", true, false) as Node3D
 	_build_hands(body)
 	_paint(skin)

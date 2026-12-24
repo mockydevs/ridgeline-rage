@@ -82,11 +82,14 @@ func test_costs_little() -> void:
 	var drive: DriveSession = await _drive(&"saloon")
 	var driver: CarDriver = drive.view_car.driver
 	var least: float = INF
-	for round_: int in 8:
+	var yard_: float = INF
+	# Short batches: one of them runs without other work in between.
+	for round_: int in 40:
 		var from: int = Time.get_ticks_usec()
-		for i: int in 100:
+		for i: int in 20:
 			driver._pose_now(1.0 / 60.0)
-		least = minf(least, (Time.get_ticks_usec() - from) / 100.0)
+		least = minf(least, (Time.get_ticks_usec() - from) / 20.0)
+		yard_ = minf(yard_, yard())
 	print("     %.0f us a frame" % least)
-	check(least < 400.0, "cheap: %.0f us" % least)
+	check(least < 400.0 * slower(yard_), "cheap: %.0f us" % least)
 	await _done(drive)

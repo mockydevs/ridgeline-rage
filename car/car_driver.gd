@@ -1,5 +1,5 @@
 class_name CarDriver
-extends Poser
+extends Climber
 ## The person at the wheel, as seen from outside: hands on the rim, a foot that goes from pedal to pedal, a
 ## trunk that the bends and bumps push about, and a head that looks into the bend, into the mirrors and
 ## over the shoulder. Sits in the CarView, in the place the cabin's own table gives.
@@ -89,33 +89,14 @@ func _pose_now(delta: float) -> void:
 	var kept: Array[Transform3D] = []
 	if driving > 0.0:
 		_pose(delta)
-		kept = _taken(skeleton)
+		kept = taken(skeleton)
 		_whole.clear()
 	boarding.pose()
 	if driving > 0.0:
-		_mix(kept, driving)
+		mix(kept, driving)
 	if boarding.afoot() > 0.0 and boarding.standing != null:
-		var other: Person = boarding.standing
-		kept = _taken(other._skeleton)
-		var hips: int = skeleton.find_bone("Hips")
-		var across: Transform3D = person.global_transform.affine_inverse() * other.global_transform
-		kept[hips] = across * kept[hips]
-		_mix(kept, boarding.afoot())
-
-
-func _taken(from: Skeleton3D) -> Array[Transform3D]:
-	var all: Array[Transform3D] = []
-	for i: int in from.get_bone_count():
-		all.append(from.get_bone_pose(i))
-	return all
-
-
-## Leads the pose over to another one of the same skeleton.
-func _mix(other: Array[Transform3D], share: float) -> void:
-	for i: int in other.size():
-		skeleton.set_bone_pose_rotation(i, skeleton.get_bone_pose_rotation(i).slerp(other[i].basis.get_rotation_quaternion(), share))
-	var hips: int = skeleton.find_bone("Hips")
-	skeleton.set_bone_pose_position(hips, skeleton.get_bone_pose_position(hips).lerp(other[hips].origin, share))
+		kept = taken(boarding.standing._skeleton)
+		mix(kept, boarding.afoot())
 
 
 ## The hip joint on the seat.

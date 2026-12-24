@@ -35,7 +35,6 @@ const MESSAGE_SECONDS: float = 3.0
 const HINT: String = "Backspace to get back on the road"
 const LEAVES: float = 1.0 ## m/s over which nobody gets out
 const REACH: float = 4.0 ## m from the side of the car at which one can get in
-const WALKS_IN: float = 7.0 ## s after which the player is put in, whatever is in the way
 const CONTROLS: String = "L: lights   Z / C: indicate   X: hazards   H: horn   V: view   M / D-pad right: map   F / LB: get out   Backspace / Back: back on the road   Esc / Start: pause"
 const FOOT_CONTROLS: String = "W A S D: walk   Shift / A: run   Mouse / right stick: look round   M / D-pad right: map   F / LB: get in   Backspace / Back: back to the car   Esc / Start: pause"
 const EDGE_WARNING_S: float = 6.0 ## s before the map's edge at which it is announced
@@ -62,6 +61,7 @@ var guidance_hud: GuidanceHud
 var map_screen: MapScreen
 var foot: FootMode
 var boarding: CarBoarding ## while the player gets in or out
+var walk: WalkTo ## while the player walks to the door by themself
 var plays: String = "man" ## or "woman": who gets out
 
 var _camera: ChaseCamera
@@ -84,9 +84,6 @@ var _rolled: float = 0.0
 var _velocities: PackedVector3Array = PackedVector3Array()
 var _crash_wait: float = 0.0
 var _shake: float = 0.0
-var _walks_in: float = 0.0 ## s left for the way to the driver's door
-var _let_go: bool = false ## of the walking keys, since then
-var _round: float = 0.0 ## the way there leads round the front (-1) or the back (1)
 var _shake_time: float = 0.0
 var _message_left: float = 0.0
 var _parked: bool = true ## the handbrake stays on from being put down until a pedal is touched
@@ -399,14 +396,18 @@ func _on_foot(delta: float) -> void:
 	foot.step(delta)
 	var near: bool = _from_car(foot.walker.global_position) < REACH
 	_hint.text = "F: get in"
-	_hint.visible = near and _walks_in <= 0.0
-	if _walks_in > 0.0:
-		_walk_in(delta)
+	_hint.visible = near and walk == null
+	if walk != null:
+		match walk.step(delta, car.global_transform):
+			WalkTo.State.THERE:
+				_begin_boarding(true)
+			WalkTo.State.STOPPED:
+				walk = null
+			WalkTo.State.LATE:
+				get_in()
 	elif foot.input.act and near:
 		if _can_board():
-			_walks_in = WALKS_IN
-			_let_go = false
-			_round = 0.0
+			walk = WalkTo.new(foot, CarBoarding.beside(view_car), 1.45, Vector2(car.spec.width, car.spec.length))
 		else:
 			get_in()
 	elif foot.input.reset:
@@ -486,7 +487,7 @@ func step_out() -> bool:
 
 
 func _begin_boarding(inwards: bool) -> void:
-	_walks_in = 0.0
+	walk = null
 	_hint.visible = false
 	foot.safe = true
 	foot.walker.held = true
@@ -518,50 +519,9 @@ func _board(delta: float) -> void:
 		foot.walker.visible = true
 
 
-## The player walks to the driver's door by themself, round the car if need be. Taking over with the
-## keys ends it.
-func _walk_in(delta: float) -> void:
-	_walks_in -= delta
-	var moves: float = foot.input.move.length()
-	_let_go = _let_go or moves < 0.2
-	if (_let_go and moves > 0.5) or foot.input.act:
-		_walks_in = 0.0
-		return
-	var walker: Walker = foot.walker
-	var goal: Vector3 = CarBoarding.beside(view_car)
-	var at: Vector3 = car.global_transform.affine_inverse() * walker.global_position
-	var half := Vector2(car.spec.width, car.spec.length) * 0.5
-	var left: float = Vector2(goal.x - at.x, goal.z - at.z).length()
-	var to: Vector3 = goal
-	if at.x < half.x + 0.25:
-		# Round the front or the back, whichever is shorter; once chosen it stays.
-		var corner: float = half.y + 0.55
-		if _round == 0.0:
-			_round = -1.0 if absf(at.z + corner) + absf(goal.z + corner) < absf(at.z - corner) + absf(goal.z - corner) else 1.0
-		if at.x < -half.x - 0.1 and at.z * _round < half.y + 0.25:
-			to = Vector3(-half.x - 0.5, 0.0, _round * corner)
-		else:
-			to = Vector3(half.x + 0.55, 0.0, _round * corner)
-		left += 3.0
-	var way: Vector3 = (car.global_basis * (to - at)).slide(Vector3.UP)
-	var turned: float = walker.rotation.y - atan2(car.global_basis.z.x, car.global_basis.z.z)
-	if left > 0.12:
-		walker.wish = way.normalized() * clampf(left * 2.5, 0.35, 1.0)
-		walker.running = left > 4.5
-	else:
-		# There: now face the car.
-		walker.wish = car.global_basis * (Basis(Vector3.UP, 1.45) * Vector3.FORWARD) * 0.07
-		walker.running = false
-		if absf(angle_difference(turned, 1.45)) < 0.25:
-			_begin_boarding(true)
-			return
-	if _walks_in <= 0.0:
-		get_in()
-
-
 func get_in() -> void:
 	foot.end()
-	_walks_in = 0.0
+	walk = null
 	view_car.set_people(true)
 	player_input.forget_presses()
 	audio.running = true
@@ -573,7 +533,10 @@ func get_in() -> void:
 	_rolled = 0.0
 	_velocities.clear()
 	_pose_focus(0.0)
+	var from: Transform3D = _camera.global_transform
 	_set_view(view)
+	if _camera.target != null:
+		_camera.glide(from)
 	_hold_mouse()
 
 

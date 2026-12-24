@@ -28,6 +28,7 @@ var kind: StringName = &"single"
 var detail: int = Detail.FULL
 var rpm: float = 0.0 ## what the engine sounds like it is doing now
 var throttle: float = 0.0
+var engine_off: bool = false ## parked
 
 var _bike: Bike
 var _voices: Dictionary = {} ## loop name -> AudioStreamPlayer3D
@@ -140,7 +141,8 @@ func update(delta: float) -> void:
 		global_position = _bike.global_transform * Vector3(0.0, 0.55, 0.0)
 	_targets.clear()
 	var speed: float = _bike.linear_velocity.length()
-	_update_engine(delta)
+	if not engine_off:
+		_update_engine(delta)
 	_update_impacts(delta)
 	if detail == Detail.FULL:
 		_update_ground(delta, speed)

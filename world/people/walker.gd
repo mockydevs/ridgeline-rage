@@ -44,13 +44,16 @@ func _init() -> void:
 	add_child(shape)
 
 
-## who: "man" or "woman", or another name of Person.NAMES.
-func setup(who: String) -> void:
+## who: "man" or "woman", or another name of Person.NAMES. kit: the riding kit instead of everyday clothes.
+func setup(who: String, kit: RiderLook = null) -> void:
 	if person != null:
 		person.free()
 	person = Person.new()
 	add_child(person)
-	person.setup_as(who)
+	if kit != null:
+		person.setup_rider(kit)
+	else:
+		person.setup_as(who)
 	person.ground = _ground
 	person.motion.dipped.connect(func(at: Vector3) -> void: dipped.emit(at))
 

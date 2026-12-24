@@ -169,12 +169,15 @@ func test_mechanicals_build_in_time() -> void:
 		var model: BikeModel = BikeCatalog.bike(id)
 		var at := BikeLayout.new(model.spec, model.look)
 		var best: float = INF
+		var yard_: float = INF
 		for i: int in 5:
 			var start: int = Time.get_ticks_usec()
 			for builder: Callable in [BikeMechanicals.frame, BikeMechanicals.engine, BikeMechanicals.exhaust]:
 				_verts(builder, model.look, at, 0)
 			best = minf(best, (Time.get_ticks_usec() - start) / 1000.0)
-		check(best < 120.0, "%s frame, engine and exhaust took %.0f ms" % [id, best])
+			for n: int in 10:
+				yard_ = minf(yard_, yard())
+		check(best < 120.0 * slower(yard_), "%s frame, engine and exhaust took %.0f ms" % [id, best])
 
 
 func test_crash_bars_clear_the_header() -> void:

@@ -20,6 +20,7 @@ const PIVOT_HEIGHT: float = 1.0 ## the line of sight to the camera starts here
 const WALL_CLEARANCE: float = 0.4 ## metres kept from geometry the camera ray hits
 const GROUND_CLEARANCE: float = 0.6
 const GROUND_SEARCH: float = 50.0
+const GLIDES: float = 0.9 ## s
 
 var target: Node3D
 ## Where the camera sits and aims: a bike's by default, set otherwise for something bigger.
@@ -33,6 +34,8 @@ var _direction: Vector3 = Vector3.FORWARD ## smoothed horizontal direction the c
 var _offset: Vector3 = Vector3.ZERO ## smoothed camera offset from the bike origin
 var _last_origin: Vector3 = Vector3.ZERO
 var _has_last_origin: bool = false
+var _came_from: Transform3D ## where it glides from
+var _comes: float = 1.0 ## how far it has come from there
 
 
 func _ready() -> void:
@@ -51,7 +54,14 @@ func _process(delta: float) -> void:
 func snap() -> void:
 	_has_state = false
 	_has_last_origin = false
+	_comes = 1.0
 	advance(0.0)
+
+
+## Goes from there to the ideal spot in a moment, for example when the player has got in.
+func glide(from: Transform3D) -> void:
+	_came_from = from
+	_comes = 0.0
 
 
 ## Moves the camera one frame. dt in seconds; called from _process and from tests.
@@ -95,6 +105,9 @@ func advance(dt: float) -> void:
 
 	global_position = final_position
 	look_at(origin + _direction.rotated(Vector3.UP, look_yaw) * LOOK_AHEAD + Vector3.UP * look_height, Vector3.UP)
+	if _comes < 1.0:
+		_comes = minf(_comes + dt / GLIDES, 1.0)
+		global_transform = _came_from.interpolate_with(global_transform, smoothstep(0.0, 1.0, _comes)) if _came_from.origin.distance_to(global_position) < 12.0 else global_transform
 
 
 ## Horizontal unit vector; returns fallback when v has no horizontal part.
