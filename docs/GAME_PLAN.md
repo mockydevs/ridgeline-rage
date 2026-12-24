@@ -1,13 +1,26 @@
 # Ridgeline Rage (working title): full game plan
 
-Off-road motorcycle combat racing in the Kenyan highlands, for Windows, macOS and Linux.
-Plan date: 23 December 2026. Status: Milestone 1 in progress.
+An open-world adventure in Kenya, for Windows, macOS and Linux.
+Plan date: 23 December 2026, direction changed on 24 December 2026.
 
-**New direction, 24 December 2026:** the game grows from a race into a journey through Kenya: driving, the train to Mombasa, parks with animals, towns by the lake and the sea. [TEMBEA_KENYA.md](TEMBEA_KENYA.md) leads; where the two differ, it counts. What follows stays the plan for the bikes, races, people and missions inside that journey.
+**The game is an open-world adventure**, not a racing game. The world comes first: real places and cities, open from the start, and travel between them by bike, car, train or on foot. Racing and fighting are among the things you can do in it. [TEMBEA_KENYA.md](TEMBEA_KENYA.md) describes that world and leads; where the two differ, it counts. Sections written for the earlier racing game stay the plan for the bikes, races, people and missions inside the world.
 
 ## 1. The game in one page
 
-You race enduro bikes down mountain trails against rivals who punch, kick and shove. The trail is as dangerous as they are: loose gravel, mud, rock steps, cliffs, jumps and weather. Win money, buy better bikes, make enemies, and move on to harder mountains.
+You arrive in Kenya with a bike and little money, and the country is open. Ride or drive where you like, stop where something catches your eye, and get out and walk. Carry parcels and passengers, follow a story, visit a park, learn a city's streets, or enter a race. What you do earns money and a name: people, rivals and police remember it.
+
+| You can | Section |
+|---|---|
+| Explore real places and cities, and travel between them | [TEMBEA_KENYA.md](TEMBEA_KENYA.md) |
+| Work, take on missions and follow stories | 7B, TEMBEA_KENYA.md |
+| Live among people with their own days, thieves and police | 7D |
+| Survive in the wild | 7C |
+| Race and fight | below, 6 and 7 |
+| Do it with other players | 7A |
+
+### Racing and fighting
+
+Down mountain trails you race against rivals who punch, kick and shove. The trail is as dangerous as they are: loose gravel, mud, rock steps, cliffs, jumps and weather.
 
 **Classic elements we build on:** fighting while racing, grabbing weapons, rival grudges, police pressure, prize money, and running back to your bike after a crash.
 
@@ -23,16 +36,20 @@ You race enduro bikes down mountain trails against rivals who punch, kick and sh
 | Rivals | Scripted | Drive the same physics as you, and remember who hit them |
 
 **Design pillars.** Every feature must serve at least one:
-1. The bike feels heavy, alive and learnable.
-2. The mountain is an opponent.
-3. Every fight changes the race.
-4. Crashes are spectacular, and you are back riding in seconds.
+1. You choose where to go: turn off any road, stop anywhere, and nothing scolds you.
+2. A Kenyan recognises it: true streets, hills, plants, light and life.
+3. The world goes on without you, and remembers what you did.
+4. Every vehicle feels heavy, alive and learnable.
+5. The land is an opponent, and every fight changes a race.
+6. Crashes are spectacular, and you are back on the road in seconds.
 
 **Legal line:** original name, characters, bikes, tracks and music. No Road Rash names or content, and no real motorcycle brands or logos without a licence. The final title needs a trademark check.
 
 ## 2. Scope
 
 ### Version 1.0
+The list below was written for the racing game and still holds for bikes, trails, races and combat. The world, cities, travel and their order are in [TEMBEA_KENYA.md](TEMBEA_KENYA.md). Which of them 1.0 must have is still to be decided.
+
 - 3 regions built from real Kenyan land: the Mai Mahiu escarpment, the Kericho tea highlands, and Mount Kenya, each about 4 x 4 km, plus Karura Forest as a small, calm area
 - 12 trails (4 per region), about 4-8 km each, with reverse, weather and time-of-day variants
 - 12 bikes with distinct handling, 47 or more parts, and full customization
@@ -51,7 +68,7 @@ You race enduro bikes down mountain trails against rivals who punch, kick and sh
 
 ### Not in 1.0
 - Very large online worlds (hundreds of players in one place), voice chat, ranked seasons
-- Consoles and phones, one giant seamless world, long story cutscenes, in-game track editor (the map kit in section 8A runs in the Godot editor)
+- Consoles and phones, every kilometre of Kenya at real size, long story cutscenes, in-game track editor (the map kit in section 8A runs in the Godot editor)
 
 ### Honest quality target
 Large-studio games are made by hundreds of people over years. We can match them on **handling, physics and responsiveness**, because those come from engineering and tuning. Characters will also show their faces when the helmet is off, which is the hardest thing to make convincing. We will not match them on the amount of hand-made art, motion capture or facial animation. The plan therefore puts effort into physics and movement, and uses choices that look realistic at low cost: photo-scanned materials, good lighting, and riders in full helmets and goggles, which avoids unconvincing faces.
