@@ -35,8 +35,9 @@ SALOON = dict(
     body=modern_cars.SEDAN, rough=False,
     eye=(0.40, 1.17, 0.10), floor=0.30,
     firewall=-0.93, rear=1.30, back_of_glass=1.72,
+    cowl=0.08,
     # the dashboard: (z, y) of its top from the screen back to the driver, then down the face
-    dash=dict(front=(-0.99, 0.925), crest=(-0.74, 0.945), lip=(-0.655, 0.915), knee=(-0.66, 0.68), foot=(-0.80, 0.55), half=0.80),
+    dash=dict(front=(-1.07, 0.905), crest=(-0.74, 0.945), lip=(-0.655, 0.915), knee=(-0.66, 0.68), foot=(-0.80, 0.55), half=0.80),
     wheel=dict(at=(0.40, 0.815, -0.42), radius=0.182, tilt=0.38),
     cluster=dict(at=(0.40, 0.912, -0.605), tilt=0.30, width=0.34, height=0.125, speed=(-0.088, -0.004), revs=(0.088, -0.004), dial=0.054),
     screen=dict(at=(0.015, 0.928, -0.625), size=(0.25, 0.135), yaw=0.22, tilt=0.14),
@@ -52,6 +53,7 @@ PICKUP = dict(
     body=modern_cars.DOUBLE, rough=True,
     eye=(0.42, 1.55, -0.24), floor=0.66,
     firewall=-1.09, rear=0.70, back_of_glass=0.80,
+    cowl=0.0,
     dash=dict(front=(-1.16, 1.295), crest=(-1.02, 1.325), lip=(-0.99, 1.295), knee=(-0.99, 1.04), foot=(-1.07, 0.90), half=0.78),
     wheel=dict(at=(0.42, 1.19, -0.73), radius=0.19, tilt=0.50),
     cluster=dict(at=(0.42, 1.288, -0.945), tilt=0.34, width=0.34, height=0.125, speed=(-0.088, -0.004), revs=(0.088, -0.004), dial=0.054),
@@ -271,6 +273,11 @@ class Shell:
         b.build(self.detail, style, cap)
         if "tail_window" in c:
             b.cut("back", c["tail_window"], "glass")
+        if spec["cowl"] > 0.0:
+            # the foot of the screen a little further forward, so that the cowl hides less road
+            foot = c["screen"][0]
+            w = 0.66
+            b.cut("top", [(-w, foot - spec["cowl"]), (w, foot - spec["cowl"]), (w, foot + 0.09), (-w, foot + 0.09)], "glass")
 
     def skin(self):
         """[(points, normals, tag)] of the finished skin."""
@@ -354,8 +361,11 @@ def outer(shell):
     b.mesh = extra
     modern_cars.arch_band(b, c, c.get("arch_width", 0.075), c.get("arch_tag", "lower"))
     modern_cars.shut_lines(b, c)
-    for x0, z0, x1, z1 in c.get("wipers", ()):
-        modern.wiper(b, extra, x0, z0, x1, z1, view="top")
+    # at rest along the foot of the screen, lying flat, out of the way of the road
+    base = c["screen"][0]
+    for x0, _, x1, _ in c.get("wipers", ()):
+        blade = [b.surface("top", x0 + (x1 - x0) * t, base - 0.04 + 0.03 * t, 0.006)[0] for t in (0.0, 0.5, 1.0)]
+        extra.tube(blade, 0.006, 4, "trim", none, caps=False)
     if "extra" in c:
         c["extra"](extra, b)
     z, y = c["mirror"]
@@ -409,7 +419,7 @@ def lining(into, shell):
         # the boot lid is not part of the cabin
         if centre.z > spec["rear"] and centre.y < belt + 0.06:
             continue
-        q = [p - n * gap for p, n in zip(pts, ns)]
+        q = [p - n * (0.04 if p.z < c["screen"][0] + 0.12 and n.y > 0.5 else gap) for p, n in zip(pts, ns)]
         normal = (ns[0] + ns[1] + ns[2]) / 3
         if centre.y > belt + 0.05 and normal.y > 0.72:
             mat = soft("head")
@@ -426,7 +436,9 @@ def lining(into, shell):
 def frames(m, shell):
     """Rounded rubber round every pane: it closes the edge between the skin and the lining."""
     for chain in shell.glass_edges():
-        pts = [p - n * 0.011 for p, n in chain]
+        # along the foot of the screen it lies lower, out of the way of the road
+        foot = shell.c["screen"][0] + 0.12
+        pts = [p - n * (0.046 if p.z < foot else 0.011) for p, n in chain]
         thin = [pts[0]]
         for p in pts[1:-1]:
             if (p - thin[-1]).length > 0.06:
