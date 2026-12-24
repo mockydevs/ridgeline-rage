@@ -44,6 +44,7 @@ var swimming: bool = false: ## at the surface; the node is then at the depth Wal
 	set(value):
 		swimming = value
 		_posed = false
+var taken: bool = false ## something else moves the bones just now
 var reaching_back: bool = false ## the left hand holds something behind
 
 var _skeleton: Skeleton3D
@@ -281,6 +282,8 @@ func _process(delta: float) -> void:
 
 
 func pose(delta: float) -> void:
+	if taken:
+		return
 	_posed = true
 	if sitting:
 		if _sitter == null:
