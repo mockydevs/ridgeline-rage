@@ -6,6 +6,7 @@ An open-world adventure in Kenya. Ride, drive and explore real places, from the 
 
 ## What works today
 - **The Mai Mahiu escarpment**: a 4.7 km trail that drops 421 m, on land built from real height and map data, through the green bush, tall grass and boulders that grow there
+- **Hell's Gate gorge**: 5.1 km from the dry plain down between red cliffs, on the real shape of the land; race it, ride it freely or drive it
 - **A race against three computer rivals**, each with their own character, who ride by the same physics as you: easy, normal or hard
 - **Basic combat**: punch, kick, shove and block at speed
 - **Traffic on the real roads**: more than twenty kinds of lorry, bus, matatu, car and pickup, most of them modern, that keep left, crawl uphill and react to you
