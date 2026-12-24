@@ -1,0 +1,44 @@
+[gd_resource type="Resource" script_class="CarSpec" format=3]
+
+[ext_resource type="Script" path="res://car/car_spec.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"saloon"
+display_name = "Saloon"
+model = &"saloon_new"
+paint = Color(0.55, 0.07, 0.06, 1)
+mass = 1500.0
+length = 4.75
+width = 1.84
+height = 1.45
+wheelbase = 2.82
+track = 1.6
+wheel_radius = 0.34
+front_weight = 0.6
+com_height = 0.53
+clearance = 0.2
+drag_area = 0.74
+front_spring = 33000.0
+rear_spring = 29000.0
+bump_damping = 2400.0
+rebound_damping = 4200.0
+front_anti_roll = 7500.0
+rear_anti_roll = 3000.0
+travel = 0.22
+tyre_grip_front = 0.96
+tyre_grip_rear = 1.0
+torque_curve = PackedVector2Array(800, 105, 2000, 138, 4000, 148, 5800, 124, 6500, 106)
+shift_time = 0.25
+idle_rpm = 800.0
+stall_rpm = 2600.0
+redline_rpm = 6400.0
+gears = PackedFloat32Array(3.6, 2.05, 1.38, 1.03, 0.82)
+reverse_gear = 3.4
+final_drive = 4.1
+drive_front = 1.0
+low_speed_lock = false
+brake_torque = 6200.0
+brake_bias = 0.66
+handbrake_torque = 2600.0
+top_speed_kmh = 170.0

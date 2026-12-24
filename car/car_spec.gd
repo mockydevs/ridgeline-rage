@@ -1,0 +1,75 @@
+class_name CarSpec
+extends Resource
+## Everything that makes one car drive differently from another. SI units. Data only.
+
+const DIR: String = "res://data/cars"
+const IDS: Array[StringName] = [&"saloon", &"pickup"]
+
+@export var id: StringName = &"saloon"
+@export var display_name: String = "Saloon"
+@export var model: StringName = &"saloon_new" ## file name in assets/vehicles, and row in vehicles.json
+@export var paint: Color = Color(0.55, 0.07, 0.06)
+
+@export_group("Size and mass")
+@export var mass: float = 1500.0
+@export var length: float = 4.75
+@export var width: float = 1.84
+@export var height: float = 1.45
+@export var wheelbase: float = 2.82
+@export var track: float = 1.6
+@export var wheel_radius: float = 0.34
+@export var front_weight: float = 0.6 ## share of the weight on the front axle
+@export var com_height: float = 0.53
+@export var clearance: float = 0.2 ## underside above the ground at rest
+@export var drag_area: float = 0.65 ## Cd times frontal area, m^2
+
+@export_group("Suspension")
+@export var front_spring: float = 33000.0 ## N/m at each wheel
+@export var rear_spring: float = 29000.0
+@export var bump_damping: float = 2400.0 ## Ns/m
+@export var rebound_damping: float = 4200.0
+@export var front_anti_roll: float = 9000.0 ## N per metre of difference between the two sides
+@export var rear_anti_roll: float = 4000.0
+@export var travel: float = 0.22 ## m from full droop to the bump stop
+@export var bump_stop_rate: float = 160000.0
+
+@export_group("Tyres")
+@export var tyre_grip_front: float = 0.96 ## times the surface's grip
+@export var tyre_grip_rear: float = 1.0 ## a little more, so that the car runs wide rather than spins
+@export var load_sensitivity: float = 0.08 ## grip lost per static load added
+@export var peak_slip_ratio: float = 0.1
+@export var peak_slip_angle_deg: float = 7.0
+@export var surface_grip: Dictionary = {} ## surface id -> factor, for tyres made for some ground
+@export var wheel_inertia: float = 1.0 ## kg m^2
+
+@export_group("Engine and gearbox")
+@export var torque_curve: PackedVector2Array = [Vector2(800, 110), Vector2(4000, 145), Vector2(6000, 120)]
+@export var idle_rpm: float = 800.0
+@export var stall_rpm: float = 2600.0 ## the clutch lets the engine run up to this when pulling away
+@export var redline_rpm: float = 6400.0
+@export var gears: PackedFloat32Array = [3.6, 2.05, 1.38, 1.03, 0.82]
+@export var reverse_gear: float = 3.4
+@export var final_drive: float = 4.1
+@export var efficiency: float = 0.9
+@export var engine_inertia: float = 0.12 ## kg m^2 at the crank
+@export var engine_brake_torque: float = 35.0 ## Nm at the redline
+@export var shift_time: float = 0.3
+@export var reverse_top_speed: float = 9.0 ## m/s
+
+@export_group("Drive")
+@export var drive_front: float = 1.0 ## share of the torque to the front axle: 1 front, 0 rear, between four
+@export var low_speed_lock: bool = false ## differentials held together when slow
+
+@export_group("Brakes and steering")
+@export var brake_torque: float = 6200.0 ## Nm, all four wheels, pedal fully down
+@export var brake_bias: float = 0.66 ## share at the front
+@export var handbrake_torque: float = 2600.0 ## Nm, both rear wheels
+@export var abs_slip: float = 1.3 ## brake released past this many peak slips
+@export var steer_lock_deg: float = 34.0
+
+@export_group("Class figures")
+@export var top_speed_kmh: float = 170.0 ## what a car of this class reaches, for the tests
+
+
+static func of(car_id: StringName) -> CarSpec:
+	return load(DIR.path_join("%s.tres" % car_id)) as CarSpec

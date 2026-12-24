@@ -15,6 +15,7 @@ Off-road motorcycle combat racing through real places in Kenya: steep trails, lo
 - **Riding physics**: grip that depends on the ground, suspension, clutch and gears, wheelies, slides and jumps
 - **A rider** who moves with the bike, falls off, gets up and rides on
 - **A test park** with hills, berms, jumps and different surfaces to practise on
+- **Driving**: a saloon and a pickup to take along the roads, in the traffic, by day, at dusk or at night
 
 ## In progress
 - Rivals who choose when to fight
@@ -50,6 +51,19 @@ Windows may say it protected your PC, because the installer is not signed yet. C
 | Riding help (assist level) | T | |
 | Jump to a place on the map (free ride) | 1 to 9, 0 | |
 | Pause, garage and main menu | Esc | Start |
+
+In a car ("Travel by" on the start screen):
+
+| | Keyboard | Gamepad |
+|---|---|---|
+| Accelerate / brake, again when stopped to reverse | W / S | Right / left trigger |
+| Steer | A / D | Left stick |
+| Handbrake | Space | A |
+| Headlamps: tap to flash, hold for high / low beam | L | Right stick press |
+| Indicate left / right, hazards | Z / C, X | X / Y, left stick press |
+| Horn | H | B |
+| Change view | V | RB |
+| Back on the road | Backspace | Back |
 
 ## Work on it
 1. Install [Git LFS](https://git-lfs.com/) before cloning: the models, sounds and textures are stored there.
