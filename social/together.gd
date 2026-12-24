@@ -5,7 +5,7 @@ extends Poser
 
 enum Mood { TALK, HANDS, KISS }
 
-const KISSING: float = 0.225 ## m between the joints of the two heads
+const KISSING: float = 0.216 ## m between the joints of the two heads
 
 var other: Together
 var side: float = 1.0 ## where the other sits, in this one's space: -1 left, 1 right

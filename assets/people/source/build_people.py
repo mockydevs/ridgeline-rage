@@ -118,6 +118,11 @@ SUITS = {
     "female_casualsuit02": [(360, 74, 452, 162), -262, (0, 207, 378, 512)],
 }
 
+# Corners of the shirt that lie in the box of the trousers, and the label on the waistband, which gets
+# plain leather.
+SLEEVES = {"female_casualsuit01": 368, "female_sportsuit01": 368, "female_casualsuit02": 373}
+LABELS = {"male_casualsuit04": (259, 215, 295, 235), "female_casualsuit01": (246, 227, 285, 249)}
+
 
 def read_obj(path):
     points, uvs, faces, corners = [], [], [], []
@@ -293,6 +298,19 @@ def dye(source, suit, colours, name, size):
     rgb[box[1]:box[3], box[0]:box[2]] = rgb[box[1]:box[3], box[0] + shift:box[2] + shift]
     y, x = np.mgrid[0:size, 0:size] / unit
     worn = ~((x >= trousers[0]) & (x < trousers[2]) & (y >= trousers[1]))
+    if suit in SLEEVES:
+        worn |= (x > SLEEVES[suit]) & (y > 310) | (x < 50) & (y < 218) | (x > 270) & (x < 310) & (y < 210)
+    if suit in LABELS:
+        x0, y0, x1, y1 = LABELS[suit]
+        near = (x > x0) & (x < x1) & (y > y0) & (y < y1)
+        leather = near & (rgb[..., 0] > rgb[..., 2] * 1.05)
+        plain = np.median(rgb[leather], axis=0)
+        # The letters are darker than the leather and lie inside its box.
+        rows, columns = np.nonzero(leather)
+        inside = near & (np.mgrid[0:size, 0:size][0] > np.percentile(rows, 4)) & (np.mgrid[0:size, 0:size][0] < np.percentile(rows, 96)) \
+            & (np.mgrid[0:size, 0:size][1] > np.percentile(columns, 4)) & (np.mgrid[0:size, 0:size][1] < np.percentile(columns, 96))
+        grain = np.random.default_rng(5).normal(1.0, 0.03, (size, size, 1))
+        rgb[leather | inside] = (plain * grain)[leather | inside]
     light = rgb @ np.array([0.3, 0.5, 0.2])
     orange = worn & (rgb[..., 0] > rgb[..., 2] * 1.5)
     blue = worn & (rgb[..., 2] > rgb[..., 0] * 1.35)
@@ -780,6 +798,39 @@ def fresh(name):
     return not any(os.path.exists(os.path.join(OUT, name + end)) for end in (".jpg", ".png"))
 
 
+def tuck(skin, faces, cloths):
+    """Skin that lies under cloth drawn in by up to 14 mm, so that it does not come through where a joint
+    bends; nothing changes at the hems, where one sees in."""
+    from mathutils.kdtree import KDTree
+    normals = np.zeros_like(skin)
+    for f in faces:
+        normals[f] += np.cross(skin[f[1]] - skin[f[0]], skin[f[-1]] - skin[f[0]])
+    normals /= np.maximum(np.linalg.norm(normals, axis=1), 1e-12)[:, None]
+    middle = skin[np.unique(np.concatenate(faces))].mean(axis=0)
+    if (normals * (skin - middle)).sum() < 0:
+        normals = -normals
+    deep = np.zeros(len(skin))
+    for points, cloth in cloths:
+        sides = {}
+        for f in cloth:
+            for a, b in zip(f, f[1:] + f[:1]):
+                key = (min(a, b), max(a, b))
+                sides[key] = sides.get(key, 0) + 1
+        rim = sorted({i for key, n in sides.items() if n == 1 for i in key})
+        near, hem = KDTree(len(points)), KDTree(len(rim))
+        for i in {i for f in cloth for i in f}:
+            near.insert(points[i], i)
+        for i in rim:
+            hem.insert(points[i], i)
+        near.balance()
+        hem.balance()
+        for i in np.unique(np.concatenate(faces)):
+            away = near.find(skin[i])[2]
+            if away < 0.035:
+                deep[i] = max(deep[i], np.clip((hem.find(skin[i])[2] - 0.015) / 0.05, 0, 1) if rim else 1.0)
+    return skin - normals * (0.014 * deep)[:, None]
+
+
 def gaze(eyes):
     """Both eyes turned about their own middles: 0.35 rad to their left, 0.25 rad up."""
     moves = {"LookLeft": np.zeros_like(eyes), "LookUp": np.zeros_like(eyes)}
@@ -950,7 +1001,8 @@ def build(name):
     # What is seen from close by gets four faces for each: the head and the hands.
     fingers = np.array([any(part in bone for part in ("Hand", "Thumb", "Index", "Middle", "Ring", "Little")) for bone in order])
     fine = (everything[:len(verts), 2] > bones["Neck"][0][2] - 0.02) & (np.abs(everything[:len(verts), 0]) < 0.12) | (weights[:, fingers].sum(axis=1) > 0.5)
-    points, sides, side_uvs, holds, moves_now = smooth(everything[:len(verts)], [faces[k] for k in chosen], [face_uvs[k] for k in chosen], weights, moved,
+    cloths = [(everything[p[-1][0]:p[-1][1]], [list(f) for f in p[2]]) for p in pieces if p[0] in ("Clothes", "Skirt")]
+    points, sides, side_uvs, holds, moves_now = smooth(tuck(everything[:len(verts)], [faces[k] for k in chosen], cloths), [faces[k] for k in chosen], [face_uvs[k] for k in chosen], weights, moved,
                                                        np.array([fine[faces[k]].all() for k in chosen]))
     add_mesh("Skin", points, sides, side_uvs, holds, order, armature, moves_now)
     source = mix_skin(skin) if skin in SKINS else skin_file(skin)
