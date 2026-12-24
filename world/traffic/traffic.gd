@@ -39,11 +39,15 @@ const BODA_HOME: Dictionary = {&"trunk": -1.2, &"tertiary": -0.9, &"unclassified
 const BODA_ASIDE: Dictionary = {&"trunk": -2.0, &"tertiary": -1.5, &"unclassified": -1.1,
 		&"high_street": -1.4, &"street": -0.9, &"alley": -0.5}
 const BODA_LET_BY: float = 35.0 ## m behind within which something faster is let by
+const PATIENCE: float = 8.0 ## s a driver in a town waits before looking for another way
 const KNOCK: float = 2.5 ## m/s of difference at which a bike knocks a boda over
 
 ## 0 to 1; at 0 there is nothing on the roads and nothing is done.
 var amount: float = 1.0
 var limit: int = 24
+## How far off vehicles are taken away and may come in sight, m. A town has them close by.
+var gone: float = GONE
+var appear: float = APPEAR
 ## Off: vehicles come and go only through spawn() and remove().
 var spawning: bool = true
 var drawing: bool = true
@@ -136,6 +140,9 @@ static func _for_city(city: CityMap, share: float, seed_value: int) -> Traffic:
 	var traffic := Traffic.new()
 	traffic.name = "Traffic"
 	traffic.amount = share
+	traffic.gone = 280.0
+	traffic.appear = 190.0
+	traffic.limit = 30
 	traffic.setup(city.streets().map(func(street: Dictionary) -> Dictionary:
 		return {"kind": street["kind"], "points": street["line"], "one": street["one"], "width": street["width"]}),
 			Callable(city, &"height_at"), seed_value)
@@ -330,7 +337,7 @@ func _nearest_eye(at: Vector3) -> float:
 
 func _populate() -> void:
 	for i: int in range(vehicles.size() - 1, -1, -1):
-		if _nearest_eye(vehicles[i].position) > GONE:
+		if _nearest_eye(vehicles[i].position) > gone:
 			remove(vehicles[i])
 	# People close together share one neighbourhood.
 	var centres: PackedVector3Array = []
@@ -354,7 +361,7 @@ func _populate() -> void:
 	for c: int in centres.size():
 		var count: Dictionary = {}
 		for v: TrafficVehicle in vehicles:
-			if centres[c].distance_to(v.position) < GONE:
+			if centres[c].distance_to(v.position) < gone:
 				var road: StringName = net.lanes[v.route[0]].kind
 				count[road] = int(count.get(road, 0)) + 1
 		for road: StringName in wanted[c]:
@@ -392,7 +399,7 @@ func _places_round(centre: Vector3) -> Dictionary:
 			return entry[1]
 	var roads: Dictionary = {}
 	for place: Dictionary in _places:
-		if centre.distance_squared_to(place["at"]) < (GONE - 10.0) * (GONE - 10.0):
+		if centre.distance_squared_to(place["at"]) < (gone - 10.0) * (gone - 10.0):
 			var road: StringName = net.lanes[place["lane"]].kind
 			if not roads.has(road):
 				roads[road] = {"places": [], "running": PackedFloat32Array(), "weight": 0.0}
@@ -417,7 +424,7 @@ func _may_appear(at: Vector3) -> bool:
 		return true
 	for eye: Vector3 in _nearest_first(at):
 		var far: float = eye.distance_to(at)
-		if far < APPEAR and (far < HIDDEN_APPEAR or not hidden(eye, at)):
+		if far < appear and (far < HIDDEN_APPEAR or not hidden(eye, at)):
 			return false
 	return true
 
@@ -857,6 +864,8 @@ func _junctions(v: TrafficVehicle, wanted: float, look: float) -> float:
 			if room > minf(look, v.speed * v.speed / 4.0 + 14.0):
 				break
 			if not _request(v, k):
+				if net.town and _think_again(v, k):
+					break
 				return TrafficDriver.toward(v.speed, wanted, v.kind.accel, v.kind.brake, room - STOP_BACK, 0.0, 0.3, 0.8)
 		offset += lane.length
 		if offset > look:
@@ -905,6 +914,22 @@ func _request(v: TrafficVehicle, k: int) -> bool:
 		if not v.holds.has(link.id):
 			_holds[link.node].append([v, link.id])
 			v.holds.append(link.id)
+	return true
+
+
+## A driver in a town who has waited long at a junction takes another way through it.
+func _think_again(v: TrafficVehicle, k: int) -> bool:
+	if v.standing < v.patience:
+		v.patience = minf(v.patience, v.standing + PATIENCE)
+		return false
+	v.patience = v.standing + PATIENCE
+	var given_up: Array = v.route.slice(k)
+	v.route.resize(k)
+	for lane_id: int in given_up:
+		if not v.route.has(lane_id) and not v.past.has(lane_id) and lane_id != v.twin:
+			_occupants[lane_id].erase(v)
+	_leave_queues(v)
+	_extend(v)
 	return true
 
 
@@ -1169,7 +1194,8 @@ func _drive(v: TrafficVehicle, dt: float) -> void:
 func _leave_lane(v: TrafficVehicle, lane_id: int) -> void:
 	if not v.route.has(lane_id) and not v.past.has(lane_id):
 		_occupants[lane_id].erase(v)
-	if v.holds.has(lane_id) and not v.route.has(lane_id):
+	# Given back even if the way ahead comes round to it again: it is asked for again then.
+	if v.holds.has(lane_id) and v.route[0] != lane_id and not v.past.has(lane_id):
 		v.holds.erase(lane_id)
 		_release(v, lane_id)
 
@@ -1196,6 +1222,11 @@ func _extend(v: TrafficVehicle) -> void:
 		var next: PackedInt32Array = net.lanes[v.route[-1]].next
 		if next.is_empty():
 			return
+		if net.town:
+			# Nobody goes round in circles while there is another way.
+			var onward: Array = Array(next).filter(func(id: int) -> bool: return not v.route.has(net.lanes[id].next[0]) and not v.route.has(id))
+			if not onward.is_empty() and net.lanes[v.route[-1]].node < 0:
+				next = PackedInt32Array(onward)
 		var pick: int = next[_rng.randi_range(0, next.size() - 1)]
 		v.route.append(pick)
 		if v.id >= 0 and not _occupants[pick].has(v):

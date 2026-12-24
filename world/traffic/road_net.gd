@@ -76,7 +76,7 @@ var node_positions: PackedVector3Array = PackedVector3Array()
 var node_degrees: PackedInt32Array = PackedInt32Array()
 ## Every road piece between junctions as it is driven: {kind, points (the smoothed middle, uncut), ends}.
 var pieces: Array[Dictionary] = []
-var _town: bool = false
+var town: bool = false ## streets of a town rather than roads of the country
 var _height: Callable
 var _cells: Dictionary = {} # Vector2i -> PackedInt32Array of lane id << 16 | point
 
@@ -85,12 +85,12 @@ var _cells: Dictionary = {} # Vector2i -> PackedInt32Array of lane id << 16 | po
 func build(roads: Array, height: Callable) -> void:
 	_height = height
 	var lines: Array = [] # of [kind, PackedVector2Array, offset of its lanes, one way, half its width]
-	_town = roads.any(func(road: Dictionary) -> bool: return road.has("width"))
+	town = roads.any(func(road: Dictionary) -> bool: return road.has("width"))
 	for road: Dictionary in roads:
 		var kind := StringName(road["kind"])
-		var one: bool = _town and road.get("one", false)
+		var one: bool = town and road.get("one", false)
 		var width: float = road.get("width", 0.0)
-		if _town:
+		if town:
 			if not TOWN.has(kind) or width < (NARROWEST.x if one else NARROWEST.y):
 				continue
 			kind = TOWN[kind]
@@ -102,8 +102,8 @@ func build(roads: Array, height: Callable) -> void:
 			if line.is_empty() or line[-1].distance_to(at) > 0.05:
 				line.append(at)
 		if line.size() > 1:
-			lines.append([kind, line, (0.0 if one else width * 0.25) if _town else float(OFFSETS[kind]), one, width * 0.5])
-	if _town:
+			lines.append([kind, line, (0.0 if one else width * 0.25) if town else float(OFFSETS[kind]), one, width * 0.5])
+	if town:
 		lines = _split_where_shared(lines)
 	else:
 		_split_at_ends(lines)
@@ -217,7 +217,7 @@ static func _split_where_shared(lines: Array) -> Array:
 
 
 func _node_of(at: Vector2, nodes: PackedVector2Array) -> int:
-	var reach: float = TOWN_JOIN * 1.5 if _town else JOIN
+	var reach: float = TOWN_JOIN * 1.5 if town else JOIN
 	for i: int in nodes.size():
 		if nodes[i].distance_to(at) < reach:
 			return i
@@ -235,11 +235,11 @@ func _make_lanes(lines: Array) -> void:
 	node_degrees.fill(0)
 	var room: PackedFloat32Array = [] # m of street given over to each junction
 	room.resize(nodes.size())
-	room.fill(0.0 if _town else TRIM)
+	room.fill(0.0 if town else TRIM)
 	for n: int in ends.size():
 		for end: int in 2:
 			node_degrees[ends[n][end]] += 1
-			if _town:
+			if town:
 				room[ends[n][end]] = maxf(room[ends[n][end]], float(lines[n][4]) + TOWN_ROOM)
 	for at: Vector2 in nodes:
 		node_positions.append(_grounded(at))
@@ -266,18 +266,18 @@ func _make_lanes(lines: Array) -> void:
 				along.reverse()
 			var lane: Lane = _add_lane(kind, _left_of(along, offset))
 			lane.offset = offset
-			lane.short = _town and lane.length < STANDING
+			lane.short = town and lane.length < STANDING
 			pair.append(lane)
 			outgoing[ends[n][dir]].append(lane)
 			incoming[ends[n][1 - dir]].append(lane)
 		if pair.size() == 2:
 			pair[0].twin = pair[1].id
 			pair[1].twin = pair[0].id
-	if _town:
+	if town:
 		_come_back(nodes, incoming, outgoing)
 	var links: Array[Array] = [] # by junction: its connectors
 	var froms: Array[PackedInt32Array] = [] # and the lane that each comes from
-	var look: float = 8.0 if _town else 25.0 ## m from a junction at which a road's own way is seen
+	var look: float = 8.0 if town else 25.0 ## m from a junction at which a road's own way is seen
 	for node: int in nodes.size():
 		var made: Array[Lane] = []
 		var from_of: PackedInt32Array = []
@@ -298,7 +298,7 @@ func _make_lanes(lines: Array) -> void:
 				from_of.append(from.id)
 		links.append(made)
 		froms.append(from_of)
-	if _town:
+	if town:
 		_close_dead_ends()
 	for node: int in nodes.size():
 		var made: Array[Lane] = links[node]
@@ -372,7 +372,7 @@ func _connector(from: Lane, to: Lane, back: bool) -> Lane:
 		# A bulb: out to the left first, so that the turn is not on the spot.
 		var right: Vector3 = da.cross(Vector3.UP)
 		var out := Vector2(14.0, 9.0)
-		if _town:
+		if town:
 			out = Vector2(8.0, clampf((9.0 - a.distance_to(b)) * 0.8, 0.0, 5.0))
 		p1 = a + da * out.x - right * out.y
 		p2 = b + da * out.x + right * out.y
