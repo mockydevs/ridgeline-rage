@@ -59,6 +59,7 @@ var hours_text: String = ""
 var vitals := Vitals.new()
 var life: LakeLife
 var folk: Townsfolk
+var town: TownLife ## who sells, buys and walks about; goes with the map
 var memory: String = "" ## the file that keeps `known` when the game is closed; empty, none is kept
 var known: Dictionary = {} ## number -> Acquaintance: whom the player has met
 var talk: Conversation ## the one going on, or null
@@ -226,7 +227,15 @@ func _load_place(id: StringName) -> void:
 	map = CityMap.new(id)
 	add_child(map)
 	map.show_blocks()
-	(map.get_node("Yards") as TownYards).plants.set_bikes([walker])
+	var yards: TownYards = map.get_node("Yards")
+	yards.plants.set_bikes([walker])
+	var way: Vector3 = Landings.ALL[id]["way"]
+	var door: Vector3 = club_door().origin
+	yards.open_market(way, PackedVector3Array([Vector3(door.x, door.z, 13.0)] if id == CLUB_AT else []))
+	town = TownLife.new()
+	map.add_child(town)
+	town.setup(map, yards.posts)
+	town.gather(Landings.ALL[id]["stand"], true)
 	_fishers = FishingBoats.new()
 	add_child(_fishers)
 	_fishers.setup(Landings.ALL[id]["fishers"])
@@ -290,8 +299,11 @@ func _standing_spots() -> PackedVector3Array:
 	return spots
 
 
-## No house within a step.
+## No house within a step and no stall near.
 func _open_ground(at: Vector3) -> bool:
+	for stall: Transform3D in (map.get_node("Yards") as TownYards).stalls:
+		if stall.origin.distance_to(at) < 3.0:
+			return false
 	for building: Dictionary in map.buildings():
 		var shape: PackedVector2Array = []
 		for corner: Array in building["shape"]:

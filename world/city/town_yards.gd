@@ -12,10 +12,15 @@ const OPEN: Array[StringName] = [&"acacia_b", &"tree_round_b", &"bush_croton", &
 const OPEN_STEP: float = 26.0 ## m between the places where a tree may stand on open ground
 const LANDING_CLEAR: float = 38.0 ## m round the landing where nothing is put
 const HIGH: float = 1.9 ## m, of a fence
+const MARKET: int = 7 ## stalls at a landing
 const GATE: float = 1.6 ## m, half of it
 const BOARDS: String = "res://assets/signs/shop_signs.png"
 
 var plants: PlantField
+var stalls: Array[Transform3D] = []
+var posts: Array[Dictionary] = [] ## places for people, see TownLife
+var _fronts: Array[Array] = [] # of shops: a, b, out, reach, floor, house
+var _trunks: Dictionary = {} # Vector2i -> PackedVector2Array
 var _map: CityMap
 var _houses: Array = []
 var _rings: Array[PackedVector2Array] = []
@@ -59,6 +64,8 @@ func setup(map: CityMap) -> void:
 			_shop(sheets, stone, boards, index)
 		elif kind in YARD_KINDS:
 			_yard(sheets, stone, index)
+	for front: Array in _fronts:
+		_trade(front)
 	_open_ground()
 	plants = PlantField.new()
 	plants.name = "Plants"
@@ -78,6 +85,7 @@ func setup(map: CityMap) -> void:
 	paint.roughness = 0.6
 	paint.cull_mode = BaseMaterial3D.CULL_DISABLED
 	_show(boards, paint, "Boards", false)
+	_show_stalls(0)
 
 
 func _show(tool: SurfaceTool, material: Material, called: String, solid: bool) -> void:
@@ -107,12 +115,12 @@ static func _cells_of(ring: PackedVector2Array, margin: float) -> Array[Vector2i
 
 ## Whether nothing is in the way here: no house but `own` nearer than `margin` (3 m at most), no
 ## street, no water, not the landing.
-func is_free(at: Vector2, margin: float, own: int = -1) -> bool:
+func is_free(at: Vector2, margin: float, own: int = -1, landing: bool = false) -> bool:
 	if absf(at.x) > _half - 4.0 or absf(at.y) > _half - 4.0 or _map.street_clearance(Vector3(at.x, 0.0, at.y)) < margin:
 		return false
-	if _map.ground_at(at) < 0.6:
+	if _map.ground_at(at) < (0.35 if landing else 0.6):
 		return false
-	if at.distance_squared_to(_landing) < LANDING_CLEAR * LANDING_CLEAR:
+	if not landing and at.distance_squared_to(_landing) < LANDING_CLEAR * LANDING_CLEAR:
 		return false
 	for index: int in _cells.get(Vector2i(floori(at.x / CELL), floori(at.y / CELL)), PackedInt32Array()):
 		if index == own:
@@ -129,6 +137,10 @@ func is_free(at: Vector2, margin: float, own: int = -1) -> bool:
 
 
 func _plant(kind: StringName, at: Vector2, size: float) -> void:
+	var cell := Vector2i(floori(at.x / CELL), floori(at.y / CELL))
+	if not _trunks.has(cell):
+		_trunks[cell] = PackedVector2Array()
+	_trunks[cell].append(at)
 	if not _trees.has(kind):
 		_trees[kind] = []
 	var turned := Basis(Vector3.UP, _random.randf() * TAU).scaled(Vector3.ONE * size)
@@ -320,6 +332,7 @@ func _shop(sheets: SurfaceTool, stone: SurfaceTool, boards: SurfaceTool, index: 
 			_post(stone, at, 0.0, 0.045, Color(0.30, 0.22, 0.16, 0.0), inside + 2.63)
 		_block(stone, a, b, out, 0.0, reach, inside)
 		_steps(stone, a, b, out, reach, inside, index)
+	_fronts.append([a, b, out, reach if roofed else 0.0, inside, index])
 	var wide: float = (long - 0.8) / bays
 	var stands: Vector2 = out * ((reach + 0.03) if roofed else 0.07)
 	for bay: int in bays:
@@ -331,6 +344,110 @@ func _shop(sheets: SurfaceTool, stone: SurfaceTool, boards: SurfaceTool, index: 
 		var corner := Vector2(number % 4, number / 4) * 0.25
 		var low: float = inside + (2.24 if roofed else 2.55)
 		_board(boards, middle - half, middle + half, low, low + half.length() * 0.42, corner, out)
+
+
+## Stalls before a shop, and who stands or walks there.
+func _trade(front: Array) -> void:
+	var a: Vector2 = front[0]
+	var b: Vector2 = front[1]
+	var out: Vector2 = front[2]
+	var reach: float = front[3]
+	var own: int = front[5]
+	_random.seed = own * 104729 + 11
+	var long: float = a.distance_to(b)
+	if long > 6.5:
+		for part: float in [0.17, 0.83]:
+			if _random.randf() < 0.5:
+				_set_stall(a.lerp(b, part) + out * (reach + 2.0), out, own, false)
+	if reach > 0.0 and _random.randf() < 0.45:
+		var at: Vector2 = a.lerp(b, _random.randf_range(0.3, 0.7)) + out * reach * 0.45
+		posts.append({"at": _at(at, front[4]), "face": Vector3(out.x, 0.0, out.y).rotated(Vector3.UP, _random.randf_range(-0.6, 0.6))})
+	if _random.randf() < 0.30:
+		var from: Vector2 = a + out * (reach + 4.4) - (b - a).normalized() * 2.0
+		var to: Vector2 = b + out * (reach + 4.4) + (b - a).normalized() * 2.0
+		for n: int in ceili(from.distance_to(to) / 1.0) + 1:
+			if not _is_open(from.lerp(to, minf(n / from.distance_to(to), 1.0)), 0.5, false):
+				return
+		posts.append({"at": _on_ground(from), "face": _at(to - from, 0.0), "to": _on_ground(to)})
+
+
+## The market where the boats land: a few stalls on the nearest ground that is dry and level enough.
+## way: the pier's, out to the water. keep: places (x, z, radius) that stay open.
+func open_market(way: Vector3, keep: PackedVector3Array) -> void:
+	var ahead := Vector2(way.x, way.z).normalized()
+	var side: Vector2 = ahead.orthogonal()
+	var first: int = stalls.size()
+	_random.seed = 77
+	var spots: Array[Vector2] = []
+	for x: int in range(-24, 25):
+		for z: int in range(-24, 25):
+			var off := Vector2(x, z) * 3.5
+			# The way straight on from the pier stays open.
+			if off.length() > 9.0 and off.length() < 84.0 and (absf(off.dot(side)) > 4.5 or off.dot(ahead) > 0.0):
+				spots.append(_landing + off)
+	spots.sort_custom(func(p: Vector2, q: Vector2) -> bool: return p.distance_squared_to(_landing) < q.distance_squared_to(_landing))
+	for at: Vector2 in spots:
+		var clear: bool = stalls.size() - first < MARKET and _map.ground_at(at) < 7.0
+		for spot: Vector3 in keep:
+			clear = clear and at.distance_to(Vector2(spot.x, spot.y)) > spot.z
+		for n: int in range(first, stalls.size()):
+			clear = clear and at.distance_to(Vector2(stalls[n].origin.x, stalls[n].origin.z)) > 4.6
+		if clear:
+			_set_stall(at, (_landing - at).normalized(), -1, true)
+	_show_stalls(first)
+
+
+func _on_ground(at: Vector2) -> Vector3:
+	return _map.to_local(Vector3(at.x, _map.height_at(_map.to_global(Vector3(at.x, 0.0, at.y))), at.y)) if _map.is_inside_tree() else _at(at, _map.ground_at(at))
+
+
+func _is_open(at: Vector2, margin: float, landing: bool, own: int = -1) -> bool:
+	if not is_free(at, margin, own, landing) or _in_yard(at):
+		return false
+	var cell := Vector2i(floori(at.x / CELL), floori(at.y / CELL))
+	for x: int in [-1, 0, 1]:
+		for z: int in [-1, 0, 1]:
+			for trunk: Vector2 in _trunks.get(cell + Vector2i(x, z), PackedVector2Array()):
+				if trunk.distance_to(at) < margin + 0.5:
+					return false
+	return true
+
+
+## A stall that looks to `face`, if there is room for it and for those who buy.
+func _set_stall(at: Vector2, face: Vector2, own: int, landing: bool) -> void:
+	var along: Vector2 = face.orthogonal() * MarketStall.SIZE.x * 0.5
+	var deep: Vector2 = face * MarketStall.SIZE.y * 0.5
+	var ring := PackedVector2Array([at - along - deep, at + along - deep, at + along + deep, at - along + deep])
+	var low: float = INF
+	var high: float = -INF
+	for corner: Vector2 in [ring[0], ring[1], ring[2], ring[3], at]:
+		if not _is_open(corner, 0.35, landing, own):
+			return
+		low = minf(low, _map.ground_at(corner))
+		high = maxf(high, _map.ground_at(corner))
+	if high - low > 0.75:
+		return
+	for cell: Vector2i in _cells_of(ring, 0.0):
+		if not _yards.has(cell):
+			_yards[cell] = []
+		(_yards[cell] as Array).append(ring)
+	var stands := Transform3D(Basis.looking_at(Vector3(face.x, 0.0, face.y)), _at(at, _map.ground_at(at)))
+	stalls.append(stands)
+	posts.append({"at": _feet(stands * MarketStall.SELLER), "face": Vector3(face.x, 0.0, face.y), "talks": true})
+	if _random.randf() < 0.6:
+		var spot: Vector3 = _feet(stands * MarketStall.BUYER)
+		posts.append({"at": spot, "face": -Vector3(face.x, 0.0, face.y), "talks": true})
+
+
+func _feet(at: Vector3) -> Vector3:
+	return _on_ground(Vector2(at.x, at.z))
+
+
+func _show_stalls(first: int) -> void:
+	for n: int in range(first, stalls.size()):
+		var stall: StaticBody3D = MarketStall.make((n * 7 + n / 5) % MarketStall.KINDS, (n * 3 + n / 4) % MarketStall.CLOTHS.size())
+		add_child(stall)
+		stall.transform = stalls[n]
 
 
 ## The floor of the veranda, or one step of it: a solid from the ground up to `top`.
