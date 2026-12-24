@@ -6,6 +6,7 @@ Off-road motorcycle combat racing through real places in Kenya: steep trails, lo
 
 ## What works today
 - **The Mai Mahiu escarpment**: a 4.7 km trail that drops 421 m, on land built from real height and map data, through the green bush, tall grass and boulders that grow there
+- **Hell's Gate gorge**: 5.1 km from the dry plain down between red cliffs, on the real shape of the land; race it, ride it freely or drive it
 - **A race against three computer rivals**, each with their own character, who ride by the same physics as you: easy, normal or hard
 - **Basic combat**: punch, kick, shove and block at speed
 - **Traffic on the real roads**: more than twenty kinds of lorry, bus, matatu, car and pickup, most of them modern, that keep left, crawl uphill and react to you
@@ -15,6 +16,7 @@ Off-road motorcycle combat racing through real places in Kenya: steep trails, lo
 - **Riding physics**: grip that depends on the ground, suspension, clutch and gears, wheelies, slides and jumps
 - **A rider** who moves with the bike, falls off, gets up and rides on
 - **A test park** with hills, berms, jumps and different surfaces to practise on
+- **Driving**: a saloon and a pickup to take along the roads, in the traffic, by day, at dusk or at night
 
 ## In progress
 - Rivals who choose when to fight
@@ -50,6 +52,19 @@ Windows may say it protected your PC, because the installer is not signed yet. C
 | Riding help (assist level) | T | |
 | Jump to a place on the map (free ride) | 1 to 9, 0 | |
 | Pause, garage and main menu | Esc | Start |
+
+In a car ("Travel by" on the start screen):
+
+| | Keyboard | Gamepad |
+|---|---|---|
+| Accelerate / brake, again when stopped to reverse | W / S | Right / left trigger |
+| Steer | A / D | Left stick |
+| Handbrake | Space | A |
+| Headlamps: tap to flash, hold for high / low beam | L | Right stick press |
+| Indicate left / right, hazards | Z / C, X | X / Y, left stick press |
+| Horn | H | B |
+| Change view | V | RB |
+| Back on the road | Backspace | Back |
 
 ## Work on it
 1. Install [Git LFS](https://git-lfs.com/) before cloning: the models, sounds and textures are stored there.

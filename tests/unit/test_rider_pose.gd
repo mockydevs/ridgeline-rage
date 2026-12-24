@@ -55,6 +55,8 @@ func test_same_pose_at_any_frame_rate() -> void:
 	var spots: Array[Vector3] = []
 	for rate: int in [30, 144]:
 		var rig: Rig = Rig.new(self, &"savanna_450")
+		# The same rider both times: each has their own way of swaying, else drawn by chance.
+		rig.figure.temperament = 7
 		rig.figure.on_respawn()
 		rig.input.weight = 1.0
 		rig.bike.air_time = 1.0

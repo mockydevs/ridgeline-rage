@@ -22,7 +22,8 @@ const NEAR_STEP: float = 0.016 ## s between its moves; one with a body moves eve
 const FAR_STEP: float = 0.05 ## s between moves of the others
 const POPULATE: float = 0.25
 const SPARES: int = 2 ## hidden views kept ready of each model
-const DENSITY: Dictionary = {&"trunk": 16.0, &"tertiary": 6.0, &"unclassified": 3.0} ## per km of road
+const DENSITY: Dictionary = {&"trunk": 16.0, &"tertiary": 6.0, &"unclassified": 3.0,
+		&"high_street": 24.0, &"street": 9.0, &"alley": 4.0} ## per km of road
 const SPAWN_EVERY: float = 20.0 ## m between the places a vehicle may start from
 const CRAB: float = 0.65 ## m sideways per m forward, at most
 const SWERVE: float = 0.8 ## m towards the verge at most, to clear somebody without stopping
@@ -33,14 +34,20 @@ const WARN: float = 140.0 ## m before a road that a racer is told of it
 const TURN_WARN: float = 45.0 ## m before a junction that a turn is signalled
 const TURN_ANGLE: float = 0.6 ## rad of change of heading that makes a way through a junction a turn
 ## A boda's lateral on each kind of road: along the left edge, and further over to be passed.
-const BODA_HOME: Dictionary = {&"trunk": -1.2, &"tertiary": -0.9, &"unclassified": -0.6}
-const BODA_ASIDE: Dictionary = {&"trunk": -2.0, &"tertiary": -1.5, &"unclassified": -1.1}
+const BODA_HOME: Dictionary = {&"trunk": -1.2, &"tertiary": -0.9, &"unclassified": -0.6,
+		&"high_street": -0.8, &"street": -0.5, &"alley": -0.2}
+const BODA_ASIDE: Dictionary = {&"trunk": -2.0, &"tertiary": -1.5, &"unclassified": -1.1,
+		&"high_street": -1.4, &"street": -0.9, &"alley": -0.5}
 const BODA_LET_BY: float = 35.0 ## m behind within which something faster is let by
+const PATIENCE: float = 8.0 ## s a driver in a town waits before looking for another way
 const KNOCK: float = 2.5 ## m/s of difference at which a bike knocks a boda over
 
 ## 0 to 1; at 0 there is nothing on the roads and nothing is done.
 var amount: float = 1.0
 var limit: int = 24
+## How far off vehicles are taken away and may come in sight, m. A town has them close by.
+var gone: float = GONE
+var appear: float = APPEAR
 ## Off: vehicles come and go only through spawn() and remove().
 var spawning: bool = true
 var drawing: bool = true
@@ -93,6 +100,8 @@ class Block extends RefCounted:
 
 ## The traffic for a map that has roads, or null.
 static func for_map(map: RideMap, share: float = 1.0, seed_value: int = 1, race: bool = false) -> Traffic:
+	if map.node is CityMap:
+		return _for_city(map.node as CityMap, share, seed_value)
 	if not map.node is MaiMahiu:
 		return null
 	var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(MaiMahiu.DATA_DIR.path_join("map.json")))
@@ -127,6 +136,19 @@ static func for_map(map: RideMap, share: float = 1.0, seed_value: int = 1, race:
 	return traffic
 
 
+static func _for_city(city: CityMap, share: float, seed_value: int) -> Traffic:
+	var traffic := Traffic.new()
+	traffic.name = "Traffic"
+	traffic.amount = share
+	traffic.gone = 280.0
+	traffic.appear = 190.0
+	traffic.limit = 30
+	traffic.setup(city.roads(), Callable(city, &"height_at"), seed_value)
+	if traffic.drawing:
+		BodaMeshes.warm_apart()
+	return traffic
+
+
 func setup(roads: Array, height: Callable, seed_value: int = 1) -> void:
 	_height = height
 	_rng.seed = seed_value
@@ -135,7 +157,7 @@ func setup(roads: Array, height: Callable, seed_value: int = 1) -> void:
 	_occupants.clear()
 	for lane: RoadNet.Lane in net.lanes:
 		_occupants.append([])
-		if lane.node >= 0 or not DENSITY.has(lane.kind):
+		if lane.node >= 0 or lane.closed or not DENSITY.has(lane.kind):
 			continue
 		var s: float = SPAWN_EVERY * 0.5
 		while s < lane.length:
@@ -313,7 +335,7 @@ func _nearest_eye(at: Vector3) -> float:
 
 func _populate() -> void:
 	for i: int in range(vehicles.size() - 1, -1, -1):
-		if _nearest_eye(vehicles[i].position) > GONE:
+		if _nearest_eye(vehicles[i].position) > gone:
 			remove(vehicles[i])
 	# People close together share one neighbourhood.
 	var centres: PackedVector3Array = []
@@ -337,7 +359,7 @@ func _populate() -> void:
 	for c: int in centres.size():
 		var count: Dictionary = {}
 		for v: TrafficVehicle in vehicles:
-			if centres[c].distance_to(v.position) < GONE:
+			if centres[c].distance_to(v.position) < gone:
 				var road: StringName = net.lanes[v.route[0]].kind
 				count[road] = int(count.get(road, 0)) + 1
 		for road: StringName in wanted[c]:
@@ -375,7 +397,7 @@ func _places_round(centre: Vector3) -> Dictionary:
 			return entry[1]
 	var roads: Dictionary = {}
 	for place: Dictionary in _places:
-		if centre.distance_squared_to(place["at"]) < (GONE - 10.0) * (GONE - 10.0):
+		if centre.distance_squared_to(place["at"]) < (gone - 10.0) * (gone - 10.0):
 			var road: StringName = net.lanes[place["lane"]].kind
 			if not roads.has(road):
 				roads[road] = {"places": [], "running": PackedFloat32Array(), "weight": 0.0}
@@ -400,7 +422,7 @@ func _may_appear(at: Vector3) -> bool:
 		return true
 	for eye: Vector3 in _nearest_first(at):
 		var far: float = eye.distance_to(at)
-		if far < APPEAR and (far < HIDDEN_APPEAR or not hidden(eye, at)):
+		if far < appear and (far < HIDDEN_APPEAR or not hidden(eye, at)):
 			return false
 	return true
 
@@ -552,14 +574,24 @@ func _wants_to_go(v: TrafficVehicle) -> bool:
 
 # ----- looking -----
 
-## Bikes and fallen riders, where they are on the lanes and where they are about to be.
+## Half the length and half the width of what is tracked: a car's own, else a bike's.
+static func _bike_half(bike: Node3D) -> Vector2:
+	if bike is Car:
+		return Vector2((bike as Car).spec.length, (bike as Car).spec.width) * 0.5
+	return Vector2(1.1, 0.45)
+
+
+## Bikes, cars and fallen riders, where they are on the lanes and where they are about to be.
 func _find_blocks() -> void:
 	_blocks.clear()
 	for bike: Node3D in _bikes:
 		var velocity := Vector3.ZERO
 		if bike is RigidBody3D:
 			velocity = (bike as RigidBody3D).linear_velocity
-		_add_block(bike.global_position, velocity, 1.1, 0.45, bike.get_instance_id())
+		var half: Vector2 = _bike_half(bike)
+		# A car is long enough for it to matter which way it stands across a lane.
+		_add_block(bike.global_position, velocity, half.x, half.y, bike.get_instance_id(),
+				-bike.global_basis.z if bike is Car else Vector3.ZERO)
 	for i: int in range(_ragdolls.size() - 1, -1, -1):
 		if not is_instance_valid(_ragdolls[i]) or not _ragdolls[i].is_inside_tree():
 			_ragdolls.remove_at(i)
@@ -570,7 +602,8 @@ func _find_blocks() -> void:
 					_ragdolls[i].get_instance_id())
 
 
-func _add_block(at: Vector3, velocity: Vector3, half: float, width: float, id: int) -> void:
+func _add_block(at: Vector3, velocity: Vector3, half: float, width: float, id: int,
+		facing: Vector3 = Vector3.ZERO) -> void:
 	var fast: bool = Vector2(velocity.x, velocity.z).length() > 1.0
 	for ahead: float in ([0.0, 0.5, 1.0] if fast else [0.0]):
 		for found: Dictionary in net.near(at + velocity * ahead, 4.0):
@@ -580,6 +613,12 @@ func _add_block(at: Vector3, velocity: Vector3, half: float, width: float, id: i
 			block.half = half
 			block.lateral = found["lateral"]
 			block.width = width
+			if facing != Vector3.ZERO:
+				var heading: Vector3 = net.lanes[lane].heading(block.s)
+				var along: float = minf(absf(Vector2(facing.x, facing.z).normalized().dot(Vector2(heading.x, heading.z))), 1.0)
+				var across: float = sqrt(1.0 - along * along)
+				block.half = half * along + width * across
+				block.width = half * across + width * along
 			block.speed = velocity.dot(net.lanes[lane].heading(block.s))
 			block.id = id
 			# Where it is about to be sideways, but no further along than it is now.
@@ -822,7 +861,9 @@ func _junctions(v: TrafficVehicle, wanted: float, look: float) -> float:
 			var room: float = offset - v.front
 			if room > minf(look, v.speed * v.speed / 4.0 + 14.0):
 				break
-			if not _request(v, lane, v.route[k - 1]):
+			if not _request(v, k):
+				if net.town and _think_again(v, k):
+					break
 				return TrafficDriver.toward(v.speed, wanted, v.kind.accel, v.kind.brake, room - STOP_BACK, 0.0, 0.3, 0.8)
 		offset += lane.length
 		if offset > look:
@@ -830,36 +871,63 @@ func _junctions(v: TrafficVehicle, wanted: float, look: float) -> float:
 	return INF
 
 
-func _request(v: TrafficVehicle, connector: RoadNet.Lane, approach: int) -> bool:
+## Asks for the junction at route[k], and with it for those that follow so closely that nobody can
+## wait between them: all of them at once or none, or two vehicles would each stand in the other's way.
+func _request(v: TrafficVehicle, k: int) -> bool:
+	var connector: RoadNet.Lane = net.lanes[v.route[k]]
+	var approach: int = v.route[k - 1]
+	var chain: Array[RoadNet.Lane] = [connector]
+	while k + 2 < v.route.size() and net.lanes[v.route[k + 1]].short:
+		k += 2
+		chain.append(net.lanes[v.route[k]])
 	# Never ahead of somebody in front in the same lane, or each would wait for the other.
 	for other: TrafficVehicle in _occupants[approach]:
 		if other != v and other.route[0] == approach and (v.route[0] != approach or other.s > v.s) \
 				and not other.holds.any(func(id: int) -> bool: return net.lanes[id].node == connector.node):
 			return false
 	var node: int = connector.node
-	var holders: Array = _holds.get_or_add(node, [])
 	var queue: Array = _queues.get_or_add(node, [])
 	var mine: Array = []
 	for entry: Array in queue:
 		if entry[0] == v:
 			mine = entry
 	if mine.is_empty():
-		mine = [v, connector.id]
+		mine = [v, connector.id, chain[-1].id]
 		queue.append(mine)
-	if not _room_beyond(v, connector):
+	mine[2] = chain[-1].id
+	if not _room_beyond(v, chain[-1]):
 		return false
-	for entry: Array in holders:
-		if entry[0] != v and entry[1] != connector.id and connector.conflicts.has(entry[1]):
-			return false
+	for link: RoadNet.Lane in chain:
+		for entry: Array in _holds.get_or_add(link.node, []):
+			if entry[0] != v and entry[1] != link.id and link.conflicts.has(entry[1]):
+				return false
 	# First come, first served, or the highway would never let the side road in.
 	for entry: Array in queue:
 		if entry == mine:
 			break
-		if entry[1] != connector.id and connector.conflicts.has(entry[1]) and _room_beyond(entry[0], net.lanes[entry[1]]):
+		if entry[1] != connector.id and connector.conflicts.has(entry[1]) and _room_beyond(entry[0], net.lanes[entry[2]]):
 			return false
 	queue.erase(mine)
-	holders.append([v, connector.id])
-	v.holds.append(connector.id)
+	for link: RoadNet.Lane in chain:
+		if not v.holds.has(link.id):
+			_holds[link.node].append([v, link.id])
+			v.holds.append(link.id)
+	return true
+
+
+## A driver in a town who has waited long at a junction takes another way through it.
+func _think_again(v: TrafficVehicle, k: int) -> bool:
+	if v.standing < v.patience:
+		v.patience = minf(v.patience, v.standing + PATIENCE)
+		return false
+	v.patience = v.standing + PATIENCE
+	var given_up: Array = v.route.slice(k)
+	v.route.resize(k)
+	for lane_id: int in given_up:
+		if not v.route.has(lane_id) and not v.past.has(lane_id) and lane_id != v.twin:
+			_occupants[lane_id].erase(v)
+	_leave_queues(v)
+	_extend(v)
 	return true
 
 
@@ -1052,7 +1120,8 @@ func _start_passing(v: TrafficVehicle, obstacle: Array) -> void:
 			return
 	for bike: Node3D in _bikes:
 		var rel: Vector3 = bike.global_position - v.position
-		if rel.dot(right) + v.lateral > side - v.kind.width * 0.5 - 0.6 and rel.dot(right) < 2.0 * lane.offset + 2.0 \
+		var wide: float = maxf(_bike_half(bike).y, 0.6) if bike is Car else 0.6
+		if rel.dot(right) + v.lateral > side - v.kind.width * 0.5 - wide and rel.dot(right) < 2.0 * lane.offset + 2.0 \
 				and rel.dot(forward) > -6.0 and rel.dot(forward) < need + 25.0:
 			return
 	v.lateral_target = side
@@ -1123,7 +1192,8 @@ func _drive(v: TrafficVehicle, dt: float) -> void:
 func _leave_lane(v: TrafficVehicle, lane_id: int) -> void:
 	if not v.route.has(lane_id) and not v.past.has(lane_id):
 		_occupants[lane_id].erase(v)
-	if v.holds.has(lane_id) and not v.route.has(lane_id):
+	# Given back even if the way ahead comes round to it again: it is asked for again then.
+	if v.holds.has(lane_id) and v.route[0] != lane_id and not v.past.has(lane_id):
 		v.holds.erase(lane_id)
 		_release(v, lane_id)
 
@@ -1150,6 +1220,11 @@ func _extend(v: TrafficVehicle) -> void:
 		var next: PackedInt32Array = net.lanes[v.route[-1]].next
 		if next.is_empty():
 			return
+		if net.town:
+			# Nobody goes round in circles while there is another way.
+			var onward: Array = Array(next).filter(func(id: int) -> bool: return not v.route.has(net.lanes[id].next[0]) and not v.route.has(id))
+			if not onward.is_empty() and net.lanes[v.route[-1]].node < 0:
+				next = PackedInt32Array(onward)
 		var pick: int = next[_rng.randi_range(0, next.size() - 1)]
 		v.route.append(pick)
 		if v.id >= 0 and not _occupants[pick].has(v):
@@ -1245,10 +1320,11 @@ func _touching_bikes() -> void:
 		for v: TrafficVehicle in vehicles + parked:
 			if v.position.distance_squared_to(at) > 400.0 or v.down >= 0.0:
 				continue
-			if _overlaps(v.basis, v.position, v.size, at) \
-					or (v.trailer != null and _overlaps(v.trailer_basis,
+			var car: Car = bike as Car
+			if (_car_touches(v.basis, v.position, v.size, car) if car != null else _overlaps(v.basis, v.position, v.size, at)) \
+					or (v.trailer != null and (_car_touches if car != null else _overlaps).call(v.trailer_basis,
 					v.trailer_position + v.trailer_basis.z * trailer_middle(v.trailer),
-					Vector3(v.trailer.width, v.trailer.height, v.trailer.length), at)):
+					Vector3(v.trailer.width, v.trailer.height, v.trailer.length), car if car != null else at)):
 				if v.kind.group == &"boda":
 					var theirs: Vector3 = (bike as RigidBody3D).linear_velocity if bike is RigidBody3D else Vector3.ZERO
 					if (v.velocity - theirs).length() > KNOCK:
@@ -1256,7 +1332,9 @@ func _touching_bikes() -> void:
 						continue
 				if v.halt <= 0.0:
 					_sound(v, 1.2)
-					_throw(v, bike as RigidBody3D)
+					# A car is not thrown: its body and the vehicle's push each other as they are.
+					if car == null:
+						_throw(v, bike as RigidBody3D)
 				v.halt = 4.0
 				v.passing_left = 0.0
 				v.lateral_target = v.lateral
@@ -1286,6 +1364,25 @@ static func _overlaps(basis: Basis, position: Vector3, size: Vector3, at: Vector
 	var local: Vector3 = at - position
 	return absf(local.dot(basis.x)) < size.x * 0.5 + 0.45 and absf(local.dot(basis.z)) < size.z * 0.5 + 0.9 \
 			and local.y > -1.5 and local.y < size.y
+
+
+## Whether a car's rectangle on the ground is as near as touching a vehicle's.
+static func _car_touches(basis: Basis, position: Vector3, size: Vector3, car: Car) -> bool:
+	var apart: Vector3 = car.global_position - position
+	if apart.y < -1.5 or apart.y > size.y:
+		return false
+	var theirs: Array[Vector2] = [Vector2(basis.x.x, basis.x.z).normalized(), Vector2(basis.z.x, basis.z.z).normalized()]
+	var ours: Array[Vector2] = [Vector2(car.global_basis.x.x, car.global_basis.x.z).normalized(),
+			Vector2(car.global_basis.z.x, car.global_basis.z.z).normalized()]
+	var half: Vector2 = Vector2(size.x, size.z) * 0.5 + Vector2(0.15, 0.15)
+	var mine: Vector2 = Vector2(car.spec.width, car.spec.length) * 0.5
+	var flat := Vector2(apart.x, apart.z)
+	for axis: Vector2 in theirs + ours:
+		var reach: float = half.x * absf(axis.dot(theirs[0])) + half.y * absf(axis.dot(theirs[1])) \
+				+ mine.x * absf(axis.dot(ours[0])) + mine.y * absf(axis.dot(ours[1]))
+		if absf(flat.dot(axis)) > reach:
+			return false
+	return true
 
 
 ## A hard knock: the bike goes up and out of the vehicle's way, not under its wheels, and the
@@ -1415,17 +1512,7 @@ func _process(delta: float) -> void:
 	for v: TrafficVehicle in vehicles:
 		if v.view != null:
 			(v.view as VehicleView).show_vehicle(v, eye.distance_to(v.position), v.velocity * (v.age - lag), delta)
-	for v: TrafficVehicle in parked:
-		if v.down >= 0.0:
-			v.down += delta
-		var far: float = eye.distance_to(v.position)
-		if v.view == null and far < BodaStages.SHOWN and is_inside_tree() and not BodaMeshes.baking():
-			_show(v)
-		elif v.view != null and far > BodaStages.SHOWN + 30.0:
-			v.view.queue_free()
-			v.view = null
-		if v.view != null:
-			(v.view as VehicleView).show_vehicle(v, far, Vector3.ZERO, delta)
+	_update_parked_views(eye, delta)
 	if _audio == null:
 		_audio = TrafficAudio.new()
 		_audio.name = "Sound"
@@ -1435,3 +1522,27 @@ func _process(delta: float) -> void:
 		add_child(_dust)
 	_audio.update(vehicles, eye, delta)
 	_dust.update(vehicles, net, eye)
+
+
+## Several bikes at a stage cross the visibility boundary together. Build one view
+## per frame, nearest first. Recheck distance each frame in case the camera moved.
+func _update_parked_views(eye: Vector3, delta: float) -> void:
+	var nearest: TrafficVehicle = null
+	var reach: float = BodaStages.SHOWN * BodaStages.SHOWN
+	var hide_at: float = BodaStages.SHOWN + 30.0
+	for v: TrafficVehicle in parked:
+		if v.down >= 0.0:
+			v.down += delta
+		var distance_sq: float = eye.distance_squared_to(v.position)
+		if v.view == null:
+			if distance_sq < reach:
+				nearest = v
+				reach = distance_sq
+		elif distance_sq > hide_at * hide_at:
+			v.view.queue_free()
+			v.view = null
+		else:
+			(v.view as VehicleView).show_vehicle(v, sqrt(distance_sq), Vector3.ZERO, delta)
+	if nearest != null and is_inside_tree() and not BodaMeshes.baking():
+		_show(nearest)
+		(nearest.view as VehicleView).show_vehicle(nearest, sqrt(reach), Vector3.ZERO, delta)
