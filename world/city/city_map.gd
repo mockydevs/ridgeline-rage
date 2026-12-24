@@ -652,9 +652,10 @@ func show_blocks() -> void:
 	var walls := SurfaceTool.new()
 	var decks := SurfaceTool.new()
 	var iron := SurfaceTool.new()
+	var straw := SurfaceTool.new()
 	var tanks: Array[Transform3D] = []
 	var index: int = -1
-	for tool: SurfaceTool in [walls, decks, iron]:
+	for tool: SurfaceTool in [walls, decks, iron, straw]:
 		tool.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for building: Dictionary in _info["buildings"]:
 		index += 1
@@ -675,24 +676,35 @@ func show_blocks() -> void:
 		paint = paint.darkened(float(number / 7 % 10) * 0.022)
 		# Small houses have a roof of iron sheets, the others a flat one behind a low wall.
 		var gable: bool = ring.size() == 4 and floors <= 2.0 and _square(ring)
-		var top: float = roof if gable else roof + 0.75
+		var hut: bool = floors < 2.0 and is_round(ring)
+		if hut:
+			roof = inside + 2.5
+		var top: float = roof if gable or hut else roof + 0.75
+		var girth: float = 0.0
+		for i: int in ring.size():
+			girth += ring[i].distance_to(ring[(i + 1) % ring.size()])
+		var gone: float = 0.0
 		for i: int in ring.size():
 			var a: Vector2 = ring[i]
 			var b: Vector2 = ring[(i + 1) % ring.size()]
 			var long: float = a.distance_to(b)
 			walls.set_normal(Vector3(b.y - a.y, 0.0, a.x - b.x).normalized())
 			# The house's own number, in the upper half for the side with the shops.
-			paint.a = float(number % 120) / 255.0 + (133.0 / 255.0 if i == front else 0.0)
+			paint.a = float(number % 120) / 255.0 + (133.0 / 255.0 if i == front and not hut else 0.0)
 			walls.set_color(paint)
-			walls.set_uv2(Vector2(long, roof - inside))
+			walls.set_uv2(Vector2(girth if hut else long, FLOOR if hut else roof - inside))
 			for corner: Vector3 in [Vector3(b.x, top, b.y), Vector3(a.x, top, a.y), Vector3(a.x, low - 0.3, a.y),
 					Vector3(b.x, top, b.y), Vector3(a.x, low - 0.3, a.y), Vector3(b.x, low - 0.3, b.y)]:
-				walls.set_uv(Vector2(long if corner.x == b.x and corner.z == b.y else 0.0, corner.y - inside))
+				walls.set_uv(Vector2(gone + (long if corner.x == b.x and corner.z == b.y else 0.0), corner.y - inside))
 				walls.add_vertex(corner)
+			if hut:
+				gone += long
 		decks.set_normal(Vector3.UP)
 		for i: int in Geometry2D.triangulate_polygon(ring):
 			decks.add_vertex(Vector3(ring[i].x, roof, ring[i].y))
-		if gable:
+		if hut:
+			_thatch(straw, ring, roof, number)
+		elif gable:
 			_iron_roof(iron, ring, roof, number)
 		elif number % 3 == 0:
 			var middle := Vector2.ZERO
@@ -723,6 +735,14 @@ func show_blocks() -> void:
 	if roofs.mesh.get_surface_count() > 0:
 		roofs.material_override = sheet_material()
 	add_child(roofs)
+	var grass := ShaderMaterial.new()
+	grass.shader = load("res://world/city/thatch.gdshader")
+	var thatch := MeshInstance3D.new()
+	thatch.name = "Thatch"
+	thatch.mesh = straw.commit()
+	if thatch.mesh.get_surface_count() > 0:
+		thatch.material_override = grass
+	add_child(thatch)
 	_show_tanks(tanks)
 	var yards := TownYards.new()
 	yards.name = "Yards"
@@ -805,6 +825,50 @@ static func _square(ring: PackedVector2Array) -> bool:
 		if absf(a.dot(b)) > 0.25:
 			return false
 	return minf(ring[0].distance_to(ring[1]), ring[1].distance_to(ring[2])) < 16.0
+
+
+## Whether a small house is a round hut: many corners, all as far from the middle.
+static func is_round(ring: PackedVector2Array) -> bool:
+	if ring.size() < 8:
+		return false
+	var middle := Vector2.ZERO
+	for corner: Vector2 in ring:
+		middle += corner / ring.size()
+	var near: float = INF
+	var far: float = 0.0
+	for corner: Vector2 in ring:
+		near = minf(near, corner.distance_to(middle))
+		far = maxf(far, corner.distance_to(middle))
+	return far < 7.0 and near > far * 0.85
+
+
+## A cone of grass that hangs over the wall, with a thick edge.
+static func _thatch(tool: SurfaceTool, ring: PackedVector2Array, roof: float, number: int) -> void:
+	var middle := Vector2.ZERO
+	for corner: Vector2 in ring:
+		middle += corner / ring.size()
+	var wide: float = middle.distance_to(ring[0])
+	var pitch: float = 0.80 + 0.03 * float(number % 6)
+	var eave: float = roof - 0.6 * pitch + 0.08
+	var tip := Vector3(middle.x, eave + (wide + 0.6) * pitch, middle.y)
+	var gone: float = 0.0
+	for i: int in ring.size():
+		var a: Vector2 = ring[i] + (ring[i] - middle).normalized() * 0.6
+		var b: Vector2 = ring[(i + 1) % ring.size()] + (ring[(i + 1) % ring.size()] - middle).normalized() * 0.6
+		var long: float = a.distance_to(b)
+		var slant: float = (wide + 0.6) * sqrt(1.0 + pitch * pitch)
+		var low := Vector3(0.0, eave - 0.22, 0.0)
+		var high := Vector3(0.0, eave, 0.0)
+		var p := Vector3(a.x, 0.0, a.y)
+		var q := Vector3(b.x, 0.0, b.y)
+		for corner: Array in [[p + high, a, gone, 0.0], [q + high, b, gone + long, 0.0], [tip, (a + b) * 0.5, gone + long * 0.5, slant],
+				[p + low, a, gone, -0.22], [q + low, b, gone + long, -0.22], [q + high, b, gone + long, 0.0],
+				[p + low, a, gone, -0.22], [q + high, b, gone + long, 0.0], [p + high, a, gone, 0.0]]:
+			var away: Vector2 = ((corner[1] as Vector2) - middle).normalized()
+			tool.set_normal(Vector3(away.x * pitch, 1.0, away.y * pitch).normalized())
+			tool.set_uv(Vector2(corner[2], corner[3]))
+			tool.add_vertex(corner[0])
+		gone += long
 
 
 ## Two slopes, or four, over a house with four corners.
