@@ -1169,7 +1169,10 @@ def build(name):
         if piece[0] == "Clothes":
             w = soft_weights(piece[2], w, 5)
         if piece[0] == "Skirt":
-            w = hang(piece[1], w / w.sum(axis=1, keepdims=True), index)
+            w = w / w.sum(axis=1, keepdims=True)
+            used = np.unique([i for f in piece[2] for i in f])  # the rest is the suit it was cut from
+            w[used] = hang(piece[1][used], w[used], index)
+            print("  skirt", len(used), "of", len(w), "high %.2f" % np.ptp(piece[1][used, 2]))
         stacked_weights.append(w / w.sum(axis=1, keepdims=True))
     everything = np.concatenate(stacked)
     all_weights = np.concatenate(stacked_weights)
