@@ -87,6 +87,8 @@ func _make_car(at: Transform3D) -> void:
 	_car.add_child(view)
 	view.build(_car)
 	_car.place(at)
+	# What the keys hold now, from the first step: a pedal still down must not look newly pressed.
+	_car.input = _keys.sample(0.0)
 	_camera.global_position = at * Vector3(0.0, 2.6, 8.0)
 
 
