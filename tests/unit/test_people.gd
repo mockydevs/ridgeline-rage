@@ -16,7 +16,8 @@ func test_everybody_is_complete() -> void:
 		var parts: Dictionary = {}
 		for part: MeshInstance3D in person.find_children("*", "MeshInstance3D", true, false):
 			parts[String(part.name)] = part
-			check((part.material_override as StandardMaterial3D).albedo_texture != null, "%s: %s has its picture" % [called, part.name])
+			var look: Material = part.material_override
+			check((look.get_shader_parameter(&"cloth") if look is ShaderMaterial else (look as StandardMaterial3D).albedo_texture) != null, "%s: %s has its picture" % [called, part.name])
 		for part: String in ["Skin", "Eyes", "Brows", "Lashes", "Teeth", "Clothes", "Shoes", "Jacket"]:
 			if part == "Brows" and String(Person.WEARS[called.trim_suffix("_b")]["Skin"]).begins_with("designed_"):
 				continue # painted on the skin
@@ -29,6 +30,30 @@ func test_everybody_is_complete() -> void:
 			lowest = minf(lowest, corner.y)
 		check_near(lowest, 0.0, 0.01, "%s: soles on the ground" % called)
 		person.free()
+
+
+func test_a_skirt_knows_where_the_thighs_are() -> void:
+	for called: String in SkirtCloth.WORN:
+		var one := Person.new()
+		tree.root.add_child(one)
+		one.setup_as(called)
+		var cloth := one.find_child(SkirtCloth.WORN[called], true, false) as MeshInstance3D
+		check(cloth.material_override is ShaderMaterial, "%s: the skirt stretches" % called)
+		one.set_process(false)
+		one.gait = 1.4
+		var apart: float = 0.0
+		for i: int in 50:
+			one.pose(0.03)
+			await tree.process_frame
+			var left: Vector3 = cloth.get_instance_shader_parameter(&"knee_left")
+			var right: Vector3 = cloth.get_instance_shader_parameter(&"knee_right")
+			apart = maxf(apart, absf(left.z - right.z))
+			if i > 0: # the bones are only settled once a frame has passed
+				check_near(left.y, one.joint("LeftLowerLeg").y, 0.03, "%s: at the knee" % called)
+		check(apart > 0.1, "%s: it follows the stride, %.2f m" % [called, apart])
+		one.set_wet(1.0)
+		check(cloth.get_instance_shader_parameter(&"wet") == 1.0, "%s: gets wet" % called)
+		one.free()
 
 
 func test_wet_clothes_are_ones_own() -> void:
