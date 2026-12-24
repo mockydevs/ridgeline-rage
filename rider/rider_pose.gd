@@ -170,11 +170,11 @@ func sole_point(side: int) -> Vector3:
 
 
 ## Index and middle finger of one hand: 1 round the grip, less to lie on the lever in front of it. They
-## stretch at the knuckles and stay hooked at the tips.
-func set_lever_fingers(curl: float, side: int) -> void:
+## stretch at the knuckles and stay hooked at the tips, as far as `hook` says (0 bends all joints alike).
+func set_lever_fingers(curl: float, side: int, hook: float = 1.0) -> void:
 	for finger: Array in _fingers:
 		if finger[3] == side and finger[4]:
-			var bend: float = clampf(curl - (1.0 - curl) * (0.75 if finger[5] == 0 else -0.45), 0.0, 1.0)
+			var bend: float = clampf(curl - (1.0 - curl) * (0.75 if finger[5] == 0 else -0.45) * hook, 0.0, 1.0)
 			skeleton.set_bone_pose_rotation(finger[0], (finger[2] as Quaternion).slerp(finger[1], bend))
 
 
