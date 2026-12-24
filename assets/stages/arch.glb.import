@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://lbx7tepavyj7"
-path="res://.godot/imported/shade_county.glb-c123001229cdc99db8648c48b3087c7c.scn"
+uid="uid://6erof0gpmm06"
+path="res://.godot/imported/arch.glb-14f44a808b14cb2496f1e296f3ad3916.scn"
 
 [deps]
 
-source_file="res://assets/roadside/shade_county.glb"
-dest_files=["res://.godot/imported/shade_county.glb-c123001229cdc99db8648c48b3087c7c.scn"]
+source_file="res://assets/stages/arch.glb"
+dest_files=["res://.godot/imported/arch.glb-14f44a808b14cb2496f1e296f3ad3916.scn"]
 
 [params]
 

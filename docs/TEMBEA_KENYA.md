@@ -1,8 +1,16 @@
-# Tembea Kenya: a journey through the country
+# Tembea Kenya: an open-world adventure
 
-**Idea:** the game is a journey through Kenya. You ride and drive, take the train to the coast, pass elephants in the park, eat fish by the lake in Kisumu, and meet people on the way. Racing down a mountain is one of the things you can do, not the whole game.
+**Idea:** the game is an open-world adventure in Kenya, with its real cities, roads and wild places. You go where you like. You ride and drive, take the train to the coast, pass elephants in the park, eat fish by the lake in Kisumu, and meet people on the way. Racing down a mountain is one of the things you can do, not the whole game.
 
-This chapter leads the plan from 24 December 2026. The rest of [GAME_PLAN.md](GAME_PLAN.md) still holds: the bikes, races and fights become activities inside the journey.
+This chapter leads the plan from 24 December 2026. The rest of [GAME_PLAN.md](GAME_PLAN.md) still holds: the bikes, races and fights become activities inside the world.
+
+## What open world means here
+
+1. **Free from the start.** Every place that is built can be visited. Money, fuel and tickets make you plan; a locked door does not.
+2. **You choose.** Stories, jobs, races and sights lie in the world, and can be taken, left and come back to in any order.
+3. **It goes on by itself.** People, traffic, animals, weather and the time of day do not wait for you.
+4. **It remembers.** Help, damage, debts and fights change how people, rivals and police meet you.
+5. **One world, not a list of levels.** You reach the next place by travelling there. Going back to a menu to change maps, as today, is a step on the way.
 
 ## How a whole country fits
 
@@ -68,18 +76,40 @@ The whole ride takes about 15 minutes, by day, at sunset or at night. The train 
 - No hunting. Danger zones (section 7C of the plan) stay a separate choice.
 - Land, seasons and behaviour are checked with people who know the parks.
 
-## Places, in the order they are built
+## The cities
 
-| # | Place | Why it is next |
+Kisumu, Mombasa and Nairobi are the heart of the world, and should be known at once by anyone who lives there.
+
+- **Real:** streets, junctions, squares, railway, rivers and shore, at true size, from map data; the best-known landmarks, modelled one by one.
+- **Ours:** all other buildings, made from kits on their real footprints; where the map has gaps, houses are placed along the real streets. Shops, companies, homes, schools and places of worship get invented names or none.
+- **Alive:** matatus with invented lines, boda bodas and their stages, hawkers, handcarts, markets, people crossing, and each city's own sound.
+
+Each begins with a centre of 1.5 to 2 km across and grows outwards:
+
+| # | City | Its centre |
 |---|---|---|
-| 1 | **Mai Mahiu and the Rift Valley view** | Already built: viewpoint, highway, escarpment |
-| 2 | **Tsavo** | Animals, red earth, the railway; few buildings |
-| 3 | **Kericho** | Tea hills; its land is being made now |
-| 4 | **Mombasa** | Old Town, harbour, beach; the end of the train ride |
-| 5 | **Kisumu** | The lake, fish by the shore, sunset, busy streets |
-| 6 | **Nairobi** | The start of the line; first only the station, the city when crowds run well |
+| 1 | **Kisumu** | The lake shore, port, railway and main streets. The smallest, so streets, crowds and buildings are learned here |
+| 2 | **Mombasa** | Old Town's lanes, the avenue with the tusks, the fort, the harbour; the end of the train ride |
+| 3 | **Nairobi** | Towers, wide avenues, Uhuru Park, the station; the largest, and the one everybody will compare |
+
+A city begins when the game runs steadily at 60 frames per second in the places before it.
+
+## Wild places
+
+| Place | What it is | State |
+|---|---|---|
+| **Mai Mahiu and the Rift Valley view** | Viewpoint, highway, escarpment | Playable |
+| **Hell's Gate** | A gorge between red cliffs | Being built |
+| **Longonot** | A round crater with a trail along its rim | Being built |
+| **Kericho** | Tea hills | Being built |
+| **Tsavo** | Animals, red earth, the railway | Planned |
+| **Suswa, Olorgesailie, Menengai** | A crater within a crater; a ridged mountain over hot plains; a long crater wall | Planned |
 
 Turkana, the Mara, Lamu, Mount Kenya and others follow, by us or as map packs.
+
+## The barracks
+
+A military base stands somewhere in the world: fence, gate, watchtowers, parade ground, trucks. It is **invented**, with its own name, badge, layout and place. Real bases are never copied, and contributions that do so are not accepted.
 
 ## Steps
 
@@ -92,10 +122,10 @@ Each step can be played before the next begins, and holds 60 frames per second o
 | T2 | **Get out and visit** | Stop at the viewpoint, get out, walk, take a photo, earn a stamp | Changing between bike, car and walking works everywhere, with nobody stuck |
 | T3 | **Animals** | A first herd of zebras and giraffes, then elephants | They look right at 10 m, never walk through things, and 60 can be seen at once |
 | T4 | **The train** | Tsavo and a 15-minute ride through it to a first Mombasa station | The whole ride without a stall; a stop in the park and a later train work |
-| T5 | **Mombasa, then Kisumu** | A first walkable quarter of each, with market, food and people | Milestone 3E's checks pass in both |
+| T5 | **Kisumu, then Mombasa, then Nairobi** | A first walkable quarter of each, with market, food and people | Milestone 3E's checks pass in each |
 | T6 | **The country map** | All places joined, with destinations and detours across the country: tickets, fuel, money, travel book | A new player gets from Mai Mahiu to Mombasa without help, with at least three detours worth taking on the way |
 
-The order was chosen on 24 December 2026: park animals first, then the train, then the towns.
+The order was chosen on 24 December 2026: park animals first, then the train, then the towns. The land of a city can be prepared earlier.
 
 **What waits:** hard tricks, weapons, eight-rider races, online play beyond the local prototype. What is almost finished (lights, boda bodas, rivals who fight, easy tricks, first missions) is finished first, because the journey uses it.
 

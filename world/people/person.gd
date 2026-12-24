@@ -23,7 +23,11 @@ const LIMBS: Array[Array] = [["LeftUpperLeg", "LeftLowerLeg", "LeftFoot", "LeftT
 	["RightUpperLeg", "RightLowerLeg", "RightFoot", "RightToes", "RightUpperArm", "RightLowerArm", "RightHand"]]
 
 var ankle: float = 0.1 ## m from the ground to the ankle, in this one's shoes
-var gait: float = 0.0 ## m/s it is walking at
+var gait: float = 0.0 ## m/s it is walking or swimming at
+var turning: float = 0.0 ## rad/s, left positive
+var push: float = 0.0 ## m/s^2 forwards
+var ground: Callable ## (Vector3) -> m of the ground there, in the world; unset, it stands on the level
+var motion := PersonMotion.new() ## of whoever is not sitting
 var sitting: bool = false: ## on something `seat` m over its feet
 	set(value):
 		sitting = value
@@ -36,14 +40,11 @@ var swimming: bool = false: ## at the surface; the node is then at the depth Wal
 var reaching_back: bool = false ## the left hand holds something behind
 
 var _skeleton: Skeleton3D
-var _phase: float = 0.0
-var _swing: float = 0.0
 var _posed: bool = false
 var _wet: float = 0.0
 var _face: Dictionary = {} # move -> [[part, its key], ...]
 var _hurt: float = 0.0
 var _bloody: ShaderMaterial
-var _flat: float = 0.0 ## 1 lies along the water
 var _whole: Dictionary = {} # bone -> Transform3D, as posed, in the skeleton's space
 
 var _bones: Dictionary = {} # bone -> [index, parent's name, rest in the figure's space, its turn, own rest place]
@@ -75,7 +76,7 @@ void fragment() {
 ## "man" or "woman" by name.
 func setup(who: int, jacket: bool = false, _close: bool = false) -> void:
 	setup_as(NAMES[who % NAMES.size()], jacket)
-	_phase = who * 1.7
+	motion.starts(who * 1.7)
 
 
 func setup_as(called: String, jacket: bool = false) -> void:
@@ -91,6 +92,7 @@ func setup_as(called: String, jacket: bool = false) -> void:
 		part.material_override = _look(called, part.name)
 		part.visible = jacket or part.name != &"Jacket"
 	_relax_hands()
+	motion.setup(self, _skeleton)
 	pose(0.0)
 
 
@@ -203,76 +205,59 @@ static func _look(called: String, part: String) -> StandardMaterial3D:
 
 
 func _process(delta: float) -> void:
-	# Whoever only sits or stands needs no new pose every frame.
-	if not (gait > 0.05 or _swing > 0.01 or swimming or not _posed):
+	# Whoever only sits needs no new pose.
+	if sitting and _posed:
 		return
-	# Far away a few poses a second are enough.
+	# Far away a few poses a second are enough, and somebody standing there needs hardly any.
 	_late += delta
 	var camera: Camera3D = get_viewport().get_camera_3d()
 	var away: float = camera.global_position.distance_to(global_position) if camera != null and _posed else 0.0
-	if _late >= (0.0 if away < 18.0 else (0.05 if away < 45.0 else 0.12)):
+	motion.close = away < 18.0
+	var wait: float = 0.0 if away < 18.0 else (0.05 if away < 45.0 else 0.12)
+	if wait > 0.0 and gait < 0.05 and not swimming:
+		wait = 0.3
+	if _late >= wait:
 		pose(_late)
 		_late = 0.0
 
 
 func pose(delta: float) -> void:
 	_posed = true
-	_swing = move_toward(_swing, clampf(gait / 2.0, 0.0, 1.5) if gait > 0.05 else 0.0, delta * 5.0)
-	_phase = wrapf(_phase + delta * TAU * (0.55 + 0.32 * gait) * float(gait > 0.05), 0.0, TAU)
+	if sitting:
+		_sit()
+		return
+	motion.gait = gait
+	motion.turning = turning
+	motion.push = push
+	motion.swimming = swimming
+	motion.ground = ground
+	motion.step(delta)
+
+
+## On something, hands on the knees or one behind.
+func _sit() -> void:
 	_whole.clear()
-	if swimming:
-		_phase = wrapf(_phase + delta * 3.0, 0.0, TAU)
-	# Upright to tread water, along the surface to swim.
-	if swimming or _flat > 0.0:
-		_flat = move_toward(_flat, clampf(gait, 0.0, 1.0), delta * 2.5) if swimming else 0.0
-		rotation.x = -1.3 * _flat
-		position = Vector3(0.0, 1.05 * _flat, 0.9 * _flat)
-	var lean: float = 0.10 if sitting else 0.02 + 0.07 * maxf(_swing - 0.8, 0.0) * 2.0
 	for bone: String in ["Hips", "Spine", "Chest", "UpperChest", "Neck", "Head", "LeftShoulder", "RightShoulder"]:
-		var turn: float = -lean if bone in ["Spine", "Chest", "UpperChest", "LeftShoulder", "RightShoulder"] else 0.0
-		_turn(bone, Basis(Vector3.RIGHT, turn))
+		_turn(bone, Basis(Vector3.RIGHT, -0.10 if bone in ["Spine", "Chest", "UpperChest", "LeftShoulder", "RightShoulder"] else 0.0))
 	for side: int in 2:
 		var names: Array = LIMBS[side]
 		var out: float = -1.0 if side == 0 else 1.0
-		var at: float = _phase + PI * side
-		var thigh: float = 0.45 * _swing * sin(at) + 0.06 * _swing
-		var knee: float = _swing * (0.12 + 0.95 * maxf(cos(at), 0.0) * minf(0.6 + 0.4 * _swing, 1.3))
-		var spread: float = 0.05
-		if swimming:
-			thigh = 0.35 * sin(_phase * 2.0 + PI * side) + 0.1
-			knee = 0.3
-		if sitting:
-			thigh = 1.35
-			knee = 1.35 - 0.25
-			spread = 0.16
-		_aim(names[0], names[1], _towards(thigh, out * spread))
+		var thigh: float = 1.35
+		var knee: float = 1.10
+		_aim(names[0], names[1], _towards(thigh, out * 0.16))
 		_aim(names[1], names[2], _towards(thigh - knee, out * 0.03))
 		_turn(names[2], Basis(Vector3.RIGHT, (thigh - knee) * 0.45))
 		_turn(names[3], Basis(Vector3.RIGHT, 0.0))
-		var arm: float = -0.42 * _swing * sin(at) + 0.04
-		var bend: float = 0.18 + 0.75 * maxf(_swing - 0.6, 0.0)
-		var hang: float = 0.16
-		if swimming:
-			arm = lerpf(0.9 + 0.3 * sin(at), -at, _flat)
-			bend = lerpf(0.5, 0.25, _flat)
-			hang = lerpf(0.7, 0.2, _flat)
-		if sitting:
-			arm = 0.45
-			bend = 0.75
-		if reaching_back and side == 0:
-			arm = -0.55
-			bend = -0.25
-			hang = 0.35
+		var behind: bool = reaching_back and side == 0
+		var arm: float = -0.55 if behind else 0.45
+		var bend: float = -0.25 if behind else 0.75
+		var hang: float = 0.35 if behind else 0.16
 		_aim(names[4], names[5], _towards(arm, out * hang))
-		_aim(names[5], names[6], _towards(arm + bend, out * hang * (-0.6 if sitting and not (reaching_back and side == 0) else 0.3)))
+		_aim(names[5], names[6], _towards(arm + bend, out * hang * (0.3 if behind else -0.6)))
 		_turn_with(names[6], names[5])
-	# Whichever foot is lower stands on the ground; the seat carries who sits.
-	var drop: float = INF
-	for side: int in 2:
-		drop = minf(drop, (_whole[LIMBS[side][2]] as Transform3D).origin.y - ankle)
 	var hips: int = _skeleton.find_bone("Hips")
-	var height: float = _skeleton.get_bone_rest(hips).origin.y
-	_skeleton.set_bone_pose_position(hips, _skeleton.get_bone_rest(hips).origin + Vector3.UP * ((seat + 0.10 - height) if sitting else (0.0 if swimming else -drop)))
+	var rest: Vector3 = _skeleton.get_bone_rest(hips).origin
+	_skeleton.set_bone_pose_position(hips, Vector3(rest.x, seat + 0.10, rest.z))
 
 
 ## A direction in the figure's space: `forward` rad from straight down to the front.
@@ -301,5 +286,10 @@ func _turn_with(bone: String, arm: String) -> void:
 
 ## Where a bone is now, in this node's space. For tests and for hands that hold something.
 func joint(bone: String) -> Vector3:
-	var hips: Vector3 = (_whole["Hips"] as Transform3D).origin
-	return (_whole[bone] as Transform3D).origin - hips + _skeleton.get_bone_pose_position(_skeleton.find_bone("Hips"))
+	var at: int = _skeleton.find_bone(bone)
+	var place: Transform3D = _skeleton.get_bone_pose(at)
+	at = _skeleton.get_bone_parent(at)
+	while at >= 0:
+		place = _skeleton.get_bone_pose(at) * place
+		at = _skeleton.get_bone_parent(at)
+	return place.origin

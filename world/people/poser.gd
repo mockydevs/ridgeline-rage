@@ -17,6 +17,7 @@ var on: bool = false:
 			person.transform = Transform3D.IDENTITY if person.get_parent() is Walker else person.transform
 		else:
 			person._posed = false
+			person.motion.placed()
 
 var skeleton: Skeleton3D
 var _rest: Dictionary = {} ## bone -> [index, parent's name, rest in the person's space, its turn, own rest place]

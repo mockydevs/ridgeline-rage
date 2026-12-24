@@ -130,7 +130,8 @@ func _ready() -> void:
 	_boatman.pose(0.0)
 	for who: int in 3:
 		_riders.append(_seat(taxi, [0, 3, 5][who], 7 + who * 2))
-	_strokes = Splash.new(26, 0.03, 1.3)
+	_strokes = Splash.new(200, 0.026, 2.2)
+	walker.dipped.connect(func(at: Vector3) -> void: Splash.burst(self, Vector3(at.x, 0.03, at.z), 0.6, 1.7))
 	add_child(_strokes)
 	_churn = Splash.new(320, 0.05, 4.6)
 	add_child(_churn)
@@ -1096,8 +1097,8 @@ func _throw_water() -> void:
 		Splash.burst(self, Vector3(at.x, 0.05, at.z))
 	_was_wet = wet
 	var pace: float = Vector2(walker.velocity.x, walker.velocity.z).length()
-	_strokes.flow = smoothstep(0.3, 2.5, pace) if wet else 0.0
-	_strokes.global_position = Vector3(at.x, 0.02, at.z) - walker.global_basis.z * 0.9
+	_strokes.flow = smoothstep(0.9, 2.2, pace) if wet else 0.0
+	_strokes.global_position = Vector3(at.x, 0.02, at.z) + walker.global_basis.z * 0.95 # where the feet kick
 
 
 func _pressed(name_: StringName, down: bool) -> bool:
