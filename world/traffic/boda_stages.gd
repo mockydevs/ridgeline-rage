@@ -11,7 +11,9 @@ const CLEAR: float = 2.45 ## m at least from the middle of any lane
 const TRAIL_CLEAR: float = 6.0 ## m at least from a racing line
 const APART: float = 45.0 ## m between stages
 const MOST: int = 6
-const REACH: int = 200 ## m from a junction: further out, nobody would get off there
+const REACH: float = 200.0 ## m from a junction: further out, nobody would get off there
+const MOUTH_REACH: float = 90.0 ## m from where a trail leaves the road
+const EDGE: float = MaiMahiu.HALF - 40.0 ## m from the middle of the map: beyond, it is unfinished
 const BUSH_MOST: float = 0.45 ## of the ground round about under bush: more is forest
 const LEVEL: float = 0.03 ## m the ground under a shade may stray from a flat floor
 ## The shades in turn, with their paint.
@@ -21,7 +23,12 @@ const STYLES: Array[Array] = [
 ]
 const EARTH: String = """
 shader_type spatial;
-render_mode blend_mix, depth_draw_never, cull_disabled, shadows_disabled;
+render_mode blend_mix, depth_draw_never, cull_disabled;
+
+// The same two textures, tiled alike, as the terrain's dusty verge.
+uniform sampler2D dust : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D gravel : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D dust_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 
 varying vec3 at;
 
@@ -44,12 +51,32 @@ void vertex() {
 }
 
 void fragment() {
-	float broad = noise(at.xz * 1.1);
-	float fine = noise(at.xz * 14.0);
-	ALBEDO = mix(vec3(0.19, 0.075, 0.032), vec3(0.34, 0.155, 0.07), broad * 0.7 + fine * 0.3);
-	ROUGHNESS = 1.0;
-	SPECULAR = 0.1;
-	ALPHA = clamp(COLOR.a * 1.6 - (noise(at.xz * 3.0) * 0.55 + fine * 0.2), 0.0, 1.0);
+	// UV is the place in the stage's own frame; UV2.x says there is a concrete slab to keep clear of.
+	if (UV2.x > 0.5 && abs(UV.x) < 3.82 && abs(UV.y) < 1.63) {
+		discard;
+	}
+	float broad = noise(at.xz * 0.7);
+	float ragged = noise(at.xz * 2.6);
+	vec3 ground = mix(texture(dust, at.xz / 3.0).rgb, texture(gravel, at.xz / 2.6).rgb, smoothstep(0.4, 0.75, noise(at.xz * 1.3)));
+	ground *= mix(vec3(1.0, 0.93, 0.86), vec3(0.86, 0.87, 0.9), broad);
+	// Tyre marks: where bikes swing in from the road and stop.
+	float mark = 0.0;
+	for (int n = 0; n < 6; n++) {
+		float k = float(n);
+		float lane = -2.9 + k * 1.15 + sin(UV.y * (0.6 + 0.1 * k) + k * 2.1) * 0.35 + (UV.y - 2.0) * (fract(k * 0.37) - 0.5) * 0.5;
+		mark = max(mark, (1.0 - smoothstep(0.025, 0.07, abs(UV.x - lane))) * smoothstep(0.9, 2.2, UV.y) * noise(vec2(k * 7.0, UV.y * 1.7)));
+	}
+	ground *= 1.0 - 0.38 * mark;
+	// Loose stones, each in its own little square, some dark and some pale.
+	vec2 cell = floor(at.xz * 9.0);
+	vec2 spot = vec2(hash(cell + 3.1), hash(cell + 8.7)) * 0.5 + 0.25;
+	float stone = step(0.86, hash(cell)) * (1.0 - smoothstep(0.12, 0.24, length(fract(at.xz * 9.0) - spot)));
+	ground = mix(ground, ground * (0.55 + 1.1 * hash(cell + 1.7)), stone);
+	ALBEDO = ground;
+	NORMAL_MAP = texture(dust_normal, at.xz / 3.0).rgb;
+	ROUGHNESS = 0.95;
+	SPECULAR = 0.2;
+	ALPHA = clamp(COLOR.a * 1.7 - (broad * 0.45 + ragged * 0.3), 0.0, 1.0);
 }
 """
 
@@ -75,47 +102,74 @@ static func fill(traffic: Traffic) -> void:
 			traffic.parked.append(v)
 
 
-## The stages of a map: {"kind", "paint", "frame" (of the shade), "road" (half its width), "bikes"}.
-## The nearest to a junction and the most open come first.
+## The stages of a map: {"kind", "paint", "frame" (of the shade), "road" (half its width), "piece",
+## "anchor", "bikes"}. People get off at junctions and where a track leaves the road, so a stage is
+## near one of those, two at the most and then on different roads.
 static func places(traffic: Traffic) -> Array[Dictionary]:
-	var net: RoadNet = traffic.net
-	var junctions := PackedVector2Array()
-	for node: int in net.node_positions.size():
-		if net.node_degrees[node] > 2:
-			junctions.append(Vector2(net.node_positions[node].x, net.node_positions[node].z))
-	var spots: Array = [] # [score, frame, half the road]
-	for piece: Dictionary in net.pieces:
-		var line: PackedVector2Array = RoadMarkings._even(piece["points"], 1.0)
-		var half: float = HALF_ROAD.get(piece["kind"], 3.0)
-		for i: int in range(4, line.size() - 4, 3):
-			var away: float = INF
-			for junction: Vector2 in junctions:
-				away = minf(away, junction.distance_to(line[i]))
-			if away < 14.0 or away > REACH:
-				continue
-			var along: Vector2 = (line[i + 3] - line[i - 3]).normalized()
-			for side: float in [1.0, -1.0]:
-				var out: Vector2 = Vector2(-along.y, along.x) * side
-				var centre: Vector2 = line[i] + out * (half + SETBACK)
-				var bush: float = _bush_about(traffic, centre, -out)
-				if bush > BUSH_MOST:
-					continue
-				var frame: Variant = _floor(traffic, centre, -out)
-				if frame != null:
-					spots.append([bush + away * 0.002, frame, half])
+	var spots: Array = candidates(traffic)
 	spots.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
 	var found: Array[Dictionary] = []
 	for spot: Array in spots:
 		if found.size() >= MOST:
 			break
 		var frame: Transform3D = spot[1]
-		if found.any(func(o: Dictionary) -> bool: return (o["frame"] as Transform3D).origin.distance_to(frame.origin) < APART) \
-				or not _free(traffic, frame):
+		var here: int = 0
+		var crowded: bool = false
+		for other: Dictionary in found:
+			crowded = crowded or (other["frame"] as Transform3D).origin.distance_to(frame.origin) < APART \
+					or (other["anchor"] == spot[4] and other["piece"] == spot[3])
+			here += int(other["anchor"] == spot[4])
+		if crowded or here >= 2 or not _free(traffic, frame):
 			continue
 		var style: Array = STYLES[found.size() % STYLES.size()]
-		found.append({"frame": frame, "road": spot[2], "kind": style[0], "paint": style[1],
-				"bikes": _bikes(traffic, frame, 40 + found.size())})
+		found.append({"frame": frame, "road": spot[2], "piece": spot[3], "anchor": spot[4], "kind": style[0],
+				"paint": style[1], "bikes": _bikes(traffic, frame, 40 + found.size())})
 	return found
+
+
+## Every open, level spot near enough to where people get off: [score (lower is better), frame, half
+## the road's width, the road piece, the place it serves]. Lanes and trails are not yet looked at.
+static func candidates(traffic: Traffic) -> Array:
+	var net: RoadNet = traffic.net
+	# x, z, how far out it still serves; junctions first, so that they claim what is near them.
+	var anchors: Array[Vector3] = []
+	for node: int in net.node_positions.size():
+		if net.node_degrees[node] > 2:
+			anchors.append(Vector3(net.node_positions[node].x, net.node_positions[node].z, REACH))
+	for lane: RoadNet.Lane in net.lanes:
+		for crossing: RoadNet.Crossing in lane.crossings:
+			if not anchors.any(func(a: Vector3) -> bool:
+					return Vector2(a.x - crossing.at.x, a.y - crossing.at.z).length() < 60.0):
+				anchors.append(Vector3(crossing.at.x, crossing.at.z, MOUTH_REACH))
+	var spots: Array = []
+	for n: int in net.pieces.size():
+		var piece: Dictionary = net.pieces[n]
+		var line: PackedVector2Array = RoadMarkings._even(piece["points"], 1.0)
+		var half: float = HALF_ROAD.get(piece["kind"], 3.0)
+		for i: int in range(4, line.size() - 4, 3):
+			var serves: int = -1
+			var away: float = 0.0
+			for a: int in anchors.size():
+				away = Vector2(anchors[a].x, anchors[a].y).distance_to(line[i])
+				if away <= anchors[a].z:
+					serves = a
+					break
+			if serves < 0 or away < 14.0:
+				continue
+			var along: Vector2 = (line[i + 3] - line[i - 3]).normalized()
+			for side: float in [1.0, -1.0]:
+				var out: Vector2 = Vector2(-along.y, along.x) * side
+				var centre: Vector2 = line[i] + out * (half + SETBACK)
+				# Past the detailed map there is neither verge nor plants, and the road breaks off.
+				if maxf(absf(centre.x), absf(centre.y)) > EDGE:
+					continue
+				var bush: float = _bush_about(traffic, centre, -out)
+				if bush > BUSH_MOST:
+					continue
+				var frame: Variant = _floor(traffic, centre, -out)
+				if frame != null:
+					spots.append([bush + away * 0.002, frame, half, n, serves])
+	return spots
 
 
 ## Share of bush round a place, behind and to the sides: the plot itself will be cleared.
@@ -186,7 +240,7 @@ static func _free(traffic: Traffic, frame: Transform3D) -> bool:
 	var at: Vector3 = frame.origin
 	for lane: RoadNet.Lane in traffic.net.lanes:
 		for crossing: RoadNet.Crossing in lane.crossings:
-			if Vector2(crossing.at.x - at.x, crossing.at.z - at.z).length() < 40.0:
+			if Vector2(crossing.at.x - at.x, crossing.at.z - at.z).length() < 16.0:
 				return false
 	return true
 
@@ -229,6 +283,7 @@ static func earth(traffic: Traffic) -> MeshInstance3D:
 	tool_.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for stage: Dictionary in traffic.stages:
 		var frame: Transform3D = stage["frame"]
+		var slab := Vector2(float(stage["kind"] != &"home"), 0.0)
 		for column: int in 28:
 			for row: int in 17:
 				for corner: Vector2i in [Vector2i(0, 0), Vector2i(1, 1), Vector2i(1, 0), Vector2i(0, 0), Vector2i(0, 1),
@@ -241,6 +296,9 @@ static func earth(traffic: Traffic) -> MeshInstance3D:
 					p.y = float(traffic._height.call(p)) + 0.008
 					tool_.set_color(Color(1.0, 1.0, 1.0, strength))
 					tool_.set_normal(Vector3.UP)
+					tool_.set_tangent(Plane(1.0, 0.0, 0.0, 1.0))
+					tool_.set_uv(Vector2(x, z))
+					tool_.set_uv2(slab)
 					tool_.add_vertex(p)
 	var patch := MeshInstance3D.new()
 	patch.name = "StageEarth"
@@ -249,6 +307,8 @@ static func earth(traffic: Traffic) -> MeshInstance3D:
 		shader.code = EARTH
 		var material := ShaderMaterial.new()
 		material.shader = shader
+		for texture: Array in [["dust", "dust_albedo"], ["gravel", "gravel_albedo"], ["dust_normal", "dust_normal"]]:
+			material.set_shader_parameter(texture[0], load(MaiMahiu.TEXTURE_DIR.path_join("%s.webp" % texture[1])))
 		material.render_priority = -2
 		patch.mesh = tool_.commit()
 		patch.mesh.surface_set_material(0, material)

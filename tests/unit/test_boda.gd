@@ -156,13 +156,22 @@ func test_every_stage_has_a_shade_on_level_clear_ground() -> void:
 	lines.append_array(map.shortcuts())
 	for line: Curve3D in lines:
 		traffic.trails.append(line.get_baked_points())
+		traffic.net.add_crossings(line.get_baked_points())
 	tree.root.add_child(traffic)
 	traffic.set_physics_process(false)
 	BodaStages.fill(traffic)
-	check(traffic.stages.size() >= 3, "only %d stages" % traffic.stages.size())
+	check(traffic.stages.size() >= 2, "only %d stages" % traffic.stages.size())
+	var roads_at: Dictionary = {}
+	for stage: Dictionary in traffic.stages:
+		var roads: Array = roads_at.get_or_add(stage["anchor"], [])
+		check(not stage["piece"] in roads, "two stages on one road at one junction")
+		roads.append(stage["piece"])
+		check(roads.size() <= 2, "%d stages at one junction" % roads.size())
 	for stage: Dictionary in traffic.stages:
 		var frame: Transform3D = stage["frame"]
 		var where: Vector3 = frame.origin.round()
+		# Past the detailed map there is no verge or plants, and the road breaks off.
+		check(maxf(absf(frame.origin.x), absf(frame.origin.z)) <= MaiMahiu.HALF - 40, "a stage at the map's edge: %s" % where)
 		var waiting: int = (stage["bikes"] as Array).size()
 		check(waiting >= 2 and waiting <= 6, "%d bodas at %s" % [waiting, where])
 		var shade: Node3D = BodaShade.build(stage["kind"], stage["paint"], frame)

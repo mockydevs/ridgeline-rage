@@ -289,8 +289,9 @@ def far_shape(kind):
     if kind == "curved":
         arch = [(front - 0.3, 2.34), (-0.6, 2.80), (0.6, 2.80), (back + 0.25, 2.34)]
         sheet(-WIDE * 0.5, WIDE * 0.5, arch, main, 0.0, 14.0)
+        # Dark, or far off the round ends shine like pale discs against the hills.
         for side in (-1, 1):
-            disc(side * (WIDE * 0.5 + 0.04), 0.0, 1.36, 1.38, 0.1, main, 10)
+            disc(side * (WIDE * 0.5 + 0.04), 0.0, 1.36, 1.38, 0.1, "paint", 10)
     else:
         sheet(-WIDE * 0.5 - 0.3, WIDE * 0.5 + 0.3, [(front - 0.38, 2.52), (back + 0.24, 2.12)], main, 0.0, 14.0)
         box((WIDE, 0.08, 1.2), (0, back - 0.05, 0.6), main)
