@@ -6,7 +6,7 @@ extends RefCounted
 
 signal took_fright(from: Vector3)
 
-enum Mood { CALM, ASIDE, STUMBLES, FLEES, SPENT }
+enum Mood { CALM, ASIDE, STUMBLES, FLEES, SPENT, DOWN }
 
 const THINKS: float = 0.08 ## s between two looks round
 const SEES: Vector2 = Vector2(2.3, 1.25) ## s before it is there that a vehicle is minded, from the front and from behind
@@ -14,6 +14,7 @@ const ROOM: float = 0.55 ## m between a shoulder and what passes
 const TIGHT: float = 1.5 ## m within which something fast makes one lean away
 const LEAPS: float = 3.4 ## m/s at most, out of the way
 const RUNS: Vector2 = Vector2(4.1, 5.2)
+const FELLS: float = 3.4 ## m/s at which a vehicle knocks somebody over
 const FALTERS: float = 3.2 ## m/s^2 with which somebody pushed catches their balance
 const SHOVED: float = 2.6 ## m/s at most that a push gives
 const TURNS: float = 4.6 ## rad/s
@@ -29,6 +30,8 @@ var height: Callable ## (Vector3) -> m of the ground
 var free: Callable ## (Vector3) -> bool, whether one may run there; unset, anywhere without a wall
 var scare: float = 0.0 ## 0 to 1: shoulders up, hands before the chest
 var wobble: float = 0.0 ## 0 to 1: the arms save the balance
+
+var tumble: Tumble ## once they have been knocked over
 
 var _speed: float = 0.0
 var _slide := Vector3.ZERO
@@ -67,6 +70,8 @@ func _init(who: Person, number: int = 0) -> void:
 
 ## After being put somewhere else.
 func placed() -> void:
+	if tumble != null:
+		tumble.stop()
 	mood = Mood.CALM
 	fright = 0.0
 	velocity = Vector3.ZERO
@@ -89,6 +94,9 @@ func is_calm() -> bool:
 ## wish: m/s and which way, in the world. face: the heading of somebody who stands, or INF as they are.
 func step(delta: float, wish: Vector3, around: Commotion, face: float = INF) -> void:
 	if delta <= 0.0:
+		return
+	if mood == Mood.DOWN:
+		velocity = Vector3.ZERO
 		return
 	delta = minf(delta, 0.05)
 	_thinks -= delta
@@ -127,6 +135,31 @@ func shove(way: Vector3) -> void:
 	_waits = -1.0
 	if mood != Mood.FLEES:
 		mood = Mood.STUMBLES
+
+
+## Knocked off their feet: way in m/s. They fall, get up again, and are shaken.
+func knock(way: Vector3, from: Vector3) -> void:
+	if mood == Mood.DOWN or not person.is_inside_tree():
+		return
+	if tumble == null:
+		tumble = Tumble.new()
+		tumble.setup(person, _random.randi() % 1000)
+		tumble.rose.connect(_risen)
+	tumble.height = height
+	placed()
+	mood = Mood.DOWN
+	_source = from
+	var flat := Vector3(way.x, 0.0, way.z)
+	# Hit low, the legs are swept away and the head goes back to where the blow came from.
+	var spin: Vector3 = Vector3.UP.cross(-flat.normalized()) * clampf(flat.length() * 0.32, 0.6, 4.5) if flat.length() > 0.1 else Vector3.ZERO
+	tumble.fall(way, spin + Vector3.UP * _side * _random.randf_range(0.2, 1.4))
+
+
+func _risen() -> void:
+	mood = Mood.SPENT
+	_flees = _random.randf_range(3.0, 6.0)
+	fright = 0.5
+	person.motion.life.effort = maxf(person.motion.life.effort, 0.85)
 
 
 ## Something frightful there, going that way in m/s: 0 to 1 and more.
@@ -248,6 +281,9 @@ func _touch(around: Commotion) -> void:
 		person.global_position += off * (0.22 - maxf(out.x, out.y)) * 0.5
 		if hard < 0.3:
 			continue
+		if not mover.walks and hard > FELLS:
+			knock(mover.velocity * 0.72 + off * minf(hard * 0.25, 2.0) + Vector3.UP * minf(hard * 0.16, 2.2), mover.at)
+			return
 		_touched = 0.35
 		_look(mover.at + Vector3.UP * 0.4, 1.8, mover.id)
 		shove(off * hard * (0.55 if mover.walks else 0.8) + mover.velocity * 0.15)

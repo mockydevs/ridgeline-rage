@@ -118,6 +118,56 @@ func test_pushed_they_stagger_and_stand_again() -> void:
 		_clear()
 
 
+func _floor() -> StaticBody3D:
+	var ground := StaticBody3D.new()
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(200.0, 1.0, 200.0)
+	shape.shape = box
+	shape.position.y = -0.5
+	ground.add_child(shape)
+	tree.root.add_child(ground)
+	return ground
+
+
+func test_hit_hard_they_fall_and_get_up_again() -> void:
+	var ground: StaticBody3D = _floor()
+	for number: int in 3:
+		var one: Reaction = _somebody(number)
+		one.person.pose(STEP)
+		await physics_steps(2)
+		one.knock(Vector3(5.0, 1.0, 0.0).rotated(Vector3.UP, number * 2.0), Vector3(-2.0, 0.0, 0.0))
+		check(one.mood == Reaction.Mood.DOWN, "goes down")
+		var lowest: float = INF
+		var under: float = 0.0
+		var time: float = 0.0
+		var before := Vector3.INF
+		var jump: float = 0.0
+		while one.mood == Reaction.Mood.DOWN and time < 20.0:
+			await tree.process_frame
+			one.step(STEP, Vector3.ZERO, null)
+			one.person.pose(STEP)
+			time += tree.root.get_process_delta_time()
+			var place: Vector3 = one.person.global_transform * one.person.joint("Hips")
+			jump = maxf(jump, place.distance_to(before) if before != Vector3.INF else 0.0)
+			before = place
+			var hips: float = place.y
+			lowest = minf(lowest, hips)
+			under = minf(under, hips)
+			if hips < -0.1:
+				break
+		check(jump < 0.35, "nobody is suddenly elsewhere, %.2f m in a frame" % jump)
+		check(lowest < 0.4, "person %d lies down, hips at %.2f m" % [number, lowest])
+		check(under > -0.05, "and not in the ground, %.2f" % under)
+		check(one.mood == Reaction.Mood.SPENT, "is up again after %.1f s" % time)
+		var head: Vector3 = one.person.global_transform * one.person.joint("Head")
+		check(head.y > 1.35, "standing, head at %.2f m" % head.y)
+		check(one.person.global_basis.y.y > 0.99, "upright")
+		_clear()
+		await physics_steps(2)
+	ground.free()
+
+
 func test_makes_way_for_somebody_on_foot() -> void:
 	var one: Reaction = _somebody(2)
 	var nearest: float = await _drive(one, Commotion.new(), 5.0, Vector3(0.05, 0.0, 5.0), Vector3(0.0, 0.0, -1.6), Vector2(0.28, 0.2), true)
