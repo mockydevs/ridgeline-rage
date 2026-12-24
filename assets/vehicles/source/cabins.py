@@ -570,7 +570,7 @@ def lining(into, shell):
                 add(head, soft("head"), normal)
             if rest:
                 high, low, _ = split(rest, lambda p, n: p.y - belt(p) + 0.02)
-                if high:
+                if high and not (abs(centre.x) > .5 and centre.z < c["windows"][0][1]+.07):
                     add(high, soft("pillar"), normal)
                 if low:
                     upper, lower, _ = split(low, lambda p, n: p.y - belt(p) + 0.16)
@@ -583,8 +583,51 @@ def lining(into, shell):
     into.put(m)
 
 
+def front_posts(m, shell):
+    """A continuous trim from cowl to roof, with separate inboard and door weather seals."""
+    truck = shell.spec["rough"]
+    if truck:
+        bottom = ((.752, 1.216, -1.125), (.829, 1.203, -.953))
+        top = ((.664, 1.694, -.658), (.715, 1.694, -.598))
+    else:
+        bottom = ((.747, .896, -.89), (.787, .896, -.699))
+        top = ((.558, 1.39, -.119), (.61, 1.395, -.083))
+    for s in (-1, 1):
+        def pair(row):
+            return [V(x*s,y,z) for x,y,z in row]
+        lower, upper = pair(bottom), pair(top)
+        out = V(s*.032, .018, -.022)
+        def section(a,b):
+            d = (b-a).normalized()*.008
+            return [a+out, a+out*.15, a+d, b-d, b+out*.15, b+out]
+        m.rings([section(*lower),section(*upper)], soft("pillar"), none)
+        for j in (0,1):
+            tube(m,[lower[j]+out*.15,upper[j]+out*.15],.007,soft("rubber"))
+        # A moulded triangular sail closes the lower corner against the door top.
+        a = lower[1]
+        c = a.lerp(upper[1], .31)
+        p = a + V(.018*s,.004,.125)
+        tri = [a,p,c]
+        m.rings([tri,[v+V(s*.024,0,0) for v in tri]],soft("rubber"),none)
+        # A lip behind the glass, aligned with the mirror plane rather than the pod.
+        pos, yaw = mirror_places(shell)["MirrorRight" if s>0 else "MirrorLeft"]
+        rot = ry(yaw)
+        slab(m,pos-rot@V(0,0,.014),.184,.111,.024,.017,soft("rubber"),rot,4)
+        # Bridge the roof return to the side window above the driver.
+        edge = upper[1]
+        # One continuous door seal overlaps the front post and the side headliner.
+        start = lower[1].lerp(edge, .815 if truck else .79)
+        end = V(.722*s,1.637,-.36) if truck else V(.595*s,1.274,.054)
+        elbow = V(.717*s,1.613,-.575) if truck else V(.604*s,1.257,-.094)
+        def flange(p):
+            return [p+V(-.012*s,0,0),p+V(.018*s,0,0),p+V(.016*s,.084,0),p+V(-.012*s,.084,0)]
+        m.rings([flange(start),flange(elbow),flange(end)],soft("head"),none)
+        tube(m,[start,elbow,end],.007,soft("rubber"))
+
+
 def frames(m, shell):
     """Rounded rubber round every pane: it closes the edge between the skin and the lining."""
+    front_posts(m,shell)
     for chain in shell.glass_edges():
         # along the foot of the screen it lies lower, out of the way of the road
         foot = shell.c["screen"][0] - shell.spec["cowl"]
@@ -609,6 +652,16 @@ def frames(m, shell):
                 i = max(1, i - 1)
             else:
                 i += 1
+        # The door returns are moulded into the straight posts.
+        span = []
+        for p in thin:
+            if abs(p.x) > .42 and p.z < shell.c['windows'][0][1]+.09:
+                if len(span)>2:
+                    tube(m,span,.007,soft('rubber'))
+                span=[]
+            else:
+                span.append(p)
+        thin=span
         if len(thin) > 2:
             m.tube(thin, 0.0105, 8, soft("rubber"), none)
 
@@ -1383,7 +1436,7 @@ def moving(shell):
     out["Screen"] = (rounded_glass(sc["size"][0], sc["size"][1], gloss("glass"), 0.012), sc["at"], (-sc["tilt"], sc["yaw"]))
     out["MirrorCentre"] = (rounded_glass(mi["size"][0], mi["size"][1], gloss("glass"), 0.024, True), mi["at"], (-mi["tilt"], mi["yaw"]))
     for name, (at, yaw) in mirror_places(shell).items():
-        out[name] = (rounded_glass(0.165, 0.094, gloss("glass"), 0.028, True), tuple(at), (0.0, yaw))
+        out[name] = (rounded_glass(0.165, 0.094, gloss("glass"), 0.014, True), tuple(at), (0.0, yaw))
     up = spec["arm"][0]
     for name in ("R", "L"):
         out["ArmUpper" + name] = (limb(up, 0.050, 0.038, "sleeve"), (0, 0, 0), (0.0, 0.0))
