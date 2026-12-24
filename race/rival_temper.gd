@@ -331,7 +331,7 @@ func _guard(input: RiderInput, dt: float) -> void:
 
 
 func _on_attack(_kind: RiderInput.Attack, side: int, attacker: Fighter) -> void:
-	if not is_instance_valid(attacker) or _block_in >= 0.0 or _block_left > 0.0:
+	if not is_instance_valid(attacker) or attacker == _fighter or _block_in >= 0.0 or _block_left > 0.0:
 		return
 	var apart: Vector2 = _apart(attacker)
 	# Only a swing this way, from close by, is anything to guard against.
@@ -378,8 +378,9 @@ func _watch(others: Array[Fighter]) -> void:
 			other.attacked.connect(_on_attack.bind(other))
 
 
-func _can_be_hit(other: Fighter) -> bool:
-	return other != null and is_instance_valid(other) and other != _fighter and is_instance_valid(other.bike) \
+## Untyped, because a rider remembered from a moment ago may have left the race.
+func _can_be_hit(other: Variant) -> bool:
+	return is_instance_valid(other) and other != _fighter and is_instance_valid(other.bike) \
 			and not other.bike.is_crashed and not other.bike.freeze
 
 

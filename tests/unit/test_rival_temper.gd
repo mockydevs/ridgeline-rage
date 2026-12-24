@@ -195,3 +195,33 @@ func test_there_is_a_pause_between_one_riders_attacks_and_a_wind_up_first() -> v
 		check(times[i] - times[i - 1] >= 4.9, "only %.1f s after the last" % (times[i] - times[i - 1]))
 	check(shortest[0] >= 0.5, "came alongside %.1f s before striking" % shortest[0])
 	await brawl.rig.free_all()
+
+
+func test_a_riders_own_blow_does_not_send_up_their_guard() -> void:
+	var brawl: Brawl = await _brawl([0.0, 1.1])
+	var temper: RivalTemper = _temper(brawl, 1, "guard", 0.0)
+	await brawl.ride(1.0)
+	var guarded: Array[int] = [0]
+	brawl.rig.attack(1, RiderInput.Attack.PUNCH, -1)
+	for n: int in 180:
+		await brawl.ride(Rig.DT)
+		guarded[0] += 1 if brawl.rig.inputs[1].block else 0
+	check(brawl.attacks[1] == 1, "it did punch: %d" % brawl.attacks[1])
+	check(guarded[0] == 0 and temper.mood == RivalTemper.Mood.RIDE, "guard up for %d steps after it" % guarded[0])
+	await brawl.rig.free_all()
+
+
+func test_a_guard_goes_up_against_a_blow_seen_coming() -> void:
+	var brawl: Brawl = await _brawl([0.0, 1.1])
+	_temper(brawl, 1, "guard", 0.0)
+	var blocked: Array[int] = [0]
+	brawl.rig.fighters[1].was_hit.connect(func(_by: Fighter, _kind: RiderInput.Attack, _push: Vector3,
+			guarded: bool) -> void:
+		blocked[0] += 1 if guarded else 0)
+	# The slowest blow there is, three times over.
+	for n: int in 3:
+		await brawl.ride(2.0)
+		brawl.rig.attack(0, RiderInput.Attack.KICK, 1)
+		await brawl.ride(1.5)
+	check(blocked[0] >= 2, "%d of 3 kicks met a guard" % blocked[0])
+	await brawl.rig.free_all()

@@ -22,6 +22,7 @@ const CATCH_UP_PUSH: float = 0.03 ## most a rider far behind adds to the speeds 
 const CATCH_UP_EASE: float = 0.06 ## most a rider far ahead takes off them
 const DETAIL_AT: Array[float] = [10.0, 22.0, 90.0, 220.0] ## m from the camera where a rival gets cheaper
 const SEED: int = 5
+const SKILL_PACE: float = 0.3 ## of a character's skill, added to the share of the limits they ride to
 ## What each rival rides to on a real trail, tried over its whole length: the driver's own limits
 ## are for smoother courses and drop it in most corners here.
 const SKILLS: Dictionary = {
@@ -111,7 +112,7 @@ func setup(map: RideMap, player: Bike, build: BikeBuild, p_skill: StringName) ->
 				race_seed + rivals.size() * 101, true, START_AT)
 		one.route = route
 		one.driver.risk = character.risk
-		one.driver.tune = tune_for(set_, character.risk)
+		one.driver.tune = tune_for(set_, character.risk, character.skill)
 		one.driver.prepare(one.bike, route.line)
 		var jersey: Color = paint if paint != character.paint else character.jersey
 		one.dress({"body": character.body, "jersey": jersey.to_html(false), "pants": character.pants.to_html(false),
@@ -124,13 +125,15 @@ func setup(map: RideMap, player: Bike, build: BikeBuild, p_skill: StringName) ->
 	restart()
 
 
-## What a rider of this much risk asks of a bike at this difficulty: later braking, more lean.
-static func tune_for(set_: Dictionary, risk: float) -> Callable:
+## What a rider of this much risk and skill asks of a bike at this difficulty. Risk brings later
+## braking and more lean, and so does knowing how: a skilled rider carries more speed on better lines.
+static func tune_for(set_: Dictionary, risk: float, skill: float = 0.0) -> Callable:
+	var knows: float = SKILL_PACE * skill
 	var bold: float = risk - 0.45
 	return func(limits: RacingLine.Limits) -> void:
-		limits.lateral_use = float(set_["lateral"]) * (1.0 + 0.1 * bold)
-		limits.brake_use = float(set_["brake"]) * (1.0 + 0.2 * bold)
-		limits.top_speed = minf(limits.top_speed, float(set_["top"]) * (1.0 + 0.1 * bold))
+		limits.lateral_use = float(set_["lateral"]) * (1.0 + 0.1 * bold + knows)
+		limits.brake_use = float(set_["brake"]) * (1.0 + 0.2 * bold + knows)
+		limits.top_speed = minf(limits.top_speed, float(set_["top"]) * (1.0 + 0.1 * bold + knows))
 		limits.landing_speed = float(set_["landing"]) * (1.0 + 0.1 * bold)
 
 
