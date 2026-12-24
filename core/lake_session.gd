@@ -70,6 +70,9 @@ var _warned: StringName = &""
 var _red: ColorRect
 var _bar: ColorRect
 var _thump: AudioStreamPlayer
+var _bows: Dictionary = {} # Boat -> its two splashes at the bow
+var _strokes: Splash ## where the swimmer's arms go in
+var _was_wet: bool = false
 var _camera: Camera3D
 var _yaw: float = 0.0
 var _pitch: float = -0.22
@@ -104,6 +107,8 @@ func _ready() -> void:
 	_boatman.pose(0.0)
 	for who: int in 3:
 		_riders.append(_seat(taxi, [0, 3, 5][who], 7 + who * 2))
+	_strokes = Splash.new(26, 0.03, 1.3)
+	add_child(_strokes)
 	_player = Person.new()
 	_player.setup_as(plays, true)
 	_sit(_player, hire, 8)
@@ -134,6 +139,13 @@ func _new_boat(paint: int) -> Boat:
 	wake.boat = boat
 	add_child(wake)
 	_wakes[boat] = wake
+	_bows[boat] = []
+	for side: float in [-1.0, 1.0]:
+		var bow := Splash.new(220, 0.06, 2.6, Vector3(side, 0.9, 0.2))
+		(bow.process_material as ParticleProcessMaterial).emission_sphere_radius = 0.14
+		boat.add_child(bow)
+		bow.position = Vector3(side * 0.42, 0.2, -3.0)
+		_bows[boat].append(bow)
 	var sound := BoatSound.new()
 	sound.boat = boat
 	boat.add_child(sound)
@@ -567,6 +579,7 @@ func _on_bit(beast: Beast) -> void:
 	vitals.hit(BITES[beast.kind], beast)
 	_red.modulate.a = 0.55
 	_thump.play()
+	Splash.burst(self, Vector3(walker.global_position.x, 0.05, walker.global_position.z), 1.6)
 	if vitals.is_down():
 		_fished_out()
 	else:
@@ -593,6 +606,7 @@ func _on_rammed(beast: Beast) -> void:
 	_rams += 1
 	_thump.play()
 	_red.modulate.a = 0.25
+	Splash.burst(self, Vector3(beast.global_position.x, 0.05, beast.global_position.z), 2.0)
 	var push: Vector3 = hire.global_position - beast.global_position
 	push.y = 0.0
 	push = push.normalized()
@@ -636,6 +650,7 @@ func _process(delta: float) -> void:
 	wish.look = Vector2.ZERO
 	_place_camera(delta)
 	_open_hulls()
+	_throw_water()
 	if _message_left > 0.0:
 		_message_left -= delta
 		_message.visible = _message_left > 0.0
@@ -699,6 +714,21 @@ func _open_hulls() -> void:
 	var water := lake.material_override as ShaderMaterial
 	water.set_shader_parameter(&"boats", list)
 	water.set_shader_parameter(&"boat_count", count)
+
+
+## Splashes: at the bows, round a swimmer, where somebody falls in.
+func _throw_water() -> void:
+	for boat: Boat in _bows:
+		for bow: Splash in _bows[boat]:
+			bow.flow = smoothstep(1.5, 5.0, boat.linear_velocity.length()) * float(boat.afloat > 0.2)
+	var at: Vector3 = walker.get_global_transform_interpolated().origin
+	var wet: bool = mode == Mode.WALK and walker.swimming
+	if wet and not _was_wet:
+		Splash.burst(self, Vector3(at.x, 0.05, at.z))
+	_was_wet = wet
+	var pace: float = Vector2(walker.velocity.x, walker.velocity.z).length()
+	_strokes.flow = smoothstep(0.3, 2.5, pace) if wet else 0.0
+	_strokes.global_position = Vector3(at.x, 0.02, at.z) - walker.global_basis.z * 0.9
 
 
 func _pressed(name_: StringName, down: bool) -> bool:

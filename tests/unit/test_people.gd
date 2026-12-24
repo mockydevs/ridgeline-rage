@@ -17,8 +17,9 @@ func test_everybody_is_complete() -> void:
 		for part: MeshInstance3D in person.find_children("*", "MeshInstance3D", true, false):
 			parts[String(part.name)] = part
 			check((part.material_override as StandardMaterial3D).albedo_texture != null, "%s: %s has its picture" % [called, part.name])
-		for part: String in ["Skin", "Eyes", "Brows", "Hair", "Clothes", "Shoes", "Jacket"]:
+		for part: String in ["Skin", "Eyes", "Brows", "Lashes", "Teeth", "Clothes", "Shoes", "Jacket"]:
 			check(parts.has(part), "%s has %s" % [called, part])
+		check(parts.has("Hair") == (Person.WEARS[called.trim_suffix("_b")] as Dictionary).has("Hair"), "%s: hair as listed" % called)
 		check_between(person.joint("Head").y, 1.35, 1.70, "%s: height of the head's joint" % called)
 		check_between(person.ankle, 0.06, 0.16, "%s: ankle over the ground" % called)
 		var lowest: float = INF

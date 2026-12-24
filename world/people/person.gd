@@ -4,7 +4,21 @@ extends Node3D
 ## which share the riders' bones. Faces -z, soles at y = 0. Set `gait` (or `sitting`) and it moves by itself.
 
 const DIR: String = "res://assets/people/"
-const NAMES: Array[String] = ["man", "woman", "man2", "woman2_b", "man2_b", "woman_b", "man_b", "woman2"] ## name_b: other clothes
+const NAMES: Array[String] = ["man", "woman", "man2", "woman2", "woman4_b", "man3", "woman3", "man_b", "woman5", "woman2_b", "man2_b",
+	"woman4", "woman_b", "man3_b", "woman3_b", "woman5_b", "woman6", "woman7_b", "woman7", "woman6_b"] ## name_b: other clothes
+## The pictures of assets/people that each one wears; several share them.
+const WEARS: Dictionary = {
+	"man": {"Skin": "young_african_male", "Shoes": "shoes04", "Bumps": "male_casualsuit04"},
+	"man2": {"Skin": "middleage_african_male", "Shoes": "shoes04", "Bumps": "male_casualsuit03"},
+	"man3": {"Skin": "old_african_male", "Shoes": "shoes03", "Bumps": "male_casualsuit04"},
+	"woman": {"Skin": "young_african_female", "Shoes": "shoes01", "Hair": "afro01", "Bumps": "female_casualsuit01"},
+	"woman2": {"Skin": "middleage_african_female", "Shoes": "shoes03", "Hair": "braid01", "Bumps": "female_elegantsuit01"},
+	"woman3": {"Skin": "young_african_female", "Shoes": "shoes03", "Hair": "bob02", "Bumps": "female_casualsuit01"},
+	"woman4": {"Skin": "young_african_female", "Shoes": "shoes01", "Bumps": "female_casualsuit02"},
+	"woman5": {"Skin": "young_african_female", "Shoes": "shoes04", "Hair": "ponytail01", "Bumps": "female_sportsuit01"},
+	"woman6": {"Skin": "young_african_female", "Shoes": "shoes03", "Hair": "braid01", "Bumps": "female_sportsuit01"},
+	"woman7": {"Skin": "young_african_female", "Shoes": "shoes03", "Hair": "afro01", "Bumps": "female_sportsuit01"},
+}
 const LIMBS: Array[Array] = [["LeftUpperLeg", "LeftLowerLeg", "LeftFoot", "LeftToes", "LeftUpperArm", "LeftLowerArm", "LeftHand"],
 	["RightUpperLeg", "RightLowerLeg", "RightFoot", "RightToes", "RightUpperArm", "RightLowerArm", "RightHand"]]
 
@@ -70,7 +84,7 @@ func set_wet(amount: float) -> void:
 			part.set_meta(&"dry", dry)
 			part.material_override = dry.duplicate()
 		var look := part.material_override as StandardMaterial3D
-		var cloth: bool = part.name == &"Clothes"
+		var cloth: bool = part.name in [&"Clothes", &"Skirt"]
 		look.roughness = lerpf(dry.roughness, 0.55 if cloth else 0.3, amount)
 		look.albedo_color = Color.WHITE.lerp(Color(0.6, 0.6, 0.63), amount if cloth or part.name == &"Hair" else 0.0)
 
@@ -95,9 +109,19 @@ func _bend(bone: int, by: Basis) -> void:
 ## What a part of somebody is made of; made once.
 static func _look(called: String, part: String) -> StandardMaterial3D:
 	# Only the cloth differs between a figure and its second set of clothes.
-	var key: String = (called if part == "Clothes" else called.trim_suffix("_b")) + "_" + part.to_lower()
-	if part == "Jacket":
-		key = "jacket"
+	var wears: Dictionary = WEARS[called.trim_suffix("_b")]
+	var key: String
+	match part:
+		"Clothes":
+			key = called + "_clothes"
+		"Skirt":
+			key = called + "_skirt"
+		"Skin", "Shoes", "Hair":
+			key = wears[part]
+		"Brows":
+			key = "eyebrow010" if called.begins_with("woman") else "eyebrow001"
+		_:
+			key = {"Eyes": "eyes", "Lashes": "eyelashes01", "Teeth": "teeth_base", "Jacket": "jacket"}[part]
 	if _looks.has(key):
 		return _looks[key]
 	var look := StandardMaterial3D.new()
@@ -109,12 +133,14 @@ static func _look(called: String, part: String) -> StandardMaterial3D:
 				look.alpha_scissor_threshold = 0.35
 				look.alpha_antialiasing_mode = BaseMaterial3D.ALPHA_ANTIALIASING_ALPHA_TO_COVERAGE
 				look.cull_mode = BaseMaterial3D.CULL_DISABLED
-	var bumps: String = DIR + key.replace("_b_", "_") + "_normal.jpg"
+	var bumps: String = DIR + (String(wears["Bumps"]) if part == "Clothes" else key) + "_normal.jpg"
 	if ResourceLoader.exists(bumps):
 		look.normal_enabled = true
 		look.normal_texture = load(bumps)
-	look.roughness = {"Skin": 0.52, "Eyes": 0.08, "Shoes": 0.6, "Jacket": 0.55, "Teeth": 0.3}.get(part, 0.9)
-	look.metallic_specular = 0.35 if part == "Clothes" else 0.5
+	look.roughness = {"Skin": 0.52, "Eyes": 0.08, "Shoes": 0.6, "Jacket": 0.55, "Teeth": 0.3, "Hair": 0.75}.get(part, 0.9)
+	if part == "Skirt":
+		look.cull_mode = BaseMaterial3D.CULL_DISABLED
+	look.metallic_specular = {"Clothes": 0.35, "Hair": 0.2}.get(part, 0.5)
 	if part == "Skin":
 		look.subsurf_scatter_enabled = true
 		look.subsurf_scatter_strength = 0.12
