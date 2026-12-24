@@ -13,12 +13,13 @@ const VARIANTS: int = 8
 const MODEL: StringName = &"tumaini_150"
 ## Triangles close by for the parts that are simplified: the bike's own sculpted parts, and a
 ## rider's suit. With a passenger it all comes to about 27,000.
-const NEAR_BIKE: int = 7500
+const NEAR_BIKE: int = 7000
 const NEAR_WHEEL: int = 2300
-const NEAR_SUIT: int = 4600
+const NEAR_SUIT: int = 4100
 const FAR_BIKE: int = 520 ## triangles at most far off, for each part
 const FAR_RIDER: int = 420
 const FAR_PASSENGER: int = 380
+const WORN: String = "worn"
 const PASSENGER_BACK: float = 0.36 ## m behind the rider
 const SHADER: String = """
 shader_type spatial;
@@ -76,6 +77,9 @@ const GLYPHS: Dictionary = {"K": "101101110101101", "R": "110101110101101", "0":
 static var _material: ShaderMaterial
 static var _looks: Dictionary = {} # variant * 8 + state -> {name: ArrayMesh}
 static var _people: Dictionary = {} # pose key -> Soup of slot names
+static var _far: Dictionary = {} # pose -> Soup: far off, who it is makes no difference
+static var _task: int = -1 ## the worker baking the looks, -1 before there is one
+static var _thinned: Dictionary = {} # mesh and part -> simplified indices: the same in every pose
 static var _bike: Dictionary = {} # "body", "front", "rear", "far" -> Soup, and where things are
 const AMBER: String = "#e66603" ## the bike's indicator lenses
 const PLATE: String = "#e6e6db" ## its number plate
@@ -155,6 +159,29 @@ static func warm() -> void:
 	for variant: int in VARIANTS:
 		for state: State in [State.RIDING, State.WAITING, State.EMPTY]:
 			look(variant, state)
+
+
+## Bakes the looks on a worker while the ride goes on: it takes several seconds. The bike itself is
+## taken apart here first, since that shares the player's bike materials. Until it is done, nothing
+## else may ask for a look: see `baking`.
+static func warm_apart() -> void:
+	if _task < 0 and _looks.is_empty():
+		material()
+		_bike_parts()
+		_task = WorkerThreadPool.add_task(warm)
+
+
+static func baking() -> bool:
+	if _task >= 0 and WorkerThreadPool.is_task_completed(_task):
+		settle()
+	return _task >= 0
+
+
+## Waits for the worker, if there is one.
+static func settle() -> void:
+	if _task >= 0:
+		WorkerThreadPool.wait_for_task_completion(_task)
+		_task = -1
 
 
 ## The meshes of one variant in one state. Near: "Body", "Wheel_F", "Wheel_R"; far: "Far".
@@ -275,7 +302,7 @@ static func _bike_soups(visual: BikeVisual, colours: BikeLook, budgets: Dictiona
 		var share: float = minf(1.0, float(budgets.get(part, total)) / maxf(total, 1.0))
 		var soup := Soup.new()
 		for entry: Array in found[part]:
-			_gather(soup, entry[0], entry[1], entry[2], entry[3], share)
+			_gather(soup, entry[0], entry[1], entry[2], entry[3],  1.0 if (entry[3] as String).begins_with("lamp") else share)
 		made[part] = soup
 	return made
 
@@ -300,7 +327,7 @@ static func _indices(arrays: Array, share: float) -> PackedInt32Array:
 		for i: int in full.size():
 			full[i] = i
 	# Small things, such as a lever or a lamp, are left whole.
-	if share >= 0.99 or full.size() < 360:
+	if share >= 0.99 or full.size() < 900:
 		return full
 	var importer := ImporterMesh.new()
 	importer.add_surface(Mesh.PRIMITIVE_TRIANGLES, arrays)
@@ -419,10 +446,10 @@ static func _person(pose_name: String, body: String, helmet: bool, far_most: int
 	var parts: Array[String] = ["Rider_LOD1", "Head_LOD2" if helmet else "Head_LOD1"]
 	if helmet:
 		parts.append("Helmet_LOD1")
+	var far_parts: Array[String] = []
+	if not _far.has(pose_name):
+		far_parts = ["Rider_LOD2", "Head_LOD2", "Helmet_LOD2"]
 	var far := Soup.new()
-	var far_parts: Array[String] = ["Rider_LOD2", "Head_LOD2"]
-	if helmet:
-		far_parts.append("Helmet_LOD2")
 	var head: Vector3 = pose.joint[RiderPose.HEAD]
 	var scalp: Vector3 = Vector3.INF if helmet else head
 	for part: String in parts:
@@ -438,9 +465,11 @@ static func _person(pose_name: String, body: String, helmet: bool, far_most: int
 	for part: String in far_parts:
 		var mesh := model.find_child(part, true, false) as MeshInstance3D
 		if mesh != null:
-			_skin(far, mesh, skeleton, to_figure, 1.0, scalp)
+			_skin(far, mesh, skeleton, to_figure, 1.0, Vector3.INF)
 	model.free()
-	var made: Dictionary = {"near": near, "far": far.thinned(far_most)}
+	if not _far.has(pose_name):
+		_far[pose_name] = far.thinned(far_most)
+	var made: Dictionary = {"near": near, "far": _far[pose_name]}
 	_people[key] = made
 	return made
 
@@ -477,14 +506,17 @@ static func _skin(into: Soup, node: MeshInstance3D, skeleton: Skeleton3D, to_fig
 			if bone < 0:
 				bone = skeleton.find_bone(skin.get_bind_name(i))
 			binds.append(to_figure * _posed(skeleton, bone) * skin.get_bind_pose(i))
-	for surface: int in node.mesh.get_surface_count():
-		var material_: Material = node.mesh.surface_get_material(surface)
-		var slot: String = material_.resource_name if material_ != null else "hair"
-		var arrays: Array = node.mesh.surface_get_arrays(surface)
+	for part: Array in _parts(node):
+		var slot: String = part[0]
+		var arrays: Array = part[1]
 		var rest: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 		var points: PackedVector3Array = rest.duplicate()
 		var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
-		var indices: PackedInt32Array = _indices(arrays, share)
+		var known: String = "%s/%s/%s/%.3f" % [skeleton.get_bone_count(), node.name, slot, share]
+		known += "/%d" % (arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
+		if not _thinned.has(known):
+			_thinned[known] = _indices(arrays, share)
+		var indices: PackedInt32Array = _thinned[known]
 		if binds.is_empty():
 			for v: int in points.size():
 				points[v] = rigid * points[v]
@@ -508,10 +540,14 @@ static func _skin(into: Soup, node: MeshInstance3D, skeleton: Skeleton3D, to_fig
 				normals[v] = n.normalized()
 		# Anything worn on the body is coloured by where it is on the standing figure, so that the
 		# suit's armour, panels and boots become an ordinary shirt, trousers and shoes.
-		var dressed: bool = slot in ["jersey", "jersey_accent", "armour", "trousers", "trousers_accent",
-				"boots", "rubber", "metal", "number_panel"] and node.name.begins_with("Rider")
+		var dressed: bool = slot == WORN
 		for i: int in range(0, indices.size() - 2, 3):
 			var t: PackedInt32Array = [indices[i], indices[i + 1], indices[i + 2]]
+			if scalp == Vector3.INF or not node.name.begins_with("Head"):
+				var tag_of: String = slot if not dressed else _whole(rest[t[0]], rest[t[1]], rest[t[2]])
+				if not tag_of.is_empty():
+					into.add(points[t[0]], points[t[1]], points[t[2]], normals[t[0]], normals[t[1]], normals[t[2]], tag_of)
+					continue
 			# Cut along the colour borders: pieces are lists of weights of the three corners.
 			var pieces: Array = [PackedVector3Array([Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1)])]
 			if dressed:
@@ -524,14 +560,7 @@ static func _skin(into: Soup, node: MeshInstance3D, skeleton: Skeleton3D, to_fig
 					var middle := Vector3.ZERO
 					for w: Vector3 in piece:
 						middle += (rest[t[0]] * w.x + rest[t[1]] * w.y + rest[t[2]] * w.z) / piece.size()
-					if middle.y < SHOE_TOP:
-						tag = "boots"
-					elif middle.y < WAIST:
-						tag = "trousers"
-					elif middle.y > VEST_LOW and middle.y < VEST_HIGH and absf(middle.x) < VEST_HALF:
-						tag = "vest"
-					else:
-						tag = "jersey"
+					tag = _worn_at(middle)
 				for k: int in range(1, piece.size() - 1):
 					var p: PackedVector3Array = []
 					var n: PackedVector3Array = []
@@ -547,9 +576,68 @@ static func _skin(into: Soup, node: MeshInstance3D, skeleton: Skeleton3D, to_fig
 					into.add(p[0], p[1], p[2], n[0], n[1], n[2], painted)
 
 
+## [name, arrays] for each thing to be painted alike. Everything worn on the body is coloured by
+## place, so it is joined into one: simplified apart, the elbows and the like came away as holes.
+static func _parts(node: MeshInstance3D) -> Array:
+	var found: Array = []
+	var worn: Array = []
+	for surface: int in node.mesh.get_surface_count():
+		var material_: Material = node.mesh.surface_get_material(surface)
+		var slot: String = material_.resource_name if material_ != null else "hair"
+		var arrays: Array = node.mesh.surface_get_arrays(surface)
+		if not node.name.begins_with("Rider") or slot not in ["jersey", "jersey_accent", "armour", "trousers",
+				"trousers_accent", "boots", "rubber", "metal", "number_panel"]:
+			found.append([slot, arrays])
+			continue
+		if worn.is_empty():
+			worn = arrays
+			continue
+		var before: int = (worn[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
+		var indices: PackedInt32Array = worn[Mesh.ARRAY_INDEX]
+		for i: int in arrays[Mesh.ARRAY_INDEX]:
+			indices.append(before + i)
+		worn[Mesh.ARRAY_INDEX] = indices
+		for channel: int in [Mesh.ARRAY_VERTEX, Mesh.ARRAY_NORMAL, Mesh.ARRAY_TANGENT, Mesh.ARRAY_TEX_UV,
+				Mesh.ARRAY_TEX_UV2, Mesh.ARRAY_COLOR, Mesh.ARRAY_BONES, Mesh.ARRAY_WEIGHTS]:
+			if worn[channel] != null and arrays[channel] != null:
+				var joined: Variant = worn[channel]
+				joined.append_array(arrays[channel])
+				worn[channel] = joined
+	if not worn.is_empty():
+		found.append([WORN, worn])
+	return found
+
+
+## What is worn at a place on the standing figure.
+static func _worn_at(at: Vector3) -> String:
+	if at.y < SHOE_TOP:
+		return "boots"
+	if at.y < WAIST:
+		return "trousers"
+	if at.y > VEST_LOW and at.y < VEST_HIGH and absf(at.x) < VEST_HALF:
+		return "vest"
+	return "jersey"
+
+
+## What a whole triangle is, or "" if a border crosses it.
+static func _whole(a: Vector3, b: Vector3, c: Vector3) -> String:
+	var low: Vector3 = a.min(b).min(c)
+	var high: Vector3 = a.max(b).max(c)
+	for y: float in [SHOE_TOP, WAIST, VEST_LOW, VEST_HIGH]:
+		if low.y < y and high.y > y:
+			return ""
+	if (low.x < VEST_HALF and high.x > VEST_HALF) or (low.x < -VEST_HALF and high.x > -VEST_HALF):
+		return ""
+	return _worn_at((a + b + c) / 3.0)
+
+
 ## Each convex piece of a triangle divided where a coordinate of the standing figure crosses a value.
 static func _cut(pieces: Array, a: Vector3, b: Vector3, c: Vector3, axis: int, at: float) -> Array:
 	var out: Array = []
+	var lowest: float = minf(a[axis], minf(b[axis], c[axis]))
+	var highest: float = maxf(a[axis], maxf(b[axis], c[axis]))
+	if at <= lowest or at >= highest:
+		return pieces
 	for piece: PackedVector3Array in pieces:
 		var below := PackedVector3Array()
 		var above := PackedVector3Array()
@@ -582,12 +670,13 @@ static func _box(into: Soup, size: Vector3, at: Vector3, tag: String, turn: Basi
 
 ## A box with rounded edges and corners.
 static func _rounded(into: Soup, size: Vector3, at: Vector3, radius: float, tag: String,
-		turn: Basis = Basis.IDENTITY) -> void:
+		turn: Basis = Basis.IDENTITY, round_: int = 12) -> void:
 	var ball := SphereMesh.new()
 	ball.radius = 1.0
 	ball.height = 2.0
-	ball.radial_segments = 16
-	ball.rings = 7
+	ball.radial_segments = round_
+	@warning_ignore("integer_division")
+	ball.rings = maxi(1, round_ / 2 - 1)
 	var arrays: Array = ball.surface_get_arrays(0)
 	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
 	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
@@ -616,12 +705,12 @@ static func _lamps(into: Soup, bike: Dictionary, far: bool) -> void:
 	var size: float = 0.1 if far else 0.055
 	for side: float in [-1.0, 1.0]:
 		var tag: String = "lamp3" if side < 0.0 else "lamp4"
-		_rounded(into, Vector3(size * 1.3, size, size), head + Vector3(side * 0.16, 0.0, 0.0), size * 0.45, tag)
+		_rounded(into, Vector3(size * 1.3, size, size), head + Vector3(side * 0.16, 0.0, 0.0), size * 0.45, tag, Basis.IDENTITY, 6 if far else 14)
 		_box(into, Vector3(0.09, 0.015, 0.015), head + Vector3(side * 0.09, 0.0, 0.0), "#141416")
 		if far:
-			_rounded(into, Vector3(0.13, 0.1, 0.1), Vector3(side * 0.13, seat.y - 0.12, rear.z + 0.2), 0.045, tag)
+			_rounded(into, Vector3(0.13, 0.1, 0.1), Vector3(side * 0.13, seat.y - 0.12, rear.z + 0.2), 0.045, tag, Basis.IDENTITY, 6)
 	if far:
-		_rounded(into, Vector3(0.12, 0.09, 0.07), Vector3(0.0, seat.y - 0.09, rear.z + 0.2), 0.03, "lamp2")
+		_rounded(into, Vector3(0.12, 0.09, 0.07), Vector3(0.0, seat.y - 0.09, rear.z + 0.2), 0.03, "lamp2", Basis.IDENTITY, 6)
 
 
 ## Yellow, black edged, with the invented registration the other vehicles carry.

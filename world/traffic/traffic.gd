@@ -54,6 +54,7 @@ var step_usec: int = 0 ## script time of the last step
 var _looks: int = 0 ## height samples taken so far, to spread the work of looking
 
 var _height: Callable
+var bush: Callable ## (at) -> 0 to 1, how much bush is there; unset where the map cannot say
 var _rng := RandomNumberGenerator.new()
 var _taxi := RandomNumberGenerator.new() ## which arrivals are bodas: apart, so the rest are as they were
 var _bikes: Array[Node3D] = []
@@ -103,9 +104,10 @@ static func for_map(map: RideMap, share: float = 1.0, seed_value: int = 1, race:
 		for line: Curve3D in lines:
 			roads = RoadNet.clear_of(roads, line.get_baked_points())
 	traffic.setup(roads, Callable(map.node, &"height_at"), seed_value)
-	# Behind the loading of the map, not in the middle of a ride.
+	traffic.bush = Callable(map.node, &"bush_cover")
+	# Bodas and their stages appear once their meshes are baked, a few seconds into the ride.
 	if traffic.drawing:
-		BodaMeshes.warm()
+		BodaMeshes.warm_apart()
 	for line: Curve3D in lines:
 		traffic.net.add_crossings(line.get_baked_points())
 	return traffic
@@ -136,6 +138,7 @@ func _enter_tree() -> void:
 
 
 func _exit_tree() -> void:
+	BodaMeshes.settle()
 	get_tree().node_added.disconnect(_on_node_added)
 	clear()
 	_bikes.clear()
@@ -191,7 +194,7 @@ func step(dt: float) -> void:
 			clear()
 			return
 		_clear_teleported(dt)
-		if not _staged:
+		if not _staged and not (drawing and BodaMeshes.baking()):
 			_staged = true
 			BodaStages.fill(self)
 		_since_populate += dt
@@ -342,7 +345,7 @@ func _populate() -> void:
 				if not _may_appear(at):
 					continue
 				var what: StringName = VehicleKinds.pick(lane.kind, _rng).id
-				if _taxi.randf() < VehicleKinds.taxi_share(lane.kind):
+				if _taxi.randf() < VehicleKinds.taxi_share(lane.kind) and not (drawing and BodaMeshes.baking()):
 					what = &"boda"
 				if spawn(what, lane.id, place["s"], -1.0) != null:
 					made += 1

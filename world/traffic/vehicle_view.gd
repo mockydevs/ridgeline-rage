@@ -3,6 +3,29 @@ extends Node3D
 ## How one vehicle looks: the model when there is one, else a plain stand-in of the right size.
 ## Meshes and materials are shared by all vehicles of a kind. Looks only.
 
+## Soft dark ground under a bike, darkest where the two tyres touch (0.65 m either side of the
+## middle). Pulled a little towards the eye so that it does not fight the ground.
+const CONTACT: String = """
+shader_type spatial;
+render_mode unshaded, blend_mix, depth_draw_never, shadows_disabled;
+
+void vertex() {
+	vec4 seen = MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
+	seen.xyz *= 0.997;
+	POSITION = PROJECTION_MATRIX * seen;
+}
+
+void fragment() {
+	vec2 p = (UV - 0.5) * vec2(1.0, 2.3);
+	float body = 1.0 - smoothstep(0.35, 1.0, length(p * vec2(1.5, 0.88)));
+	float tyres = 0.0;
+	for (float z = -0.645; z < 0.7; z += 1.29) {
+		tyres = max(tyres, 1.0 - smoothstep(0.1, 1.0, length((p - vec2(0.0, z)) * vec2(11.0, 4.5))));
+	}
+	ALBEDO = vec3(0.0);
+	ALPHA = max(body * 0.8, tyres * 0.95);
+}
+"""
 const LOD_NEAR: float = 45.0
 const LOD_FAR: float = 130.0
 const WHEELS_END: float = LOD_FAR ## beyond it the far body has its own
@@ -68,6 +91,31 @@ func _build_boda(v: TrafficVehicle) -> void:
 	elif v.stage == 2:
 		state = BodaMeshes.State.EMPTY
 	_boda_meshes(_lean, v.colour, state)
+	# The sun is often low and throws a bike's shadow far to one side: this darkens the ground
+	# right under it, where it stands.
+	var patch := MeshInstance3D.new()
+	patch.name = "Contact"
+	patch.mesh = _contact_mesh()
+	patch.position.y = 0.025
+	_range(patch, 0.0, LOD_NEAR, false)
+	add_child(patch)
+
+
+static var _contact: Mesh
+
+
+static func _contact_mesh() -> Mesh:
+	if _contact == null:
+		var shader := Shader.new()
+		shader.code = CONTACT
+		var material := ShaderMaterial.new()
+		material.shader = shader
+		material.render_priority = -1
+		var plane := PlaneMesh.new()
+		plane.size = Vector2(1.0, 2.3)
+		plane.material = material
+		_contact = plane
+	return _contact
 
 
 ## The close meshes and the far one of a boda in some state, under a node.
@@ -104,6 +152,9 @@ func _show_boda(v: TrafficVehicle, distance: float, blink: bool, delta: float) -
 		lit = Vector4.ZERO
 		if _fallen == null:
 			# The riders leave the bike and are on the ground from the first frame, never in the air.
+			var patch: Node = get_node_or_null(^"Contact")
+			if patch != null:
+				patch.free()
 			for node: Node in _lean.get_children():
 				node.free()
 			_boda.clear()

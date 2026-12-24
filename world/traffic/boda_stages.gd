@@ -5,8 +5,8 @@ extends RefCounted
 
 const SHOWN: float = 220.0 ## m from the camera within which they are drawn
 const HALF_ROAD: Dictionary = {&"trunk": 4.6, &"tertiary": 3.4, &"unclassified": 2.6}
-const BEYOND: float = 1.6 ## m past the road's edge
-const CLEAR: float = 3.0 ## m at least from the middle of any lane
+const BEYOND: float = 1.2 ## m past the road's edge
+const CLEAR: float = 2.45 ## m at least from the middle of any lane
 const APART: float = 1.15 ## m between bodas in the row
 
 
@@ -42,6 +42,8 @@ static func _row(traffic: Traffic, node: int, wanted: int) -> Array:
 	var pieces: Array = traffic.net.pieces.filter(func(p: Dictionary) -> bool: return node in p["ends"])
 	pieces.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 			return HALF_ROAD.get(a["kind"], 3.0) < HALF_ROAD.get(b["kind"], 3.0))
+	var best: Array = []
+	var thickest: float = INF
 	for piece: Dictionary in pieces:
 		var line: PackedVector2Array = (piece["points"] as PackedVector2Array).duplicate()
 		if piece["ends"][0] != node:
@@ -63,8 +65,22 @@ static func _row(traffic: Traffic, node: int, wanted: int) -> Array:
 					var face: Vector2 = (-right * side * 0.8 + along * 0.6).normalized()
 					row.append([at, Vector3(face.x, 0.0, face.y)])
 				if row.size() == wanted:
-					return row
-	return []
+					var thick: float = _bush_about(traffic, row)
+					if thick < thickest:
+						thickest = thick
+						best = row
+	return best
+
+
+## Bush on and just round a row, so that the one chosen is out in the open.
+static func _bush_about(traffic: Traffic, row: Array) -> float:
+	if not traffic.bush.is_valid():
+		return 0.0
+	var total: float = 0.0
+	for place: Array in row:
+		for step: Vector3 in [Vector3.ZERO, Vector3(1.5, 0, 0), Vector3(-1.5, 0, 0), Vector3(0, 0, 1.5), Vector3(0, 0, -1.5)]:
+			total += float(traffic.bush.call((place[0] as Vector3) + step))
+	return total
 
 
 ## The place on the ground, or null if it is in a lane, on a slope or in a racing trail's way.
