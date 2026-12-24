@@ -105,16 +105,17 @@ func hand(side: int, fingers: Vector3, palm: Vector3) -> void:
 
 
 ## Fingers from straight (0) to a fist (1).
-func curl(side: int, amount: float) -> void:
-	if absf(_curled[side] - amount) < 0.01:
+## `together`: rad by which the outer fingers come in to the middle ones.
+func curl(side: int, amount: float, together: float = 0.0) -> void:
+	if absf(_curled[side] - amount - together * 10.0) < 0.01:
 		return
-	_curled[side] = amount
+	_curled[side] = amount + together * 10.0
 	var out: float = side * 2.0 - 1.0
 	var called: String = ["Left", "Right"][side]
 	for finger: int in 4:
 		for part: int in 3:
 			person._bend(skeleton.find_bone(called + ["Index", "Middle", "Ring", "Little"][finger] + ["Proximal", "Intermediate", "Distal"][part]),
-					Basis(Vector3.BACK, -out * ([1.25, 1.55, 0.95][part] * amount + 0.05 * finger)))
+					Basis(Vector3.UP, out * together * [-1.0, -0.2, 0.6, 1.3][finger] * float(part == 0)) * Basis(Vector3.BACK, -out * ([1.25, 1.55, 0.95][part] * amount + 0.05 * finger)))
 	person._bend(skeleton.find_bone(called + "ThumbProximal"), Basis(Vector3.UP, -out * (0.2 + 0.5 * amount)))
 
 

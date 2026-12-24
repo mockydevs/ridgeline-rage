@@ -17,7 +17,7 @@ Every third-party asset is listed here before it enters the project.
 | assets/textures/bike/rubber_*.jpg | https://ambientcg.com/a/Rubber004 | ambientCG | CC0 1.0 | Resized to 1024 px; colour, normal (OpenGL) and roughness |
 | assets/textures/bike/seat_vinyl_*.jpg | https://ambientcg.com/a/Leather026 | ambientCG | CC0 1.0 | Resized to 1024 px; colour, normal (OpenGL) and roughness |
 | assets/textures/bike/seat_stitched_*.jpg | https://ambientcg.com/a/Leather034C | ambientCG | CC0 1.0 | Resized to 1024 px; colour, normal (OpenGL) and roughness |
-| assets/audio/*.wav | `audio/build_sounds.gd` | Made for this project | Project licence | Synthesised in code; no recordings or samples used |
+| assets/audio/*.wav | `audio/build_sounds.gd`, `audio/club_music.gd` | Made for this project | Project licence | Synthesised in code; no recordings or samples used |
 
 ## Motion capture (assets/rider/motions)
 
@@ -85,6 +85,8 @@ some clips sped up.
 | assets/plants/* | `assets/plants/source/build.py` | Made for this project | MIT | Plant and rock models and textures, painted and modelled by the scripts; no downloads or scans |
 | assets/icon.svg, installer/icon.ico | Drawn for this project | Ridgeline Rage contributors | MIT | Game icon |
 | assets/people/* | https://www.makehumancommunity.org (system assets), built by `assets/people/source/build_people.py` | MakeHuman community | CC0 1.0 | Everyday people: bodies, faces, skins, hair, clothes and shoes shaped, fitted and dyed by the script; the life jacket is made for this project |
+| assets/people/designed_*, sneakers_* and the colours of some clothes and hair | OpenAI ImageGen, laid on the figures by `assets/people/source/likeness.py` and `build_people.py` | Generated for this project | MIT | Faces, skins, trainers and cloth of invented adults; no real people, no brands |
+| assets/signs/shop_signs.png | `world/city/source/make_signs.gd` | Made for this project | MIT | Painted shop boards that name a trade and no business |
 | assets/boats/* | See `assets/boats/LICENSE.md` | See there | CC0 1.0 | Wood and paint surfaces of the boats, resized |
 | assets/vehicles/* | `assets/vehicles/source/build.py` | Made for this project | MIT | Road vehicle models, their shared atlas, artwork and lettering, all made by the scripts; original shapes, invented number plates, no brands, downloads or scans |
 | assets/vehicles/cabins/* | `assets/vehicles/source/cabins.py`, `hands.py` | Made for this project; the hands and `skin_*.jpg` are from the MakeHuman community (makehumancommunity.org) | MIT; hands and skin pictures CC0 1.0 | Car cabins made by script; the driver's hands and forearms cut from the game's people (assets/people) and posed by `hands.py`; no downloads |

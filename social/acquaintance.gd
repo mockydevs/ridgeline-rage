@@ -12,6 +12,7 @@ enum Heart { TAKEN, FRIENDS_ONLY, OPEN } ## what they are looking for
 
 const TOPICS: Array[StringName] = [&"racing", &"music", &"food", &"football", &"travel", &"work"]
 const ENOUGH: float = 40.0 ## liking at which they give their number
+const CLOSE: float = 75.0 ## liking at which a kiss is welcome
 const SPARK: float = 60.0 ## liking at which one who is open says yes to a date
 
 var heart: Heart
@@ -19,14 +20,18 @@ var taste: StringName ## "man", "woman" or "any": whom they could fall for
 var likes: Array[StringName] = []
 var bored_by: StringName
 var patience: int ## things they listen to in one talk
+var dances_at: float ## liking from which they dance with somebody
 
 var stage: Stage = Stage.STRANGER
 var liking: float = 0.0 ## -100 to 100
 var number_given: bool = false
+var outings: int = 0 ## good ones together
 
 var _left: int = 0
 var _greeted: bool = false
 var _refused: bool = false
+var _pressed: bool = false
+var _sits_out: bool = false ## does not want to dance this evening
 var _said: Dictionary = {}
 
 
@@ -41,6 +46,7 @@ func _init(who: int) -> void:
 		likes.append(left.pop_at(rng.randi() % left.size()))
 	bored_by = left[rng.randi() % left.size()]
 	patience = rng.randi_range(5, 8)
+	dances_at = rng.randf_range(0.0, 28.0)
 
 
 ## A new talk, on another occasion. good_name: -1 to 1, what people say about the player.
@@ -48,6 +54,8 @@ func meet(good_name: float = 0.0) -> void:
 	_left = patience + roundi(good_name * 2.0)
 	_greeted = stage != Stage.STRANGER
 	_refused = false
+	_pressed = false
+	_sits_out = false
 	_said.clear()
 
 
@@ -110,6 +118,40 @@ func ask_out(plays: StringName) -> Answer:
 	return Answer.YES
 
 
+## A no to a dance is only about the dance; asking again is pressing on.
+func ask_dance() -> Answer:
+	if _over():
+		return Answer.LEFT
+	if _sits_out:
+		return _pressed_on()
+	if liking < dances_at:
+		_sits_out = true
+		return Answer.NO
+	return Answer.YES
+
+
+func sits_out() -> bool:
+	return _sits_out
+
+
+## After a dance. well: 0 to 1.
+func danced(well: float) -> void:
+	_like(lerpf(-3.0, 14.0, well))
+	_left = 0
+
+
+## Only between two who are seeing each other. A no costs nothing.
+func kiss() -> Answer:
+	return Answer.YES if stage == Stage.DATING and liking >= CLOSE else Answer.NO
+
+
+## Back from an outing.
+func went_out(well: bool) -> void:
+	outings += int(well)
+	_like(8.0 if well else -12.0)
+	_left = 0
+
+
 ## Taking leave is always welcome, and after a no it is the best thing to do.
 func say_goodbye() -> void:
 	if _left > 0:
@@ -122,6 +164,23 @@ func say_goodbye() -> void:
 ## Whether it could ever become more. Never shown to the player.
 func fancies(plays: StringName) -> bool:
 	return heart == Heart.OPEN and (taste == &"any" or taste == plays)
+
+
+## Whether they left because the player went on after a no.
+func was_pressed() -> bool:
+	return _pressed
+
+
+## What lasts from day to day, for a file.
+func to_dict() -> Dictionary:
+	return {"stage": stage, "liking": liking, "number": number_given, "outings": outings}
+
+
+func remember(what: Dictionary) -> void:
+	stage = clampi(int(what.get("stage", 0)), 0, Stage.size() - 1) as Stage
+	liking = clampf(float(what.get("liking", 0.0)), -100.0, 100.0)
+	number_given = bool(what.get("number", false))
+	outings = maxi(int(what.get("outings", 0)), 0)
 
 
 func _over() -> bool:
@@ -138,6 +197,7 @@ func _refuse() -> Answer:
 
 ## Asked again after a no.
 func _pressed_on() -> Answer:
+	_pressed = true
 	_like(-30.0)
 	_left = 0
 	return Answer.LEFT

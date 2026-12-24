@@ -34,6 +34,12 @@ func _initialize() -> void:
 	_make("thump.wav", _thump)
 	_make("crash.wav", _crash)
 	_make("hit.wav", _hit)
+	_make("beast_snap.wav", _snap)
+	_make("beast_thrash.wav", _thrash)
+	_make("beast_growl.wav", _growl)
+	_make("beast_hippo.wav", _hippo)
+	for song: StringName in ClubMusic.SONGS:
+		_make(song + ".wav", ClubMusic.new().render.bind(song))
 	for n: int in 3:
 		if _wanted("pop_%d.wav" % n):
 			_rng.seed = 900 + n
@@ -182,6 +188,65 @@ func _skid() -> PackedFloat32Array:
 		out[i] *= maxf(1.0 + grab[i] * scale, 0.05)
 	_grains(out, 120, 1500.0, 5000.0, 2.0, 0.003, 0.3)
 	return EngineSynth.master(out, -18.0)
+
+
+## Jaws shutting: bone on bone, and the water between them.
+func _snap() -> PackedFloat32Array:
+	var out := _empty(0.4)
+	_knock(out, 0, 210.0, 0.035, 1.0, 1.0)
+	_tone(out, 30, 720.0, 560.0, 0.012, 0.7)
+	_tone(out, 200, 1650.0, 1300.0, 0.006, 0.4)
+	var water: PackedFloat32Array = _bed(0.4, [EngineSynth.band_pass(1100.0, 0.6)])
+	for i: int in out.size():
+		out[i] += water[i] * 0.9 * exp(-i / (0.08 * R))
+	return _shot(out, 0.9)
+
+
+## A heavy body beating the water.
+func _thrash() -> PackedFloat32Array:
+	var out: PackedFloat32Array = _bed(3.0, [EngineSynth.low_pass(1500.0, 0.6), EngineSynth.high_pass(120.0, 0.7)])
+	for i: int in out.size():
+		var t: float = float(i) / R
+		out[i] *= 0.35 + pow(absf(sin(PI * t * 2.0 + 0.5 * sin(TAU * t / 3.0))), 3.0) * 1.4
+	for n: int in 9:
+		_tone(out, _rng.randi_range(0, out.size() - 1), _rng.randf_range(80.0, 120.0), 50.0, 0.07, EngineSynth.rms(out) * 3.0)
+	_grains(out, 420, 500.0, 3800.0, 3.0, 0.008, EngineSynth.rms(out) * 9.0)
+	return EngineSynth.master(out, -17.0)
+
+
+## Low enough to be felt: a rattle of pulses in a long throat.
+func _growl() -> PackedFloat32Array:
+	var out := _empty(1.9)
+	var phase: float = 0.0
+	for i: int in out.size():
+		var t: float = float(i) / R
+		phase += (31.0 + 9.0 * sin(t * 2.2) + _rng.randf_range(-3.0, 3.0)) / R
+		var pulse: float = exp(-fposmod(phase, 1.0) * 7.0)
+		out[i] = pulse * (0.6 + _rng.randf_range(-0.5, 0.5)) * smoothstep(0.0, 0.25, t) * (1.0 - smoothstep(1.2, 1.9, t))
+	var throat: PackedFloat32Array = EngineSynth.biquad(out, EngineSynth.band_pass(170.0, 1.6))
+	var breath: PackedFloat32Array = EngineSynth.biquad(out, EngineSynth.band_pass(620.0, 1.2))
+	for i: int in out.size():
+		out[i] = throat[i] + breath[i] * 0.45
+	return _shot(out, 0.9)
+
+
+## The honk of a hippo and the grunts after it.
+func _hippo() -> PackedFloat32Array:
+	var out := _empty(2.6)
+	for call_: Array in [[0.0, 0.75, 128.0, 1.0], [0.92, 0.26, 96.0, 0.8], [1.28, 0.24, 92.0, 0.7], [1.62, 0.24, 88.0, 0.55], [1.96, 0.26, 82.0, 0.4]]:
+		var phase: float = 0.0
+		var from: int = int(float(call_[0]) * R)
+		var count: int = int(float(call_[1]) * R)
+		for i: int in count:
+			var u: float = float(i) / count
+			phase += float(call_[2]) * (1.0 + 0.18 * sin(PI * u)) * _rng.randf_range(0.93, 1.07) / R
+			var saw: float = 1.0 - 2.0 * fposmod(phase, 1.0)
+			out[from + i] += (saw + _rng.randf_range(-0.35, 0.35)) * sin(PI * pow(u, 0.6)) * float(call_[3])
+	var low: PackedFloat32Array = EngineSynth.biquad(out, EngineSynth.band_pass(240.0, 1.4))
+	var nose: PackedFloat32Array = EngineSynth.biquad(out, EngineSynth.band_pass(760.0, 2.2))
+	for i: int in out.size():
+		out[i] = low[i] + nose[i] * 0.5
+	return _shot(out, 0.9)
 
 
 func _wind() -> PackedFloat32Array:
