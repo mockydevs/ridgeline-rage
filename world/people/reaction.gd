@@ -129,22 +129,27 @@ func shove(way: Vector3) -> void:
 		mood = Mood.STUMBLES
 
 
-## Something frightful there: 0 to 1 and more.
-func frighten(from: Vector3, much: float) -> void:
+## Something frightful there, going that way in m/s: 0 to 1 and more.
+func frighten(from: Vector3, much: float, going: Vector3 = Vector3.ZERO) -> void:
 	fright += much / steady
 	_scared_to = maxf(_scared_to, clampf(much * 1.5, 0.0, 1.0))
 	_look(from, 1.6)
 	if fright > LIMIT and mood != Mood.FLEES:
-		_flee(from)
+		_flee(from, going)
 
 
-func _flee(from: Vector3) -> void:
+func _flee(from: Vector3, going: Vector3) -> void:
 	mood = Mood.FLEES
 	_source = from
 	_flees = _random.randf_range(4.5, 8.0)
 	_waits = -1.0
 	var way: Vector3 = person.global_position - from
 	way.y = 0.0
+	if going.length() > 2.0:
+		# From a vehicle one runs to the side, not along with it.
+		var along: Vector3 = going.normalized()
+		var aside: Vector3 = way - along * way.dot(along)
+		way = (aside.normalized() if aside.length() > 0.05 else along.cross(Vector3.UP) * _side) - along * 0.35
 	_away = _open_way(way.normalized() if way.length() > 0.1 else person.global_basis.z)
 	took_fright.emit(from)
 
@@ -203,7 +208,7 @@ func _look_out(around: Commotion) -> void:
 			_step_aside(across * (signf(aside) if absf(aside) > 0.05 else _side), ROOM + 0.25 - gap, comes, LEAPS)
 			var hard: float = clampf(inverse_lerp(1.2, 0.35, comes), 0.0, 1.0) * clampf(pace / 9.0, 0.0, 1.0)
 			if hard > 0.25 and scare < 0.3:
-				frighten(mover.at, hard * 0.55)
+				frighten(mover.at, hard * 0.55, mover.velocity)
 		elif gap < TIGHT and pace > 6.0 and comes < 0.7 and scare < 0.2:
 			_look(mover.at, 1.2, mover.id)
 			_scared_to = maxf(_scared_to, 0.35 * clampf(pace / 16.0, 0.3, 1.0))
@@ -250,7 +255,7 @@ func _touch(around: Commotion) -> void:
 			_scared_to = maxf(_scared_to, clampf(hard * 0.12, 0.0, 0.5))
 			fright += hard * 0.05 / steady
 		else:
-			frighten(mover.at, 0.3 + hard * 0.12)
+			frighten(mover.at, 0.3 + hard * 0.12, mover.velocity)
 
 
 ## The eyes stay on what they follow.

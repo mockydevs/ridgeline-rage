@@ -51,6 +51,14 @@ func test_everybody_gets_out_of_the_way_of_a_car() -> void:
 		_clear()
 
 
+func test_runs_off_the_road_and_not_along_it() -> void:
+	var one: Reaction = _somebody(5, 0.3)
+	await _drive(one, Commotion.new(), 6.0, Vector3(0.5, 0.0, 32.0), Vector3(0.0, 0.0, -14.0), Vector2(0.9, 2.2))
+	var at: Vector3 = one.person.global_position
+	check(at.x < -4.0 and absf(at.x) > absf(at.z), "away to the side, to %s" % at)
+	_clear()
+
+
 func test_nobody_minds_a_car_in_its_own_lane() -> void:
 	var one: Reaction = _somebody(3)
 	await _drive(one, Commotion.new(), 5.0, Vector3(4.5, 0.0, 32.0), Vector3(0.0, 0.0, -11.0), Vector2(0.9, 2.2))
