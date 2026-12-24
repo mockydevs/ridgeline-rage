@@ -2,7 +2,7 @@
 
 An open-world adventure in Kenya. Ride, drive and explore real places, from the cliffs of the Rift Valley to the streets of Kisumu, Mombasa and Nairobi, and choose for yourself what to do there: travel, work, meet people, watch animals, race or fight. Built with Godot 4.8. Free and open source.
 
-**Status: early prototype.** The open world is the goal, not yet the game you can download. Today there is one real place, the Mai Mahiu escarpment, where you can ride, drive and race three computer rivals. Cities, more places and the journeys between them are being added step by step: [the open world](docs/TEMBEA_KENYA.md) says where the game is going, and the [game plan](docs/GAME_PLAN.md) holds the details.
+**Status: early prototype.** The open world is the goal, not yet the game you can download. Today there are two real places, the Mai Mahiu escarpment and the gorge of Hell's Gate, where you can ride, drive and race three computer rivals. Cities, more places and the journeys between them are being added step by step: [the open world](docs/TEMBEA_KENYA.md) says where the game is going, and the [game plan](docs/GAME_PLAN.md) holds the details.
 
 ## What works today
 - **The Mai Mahiu escarpment**: a 4.7 km trail that drops 421 m, on land built from real height and map data, through the green bush, tall grass and boulders that grow there
@@ -20,7 +20,7 @@ An open-world adventure in Kenya. Ride, drive and explore real places, from the 
 
 ## In progress
 - Rivals who choose when to fight
-- More real places in Kenya: Hell's Gate and Longonot first, then the cities, beginning with Kisumu
+- More real places in Kenya: Kisumu first of the cities, then the lake and its islands, and Mount Longonot
 - Seeing the road from behind the wheel, and engine sounds of their own for cars and lorries
 - Map packs that anyone can make
 
