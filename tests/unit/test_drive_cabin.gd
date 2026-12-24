@@ -275,3 +275,22 @@ func test_the_head_moves_very_little() -> void:
 	check_between(moved, 0.004, 0.0401, "head moves")
 	check(turned <= deg_to_rad(2.0) + 0.001, "head turns %.1f degrees" % rad_to_deg(turned))
 	await _done(drive)
+
+
+func test_the_car_can_be_emptied_and_only_the_driver_comes_back() -> void:
+	for id: StringName in CARS:
+		var drive: DriveSession = await _drive(id)
+		var view: CarView = drive.view_car
+		var driver := view.find_child("Body_Driver", true, false) as MeshInstance3D
+		var others := view.find_child("Body_Passengers", true, false) as MeshInstance3D
+		check(driver.visible and not others.visible, "%s: a driver and no strangers" % id)
+		view.set_people(false)
+		check(not driver.visible and not others.visible, "%s: nobody in the parked car" % id)
+		await _to(drive, DriveSession.View.INSIDE)
+		await _to(drive, DriveSession.View.CHASE)
+		check(not driver.visible and not others.visible, "%s: still nobody after a look inside" % id)
+		view.set_people(true)
+		check(driver.visible and not others.visible, "%s: the driver is back, alone" % id)
+		await _to(drive, DriveSession.View.INSIDE)
+		check(not driver.visible, "%s: the figure does not sit in the driver's eye" % id)
+		await _done(drive)

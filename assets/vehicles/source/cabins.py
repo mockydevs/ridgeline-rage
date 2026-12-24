@@ -28,7 +28,6 @@ from kit import Mesh, V, table  # noqa: E402
 
 OUT = os.path.join(os.path.dirname(HERE), "cabins")
 RIM = 0.0165  # the radius of the wheel's rim tube
-SLIM = 0.045  # how much is taken off the front pillars
 
 # ---------------------------------------------------------------- the tables, one per model
 
@@ -36,12 +35,12 @@ SALOON = dict(
     body=modern_cars.SEDAN, rough=False,
     eye=(0.40, 1.17, 0.10), floor=0.30,
     firewall=-0.93, rear=1.30, back_of_glass=1.72,
-    cowl=0.08,
+    cowl=0.08, slim=0.045,
     # the dashboard: (z, y) of its top from the screen back to the driver, then down the face
     dash=dict(front=(-1.07, 0.905), crest=(-0.74, 0.945), lip=(-0.655, 0.915), knee=(-0.66, 0.68), foot=(-0.80, 0.55), half=0.80),
     wheel=dict(at=(0.40, 0.795, -0.42), radius=0.178, tilt=0.38),
     cluster=dict(at=(0.40, 0.928, -0.605), tilt=0.30, width=0.34, height=0.125, speed=(-0.088, -0.004), revs=(0.088, -0.004), dial=0.054),
-    screen=dict(at=(-0.01, 0.94, -0.584), size=(0.25, 0.135), yaw=0.22, tilt=0.14),
+    screen=dict(at=(-0.01, 0.928, -0.600), size=(0.25, 0.135), yaw=0.22, tilt=0.14),
     mirror=dict(at=(0.035, 1.300, -0.33), size=(0.19, 0.058), yaw=0.60, tilt=0.14),
     door_mirror=(0.03, 0.01, 0.16),
     stalks=dict(at=(0.40, 0.795, -0.50)),
@@ -55,11 +54,11 @@ PICKUP = dict(
     body=modern_cars.DOUBLE, rough=True,
     eye=(0.42, 1.55, -0.24), floor=0.66,
     firewall=-1.09, rear=0.70, back_of_glass=0.80,
-    cowl=0.0,
+    cowl=0.0, slim=0.0,
     dash=dict(front=(-1.16, 1.295), crest=(-1.02, 1.325), lip=(-0.99, 1.295), knee=(-0.99, 1.04), foot=(-1.07, 0.90), half=0.78),
     wheel=dict(at=(0.42, 1.17, -0.73), radius=0.186, tilt=0.50),
     cluster=dict(at=(0.42, 1.304, -0.945), tilt=0.34, width=0.34, height=0.125, speed=(-0.088, -0.004), revs=(0.088, -0.004), dial=0.054),
-    screen=dict(at=(0.01, 1.262, -0.908), size=(0.23, 0.13), yaw=0.22, tilt=0.14),
+    screen=dict(at=(0.01, 1.255, -0.933), size=(0.23, 0.13), yaw=0.22, tilt=0.14),
     mirror=dict(at=(0.035, 1.695, -0.67), size=(0.19, 0.060), yaw=0.58, tilt=0.14),
     door_mirror=(0.03, 0.0, 0.15),
     stalks=dict(at=(0.42, 1.17, -0.815)),
@@ -80,7 +79,7 @@ COLOURS = {
     "rubber": (0.09, 0.09, 0.095), "wheel": (0.11, 0.11, 0.115), "stitch": (0.78, 0.66, 0.48),
     "alloy": (0.70, 0.72, 0.74), "gun": (0.34, 0.35, 0.37), "piano": (0.045, 0.048, 0.055),
     "steel": (0.45, 0.46, 0.47), "red": (0.92, 0.12, 0.08), "green": (0.05, 0.40, 0.18),
-    "white": (0.88, 0.88, 0.86), "grille": (0.16, 0.165, 0.175), "perf": (0.46, 0.28, 0.18), "black": (0.03, 0.03, 0.03), "yellow": (0.92, 0.68, 0.08),
+    "white": (0.88, 0.88, 0.86), "tint": (0.02, 0.10, 0.09), "glare": (0.55, 0.57, 0.62), "grille": (0.16, 0.165, 0.175), "perf": (0.46, 0.28, 0.18), "black": (0.03, 0.03, 0.03), "yellow": (0.92, 0.68, 0.08),
     "skin": (1.0, 1.0, 1.0), "nail": (1.0, 0.94, 0.92), "sleeve": (0.16, 0.27, 0.42), "cuff": (0.20, 0.33, 0.50),
     "pk_dash": (0.205, 0.20, 0.19), "pk_seat": (0.25, 0.23, 0.19), "pk_cloth": (0.34, 0.31, 0.25),
     "water": (0.45, 0.68, 0.80), "dust": (0.55, 0.36, 0.23), "ext_dark": (0.06, 0.062, 0.07),
@@ -242,7 +241,7 @@ def smooth(points, n=3):
     return out
 
 
-def stitches(m, a, b, mat, length=0.028, gap=0.018, lift=(0, 0, 0)):
+def stitches(m, a, b, mat, length=0.0055, gap=0.002, lift=(0, 0, 0)):
     """A line of little threads from a to b."""
     a, b = V(*a) + V(*lift), V(*b) + V(*lift)
     d = b - a
@@ -250,7 +249,17 @@ def stitches(m, a, b, mat, length=0.028, gap=0.018, lift=(0, 0, 0)):
     d.normalize()
     for i in range(n):
         p = a + d * (i * (length + gap))
-        m.tube([p, p + d * length], 0.0017, 3, mat, none)
+        # a thread thick in the middle and pulled tight at both ends: closed, in six triangles
+        side = d.orthogonal().normalized()
+        other = d.cross(side)
+        middle = p + d * (length / 2)
+        ends = m.v(p), m.v(p + d * length)
+        girth = [m.v(middle + (side * math.cos(t) + other * math.sin(t)) * 0.001) for t in (0.0, 2.094, 4.189)]
+        for k in range(3):
+            u, w = girth[k], girth[(k + 1) % 3]
+            for end in ends:
+                out = (m.verts[u] + m.verts[w]) / 2 - middle
+                m.face([end, u, w], mat, none, out=out)
 
 
 def decimate(part, ratio):
@@ -288,10 +297,11 @@ class Shell:
         if "tail_window" in c:
             b.cut("back", c["tail_window"], "glass")
         # seen from inside the pillar is slimmer than the body's: the side glass reaches further forward
-        low_front, high_front = c["windows"][0][:2]
-        y0, y1 = b.section(low_front)[7][1], b.section(high_front)[9][1]
-        b.cut("side", [(low_front - SLIM, y0 + 0.02), (low_front + 0.02, y0 + 0.02), (high_front + 0.02, y1 - 0.01),
-                       (high_front - SLIM, y1 - 0.01)], "glass", sides=(1, -1))
+        if spec["slim"] > 0.0:
+            low_front, high_front = c["windows"][0][:2]
+            y0, y1 = b.section(low_front)[7][1], b.section(high_front)[9][1]
+            b.cut("side", [(low_front - spec["slim"], y0 + 0.02), (low_front + 0.02, y0 + 0.02), (high_front + 0.02, y1 - 0.01),
+                           (high_front - spec["slim"], y1 - 0.01)], "glass", sides=(1, -1))
         if spec["cowl"] > 0.0:
             # the foot of the screen a little further forward, so that the cowl hides less road
             foot = c["screen"][0]
@@ -401,7 +411,7 @@ def outer(shell):
     for side in (1, -1):
         base, _ = b.hit("side", z, y, side)
         head = mirror_head(shell, base, side)
-        extra.tube([base - V(side * 0.02, 0, 0), head - V(side * 0.07, 0.04, 0)], 0.022, 6, "trim", none)
+        extra.tube([base - V(side * 0.02, 0, 0), head - V(side * 0.07, 0.04, 0)], 0.014, 10, "trim", none)
         modern.pod(extra, head, (0.19, 0.115, 0.085), c.get("mirror_tag", "paint"), 0)
     colour = {"paint": "paint:paint", "light_brake": gloss("ext_red"), "light_turn_L": gloss("ext_amber"),
               "light_turn_R": gloss("ext_amber"), "light_front": gloss("white")}
@@ -436,12 +446,71 @@ def sunk(z, foot, deep, shallow):
     return deep + (shallow - deep) * max(0.0, min(1.0, (z - foot - 0.05) / 0.16))
 
 
+def split(poly, f):
+    """A polygon of (point, normal) cut where f passes nought: (the part at or above, the part below, the cut)."""
+    above, below, cut_ = [], [], []
+    for i, (p, n) in enumerate(poly):
+        q, o = poly[(i + 1) % len(poly)]
+        a, b = f(p, n), f(q, o)
+        (above if a >= 0.0 else below).append((p, n))
+        if (a >= 0.0) != (b >= 0.0):
+            t = a / (a - b)
+            at = (p.lerp(q, t), n.lerp(o, t).normalized())
+            above.append(at)
+            below.append(at)
+            cut_.append(at)
+    return (above if len(above) > 2 else []), (below if len(below) > 2 else []), cut_
+
+
+def strips(segments):
+    """Lines of points from loose two-point pieces that share their ends."""
+    def key(p):
+        return (round(p.x, 3), round(p.y, 3), round(p.z, 3))
+
+    near, where = {}, {}
+    for a, b in segments:
+        i, j = key(a), key(b)
+        if i != j:
+            where[i], where[j] = a, b
+            near.setdefault(i, set()).add(j)
+            near.setdefault(j, set()).add(i)
+    lines = []
+    while near:
+        start = min(near, key=lambda k: (len(near[k]) != 1, k))
+        line = [start]
+        while line[-1] in near:
+            at = line[-1]
+            if not near[at]:
+                del near[at]
+                break
+            to = min(near[at])
+            near[at].discard(to)
+            near[to].discard(at)
+            if not near[at]:
+                del near[at]
+            line.append(to)
+        if not near.get(line[-1], True):
+            del near[line[-1]]
+        points = [where[k] for k in line]
+        kept = [points[0]]
+        for p in points[1:-1]:
+            if (p - kept[-1]).length > 0.035:
+                kept.append(p)
+        kept.append(points[-1])
+        if sum((b - a).length for a, b in zip(kept, kept[1:])) > 0.03:
+            lines.append(kept)
+    return lines
+
+
 def lining(into, shell):
+    """The skin seen from within. It is cut along clean lines, never by whole triangles, and a padded
+    strip lies over the edge of the headlining."""
     m = Part()
     spec, c = shell.spec, shell.c
     gap = 0.02
     front = c["screen"][0] - 0.02
-    index = {}
+    foot = c["screen"][0] - spec["cowl"]
+    index, edge = {}, []
 
     def vert(p):
         key = (round(p.x, 4), round(p.y, 4), round(p.z, 4))
@@ -449,104 +518,115 @@ def lining(into, shell):
             index[key] = m.v(p)
         return index[key]
 
+    def belt(p):
+        return table(c["belt"], p.z)
+
+    def inward(p, n):
+        return p - n * (gap + (sunk(p.z, foot, 0.040, gap) - gap) * max(0.0, min(1.0, (n.y - 0.2) / 0.5)))
+
+    def add(poly, mat, normal):
+        ids = [vert(inward(p, n)) for p, n in poly]
+        for k in range(1, len(ids) - 1):
+            if len({ids[0], ids[k], ids[k + 1]}) == 3:
+                m.face([ids[0], ids[k], ids[k + 1]], mat, none, out=-normal)
+
+    def keep_above(poly, z, far_side, f):
+        """Beyond z (backwards if far_side) only what has f at or above nought stays."""
+        a, b, _ = split(poly, lambda p, n: (p.z - z) * far_side)
+        out = [b] if b else []
+        if a:
+            high = split(a, f)[0]
+            if high:
+                out.append(high)
+        return out
+
     for pts, ns, tag in shell.skin():
         if tag in ("glass", "under"):
             continue
         centre = (pts[0] + pts[1] + pts[2]) / 3
-        if centre.z < front or centre.z > spec["back_of_glass"] or centre.y < spec["floor"] + 0.02:
-            continue
-        belt = table(c["belt"], centre.z)
-        # The moulded front post replaces the old tessellated pillar here.
-        if abs(centre.x) > .50 and centre.z < c["windows"][0][1]+.07 and centre.y > belt-.01 and sum(n.y for n in ns) < 2.4:
-            continue
-        # in the corners under the screen the dash and cowl close the cabin
-        if centre.z < c["screen"][0] + 0.26 and centre.y < spec["dash"]["crest"][1] - 0.02:
-            continue
-        # the boot lid is not part of the cabin
-        if centre.z > spec["rear"] and centre.y < belt + 0.06:
-            continue
-        q = [p - n * (gap + (sunk(p.z, c["screen"][0] - spec["cowl"], 0.040, gap) - gap) * max(0.0, min(1.0, (n.y - 0.2) / 0.5)))
-             for p, n in zip(pts, ns)]
         normal = (ns[0] + ns[1] + ns[2]) / 3
-        if centre.y > belt + 0.22 and normal.y > 0.72:
-            mat = soft("head")
-        elif centre.y > belt - 0.02:
-            mat = soft("pillar")
-        elif centre.y > belt - 0.16:
-            mat = soft("pk_dash" if spec["rough"] else "dash")
-        else:
-            mat = soft("dash_low")
-        m.face([vert(p) for p in q], mat, none, out=-normal)
+        poly = list(zip(pts, ns))
+        for f in (lambda p, n: p.z - front, lambda p, n: spec["back_of_glass"] - p.z, lambda p, n: p.y - spec["floor"] - 0.02):
+            poly = split(poly, f)[0] if poly else []
+        polys = [poly] if poly else []
+        # where screen and side glass meet the dash's end stands; under the screen dash and cowl close the cabin
+        if abs(centre.x) > 0.45:
+            polys = [r for q in polys for r in keep_above(q, c["screen"][0] + 0.30, -1, lambda p, n: p.y - belt(p) - 0.005)]
+        # nothing of the skin stays out in those corners, ahead of where the pillar begins
+        polys = [r for q in polys for r in keep_above(q, c["screen"][0] + 0.14, -1, lambda p, n: 0.55 - abs(p.x))]
+        polys = [r for q in polys for r in keep_above(q, c["screen"][0] + 0.22, -1,
+                                                      lambda p, n: max(0.55 - abs(p.x), p.y - belt(p) - 0.15))]
+        # inside the screen's own outline no skin is left standing
+        polys = [r for q in polys for r in keep_above(q, c["screen"][0] + 0.32, -1,
+                                                      lambda p, n: max(0.55 - abs(p.x), abs(p.x) - 0.74, p.y - belt(p) - 0.17))]
+        polys = [r for q in polys for r in keep_above(q, c["screen"][0] + 0.26, -1, lambda p, n: p.y - spec["dash"]["crest"][1] + 0.02)]
+        # the boot lid is not part of the cabin
+        polys = [r for q in polys for r in keep_above(q, spec["rear"], 1, lambda p, n: p.y - belt(p) - 0.06)]
+        for q in polys:
+            head, rest, cut_ = split(q, lambda p, n: min(p.y - belt(p) - 0.22, (n.y - 0.72) * 0.4))
+            if len(cut_) == 2:
+                edge.append(tuple(inward(p, n) - n * 0.004 for p, n in cut_))
+            if head:
+                add(head, soft("head"), normal)
+            if rest:
+                high, low, _ = split(rest, lambda p, n: p.y - belt(p) + 0.02)
+                if high:
+                    add(high, soft("pillar"), normal)
+                if low:
+                    upper, lower, _ = split(low, lambda p, n: p.y - belt(p) + 0.16)
+                    if upper:
+                        add(upper, soft("pk_dash" if spec["rough"] else "dash"), normal)
+                    if lower:
+                        add(lower, soft("dash_low"), normal)
+    for line in strips(edge):
+        tube(m, line, 0.008, soft("head"), 8)
     into.put(m)
 
 
-def front_posts(m, shell):
-    """A continuous trim from cowl to roof, with separate inboard and door weather seals."""
-    truck = shell.spec["rough"]
-    if truck:
-        bottom = ((.752, 1.216, -1.125), (.829, 1.203, -.953))
-        top = ((.664, 1.694, -.658), (.715, 1.694, -.598))
-    else:
-        bottom = ((.747, .896, -.89), (.787, .896, -.699))
-        top = ((.558, 1.39, -.119), (.61, 1.395, -.083))
-    for s in (-1, 1):
-        def pair(row):
-            return [V(x*s,y,z) for x,y,z in row]
-        lower, upper = pair(bottom), pair(top)
-        out = V(s*.032, .018, -.022)
-        def section(a,b):
-            d = (b-a).normalized()*.008
-            return [a+out, a+out*.15, a+d, b-d, b+out*.15, b+out]
-        m.rings([section(*lower),section(*upper)], soft("pillar"), none)
-        for j in (0,1):
-            tube(m,[lower[j]+out*.15,upper[j]+out*.15],.007,soft("rubber"))
-        # A moulded triangular sail closes the lower corner against the door top.
-        a = lower[1]
-        c = a.lerp(upper[1], .31)
-        p = a + V(.018*s,.004,.125)
-        tri = [a,p,c]
-        m.rings([tri,[v+V(s*.024,0,0) for v in tri]],soft("rubber"),none)
-        # A lip behind the glass, aligned with the mirror plane rather than the pod.
-        pos, yaw = mirror_places(shell)["MirrorRight" if s>0 else "MirrorLeft"]
-        rot = ry(yaw)
-        slab(m,pos-rot@V(0,0,.014),.184,.111,.024,.017,soft("rubber"),rot,4)
-        # Bridge the roof return to the side window above the driver.
-        edge = upper[1]
-        # One continuous door seal overlaps the front post and the side headliner.
-        start = lower[1].lerp(edge, .815 if truck else .79)
-        end = V(.722*s,1.637,-.36) if truck else V(.595*s,1.274,.054)
-        elbow = V(.717*s,1.613,-.575) if truck else V(.604*s,1.257,-.094)
-        def flange(p):
-            return [p+V(-.012*s,0,0),p+V(.018*s,0,0),p+V(.016*s,.084,0),p+V(-.012*s,.084,0)]
-        m.rings([flange(start),flange(elbow),flange(end)],soft("head"),none)
-        tube(m,[start,elbow,end],.007,soft("rubber"))
-        limit = -.02 if truck else .20
-        back = V(.714*s if truck else .585*s,edge.y-.014,limit)
-        def rail(p):
-            return [p+V(-.026*s,0,0),p+V(.02*s,0,0),p+V(.036*s,-.095,0),p+V(-.018*s,-.074,0)]
-        if not truck:
-            m.rings([rail(edge+V(0,0,-.029)),rail(back)],soft("head"),none)
-        if truck:
-            m.box((s*.81,1.066,-1.047),(.108,.373,.139),soft("pk_dash"),none,r=.012,seg=2)
-
-
 def frames(m, shell):
-    front_posts(m,shell)
+    """Rounded rubber round every pane: it closes the edge between the skin and the lining."""
     for chain in shell.glass_edges():
-        # The clipped windshield and side glass can share sliver edges. Never run a
-        # tube across the opening when a chain switches panes at the A pillar.
-        run = []
-        for p,n in chain:
-            if p.z < shell.c["windows"][0][1]+.09 and abs(p.x) > .42:
-                if len(run)>2:
-                    tube(m,run,.007,soft("rubber"))
-                run=[]
-                continue
-            pt = p-n*sunk(p.z,shell.c["screen"][0]-shell.spec["cowl"],.04,.011)
-            if not run or (pt-run[-1]).length>.075:
-                run.append(pt)
-        if len(run)>2:
-            tube(m,run,.007,soft("rubber"))
+        # along the foot of the screen it lies lower, out of the way of the road
+        foot = shell.c["screen"][0] - shell.spec["cowl"]
+        # the two cuts at the foot of the screen leave a sliver of a pane in the corner, and a step
+        # in the edge: neither gets rubber of its own
+        if len(chain) < 10:
+            continue
+        screen = shell.c["screen"][0]
+        chain = [(p, n) for p, n in chain if not (abs(p.x) > 0.60 and p.z <= screen + 0.045)]
+        pts = [p - n * sunk(p.z, foot, 0.040, 0.011) for p, n in chain]
+        thin = [pts[0]]
+        for p in pts[1:-1]:
+            if (p - thin[-1]).length > 0.10:
+                thin.append(p)
+        thin.append(pts[-1])
+        # where two cuts meet the edge doubles back on itself: the rubber runs straight past
+        i = 1
+        while i < len(thin) - 1:
+            a, b = thin[i] - thin[i - 1], thin[i + 1] - thin[i]
+            if a.length < 1e-5 or b.length < 1e-5 or a.angle(b) > 1.75 and min(a.length, b.length) < 0.12:
+                del thin[i]
+                i = max(1, i - 1)
+            else:
+                i += 1
+        if len(thin) > 2:
+            m.tube(thin, 0.0105, 8, soft("rubber"), none)
+
+
+def pillars(m, shell):
+    """A rounded end to the dash at the foot of each front pillar, up to the glass: it covers the
+    corner where the cuts of screen and side glass leave teeth in the lining."""
+    spec, c = shell.spec, shell.c
+    d = spec["dash"]
+    z = c["screen"][0] - spec["cowl"] + 0.13
+    y = table(c["belt"], z) + 0.004
+    for side in (1, -1):
+        on, _ = shell.b.hit("side", z, y - 0.03, side)
+        pillow(m, (on.x - side * 0.075, y - 0.028, z + 0.01), (0.088, 0.056, 0.20), soft("pk_dash" if spec["rough"] else "dash"),
+               0.7, 32, 16, ry(side * 0.42))
+        for k in range(3):
+            at = V(on.x - side * (0.082 + 0.004 * k), y + 0.010, z - 0.03 + 0.03 * k)
+            tube(m, [tuple(at + V(-0.028, 0, -0.008)), tuple(at + V(0.028, 0, 0.008))], 0.0035, gloss("piano"), 8)
 
 
 # ---------------------------------------------------------------- the furniture
@@ -834,7 +914,7 @@ def seat(m, shell, side):
         rod(m, [(x + dx * 0.78, y + 0.004, z - 0.23), (x + dx * 0.76, y + 0.012, z - 0.02), (x + dx * 0.78, y + 0.004, z + 0.17)],
             0.0046, cord, 6)
     for dz in (-0.12, -0.03, 0.06):
-        stitches(m, (x - 0.09, y + 0.003, z + dz), (x + 0.09, y + 0.003, z + dz), soft("stitch"), 0.008, 0.006)
+        stitches(m, (x - 0.09, y + 0.003, z + dz), (x + 0.09, y + 0.003, z + dz), soft("stitch"))
     lean = rx(0.20)
     foot = V(x, y - 0.03, z + 0.22)
 
@@ -845,7 +925,7 @@ def seat(m, shell, side):
     padded(m, at(0, 0.29, -0.045), (0.112, 0.235, 0.022), soft(middle), lean, 0.4, ((-0.13, 0.05), (-0.17, 0.035)))
     loop(m, [at(px, 0.29 + py, -0.060) for px, py in rounded_path(0.216, 0.455, 0.05)], 0.0048, cord)
     for py in (0.20, 0.31, 0.42):
-        stitches(m, at(-0.085, py, -0.0665), at(0.085, py, -0.0665), soft("stitch"), 0.008, 0.006)
+        stitches(m, at(-0.085, py, -0.0665), at(0.085, py, -0.0665), soft("stitch"))
     for dx in (-0.172, 0.172):
         padded(m, at(dx, 0.29, -0.034), (0.052, 0.275, 0.068), soft(hide), lean, 0.6, ((-0.18, 0.07),), 20, 18)
         rod(m, [at(dx * 0.80, 0.05, -0.088), at(dx * 0.76, 0.29, -0.100), at(dx * 0.80, 0.52, -0.080)], 0.0046, cord, 6)
@@ -969,8 +1049,8 @@ def doors(m, shell):
                 return V(x_of(z, y, side) - side * out, y, z)
 
             for a, b in zip(zs, zs[1:]):
-                stitches(m, near(a, arm + 0.064, 0.0015), near(b, arm + 0.064, 0.0015), soft("stitch"), 0.012, 0.008)
-                stitches(m, near(a, belt - 0.095, 0.0015), near(b, belt - 0.095, 0.0015), soft("stitch"), 0.012, 0.008)
+                stitches(m, near(a, arm + 0.064, 0.0015), near(b, arm + 0.064, 0.0015), soft("stitch"))
+                stitches(m, near(a, belt - 0.095, 0.0015), near(b, belt - 0.095, 0.0015), soft("stitch"))
             if not front:
                 continue
             # the pull handle in its recess
@@ -1010,6 +1090,14 @@ def floor_and_walls(m, shell):
         for side in (1, -1):
             panel([(side * wa, floor, a), (side * wb, floor, b), (side * shell.half_width(floor + 0.2, b, 0.035), floor + 0.2, b),
                    (side * shell.half_width(floor + 0.2, a, 0.035), floor + 0.2, a)], soft("dash_low"), (-side, 0, 0))
+    # the kick panels: the corners between the end of the dash and the front doors
+    for side in (1, -1):
+        zs2 = [z0 + 0.20 * i / 3 for i in range(4)]
+        ys2 = [floor + (table(shell.c["belt"], z0) - 0.02 - floor) * i / 4 for i in range(5)]
+        for a, b in zip(zs2, zs2[1:]):
+            for low, high in zip(ys2, ys2[1:]):
+                panel([(side * shell.half_width(y, z, 0.055), y, z) for y, z in ((low, a), (low, b), (high, b), (high, a))],
+                      soft("dash_low"), (-side, 0, 0))
     for z, facing in ((z0, 1), (z1, -1)):
         top = table(shell.c["belt"], z) - (0.06 if facing > 0 else 0.02)
         w = shell.half_width(top - 0.05, z, 0.04)
@@ -1089,6 +1177,42 @@ def flag(m, shell):
         m.put(q, V(x, y, z), rot)
 
 
+def windscreen(shell):
+    """What the glass itself shows: a tinted strip along the top and the faint image of the dash top
+    low down. The colour's alpha is the strength, fading to nothing at the edges."""
+    spec, c = shell.spec, shell.c
+    foot, top = c["screen"][0] - spec["cowl"], c["screen"][1]
+    m = Part()
+
+    def sheet(z0, z1, nz, colour, strength):
+        nx = 20
+        rows = []
+        for j in range(nz + 1):
+            v = j / nz
+            z = z0 + (z1 - z0) * v
+            run = max(0.0, min(1.0, (z - foot) / (top - foot)))
+            half = 0.72 + (0.53 - 0.72) * run
+            row = []
+            for i in range(nx + 1):
+                u = i / nx
+                x = half * (2 * u - 1)
+                y = (shell.height(x, z) or table(c["top"], z)) - 0.008
+                fade = min(1.0, min(u, 1 - u) * 7.0)
+                row.append((m.v(V(x, y, z)), round(strength(x, v) * fade * 100)))
+            rows.append(row)
+        for a, b in zip(rows, rows[1:]):
+            for i in range(nx):
+                corners = [a[i], a[i + 1], b[i + 1], b[i]]
+                m.faces.append(([k for k, _ in corners], "soft:%s" % colour, [(float(s), 0.0) for _, s in corners]))
+
+    sheet(top - 0.22, top + 0.03, 6, "tint", lambda x, v: 0.55 * min(1.0, v * 1.4))
+    # the dash top, seen in the glass above it: a little brighter over the speaker and the vents
+    sheet(foot + 0.04, foot + 0.46, 8, "glare",
+          lambda x, v: math.sin(math.pi * v) * (0.045 + 0.018 * math.exp(-((x - 0.1) / 0.1) ** 2)
+                                               + 0.014 * math.sin(x * 17.0) * math.sin(v * 9.0)))
+    return m
+
+
 def furniture(shell):
     """(sheets, fittings): the lining and floor are open sheets; every fitting is a closed solid."""
     sheets, m = Part(), Part()
@@ -1097,6 +1221,7 @@ def furniture(shell):
     cowl(sheets, shell)
     flag(sheets, shell)
     frames(m, shell)
+    pillars(m, shell)
     dashboard(m, shell)
     instruments(m, shell)
     screen_and_stack(m, shell)
@@ -1258,7 +1383,7 @@ def moving(shell):
     out["Screen"] = (rounded_glass(sc["size"][0], sc["size"][1], gloss("glass"), 0.012), sc["at"], (-sc["tilt"], sc["yaw"]))
     out["MirrorCentre"] = (rounded_glass(mi["size"][0], mi["size"][1], gloss("glass"), 0.024, True), mi["at"], (-mi["tilt"], mi["yaw"]))
     for name, (at, yaw) in mirror_places(shell).items():
-        out[name] = (rounded_glass(0.165, 0.094, gloss("glass"), 0.014, True), tuple(at), (0.0, yaw))
+        out[name] = (rounded_glass(0.165, 0.094, gloss("glass"), 0.028, True), tuple(at), (0.0, yaw))
     up = spec["arm"][0]
     for name in ("R", "L"):
         out["ArmUpper" + name] = (limb(up, 0.050, 0.038, "sleeve"), (0, 0, 0), (0.0, 0.0))
@@ -1301,6 +1426,7 @@ SURFACES = {
     "leather": "Leather", "leather_dark": "Leather", "wheel": "Leather", "perf": "Perforated",
     "seat": "Cloth", "cloth": "Cloth", "pk_seat": "Cloth", "pk_cloth": "Cloth", "sleeve": "Cloth", "cuff": "Cloth",
     "head": "Headlining", "pillar": "Headlining", "carpet": "Carpet", "grille": "Grille",
+    "tint": "Tint", "glare": "Tint",
 }
 
 
@@ -1345,7 +1471,7 @@ def to_object(name, part, tree, spec, at=(0, 0, 0), rot=(0.0, 0.0), ao=0.55):
     origin = V(*at)
     colours = []
     rng = random.Random(11)
-    for idx, mat, _ in part.faces:
+    for fi, (idx, mat, _) in enumerate(part.faces):
         colour = mat.split(":")[1]
         base = linear(COLOURS[colour])
         for i in idx:
@@ -1361,7 +1487,11 @@ def to_object(name, part, tree, spec, at=(0, 0, 0), rot=(0.0, 0.0), ao=0.55):
                 up = max(0.0, normals[i].normalized().y)
                 k = up * (0.22 if colour == "carpet" else 0.05) * (1.0 if spec["rough"] else 0.3) * (0.6 + 0.4 * math.sin(part.verts[i].x * 23 + part.verts[i].z * 31))
                 c = [a * (1 - k) + b * k for a, b in zip(c, linear(COLOURS["dust"]))]
-            colours += [c[0], c[1], c[2], 1.0]
+            alpha = 1.0
+            if colour in ("tint", "glare"):
+                # these carry their strength where others carry a texture coordinate
+                alpha = part.faces[fi][2][list(idx).index(i)][0] / 100.0
+            colours += [c[0], c[1], c[2], alpha]
     attr = data.color_attributes.new("Color", "FLOAT_COLOR", "CORNER")
     attr.data.foreach_set("color", colours)
     obj = bpy.data.objects.new(name, data)
@@ -1399,6 +1529,7 @@ def build(name, spec):
     counts = {"Cabin": to_object("Cabin", cabin, tree, spec),
               "Fittings": to_object("Fittings", fittings, tree, spec),
               "Outer": to_object("Outer", outside, None, spec, ao=0.0)}
+    counts["Glass"] = to_object("Glass", windscreen(shell), None, spec, ao=0.0)
     for part_name, (part, at, rot) in parts_.items():
         arm = part_name.startswith("Arm") or part_name.startswith(("Mirror", "Cluster", "Screen"))
         counts[part_name] = to_object(part_name, part, None if arm else tree, spec, at, rot, 0.55)
