@@ -24,6 +24,8 @@ const NEAR_STEP: float = 0.016 ## s between its moves; one with a body moves eve
 const FAR_STEP: float = 0.05 ## s between moves of the others
 const POPULATE: float = 0.25
 const SPARES: int = 2 ## hidden views kept ready of each model
+## How much the bodies are shaken on each kind of road.
+const ROUGH: Dictionary = {&"trunk": 1.0, &"primary": 1.0, &"high_street": 1.2, &"tertiary": 2.2, &"street": 1.8, &"alley": 4.0, &"unclassified": 4.5}
 const DENSITY: Dictionary = {&"trunk": 16.0, &"tertiary": 6.0, &"unclassified": 3.0,
 		&"high_street": 24.0, &"street": 9.0, &"alley": 4.0} ## per km of road
 const SPAWN_EVERY: float = 20.0 ## m between the places a vehicle may start from
@@ -1541,6 +1543,8 @@ func _process(delta: float) -> void:
 	var lag: float = (1.0 - Engine.get_physics_interpolation_fraction()) / Engine.physics_ticks_per_second
 	for v: TrafficVehicle in vehicles:
 		if v.view != null:
+			if not v.route.is_empty():
+				v.rough = ROUGH.get(net.lanes[v.route[0]].kind, 1.5)
 			(v.view as VehicleView).show_vehicle(v, eye.distance_to(v.position), v.velocity * (v.age - lag), delta)
 	_update_parked_views(eye, delta)
 	if _audio == null:

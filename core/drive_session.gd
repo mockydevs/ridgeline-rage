@@ -35,8 +35,8 @@ const MESSAGE_SECONDS: float = 3.0
 const HINT: String = "Backspace to get back on the road"
 const LEAVES: float = 1.0 ## m/s over which nobody gets out
 const REACH: float = 1.3 ## m from the side of the car at which one can get in
-const CONTROLS: String = "L: lights   Z / C: indicate   X: hazards   H: horn   V: view   F / LB: get out   Backspace / Back: back on the road   Esc / Start: pause"
-const FOOT_CONTROLS: String = "W A S D: walk   Shift / A: run   Mouse / right stick: look round   F / LB: get in   Backspace / Back: back to the car   Esc / Start: pause"
+const CONTROLS: String = "L: lights   Z / C: indicate   X: hazards   H: horn   V: view   M / D-pad right: map   F / LB: get out   Backspace / Back: back on the road   Esc / Start: pause"
+const FOOT_CONTROLS: String = "W A S D: walk   Shift / A: run   Mouse / right stick: look round   M / D-pad right: map   F / LB: get in   Backspace / Back: back to the car   Esc / Start: pause"
 const EDGE_WARNING_S: float = 6.0 ## s before the map's edge at which it is announced
 const EDGE_HINT: String = "The map ends ahead: turn round"
 const TURNED_ROUND: String = "The map ends here: you have been turned round"
@@ -56,15 +56,20 @@ var traffic: Traffic ## null on a map without roads
 var player_input: DriveInput
 var view: View = View.CHASE
 var respawns: int = 0
+var guidance: RouteGuidance ## null on a map without roads
+var guidance_hud: GuidanceHud
+var map_screen: MapScreen
 var foot: FootMode
 var plays: String = "man" ## or "woman": who gets out
 
 var _camera: ChaseCamera
 var _focus: Node3D ## what the chase camera follows
 var _hud: DriveHud
+var _overlay: CanvasLayer
 var _rear: Label
 var _rear_in := 0.0
 var _pause_menu: RideSession.PauseMenu
+var _drive_time: float = 0.0
 var _title: Label
 var _hint: Label
 var _controls: Label
@@ -135,8 +140,11 @@ func _ready() -> void:
 	add_child(foot)
 	foot.setup(map, traffic, plays)
 	foot.vitals.down.connect(_knocked_down)
+	_setup_navigation()
 	_place(start_pose())
 	_set_view(view)
+	if guidance_hud != null:
+		guidance_hud.update_view(car.global_position, _car_forward(), guidance, _drive_time)
 
 
 ## On the tarmac in the left lane, facing along it, clear of the race trail, with as much road ahead
@@ -249,14 +257,89 @@ func _place(pose: Transform3D) -> void:
 
 
 func set_paused(value: bool) -> void:
+	if value and map_screen != null and map_screen.is_open:
+		map_screen.close()
 	get_tree().paused = value
 	_hold_mouse()
 	if value:
 		_pause_menu.garage_button.visible = false
 		_pause_menu.menu_button.visible = not menu_requested.get_connections().is_empty()
 		_pause_menu.open()
+		if guidance_hud != null:
+			guidance_hud.visible = false
 	else:
 		_pause_menu.visible = false
+		if guidance_hud != null:
+			guidance_hud.visible = true
+
+
+func open_map() -> void:
+	if map_screen == null or _pause_menu.visible:
+		return
+	get_tree().paused = true
+	if guidance_hud != null:
+		guidance_hud.visible = false
+	if _hud != null:
+		_hud.visible = false
+	if _overlay != null:
+		_overlay.visible = false
+	map_screen.open(_player_at(), _player_forward())
+	_hold_mouse()
+
+
+func _on_map_closed() -> void:
+	if not _pause_menu.visible:
+		get_tree().paused = false
+		if _hud != null:
+			_hud.visible = not foot.active
+		if _overlay != null:
+			_overlay.visible = true
+		if guidance_hud != null:
+			guidance_hud.visible = true
+			guidance_hud.update_view(_player_at(), _player_forward(), guidance, _drive_time)
+	_hold_mouse()
+
+
+func _player_at() -> Vector3:
+	return foot.walker.global_position if foot.active else car.global_position
+
+
+func _player_forward() -> Vector3:
+	return -foot.walker.global_basis.z if foot.active else _car_forward()
+
+
+## The way on the small map. Somebody on foot is not led: lanes and turns are for vehicles.
+func _guide(delta: float) -> void:
+	if guidance == null or get_tree().paused:
+		return
+	_drive_time += delta
+	if not foot.active:
+		guidance.update(car.global_position, _car_forward(), _drive_time)
+	guidance_hud.update_view(_player_at(), _player_forward(), guidance, _drive_time)
+
+
+func _car_forward() -> Vector3:
+	var forward := Vector3(-car.global_basis.z.x, 0.0, -car.global_basis.z.z)
+	if forward.length_squared() < 0.01 or car.is_rolled_over():
+		return _went
+	return forward.normalized()
+
+
+func _setup_navigation() -> void:
+	if traffic == null:
+		return
+	guidance = RouteGuidance.new(traffic.net)
+	guidance_hud = GuidanceHud.new()
+	guidance_hud.name = "GuidanceHud"
+	guidance_hud.setup(map.info.half_extent, map.node is CityMap, guidance)
+	add_child(guidance_hud)
+	map_screen = MapScreen.new()
+	map_screen.name = "MapScreen"
+	map_screen.clock_fn = func() -> float: return _drive_time
+	map_screen.setup(map, guidance)
+	map_screen.picture_ready.connect(guidance_hud.set_map_texture)
+	map_screen.closed.connect(_on_map_closed)
+	add_child(map_screen)
 
 
 func _physics_process(delta: float) -> void:
@@ -450,6 +533,7 @@ func _process(delta: float) -> void:
 		_message_left -= delta
 		if _message_left <= 0.0:
 			_title.visible = false
+	_guide(delta)
 	if foot.active:
 		foot.follow(delta)
 		return
@@ -572,8 +656,15 @@ func _pose_bonnet() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if map_screen != null and map_screen.is_open:
+		return
 	var key: InputEventKey = event as InputEventKey
 	var pad: InputEventJoypadButton = event as InputEventJoypadButton
+	if (key != null and key.pressed and not key.echo and key.keycode == KEY_M) \
+			or (pad != null and pad.pressed and pad.button_index == MapScreen.TOGGLE_PAD_BUTTON):
+		open_map()
+		get_viewport().set_input_as_handled()
+		return
 	if (key != null and key.pressed and not key.echo and key.keycode == KEY_ESCAPE) \
 			or (pad != null and pad.pressed and pad.button_index == JOY_BUTTON_START):
 		set_paused(true)
@@ -590,6 +681,7 @@ func _build_overlay() -> void:
 	var overlay := CanvasLayer.new()
 	overlay.name = "Overlay"
 	overlay.layer = 11
+	_overlay = overlay
 	add_child(overlay)
 	var root := Control.new()
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
