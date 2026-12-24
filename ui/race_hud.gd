@@ -60,6 +60,9 @@ class CourseStrip extends Control:
 
 
 var course := CourseStrip.new()
+var guidance: Label
+var _last_metre := -1
+var _last_branch := -2
 var status: Label
 var note: Label
 var count: Label
@@ -92,6 +95,12 @@ func _ready() -> void:
 	root.add_child(course)
 	course.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	course.position = Vector2(root.size.x * 0.5 - CourseStrip.SPAN * 0.5, 120.0)
+	guidance = _label(26)
+	guidance.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	guidance.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	guidance.offset_top = 142.0
+	guidance.visible = false
+	root.add_child(guidance)
 	note = _label(32)
 	note.add_theme_color_override("font_color", Color(1.0, 0.85, 0.3))
 	note.set_anchors_preset(Control.PRESET_CENTER_TOP)
@@ -142,6 +151,42 @@ func _ready() -> void:
 	result.visible = false
 
 
+## These non-colliding flags leave with the race HUD, including on a return to free riding.
+func mark_finish(map: RideMap, race: RivalRace) -> void:
+	var image := Image.create(8, 16, false, Image.FORMAT_RGB8)
+	for y in 16:
+		for x in 8:
+			var colour := Color("#151824") if (x + y) % 2 == 0 else Color.WHITE
+			image.set_pixel(x, y, Color("#ffbd29") if x == 0 or x == 7 else colour)
+	var cloth := StandardMaterial3D.new()
+	cloth.albedo_texture = ImageTexture.create_from_image(image)
+	cloth.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	cloth.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var panel := QuadMesh.new()
+	panel.size = Vector2(1.2, 2.4)
+	panel.material = cloth
+	var post := CylinderMesh.new()
+	post.top_radius = 0.04
+	post.bottom_radius = 0.07
+	post.radial_segments = 8
+	post.height = 4.4
+	var center := race.line.point_at(race.finish_at)
+	var forward := race.line.direction_at(race.finish_at)
+	var right := forward.cross(Vector3.UP)
+	for side in [-1.0, 1.0]:
+		var base: Vector3 = center + right * side * (map.half_width(race.finish_at) + 0.8)
+		base.y = map.height_at(base)
+		var pole := MeshInstance3D.new()
+		pole.mesh = post
+		pole.position = base + Vector3.UP * 1.8
+		add_child(pole)
+		var flag := MeshInstance3D.new()
+		flag.mesh = panel
+		flag.transform = Transform3D(Basis(right, Vector3.UP, -forward),
+				Vector3.UP + right * side * 0.6)
+		pole.add_child(flag)
+
+
 ## Shows the race as it stands. Called every frame.
 func show_race(race: RivalRace, delta: float) -> void:
 	var counting: bool = race.state == RivalRace.State.COUNTDOWN
@@ -174,6 +219,17 @@ func show_race(race: RivalRace, delta: float) -> void:
 	course.visible = not counting and not done
 	if course.visible:
 		course.update_positions(list, race.start_at, race.finish_at)
+	if course.visible:
+		var tracker := race.tracker
+		var metre := floori(tracker.along)
+		if metre != _last_metre or tracker.branch != _last_branch:
+			_last_metre = metre
+			_last_branch = tracker.branch
+			var end := race.finish_at if tracker.branch < 0 else tracker.line().length
+			guidance.text = route_note(tracker.line(), metre, end, tracker.branch >= 0)
+	else:
+		_last_branch = -2
+	guidance.visible = course.visible and not guidance.text.is_empty()
 	var place: int = 1
 	for i: int in list.size():
 		if list[i].rider == 0:
@@ -206,6 +262,22 @@ func show_race(race: RivalRace, delta: float) -> void:
 	menu_button.disabled = _shown_for < ARM_SECONDS
 	if before < ARM_SECONDS and _shown_for >= ARM_SECONDS:
 		again_button.grab_focus()
+
+
+## Compare headings across 18 m, stopping at the end of the current route.
+static func route_note(line: RacingLine, at: float, end: float, shortcut: bool) -> String:
+	if end - at <= 35.0:
+		return "Rejoin trail" if shortcut else "Finish ahead"
+	for ahead in range(0, 61, 5):
+		var start := at + ahead
+		if start + 18.0 > end:
+			break
+		var turn := rad_to_deg(angle_difference(line.heading_at(start), line.heading_at(start + 18.0)))
+		if absf(turn) < 32.0:
+			continue
+		var side := "Right" if turn > 0.0 else "Left"
+		return "%s bend   %d m" % [side, ahead + 9] if ahead > 5 else "%s bend" % side
+	return "Shortcut" if shortcut else ""
 
 
 ## The result list, a line a rider in order.
