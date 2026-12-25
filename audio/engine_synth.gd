@@ -248,7 +248,29 @@ static func _normalised(b0: float, b1: float, b2: float, a0: float, a1: float, a
 	return PackedFloat32Array([b0 / a0, b1 / a0, b2 / a0, a1 / a0, a2 / a0])
 
 
-static func save_wav(path: String, x: PackedFloat32Array) -> Error:
+## Every second sample of a loop, for sounds with nothing to hear above 7 kHz. The filter before it
+## runs round the join, so the loop stays without a click.
+static func halved(x: PackedFloat32Array) -> PackedFloat32Array:
+	const REACH: int = 24
+	var weights := PackedFloat32Array()
+	var sum: float = 0.0
+	for k: int in range(-REACH, REACH + 1):
+		var at: float = PI * k * 0.46
+		var weight: float = (1.0 if k == 0 else sin(at) / at) * (0.5 + 0.5 * cos(PI * k / (REACH + 1.0)))
+		weights.append(weight)
+		sum += weight
+	var out := PackedFloat32Array()
+	@warning_ignore("integer_division")
+	out.resize(x.size() / 2)
+	for i: int in out.size():
+		var total: float = 0.0
+		for k: int in weights.size():
+			total += x[posmod(i * 2 + k - REACH, x.size())] * weights[k]
+		out[i] = total / sum
+	return out
+
+
+static func save_wav(path: String, x: PackedFloat32Array, rate: int = RATE) -> Error:
 	var data := PackedByteArray()
 	data.resize(x.size() * 2)
 	for i: int in x.size():
@@ -262,8 +284,8 @@ static func save_wav(path: String, x: PackedFloat32Array) -> Error:
 	file.store_32(16)
 	file.store_16(1) # PCM
 	file.store_16(1) # mono
-	file.store_32(RATE)
-	file.store_32(RATE * 2)
+	file.store_32(rate)
+	file.store_32(rate * 2)
 	file.store_16(2)
 	file.store_16(16)
 	file.store_buffer("data".to_ascii_buffer())
