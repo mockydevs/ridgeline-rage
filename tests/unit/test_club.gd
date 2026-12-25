@@ -37,6 +37,18 @@ func test_steps_on_the_beat() -> void:
 	check(not wild.press(0.0, wild.first), "one step counts once")
 
 
+func test_friends_dance_close_together() -> void:
+	for rings: Array[Vector3] in [Club.CIRCLES, BeachClub.RINGS]:
+		var places: Array[Vector4] = Club.in_rings(rings)
+		check(places.size() == (Club.DANCING if rings == Club.CIRCLES else BeachClub.DANCERS), "as many as are said to dance: %d" % places.size())
+		for one: Vector4 in places:
+			var nearest: float = INF
+			for other: Vector4 in places:
+				if other != one:
+					nearest = minf(nearest, Vector2(one.x - other.x, one.y - other.y).length())
+			check(nearest > 0.45 and nearest < 0.9, "%.2f m to the next one" % nearest)
+
+
 func test_in_and_out_of_the_club() -> void:
 	var l := (load("res://scenes/lake.tscn") as PackedScene).instantiate() as LakeSession
 	l.sampling = false
@@ -63,7 +75,9 @@ func test_in_and_out_of_the_club() -> void:
 	check(l.money == 200 - LakeSession.SODA, "a soda")
 	# A dance with every step on the beat.
 	l.known[l.folk.number(0)] = _fan()
-	l.walker.place(l.folk.people[0].global_position + Vector3(0.9, 0.05, 0.0), Vector3.LEFT)
+	# From outside the ring of friends.
+	var out: Vector3 = l.folk.people[0].global_position - l.club.global_transform * Vector3(Club.CIRCLES[0].x, 0.0, Club.CIRCLES[0].y)
+	l.walker.place(l.folk.people[0].global_position + out.normalized() * 0.6 + Vector3.UP * 0.05, -out)
 	await _press(l, func() -> void: l.wish.act = true)
 	check(l.talk != null and not l.club.dancers[0].on, "stops to talk")
 	await _press(l, func() -> void: l.wish.pick = 2)

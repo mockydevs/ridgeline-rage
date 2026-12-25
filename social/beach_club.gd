@@ -28,8 +28,6 @@ const PLACES: Array[Vector3] = [
 	Vector3(-4.8, -8.5, 70), Vector3(-5.55, -7.75, -30), Vector3(-5.35, -9.25, -120),
 	Vector3(-17.1, -2.05, 0), Vector3(-16.25, -2.05, 0), Vector3(-11.3, -2.05, 0), Vector3(-10.45, -2.05, 0), Vector3(12.2, -19.75, 180), Vector3(17.1, -19.75, 180),
 	Vector3(17.95, -19.75, 180), Vector3(12.75, -17.6, 90), Vector3(10.63, -9.97, -135), Vector3(10.63, -5.23, -45), Vector3(13, -4.25, 0)]
-const HATS: Dictionary = {"man_c": [ClubWear.Hat.BUCKET, Color(0.60, 0.04, 0.05)], "man4_c": [ClubWear.Hat.CAP, Color(0.03, 0.03, 0.035)],
-	"man2_c": [ClubWear.Hat.BUCKET, Color(0.80, 0.79, 0.74)], "man4_b": [ClubWear.Hat.CAP, Color(0.62, 0.04, 0.05)]}
 const SITS: int = 11 ## the last ones
 const STOOLS: int = 3 ## of these, the last ones, on the stools of the bar
 const HEARD: float = 130.0 ## m
@@ -180,39 +178,19 @@ func _invite(known: Dictionary) -> void:
 	folk.looks = PARTY
 	add_child(folk)
 	var spots: PackedVector3Array = []
-	var turns: Array[float] = []
-	var rings: Array[int] = []
-	for r: int in RINGS.size():
-		var many: int = int(RINGS[r].z)
-		var wide: float = 0.36 / sin(PI / many) # so that neighbours are some 0.7 m apart
-		for n: int in many:
-			var angle: float = TAU * (n + 0.35 * r) / many + 0.16 * sin(n * 5.0 + r)
-			var off := Vector3(sin(angle), 0.0, cos(angle)) * (wide + 0.07 * sin(n * 3.0 + r * 2.0))
-			spots.append(global_transform * (Vector3(RINGS[r].x, 0.0, RINGS[r].y) + off))
-			# To the friends, and half to whoever plays, who stands towards -z.
-			var looks: Vector3 = -off.normalized() + Vector3(0.0, 0.0, -0.55)
-			turns.append(atan2(-looks.x, -looks.z))
-			rings.append(r)
+	var places: Array[Vector4] = in_rings(RINGS)
+	for place: Vector4 in places:
+		spots.append(global_transform * Vector3(place.x, 0.0, place.y))
 	for spot: Vector3 in PLACES:
 		spots.append(global_transform * Vector3(spot.x, 0.0, spot.y))
 	folk.setup(&"ziwa_moto", spots, middle(), known)
 	for n: int in DANCERS:
-		folk.people[n].global_rotation.y = global_rotation.y + turns[n]
-		var dancer: Dancer = Dancer.of(folk.people[n], beat, n)
-		dancer.join(rings[n])
-		dancer.energy = 0.85 + 0.09 * (n * 7 % 5)
-		if n % 5 == 2:
-			dancer.phone = n % 2
-			ClubWear.phone(folk.people[n], n % 2)
-		dancers.append(dancer)
-		dancer.on = true
+		folk.people[n].global_rotation.y = global_rotation.y + places[n].z
+		_join(Dancer.of(folk.people[n], beat, n), n, int(places[n].w))
+	_hats()
 	for n: int in range(DANCERS, guests()):
 		folk.people[n].global_rotation.y = global_rotation.y + deg_to_rad(PLACES[n - DANCERS].z)
 		folk.people[n].motion.pastime.cramped = true
-	for n: int in guests():
-		var hat: Array = HATS.get(folk.look_of(n), [])
-		if not hat.is_empty():
-			ClubWear.hat(folk.people[n], hat[0], hat[1])
 	for n: int in range(guests() - SITS, guests()):
 		folk.people[n].seat = 0.46 if n < guests() - STOOLS else 0.76
 		folk.people[n].sitting = true
