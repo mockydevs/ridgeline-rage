@@ -88,6 +88,8 @@ void fragment() {
 const RATE: int = 22050
 const ROOM: float = 5.5 ## m behind an ambulance
 const CLEAR: float = 0.45 ## m between the side of the car and the middle of who walks by
+const REAR: float = 2.675 ## m, the back of the van itself
+const SWINGS: float = 1.95 ## rad that they open
 const OPENS := Vector2(0.68, 1.36) ## m, half the width and the height of the doors at the back
 const OWNER: StringName = &"emergency_car" ## on a view: whose paint it has
 
@@ -106,6 +108,7 @@ var _shine: OmniLight3D
 var _sound: AudioStreamPlayer3D
 var _on: bool = true
 var _doors: Array[Node3D] = []
+var _opened: Array[float] = [0.0, 0.0]
 var _row: Dictionary
 var _kind: VehicleKinds.Kind
 var _painted: VehicleView # whose body has our paint now
@@ -399,8 +402,15 @@ static func _crosses(body: Rect2, a: Vector2, b: Vector2) -> bool:
 	return false
 
 
-## The two doors at the back: 0 shut to 1 wide open.
-func open_back(k: float) -> void:
+## The edge of a door at the back that a hand takes hold of, in the world. side: -1 left, 1 right.
+func door_edge(side: float) -> Vector3:
+	var turn: float = side * smoothstep(0.0, 1.0, _opened[int(side > 0.0)]) * SWINGS
+	return global_transform * (Vector3(side * OPENS.x, 1.36, REAR + 0.03) + Basis(Vector3.UP, turn) * Vector3(-side * (OPENS.x - 0.05), 0.0, 0.035))
+
+
+## The two doors at the back, left and right: 0 shut to 1 wide open.
+func open_back(left: float, right: float) -> void:
+	_opened = [clampf(left, 0.0, 1.0), clampf(right, 0.0, 1.0)]
 	if not _has_doors():
 		return
 	if _doors.is_empty():
@@ -408,12 +418,12 @@ func open_back(k: float) -> void:
 		add_child(hollow)
 		_doors.append(hollow)
 		var sill: float = 0.80
-		_part(hollow, Vector3(OPENS.x * 2.0, OPENS.y, 0.01), Vector3(0.0, sill + OPENS.y * 0.5, back() + 0.012), Color(0.10, 0.115, 0.12))
-		_part(hollow, Vector3(OPENS.x * 1.5, 0.05, 0.01), Vector3(0.0, sill + OPENS.y - 0.12, back() + 0.018), Color(0.9, 0.95, 1.0)).emission_enabled = true
-		_part(hollow, Vector3(OPENS.x * 2.0, 0.05, 0.09), Vector3(0.0, sill - 0.02, back() + 0.03), Color(0.35, 0.36, 0.37))
+		_part(hollow, Vector3(OPENS.x * 2.0, OPENS.y, 0.01), Vector3(0.0, sill + OPENS.y * 0.5, REAR + 0.012), Color(0.10, 0.115, 0.12))
+		_part(hollow, Vector3(OPENS.x * 1.5, 0.05, 0.01), Vector3(0.0, sill + OPENS.y - 0.12, REAR + 0.018), Color(0.9, 0.95, 1.0)).emission_enabled = true
+		_part(hollow, Vector3(OPENS.x * 2.0, 0.05, 0.09), Vector3(0.0, sill - 0.02, REAR + 0.03), Color(0.35, 0.36, 0.37))
 		for side: float in [-1.0, 1.0]:
 			var hinge := Node3D.new()
-			hinge.position = Vector3(side * OPENS.x, sill, back() + 0.03)
+			hinge.position = Vector3(side * OPENS.x, sill, REAR + 0.03)
 			hinge.set_meta(&"side", side)
 			add_child(hinge)
 			_doors.append(hinge)
@@ -421,9 +431,9 @@ func open_back(k: float) -> void:
 			_part(hinge, Vector3(OPENS.x - 0.16, 0.44, 0.052), Vector3(-side * OPENS.x * 0.5, OPENS.y - 0.36, 0.0), Color(0.36, 0.41, 0.43))
 			_part(hinge, Vector3(OPENS.x - 0.01, 0.22, 0.050), Vector3(-side * OPENS.x * 0.5, 0.24, 0.0), _row["band"])
 	for door: Node3D in _doors:
-		door.visible = k > 0.0
+		door.visible = _opened[0] + _opened[1] > 0.0
 		if door.has_meta(&"side"):
-			door.rotation.y = float(door.get_meta(&"side")) * smoothstep(0.0, 1.0, k) * 1.95
+			door.rotation.y = float(door.get_meta(&"side")) * smoothstep(0.0, 1.0, _opened[int(float(door.get_meta(&"side")) > 0.0)]) * SWINGS
 
 
 func _part(on: Node3D, size: Vector3, at: Vector3, colour: Color) -> StandardMaterial3D:
@@ -440,7 +450,7 @@ func leave() -> void:
 	_on = false
 	if _has_doors():
 		vehicle.back = _kind.length * 0.5
-		open_back(0.0)
+		open_back(0.0, 0.0)
 	vehicle.goal = -1
 	vehicle.errand = PackedInt32Array()
 	vehicle.eagerness = 0.8

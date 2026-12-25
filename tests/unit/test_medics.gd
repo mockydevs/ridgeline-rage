@@ -78,6 +78,8 @@ func test_they_bind_the_wound_and_take_them_away_on_a_stretcher() -> void:
 	var stages: Dictionary = {}
 	var off: float = 0.0
 	var rides: float = 0.0
+	var shut: int = 0
+	var climbs: bool = false
 	var through: int = 0
 	var time: float = 0.0
 	while time < 150.0:
@@ -87,12 +89,16 @@ func test_they_bind_the_wound_and_take_them_away_on_a_stretcher() -> void:
 			hurt.step(1.0 / 120.0, Vector3.ZERO, null)
 		if medics.rescue != null:
 			stages[medics.rescue.stage] = true
+			if medics.rescue.stage in [Rescue.Stage.OUT, Rescue.Stage.IN, Rescue.Stage.CLIMBS] and medics.car._opened != [1.0, 1.0]:
+				shut += 1
+			if medics.rescue.stage == Rescue.Stage.CLIMBS and medics.rescue.kneels.person.global_position.y > at.y + 0.5:
+				climbs = true
 			if medics.rescue.aboard:
 				off = maxf(off, hurt.person.global_transform.origin.distance_to(medics.rescue.stretcher.bed().origin))
 				rides = maxf(rides, Errand.flat(hurt.person.global_position, at))
 		if medics.car != null and medics.car.there:
 			for one: Medics.Medic in medics.crew:
-				if one.out and medics.car.is_inside(one.person.global_position):
+				if one.out and medics.car.is_inside(one.person.global_position) and not (medics.rescue != null and medics.rescue.stage == Rescue.Stage.CLIMBS and one == medics.rescue.kneels):
 					through += 1
 		if medics.car != null:
 			car = medics.car
@@ -114,6 +120,8 @@ func test_they_bind_the_wound_and_take_them_away_on_a_stretcher() -> void:
 	check(stages.has(Rescue.Stage.LIFTS) and stages.has(Rescue.Stage.IN) and stages.has(Rescue.Stage.CLOSES), "not all of it: %s" % [stages.keys()])
 	check(hurt not in medics.folk and not hurt.person.visible, "still lies in the street")
 	check(off < 0.35 and rides > 3.0, "%.2f m from the stretcher, taken %.1f m" % [off, rides])
+	check(shut == 0, "through shut doors, in %d frames" % shut)
+	check(climbs, "nobody goes with them")
 	check(through == 0, "walks through the ambulance in %d frames" % through)
 	check(medics.car == null and medics.crew.all(func(one: Medics.Medic) -> bool: return not one.out), "they do not go home")
 	check(is_instance_valid(car) and not car._on, "the lights are still on")
@@ -154,5 +162,82 @@ func test_they_see_to_the_player_who_asks() -> void:
 	check(asked, "nobody comes to the player")
 	check(not Wounded.of(player.person).bleeds(), "the player still bleeds")
 	check(medics.car == null, "they do not go home")
+	_end()
+	await physics_steps(2)
+
+
+func test_each_injury_gets_what_it_needs() -> void:
+	await _begin()
+	var plan_of: Callable = func(one: Reaction) -> Array: return Care.plan(one).map(func(step_: Dictionary) -> StringName: return step_["do"])
+	var one: Reaction = _somebody(1, Vector3(2.0, 0.0, 3.0))
+	# A light cut in the arm: pressure and a bandage, and nothing else.
+	one.wounded = Wounded.cut(one.person, one.person.global_transform * one.person.joint("LeftLowerArm"), Vector3.RIGHT, 12.0)
+	one.wounded.wound.limb = "LeftLowerArm"
+	check(plan_of.call(one).is_empty() and Care.dressing("LeftLowerArm")["do"] == &"bandage", "too much for a scratch: %s" % [plan_of.call(one)])
+	# Much blood from a limb: a tourniquet, first of all.
+	one.wounded.wound.lost = Wounded.WEAK + 0.05
+	check(plan_of.call(one) == [&"tourniquet", &"oxygen"], "heavy bleeding: %s" % [plan_of.call(one)])
+	for limb: String in Care.LIMBS:
+		one.wounded.wound.limb = limb
+		one.wounded.wound._local = Vector3.ZERO
+		var place: Array = Care.tourniquet(one.person, one.wounded)
+		check(place[0] == limb or place[0] == Care.PARTS[limb][0], "a tourniquet on the %s for the %s" % [place[0], limb])
+		check(place[1] >= Care.JOINT, "a tourniquet on the joint of the %s" % place[0])
+	# None round a chest, a belly or a neck, and no collar over a cut neck.
+	for part: String in ["Chest", "Hips", "Neck"]:
+		one.wounded.wound.limb = part
+		check(&"tourniquet" not in plan_of.call(one), "a tourniquet round the %s" % part)
+	check(Care.dressing("Chest")["do"] == &"seal" and Care.dressing("Hips")["do"] == &"pack", "the wrong dressing")
+	one._break_leg(false)
+	one.wounded.wound.limb = "Neck"
+	check(&"collar" not in plan_of.call(one), "a collar over a cut in the neck")
+	# Hit by a vehicle: bleeding, breathing, neck, bones, in this order.
+	one.wounded.wound.limb = "RightUpperArm"
+	check(plan_of.call(one) == [&"tourniquet", &"oxygen", &"collar", &"splint"], "in the wrong order: %s" % [plan_of.call(one)])
+	for do: StringName in [&"seal", &"tourniquet", &"oxygen", &"collar", &"splint"]:
+		Care.put_on(one, do)
+	check(one.person._skeleton.get_children().filter(func(part: Node) -> bool: return part.has_meta(&"care")).size() == 5, "not all of it is to be seen")
+	one.begin_anew()
+	await tree.process_frame
+	check(one.broken == "" and not one.person._skeleton.get_children().any(func(part: Node) -> bool: return part.has_meta(&"care")), "the next one still wears it")
+	# A head that is hurt lies higher.
+	one.wounded = Wounded.cut(one.person, one.person.global_transform * one.person.joint("Head"), Vector3.RIGHT, 12.0)
+	one.wounded.wound.limb = "Head"
+	check(Care.raised(one), "a hurt head lies flat")
+	_end()
+	await physics_steps(2)
+
+
+func test_they_wait_until_it_is_safe_and_splint_a_broken_leg() -> void:
+	await _begin()
+	var hurt: Reaction = _somebody(4, Vector3(2.0, 0.0, 3.0))
+	hurt.knock(Vector3(2.0, 0.6, 0.0), at)
+	hurt._break_leg(true)
+	var fights: Array = [true]
+	medics.unsafe = func(_there: Vector3) -> bool: return fights[0]
+	var heard: PackedStringArray = []
+	medics.tells.connect(func(words: String) -> void: heard.append(words))
+	var early: int = 0
+	var waited: float = 0.0
+	var worn: int = 0
+	var time: float = 0.0
+	while time < 170.0:
+		await tree.process_frame
+		time += 1.0 / 120.0
+		if hurt in medics.folk:
+			hurt.step(1.0 / 120.0, Vector3.ZERO, null)
+		if medics.car != null and medics.car.there and fights[0]:
+			waited += 1.0 / 120.0
+			early += int(medics.crew.any(func(one: Medics.Medic) -> bool: return one.out))
+			fights[0] = waited < 4.0
+		if medics.rescue != null and medics.rescue.aboard:
+			worn = hurt.person._skeleton.get_children().filter(func(part: Node) -> bool: return part.has_meta(&"care")).size()
+		if waited > 0.0 and medics.car == null:
+			break
+	print("  broken leg in %.0f s, heard %d: %s" % [time, heard.size(), heard])
+	check(waited > 3.0 and early == 0, "they get out while there is fighting")
+	check(worn == 3, "%d of oxygen, collar and splint" % worn)
+	check(heard.size() >= 5 and heard.size() < 9 and "splint" in heard[-1], "they do not say what they do: %s" % heard)
+	check(hurt not in medics.folk, "left behind")
 	_end()
 	await physics_steps(2)

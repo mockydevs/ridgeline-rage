@@ -342,6 +342,9 @@ func _load_place(id: StringName) -> void:
 	medics.passers = passers
 	medics.streets = streets
 	medics.from = _whose_ambulance
+	medics.unsafe = _is_fighting
+	medics.hospital = _whose_hospital
+	medics.tells.connect(say)
 	medics.called.connect(say.bind("Somebody has called an ambulance."))
 	medics.arrived.connect(say.bind("The ambulance is here."))
 	_fishers = FishingBoats.new()
@@ -1959,6 +1962,19 @@ func _whose_ambulance(at: Vector3) -> StringName:
 	var services := map.get_node_or_null(^"Services") as TownServices
 	var house: Dictionary = services.nearest("hospital", map.to_local(at)) if services != null else {}
 	return &"private_ambulance" if house.get("run", "public") == "private" else &"ambulance"
+
+
+func _whose_hospital(at: Vector3) -> String:
+	var services := map.get_node_or_null(^"Services") as TownServices
+	return services.nearest("hospital", map.to_local(at)).get("title", "the hospital") if services != null else "the hospital"
+
+
+## Somebody still fights near there, or the player has a blade in the hand.
+func _is_fighting(at: Vector3) -> bool:
+	var panga: Panga = Panga.of(walker.person)
+	if panga != null and panga.drawn and walker.global_position.distance_to(at) < 25.0:
+		return true
+	return not passers._brawls.is_empty() or town._brawls.any(func(one: Brawler) -> bool: return one != null)
 
 
 func _needs_doctor() -> bool:

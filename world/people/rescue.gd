@@ -4,7 +4,7 @@ extends Node3D
 ## brings the stretcher out of the ambulance. Together they lift them on to it, push it to the doors at
 ## the back and in. Medics has the medics and the car; step() does all of it.
 
-enum Stage { OPENS, OUT, BRINGS, PARKS, STOOPS, LIFTS, RETURNS, TAKES_AWAY, LINES_UP, IN, CLOSES, DONE }
+enum Stage { OPENS, OUT, BRINGS, PARKS, STOOPS, LIFTS, RETURNS, TAKES_AWAY, LINES_UP, IN, CLIMBS, CLOSES, DONE }
 
 const REACH: float = 1.52 ## m from the middle of the stretcher to whoever pushes it
 const BEHIND: float = 1.40 ## m from the back of the car to the middle of the stretcher as it comes out
@@ -12,11 +12,14 @@ const INSIDE: float = -1.02 ## m, the same once it is in
 const RUNS: float = 2.6 ## m/s with an empty one
 const ROLLS: float = 1.45 ## m/s with somebody on it
 const BENDS: float = 0.45 ## rad they turn at once at most: it is long
-const ASIDE: float = 0.84 ## m from the middle of who lies there to the middle of the stretcher
+const ASIDE: float = 1.05 ## m from the middle of who lies there to the middle of the stretcher
 const WAITS: float = 4.2 ## m from them that the stretcher waits until its side is known
 const STRAIGHTENS: float = 0.9 ## s that they are laid straight before they are lifted
 const LIFTS: float = 2.0 ## s
-const SLIDES: float = 1.7 ## s in or out of the car
+const SWINGS: float = 1.1 ## s for one door
+const CLIMBS: float = 1.9 ## s into the car
+const FLOOR: float = 0.70 ## m, of the car
+const SLIDES: float = 2.4 ## s in or out of the car
 const LATE: float = 30.0 ## s for each step, and then it is over somehow
 
 var stage: Stage = Stage.OPENS
@@ -39,6 +42,13 @@ var _first := false # past the point from which one comes straight
 var _from: Array[Transform3D] = []
 var _straight: Array[Transform3D] = []
 var _ground: Transform3D
+var _steps: Array[Dictionary] = []
+var _planned: bool = false
+var _cared: bool = false ## all of it is done, and they may be moved
+var _works: float = 0.0 # s at one step of the care
+var _moves: float = 0.0 # s with the doors, or into the car
+var _off: float = 0.0 # m from the back of the car to the middle of the stretcher while it slides
+var _bag: Node3D # beside them while somebody kneels
 
 
 func begin(of: Medics, who: Reaction, near: Medics.Medic, far: Medics.Medic) -> void:
@@ -65,12 +75,13 @@ func stop() -> void:
 	pushes.one.sidles = false
 	kneels.one.sidles = false
 	_drop_helps()
-	if patient != null and patient.person.taken and stage >= Stage.LIFTS and (patient.tumble == null or not patient.tumble.is_down()):
+	_take_bag(false)
+	if patient != null and is_instance_valid(patient.person) and patient.person.taken and stage >= Stage.LIFTS and (patient.tumble == null or not patient.tumble.is_down()):
 		patient.person.taken = false
 		patient.person.set_process(true)
 		medics.gone(patient)
 	if car != null and is_instance_valid(car):
-		car.open_back(0.0)
+		car.open_back(0.0, 0.0)
 	stage = Stage.DONE
 
 
@@ -90,26 +101,35 @@ func step(delta: float) -> void:
 	_kneel(delta)
 	match stage:
 		Stage.OPENS:
-			if _go_to(pushes, _van(0.0, BEHIND + REACH), RUNS + 0.8, delta) and _line_up(pushes, _van(0.0, BEHIND + REACH), _van_ahead(), delta):
-				stretcher.visible = true
-				_next(Stage.OUT)
-			car.open_back(clampf((_time - 0.8) / 0.6, 0.0, 1.0))
+			if _go_to(pushes, _van(0.0, 1.5), RUNS + 0.8, delta):
+				_moves += delta
+				if _swing_doors(_moves / SWINGS, true, delta):
+					_moves = 0.0
+					stretcher.visible = true
+					_next(Stage.OUT)
 		Stage.OUT:
-			_slide(1.0 - _time / SLIDES)
-			_stay(pushes, _van(0.0, BEHIND + REACH), _van_ahead(), delta)
-			if _time > SLIDES * 0.6:
-				_take_handle()
-			if _time > SLIDES + 0.3:
+			# Hands on the end of it, and backwards with it.
+			_slide(1.0 - (_time - 0.7) / SLIDES)
+			_take_handle()
+			_stay(pushes, _van(0.0, _off + REACH), _van_ahead(), delta)
+			if _time > SLIDES + 1.0:
 				_held = true
 				_next(Stage.BRINGS)
 		Stage.BRINGS:
 			stretcher.high = move_toward(stretcher.high, Stretcher.HIGH, delta * 0.5)
-			var known: bool = kneels.helps != null and kneels.helps.stage == Helping.Stage.TAKES
+			var known: bool = kneels.helps != null
 			if known:
 				_find_place()
 				var spot: Vector3 = _spot()
 				if not _first:
-					_first = _push_to(spot - _ahead * 1.3, RUNS, 0.45, delta)
+					# Not over them: round on the side where it is to stand.
+					var to: Vector3 = spot - _ahead * 1.3
+					var here: Vector3 = pushes.person.global_position
+					var near: Vector3 = Geometry3D.get_closest_point_to_segment(_middle, here, to)
+					if Errand.flat(near, _middle) < 1.6 and (here - _middle).dot(-_beside) < ASIDE:
+						_push_to(_middle - _beside * 2.9 - _ahead * 0.6, RUNS, 0.2, delta)
+					else:
+						_first = _push_to(to, RUNS, 0.45, delta)
 				elif _push_to(spot - _ahead * 0.35, ROLLS, 0.35, delta):
 					_next(Stage.PARKS)
 			elif Errand.flat(pushes.person.global_position, patient.person.global_position) > WAITS + REACH:
@@ -123,9 +143,8 @@ func step(delta: float) -> void:
 				_hands[0].let_go()
 				_next(Stage.STOOPS)
 		Stage.STOOPS:
-			var cut: Wounded = Wounded.of(patient.person)
 			var there: bool = _line_up(pushes, _end(_middle), _ahead, delta)
-			if there and (cut == null or not cut.bleeds()):
+			if there and _cared:
 				_take_up()
 				_next(Stage.LIFTS)
 		Stage.LIFTS:
@@ -138,6 +157,7 @@ func step(delta: float) -> void:
 				if stretcher.high >= Stretcher.HIGH:
 					_held = true
 					_next(Stage.TAKES_AWAY)
+					medics.tell("Lying flat, strapped in and under a blanket: whoever has lost blood must not get cold." if stretcher.raised == 0.0 else "The head a little higher, strapped in, and a blanket against the cold.")
 			_accompany(delta)
 		Stage.TAKES_AWAY:
 			if not _first:
@@ -153,22 +173,27 @@ func step(delta: float) -> void:
 		Stage.IN:
 			var k: float = _time / SLIDES
 			_slide(k)
-			_stay(pushes, _van(0.0, BEHIND + REACH - minf(k, 1.0) * 1.7), _van_ahead(), delta)
-			if k > 0.62:
-				_hands[0].let_go()
+			_stay(pushes, _van(0.0, _off + REACH), _van_ahead(), delta)
 			_accompany(delta)
-			if k >= 1.0:
+			if k >= 1.15:
+				_hands[0].let_go()
+				medics.tell("To %s: %s." % [medics.hospital.call(patient.person.global_position) if medics.hospital.is_valid() else "the hospital", Care.report(patient)])
+				_moves = 0.0
+				_next(Stage.CLIMBS)
+		Stage.CLIMBS:
+			# One goes with them, and looks after them on the way.
+			_stay(pushes, _van(1.45 * _free_side(), 1.35), _van_ahead(), delta)
+			if _climb(delta):
 				stretcher.visible = false
 				patient.person.taken = false
 				patient.person.set_process(true)
 				medics.gone(patient)
 				aboard = false
+				_moves = 0.0
 				_next(Stage.CLOSES)
 		Stage.CLOSES:
-			car.open_back(1.0 - _time / 0.7)
-			_stay(pushes, _van(0.0, 1.25), _van_ahead(), delta)
-			_accompany(delta)
-			if _time > 0.8:
+			_moves += delta
+			if _swing_doors(_moves / SWINGS, false, delta):
 				stop()
 				return
 	if _held:
@@ -177,7 +202,9 @@ func step(delta: float) -> void:
 	if _hands[0].holds and stage != Stage.LIFTS:
 		_hands[0].grips = stretcher.grips()
 	if aboard and stage != Stage.LIFTS:
+		stretcher.leans = move_toward(stretcher.leans, stretcher.raised, delta * 0.6)
 		patient.person.global_transform = stretcher.bed()
+		_sit_up(stretcher.leans * Stretcher.RAISED)
 
 
 ## A place behind the car: across, and m from its back.
@@ -202,8 +229,55 @@ func _slide(k: float) -> void:
 	k = clampf(k, 0.0, 1.0)
 	var at: Vector3 = _van(0.0, lerpf(BEHIND, INSIDE, smoothstep(0.0, 1.0, k)))
 	stretcher.global_transform = Transform3D(Basis.looking_at(_van_ahead()), at)
+	_off = lerpf(BEHIND, INSIDE, smoothstep(0.0, 1.0, k))
 	stretcher.high = Stretcher.HIGH
 	stretcher.fold = smoothstep(0.12, 0.42, k)
+
+
+## One door after the other, by hand; true once both are open, or shut. k: how far, one door for each 1.
+func _swing_doors(k: float, opens: bool, delta: float) -> bool:
+	var ks: Array[float] = [clampf(k - 0.35, 0.0, 1.0), clampf(k - 1.75, 0.0, 1.0)]
+	if not opens:
+		ks = [1.0 - ks[0], 1.0 - ks[1]]
+	car.open_back(ks[0], ks[1])
+	var side: float = -1.0 if k < 1.4 else 1.0
+	var wide: float = smoothstep(0.0, 1.0, ks[int(side > 0.0)])
+	_stay(pushes, _van(side * lerpf(0.20, 0.75, wide), lerpf(0.68, 1.22, wide)), _van_ahead(), delta)
+	var at: Vector3 = car.door_edge(side)
+	_hands[0].holds = k < 2.7
+	_hands[0].under = false
+	_hands[0].deep = 0.0
+	var across: Vector3 = car.vehicle.basis.x * 0.05
+	_hands[0].grips = [at - across, at + across + Vector3.DOWN * 0.16]
+	return k > 3.0
+
+
+## Up into the car after the stretcher, bent under the roof and with a hand on each door frame.
+func _climb(delta: float) -> bool:
+	var medic: Medics.Medic = kneels
+	if _moves == 0.0:
+		if not _go_to(medic, _van(0.0, 0.95), 1.6, delta) or not _line_up(medic, _van(0.0, 0.75), _van_ahead(), delta):
+			return false
+	_moves += delta
+	var k: float = _moves / CLIMBS
+	_stay(medic, _van(0.0, lerpf(0.70, -1.15, smoothstep(0.1, 1.0, k))), _van_ahead(), delta)
+	medic.person.global_position.y += FLOOR * smoothstep(0.18, 0.55, k)
+	_hands[1].holds = k < 0.75
+	_hands[1].under = false
+	_hands[1].deep = smoothstep(0.0, 0.35, k)
+	_hands[1].grips = [_van(-0.62, 0.05) + Vector3.UP * 1.45, _van(0.62, 0.05) + Vector3.UP * 1.45]
+	if k < 1.0:
+		return false
+	_hands[1].let_go()
+	medic.one.sidles = false
+	medics.climbs_in(medic)
+	return true
+
+
+## The side of the car on which nobody waits to climb in.
+func _free_side() -> float:
+	var across: float = (kneels.person.global_position - car.vehicle.position).dot(car.vehicle.basis.x)
+	return -1.0 if across > 0.0 else 1.0
 
 
 func _take_handle() -> void:
@@ -264,7 +338,7 @@ func _stay(medic: Medics.Medic, to: Vector3, ahead: Vector3, delta: float) -> vo
 	var way: Vector3 = to - medic.person.global_position
 	way.y = 0.0
 	medic.one.sidles = true
-	medic.one.step(delta, (way * 3.0).limit_length(1.1), null, atan2(-ahead.x, -ahead.z))
+	medic.one.step(delta, (way * 3.2).limit_length(1.5), null, atan2(-ahead.x, -ahead.z))
 
 
 func _joint(bone: String) -> Vector3:
@@ -284,11 +358,63 @@ func _kneel(delta: float) -> void:
 		var to: Vector3 = patient.person.global_position
 		if Errand.flat(to, kneels.person.global_position) < Medics.BEGINS:
 			kneels.helps = Helping.begin(one, patient, one.way_to(to))
+			kneels.helps.dresses = _dress
 		else:
 			one.step(delta, medics.towards(kneels, to, Medics.HURRIES, delta), null)
 			return
 	kneels.helps.keeps = true
+	if kneels.helps.stage == Helping.Stage.TAKES:
+		_care(delta)
 	one.step(delta, kneels.helps.wish(), null, kneels.helps.face())
+
+
+## What bleeds first, then one thing after the other.
+func _care(delta: float) -> void:
+	if not _planned:
+		_planned = true
+		_take_bag(true)
+		_steps = Care.plan(patient)
+		FaceLife.of(kneels.person).say("Unanisikia? Tulia, tuko hapa.")
+		if patient.wounded != null and patient.wounded.bleeds():
+			medics.tell(Care.dressing(patient.wounded.wound.limb)["words"])
+	if patient.wounded != null and patient.wounded.bleeds() or kneels.helps._hold < 1.0 or _cared:
+		return
+	if _steps.is_empty():
+		_cared = true
+		kneels.helps.works_at = Vector3.INF
+		return
+	var step_: Dictionary = _steps[0]
+	if _works == 0.0:
+		medics.tell(step_["words"])
+	_works += delta
+	kneels.helps.works_at = _joint(step_["bone"])
+	if step_["do"] == &"splint":
+		kneels.helps.works_at = _joint(step_["bone"]).lerp(_joint(Care.PARTS[step_["bone"]][1]), 0.3)
+	if _works > float(step_["secs"]):
+		Care.put_on(patient, step_["do"])
+		_steps.pop_front()
+		_works = 0.0
+
+
+func _dress() -> void:
+	Care.put_on(patient, Care.dressing(patient.wounded.wound.limb)["do"])
+
+
+## The rucksack stands open beside them, or is on the back again.
+func _take_bag(off: bool) -> void:
+	var back: Node3D = kneels.person._skeleton.get_node_or_null(^"Bag")
+	if back != null:
+		back.visible = not off
+	if off and _bag == null:
+		_bag = Medics.bag_()
+		add_child(_bag)
+		var way: Vector3 = kneels.person.global_basis.x.normalized()
+		var at: Vector3 = kneels.person.global_position + way * 0.62
+		at.y = _level(at) + 0.19
+		_bag.global_transform = Transform3D(Basis(Vector3.UP, kneels.person.rotation.y + 0.5), at)
+	elif not off and _bag != null:
+		_bag.queue_free()
+		_bag = null
 
 
 func _drop_helps() -> void:
@@ -348,7 +474,19 @@ func _take_up() -> void:
 	person.set_process(false)
 	person.global_transform = _ground
 	tumble._player.apply(skeleton, _from)
+	stretcher.raised = float(Care.raised(patient))
+	_take_bag(false)
 	stretcher.head = -1.0 if _head.dot(_ahead) > 0.0 else 1.0
+
+
+## The upper body goes up with the bed under it.
+func _sit_up(by: float) -> void:
+	if by <= 0.0:
+		return
+	var skeleton: Skeleton3D = patient.person._skeleton
+	var bone: int = patient.person._bones["Spine"][0]
+	var above: Basis = skeleton.get_bone_global_pose(skeleton.get_bone_parent(bone)).basis.orthonormalized()
+	skeleton.set_bone_pose_rotation(bone, (above.inverse() * Basis(Vector3.RIGHT, -by) * above).get_rotation_quaternion() * _straight[bone].basis.get_rotation_quaternion())
 
 
 func _lift(delta: float) -> void:

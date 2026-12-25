@@ -17,12 +17,16 @@ const ASKS: float = 0.9 ## s they stand together before the hands let go
 const BINDS: float = 4.0 ## s that they press on a wound and tie it first
 const PATIENCE: float = 14.0 ## s after which whoever has not got there gives up
 const LOW: Vector2 = Vector2(1.05, 0.35) ## m over the ground of the chest: from here on down one bends, and there as deep as one can
+const WORKS: float = 0.50 ## m from what both hands are busy with
+const KNEELS: float = 1.36 ## times as deep as for a moment, for whoever stays down
 const HOLDS: float = 0.055 ## m from the wrist's line to the middle of an arm that is held
 
 var helper: Reaction
 var down: Reaction
 var stage: Stage = Stage.COMES
 var over: bool = false ## done; whoever began it frees it
+var dresses: Callable ## what is done about the wound instead of a cloth round it
+var works_at := Vector3.INF ## where both hands are busy, once nothing bleeds any more
 var keeps: bool = false ## stays down with them, for somebody else is coming
 
 var _beside := Vector3.ZERO # from the chest to the helper, level, in the world
@@ -73,6 +77,10 @@ func _joint(bone: String) -> Vector3:
 
 
 func _place() -> Vector3:
+	if works_at != Vector3.INF:
+		var beside: Vector3 = works_at + _beside * WORKS
+		beside.y = person.global_position.y
+		return beside
 	var chest: Vector3 = _joint("UpperChest")
 	var far: float = BESIDE.y if stage == Stage.STANDS else BESIDE.x
 	if stage != Stage.STANDS:
@@ -106,7 +114,7 @@ func wish() -> Vector3:
 
 ## The heading that has them in front.
 func face() -> float:
-	var way: Vector3 = _joint("UpperChest") - person.global_position
+	var way: Vector3 = (_joint("UpperChest") if works_at == Vector3.INF else works_at) - person.global_position
 	return atan2(-way.x, -way.z)
 
 
@@ -139,7 +147,10 @@ func _process(delta: float) -> void:
 			var cut: Wounded = Wounded.of(down.person)
 			if cut != null and cut.bleeds():
 				if _time > BINDS:
-					cut.bind()
+					if dresses.is_valid():
+						dresses.call()
+					else:
+						cut.bind()
 					_time = TAKES
 			elif _time > TAKES + 0.35 and not keeps:
 				if down.tumble != null:
@@ -161,7 +172,7 @@ func _process(delta: float) -> void:
 	_hold = move_toward(_hold, float(holds), delta / TAKES)
 	var ground: float = person.global_position.y
 	var low: float = clampf(inverse_lerp(LOW.x, LOW.y, _joint("UpperChest").y - ground), 0.0, 1.0) if holds else 0.0
-	_deep = lerpf(_deep, low, 1.0 - exp(-5.5 * delta))
+	_deep = lerpf(_deep, low * (KNEELS if keeps else 1.0), 1.0 - exp(-5.5 * delta))
 	if stage == Stage.LETS_GO and _hold <= 0.0 and _deep < 0.01:
 		over = true
 		person.motion.hands.forget()
@@ -176,7 +187,7 @@ func _process(delta: float) -> void:
 	_whole.clear()
 	go_down(_deep)
 	_read()
-	_bowed = lerpf(_bowed, 0.22 if stage >= Stage.LIFTS else 0.42, 1.0 - exp(-4.0 * delta))
+	_bowed = lerpf(_bowed, 0.22 if stage >= Stage.LIFTS else (0.62 if keeps else 0.42), 1.0 - exp(-4.0 * delta))
 	_incline(_bowed * _deep, 0.0)
 	var grips: Array[Vector3] = _grips()
 	for side: int in 2:
@@ -216,6 +227,10 @@ func _grips() -> Array[Vector3]:
 	if stage == Stage.TAKES and cut != null and cut.bleeds():
 		there[_hand] = mine * cut.wound.place()
 		there[1 - _hand] = there[_hand] + Vector3(0.05, 0.03, 0.0)
+	elif works_at != Vector3.INF:
+		var busy: float = _time * 4.0
+		there[0] = mine * works_at + Vector3(-0.05 + 0.015 * sin(busy), 0.03, 0.012 * cos(busy))
+		there[1] = mine * works_at + Vector3(0.05 - 0.015 * sin(busy), 0.03, -0.012 * cos(busy))
 	return there
 
 

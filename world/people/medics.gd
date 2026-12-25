@@ -6,6 +6,7 @@ extends Node3D
 
 signal called ## somebody has phoned for them
 signal arrived ## they are here
+signal tells(words: String) ## what they are doing, for whoever is near
 
 const LOOKS: Array[String] = ["woman3_c", "man4_c"]
 const CALLS: Vector2 = Vector2(3.0, 6.0) ## s until somebody has phoned
@@ -23,6 +24,8 @@ const BEGINS: float = 2.6 ## m from which the work is begun
 const TREATS: float = 2.4 ## m within which the player can ask them
 const DOORS: float = 0.8 ## s from one who gets out to the next
 const GIVES_UP: float = 25.0 ## s on the way to somebody they cannot reach
+const HEARD: float = 20.0 ## m from which the player hears what they say
+const SAFE: float = 45.0 ## s that they wait for a fight to end
 const LATE: float = 40.0 ## s for the way back to the car
 const WEAK: float = 0.05 ## lost blood that is worth a look
 const HOLDS_ON: float = Wounded.DEADLY - 0.06 ## lost at most while they are on their way: somebody is with them
@@ -45,6 +48,8 @@ var town: TownLife
 var passers: Passers
 var streets: Callable ## () -> Traffic or null
 var from: Callable ## (Vector3) -> StringName: whose ambulance comes there, see EmergencyCar.SERVICES
+var unsafe: Callable ## (Vector3) -> bool: there is still fighting, and they wait in the car
+var hospital: Callable ## (Vector3) -> String: where they take somebody
 var car: EmergencyCar
 var crew: Array[Medic] = []
 var ways := TownWays.new()
@@ -57,6 +62,7 @@ var _rests: float = 0.0
 var _aboard: int = 0
 var _steps_out: float = 0.0
 var _goes_home: float = 0.0
+var _waits: float = 0.0 # s in the car because it is not safe
 var _full: bool = false # somebody is in the car already
 var _lain: Dictionary = {} # Reaction -> s on the ground
 var _done: Dictionary = {} # Reaction -> whom they could not help or have helped, until the car has gone
@@ -86,6 +92,8 @@ func needs(one: Reaction) -> bool:
 	if one.dead or not is_instance_valid(one.person) or not one.person.visible or _done.has(one):
 		return false
 	if one.wounded != null and (one.wounded.bleeds() or one.wounded.wound.lost > WEAK):
+		return true
+	if one.broken != "":
 		return true
 	return one.mood == Reaction.Mood.DOWN and float(_lain.get(one, 0.0)) > LIES
 
@@ -117,6 +125,13 @@ func free_near(at: Vector3) -> Medic:
 func treat(medic: Medic) -> void:
 	medic.patient = null
 	medic.binds = Binding.begin(medic.one, Wounded.of(player.person))
+
+
+## Says that, if the player is near enough.
+func tell(words: String) -> void:
+	var at: Vector3 = car.vehicle.position if car != null and is_instance_valid(car) else _at
+	if is_instance_valid(player) and minf(player.global_position.distance_to(at), player.global_position.distance_to(_at)) < HEARD:
+		tells.emit(words)
 
 
 ## Nobody is needed any more, or the place is left.
@@ -212,6 +227,7 @@ func _send_for() -> void:
 		return
 	_done.clear()
 	_full = false
+	_waits = 0.0
 	_goes_home = 0.0
 	car.arrived.connect(func(_doors: Array[Vector3]) -> void:
 		_aboard = LOOKS.size()
@@ -224,6 +240,14 @@ func _send_for() -> void:
 func _get_out(delta: float) -> void:
 	_steps_out -= delta
 	if _aboard <= 0 or _steps_out > 0.0:
+		return
+	if _aboard == LOOKS.size() and unsafe.is_valid() and unsafe.call(_at):
+		# Nobody is helped by a medic who gets hurt as well.
+		if _waits == 0.0:
+			tell("The medics wait in the ambulance until it is safe.")
+		_waits += maxf(delta, 0.001)
+		if _waits > SAFE:
+			stand_down()
 		return
 	_steps_out = DOORS
 	_aboard -= 1
@@ -475,6 +499,11 @@ func _leave(medic: Medic) -> void:
 	medic.time = 0.0
 
 
+## In the back of the ambulance, with whoever is hurt.
+func climbs_in(medic: Medic) -> void:
+	_dismiss(medic)
+
+
 func _dismiss(medic: Medic) -> void:
 	if medic.helps != null:
 		medic.helps.give_up()
@@ -519,19 +548,29 @@ func _hire() -> void:
 ## What they bring is on the back, so that both hands are free.
 func _give_bag(person: Person) -> void:
 	var back := BoneAttachment3D.new()
+	back.name = "Bag"
 	back.bone_name = "UpperChest"
 	person._skeleton.add_child(back)
 	var rest: Transform3D = person._bones["UpperChest"][2]
-	for part: Array in [[Vector3(0.29, 0.38, 0.13), Vector3(0.0, -0.05, 0.185), Color(0.62, 0.09, 0.05), 0.75],
-			[Vector3(0.21, 0.17, 0.05), Vector3(0.0, -0.11, 0.270), Color(0.55, 0.075, 0.04), 0.75],
-			[Vector3(0.296, 0.028, 0.136), Vector3(0.0, 0.055, 0.185), Color(0.82, 0.84, 0.82), 0.3]]:
-		var box := MeshInstance3D.new()
+	var bag: Node3D = bag_()
+	bag.transform = rest.affine_inverse() * Transform3D(Basis.IDENTITY, rest.origin + Vector3(0.0, -0.05, 0.185))
+	back.add_child(bag)
+
+
+## A rucksack with the things they need; its back is where -Z is.
+static func bag_() -> Node3D:
+	var bag := Node3D.new()
+	for part: Array in [[Vector3(0.29, 0.38, 0.13), Vector3.ZERO, Color(0.62, 0.09, 0.05), 0.75],
+			[Vector3(0.21, 0.17, 0.05), Vector3(0.0, -0.06, 0.085), Color(0.55, 0.075, 0.04), 0.75],
+			[Vector3(0.296, 0.028, 0.136), Vector3(0.0, 0.105, 0.0), Color(0.82, 0.84, 0.82), 0.3]]:
 		var mesh := BoxMesh.new()
 		mesh.size = part[0]
 		var look := StandardMaterial3D.new()
 		look.albedo_color = part[2]
 		look.roughness = part[3]
 		mesh.material = look
+		var box := MeshInstance3D.new()
 		box.mesh = mesh
-		box.transform = rest.affine_inverse() * Transform3D(Basis.IDENTITY, rest.origin + part[1])
-		back.add_child(box)
+		box.position = part[1]
+		bag.add_child(box)
+	return bag

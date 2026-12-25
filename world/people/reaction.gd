@@ -19,6 +19,8 @@ const RUNS: Vector2 = Vector2(4.1, 5.2)
 const FELLS: float = 3.4 ## m/s at which a vehicle knocks somebody over
 const FALTERS: float = 3.2 ## m/s^2 with which somebody pushed catches their balance
 const SHOVED: float = 2.6 ## m/s at most that a push gives
+const BREAKS: float = 7.5 ## m/s at which it breaks a leg
+const COPES: float = 200.0 ## s after which one with a broken leg gets away somehow, if nobody comes
 const TURNS: float = 4.6 ## rad/s
 const CALMS: float = 0.07 ## of fright, per second
 const LIMIT: float = 1.0 ## fright at which one runs
@@ -41,6 +43,8 @@ var vitals := Vitals.new()
 var temper: float = 0.5 ## 0 gives way to 1 hits back
 var might: float = 1.0 ## 0.6 weak to 1.6 strong
 var dead: bool = false
+var broken: String = "" ## the bone of a leg that a vehicle broke: they stay down until somebody takes them away
+var _lies: float = 0.0 # s with it
 var falls: int = 0 ## how often they were beaten down
 var sidles: bool = false ## small steps without turning away from what they face; or held by somebody
 
@@ -126,6 +130,13 @@ func step(delta: float, wish: Vector3, around: Commotion, face: float = INF) -> 
 		_weaken()
 	if mood == Mood.DOWN:
 		velocity = Vector3.ZERO
+		if broken != "":
+			_lies += delta
+			pain = 1.0
+			if tumble != null and not dead:
+				tumble.for_good = _lies < COPES
+			if _lies >= COPES:
+				broken = ""
 		return
 	delta = minf(delta, 0.05)
 	_thinks -= delta
@@ -264,6 +275,13 @@ func knock(way: Vector3, from: Vector3) -> void:
 	tumble.fall(way, spin + Vector3.UP * _side * _random.randf_range(0.2, 1.4))
 
 
+func _break_leg(right: bool) -> void:
+	broken = "RightLowerLeg" if right else "LeftLowerLeg"
+	_lies = 0.0
+	if tumble != null:
+		tumble.for_good = true
+
+
 ## They do not get up again.
 func die() -> void:
 	dead = true
@@ -278,6 +296,8 @@ func die() -> void:
 func begin_anew() -> void:
 	dead = false
 	falls = 0
+	broken = ""
+	Care.clear(person)
 	wounded = null
 	Wounded.clear(person)
 	vitals.restore()
@@ -428,6 +448,8 @@ func _touch(around: Commotion) -> void:
 			continue
 		if not mover.walks and hard > FELLS:
 			knock(mover.velocity * 0.72 + off * minf(hard * 0.25, 2.0) + Vector3.UP * minf(hard * 0.16, 2.2), mover.at)
+			if mover.velocity.length() > BREAKS and hard > BREAKS * 0.6:
+				_break_leg(across.dot(person.global_basis.x) * signf(aside) < 0.0)
 			around.noise(person.global_position, Commotion.KNOCK)
 			return
 		_touched = 0.35
