@@ -32,7 +32,11 @@
 			{"kind": "zebra", "at": [890, -1375], "roam": 100, "water": [894, -1521], "count": 12},
 			{"kind": "pride", "at": [304, -933], "roam": 80, "count": 5, "mane": 1},
 			{"kind": "zebra", "at": [-30, -590], "roam": 120, "count": 14},
-			{"kind": "zebra", "at": [215, 640], "roam": 90, "water": [165, 512], "count": 10}
+			{"kind": "zebra", "at": [215, 640], "roam": 90, "water": [165, 512], "count": 10},
+			{"kind": "giraffe", "at": [1578, -212], "roam": 90, "count": 5},
+			{"kind": "giraffe", "at": [1186, -905], "roam": 110, "count": 7},
+			{"kind": "buffalo", "at": [-590, -246], "roam": 80, "count": 14},
+			{"kind": "buffalo", "at": [-104, 150], "roam": 80, "count": 9}
 		]
 	},
 	"look": {
