@@ -5,13 +5,14 @@ extends Node3D
 ## places for hundreds and there are only MOST of them, who take the places nearest the viewer.
 ## Nobody appears or goes close by, unless the viewer has only just come.
 
-const MOST: int = 10
+const MOST: int = 16
 const NEAR: float = 80.0 ## m within which places are taken
 const GONE: float = 95.0 ## m at which one is left again
 const UNSEEN: float = 32.0 ## m nearer than which nobody appears
 const PACE: float = 1.15 ## m/s
 const REACH: float = 2.7 ## m from whoever sells, across the table
-const LOOKS: Array[String] = ["woman2", "man5", "woman4_b", "man4", "woman3", "man7_b", "woman2_b", "man6", "woman4", "man2_b"]
+const LOOKS: Array[String] = ["woman2", "man5", "woman4_b", "man4", "woman3", "man7_b", "woman2_b", "man6", "woman4", "man2_b",
+	"woman3_b", "man3", "woman5", "man4_b", "woman6", "man6_b"]
 const CALLS: Array[StringName] = [&"karibu_mteja", &"freshi", &"bei", &"karibu", &"karibu_tena"]
 const HELPS: float = 16.0 ## m from which somebody comes to help one who was knocked over
 const STARES: float = 13.0 ## m within which the others turn to them

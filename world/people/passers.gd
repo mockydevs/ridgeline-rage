@@ -9,9 +9,10 @@ signal hits_back(damage: float, from: Vector3)
 signal offended(at: Vector3, seen_by: int, down: bool)
 signal killed(at: Vector3, seen_by: int)
 
-const MOST: int = 130
-const NEAR: float = 125.0 ## m within which they are
-const GONE: float = 150.0
+const MOST: int = 300
+const ROOM: float = 4.0 ## m of pavement for each of them, at least
+const NEAR: float = 115.0 ## m within which they are
+const GONE: float = 140.0
 const UNSEEN: float = 70.0 ## m nearer than which nobody appears before the viewer's eyes
 const BEHIND: float = 25.0 ## m nearer than which nobody appears at all
 const REAL: float = 13.0 ## m at which somebody becomes a Person
@@ -26,6 +27,9 @@ const LEFT: float = 70.0 ## m from which whoever lies there or bleeds is seen no
 const SHUNS: float = 9.0 ## m from a fight at which whoever comes towards it turns back
 const SHUNS_FOR: float = 6.0 ## s after the last blow
 const AGAIN: float = 0.5 ## s after which a fight that goes on frightens those beside it again
+const TALKS: float = 0.13 ## how many who come are a few who stand and talk
+const TALKS_FOR := Vector2(25.0, 140.0) ## s
+const HUDDLE: float = 0.52 ## m from their middle
 const ELBOWS: float = 1.5 ## m that two who fight the same one keep between them
 const TURNS: int = 3 ## frames between two steps of those far off
 const LOOKS: Array[String] = ["woman4_c", "man4", "woman2", "man3_c", "woman_b", "man2_b", "woman3_c", "man6", "woman2_b", "man7_b", "woman4", "man_b", "woman5_b", "man5"]
@@ -49,6 +53,8 @@ class Passer:
 	var off := Vector3.ZERO ## m from where the way has them
 	var face: float = INF
 	var at := Vector3.ZERO
+	var stands := Vector3.INF ## where they talk with others, off the way
+	var turned: float = 0.0 ## the way they face there
 
 
 var ways: Array[PackedVector3Array] = [] ## the middle of each pavement, with the height of the ground
@@ -57,6 +63,7 @@ var share: float = 1.0 ## of MOST; fewer at night
 var around: Commotion ## what the real ones mind
 var player: Walker
 var _map: CityMap
+var _yards: TownYards
 var _trouble := Vector3.INF # where there is a fight, as they see it on their map
 var _troubled: float = 0.0 # s it still keeps them away
 var _again: float = 0.0
@@ -79,6 +86,7 @@ var _next: float = 0.0
 ## lots: where kiosks, poles and heaps stand, or null.
 func setup(map: CityMap, yards: TownYards) -> void:
 	_map = map
+	_yards = yards
 	_random.seed = 90210
 	var things: Dictionary = _things(map, yards)
 	for street: Dictionary in map.streets():
@@ -223,8 +231,7 @@ func gather(eye: Vector3, at_once: bool = false) -> void:
 			places.append_array(_cells.get(middle + Vector2i(x, z), []))
 	if places.is_empty():
 		return
-	# No more than there is room for: somebody every 9 m at most.
-	wanted = mini(wanted, int(places.size() * STEP / 9.0))
+	wanted = mini(wanted, int(places.size() * STEP / ROOM))
 	var camera: Camera3D = get_viewport().get_camera_3d() if is_inside_tree() else null
 	for attempt: int in 60 if not at_once else 2500:
 		if walkers.size() >= wanted:
@@ -236,11 +243,44 @@ func gather(eye: Vector3, at_once: bool = false) -> void:
 		var away: float = at.distance_to(here)
 		if away > NEAR or not at_once and (away < BEHIND or away < UNSEEN and camera != null and camera.is_position_in_frustum(_map.to_global(at + Vector3.UP))):
 			continue
+		if _random.randf() < TALKS and _huddle(place[0], place[1], wanted - walkers.size()):
+			continue
 		var pace: float = _random.randf_range(1.0, 1.5)
 		var ahead: float = 1.0 if _random.randf() < 0.5 else -1.0
 		_add(place[0], place[1] * STEP, ahead, pace, APART)
 		if _random.randf() < 0.32 and walkers.size() < wanted:
 			_add(place[0], place[1] * STEP + _random.randf_range(-0.15, 0.15), ahead, pace, APART - 0.62)
+
+
+## Two to four who stand beside the pavement and talk, turned to one another.
+func _huddle(way: int, point: int, most: int) -> bool:
+	var line: PackedVector3Array = ways[way]
+	if point + 1 >= line.size() or most < 2:
+		return false
+	var run: Vector3 = (line[point + 1] - line[point]).normalized()
+	var out := Vector3(run.z, 0.0, -run.x)
+	if _map.road_clearance(line[point] - out) > _map.road_clearance(line[point] + out):
+		out = -out
+	var middle: Vector3 = line[point] + out * 1.35
+	for other: Passer in walkers:
+		if other.stands != Vector3.INF and other.at.distance_squared_to(middle) < 16.0:
+			return false
+	if _map.road_clearance(middle) < 1.1 or not _yards._is_open(Vector2(middle.x, middle.z), 0.15, true):
+		return false
+	middle.y = _map.to_local(Vector3(0.0, _map.height_at(_map.to_global(middle)), 0.0)).y
+	var count: int = mini(_random.randi_range(2, 4), most)
+	var first: float = _random.randf() * TAU
+	var ends: float = _random.randf_range(TALKS_FOR.x, TALKS_FOR.y)
+	for n: int in count:
+		_add(way, point * STEP, 1.0 if _random.randf() < 0.5 else -1.0, _random.randf_range(1.0, 1.4), APART)
+		var walker: Passer = walkers[-1]
+		var from: Vector3 = Vector3.BACK.rotated(Vector3.UP, first + TAU * n / count + _random.randf_range(-0.2, 0.2))
+		walker.rests = ends + _random.randf() * 4.0
+		walker.stands = middle + from * HUDDLE * _random.randf_range(0.95, 1.2)
+		walker.turned = atan2(from.x, from.z)
+		walker.face = walker.turned
+		_place(walker, 0.0)
+	return true
 
 
 func _add(way: int, along: float, ahead: float, pace: float, aside: float) -> void:
@@ -398,6 +438,16 @@ func _dry_shod(from: Vector3, to: Vector3) -> bool:
 
 ## Where somebody is and which way they face, from how far along their way they are.
 func _place(walker: Passer, delta: float) -> void:
+	if walker.stands != Vector3.INF:
+		if walker.rests > 0.0:
+			walker.at = walker.stands
+			walker.face = rotate_toward(walker.face, walker.turned, 3.2 * delta)
+			return
+		# They go on; from there back to the pavement.
+		var stood: Vector3 = walker.stands
+		walker.stands = Vector3.INF
+		_place(walker, 0.0)
+		walker.off = stood - walker.at
 	var way: PackedVector3Array = ways[walker.way]
 	var on: float = walker.along / STEP
 	var n: int = clampi(int(on), 0, way.size() - 2)
@@ -496,7 +546,7 @@ func _live(walker: Passer, delta: float, eye: Vector3) -> void:
 			if walker.along == on + 1.4 * walker.ahead:
 				walker.along = on
 		walker.phase = phase
-	one.step(delta, wish, around if brawl == null else null, INF if brawl == null else brawl.face())
+	one.step(delta, wish, around if brawl == null else null, brawl.face() if brawl != null else (walker.turned if walker.stands != Vector3.INF and walker.rests > 0.0 and one.is_calm() else INF))
 	# As far along the way as they have really come.
 	var way: PackedVector3Array = ways[walker.way]
 	var n: int = clampi(int(walker.along / STEP), 0, way.size() - 2)
@@ -511,6 +561,8 @@ func _live(walker: Passer, delta: float, eye: Vector3) -> void:
 		_place(walker, 0.0)
 		walker.face = person.rotation.y
 		walker.off = here - walker.at
+		if walker.stands != Vector3.INF:
+			walker.stands = here
 	walker.at = here
 
 

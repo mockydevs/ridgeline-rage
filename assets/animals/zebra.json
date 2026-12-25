@@ -1,0 +1,251 @@
+{
+ "animal": "plains zebra",
+ "bones": 37,
+ "budgets": {
+  "far": 900,
+  "mid": 4000,
+  "near": 14000,
+  "vfar": 150
+ },
+ "clips": {
+  "alert": {
+   "frames": 600,
+   "seconds": 5.0,
+   "slide_given": 0.0,
+   "speed": 0.0,
+   "stance": {
+    "LF": [
+     0.0,
+     1.0
+    ],
+    "LH": [
+     0.0,
+     1.0
+    ],
+    "RF": [
+     0.0,
+     1.0
+    ],
+    "RH": [
+     0.0,
+     1.0
+    ]
+   },
+   "stride": 0.0
+  },
+  "gallop": {
+   "flight": true,
+   "frames": 52,
+   "seconds": 0.43333333333333335,
+   "slide_given": 0.143,
+   "speed": 11.0,
+   "stance": {
+    "LF": [
+     0.39,
+     0.21
+    ],
+    "LH": [
+     0.0,
+     0.21
+    ],
+    "RF": [
+     0.53,
+     0.21
+    ],
+    "RH": [
+     0.11,
+     0.21
+    ]
+   },
+   "stride": 4.7667
+  },
+  "graze": {
+   "frames": 960,
+   "seconds": 8.0,
+   "slide_given": 0.0,
+   "speed": 0.0,
+   "stance": {
+    "LH": [
+     0.0,
+     1.0
+    ],
+    "RF": [
+     0.0,
+     1.0
+    ],
+    "RH": [
+     0.0,
+     1.0
+    ]
+   },
+   "stride": 0.0
+  },
+  "idle": {
+   "frames": 720,
+   "seconds": 6.0,
+   "slide_given": 0.0,
+   "speed": 0.0,
+   "stance": {
+    "LF": [
+     0.0,
+     1.0
+    ],
+    "LH": [
+     0.0,
+     1.0
+    ],
+    "RF": [
+     0.0,
+     1.0
+    ],
+    "RH": [
+     0.0,
+     1.0
+    ]
+   },
+   "stride": 0.0
+  },
+  "trot": {
+   "frames": 72,
+   "seconds": 0.6,
+   "slide_given": 0.059,
+   "speed": 3.5,
+   "stance": {
+    "LF": [
+     0.5,
+     0.4
+    ],
+    "LH": [
+     0.0,
+     0.4
+    ],
+    "RF": [
+     0.0,
+     0.4
+    ],
+    "RH": [
+     0.5,
+     0.4
+    ]
+   },
+   "stride": 2.1
+  },
+  "walk": {
+   "frames": 128,
+   "seconds": 1.0666666666666667,
+   "slide_given": 0.027,
+   "speed": 1.3,
+   "stance": {
+    "LF": [
+     0.25,
+     0.62
+    ],
+    "LH": [
+     0.0,
+     0.62
+    ],
+    "RF": [
+     0.75,
+     0.62
+    ],
+    "RH": [
+     0.5,
+     0.62
+    ]
+   },
+   "stride": 1.3867
+  }
+ },
+ "coats": [
+  "zebra_coat1.jpg",
+  "zebra_coat2.jpg",
+  "zebra_coat3.jpg"
+ ],
+ "feet": {
+  "LF": "hoof_f_L",
+  "LH": "hoof_h_L",
+  "RF": "hoof_f_R",
+  "RH": "hoof_h_R"
+ },
+ "levels": {
+  "far": 812,
+  "mid": 3900,
+  "near": 13900,
+  "vfar": 144
+ },
+ "painted": "c6c272b4038a39669e3d8f04a769a6ff",
+ "sizes": {
+  "belly_height": 0.597,
+  "body_length": 2.194,
+  "head_length": 0.539,
+  "shoulder_height": 1.31
+ },
+ "soles": {
+  "LF": [
+   -0.11,
+   0.0,
+   -0.545
+  ],
+  "LH": [
+   -0.115,
+   0.0,
+   0.545
+  ],
+  "RF": [
+   0.11,
+   0.0,
+   -0.545
+  ],
+  "RH": [
+   0.115,
+   0.0,
+   0.545
+  ]
+ },
+ "sources": {
+  "assemble.py": "d547eaeff1a8685d28fd5db77114c170",
+  "build.py": "378cddb1490522f659583b2fd909efa2",
+  "checks.py": "08a5d1ebc25dd7e9818529d230bd344a",
+  "far.py": "4d728969c2dfab4c7b56859a1f8c5b46",
+  "kit.py": "ce44c40e5190ae9eded8c33d1705379d",
+  "rig.py": "2d4c5acf11cc717d1140345a32d40d22",
+  "uvlayout.py": "ded911aa8a9d2d32f928522cce7ccd9e",
+  "zebra.py": "d42aff0452529d8a857b6b1a3ed281c8",
+  "zebra_coat.py": "562214c1267d9db888359745cd5fc7d4",
+  "zebra_motion.py": "6668b6292f93d380ed24c39fba395677"
+ },
+ "views": {
+  "at": [
+   0.0,
+   0.85,
+   -0.2
+  ],
+  "head": [
+   0.0,
+   1.45,
+   -1.14
+  ],
+  "head_scale": 1.0,
+  "headside": [
+   0.0,
+   1.45,
+   -1.12
+  ],
+  "legs": [
+   0.0,
+   0.4,
+   -0.05
+  ],
+  "scale": 1.0,
+  "seam": [
+   0.0,
+   0.95,
+   -0.15
+  ],
+  "sheet": [
+   0.0,
+   0.78,
+   0.02
+  ]
+ }
+}
