@@ -113,8 +113,39 @@ func _name_side(row: Dictionary, index: int, ring: PackedVector2Array, side: int
 
 func _keep(row: Dictionary, index: int, at: Vector2, out: Vector2) -> void:
 	var door: Vector2 = at + out * 1.2
-	places.append({"id": row["id"], "name": row["name"], "kind": row["kind"], "run": row.get("run", ""), "index": index,
+	var title: String = String(row["name"]).capitalize()
+	for short: String in ["Kcb", "Dci"]:
+		title = title.replace(short, short.to_upper())
+	var said: String = title
+	if row.get("line", "") != "":
+		said += ", " + row["line"]
+	if row["kind"] == "hospital":
+		said += ": a %s hospital" % row["run"]
+	places.append({"title": title, "said": said, "id": row["id"], "name": row["name"], "kind": row["kind"], "run": row.get("run", ""), "index": index,
 		"door": Vector3(door.x, _map.ground_at(door), door.y), "out": Vector3(out.x, 0.0, out.y)})
+
+
+## Whose door is within that many metres of here, in the map's space; or nothing.
+func at_door(at: Vector3, near: float) -> Dictionary:
+	var found: Dictionary = {}
+	for place: Dictionary in places:
+		var far: float = Vector2(at.x - place["door"].x, at.z - place["door"].z).length()
+		if far < near:
+			near = far
+			found = place
+	return found
+
+
+## The nearest of one kind, run by the public or privately; or nothing.
+func nearest(kind: String, at: Vector3, run: String = "") -> Dictionary:
+	var found: Dictionary = {}
+	var least: float = INF
+	for place: Dictionary in places:
+		var far: float = at.distance_to(place["door"])
+		if place["kind"] == kind and (run == "" or place["run"] == run) and far < least:
+			least = far
+			found = place
+	return found
 
 
 ## Letters on a board, as big as fit.
