@@ -23,6 +23,8 @@ func setup(place: StringName, spots: PackedVector3Array, middle: Vector3, known:
 		var person := Person.new()
 		add_child(person)
 		person.setup_as(look_of(n))
+		person.motion.starts(float(number % 97))
+		person.motion.pastime.allowed = true
 		person.global_position = spots[n]
 		_face(person, middle)
 		people.append(person)

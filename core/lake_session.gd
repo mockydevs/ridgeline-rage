@@ -394,6 +394,8 @@ func _gather_fares() -> void:
 		var person := Person.new()
 		add_child(person)
 		person.setup(10 + randi() % 40, true)
+		person.motion.starts(randf() * 90.0)
+		person.motion.pastime.allowed = true
 		person.global_position = middle + way * (who - 1) * 0.9
 		person.rotation.y = atan2(-way.x, -way.z) + PI * 0.5 + (who - 1) * 0.5
 		fares.append(person)

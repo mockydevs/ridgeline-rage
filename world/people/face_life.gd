@@ -40,6 +40,8 @@ static func of(who: Person) -> FaceLife:
 ## Speaks for as long as the words take.
 func say(words: String) -> void:
 	_speaks = clampf(words.length() * 0.058, 0.6, 7.0)
+	if person != null:
+		person.motion.pastime.pause(_speaks + 1.5) # no hand on the head while talking
 
 
 func is_speaking() -> bool:

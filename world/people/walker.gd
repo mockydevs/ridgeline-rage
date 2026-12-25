@@ -55,6 +55,8 @@ func setup(who: String, kit: RiderLook = null) -> void:
 	else:
 		person.setup_as(who)
 	person.ground = _ground
+	person.motion.pastime.patience = 5.0
+	Pastime.warm()
 	person.motion.dipped.connect(func(at: Vector3) -> void: dipped.emit(at))
 
 
@@ -100,6 +102,7 @@ func _physics_process(delta: float) -> void:
 	if person == null:
 		return
 	person.set_wet(snappedf(wet, 0.05))
+	person.motion.pastime.allowed = not held and not swimming and way == Vector3.ZERO
 	if person.swimming != swimming:
 		person.swimming = swimming
 	var real: Vector3 = get_real_velocity()
