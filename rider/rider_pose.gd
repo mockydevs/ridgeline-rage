@@ -73,6 +73,8 @@ class Intent extends RefCounted:
 	var dab: float = 0.0 ## -1 left foot down, +1 right
 	## A foot or the hips holding the bike up: -1 falling left, +1 right.
 	var save: float = 0.0
+	## m from each grip to where the trunk still takes it to be: a kick of the bars ends in the elbows.
+	var grip_lag: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
 	var droop: Vector2 = Vector2.ZERO
 	var foot_shift: Vector2 = Vector2.ZERO
 	var shrug: float = 0.0
@@ -252,6 +254,7 @@ func solve(intent: Intent, mounts: Mounts) -> void:
 		if intent.strike_hand[side] > 0.0:
 			var on_grip: Vector3 = mounts.grips[side].origin - hand_turn[side] * _palm[side]
 			held[side] = wrists[side].lerp(on_grip, intent.strike_hand[side])
+		held[side] += intent.grip_lag[side] * (1.0 - clampf(intent.hand_free[side], 0.0, 1.0))
 	var hips: Vector3 = _place_hips(intent, mounts, feet)
 	var pitch: float = lerpf(0.3, 0.8, intent.stand)
 	pitch = lerpf(pitch, 1.0, intent.tuck)
@@ -303,7 +306,9 @@ func solve(intent: Intent, mounts: Mounts) -> void:
 		var short: float = 0.0
 		var pull := Vector3.ZERO
 		for side: int in 2:
-			var to: Vector3 = held[side] - joint[L_UPPER_ARM + side]
+			# No arm is longer than it is, however slowly the trunk follows.
+			var end: Vector3 = held[side] if intent.strike_hand[side] > 0.0 else wrists[side]
+			var to: Vector3 = end - joint[L_UPPER_ARM + side]
 			var over: float = to.length() - arm_length(side) * MAX_REACH
 			if over > short:
 				short = over
