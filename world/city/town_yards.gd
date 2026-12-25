@@ -66,6 +66,9 @@ func setup(map: CityMap) -> void:
 			_yard(sheets, stone, index)
 	for front: Array in _fronts:
 		_trade(front)
+	var lots := TownLots.new()
+	lots.setup(_map, self)
+	add_child(lots)
 	_open_ground()
 	plants = PlantField.new()
 	plants.name = "Plants"
