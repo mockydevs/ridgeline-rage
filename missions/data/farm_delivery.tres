@@ -1,0 +1,31 @@
+[gd_resource type="Resource" script_class="MissionDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://missions/mission_def.gd" id="1_md"]
+
+[resource]
+script = ExtResource("1_md")
+id = &"farm_delivery"
+display_name = "Escarpment Farm Delivery"
+kind = "farm_delivery"
+map_id = &"mai_mahiu"
+description = "Carry fragile crates of sukuma wiki and tomatoes down the escarpment rim to the middle shelf drop-off. Hard landings and falls crack crates and lower your pay."
+start_position = Vector3(1452, 690.4, -1216)
+start_radius = 14.0
+goal_position = Vector3(339.09, 432.39, -310.48)
+goal_radius = 16.0
+trail_length_m = 2367.0
+fair_speed_mps = 6.5
+time_limit_s = 370.0
+give_up_time_factor = 1.8
+late_min_pay_share = 0.3
+load_kg = 28.0
+cargo_name = "Sukuma wiki & tomatoes"
+crate_count = 6
+base_reward = 650
+time_bonus_max = 180
+fall_penalty = 0.28
+hard_landing_penalty = 0.14
+min_condition_to_pass = 0.2
+comfort_brake_threshold = 6.5
+comfort_bump_threshold = 7.5
+comfort_lean_deg = 36.0
