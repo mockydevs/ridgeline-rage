@@ -906,6 +906,72 @@ def under_the_hem(points, faces, corners, suit):
     return out
 
 
+def under_the_shirt(points, faces, weights):
+    """A suit is a shirt over trousers or a skirt, two parts that do not hang together. Whatever of the
+    lower one lies under the shirt, or within 2 cm below its hem, goes at least 7 mm inside it, and
+    there it moves as the shirt over it does, so that it stays inside however the body is held."""
+    from mathutils import Vector
+    from mathutils.bvhtree import BVHTree
+    from mathutils.geometry import barycentric_transform
+    root = {}
+
+    def top(i):
+        while root.setdefault(i, i) != i:
+            root[i] = root[root[i]]
+            i = root[i]
+        return i
+    for f in faces:
+        for i in f[1:]:
+            root[top(i)] = top(f[0])
+    parts = {}
+    for f in faces:
+        parts.setdefault(top(f[0]), []).append(list(f))
+    if len(parts) < 2:
+        return points, weights
+    # The two large parts, the shirt the one that reaches higher; a button is left where it is.
+    both = sorted(parts.values(), key=len)[-2:]
+    lower, shirt = sorted(both, key=lambda part: max(points[f, 2].max() for f in part))
+    triangles = [[f[0], f[k], f[k + 1]] for f in shirt for k in range(1, len(f) - 1)]
+    tree = BVHTree.FromPolygons([tuple(p) for p in points], triangles)
+    used = np.unique(np.concatenate(shirt))
+    hem = points[used, 2].min()
+    middle = points[used][points[used, 2] < hem + 0.12][:, 1].mean()
+    out, held, moved = points.copy(), weights.copy(), 0
+    for i in np.unique(np.concatenate(lower)):
+        p = points[i]
+        if p[2] < hem - 0.04:
+            continue
+        away = np.array([p[0], p[1] - middle])
+        far = np.linalg.norm(away)
+        if far < 1e-4:
+            continue
+        away /= far
+        # The shirt over this point, or just over it where the point hangs out below the hem.
+        for level in (p[2], hem + 0.004, hem + 0.012, hem + 0.025, hem + 0.045):
+            if level < p[2]:
+                continue
+            at, _normal, face, reach = tree.ray_cast(Vector((0.0, middle, level)), Vector((away[0], away[1], 0.0)))
+            if at is not None:
+                break
+        if at is None:
+            continue
+        # From 4 cm below the hem upwards it comes to move as the shirt does.
+        much = np.clip((p[2] - (hem - 0.04)) / 0.02, 0.0, 1.0)
+        corners = [Vector(points[k]) for k in triangles[face]]
+        shares = barycentric_transform(at, *corners, Vector((1, 0, 0)), Vector((0, 1, 0)), Vector((0, 0, 1)))
+        shares = np.clip(np.array(shares), 0.0, 1.0)
+        held[i] = weights[i] * (1 - much) + much * (shares / shares.sum()) @ weights[triangles[face]]
+        near = 0.007 * np.clip((p[2] - (hem - 0.02)) / 0.01, 0.0, 1.0)
+        # Below the hem the hips may well stand out further than the shirt: only what all but
+        # touches it is taken in there.
+        hangs_out = level > p[2] and far > reach + 0.006
+        if p[2] > hem - 0.02 and far > reach - near and not hangs_out:
+            out[i, :2] = np.array([0.0, middle]) + away * (reach - near)
+            moved += 1
+    print("  under the shirt", moved)
+    return out, held
+
+
 def mixed_skin(how, base):
     def rows(path):
         image = bpy.data.images.load(path)
@@ -1375,7 +1441,12 @@ def build(name):
             with_face["Blink"] = np.tile([0.0, -0.005, 0.0], (len(worn), 1))  # behind the lids
         if what in ("Eyes", "Hair"):
             worn, asset_faces, corners, held, with_face = smooth(worn, [list(f) for f in asset_faces], corners, held, with_face)
-        add_mesh(what, worn, asset_faces, corners, held, order, armature, with_face)
+        if what == "Clothes":
+            # The pictures are painted on the suit as it was fitted; only the model's is mended.
+            inside, moving = under_the_shirt(worn, asset_faces, held)
+            add_mesh(what, inside, asset_faces, corners, moving, order, armature, with_face)
+        else:
+            add_mesh(what, worn, asset_faces, corners, held, order, armature, with_face)
         if what == "Eyes":
             if fresh("eyes"):
                 paint_eyes(os.path.join(ASSETS, "eyes", "materials", "brown_eye.png"), "eyes", size)
