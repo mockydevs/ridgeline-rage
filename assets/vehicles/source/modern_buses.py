@@ -208,7 +208,7 @@ BAYS = [(-4.40, -4.40, -3.08, -3.08), (-2.98, -2.98, -1.62, -1.62), (-1.52, -1.5
         (1.40, 1.40, 2.76, 2.76), (2.86, 2.86, 4.22, 4.22), (4.32, 4.32, 5.20, 5.55)]
 
 COACH = dict(
-    index=8, z0=-6.0, z1=6.02, radius=0.52, axles=(-3.2, 3.2), half_width=1.275, roof=3.60, pivot=1.9, step=1.3, gap_min=0.16, arch_samples=6, lining=1.6,
+    bus=True, index=8, z0=-6.0, z1=6.02, radius=0.52, axles=(-3.2, 3.2), half_width=1.275, roof=3.60, pivot=1.9, step=1.3, gap_min=0.16, arch_samples=6, lining=1.6,
     top=[(-6.0, 3.30), (-5.7, 3.54), (-5.2, 3.60), (5.6, 3.60), (6.02, 3.42)],
     belt=[(-6.0, 1.55), (-5.2, 1.62), (-4.4, 1.95), (6.02, 2.0)],
     gtop=3.08,
@@ -317,7 +317,7 @@ def city_bus_far(m, b):
 
 
 CITY_BUS = dict(
-    index=9, z0=-5.4, z1=5.4, radius=0.48, axles=(-2.8, 2.8), half_width=1.275, roof=3.10, pivot=1.8, step=1.3, gap_min=0.16, arch_samples=6, lining=1.6,
+    bus=True, index=9, z0=-5.4, z1=5.4, radius=0.48, axles=(-2.8, 2.8), half_width=1.275, roof=3.10, pivot=1.8, step=1.3, gap_min=0.16, arch_samples=6, lining=1.6,
     top=[(-5.4, 2.92), (-5.0, 3.07), (-4.4, 3.10), (5.0, 3.10), (5.4, 2.95)],
     belt=[(-5.4, 1.10), (-4.6, 1.14), (-4.1, 1.30), (5.4, 1.34)],
     gtop=2.62,

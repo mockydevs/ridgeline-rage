@@ -9,28 +9,40 @@ func _straight(kind: String = "trunk") -> TrafficRig:
 
 
 func _triangles(mesh: Mesh) -> int:
-	return (mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX] as PackedVector3Array).size() / 3
+	var total: int = 0
+	for i: int in mesh.get_surface_count():
+		total += (mesh.surface_get_arrays(i)[Mesh.ARRAY_INDEX] as PackedInt32Array).size() / 3
+	return total
 
 
-func test_every_look_is_cheap_stands_on_the_ground_and_is_one_surface_far_off() -> void:
+func test_every_look_is_within_budget_and_stands_on_the_ground() -> void:
 	for variant: int in BodaMeshes.VARIANTS:
 		for state: int in BodaMeshes.State.size():
 			var look: Dictionary = BodaMeshes.look(variant, state as BodaMeshes.State)
+			var what: String = "variant %d state %d" % [variant, state]
 			var near: int = 0
+			var materials: Dictionary = {}
 			for part: String in ["Body", "Wheel_F", "Wheel_R"]:
+				check(look.has(part) == (part == "Body" or state != BodaMeshes.State.FALLEN_PEOPLE), "%s: %s" % [what, part])
 				if look.has(part):
-					near += _triangles(look[part])
-			check(near <= 28000, "variant %d state %d: %d triangles close up" % [variant, state, near])
-			var far: ArrayMesh = look["Far"]
-			# A bike left empty at the roadside has nobody to take to the grass.
-			check(_triangles(far) <= 1500, "variant %d state %d: %d triangles far off" % [variant, state, _triangles(far)])
-			check(far.get_surface_count() == 1, "more than one draw call far off")
-			var box: AABB = (look["Body"] as Mesh).get_aabb()
-			check(box.position.y > -0.12, "variant %d state %d reaches %.2f m under the ground" % [variant, state, box.position.y])
-			check(box.end.y < 1.95, "variant %d state %d stands %.2f m tall" % [variant, state, box.end.y])
+					var mesh: Mesh = look[part]
+					near += _triangles(mesh)
+					for i: int in mesh.get_surface_count():
+						materials[mesh.surface_get_material(i)] = true
+			check(near > 3000 and near <= 45000, "%s: %d triangles close up" % [what, near])
+			check(materials.size() <= 3, "%s: %d materials" % [what, materials.size()])
+			var middle: Mesh = look["Mid"]
+			check(_triangles(middle) > 500 and _triangles(middle) <= 9000, "%s: %d triangles further off" % [what, _triangles(middle)])
+			var far: Mesh = look["Far"]
+			check(_triangles(far) > 100 and _triangles(far) <= 1500, "%s: %d triangles far off" % [what, _triangles(far)])
+			check(far.get_surface_count() == 1, "%s: more than one draw call far off" % what)
+			for level: String in ["Body", "Mid", "Far"]:
+				var box: AABB = (look[level] as Mesh).get_aabb()
+				check(box.position.y > -0.03, "%s %s reaches %.2f m under the ground" % [what, level, box.position.y])
+				check(box.end.y < 2.12, "%s %s stands %.2f m tall" % [what, level, box.end.y])
 	# Someone sat on the ground is not as tall as someone astride.
 	var sat: AABB = (BodaMeshes.look(0, BodaMeshes.State.FALLEN_PEOPLE)["Body"] as Mesh).get_aabb()
-	check(sat.end.y < 1.1 and sat.position.y < 0.2, "people by a fallen boda: %s" % sat)
+	check(sat.end.y < 1.15 and sat.position.y < 0.1, "people by a fallen boda: %s" % sat)
 
 
 func test_parked_views_spread_a_stage_over_frames() -> void:

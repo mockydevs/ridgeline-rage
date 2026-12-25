@@ -174,14 +174,15 @@ class Shell:
             for a, b in zip(rows, rows[1:]):
                 mesh.face([a[0], a[1], b[1], b[0]], mat, tex, out=V(side, 0.3, 0))
 
-    def inner(self, mesh, z0, z1, mat="trim", gap=0.035, step=0.35, ceiling=True):
+    def inner(self, mesh, z0, z1, mat="trim", gap=0.035, step=0.35, ceiling=True, plain=None):
         """The dark inside of the cab: floor, walls to the waist, roof lining and both bulkheads."""
         n = max(2, int((z1 - z0) / step))
         zs = [z0 + (z1 - z0) * i / n for i in range(n + 1)]
-        low, high = [0, 1, 3, 6], [9, 11, 13]
+        low, high, wall = [0, 1, 3, 6], [9, 11, 13], [6, 9]
         interior = sw("interior")
         for side in (1, -1):
-            for keys in ([low, high] if ceiling else [low]):
+            # `plain`: the roof lining and, seen only from across the cabin, walls beside the windows
+            for keys in ([low, high] if ceiling else [low]) + ([wall] if plain else []):
                 rows = []
                 for z in zs:
                     pts = self.section(z)
@@ -195,10 +196,15 @@ class Shell:
                 for a, b in zip(rows, rows[1:]):
                     for j in range(len(keys) - 1):
                         f = [a[j], b[j], b[j + 1], a[j + 1]]
-                        mesh.face(f if side > 0 else f[::-1], mat, interior)
+                        mesh.face(f if side > 0 else f[::-1], mat, interior if keys is low else sw(plain or "interior"))
         for z, facing in ((z0, 1), (z1, -1)):
             pts = self.section(z)
             sill = max(pts[0][1], self.arch(z)) + gap
             belt = pts[6][1] - 0.01
             x = pts[6][0] - gap
             mesh.quad(V(-x, sill, z), V(x, sill, z), V(x, belt, z), V(-x, belt, z), mat, interior, out=V(0, 0, facing))
+            if plain and facing < 0:
+                # and above it to the top of the lining, seen from the front only
+                up = [(max(0.0, pts[k][0] - gap), pts[k][1] - gap) for k in (9, 11, 13)]
+                ring = [(x, belt)] + up + [(-px, py) for px, py in reversed(up) if px > 0.01] + [(-x, belt)]
+                mesh.face([mesh.v(V(px, py, z)) for px, py in ring], mat, sw(plain), out=V(0, 0, facing))

@@ -380,10 +380,10 @@ static func _bikes(traffic: Traffic, frame: Transform3D, seed_value: int) -> Arr
 	var bikes: Array[Dictionary] = []
 	for n: int in wanted:
 		var x: float = places_.pop_at(rng.randi_range(0, places_.size() - 1))
-		var at: Vector3 = frame * Vector3(x, 0.0, rng.randf_range(2.68, 2.85))
+		var at: Vector3 = frame * Vector3(x + rng.randf_range(-0.08, 0.08), 0.0, rng.randf_range(2.68, 2.85))
 		at.y = float(traffic._height.call(at))
 		var ahead := Vector3(frame.basis.z.x, 0.0, frame.basis.z.z).normalized()
-		# The first always has its rider by it; one in three of the rest has stepped away.
+		# The first always has its rider on it; one in three of the rest has stepped away.
 		bikes.append({"at": at, "face": ahead.rotated(Vector3.UP, rng.randf_range(-0.12, 0.12)),
 				"stage": 2 if n > 0 and rng.randf() < 0.33 else 1,
 				"colour": rng.randi_range(0, BodaMeshes.VARIANTS - 1)})
