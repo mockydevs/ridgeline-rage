@@ -104,11 +104,14 @@ func _ready() -> void:
 func update_from(snap: Dictionary, dt: float = 0.0) -> void:
 	if _panel == null:
 		return
-	_score.text = "TRICK SCORE: %d" % int(snap.get(&"banked_score", 0))
+	var banked: int = int(snap.get(&"banked_score", 0))
+	var pending: int = int(snap.get(&"pending_score", 0))
+	_score.text = "TRICK SCORE: %d (+%d)" % [banked, pending] if pending > 0 else "TRICK SCORE: %d" % banked
 	var active_name: String = String(snap.get(&"trick_name", ""))
 	var live_pts: int = int(snap.get(&"live_points", 0))
 	var combo_mult: float = float(snap.get(&"combo_multiplier", 1.0))
 	var combo_count: int = int(snap.get(&"combo_count", 0))
+	var warning_id: StringName = snap.get(&"warning", &"")
 
 	if not active_name.is_empty() or live_pts > 0:
 		_panel.visible = true
@@ -121,6 +124,11 @@ func update_from(snap: Dictionary, dt: float = 0.0) -> void:
 			combo_mult,
 			maxi(combo_count, 1),
 		]
+	elif warning_id == &"air_too_short":
+		_panel.visible = true
+		_title.text = "NOT ENOUGH AIR"
+		_phase_bar.value = 0.0
+		_detail.text = "HOLD LONGER JUMP"
 	else:
 		_panel.visible = false
 
@@ -129,7 +137,7 @@ func update_from(snap: Dictionary, dt: float = 0.0) -> void:
 		_last_outcome_ref = outcome.duplicate()
 		_toast_left = TOAST_SECONDS
 		var grade: String = String(outcome.get(&"grade_name", ""))
-		if bool(outcome.get(&"force_crash", false)):
+		if bool(outcome.get(&"score_lost", false)):
 			_toast.add_theme_color_override("font_color", Color(1.0, 0.38, 0.32))
 			_toast.text = "%s (%s) - LOST %d" % [
 				grade, String(outcome.get(&"reason", "")), int(outcome.get(&"lost_points", 0))
