@@ -68,7 +68,7 @@ var _middles: Array[Vector3] = [] ## of the thigh, in the space of its bone
 
 
 static func is_skirt(called: String, part: String) -> bool:
-	return WORN.get(called, "") == part
+	return WORN.get(Person.figure(called), "") == part
 
 
 ## The same cloth as `look`, which stretches.

@@ -87,8 +87,16 @@ static func apply(map: Node, id: StringName) -> void:
 	var env: Environment = world.environment
 	if current == DUSK:
 		_dusk(env, sun, disc)
+		if map is CityMap:
+			_gold(env, sun, disc)
 	else:
 		_night(env, sun, disc)
+		if map is CityMap:
+			# A town has its lamps: between them it may be darker than open country.
+			env.ambient_light_energy = 0.2
+			env.ambient_light_color = Color(0.36, 0.40, 0.56)
+			sun.light_energy = 0.14
+			_near_shadows(sun)
 
 
 static func _dusk(env: Environment, sun: DirectionalLight3D, disc: DirectionalLight3D) -> void:
@@ -114,6 +122,34 @@ static func _dusk(env: Environment, sun: DirectionalLight3D, disc: DirectionalLi
 		disc.basis = sun.basis
 		disc.light_color = Color(1.0, 0.42, 0.15)
 		disc.light_energy = 3.0
+
+
+## The last hour of sun in a town: gold rather than red, with haze that glows towards it.
+static func _gold(env: Environment, sun: DirectionalLight3D, disc: DirectionalLight3D) -> void:
+	var sky := env.sky.sky_material as ProceduralSkyMaterial
+	sky.sky_top_color = Color(0.17, 0.25, 0.44)
+	sky.sky_horizon_color = Color(0.95, 0.60, 0.33)
+	sky.ground_horizon_color = sky.sky_horizon_color
+	sky.sun_angle_max = 24.0
+	sky.sun_curve = 0.12
+	sky.sky_cover_modulate = Color(0.80, 0.52, 0.36)
+	env.ambient_light_energy = 0.8
+	env.fog_light_color = Color(0.86, 0.55, 0.33)
+	env.fog_sun_scatter = 0.35
+	env.fog_depth_begin = 40.0
+	env.fog_depth_end = 2600.0
+	sun.light_color = Color(1.0, 0.68, 0.38)
+	sun.light_energy = 1.7
+	if disc != null:
+		disc.light_color = Color(1.0, 0.72, 0.40)
+	# So low a sun throws the shadow of the whole town through every split; the haze hides the far ones.
+	_near_shadows(sun)
+
+
+## Half the drawing for shadows; for hours when those far off are not seen.
+static func _near_shadows(sun: DirectionalLight3D) -> void:
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	sun.directional_shadow_max_distance = 120.0
 
 
 static func _night(env: Environment, sun: DirectionalLight3D, disc: DirectionalLight3D) -> void:

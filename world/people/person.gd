@@ -24,8 +24,22 @@ const WEARS: Dictionary = {
 	"woman6": {"Skin": "designed_tan", "Shoes": "shoes03", "Hair": "long01", "Bumps": "female_sportsuit01"},
 	"woman7": {"Skin": "designed_honey", "Shoes": "shoes03", "Hair": "bob02", "Bumps": "female_sportsuit01"},
 }
+## What differs from WEARS with the third set of clothes, "_c", for going out; as if other people wore them.
+const OUT: Dictionary = {
+	"woman_c": {"Skin": "designed_umber"},
+	"woman2_c": {"Skin": "designed_umber"},
+	"woman3_c": {"Skin": "designed_umber"},
+	"woman5_c": {"Skin": "designed_dark"},
+	"woman6_c": {"Skin": "designed_umber"},
+	"woman7_c": {"Skin": "designed_dark"},
+	"man_c": {"Skin": "designed_brown"},
+	"man2_c": {"Skin": "designed_deep", "Relief": "designed_male"},
+	"man3_c": {"Skin": "designed_deep", "Relief": "designed_male"},
+	"man6_c": {"Skin": "designed_deep", "Relief": "designed_male"},
+}
 ## Hair as it grows is nearly black; these have theirs lighter.
-const TINTS: Dictionary = {"woman": Color(1.7, 1.55, 1.5), "woman3": Color(1.15, 1.05, 1.0), "woman5": Color(2.3, 1.4, 0.95), "woman6": Color(1.9, 1.55, 1.35), "woman7": Color(1.45, 1.2, 1.1), "man3": Color(1.25, 1.1, 1.0), "man5": Color(2.3, 2.15, 2.0)}
+const TINTS: Dictionary = {"woman": Color(1.7, 1.55, 1.5), "woman3": Color(1.15, 1.05, 1.0), "woman5": Color(2.3, 1.4, 0.95), "woman6": Color(1.9, 1.55, 1.35), "woman7": Color(1.45, 1.2, 1.1), "man3": Color(1.25, 1.1, 1.0), "man5": Color(2.3, 2.15, 2.0),
+	"woman2_c": Color(4.2, 2.7, 1.3), "woman5_c": Color(3.2, 0.8, 0.7)}
 const TURNS: int = 8 ## poses a frame, of people who are not close by
 const LIMBS: Array[Array] = [["LeftUpperLeg", "LeftLowerLeg", "LeftFoot", "LeftToes", "LeftUpperArm", "LeftLowerArm", "LeftHand"],
 	["RightUpperLeg", "RightLowerLeg", "RightFoot", "RightToes", "RightUpperArm", "RightLowerArm", "RightHand"]]
@@ -106,16 +120,26 @@ func setup(who: int, jacket: bool = false, _close: bool = false) -> void:
 	motion.starts(who * 1.7)
 
 
+## Whose body somebody in other clothes has: "man3" for "man3_b".
+static func figure(called: String) -> String:
+	return called.trim_suffix("_b").trim_suffix("_c")
+
+
+## The pictures somebody wears, as in WEARS.
+static func worn(called: String) -> Dictionary:
+	return (WEARS[figure(called)] as Dictionary).merged(OUT.get(called, {}), true)
+
+
 func setup_as(called: String, jacket: bool = false) -> void:
 	looks_like = called
-	var model := (load(DIR + called.trim_suffix("_b") + ".glb") as PackedScene).instantiate() as Node3D
+	var model := (load(DIR + figure(called) + ".glb") as PackedScene).instantiate() as Node3D
 	_take(model)
 	for part: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
 		part.material_override = _look(called, part.name)
 		if SkirtCloth.is_skirt(called, part.name):
 			part.material_override = _skirt_look(called, part.name)
 			_skirt = SkirtCloth.new(part, _skeleton)
-		var hair: String = WEARS[called.trim_suffix("_b")].get("Hair", "") if part.name == &"Hair" else ""
+		var hair: String = worn(called).get("Hair", "") if part.name == &"Hair" else ""
 		if HairSwing.can(hair):
 			part.material_override = _hair_look(called)
 			HairSwing.new().setup(part, _skeleton, hair)
@@ -233,7 +257,7 @@ static func _hair_look(called: String) -> ShaderMaterial:
 ## What a part of somebody is made of; made once.
 static func _look(called: String, part: String) -> StandardMaterial3D:
 	# Only the cloth differs between a figure and its second set of clothes.
-	var wears: Dictionary = WEARS[called.trim_suffix("_b")]
+	var wears: Dictionary = worn(called)
 	var key: String
 	match part:
 		"Clothes":

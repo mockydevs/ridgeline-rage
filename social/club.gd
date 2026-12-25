@@ -8,11 +8,15 @@ const ROOM: Vector3 = Vector3(18.0, 4.5, 14.0)
 const FLOOR: Rect2 = Rect2(-3.5, -4.6, 9.0, 7.2) ## the dance floor, x and z
 const DOOR: Vector3 = Vector3(-5.5, 0.0, 6.3) ## where one comes in, facing -z
 const BAR: Vector3 = Vector3(-6.4, 0.0, -1.0) ## where one is served
-const LOOKS: Array[String] = ["woman6", "man3", "woman7", "woman5", "man4_b", "woman3", "woman2_b", "woman4", "man6_b", "woman7_b", "woman6_b", "woman4_b"]
-## x, z of the guests; the first seven dance.
-const SPOTS: Array[Vector2] = [Vector2(0.2, -1.2), Vector2(1.6, -2.4), Vector2(3.3, -0.6), Vector2(-1.8, -2.6), Vector2(2.4, 1.0), Vector2(-0.6, 1.2), Vector2(4.3, -3.0),
-	Vector2(-6.0, -4.1), Vector2(-5.9, 2.4), Vector2(6.6, 1.2), Vector2(8.36, -0.75), Vector2(8.36, 3.0)]
-const DANCING: int = 7
+const LOOKS: Array[String] = ["woman7_c", "man4_c", "woman6_c", "man_c", "woman4_c", "man6_c", "woman5_c", "man2_c", "woman_c", "woman2_c", "man3_c",
+	"woman3_c", "man4_b", "woman7", "man7_c", "woman4", "woman6_b", "man6_b", "woman2_b", "woman7_b", "woman5", "woman3", "woman4_b"]
+## Rings of friends who dance: x, z and how many. They leave the middle free, for the player's dance.
+const CIRCLES: Array[Vector3] = [Vector3(-1.2, -1.9, 4), Vector3(1.1, -2.4, 5), Vector3(3.6, -1.9, 5), Vector3(3.5, 0.7, 4)]
+## x, z of the guests who do not dance.
+const SPOTS: Array[Vector2] = [Vector2(-6.0, -4.1), Vector2(-5.9, 2.4), Vector2(6.6, 1.2), Vector2(8.36, -0.75), Vector2(8.36, 3.0)]
+const HATS: Dictionary = {"man_c": [ClubWear.Hat.BUCKET, Color(0.60, 0.04, 0.05)], "man4_c": [ClubWear.Hat.CAP, Color(0.03, 0.03, 0.035)],
+	"man2_c": [ClubWear.Hat.BUCKET, Color(0.80, 0.79, 0.74)], "man4_b": [ClubWear.Hat.CAP, Color(0.62, 0.04, 0.05)]}
+const DANCING: int = 18 ## in all the rings
 const SITTING: int = 2 ## the last ones, on the sofas
 const LAMPS: Array[Color] = [Color(1.0, 0.12, 0.42), Color(0.10, 0.45, 1.0), Color(1.0, 0.55, 0.08), Color(0.50, 0.15, 1.0)]
 const SONG_BEATS: float = 128.0 ## until the next song
@@ -177,15 +181,18 @@ func setup(known: Dictionary, songs: bool) -> void:
 	folk.looks = LOOKS
 	add_child(folk)
 	var spots: PackedVector3Array = []
+	var places: Array[Vector4] = in_rings(CIRCLES)
+	for place: Vector4 in places:
+		spots.append(global_transform * Vector3(place.x, 0.0, place.y))
 	for spot: Vector2 in SPOTS:
 		spots.append(global_transform * Vector3(spot.x, 0.0, spot.y))
 	folk.setup(&"taa_nane", spots, global_transform * Vector3(1.0, 0.0, -1.0), known)
 	for n: int in DANCING:
 		var dancer: Dancer = Dancer.of(folk.people[n], beat, n)
-		folk.people[n].rotation.y = n * 2.4
-		dancers.append(dancer)
-		dancer.on = true
-	for n: int in range(SPOTS.size() - SITTING, SPOTS.size()):
+		folk.people[n].rotation.y = places[n].z
+		_join(dancer, n, int(places[n].w))
+	_hats()
+	for n: int in range(spots.size() - SITTING, spots.size()):
 		folk.people[n].rotation.y = PI * 0.5
 		folk.people[n].seat = 0.46
 		folk.people[n].sitting = true
@@ -209,6 +216,38 @@ func setup(known: Dictionary, songs: bool) -> void:
 	_music.volume_db = -9.0
 	add_child(_music)
 	_start_song(songs)
+
+
+## Where friends in rings stand: x, z, which way they look, and the ring's number.
+static func in_rings(rings: Array[Vector3]) -> Array[Vector4]:
+	var places: Array[Vector4] = []
+	for r: int in rings.size():
+		var many: int = int(rings[r].z)
+		var wide: float = 0.36 / sin(PI / many) # so that neighbours are some 0.7 m apart
+		for n: int in many:
+			var angle: float = TAU * (n + 0.35 * r) / many + 0.16 * sin(n * 5.0 + r)
+			var off := Vector2(sin(angle), cos(angle)) * (wide + 0.07 * sin(n * 3.0 + r * 2.0))
+			# To the friends, and half to whoever plays, who stands towards -z.
+			var looks: Vector2 = -off.normalized() + Vector2(0.0, -0.55)
+			places.append(Vector4(rings[r].x + off.x, rings[r].y + off.y, atan2(-looks.x, -looks.y), r))
+	return places
+
+
+func _join(dancer: Dancer, n: int, ring: int) -> void:
+	dancer.join(ring)
+	dancer.energy = 0.85 + 0.09 * (n * 7 % 5)
+	if n % 5 == 2:
+		dancer.phone = n % 2
+		ClubWear.phone(folk.people[n], n % 2)
+	dancers.append(dancer)
+	dancer.on = true
+
+
+func _hats() -> void:
+	for n: int in folk.people.size():
+		var hat: Array = HATS.get(folk.look_of(n), [])
+		if not hat.is_empty():
+			ClubWear.hat(folk.people[n], hat[0], hat[1])
 
 
 func _start_song(aloud: bool) -> void:

@@ -1,0 +1,253 @@
+class_name StreetLights
+extends Node3D
+## The lamps along a town's streets: masts at the kerb with a lamp on an arm over the road. After dark
+## the nearest few really shine, and those further off lay a painted pool of light on the road, which
+## costs next to nothing.
+
+const APART: float = 34.0 ## m between two masts along a street
+const HIGH: float = 7.2 ## m from the kerb up to the lamp
+const ARM: float = 1.7 ## m the lamp hangs out over the road
+const SHINING: int = 10 ## lamps that are real lights at a time
+const SHINES: float = 22.0
+const REACHES: float = 95.0 ## m from the camera within which one may be
+const SHOWN: float = 380.0 ## m the masts are seen
+const KINDS: Array[String] = ["trunk", "primary", "secondary", "tertiary", "unclassified", "residential"]
+const WARM := Color(1.0, 0.70, 0.38)
+const COOL := Color(0.86, 0.93, 1.0) ## the newer ones
+const POOL: String = "
+shader_type spatial;
+render_mode unshaded, blend_add, depth_draw_never, cull_disabled, shadows_disabled, fog_disabled;
+uniform float gives_way = 80.0; // m within which the real lamp takes over
+varying vec3 tone;
+void vertex() {
+	tone = INSTANCE_CUSTOM.rgb;
+	float away = distance(CAMERA_POSITION_WORLD, MODEL_MATRIX[3].xyz);
+	tone *= smoothstep(gives_way * 0.75, gives_way, away) * (1.0 - smoothstep(420.0, 700.0, away));
+}
+void fragment() {
+	float from = length(UV - 0.5) * 2.0;
+	ALBEDO = tone * pow(max(1.0 - from, 0.0), 1.8) * 0.16;
+}
+"
+
+var places: Array[Transform3D] = [] ## the foot of every mast, its arm towards -z
+var _tones: PackedColorArray = []
+var _lights: Array[SpotLight3D] = []
+var _whose: PackedInt32Array = [] ## the mast each light is at, -1 for none
+var _pools: MultiMeshInstance3D
+var _heads: MultiMeshInstance3D
+var _lamp := StandardMaterial3D.new()
+var _since: float = 1.0
+var _lit: bool = false
+
+
+func setup(map: CityMap) -> void:
+	name = "StreetLights"
+	var taken: Dictionary = {} # cell of 22 m -> places in it, so that crossing streets do not crowd one corner
+	var side: float = 1.0
+	for street: Dictionary in map.streets():
+		if not KINDS.has(String(street["kind"])) or bool(street["bridge"]):
+			continue
+		var cool: bool = String(street["kind"]) in ["trunk", "primary", "secondary"]
+		var line: Array = street["line"]
+		var out: float = float(street["width"]) * 0.5 + 0.38
+		var whole: float = 0.0
+		for n: int in range(1, line.size()):
+			whole += Vector2(line[n - 1][0], line[n - 1][1]).distance_to(Vector2(line[n][0], line[n][1]))
+		# The map cuts its streets into many short pieces: each has at least the chance of one, in its middle.
+		var masts: int = maxi(roundi(whole / APART), 1)
+		var apart: float = whole / masts
+		var due: float = apart * 0.5
+		for n: int in range(1, line.size()):
+			var a := Vector2(line[n - 1][0], line[n - 1][1])
+			var b := Vector2(line[n][0], line[n][1])
+			var long: float = a.distance_to(b)
+			var along: Vector2 = (b - a) / maxf(long, 0.001)
+			while due <= long:
+				var middle: Vector2 = a + along * due
+				due += apart
+				# On the other side if this one is not free, as beside the second carriageway of a wide street.
+				for way: float in [side, -side]:
+					var across: Vector2 = along.orthogonal() * way
+					var at: Vector2 = middle + across * out
+					# Out from the middle of the street until it stands clear of the traffic.
+					var more: float = 0.0
+					while more < 2.0 and map.road_clearance(Vector3(at.x, 0.0, at.y)) < 0.2:
+						more += 0.25
+						at += across * 0.25
+					if not _free(map, at, taken):
+						continue
+					side = -way
+					var foot := Vector3(at.x, 0.0, at.y)
+					foot.y = map.height_at(map.global_transform * foot) - map.global_position.y
+					places.append(Transform3D(Basis.looking_at(Vector3(-across.x, 0.0, -across.y)), foot))
+					_tones.append(COOL if cool else WARM)
+					break
+			due -= long
+	_build()
+
+
+func light_up(on: bool) -> void:
+	_lit = on
+	_lamp.emission_enabled = on
+	_pools.visible = on
+	set_process(on)
+	for light: SpotLight3D in _lights:
+		light.visible = on and light.visible
+
+
+func _free(map: CityMap, at: Vector2, taken: Dictionary) -> bool:
+	var spot := Vector3(at.x, 0.0, at.y)
+	if map.road_clearance(spot) < 0.15 or map.water_depth(map.global_transform * spot) > 0.0:
+		return false
+	var cell := Vector2i((at / 22.0).floor())
+	for x: int in range(-1, 2):
+		for z: int in range(-1, 2):
+			for other: Vector2 in taken.get(cell + Vector2i(x, z), []):
+				if other.distance_to(at) < APART * 0.62:
+					return false
+	taken.get_or_add(cell, []).append(at)
+	return true
+
+
+func _build() -> void:
+	var steel := StandardMaterial3D.new()
+	steel.albedo_color = Color(0.42, 0.43, 0.43)
+	steel.metallic = 0.6
+	steel.roughness = 0.55
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_tube(tool, Vector3.ZERO, Vector3.UP * HIGH, 0.085, 0.05)
+	_tube(tool, Vector3.ZERO, Vector3.UP * 0.9, 0.12, 0.12)
+	_tube(tool, Vector3.UP * (HIGH - 0.05), Vector3(0.0, HIGH + 0.22, -ARM), 0.04, 0.035)
+	var hood := BoxMesh.new()
+	hood.size = Vector3(0.24, 0.09, 0.62)
+	tool.append_from(hood, 0, Transform3D(Basis.IDENTITY, Vector3(0.0, HIGH + 0.24, -ARM - 0.2)))
+	tool.set_material(steel)
+	add_child(_many("Masts", tool.commit(), true, SHOWN))
+	var glass := BoxMesh.new()
+	glass.size = Vector3(0.19, 0.03, 0.46)
+	_lamp.albedo_color = Color(0.8, 0.8, 0.78)
+	_lamp.vertex_color_use_as_albedo = true
+	_lamp.emission = Color.WHITE
+	_lamp.emission_energy_multiplier = 6.0
+	_lamp.emission_enabled = false
+	var bulb := SurfaceTool.new()
+	bulb.append_from(glass, 0, Transform3D(Basis.IDENTITY, Vector3(0.0, HIGH + 0.185, -ARM - 0.2)))
+	bulb.set_material(_lamp)
+	_heads = _many("Lamps", bulb.commit(), false, 1400.0)
+	add_child(_heads)
+	var shader := Shader.new()
+	shader.code = POOL
+	var paint := ShaderMaterial.new()
+	paint.shader = shader
+	paint.render_priority = 1
+	var disc := PlaneMesh.new()
+	disc.size = Vector2(26.0, 26.0)
+	disc.material = paint
+	_pools = _many("Pools", disc, false, 700.0, Vector3(0.0, 0.22, -ARM - 0.2))
+	add_child(_pools)
+	for n: int in SHINING:
+		var light := SpotLight3D.new()
+		light.name = "Shines%d" % n
+		light.spot_range = 24.0
+		light.spot_angle = 74.0
+		light.spot_attenuation = 1.1
+		light.spot_angle_attenuation = 0.55
+		light.light_specular = 0.6
+		light.visible = false
+		add_child(light)
+		_lights.append(light)
+		_whose.append(-1)
+	# Something to run into.
+	var body := StaticBody3D.new()
+	body.name = "Solid"
+	body.collision_layer = 1
+	body.collision_mask = 0
+	var round_ := CylinderShape3D.new()
+	round_.radius = 0.11
+	round_.height = 4.0
+	for place: Transform3D in places:
+		var collider := CollisionShape3D.new()
+		collider.shape = round_
+		collider.position = place.origin + Vector3.UP * 2.0
+		body.add_child(collider)
+	add_child(body)
+	light_up(false)
+
+
+func _many(title: String, mesh: Mesh, shadows: bool, seen: float, off: Vector3 = Vector3.ZERO) -> MultiMeshInstance3D:
+	var many := MultiMesh.new()
+	many.transform_format = MultiMesh.TRANSFORM_3D
+	many.use_custom_data = title == "Pools"
+	many.use_colors = title == "Lamps"
+	many.mesh = mesh
+	many.instance_count = places.size()
+	for n: int in places.size():
+		many.set_instance_transform(n, places[n].translated_local(off))
+		if many.use_custom_data:
+			many.set_instance_custom_data(n, _tones[n].srgb_to_linear())
+		if many.use_colors:
+			many.set_instance_color(n, _tones[n])
+	var node := MultiMeshInstance3D.new()
+	node.name = title
+	node.multimesh = many
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadows else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return node
+
+
+static func _tube(tool: SurfaceTool, from: Vector3, to: Vector3, thick: float, thin: float) -> void:
+	var mesh := CylinderMesh.new()
+	mesh.bottom_radius = thick
+	mesh.top_radius = thin
+	mesh.height = from.distance_to(to)
+	mesh.radial_segments = 8
+	mesh.rings = 0
+	var up: Vector3 = (to - from).normalized()
+	var side: Vector3 = up.cross(Vector3.BACK if absf(up.z) < 0.9 else Vector3.RIGHT).normalized()
+	tool.append_from(mesh, 0, Transform3D(Basis(side, up, side.cross(up)), (from + to) * 0.5))
+
+
+## The real lights go to the masts nearest to the camera, and fade in and out at the edge of their reach.
+func _process(delta: float) -> void:
+	var camera: Camera3D = get_viewport().get_camera_3d()
+	if camera == null or places.is_empty():
+		return
+	var eye: Vector3 = to_local(camera.global_position) - camera.global_basis.z * 22.0
+	_since += delta
+	if _since > 0.2:
+		_since = 0.0
+		_choose(eye)
+	for n: int in _lights.size():
+		var mast: int = _whose[n]
+		if mast < 0:
+			continue
+		var away: float = places[mast].origin.distance_to(eye)
+		_lights[n].light_energy = SHINES * (1.0 - smoothstep(REACHES * 0.7, REACHES, away))
+
+
+func _choose(eye: Vector3) -> void:
+	var near: Array[Vector2] = [] # distance, mast
+	for n: int in places.size():
+		var away: float = places[n].origin.distance_squared_to(eye)
+		if away < REACHES * REACHES:
+			near.append(Vector2(away, n))
+	near.sort()
+	var wanted: Dictionary = {}
+	for n: int in mini(near.size(), SHINING):
+		wanted[int(near[n].y)] = true
+	var idle: Array[int] = []
+	for n: int in _lights.size():
+		if wanted.has(_whose[n]):
+			wanted.erase(_whose[n])
+		else:
+			idle.append(n)
+	for mast: int in wanted:
+		var n: int = idle.pop_back()
+		_whose[n] = mast
+		_lights[n].transform = places[mast].translated_local(Vector3(0.0, HIGH + 0.1, -ARM - 0.2)) * Transform3D(Basis(Vector3.RIGHT, -PI * 0.5), Vector3.ZERO)
+		_lights[n].light_color = _tones[mast]
+		_lights[n].visible = true
+	for n: int in idle:
+		_whose[n] = -1
+		_lights[n].visible = false

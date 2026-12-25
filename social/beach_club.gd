@@ -14,19 +14,20 @@ const STAIRS: int = 17
 const DANCE: Rect2 = Rect2(-5.0, -15.5, 10.0, 8.0) ## the dance floor, x and z
 const ROUND_BAR := Vector3(13.0, 0.0, -7.6)
 const POOL: Rect2 = Rect2(-18.0, -17.5, 9.0, 6.0)
-const PARTY: Array[String] = ["woman7", "man3_b", "woman6", "woman5", "man2_b", "woman3_b", "woman6_b", "man_b", "woman2",
-	"woman4_b", "man3", "woman7_b", "woman5_b", "man2", "woman3", "woman_b", "man", "woman4", "woman2_b"] ## as many as no group has twins
-const DANCERS: int = 14
-## x, z of the guests, the dancers first, and which way those look who do not dance (degrees; 0 to the lake).
+const PARTY: Array[String] = ["woman6_c", "man_c", "woman2_c", "woman4", "man4_c", "woman7_c", "man2_c", "woman4_c", "woman_c", "man6_c",
+	"woman5_c", "man3_c", "woman3_c", "man7_c", "woman3_b", "man4", "woman6_b", "woman2_b", "man4_b", "woman7", "man2",
+	"woman_b", "man6_b"] ## as many as no group has twins
+## Rings of friends who dance: where, and how many. They leave the middle free, for the player's dance.
+const RINGS: Array[Vector3] = [Vector3(-1.4, -12.1, 5), Vector3(2.7, -12.2, 6), Vector3(0.6, -13.7, 4), Vector3(-1.0, -9.8, 5), Vector3(2.0, -9.5, 4)]
+const DANCERS: int = 24 ## in all the rings
+const TABLES: Array[Vector2] = [Vector2(-5.5, -13.4), Vector2(5.55, -14.0), Vector2(-5.5, -8.5)] ## high ones, by the floor
+## x, z of the guests who do not dance, and which way they look (degrees; 0 to the lake).
 const PLACES: Array[Vector3] = [
-	Vector3(-1.4, -12.4, 0), Vector3(0.2, -13.6, 0), Vector3(2.2, -12, 0), Vector3(-3.4, -13.2, 0), Vector3(3.6, -13.9, 0), Vector3(-2.4, -9.6, 0),
-	Vector3(3.2, -9.7, 0), Vector3(-4.2, -10.9, 0), Vector3(1.4, -14.6, 0), Vector3(-0.7, -10.7, 0), Vector3(4.5, -11.5, 0), Vector3(0.9, -8.6, 0),
-	Vector3(-4.5, -14.8, 0), Vector3(-1.7, -14.9, 0), Vector3(9.3, -8.6, -95), Vector3(11, -11, -145), Vector3(-7.6, -9.4, 135), Vector3(-8.3, -8.7, -45),
-	Vector3(8, -22.7, -133), Vector3(9.1, -22.3, 96), Vector3(8.4, -21.7, -11), Vector3(-7.7, -12.3, -29), Vector3(-7.2, -13.2, 151), Vector3(3.3, -2.6, -56),
-	Vector3(4.2, -3.2, 124), Vector3(-9.3, -5.3, -56), Vector3(-8.4, -5.9, 124), Vector3(8.6, -13.4, -61), Vector3(9.5, -13.9, 119), Vector3(-8.9, -22.9, 8),
-	Vector3(-8.1, -22.9, -12), Vector3(8.2, -17.8, -135), Vector3(8.9, -17.1, 45), Vector3(-17.1, -2.05, 0), Vector3(-16.25, -2.05, 0), Vector3(-11.3, -2.05, 0),
-	Vector3(-10.45, -2.05, 0), Vector3(12.2, -19.75, 180), Vector3(17.1, -19.75, 180), Vector3(17.95, -19.75, 180), Vector3(12.75, -17.6, 90), Vector3(10.63, -9.97, -135),
-	Vector3(10.63, -5.23, -45), Vector3(13, -4.25, 0)]
+	Vector3(-4.8, -13.3, 80), Vector3(-5.65, -12.65, -40), Vector3(-5.45, -14.15, -140),
+	Vector3(4.85, -14.1, -100), Vector3(5.7, -13.25, 35), Vector3(5.5, -14.75, 150),
+	Vector3(-4.8, -8.5, 70), Vector3(-5.55, -7.75, -30), Vector3(-5.35, -9.25, -120),
+	Vector3(-17.1, -2.05, 0), Vector3(-16.25, -2.05, 0), Vector3(-11.3, -2.05, 0), Vector3(-10.45, -2.05, 0), Vector3(12.2, -19.75, 180), Vector3(17.1, -19.75, 180),
+	Vector3(17.95, -19.75, 180), Vector3(12.75, -17.6, 90), Vector3(10.63, -9.97, -135), Vector3(10.63, -5.23, -45), Vector3(13, -4.25, 0)]
 const SITS: int = 11 ## the last ones
 const STOOLS: int = 3 ## of these, the last ones, on the stools of the bar
 const HEARD: float = 130.0 ## m
@@ -116,6 +117,10 @@ func title() -> String:
 	return CALLED
 
 
+static func guests() -> int:
+	return DANCERS + PLACES.size()
+
+
 func dancing() -> int:
 	return DANCERS
 
@@ -150,6 +155,7 @@ func setup(known: Dictionary, songs: bool) -> void:
 	_build_pool()
 	_build_round_bar()
 	_build_floor()
+	_build_tables()
 	_build_lounges()
 	_build_palms()
 	for material: Material in _tools:
@@ -172,19 +178,21 @@ func _invite(known: Dictionary) -> void:
 	folk.looks = PARTY
 	add_child(folk)
 	var spots: PackedVector3Array = []
+	var places: Array[Vector4] = in_rings(RINGS)
+	for place: Vector4 in places:
+		spots.append(global_transform * Vector3(place.x, 0.0, place.y))
 	for spot: Vector3 in PLACES:
 		spots.append(global_transform * Vector3(spot.x, 0.0, spot.y))
 	folk.setup(&"ziwa_moto", spots, middle(), known)
 	for n: int in DANCERS:
-		folk.people[n].rotation.y = global_rotation.y + n * 2.4
-		var dancer: Dancer = Dancer.of(folk.people[n], beat, n)
-		dancers.append(dancer)
-		dancer.on = true
-	for n: int in range(DANCERS, PLACES.size()):
-		folk.people[n].global_rotation.y = global_rotation.y + deg_to_rad(PLACES[n].z)
+		folk.people[n].global_rotation.y = global_rotation.y + places[n].z
+		_join(Dancer.of(folk.people[n], beat, n), n, int(places[n].w))
+	_hats()
+	for n: int in range(DANCERS, guests()):
+		folk.people[n].global_rotation.y = global_rotation.y + deg_to_rad(PLACES[n - DANCERS].z)
 		folk.people[n].motion.pastime.cramped = true
-	for n: int in range(PLACES.size() - SITS, PLACES.size()):
-		folk.people[n].seat = 0.46 if n < PLACES.size() - STOOLS else 0.76
+	for n: int in range(guests() - SITS, guests()):
+		folk.people[n].seat = 0.46 if n < guests() - STOOLS else 0.76
 		folk.people[n].sitting = true
 		folk.people[n].motion.pastime.allowed = false
 	var dj := Person.new()
@@ -231,7 +239,7 @@ func _process(delta: float) -> void:
 	for n: int in _strips.size():
 		_strips[n].emission_energy_multiplier = 1.4 + 1.6 * hit * float((floori(_beats) + n) % 2 == 0)
 	for n: int in _washes.size():
-		_washes[n].light_energy = 1.6 + 1.6 * hit * float((floori(_beats) + n) % 2 == 0)
+		_washes[n].light_energy = 3.4 + 3.4 * hit * float((floori(_beats) + n) % 2 == 0)
 
 
 ## Whoever is well outside the picture keeps still until somebody looks.
@@ -297,6 +305,7 @@ func _lamp(at_: Vector3, colour: Color, power: float, reach: float) -> OmniLight
 	lamp.light_color = colour
 	lamp.light_energy = power
 	lamp.omni_range = reach
+	lamp.light_specular = 0.25 # no hard spots on the floor
 	lamp.distance_fade_enabled = true
 	lamp.distance_fade_begin = 70.0
 	lamp.distance_fade_length = 20.0
@@ -531,9 +540,11 @@ func _build_floor() -> void:
 			_pole(foot, end, 0.075, steel, 8)
 			_pole(foot + Vector3.BACK * 0.09, end + Vector3.BACK * 0.09, 0.028, _glow([Color(1.0, 0.12, 0.30), Color(1.0, 0.38, 0.06), Color(1.0, 0.72, 0.20)][ring], 2.8), 6)
 	for n: int in 2:
-		var wash: OmniLight3D = _lamp(Vector3(-3.2 + n * 6.4, 3.2, -13.0), LAMPS[n].lerp(Color.WHITE, 0.3), 2.0, 9.0)
+		var wash: OmniLight3D = _lamp(Vector3(-3.2 + n * 6.4, 3.2, -13.0), LAMPS[n].lerp(Color.WHITE, 0.22), 2.0, 10.0)
 		_washes.append(wash)
-	_lamp(Vector3(0.0, 3.6, -8.6), Color(1.0, 0.80, 0.62), 1.3, 9.0)
+	_lamp(Vector3(0.0, 3.7, -8.2), Color(1.0, 0.80, 0.62), 3.4, 10.0)
+	_lamp(Vector3(0.4, 4.2, -12.4), Color(1.0, 0.78, 0.66), 2.6, 9.0)
+	_build_frame()
 	# Strings of bulbs from post to post.
 	var wood: StandardMaterial3D = _paint(Color(0.20, 0.12, 0.07), 0.7)
 	var bulb: StandardMaterial3D = _glow(Color(1.0, 0.70, 0.34), 3.0)
@@ -557,6 +568,69 @@ func _build_floor() -> void:
 				ball.rings = 4
 				_add(ball, Transform3D(Basis.IDENTITY, here + Vector3.DOWN * 0.05), bulb)
 			before = here
+
+
+## The white frame over the floor, with squares of green light, plants in them, and lanterns.
+func _build_frame() -> void:
+	var white: StandardMaterial3D = _paint(Color(0.78, 0.78, 0.76), 0.5)
+	var neon: StandardMaterial3D = _glow(Color(0.04, 1.0, 0.22), 2.6)
+	var leaf: StandardMaterial3D = _paint(Color(0.07, 0.17, 0.04), 0.8)
+	leaf.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var bulb: StandardMaterial3D = _glow(Color(1.0, 0.60, 0.22), 3.4)
+	var low: float = 4.45
+	var high: float = 4.85
+	var beams: Array = []
+	for z: float in [-5.2, -11.4, -17.6]:
+		beams.append([Vector3(-6.4, 0.0, z), Vector3(6.4, 0.0, z), 16])
+	for x: float in [-6.4, 6.4]:
+		beams.append([Vector3(x, 0.0, -5.2), Vector3(x, 0.0, -17.6), 16])
+	for beam: Array in beams:
+		_pole(beam[0] + Vector3.UP * low, beam[1] + Vector3.UP * low, 0.035, white, 6)
+		_pole(beam[0] + Vector3.UP * high, beam[1] + Vector3.UP * high, 0.035, white, 6)
+		for n: int in int(beam[2]):
+			var a: Vector3 = (beam[0] as Vector3).lerp(beam[1], float(n) / beam[2])
+			var b: Vector3 = (beam[0] as Vector3).lerp(beam[1], float(n + 1) / beam[2])
+			_pole(a + Vector3.UP * (low if n % 2 == 0 else high), b + Vector3.UP * (high if n % 2 == 0 else low), 0.016, white, 5)
+	var dice := RandomNumberGenerator.new()
+	dice.seed = 8
+	for square: Vector2 in [Vector2(-3.2, -8.3), Vector2(3.2, -8.3), Vector2(-3.2, -14.5), Vector2(3.2, -14.5)]:
+		var middle := Vector3(square.x, low - 0.02, square.y)
+		for side: float in [-1.0, 1.0]:
+			_put(middle + Vector3(0.0, 0.0, side * 1.0), Vector3(3.6, 0.05, 0.05), neon)
+			_put(middle + Vector3(side * 1.8, 0.0, 0.0), Vector3(0.05, 0.05, 2.0), neon)
+			_pole(middle + Vector3(side * 1.8, 0.02, -3.1 if square.y < -11.4 else 3.1), middle + Vector3(side * 1.8, 0.02, 3.1 if square.y < -11.4 else -3.1), 0.02, white, 5)
+		for n: int in 170:
+			var at_ := middle + Vector3(dice.randf_range(-1.7, 1.7), dice.randf_range(-0.16, 0.10), dice.randf_range(-0.9, 0.9))
+			_put(at_, Vector3(dice.randf_range(0.10, 0.22), 0.003, dice.randf_range(0.05, 0.10)), leaf, Basis.from_euler(Vector3(dice.randf_range(-0.9, 0.9), dice.randf() * TAU, dice.randf_range(-0.9, 0.9))))
+	for n: int in 6:
+		var hangs := Vector3(-4.8 + 4.8 * (n % 3), low, [-6.6, -16.4][n / 3])
+		_pole(hangs, hangs + Vector3.DOWN * 0.5, 0.006, leaf, 4)
+		var ball := SphereMesh.new()
+		ball.radius = 0.13
+		ball.height = 0.24
+		ball.radial_segments = 12
+		ball.rings = 6
+		_add(ball, Transform3D(Basis.IDENTITY, hangs + Vector3.DOWN * 0.6), bulb)
+
+
+## High tables with what people drink on them, where friends stand who do not dance just now.
+func _build_tables() -> void:
+	var top: StandardMaterial3D = _paint(Color(0.62, 0.46, 0.28), 0.35)
+	var steel: StandardMaterial3D = _paint(Color(0.05, 0.05, 0.055), 0.4, 0.6)
+	var brown: StandardMaterial3D = _paint(Color(0.22, 0.09, 0.02), 0.08)
+	var green: StandardMaterial3D = _paint(Color(0.03, 0.20, 0.06), 0.08)
+	var clear: StandardMaterial3D = _paint(Color(0.30, 0.52, 0.66), 0.05)
+	for t: int in TABLES.size():
+		var foot := Vector3(TABLES[t].x, 0.0, TABLES[t].y)
+		_plate(foot + Vector3.UP * 1.06, 0.36, 0.035, top)
+		_pole(foot, foot + Vector3.UP * 1.05, 0.035, steel)
+		_plate(foot + Vector3.UP * 0.015, 0.24, 0.03, steel)
+		_stop(foot + Vector3.UP * 0.55, Vector3(0.42, 1.1, 0.42))
+		for n: int in 9:
+			var on: Vector3 = foot + Vector3.UP * 1.075 + Basis(Vector3.UP, n * 2.4 + t) * Vector3(0.06 + 0.026 * n, 0.0, 0.0)
+			var glass: StandardMaterial3D = [brown, green, brown, clear][(n + t) % 4]
+			_pole(on, on + Vector3.UP * 0.15, 0.030, glass)
+			_pole(on + Vector3.UP * 0.15, on + Vector3.UP * 0.235, 0.013, glass, 6)
 
 
 func _build_lounges() -> void:

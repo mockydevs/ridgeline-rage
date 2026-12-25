@@ -125,9 +125,12 @@ func height_at(world_position: Vector3) -> float:
 	return _land(local.x, local.z) + (KERB if _on_pavement(local) else 0.0) + global_position.y
 
 
-## Which part of the rooms has a light on: 0 by day.
+## Which part of the rooms has a light on: 0 by day. The street lamps go by it too.
 func light_windows(part: float) -> void:
 	_walls.set_shader_parameter("evening", part)
+	var lamps := get_node_or_null(^"StreetLights") as StreetLights
+	if lamps != null:
+		lamps.light_up(part > 0.0)
 
 
 ## Whether the ground here was made level for something that is built on it.
@@ -803,6 +806,9 @@ func show_blocks() -> void:
 		thatch.material_override = grass
 	add_child(thatch)
 	_show_tanks(tanks)
+	var lamps := StreetLights.new()
+	lamps.setup(self)
+	add_child(lamps)
 	var yards := TownYards.new()
 	yards.name = "Yards"
 	add_child(yards)
@@ -829,6 +835,11 @@ static func sheet_material() -> StandardMaterial3D:
 ## Metres from the nearest street or pavement, no more than the fields reach; negative on one.
 func street_clearance(local: Vector3) -> float:
 	return minf(_field(local, Field.ROAD), _field(local, Field.WALK))
+
+
+## Metres from the nearest carriageway, no more than the fields reach; negative on one.
+func road_clearance(local: Vector3) -> float:
+	return _field(local, Field.ROAD)
 
 
 ## Height of the bare land in the map's own space.

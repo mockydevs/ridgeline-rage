@@ -63,13 +63,28 @@ ORIGINS = {
     "woman6": {"african": 0.0, "caucasian": 0.25, "asian": 0.75}, "woman7": {"african": 0.55, "caucasian": 0.35, "asian": 0.10},
 }
 # Further shaping: targets of MakeHuman and how much of each.
+# Of a man who works out, by how much: a broad back and chest, round shoulders, strong arms, a firm waist.
+def built(much, waist=0.3, chest=1.0):
+    shapes = {"torso/torso-vshape-incr": 0.75 * much, "torso/torso-muscle-pectoral-incr": 0.8 * much * chest, "torso/torso-muscle-dorsi-incr": 0.7 * much,
+              "torso/measure-shoulder-dist-incr": 0.35 * much, "torso/measure-waist-circ-decr": waist, "neck/measure-neck-circ-incr": 0.35 * much,
+              "stomach/stomach-tone-incr": 0.7 * much, "buttocks/buttocks-volume-incr": 0.2 * much}
+    for side in "lr":
+        shapes.update({"arms/%s-upperarm-muscle-incr" % side: 0.9 * much, "arms/%s-upperarm-shoulder-muscle-incr" % side: 0.8 * much,
+                       "arms/%s-lowerarm-muscle-incr" % side: 0.6 * much, "legs/%s-upperleg-muscle-incr" % side: 0.5 * much, "legs/%s-lowerleg-muscle-incr" % side: 0.4 * much})
+    return shapes
+
+
+# Of a grown woman with a figure: a narrow waist over round hips, firm legs, an upright back.
+def curved(much, waist=0.5, thighs=0.3):
+    return {"hip/hip-scale-horiz-incr": 0.6 * much, "buttocks/buttocks-volume-incr": 0.8 * much, "torso/measure-waist-circ-decr": waist,
+            "torso/measure-underbust-circ-decr": 0.2 * much, "stomach/stomach-tone-incr": 0.5, "legs/measure-thigh-circ-incr": thighs, "legs/measure-calf-circ-incr": 0.2 * thighs}
+
+
 SHAPES = {
-    "woman2": {"hip/hip-scale-horiz-incr": 0.35, "buttocks/buttocks-volume-incr": 0.4},
-    "woman3": {"hip/hip-scale-horiz-incr": 0.55, "buttocks/buttocks-volume-incr": 0.75, "torso/measure-waist-circ-decr": 0.35,
-               "legs/measure-thigh-circ-incr": 0.35},
-    "woman4": {"hip/hip-scale-horiz-decr": 0.25},
-    "woman6": {"hip/hip-scale-horiz-incr": 0.45, "buttocks/buttocks-volume-incr": 0.6, "torso/measure-waist-circ-decr": 0.25},
-    "woman5": {"torso/torso-vshape-incr": 0.2, "buttocks/buttocks-volume-incr": 0.25},
+    "man": built(0.75), "man2": built(0.55, 0.35), "man3": built(0.7, 0.55), "man4": built(1.0), "man5": built(0.3, 0.3), "man6": built(0.7, 0.1), "man7": built(1.0, 0.5),
+    "woman": curved(0.75),
+    "woman2": curved(0.8, 0.6, 0.15), "woman3": curved(1.0, 0.6, 0.4), "woman4": curved(0.45, 0.25, 0.25), "woman6": curved(0.9, 0.55), "woman7": curved(0.8, 0.45, 0.35),
+    "woman5": dict(curved(0.65, 0.35, 0.35), **{"torso/torso-vshape-incr": 0.25}),
 }
 # What makes each face its own.
 FACES = {
