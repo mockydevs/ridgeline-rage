@@ -182,3 +182,93 @@ func _first(root: PackedInt32Array, i: int) -> int:
 	while root[i] != i:
 		i = root[i]
 	return i
+
+
+## A crop top leaves the waist bare: below the upper edge of the trousers the belly stays behind the cloth.
+func test_no_belly_comes_through_the_front_of_a_waistband() -> void:
+	for called: String in ["woman", "woman5"]: # the others' shirts hang over the waist
+		var one := Person.new()
+		tree.root.add_child(one)
+		one.setup_as(called)
+		one.set_process(false)
+		var cloth := one.find_child("Clothes", true, false) as MeshInstance3D
+		var skin := one.find_child("Skin", true, false) as MeshInstance3D
+		var skeleton := one.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
+		var worn: Array = cloth.mesh.surface_get_arrays(0)
+		var bare: Array = skin.mesh.surface_get_arrays(0)
+		var under: Array = _behind_the_waistband(worn, bare)
+		check(under.size() > 20, "%s: the trousers cover the belly below their edge, %d points" % [called, under.size()])
+		one.motion.starts(3.0)
+		for move: String in ["standing", "in a wide step"]:
+			one.gait = 0.0 if move == "standing" else 1.4
+			for i: int in 60:
+				one.pose(1.0 / 60.0)
+			var most := 0
+			var furthest := 0.0
+			for phase: int in (1 if move == "standing" else 10):
+				# One list of points, the trousers' and behind them the skin's.
+				var all: PackedVector3Array = _skinned(cloth, skeleton, worn)
+				var first: int = all.size()
+				all.append_array(_skinned(skin, skeleton, bare))
+				var found: Array = _through(all, under.map(func(c: Array) -> Array:
+					return [PackedInt32Array([c[0][0] + first, c[0][1] + first, c[0][2] + first]), c[1], c[2], c[3]]))
+				most = maxi(most, found[0])
+				furthest = maxf(furthest, found[1])
+				for i: int in 7:
+					one.pose(1.0 / 60.0)
+			check(most == 0, "%s %s: %d of %d points of the belly come through the trousers, up to %.1f mm" % [called, move, most, under.size(), furthest * 1000.0])
+		one.free()
+
+
+## [the skin point: three corners and its weights on them, the trouser triangle over it, which way round it
+## faces outwards] for the front of the body within 5 cm below the upper edge of the trousers, at rest.
+func _behind_the_waistband(worn: Array, bare: Array) -> Array:
+	var points: PackedVector3Array = worn[Mesh.ARRAY_VERTEX]
+	var skin: PackedVector3Array = bare[Mesh.ARRAY_VERTEX]
+	var indices: PackedInt32Array = bare[Mesh.ARRAY_INDEX]
+	var trousers: Array = _two_parts(worn)[0]
+	var top: float = -INF
+	for f: PackedInt32Array in trousers:
+		for i: int in f:
+			top = maxf(top, points[i].y)
+	var middle := 0.0
+	var near := 0
+	for f: PackedInt32Array in trousers:
+		for i: int in f:
+			if points[i].y > top - 0.12:
+				middle += points[i].z
+				near += 1
+	middle /= maxi(near, 1)
+	var band: Array = trousers.filter(func(f: PackedInt32Array) -> bool: return maxf(points[f[0]].y, maxf(points[f[1]].y, points[f[2]].y)) > top - 0.2)
+	var taken: Dictionary = {}
+	var found: Array = []
+	for t: int in indices.size() / 3:
+		var f: PackedInt32Array = indices.slice(t * 3, t * 3 + 3)
+		for share: Vector3 in [Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(0.5, 0.5, 0), Vector3(0, 0.5, 0.5),
+				Vector3(0.5, 0, 0.5), Vector3.ONE / 3.0]:
+			var p: Vector3 = skin[f[0]] * share.x + skin[f[1]] * share.y + skin[f[2]] * share.z
+			if p.y > top or p.y < top - 0.16 or p.z > middle or absf(p.x) > 0.11 or taken.has(p.snappedf(0.0005)):
+				continue
+			taken[p.snappedf(0.0005)] = true
+			var from := Vector3(0.0, p.y, middle)
+			var way: Vector3 = Vector3(p.x, 0.0, p.z - middle).normalized()
+			var over: Array = _hit(from, way, points, band)
+			# Under the edge of the trousers, and not far under it.
+			if over.is_empty() or _hit(from + Vector3.UP * 0.004, way, points, band).is_empty() or not _hit(from + Vector3.UP * 0.05, way, points, band).is_empty():
+				continue
+			var s: PackedInt32Array = over[0]
+			var normal: Vector3 = (points[s[1]] - points[s[0]]).cross(points[s[2]] - points[s[0]])
+			found.append([f, share, s, signf(normal.dot(way))])
+	return found
+
+
+## [the nearest of the triangles the ray meets], or nothing
+func _hit(from: Vector3, way: Vector3, points: PackedVector3Array, faces: Array) -> Array:
+	var reach := INF
+	var over: Array = []
+	for s: PackedInt32Array in faces:
+		var hit: Variant = Geometry3D.ray_intersects_triangle(from, way, points[s[0]], points[s[1]], points[s[2]])
+		if hit != null and from.distance_to(hit) < reach:
+			reach = from.distance_to(hit)
+			over = [s]
+	return over

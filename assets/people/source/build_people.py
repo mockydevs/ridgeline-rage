@@ -906,7 +906,125 @@ def under_the_hem(points, faces, corners, suit):
     return out
 
 
-def under_the_shirt(points, faces, weights):
+def hanging_together(faces):
+    """The parts of a mesh, each a list of numbers of its faces."""
+    root = {}
+
+    def top(i):
+        while root.setdefault(i, i) != i:
+            root[i] = root[root[i]]
+            i = root[i]
+        return i
+    for f in faces:
+        for i in f[1:]:
+            root[top(i)] = top(f[0])
+    parts = {}
+    for k, f in enumerate(faces):
+        parts.setdefault(top(f[0]), []).append(k)
+    return list(parts.values())
+
+
+def under_the_waist(skin, weights, points, faces, held):
+    """Trousers are coarser than the body in them, and the belly came through below their upper edge,
+    where one does not see into them and the skin was drawn in only a little. There it goes at least
+    6 mm inside the cloth and moves as the cloth does."""
+    from mathutils import Vector
+    from mathutils.bvhtree import BVHTree
+    from mathutils.geometry import barycentric_transform
+    both = sorted(hanging_together(faces), key=len)[-2:]
+    lower = [faces[k] for k in min(both, key=lambda part: max(points[faces[k], 2].max() for k in part))]
+    triangles = [[f[0], f[k], f[k + 1]] for f in lower for k in range(1, len(f) - 1)]
+    tree = BVHTree.FromPolygons([tuple(p) for p in points], triangles)
+    used = np.unique(np.concatenate(lower))
+    high = points[used, 2].max()
+    middle = points[used][points[used, 2] > high - 0.08][:, 1].mean()
+    out, moving, moved = skin.copy(), weights.copy(), 0
+    for i in np.nonzero((skin[:, 2] > high - 0.09) & (skin[:, 2] < high))[0]:
+        away = np.array([skin[i, 0], skin[i, 1] - middle])
+        far = np.linalg.norm(away)
+        if far < 1e-4:
+            continue
+        away /= far
+        ray = Vector((away[0], away[1], 0.0))
+        at, _normal, face, reach = tree.ray_cast(Vector((0.0, middle, skin[i, 2])), ray)
+        # Only where the cloth reaches higher still; an arm hanging by the hip is far outside it.
+        if at is None or tree.ray_cast(Vector((0.0, middle, skin[i, 2] + 0.002)), ray)[0] is None or not -0.006 < far - reach < 0.03:
+            continue
+        out[i, :2] = np.array([0.0, middle]) + away * (reach - 0.006)
+        corners = [Vector(points[k]) for k in triangles[face]]
+        shares = barycentric_transform(at, *corners, Vector((1, 0, 0)), Vector((0, 1, 0)), Vector((0, 0, 1)))
+        shares = np.clip(np.array(shares), 0.0, 1.0)
+        moving[i] = (shares / shares.sum()) @ held[triangles[face]]
+        moved += 1
+    print("  under the waist", moved)
+    return out, moving
+
+
+def close_slit(points, faces, weights):
+    """The slit at the back of the long skirt showed a leg through a ragged opening: its two edges meet."""
+    sides = {}
+    for f in faces:
+        for a, b in zip(f, list(f[1:]) + [f[0]]):
+            key = (min(a, b), max(a, b))
+            sides[key] = sides.get(key, 0) + 1
+    edge = np.array(sorted({i for key, n in sides.items() if n == 1 for i in key}))
+    # The back is towards -y; the slit ends 76 cm up.
+    slit = edge[(np.abs(points[edge, 0]) < 0.013) & (points[edge, 1] < 0) & (points[edge, 2] < 0.76) & (points[edge, 2] > 0.3)]
+    out, held = points.copy(), weights.copy()
+    for i in slit:
+        other = slit[np.linalg.norm(points[slit] - points[i] * (-1, 1, 1), axis=1).argmin()]
+        out[i] = (0.0, (points[i, 1] + points[other, 1]) / 2, (points[i, 2] + points[other, 2]) / 2)
+        held[i] = (weights[i] + weights[other]) / 2
+    print("  slit", len(slit))
+    return out, held
+
+
+def tame_palms(source, faces, uvs, weights, order, size=2048):
+    """Palms are lighter than arms, but on the dark skins they came out all but white: what is more than
+    1.3 times as light as the forearm is drawn in towards twice as light at the most."""
+    def of(*names):
+        bones = [k for k, bone in enumerate(order) if any(n in bone for n in names)]
+        chosen = weights[:, bones].sum(axis=1) > 0.5
+        mask = np.zeros((size, size), bool)
+        for f, uv in zip(faces, uvs):
+            if not chosen[f].all():
+                continue
+            q = np.asarray(uv) * (size - 1)
+            for k in range(1, len(q) - 1):
+                a, b, c = q[0], q[k], q[k + 1]
+                area = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+                if abs(area) < 1e-9:
+                    continue
+                lo = np.clip(np.floor(np.min((a, b, c), axis=0)).astype(int) - 2, 0, size - 1)
+                hi = np.clip(np.ceil(np.max((a, b, c), axis=0)).astype(int) + 3, 0, size)
+                y, x = np.mgrid[lo[1]:hi[1], lo[0]:hi[0]]
+                inside = np.ones(x.shape, bool)
+                for first, second in ((a, b), (b, c), (c, a)):
+                    step = second - first
+                    far = (step[0] * (y - first[1]) - step[1] * (x - first[0])) * np.sign(area) / max(np.hypot(*step), 1e-9)
+                    inside &= far > -1.5  # a little past the edge, so that no light seam stays
+                mask[y[inside], x[inside]] = True
+        return mask
+    image = bpy.data.images.load(source)
+    image.scale(size, size)
+    rgb = np.array(image.pixels[:], np.float32).reshape(size, size, -1)[..., :3]
+    bpy.data.images.remove(image)
+    linear = np.where(rgb <= 0.04045, rgb / 12.92, ((rgb + 0.055) / 1.055) ** 2.4)
+    light = linear @ np.array([0.2126, 0.7152, 0.0722], np.float32)
+    arm = np.median(light[of("ForeArm", "Forearm", "LowerArm")])
+    if arm >= 0.19:
+        return source
+    hand = of("Hand", "Thumb", "Index", "Middle", "Ring", "Little", "Pinky")
+    times = np.maximum(light / arm, 1e-4)
+    most = np.where(times > 1.3, 1.3 + 0.7 * (1 - np.exp(-(times - 1.3) / 0.7)), times)
+    linear[hand] *= (most / times)[hand][:, None]
+    print("  palms: arm %.3f, lightest hand %.3f" % (arm, np.percentile(light[hand], 95)), "->",
+          "%.3f" % np.percentile((light * most / times)[hand], 95))
+    back = np.where(linear <= 0.0031308, linear * 12.92, 1.055 * np.maximum(linear, 0) ** (1 / 2.4) - 0.055)
+    return save_pixels(back.astype(np.float32), "tamed")  # the rows as they were read
+
+
+def under_the_shirt(points, faces, weights, corner_uvs):
     """A suit is a shirt over trousers or a skirt, two parts that do not hang together. Whatever of the
     lower one lies under the shirt, or within 2 cm below its hem, goes at least 7 mm inside it, and
     there it moves as the shirt over it does, so that it stays inside however the body is held."""
@@ -968,12 +1086,17 @@ def under_the_shirt(points, faces, weights):
         if p[2] > hem - 0.02 and far > reach - near and not hangs_out:
             out[i, :2] = np.array([0.0, middle]) + away * (reach - near)
             moved += 1
-    # A button goes with the cloth it sits on, or the cloth comes through it.
+    # A button goes with the cloth it sits on, or the cloth comes through it, and it takes that
+    # cloth's colour: the picture has a pink spot where it lies.
     on = np.unique(np.concatenate(lower))
-    for part in parts.values():
-        if part is not lower and part is not shirt:
-            for i in np.unique(np.concatenate(part)):
-                held[i] = held[on[np.linalg.norm(points[on] - points[i], axis=1).argmin()]]
+    painted = {i: uv for f, uvs_of in zip(faces, corner_uvs) for i, uv in zip(f, uvs_of) if i in set(on)}
+    for k, f in enumerate(faces):
+        if top(f[0]) in (top(lower[0][0]), top(shirt[0][0])):
+            continue
+        nearest = [on[np.linalg.norm(points[on] - points[i], axis=1).argmin()] for i in f]
+        for i, j in zip(f, nearest):
+            held[i] = held[j]
+        corner_uvs[k] = np.array([painted[j] for j in nearest])
     print("  under the shirt", moved)
     return out, held
 
@@ -1134,7 +1257,10 @@ def asset_name(path):
 
 
 def fresh(name):
-    """Pictures that several people share are made once; delete them to make them anew."""
+    """Pictures that several people share are made once; delete them, or name them in REPAINT with commas
+    between, to make them anew."""
+    if name in os.environ.get("REPAINT", "").split(","):
+        return True
     return not any(os.path.exists(os.path.join(OUT, name + end)) for end in (".jpg", ".png"))
 
 
@@ -1405,7 +1531,11 @@ def build(name):
     fingers = np.array([any(part in bone for part in ("Hand", "Thumb", "Index", "Middle", "Ring", "Little")) for bone in order])
     fine = (everything[:len(verts), 2] > bones["Neck"][0][2] - 0.02) & (np.abs(everything[:len(verts), 0]) < 0.12) | (weights[:, fingers].sum(axis=1) > 0.5)
     cloths = [(everything[p[-1][0]:p[-1][1]], [list(f) for f in p[2]]) for p in pieces if p[0] in ("Clothes", "Skirt")]
-    points, sides, side_uvs, holds, moves_now = smooth(tuck(everything[:len(verts)], [faces[k] for k in chosen], cloths), [faces[k] for k in chosen], [face_uvs[k] for k in chosen], weights, moved,
+    tucked, drawn = tuck(everything[:len(verts)], [faces[k] for k in chosen], cloths), weights
+    for what, _p, asset_faces, _c, _h, _s, _path, _size, (start, end) in pieces:
+        if what == "Clothes" and name.startswith("woman") and suit != SKIRT and not party:
+            tucked, drawn = under_the_waist(tucked, drawn, everything[start:end], asset_faces, all_weights[start:end])
+    points, sides, side_uvs, holds, moves_now = smooth(tucked, [faces[k] for k in chosen], [face_uvs[k] for k in chosen], drawn, moved,
                                                        np.array([fine[faces[k]].all() for k in chosen]))
     add_mesh("Skin", points, sides, side_uvs, holds, order, armature, moves_now)
     source = mixed_skin(mixed, likeness.DESIGNS[origin]["skin"]) if mixed else mix_skin(skin) if skin in SKINS else skin_file(skin)
@@ -1426,7 +1556,7 @@ def build(name):
         source = save_pixels(rgb, like.d["skin"])
     skin = like.d["skin"] if like else skin
     if fresh(skin):
-        picture(source, skin, 2048)
+        picture(tame_palms(source, sides, side_uvs, holds, order), skin, 2048)
     if not (mixed and "relief" in mixed) and fresh(skin + "_rough"):
         paint_skin(source, skin)
     if name in CROPPED:
@@ -1449,7 +1579,9 @@ def build(name):
             worn, asset_faces, corners, held, with_face = smooth(worn, [list(f) for f in asset_faces], corners, held, with_face)
         if what == "Clothes":
             # The pictures are painted on the suit as it was fitted; only the model's is mended.
-            inside, moving = under_the_shirt(worn, asset_faces, held)
+            inside, moving = under_the_shirt(worn, asset_faces, held, corners)
+            if os.path.basename(path) == "female_elegantsuit01":
+                inside, moving = close_slit(inside, asset_faces, moving)
             add_mesh(what, inside, asset_faces, corners, moving, order, armature, with_face)
         else:
             add_mesh(what, worn, asset_faces, corners, held, order, armature, with_face)
