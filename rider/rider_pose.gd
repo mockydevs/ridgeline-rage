@@ -18,6 +18,8 @@ const NAMES: PackedStringArray = ["Hips", "Spine", "Chest", "UpperChest", "Neck"
 
 const MAX_REACH: float = 0.97 ## share of a limb's length; straighter looks locked and jitters
 const FOLDED_REACH: float = 0.36 ## share of arm length; closer than this folds the elbow too far
+const SOFT_SEAT: float = 0.08 ## m
+const SOFT_ELBOW: float = 0.05 ## share of arm length
 const PITCH_MIN: float = -0.15
 const PITCH_MAX: float = 1.25
 ## Share of the torso's bend taken by hips, spine, chest and upper chest, cumulative.
@@ -415,7 +417,8 @@ func _place_hips(intent: Intent, mounts: Mounts, feet: Array[Vector3]) -> Vector
 	hips.y += intent.absorb * lerpf(0.3, 1.0, intent.stand)
 	if intent.absorb < 0.0:
 		hips.z -= intent.absorb * 0.3 * intent.stand
-	hips.y = maxf(hips.y, mounts.seat.y + 0.07 * size + above_joint)
+	# Coming down from the pegs the legs brake before the seat does.
+	hips.y = _soft_floor(hips.y, mounts.seat.y + 0.07 * size + above_joint, SOFT_SEAT * intent.stand)
 	hips += intent.buzz
 
 	for side: int in 2:
@@ -431,6 +434,12 @@ func _place_hips(intent: Intent, mounts: Mounts, feet: Array[Vector3]) -> Vector
 			# Very low seats: sit further up and back so the knees are not folded flat.
 			hips += Vector3(0.0, 0.8, 0.6) * (leg * 0.55 - length)
 	return hips
+
+
+## x, but never below the floor; the last stretch, about as long as soft, slows down instead of stopping dead.
+static func _soft_floor(x: float, floor_: float, soft: float) -> float:
+	var above: float = x - floor_
+	return floor_ + 0.5 * (above + sqrt(above * above + soft * soft))
 
 
 func _torso_turn(bend: float, yaw: float, roll: float, share: float) -> Basis:
@@ -466,8 +475,9 @@ func _fit_pitch(hips: Vector3, wanted: float, yaw: float, roll: float, wrists: A
 	if too_far:
 		target = far
 		limit = PITCH_MAX
-	elif shortest < near and longest < far:
-		target = near
+	elif shortest < near + 3.0 * SOFT_ELBOW and longest < far:
+		# Elbows give more and more way, they do not lock at an angle.
+		target = _soft_floor(shortest, near, SOFT_ELBOW)
 		limit = PITCH_MIN
 	else:
 		return wanted
