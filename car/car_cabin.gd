@@ -76,6 +76,7 @@ var _head_roll: float = 0.0
 var _started: bool = false
 
 static var _info: Dictionary = {}
+static var _hands: Dictionary = {}
 
 
 static func has(car_model: StringName) -> bool:
@@ -84,8 +85,23 @@ static func has(car_model: StringName) -> bool:
 
 static func info_of(car_model: StringName) -> Dictionary:
 	if _info.is_empty():
-		_info = JSON.parse_string(FileAccess.get_file_as_string(DIR.path_join("cabins.json")))
-	return _info[String(car_model)]
+		var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(DIR.path_join("cabins.json")))
+		if parsed is Dictionary:
+			_info = parsed
+		else:
+			push_error("CarCabin: failed to parse cabins.json")
+	var found: Variant = _info.get(String(car_model))
+	return found if found is Dictionary else {}
+
+
+static func hands_info() -> Dictionary:
+	if _hands.is_empty():
+		var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(DIR.path_join("hands.json")))
+		if parsed is Dictionary:
+			_hands = parsed
+		else:
+			push_error("CarCabin: failed to parse hands.json")
+	return _hands
 
 
 static func scene_of(car_model: StringName) -> PackedScene:
@@ -156,8 +172,9 @@ func _build_hands(body: String) -> void:
 			_parts[pair[0] + side] = limb
 			_rest[pair[0] + side] = Transform3D.IDENTITY
 	all.free()
-	var made: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(DIR.path_join("hands.json")))
-	var at: Array = made["wrist"][kind.to_lower()]
+	var made: Dictionary = CarCabin.hands_info()
+	var wrists: Variant = made.get("wrist")
+	var at: Array = wrists.get(kind.to_lower(), [0.0, 0.0, 0.0]) if wrists is Dictionary else [0.0, 0.0, 0.0]
 	_wrist = Vector3(at[0], at[1], at[2])
 	_hand_picture = load(DIR.path_join("skin_%s.jpg" % kind.to_lower()))
 

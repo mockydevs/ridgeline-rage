@@ -358,22 +358,36 @@ func _change(screen: StringName, build: Callable, words: String = "") -> void:
 	busy = true
 	_shade.mouse_filter = Control.MOUSE_FILTER_STOP
 	await _fade_to(1.0)
+	if not is_inside_tree():
+		return
 	# Building blocks the program, so the label has to be on screen before it starts.
 	_loading.text = "Loading" if words.is_empty() else words
-	_picture.visible = not words.is_empty()
-	if _picture.visible:
-		_picture.texture = load("res://assets/journeys/%s.jpg" % profile.place)
+	var pic_path: String = "res://assets/journeys/%s.jpg" % profile.place
+	if not words.is_empty() and ResourceLoader.exists(pic_path):
+		_picture.texture = load(pic_path)
+		_picture.visible = _picture.texture != null
+	else:
+		_picture.texture = null
+		_picture.visible = false
 	_loading.visible = not words.is_empty() or _build_ms.get(screen, INF) > SLOW_BUILD_MS
 	await get_tree().process_frame
+	if not is_inside_tree():
+		return
 	await get_tree().process_frame
+	if not is_inside_tree():
+		return
 	var started: int = Time.get_ticks_msec()
 	build.call()
 	_build_ms[screen] = Time.get_ticks_msec() - started
 	await _settle()
+	if not is_inside_tree():
+		return
 	_loading.visible = false
 	_picture.visible = false
 	_picture.texture = null
 	await _fade_to(0.0)
+	if not is_inside_tree():
+		return
 	_shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	busy = false
 	screen_changed.emit()
@@ -386,8 +400,12 @@ func _settle() -> void:
 	var smooth: int = 0
 	var last: int = started
 	await get_tree().process_frame
+	if not is_inside_tree():
+		return
 	while smooth < SMOOTH_FRAMES and Time.get_ticks_msec() - started < SETTLE_MS:
 		await get_tree().process_frame
+		if not is_inside_tree():
+			return
 		var now: int = Time.get_ticks_msec()
 		smooth = smooth + 1 if now - last < SMOOTH_FRAME_MS else 0
 		last = now
@@ -396,10 +414,13 @@ func _settle() -> void:
 
 
 func _fade_to(alpha: float) -> void:
-	if fade_seconds <= 0.0:
+	if fade_seconds <= 0.0 or not is_inside_tree():
 		_shade.modulate.a = alpha
 		return
 	var tween: Tween = create_tween()
+	if tween == null:
+		_shade.modulate.a = alpha
+		return
 	# The ride may still be paused while it fades away.
 	tween.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
 	tween.tween_property(_shade, "modulate:a", alpha, fade_seconds)

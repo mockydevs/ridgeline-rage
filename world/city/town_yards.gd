@@ -81,10 +81,10 @@ func setup(map: CityMap) -> void:
 	sheets.generate_tangents()
 	_show(sheets, iron, "Sheets", true)
 	var block := ShaderMaterial.new()
-	block.shader = load("res://world/city/yard_wall.gdshader")
+	block.shader = preload("res://world/city/yard_wall.gdshader")
 	_show(stone, block, "Stone", true)
 	var paint := StandardMaterial3D.new()
-	paint.albedo_texture = load(BOARDS)
+	paint.albedo_texture = preload(BOARDS)
 	paint.roughness = 0.6
 	paint.cull_mode = BaseMaterial3D.CULL_DISABLED
 	_show(boards, paint, "Boards", false)
