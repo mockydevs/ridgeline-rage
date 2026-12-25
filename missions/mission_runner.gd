@@ -8,9 +8,11 @@ enum State { IDLE, ACTIVE, COMPLETED, FAILED }
 
 const FALL_COOLDOWN_S: float = 1.0
 const HARD_LANDING_COOLDOWN_S: float = 0.6
-const BRAKE_DAMAGE_RATE: float = 0.08 ## condition/s per excess m/s^2 factor
-const BUMP_DAMAGE_RATE: float = 0.07
-const LEAN_DAMAGE_RATE: float = 0.06
+const ARRIVE_MAX_SPEED_MPS: float = 2.0 ## must slow below 2 m/s to deliver
+const ARRIVE_HOLD_S: float = 0.5 ## must stay stopped and upright inside goal for 0.5 s
+const BRAKE_DAMAGE_RATE: float = 0.045 ## condition/s per excess m/s^2 factor (calibrated on Mai Mahiu)
+const BUMP_DAMAGE_RATE: float = 0.022
+const LEAN_DAMAGE_RATE: float = 0.035
 
 var state: State = State.IDLE
 var active: MissionDef = null
@@ -21,6 +23,7 @@ var hard_landings: int = 0
 var brake_hits: int = 0
 var bump_hits: int = 0
 var lean_hits: int = 0
+var arrive_hold_s: float = 0.0
 var last_result: Dictionary = {}
 
 var _fall_cd: float = 0.0
@@ -43,6 +46,7 @@ func start(def: MissionDef) -> bool:
 	brake_hits = 0
 	bump_hits = 0
 	lean_hits = 0
+	arrive_hold_s = 0.0
 	last_result = {}
 	_fall_cd = 0.0
 	_landing_cd = 0.0
@@ -58,12 +62,14 @@ func cancel() -> void:
 	active = null
 	elapsed_s = 0.0
 	condition = 1.0
+	arrive_hold_s = 0.0
 
 
 ## Advances the active mission by one physics/update step.
+## - speed_mps: ground speed (m/s). Delivery requires stopping below 2 m/s, upright, inside goal_radius for 0.5 s.
 ## Returns a result Dictionary on completion or failure, otherwise {}.
 func step(dt: float, position: Vector3, vertical_jolt_mps2: float, brake_decel_mps2: float,
-		lean_rad: float, hard_landing: bool, crashed: bool) -> Dictionary:
+		lean_rad: float, hard_landing: bool, crashed: bool, speed_mps: float = 0.0) -> Dictionary:
 	if state != State.ACTIVE or active == null:
 		return {}
 	var step_dt: float = maxf(dt, 0.0)
@@ -91,13 +97,28 @@ func step(dt: float, position: Vector3, vertical_jolt_mps2: float, brake_decel_m
 		var reason: StringName = &"cargo_ruined" if active.kind == "farm_delivery" else &"passenger_left"
 		return _finish(false, reason)
 
-	if elapsed_s > active.time_limit_s:
+	# Being late reduces payout down to late_min_pay_share (30%); only far over the limit does the client give up.
+	if elapsed_s > active.give_up_time_s():
 		return _finish(false, &"time_expired")
 
-	if position.distance_to(active.goal_position) <= active.goal_radius:
-		return _finish(true, &"delivered")
+	var inside_goal: bool = position.distance_to(active.goal_position) <= active.goal_radius
+	var stopped_upright: bool = inside_goal and not crashed and speed_mps < ARRIVE_MAX_SPEED_MPS
+	if stopped_upright:
+		arrive_hold_s += step_dt
+		if arrive_hold_s >= ARRIVE_HOLD_S:
+			return _finish(true, &"delivered_late" if elapsed_s > active.time_limit_s else &"delivered")
+	else:
+		arrive_hold_s = 0.0
 
 	return {}
+
+
+## Convenience helper that reads kinematics from a BikeComfortMeter and steps this runner.
+func step_with_meter(dt: float, position: Vector3, meter: BikeComfortMeter) -> Dictionary:
+	if meter == null:
+		return {}
+	return step(dt, position, meter.vertical_jolt_mps2, meter.brake_decel_mps2,
+		meter.lean_rad, meter.hard_landing, meter.crashed, meter.speed_mps)
 
 
 func crates_intact() -> int:
@@ -130,6 +151,9 @@ func snapshot() -> Dictionary:
 		&"kind": active.kind if active != null else "",
 		&"elapsed_s": elapsed_s,
 		&"time_remaining_s": maxf(active.time_limit_s - elapsed_s, 0.0) if active != null else 0.0,
+		&"late": active != null and elapsed_s > active.time_limit_s,
+		&"give_up_remaining_s": maxf(active.give_up_time_s() - elapsed_s, 0.0) if active != null else 0.0,
+		&"arrive_progress": clampf(arrive_hold_s / ARRIVE_HOLD_S, 0.0, 1.0),
 		&"condition": condition,
 		&"crates_intact": crates_intact(),
 		&"crate_count": active.crate_count if active != null else 0,
@@ -174,9 +198,15 @@ func _compute_payout(succeeded: bool) -> int:
 	if not succeeded or active == null:
 		return 0
 	var base: float = float(active.base_reward) * condition
-	var time_ratio: float = clampf(1.0 - (elapsed_s / maxf(active.time_limit_s, 1.0)), 0.0, 1.0)
-	var bonus: float = float(active.time_bonus_max) * time_ratio * condition
-	return maxi(roundi(base + bonus), 0)
+	if elapsed_s <= active.time_limit_s:
+		var time_ratio: float = clampf(1.0 - (elapsed_s / maxf(active.time_limit_s, 1.0)), 0.0, 1.0)
+		var bonus: float = float(active.time_bonus_max) * time_ratio * condition
+		return maxi(roundi(base + bonus), 0)
+	# Late delivery decays steadily from 100% at time_limit_s to late_min_pay_share (30%) at give_up_time_s.
+	var span: float = maxf(active.give_up_time_s() - active.time_limit_s, 1.0)
+	var late_frac: float = clampf((elapsed_s - active.time_limit_s) / span, 0.0, 1.0)
+	var pay_share: float = lerpf(1.0, clampf(active.late_min_pay_share, 0.0, 1.0), late_frac)
+	return maxi(roundi(base * pay_share), 0)
 
 
 func _finish(succeeded: bool, reason: StringName) -> Dictionary:

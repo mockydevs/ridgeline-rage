@@ -4,6 +4,8 @@ extends Node3D
 ## Proper props and people come later from Claude's agents.
 
 var _goal_marker: Node3D
+var _goal_mesh: MeshInstance3D
+var _goal_radius: float = 0.0
 var _start_markers: Dictionary[StringName, Node3D] = {}
 
 
@@ -19,9 +21,11 @@ func setup(defs: Array[MissionDef]) -> void:
 		add_child(marker)
 		_start_markers[def.id] = marker
 
-	_goal_marker = _build_beacon("GOAL", Color(0.25, 0.78, 1.0, 0.78), 14.0)
+	_goal_radius = 14.0
+	_goal_marker = _build_beacon("GOAL", Color(0.25, 0.78, 1.0, 0.78), _goal_radius)
 	_goal_marker.name = "ActiveGoal"
 	_goal_marker.visible = false
+	_goal_mesh = _goal_marker.get_node_or_null("BeaconMesh") as MeshInstance3D
 	add_child(_goal_marker)
 
 
@@ -32,7 +36,23 @@ func set_active_goal(def: MissionDef) -> void:
 		_goal_marker.visible = false
 		return
 	_goal_marker.position = def.goal_position
+	_goal_radius = maxf(def.goal_radius, 1.0)
+	if _goal_mesh != null and _goal_mesh.mesh is CylinderMesh:
+		var cyl := _goal_mesh.mesh as CylinderMesh
+		var visual_radius: float = clampf(_goal_radius * 0.22, 0.6, 12.0)
+		cyl.top_radius = visual_radius
+		cyl.bottom_radius = visual_radius
 	_goal_marker.visible = true
+
+
+func active_goal_radius() -> float:
+	return _goal_radius
+
+
+func active_goal_mesh_radius() -> float:
+	if _goal_mesh != null and _goal_mesh.mesh is CylinderMesh:
+		return (_goal_mesh.mesh as CylinderMesh).top_radius
+	return 0.0
 
 
 func marker_count() -> int:
@@ -56,10 +76,11 @@ func _build_beacon(label_text: String, color: Color, radius: float) -> Node3D:
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 
 	var cyl := CylinderMesh.new()
-	cyl.top_radius = clampf(radius * 0.22, 1.2, 4.0)
+	cyl.top_radius = clampf(radius * 0.22, 0.6, 12.0)
 	cyl.bottom_radius = cyl.top_radius
 	cyl.height = 18.0
 	var mesh_inst := MeshInstance3D.new()
+	mesh_inst.name = "BeaconMesh"
 	mesh_inst.mesh = cyl
 	mesh_inst.material_override = mat
 	mesh_inst.position = Vector3(0.0, 9.0, 0.0)
