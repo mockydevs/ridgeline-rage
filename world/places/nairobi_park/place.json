@@ -1,0 +1,70 @@
+{
+	"title": "Nairobi National Park",
+	"centre": [-1.35983, 36.84147],
+	"zero": 1000,
+	"regions": [4, 4],
+	"seed": 1946,
+	"osm": "nairobi_park.json",
+	"ground": {
+		"soil": ["grass", "hardpack"],
+		"tint": [0.96, 0.95, 0.86],
+		"bush": [0.0, 0.2],
+		"gully": 0.5,
+		"rough": 0.22,
+		"calm": 40,
+		"stream": 1.6,
+		"ponds": 1.4,
+		"riverine": 0.95
+	},
+	"trail": {
+		"on_roads": true,
+		"through": [[1990, -560], [1743, -255], [1394, -37], [992, -232], [981, -1453], [-715, -349], [5, 331], [239, 404], [309, 952]],
+		"half": 1.8, "down": 0.2, "up": 0.2, "jumps": 0,
+		"surface": ["murram", "hardpack"],
+		"zones": {"gate": 0.01, "east_dam": 0.12, "hollow_dam": 0.33, "plains": 0.5, "river_bend": 0.72, "pools": 0.87}
+	},
+	"park": {
+		"seed": 1946,
+		"gate": [1944.04, -506.78, -0.771, 0.637, 2.8],
+		"animals": [
+			{"kind": "pride", "at": [1290, -245], "roam": 90, "water": [1300, -165], "count": 6},
+			{"kind": "zebra", "at": [1120, 60], "roam": 110, "count": 12},
+			{"kind": "zebra", "at": [820, -1420], "roam": 110, "water": [900, -1500], "count": 11},
+			{"kind": "zebra", "at": [-250, -900], "roam": 130, "count": 14},
+			{"kind": "pride", "at": [-640, 130], "roam": 80, "count": 5},
+			{"kind": "zebra", "at": [330, 620], "roam": 110, "water": [150, 550], "count": 10}
+		]
+	},
+	"look": {
+		"macro": [[1.0, 0.97, 0.86], [0.9, 0.9, 0.82]],
+		"green_heights": [5000, 5100],
+		"sward": [0.70, 0.59, 0.36],
+		"sky": {"top": [0.17, 0.37, 0.71], "horizon": [0.72, 0.77, 0.82]},
+		"haze": {"colour": [0.67, 0.72, 0.78], "begin": 1500, "end": 34000},
+		"sun": {"towards": [0.60, -0.66, -0.45], "colour": [1.0, 0.93, 0.80], "energy": 1.9},
+		"far": {"grass": [0.60, 0.52, 0.32], "soil": [0.47, 0.39, 0.26], "rock": [0.5, 0.42, 0.32], "bush": [0.02, 0.3]}
+	},
+	"plants": {
+		"seed": 1946,
+		"valley_floor": {"height": [5000, 5100], "slope_deg": [12, 24]},
+		"rock": {"surfaces": ["dry_rock"], "slope_deg": [38, 50], "boulders_below_deg": 40, "on_the_floor": 0.0015},
+		"bush": {
+			"kinds": ["bush_croton", "bush_searsia", "bush_wild_olive", "thorn_scrub"],
+			"dull": ["leleshwa_a", "leleshwa_b"],
+			"greens": [[1.0, 1.0, 0.9], [1.08, 1.06, 0.82], [1.0, 1.0, 0.78], [0.92, 0.98, 0.86]]
+		},
+		"trees": {
+			"escarpment": {"acacia_b": 0.05, "tree_lone": 0.03},
+			"floor": {"acacia_a": 0.006, "acacia_b": 0.007, "acacia_c": 0.005, "dead_tree": 0.002}
+		},
+		"floor_shrubs": {"whistling_thorn": 0.13, "bush_searsia": 0.1, "bush_croton": 0.08, "leleshwa_a": 0.03},
+		"boulders": ["boulder_b", "boulder_c", "boulder_d", "boulder_d", "boulder_e", "rock_slab"],
+		"grass": {
+			"dense": 0.95, "tall": 1.12,
+			"green": ["grass_tuft", "grass_straw", "grass_oat_pale"],
+			"dry": [["grass_straw", "grass_oat_pale", "grass_straw", "grass_red_oat"], ["grass_oat_pale", "grass_straw"], ["grass_straw", "grass_oat_pale", "grass_tuft"]],
+			"verge": ["grass_straw", "grass_red_oat", "grass_oat_pale"],
+			"green_tint": [0.92, 0.98, 0.7], "dry_tint": [0.98, 1.0, 0.82], "verge_tint": [1.0, 1.0, 0.82]
+		}
+	}
+}

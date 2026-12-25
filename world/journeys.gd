@@ -17,13 +17,19 @@ const WAYS: Dictionary = {
 		"road": "The road to Narok and Kisumu", "km": 290},
 	&"mai_mahiu_north": {"from": &"mai_mahiu", "end": Vector2(1658.0, -2048.0), "to": &"hells_gate", "by": &"hells_gate_east",
 		"road": "The highway to Naivasha and Hell's Gate", "km": 50},
+	&"mai_mahiu_east": {"from": &"mai_mahiu", "end": Vector2(2047.0, 40.0), "to": &"nairobi_park", "by": &"nairobi_park_gate",
+		"road": "The highway to Nairobi and its national park", "km": 65},
+	# One comes in short of the gate, so that it stands ahead.
+	&"nairobi_park_gate": {"from": &"nairobi_park", "end": Vector2(2047.0, -596.0), "inward": 70.0, "to": &"mai_mahiu", "by": &"mai_mahiu_east",
+		"road": "The highway to Limuru and Mai Mahiu", "km": 65},
 	&"hells_gate_east": {"from": &"hells_gate", "end": Vector2(2047.0, -809.0), "to": &"mai_mahiu", "by": &"mai_mahiu_north",
 		"road": "The road to Naivasha and the escarpment", "km": 50},
 	# A dual carriageway: one comes in on the other side of it, from the first point of "in" towards the second.
 	&"kisumu_road": {"from": &"kisumu", "end": Vector2(1024.0, 371.0), "in": [Vector2(947.5, 293.0), Vector2(924.4, 265.0)], "to": &"mai_mahiu", "by": &"mai_mahiu_west",
 		"road": "The road to Narok and Mai Mahiu", "km": 290},
 }
-const TITLES: Dictionary = {&"mai_mahiu": "Mai Mahiu", &"hells_gate": "Hell's Gate", &"kisumu": "Kisumu",
+const TITLES: Dictionary = {&"mai_mahiu": "Mai Mahiu", &"hells_gate": "Hell's Gate", &"nairobi_park": "Nairobi National Park",
+	&"kisumu": "Kisumu",
 	&"homa_bay": "Homa Bay", &"mbita": "Mbita"}
 
 
@@ -69,7 +75,7 @@ static func outward(end: Vector2) -> Vector2:
 ## Where one comes in by a way: [position, heading], in the left lane and towards the middle of the map.
 static func arrival(map: RideMap, way: StringName) -> Array[Vector3]:
 	var line: PackedVector2Array = []
-	var left: float = INWARD
+	var left: float = WAYS[way].get("inward", INWARD)
 	if WAYS[way].has("in"):
 		line = PackedVector2Array(WAYS[way]["in"])
 		left = 0.0

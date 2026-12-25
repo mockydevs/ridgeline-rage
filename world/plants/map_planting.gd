@@ -555,6 +555,7 @@ func _boulders(out: _Tile) -> void:
 	var kinds: Array = _rules["boulders"]
 	# Optional: on a cliff nothing loose stays up.
 	var steepest: float = _rules["rock"].get("boulders_below_deg", 90.0)
+	var loose: float = _rules["rock"].get("on_the_floor", 0.07)
 	var from: Vector2i = Vector2i((out.area.position / ROCK_STEP).floor()) - Vector2i.ONE
 	var to: Vector2i = Vector2i((out.area.end / ROCK_STEP).ceil()) + Vector2i.ONE
 	for column: int in range(from.x, to.x):
@@ -569,7 +570,7 @@ func _boulders(out: _Tile) -> void:
 			var rocky: float = _rockiness(cx, cz, slope)
 			var chance: float = lerpf(0.035, 0.6, rocky)
 			if _floorness(height_at(cx, cz), slope) > 0.5:
-				chance = 0.07
+				chance = loose
 			elif _hollow(cx, cz) < -0.5:
 				chance += 0.15
 			if roll > chance:
@@ -600,6 +601,8 @@ func _grass(out: _Tile) -> void:
 	var dry: Array = grass["dry"]
 	var green_tint: Color = _colour(grass["green_tint"])
 	var dry_tint: Color = _colour(grass["dry_tint"])
+	var dense: float = grass.get("dense", 0.62) # how closed the grass of the floor is
+	var tall: float = grass.get("tall", 1.0)
 	for column: int in range(floori(out.area.position.x / GRASS_STEP), ceili(out.area.end.x / GRASS_STEP)):
 		for row: int in range(floori(out.area.position.y / GRASS_STEP), ceili(out.area.end.y / GRASS_STEP)):
 			out.seed_cell(column, row, 4)
@@ -613,7 +616,7 @@ func _grass(out: _Tile) -> void:
 			var on_floor: bool = _floorness(y, slope) > rng.randf()
 			var patch: float = _patches.get_noise_2d(x, z)
 			# Under closed bush no grass shows.
-			var chance: float = clampf(0.62 + patch * 1.1, 0.08, 0.9) if on_floor \
+			var chance: float = clampf(dense + patch * 1.1, 0.08, 0.96) if on_floor \
 					else lerpf(0.85, 0.12, smoothstep(0.2, 0.75, thick))
 			chance *= 1.0 - 0.85 * _rockiness(x, z, slope)
 			if rng.randf() > chance:
@@ -624,7 +627,7 @@ func _grass(out: _Tile) -> void:
 				names = dry[clampi(floori((_species.get_noise_2d(x, z) + 0.6) / 1.2 * dry.size()), 0, dry.size() - 1)]
 				tint = dry_tint
 			var name: String = names[rng.randi_range(0, names.size() - 1)]
-			var size: float = rng.randf_range(0.6, 1.15) * clampf(1.0 + patch * 0.6, 0.7, 1.3)
+			var size: float = rng.randf_range(0.6, 1.15) * clampf(1.0 + patch * 0.6, 0.7, 1.3) * (tall if on_floor else 1.0)
 			out.add(_index[StringName(name)], GRASS, x, y - 0.02, z, Vector2(size, size), rng.randf() * TAU,
 					0.3, tint)
 
