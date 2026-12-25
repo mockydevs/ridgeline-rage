@@ -66,8 +66,9 @@ func glide(from: Transform3D) -> void:
 
 ## Moves the camera one frame. dt in seconds; called from _process and from tests.
 func advance(dt: float) -> void:
-	if target == null or not is_inside_tree():
+	if target == null or not is_instance_valid(target) or not is_inside_tree():
 		return
+	dt = maxf(dt, 0.0)
 
 	var xform: Transform3D = target.get_global_transform_interpolated()
 	var origin: Vector3 = xform.origin
