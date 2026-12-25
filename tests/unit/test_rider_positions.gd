@@ -92,3 +92,77 @@ func test_hands_and_feet_can_let_go() -> void:
 	check_between(rig.figure.pose.sole_point(0).distance_to(foot), 0.0, 0.02, "free boot goes where sent")
 	check_between(rig.figure.pose.palm_point(0).distance_to(mounts.grips[0].origin), 0.0, 0.015, "the other hand holds on")
 	rig.free_all()
+
+
+func test_the_chest_comes_forward_with_speed() -> void:
+	for id: StringName in [&"savanna_450", &"tumaini_150"]:
+		var rig: Rig = Rig.new(self, id)
+		_ride(rig, 3.0, 0.0, 0.0, true, true, 0.0, 0.0)
+		var slow: Dictionary = _sample(rig, "%s slow" % id)
+		_ride(rig, 18.0, 0.0, 0.0, true, true, 0.0, 0.0)
+		var fast: Dictionary = _sample(rig, "%s fast" % id)
+		check(fast["trunk"] - slow["trunk"] > (0.1 if id == &"savanna_450" else 0.02),
+				"%s leans into the wind: %.2f, slow %.2f" % [id, fast["trunk"], slow["trunk"]])
+		var shoulder: Vector3 = _spot(rig, "RightUpperArm")
+		check(fast["right_elbow"].y < shoulder.y, "%s elbows are no wings" % id)
+		rig.free_all()
+
+
+## A gear change dips one end and lifts the other; rough ground shakes them together or one alone.
+func test_rocking_is_not_rough_ground() -> void:
+	for rough: bool in [false, true]:
+		var rig: Rig = Rig.new(self, &"savanna_450")
+		_ride(rig, 12.0, 0.0, 0.0, true, true, 0.0, 0.0)
+		var front: float = rig.bike.front_wheel.compression
+		var rear: float = rig.bike.rear_wheel.compression
+		var most: float = 0.0
+		for i: int in 90:
+			var moved: float = 0.02 * sin(i * 0.5)
+			rig.bike.front_wheel.compression = front + moved
+			rig.bike.rear_wheel.compression = rear + (moved if rough else -moved)
+			rig.bike.linear_velocity.y = 0.001 * (i % 2)
+			rig.figure.update_pose(1.0 / 60.0)
+			most = maxf(most, rig.figure.intent.stand)
+		if rough:
+			check(most > 0.5, "stands up for rough ground: %.2f" % most)
+		else:
+			check(most < 0.1, "stays seated as the bike rocks: %.2f" % most)
+		rig.free_all()
+
+
+## Over bumps the bike pitches; a standing rider's head and hips keep their place over the pegs.
+func test_the_bike_pitches_under_a_standing_rider() -> void:
+	var rig: Rig = Rig.new(self, &"savanna_450")
+	_ride(rig, 9.0, 0.0, 0.0, true, true, 0.0, 0.0)
+	var intent: RiderPose.Intent = rig.figure.intent
+	intent.stand = 1.0
+	var heads: Array[float] = []
+	var trunks: Array[float] = []
+	for pitch: float in [-0.2, 0.0, 0.25]:
+		intent.tilt = pitch
+		var pose: RiderPose = rig.figure.pose
+		pose.solve(intent, rig.figure._mounts)
+		var up := Basis(Vector3.RIGHT, pitch)
+		var trunk: Vector3 = up * (pose.joint[RiderPose.NECK] - pose.joint[RiderPose.HIPS])
+		heads.append(-(up * (pose.joint[RiderPose.HEAD] - rig.figure._mounts.pegs[0])).z)
+		trunks.append(atan2(-trunk.z, trunk.y))
+		check(pose.palm_point(0).distance_to(rig.figure._mounts.grips[0].origin) < 0.015, "holds on at %.2f" % pitch)
+		var elbow: Vector3 = up * (pose.joint[RiderPose.L_LOWER_ARM] - pose.joint[RiderPose.L_UPPER_ARM])
+		check(elbow.y < -0.02, "no wings at %.2f: elbow %.2f m above the shoulder" % [pitch, elbow.y])
+	# Rocking with the bike the head would go 0.55 m to and fro.
+	check(heads.max() - heads.min() < 0.2, "the head stays over the pegs: %s" % [heads])
+	check(trunks.max() - trunks.min() < 0.2, "the trunk keeps its angle: %s" % [trunks])
+	rig.free_all()
+
+
+func test_a_skipping_front_wheel_is_no_wheelie() -> void:
+	var rig: Rig = Rig.new(self, &"savanna_450")
+	_ride(rig, 9.0, 0.3, 0.0, true, true, 0.0, 0.0)
+	rig.bike.front_wheel.contact = false
+	for i: int in 9:
+		rig.figure.update_pose(1.0 / 60.0)
+	check(rig.figure.intent.wheelie < 0.05, "a moment off the ground: %.2f" % rig.figure.intent.wheelie)
+	for i: int in 60:
+		rig.figure.update_pose(1.0 / 60.0)
+	check(rig.figure.intent.wheelie > 0.8, "held up, it is one: %.2f" % rig.figure.intent.wheelie)
+	rig.free_all()

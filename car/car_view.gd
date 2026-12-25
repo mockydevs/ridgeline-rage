@@ -35,6 +35,10 @@ func build(car: Car) -> void:
 	_car = car
 	# One render pose for the shell, cabin, door, wheels and driver. The camera uses it too.
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	# Out of the car's own space, or the engine smooths it once more and draws it behind the car.
+	top_level = true
+	if is_inside_tree():
+		global_transform = car.global_transform
 	var path: String = VehicleKinds.DIR.path_join("%s.glb" % car.spec.model)
 	var model: Node3D = (load(path) as PackedScene).instantiate()
 	add_child(model)

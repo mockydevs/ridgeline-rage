@@ -306,6 +306,8 @@ func spawn_bike(p_build: BikeBuild) -> void:
 	_visual.name = "Visual"
 	# The visual is placed by hand from the interpolated bike transform in sync_visual.
 	_visual.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	# Out of the bike's own space, or the engine smooths it once more and draws it behind its rider.
+	_visual.top_level = true
 	bike.add_child(_visual)
 	_visual.player_lamps = true
 	_visual.build(spec, build.effective_look())
