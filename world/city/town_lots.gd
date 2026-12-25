@@ -8,6 +8,7 @@ const CHUNK: float = 128.0 ## m, of what is drawn and left out together
 const SEEN: float = 420.0 ## m
 const CROPS_SEEN: float = 130.0
 const AHEAD: float = 60.0 ## m further than that a piece is made
+const BUNCH: int = 4500 ## corners of triangles to bump into that are set up in one frame
 const APART: float = 23.0 ## m from plot to plot along a street
 const DEEP: float = 13.0 ## m a plot reaches back
 const LANDING: float = 95.0 ## m round the boats that stay open, for the market
@@ -24,6 +25,7 @@ var _shown: Dictionary = {} # Vector2i -> Node3D
 var _parts: LotParts # being made
 var _making: Vector2i
 var _task: int = -1
+var _steps: Array[Callable] = [] # what is left to do of the last piece, one a frame
 var _materials: Array[Material] = [] # all but iron, iron, wires, leaves
 var _crops: Array[ArrayMesh] = []
 var _random := RandomNumberGenerator.new()
@@ -71,6 +73,9 @@ func follow(eye: Vector3) -> void:
 		_task = -1
 		_stand(_making, _parts)
 		_parts = null
+		return
+	if not _steps.is_empty():
+		(_steps.pop_front() as Callable).call()
 		return
 	var local: Vector3 = to_local(eye)
 	var next := Vector2i.MAX
@@ -217,30 +222,41 @@ func _near_pole(at: Vector2) -> bool:
 	return false
 
 
+## Puts a finished piece in its place, a little each frame.
 func _stand(key: Vector2i, parts: LotParts) -> void:
 	var piece := Node3D.new()
 	piece.name = "Piece_%d_%d" % [key.x, key.y]
 	_shown[key] = piece
+	add_child(piece)
 	for part: Array in [[parts.solid, 0, SEEN, true], [parts.soft, 0, CROPS_SEEN * 1.5, false], [parts.iron, 1, SEEN, true], [parts.wires, 2, 190.0, false]]:
-		var mesh: ArrayMesh = part[0]
-		if mesh == null or mesh.get_surface_count() == 0:
-			continue
-		var shown := MeshInstance3D.new()
-		shown.mesh = mesh
-		shown.material_override = _materials[part[1]]
-		shown.visibility_range_end = float(part[2]) + CHUNK * 0.7
-		if not part[3]:
-			shown.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		piece.add_child(shown)
-	if parts.shape != null:
-		var body := StaticBody3D.new()
-		var shape := CollisionShape3D.new()
-		shape.shape = parts.shape
-		body.add_child(shape)
-		piece.add_child(body)
+		if not (part[0] as Array).is_empty():
+			_steps.append(_stand_mesh.bind(piece, part[0], _materials[part[1]], float(part[2]) + CHUNK * 0.7, part[3]))
+	for first: int in range(0, parts.faces.size(), BUNCH):
+		_steps.append(_stand_body.bind(piece, parts.faces.slice(first, first + BUNCH)))
 	for kind: int in 2:
 		_plant_crops(piece, parts.crops[kind], _crops[kind])
-	add_child(piece)
+
+
+func _stand_mesh(piece: Node3D, arrays: Array, material: Material, seen: float, shadow: bool) -> void:
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	var shown := MeshInstance3D.new()
+	shown.mesh = mesh
+	shown.material_override = material
+	shown.visibility_range_end = seen
+	if not shadow:
+		shown.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	piece.add_child(shown)
+
+
+func _stand_body(piece: Node3D, faces: PackedVector3Array) -> void:
+	var trimesh := ConcavePolygonShape3D.new()
+	trimesh.set_faces(faces)
+	var shape := CollisionShape3D.new()
+	shape.shape = trimesh
+	var body := StaticBody3D.new()
+	body.add_child(shape)
+	piece.add_child(body)
 
 
 ## In four quarters, so that no more than the near ones are drawn.
@@ -252,22 +268,25 @@ func _plant_crops(piece: Node3D, all: Array[Transform3D], mesh: ArrayMesh) -> vo
 			quarters[key] = [] as Array[Transform3D]
 		(quarters[key] as Array[Transform3D]).append(at)
 	for key: Vector2i in quarters:
-		var list: Array[Transform3D] = quarters[key]
-		var middle: Vector3 = list[list.size() / 2].origin
-		var many := MultiMesh.new()
-		many.transform_format = MultiMesh.TRANSFORM_3D
-		many.mesh = mesh
-		many.instance_count = list.size()
-		for n: int in list.size():
-			many.set_instance_transform(n, Transform3D(list[n].basis, list[n].origin - middle))
-		var shown := MultiMeshInstance3D.new()
-		shown.multimesh = many
-		shown.position = middle
-		shown.material_override = _materials[3]
-		shown.visibility_range_end = CROPS_SEEN
-		shown.visibility_range_end_margin = 10.0
-		shown.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		piece.add_child(shown)
+		_steps.append(_stand_crops.bind(piece, quarters[key], mesh))
+
+
+func _stand_crops(piece: Node3D, list: Array[Transform3D], mesh: ArrayMesh) -> void:
+	var middle: Vector3 = list[list.size() / 2].origin
+	var many := MultiMesh.new()
+	many.transform_format = MultiMesh.TRANSFORM_3D
+	many.mesh = mesh
+	many.instance_count = list.size()
+	for n: int in list.size():
+		many.set_instance_transform(n, Transform3D(list[n].basis, list[n].origin - middle))
+	var shown := MultiMeshInstance3D.new()
+	shown.multimesh = many
+	shown.position = middle
+	shown.material_override = _materials[3]
+	shown.visibility_range_end = CROPS_SEEN
+	shown.visibility_range_end_margin = 10.0
+	shown.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	piece.add_child(shown)
 
 
 static func _plain() -> StandardMaterial3D:

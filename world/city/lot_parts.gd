@@ -1,6 +1,8 @@
 class_name LotParts
 extends RefCounted
-## The shapes of one piece of a town's open plots (see TownLots), made on a thread of its own.
+## The shapes of one piece of a town's open plots (see TownLots), worked out on a thread of its own. That
+## thread must not ask the servers for anything: whoever leaves the town waits for it, and they would
+## wait for each other for ever.
 
 const HIGH: float = 8.2 ## m, of a pole
 const FACES: Array[Vector3] = [Vector3.RIGHT, Vector3.LEFT, Vector3.UP, Vector3.DOWN, Vector3.BACK, Vector3.FORWARD]
@@ -11,18 +13,18 @@ const TIMBER := Color(0.42, 0.30, 0.19)
 const STEEL := Color(0.30, 0.18, 0.13)
 const CLOTHS: Array[Color] = [Color(0.72, 0.10, 0.12), Color(0.90, 0.88, 0.82), Color(0.10, 0.22, 0.52), Color(0.93, 0.70, 0.12), Color(0.12, 0.42, 0.24), Color(0.62, 0.30, 0.55)]
 
-var solid: ArrayMesh
-var soft: ArrayMesh
-var iron: ArrayMesh
-var wires: ArrayMesh
-var shape: ConcavePolygonShape3D
+var solid: Array ## of a mesh's surface, empty where there is nothing; so are the next three
+var soft: Array
+var iron: Array
+var wires: Array
+var faces: PackedVector3Array ## to bump into
 var crops: Array = [[] as Array[Transform3D], [] as Array[Transform3D]] ## of maize, of greens
 var _map: CityMap
 var _solid := SurfaceTool.new()
 var _soft := SurfaceTool.new()
 var _iron := SurfaceTool.new()
 var _wires := SurfaceTool.new()
-var _has_wires: bool = false
+var _used: Dictionary = {} # SurfaceTool -> true
 var _random := RandomNumberGenerator.new()
 
 
@@ -48,19 +50,19 @@ func make(plots: Array, poles: Array) -> void:
 				_washing(plot)
 	for pole: Dictionary in poles:
 		_pole(pole)
-	solid = _solid.commit()
-	soft = _soft.commit()
-	iron = _iron.commit()
-	if iron.get_surface_count() > 0:
+	if _used.has(_iron):
 		_iron.generate_tangents()
-		iron = _iron.commit()
-	if _has_wires:
-		wires = _wires.commit()
-	var faces: PackedVector3Array = solid.get_faces()
-	faces.append_array(iron.get_faces())
-	if not faces.is_empty():
-		shape = ConcavePolygonShape3D.new()
-		shape.set_faces(faces)
+	solid = _made(_solid)
+	soft = _made(_soft)
+	iron = _made(_iron)
+	wires = _made(_wires)
+	for part: Array in [solid, iron]:
+		if not part.is_empty():
+			faces.append_array(part[Mesh.ARRAY_VERTEX])
+
+
+func _made(tool: SurfaceTool) -> Array:
+	return tool.commit_to_arrays() if _used.has(tool) else []
 
 
 func _pole(pole: Dictionary) -> void:
@@ -91,6 +93,7 @@ static func _turned(plot: Dictionary, more: float = 0.0) -> Basis:
 ## not solid.
 func _box(at: Vector3, size: Vector3, turned: Basis, colour: Color, iron: bool = false, solid: bool = true) -> void:
 	var tool: SurfaceTool = _iron if iron else _solid if solid else _soft
+	_used[tool] = true
 	var shade: float = _random.randf_range(0.90, 1.08)
 	tool.set_color(Color(colour.r * shade, colour.g * shade, colour.b * shade))
 	for face: Vector3 in FACES:
@@ -179,6 +182,7 @@ func _stack(plot: Dictionary, x: float, z: float) -> void:
 ## A heap with a round top: rings that get smaller.
 func _heap(at: Vector3, wide: float, high: float, colour: Color) -> void:
 	var tool: SurfaceTool = _solid
+	_used[tool] = true
 	tool.set_color(colour)
 	var turn: float = _random.randf() * TAU
 	var ring := func(level: int, n: int) -> Vector3:
@@ -276,7 +280,7 @@ func _washing(plot: Dictionary) -> void:
 ## A wire that hangs through by `slack`, as two bands that cross.
 func _wire(a: Vector3, b: Vector3, slack: float, thick: float) -> void:
 	var tool: SurfaceTool = _wires
-	_has_wires = true
+	_used[tool] = true
 	var side: Vector3 = (b - a).cross(Vector3.UP).normalized()
 	var before: Vector3 = a
 	for n: int in range(1, 7):
