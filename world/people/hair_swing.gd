@@ -4,7 +4,7 @@ extends Node
 ## swings and lies on the back. The graphics card bends the hair along it.
 
 ## Hair -> m over the joint of the head where it begins to hang free.
-const HANGS: Dictionary = {"ponytail01": 0.03, "braid01": 0.0, "long01": -0.03}
+const HANGS: Dictionary = {"ponytail01": 0.03, "braid01": 0.0, "long01": -0.03, "box_braids": -0.03}
 const NEAR: float = 14.0 ## m from the eye; further away it goes with the head
 const STEP: float = 1.0 / 90.0
 const DRAG: float = 1.9 ## 1/s
