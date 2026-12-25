@@ -174,6 +174,8 @@ func test_car_torque_curve_and_one_wheel_airborne_anti_roll() -> void:
 	car.wheels[Car.FR].contact = false
 	car.wheels[Car.FR].compression = 0.0
 	car._load_springs()
-	var expected_plain: float = car.spec.front_spring * 0.08
-	check_near(car._loads[Car.FL], expected_plain, 0.5, "no phantom anti-roll force with other wheel airborne")
+	# The other wheel hangs free: the bar is twisted all the same and holds the car up on this side.
+	var held: float = (car.spec.front_spring + car.spec.front_anti_roll) * 0.08
+	check_near(car._loads[Car.FL], held, 0.5, "the anti-roll bar lets go when a wheel lifts")
+	check(car._loads[Car.FR] == 0.0, "a wheel in the air carries something")
 	car.free()

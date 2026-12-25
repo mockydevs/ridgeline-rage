@@ -58,12 +58,7 @@ func save_to(path: String) -> Error:
 	if not ok or error != OK:
 		DirAccess.remove_absolute(temp)
 		return ERR_FILE_CANT_WRITE
-	if DirAccess.rename_absolute(temp, path) != OK:
-		DirAccess.remove_absolute(path)
-		if DirAccess.rename_absolute(temp, path) != OK:
-			DirAccess.remove_absolute(temp)
-			return ERR_FILE_CANT_WRITE
-	return OK
+	return DirAccess.rename_absolute(temp, path)
 
 
 func apply_viewport(viewport: Viewport) -> void:

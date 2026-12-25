@@ -18,12 +18,8 @@ static func write(path: String, data: Dictionary) -> bool:
 	if not written:
 		DirAccess.remove_absolute(temp)
 		return false
-	if DirAccess.rename_absolute(temp, path) != OK:
-		DirAccess.remove_absolute(path)
-		if DirAccess.rename_absolute(temp, path) != OK:
-			DirAccess.remove_absolute(temp)
-			return false
-	return true
+	# Takes the place of the old file in one step. If that fails, the old one is still whole.
+	return DirAccess.rename_absolute(temp, path) == OK
 
 
 ## What is in the file, or nothing when it is missing, damaged or far too big.

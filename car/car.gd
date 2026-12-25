@@ -327,8 +327,6 @@ func _load_springs() -> void:
 				+ (spec.bump_damping if v > 0.0 else spec.rebound_damping) * v
 	for axle: int in 2:
 		var l: int = axle * 2
-		if not wheels[l].contact or not wheels[l + 1].contact:
-			continue
 		var bar: float = (spec.front_anti_roll if axle == 0 else spec.rear_anti_roll) \
 				* clampf(wheels[l].compression - wheels[l + 1].compression, -spec.travel, spec.travel)
 		_loads[l] += bar
