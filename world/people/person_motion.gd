@@ -420,7 +420,7 @@ func _bend(pose: Array[Transform3D], delta: float) -> void:
 		var tilt := Basis(Vector3.RIGHT, -lean.x) * Basis(Vector3.BACK, lean.y)
 		pose[hips] = Transform3D(tilt, Vector3.ZERO) * pose[hips]
 	if close and _water <= 0.0:
-		pose[hips].origin.y -= maxf(life.give, -0.012) + 0.055 * alert * (1.0 - _strides) + fight.sinks()
+		pose[hips].origin.y -= maxf(life.give, -0.012) + 0.055 * alert * (1.0 - _strides) + fight.sinks() - fight.drives()
 		pose[hips].origin.z -= fight.goes_in()
 		var rests: float = life.shift * (1.0 - _strides)
 		pose[hips].origin += Vector3(rests * 0.045, -absf(rests) * 0.008, 0.0)
@@ -531,7 +531,7 @@ func _hold_feet(pose: Array[Transform3D], planted: int, delta: float) -> void:
 				_aim[side] = points[side] + _twist[side]
 				_off[side] = goal - foot
 				if stands:
-					life.lands(0.12)
+					life.lands(0.05 if boxes else 0.12)
 		elif stands and not _held[side]:
 			# The leg that was swinging comes to stand beside the other one.
 			_stepping[side] = 0.0
@@ -591,7 +591,7 @@ func _hold_feet(pose: Array[Transform3D], planted: int, delta: float) -> void:
 		goals[side] = back * goal + Basis(Vector3.UP, _twist[side]) * (_global(pose, _chain[side * 3 + 2]).origin - ball)
 	# The hips come down with the lower foot, and as far as a planted leg needs to reach.
 	# Shoved or boxing one does not sink over a foot left behind: that is dragged along.
-	var sinks: float = 0.14 if fight.weight > 0.0 or drift.length() > 0.5 else 0.5
+	var sinks: float = 0.07 if fight.weight > 0.0 or drift.length() > 0.5 else 0.5
 	var need: float = -minf(minf(rises[0], rises[1]), 0.0)
 	for side: int in 2:
 		var hip: Vector3 = _global(pose, _chain[side * 3]).origin
