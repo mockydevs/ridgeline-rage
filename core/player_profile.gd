@@ -10,6 +10,7 @@ const MAX_FILE_BYTES: int = 262144
 const MAX_ENTRIES: int = 64 ## per dictionary or list in the rider data
 const MAX_TEXT: int = 128
 const MAX_DEPTH: int = 4
+const EXPLORE: StringName = &"explore" ## the mode of the open world
 const MOTORBIKE: StringName = &"bike"
 
 var builds: Dictionary[StringName, BikeBuild] = {}
@@ -20,12 +21,13 @@ var assist: int = 1 ## Bike.Assist
 ## The last ride chosen. Profiles written before these existed simply lack them, and code that
 ## does not know them ignores them, so the version has not changed.
 var map: StringName = MapCatalog.TEST_PARK
-var mode: StringName = &"free" ## "free" or "race"
+var mode: StringName = &"free" ## "free", "race" or EXPLORE
 var rival_skill: StringName = &"normal"
 var time: StringName = TimeOfDay.DAY
 ## What to travel in: MOTORBIKE, or the id of a car.
 var vehicle: StringName = MOTORBIKE
 var car_view: int = 0 ## DriveSession.View last chosen
+var place: StringName = &"" ## where in the open world the player was last; empty before the first journey
 var has_ridden_choice: bool = false ## false until a map has been chosen: a menu then offers its own
 ## Where this profile was loaded from. Empty for one made in code, which screens then do not save.
 var path: String = ""
@@ -81,6 +83,8 @@ func _to_data() -> Dictionary:
 		saved[String(id)] = builds[id].to_dict()
 	var data: Dictionary = {"version": VERSION, "selected": String(selected), "assist": assist,
 			"rider": _clean(rider, 0), "builds": saved, "names": names.to_dict()}
+	if place != &"":
+		data["place"] = String(place)
 	if has_ridden_choice:
 		data["map"] = String(map)
 		data["mode"] = String(mode)
@@ -107,12 +111,15 @@ func _apply(data: Dictionary) -> void:
 	var level: Variant = data.get("assist")
 	if (level is float or level is int) and (level == 0 or level == 1 or level == 2):
 		assist = int(level)
-	var place: Variant = data.get("map")
-	if place is String and place.length() <= MAX_TEXT and MapCatalog.info(StringName(place)) != null:
-		map = StringName(place)
+	var last: Variant = data.get("place")
+	if last is String and last.length() <= MAX_TEXT and Journeys.known(StringName(last)):
+		place = StringName(last)
+	var ridden: Variant = data.get("map")
+	if ridden is String and ridden.length() <= MAX_TEXT and MapCatalog.info(StringName(ridden)) != null:
+		map = StringName(ridden)
 		has_ridden_choice = true
 	var kind: Variant = data.get("mode")
-	if kind is String and (kind == "free" or kind == "race"):
+	if kind is String and (kind == "free" or kind == "race" or kind == String(EXPLORE)):
 		mode = StringName(kind)
 	var level_name: Variant = data.get("rival_skill")
 	if level_name is String and level_name.length() <= MAX_TEXT and RivalRace.SKILLS.has(StringName(level_name)):
