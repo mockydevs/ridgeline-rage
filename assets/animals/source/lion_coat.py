@@ -149,6 +149,15 @@ def inner_corner():
     return centre + (across * -0.98 + np.cross(across, look) * -0.24 + look * 0.45) * CAT.eye_r
 
 
+def ear_inside(e):
+    """0..1 in the cup of an ear."""
+    at, up, front, across, _ = CAT.ear_frame(1)
+    rel = np.stack([np.abs(e[:, 0]), e[:, 1], e[:, 2]], 1) - at
+    half = 0.160 * CAT.wide * CAT.hk * CAT.ek
+    shell = np.sqrt((rel @ across / half) ** 2 + (rel @ front / half / 0.52) ** 2 + ((rel @ up / half - 0.62) / 1.10) ** 2)
+    return kit.smooth(0.985, 0.90, shell) * kit.smooth(-0.15, 0.10, rel @ front / half)
+
+
 def paint(p, normal, part, seed):
     tones = COATS[ANIMAL.SEEDS.index(seed)]
     names = CAT.PARTS
@@ -181,7 +190,7 @@ def paint(p, normal, part, seed):
         where = (skin * (0.55 + 0.45 * kit.smooth(0.85, 0.55, z)))
         colour = mix(colour, back * 0.62, spots(q, seed, 0.085, much) * where)
     else:
-        colour = mix(colour, back * 0.88, spots(q, seed, 0.062, getattr(CAT, "trace", 0.19)) * legs_and_belly)
+        colour = mix(colour, back * 0.88, spots(q, seed, 0.062, getattr(CAT, "trace", 0.10)) * legs_and_belly)
 
     head_skin = skin & (np.linalg.norm(p - CAT.head_centre(), axis=1) < 0.30 * CAT.hk) & (y > 0.55)
     on_head = head_skin | (part == names.index("jaw")) | (part == names.index("lid"))
@@ -205,11 +214,7 @@ def paint(p, normal, part, seed):
         up = (np.stack([np.abs(e[:, 0]), e[:, 1], e[:, 2]], 1) - base_at) @ (np.array(CAT.ear_tip) - base_at)
         up = up / np.sum((np.array(CAT.ear_tip) - base_at) ** 2)
         # inside the cup, found from its shape and not from the way each spot faces
-        frame_at, frame_up, frame_front, frame_across, _ = CAT.ear_frame(1)
-        rel = np.stack([np.abs(e[:, 0]), e[:, 1], e[:, 2]], 1) - frame_at
-        half = 0.160 * CAT.wide * CAT.hk * CAT.ek
-        shell = np.sqrt((rel @ frame_across / half) ** 2 + (rel @ frame_front / half / 0.52) ** 2 + ((rel @ frame_up / half - 0.62) / 1.10) ** 2)
-        inside = kit.smooth(0.985, 0.90, shell) * kit.smooth(-0.15, 0.10, rel @ frame_front / half)
+        inside = ear_inside(e)
         out = mix(colour[ear], DARK * 1.3, kit.smooth(0.25, 0.55, up) * kit.smooth(1.00, 0.72, up) * 0.82)
         hollow = mix(np.tile((base + CREAM) * 0.47, (len(e), 1)), np.array((0.42, 0.31, 0.23)), kit.smooth(0.45, 0.05, up) + 0.25 * kit.noise(e * 160, seed))
         rim = kit.smooth(0.55, 0.82, up + 0.05 * kit.noise(e * 90, seed))
@@ -278,7 +283,7 @@ def paint(p, normal, part, seed):
     grain = kit.noise(p * 260.0 / math.sqrt(k), 5)
     f = flow(p, normal, part)
     streak = kit.noise((p - f * (np.einsum("ij,ij->i", p, f) * 0.85)[:, None]) * 150.0 / math.sqrt(k), 77)
-    colour = colour * (1.0 + (0.045 * grain + 0.070 * streak + 0.055 * patch) * hairy)[:, None]
+    colour = colour * (1.0 + (0.045 * grain + 0.055 * streak + 0.030 * patch) * hairy)[:, None]
     # a little earth on the feet and under the belly
     red = kit.smooth(0.20, 0.02, z) * (0.22 + 0.2 * kit.noise(p * 26.0 / k, seed + 42))
     colour = mix(colour, DUST, np.clip(red, 0, 0.5) * hairy)
@@ -289,6 +294,62 @@ def paint(p, normal, part, seed):
     rough[tongue] = 0.4
     rough[part == names.index("teeth")] = 0.35
     return np.clip(colour, 0, 1), np.clip(rough, 0.05, 1), hair_height(p, normal, part)
+
+
+def fur_length(p, normal, part):
+    """0..1 of the kind's longest body hair (see animal_model.gd), 0 where the skin is bare."""
+    names = CAT.PARTS
+    q = p / CAT.k
+    y, z = q[:, 1], q[:, 2]
+    # the body: shorter along the back, longest under it, on the chest and throat and behind the thighs
+    long = np.full(len(p), 0.68)
+    long += 0.32 * kit.smooth(0.05, -0.60, normal[:, 2])
+    long = np.maximum(long, kit.smooth(0.30, 0.70, normal[:, 1]) * kit.smooth(0.30, 0.45, y) * kit.smooth(0.30, 0.45, z))
+    long = np.maximum(long, kit.smooth(-0.20, -0.70, normal[:, 1]) * kit.smooth(-0.30, -0.45, y) * kit.smooth(0.30, 0.42, z) * kit.smooth(0.85, 0.70, z))
+    long += (0.26 - long) * kit.smooth(0.50, 0.24, z)  # short down the legs
+    long *= 1 - kit.smooth(-0.30, -0.65, normal[:, 2]) * kit.smooth(0.030, 0.015, z)  # none on the pads
+    skin = part == names.index("body")
+    head = (skin & (np.linalg.norm(p - CAT.head_centre(), axis=1) < 0.30 * CAT.hk) & (y > 0.55)) | (part == names.index("jaw"))
+    if head.any():
+        s, d, x = local_head(p[head])
+        facing = normal[head] @ CAT.facing
+        jaw = part[head] == names.index("jaw")
+        face = np.interp(s, (-0.03, 0.02, 0.060, 0.095, 0.130, 0.150), (0.62, 0.42, 0.24, 0.15, 0.09, 0.04))
+        face += 0.28 * kit.smooth(0.055, 0.085, x) * kit.smooth(0.07, 0.02, s)  # the ruff at the cheeks
+        face = np.where(jaw, np.maximum(face * 0.9, 0.32 * kit.smooth(0.150, 0.11, s)), face)
+        # bare: the lips, and all within the mouth
+        lip_at = np.interp(s, (0.030, 0.056, 0.095, 0.128, 0.165), (-0.068, -0.062, -0.049, -0.045, -0.041))
+        lips = kit.smooth(0.010, 0.004, np.abs(d - lip_at)) * kit.smooth(0.030, 0.046, s) * (facing < 0.6)
+        lips = np.maximum(lips, (~jaw) * (facing < -0.45) * (d < -0.028) * (s > 0.03))
+        lips = np.maximum(lips, jaw * (facing > 0.45) * (s > -0.01))
+        face *= 1 - np.clip(lips, 0, 1)
+        u, v, w = eye_frame(p[head])
+        eye_on = CAT.eye()[0]
+        mirrored = np.stack([np.abs(p[head, 0]), p[head, 1], p[head, 2]], 1)
+        close = kit.smooth(2.1, 1.5, np.linalg.norm(mirrored - eye_on, axis=1) / CAT.eye_r) * (w > -0.3)
+        face *= 1 - kit.smooth(0.75, 0.15, outside_eye(u, v)) * close
+        long[head] = face
+
+    ear = part == names.index("ear")
+    if ear.any():
+        e = p[ear]
+        base_at = np.array(CAT.ear_base)
+        way = np.array(CAT.ear_tip) - base_at
+        up = (np.stack([np.abs(e[:, 0]), e[:, 1], e[:, 2]], 1) - base_at) @ way / (way @ way)
+        inside = ear_inside(e)
+        long[ear] = np.maximum(0.28 + 0.22 * inside, 0.75 * kit.smooth(0.50, 0.80, up))
+    paw = part == names.index("paw")
+    long[paw] = 0.20 * kit.smooth(0.008, 0.022, p[paw, 2])  # none on the pads
+    tail = part == names.index("tail")
+    if tail.any():
+        _, along = kit.polyline(p[tail], np.array(CAT.tail))
+        long[tail] = 0.42 + 0.58 * kit.smooth(0.74, 0.82, along)
+    long[part == names.index("lid")] = 0.04
+    web = part == names.index("cheek")  # the mouth's corner: furred outside as the skin round it
+    long[web] = np.where(normal[web, 0] * np.sign(p[web, 0]) > 0.3, 0.30, 0.0)
+    for bare in ("eye", "nose", "teeth", "tongue", "whisker", "mane"):
+        long[part == names.index(bare)] = 0
+    return np.clip(long, 0, 1)
 
 
 def flow(p, normal, part):
@@ -319,7 +380,7 @@ def hair_height(p, normal, part):
     a = np.einsum("ij,ij->i", p, f)
     q = p - f * (a * 0.84)[:, None]
     h = kit.noise(q * 190.0 * scale, 90) * 0.00034 + kit.noise(q * 400.0 * scale, 91) * 0.00016
-    h += kit.noise(p * 22.0 * scale, 92) * 0.0004
+    h += kit.noise(p * 22.0 * scale, 92) * 0.0002
     h += relief(p, part)
     names = CAT.PARTS
     for bare in ("eye", "teeth", "whisker"):

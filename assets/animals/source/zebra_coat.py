@@ -217,7 +217,7 @@ def paint_face(colour, p, dark, seed):
     wob = kit.noise(p * 17.0, seed + 11) * 0.0070 + kit.noise(p * 43.0, seed + 12) * 0.0022
     # rusty tan down the front of the nose just above the muzzle
     tan = kit.smooth(0.30, 0.36, s) * kit.smooth(0.9, 0.3, around)
-    colour = colour + (np.array((0.42, 0.25, 0.15)) - colour) * (tan * (1 - dark) * 0.8)[:, None]
+    colour = colour + (np.array((0.42, 0.25, 0.15)) - colour) * (tan * (1 - dark) * 0.6)[:, None]
     muzzle = kit.smooth(0.375, 0.425, s + wob * 2.2 + 0.20 * np.clip(-d - 0.04, 0, 0.1))
     colour = colour + (MUZZLE - colour) * muzzle[:, None]
     # skin round the eye
@@ -310,7 +310,7 @@ def paint(p, normal, part, seed):
         # a dark brown ball with a painted glint up and to the front
         glint = np.stack([0.80 * np.sign(p[eyes][:, 0]), np.full(eyes.sum(), 0.38), np.full(eyes.sum(), 0.47)], 1)
         lit = kit.smooth(0.955, 0.985, np.einsum("ij,ij->i", normal[eyes], glint / np.linalg.norm(glint, axis=1)[:, None]))
-        colour[eyes] = np.array((0.045, 0.026, 0.016)) + (np.array((0.95, 0.96, 1.0)) - (0.045, 0.026, 0.016)) * lit[:, None]
+        colour[eyes] = np.array((0.045, 0.026, 0.016)) + (np.array((0.95, 0.96, 1.0)) - (0.045, 0.026, 0.016)) * lit[:, None] * 0.25  # the sun and sky do the rest
     colour[part == 7] = (0.075, 0.055, 0.048)
     lids = part == 6
     if lids.any():
@@ -357,6 +357,38 @@ def flow(p, normal, part):
     along[(part == 5)] = down
     along -= normal * np.einsum("ij,ij->i", along, normal)[:, None]
     return along / np.maximum(np.linalg.norm(along, axis=1), 1e-6)[:, None]
+
+
+def fur_length(p, normal, part):
+    """0..1 of the kind's longest hair (see animal_model.gd): the mane and the tail's tuft; the coat is short."""
+    y, z = p[:, 1], p[:, 2]
+    long = np.full(len(p), 0.26)
+    long += 0.10 * kit.smooth(0.0, -0.7, normal[:, 2])
+    long += (0.14 - long) * kit.smooth(0.75, 0.45, z)
+    head = (part == 0) & (y > 0.90) & (z > 1.08)
+    if head.any():
+        s, d, _ = head_frame(p[head])
+        face = np.interp(s, (0.0, 0.10, 0.30, 0.42, 0.50), (0.24, 0.16, 0.12, 0.05, 0.035))
+        side = np.stack([np.abs(p[head, 0]), y[head], z[head]], 1)
+        face *= kit.smooth(0.030, 0.042, np.linalg.norm(side - zebra.EYE, axis=1))
+        face *= kit.smooth(0.016, 0.030, np.linalg.norm(side - zebra.NOSTRIL, axis=1))
+        face *= kit.smooth(0.006, 0.014, kit.polyline(side, zebra.MOUTH)[0])
+        long[head] = face
+    long[part == 1] = 0.34
+    long[part == 4] = 1.0
+    tail = part == 5
+    long[tail] = 0.25 + 0.75 * kit.smooth(0.90, 0.72, z[tail])
+    for bare in (2, 3, 6, 7):
+        long[part == bare] = 0
+    return np.clip(long, 0, 1)
+
+
+def fur_flow(p, normal):
+    """As flow, for the coat; the mane's brush (over the neck's crest) stands up."""
+    lies = flow(p, normal, np.zeros(len(p), int))
+    brush = (np.abs(p[:, 0]) < 0.020) & (p[:, 2] > np.interp(p[:, 1], [q[0] for q in reversed(zebra.crest())], [q[1] for q in reversed(zebra.crest())]) - 0.01) & (p[:, 1] > 0.28) & (p[:, 1] < 1.02)
+    lies[brush] = (0.0, -0.45, 0.89)
+    return lies
 
 
 def hair_height(p, normal, part):
