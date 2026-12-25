@@ -32,7 +32,7 @@ SKINS = {
     "man": ("designed_male", (0.31, 0.27, 0.27)),
     "man2": ("designed_brown", (0.43, 0.38, 0.36)),
     "man3": ("designed_bearded", (0.27, 0.19, 0.15)),
-    "woman": ("designed_umber", (1.75, 1.6, 1.5)),
+    "woman": ("designed_umber", (1.01, 0.82, 0.84)),
     "woman3": ("designed_dark", (0.46, 0.40, 0.36)),
     "woman5": ("designed_female", None),
 }

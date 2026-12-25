@@ -8,13 +8,13 @@ GREY = np.array([0.3, 0.5, 0.2], np.float32)
 # base: whose head it is before `after` changes it further (targets of MakeHuman). skin: what is done to the
 # picture of the base's skin. tone: the colour the skin gets.
 MIXES = {
-    "woman4": {"base": "woman2", "skin": "designed_umber", "tone": (0.33, 0.195, 0.14),
+    "woman4": {"base": "woman2", "skin": "designed_umber", "tone": (0.43, 0.275, 0.195),
                "after": {"cheek/l-cheek-bones-incr": 0.6, "cheek/r-cheek-bones-incr": 0.6, "chin/chin-width-decr": 0.4, "nose/nose-width3-decr": 0.35,
                          "head/head-oval": 0.4, "nose/nose-point-up": 0.25}},
     "woman7": {"base": "woman", "skin": "designed_honey", "tone": (0.60, 0.395, 0.285),
                "after": {"head/head-round": 0.4, "nose/nose-width2-incr": 0.35, "nose/nose-scale-vert-decr": 0.3, "mouth/mouth-lowerlip-volume-incr": 0.35,
                          "mouth/mouth-scale-horiz-incr": 0.25, "chin/chin-height-decr": 0.3}},
-    "man4": {"base": "man", "skin": "designed_deep", "tone": (0.36, 0.215, 0.15), "relief": "designed_male",
+    "man4": {"base": "man", "skin": "designed_deep", "tone": (0.46, 0.295, 0.20), "relief": "designed_male",
              "after": {"nose/nose-width2-incr": 0.55, "nose/nose-width3-incr": 0.5, "nose/nose-scale-vert-decr": 0.25, "mouth/mouth-upperlip-volume-incr": 0.55,
                        "mouth/mouth-lowerlip-volume-incr": 0.55, "cheek/l-cheek-bones-incr": 0.5, "cheek/r-cheek-bones-incr": 0.5, "chin/chin-width-decr": 0.35,
                        "head/head-oval": 0.4}},

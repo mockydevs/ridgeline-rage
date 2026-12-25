@@ -1598,9 +1598,6 @@ func _update_parked_views(eye: Vector3, delta: float) -> void:
 	var hide_at: float = BodaStages.SHOWN + 30.0
 	var frame: int = Engine.get_process_frames()
 	for v: TrafficVehicle in parked:
-		# One that stands there looks the same from frame to frame: now and then will do for its lamps.
-		if v.view != null and v.down < 0.0 and (frame + v.id) % PARKED_LOOK != 0:
-			continue
 		if v.down >= 0.0:
 			v.down += delta
 		var distance_sq: float = eye.distance_squared_to(v.position)
@@ -1611,8 +1608,11 @@ func _update_parked_views(eye: Vector3, delta: float) -> void:
 		elif distance_sq > hide_at * hide_at:
 			v.view.queue_free()
 			v.view = null
-		else:
-			(v.view as VehicleView).show_vehicle(v, sqrt(distance_sq), Vector3.ZERO, delta if v.down >= 0.0 else delta * PARKED_LOOK)
+		elif v.down >= 0.0:
+			(v.view as VehicleView).show_vehicle(v, sqrt(distance_sq), Vector3.ZERO, delta)
+		elif (frame + v.id) % PARKED_LOOK == 0:
+			# One that stands there looks the same from frame to frame: now and then will do for its lamps.
+			(v.view as VehicleView).show_vehicle(v, sqrt(distance_sq), Vector3.ZERO, delta * PARKED_LOOK)
 	if nearest != null and is_inside_tree() and not BodaMeshes.baking():
 		_show(nearest)
 		(nearest.view as VehicleView).show_vehicle(nearest, sqrt(reach), Vector3.ZERO, delta)
