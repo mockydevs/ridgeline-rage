@@ -63,7 +63,7 @@ func _process(delta: float) -> void:
 		var wait: float = 0.0 if away < 7.0 else (0.03 if away < 18.0 else (0.05 if away < 45.0 else 0.12))
 		if away > 3.0 and off.dot(-camera.global_basis.z) < 0.0:
 			wait = 0.25
-		if _waited < wait:
+		if _waited < wait or wait > 0.0 and not Person.takes_turn(_waited, wait, delta):
 			return
 	_whole.clear()
 	_pose(minf(_waited, 0.05))

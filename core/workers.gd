@@ -11,3 +11,32 @@ static func finish(task: int) -> void:
 		RenderingServer.force_sync()
 		OS.delay_msec(1)
 	WorkerThreadPool.wait_for_task_completion(task)
+
+
+## Work that has been given away. Ask for its result once it is needed.
+class Job extends RefCounted:
+	var _task: int = -1
+	var _value: Variant
+
+	## What the work returned; waits for it if it is still going on.
+	func result() -> Variant:
+		if _task >= 0:
+			Workers.finish(_task)
+			_task = -1
+		return _value
+
+
+## Starts work on another core. It must not touch nodes that are in the tree. Always ask for its result,
+## also when nobody wants it any more: what it reads must not go before it has ended.
+static func begin(work: Callable) -> Job:
+	var job := Job.new()
+	job._task = WorkerThreadPool.add_task(func() -> void: job._value = work.call(), true)
+	return job
+
+
+## Does all of these side by side and returns their results in the same order.
+static func together(work: Array[Callable]) -> Array:
+	var jobs: Array[Job] = []
+	for one: Callable in work:
+		jobs.append(begin(one))
+	return jobs.map(func(job: Job) -> Variant: return job.result())

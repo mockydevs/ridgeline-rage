@@ -29,6 +29,8 @@ var solids: PlantField
 var _tiles: Dictionary = {} # Vector3i(x, z, 1 big / 0 small) -> _Record
 var _waiting: Array[Vector3i] = [] ## wanted and not yet started, nearest last
 var _running: int = 0
+var _crew: int = -1 ## the group of workers making tiles for a loading screen, -1 when there is none
+var _crew_makes: Array[_Record] = []
 var _jobs: Array[Callable] = []
 var _dead: Array[RID] = [] ## instances waiting to be freed
 var _multimeshes: Dictionary = {} # instance RID -> its MultiMesh
@@ -72,6 +74,7 @@ func _enter_tree() -> void:
 
 func _exit_tree() -> void:
 	get_tree().node_added.disconnect(_on_node_added)
+	_finish_crew()
 	for record: _Record in _tiles.values():
 		_wait(record)
 		_drop(record)
@@ -87,6 +90,7 @@ func _on_node_added(node: Node) -> void:
 ## Takes away everything growing in some circles (x, z, radius) and keeps it away. Tiles already
 ## planted there are made again as they are next wanted.
 func clear_ground(circles: PackedVector3Array) -> void:
+	_finish_crew()
 	for record: _Record in _tiles.values():
 		_wait(record)
 		_take(record)
@@ -119,28 +123,60 @@ func drawn_count() -> int:
 	return _multimeshes.size()
 
 
-## Makes everything wanted around a spot and waits for it: for loading screens and cameras that jump.
-func prime(world_position: Vector3, reach: float = BIG_REACH) -> void:
+## Has a crew of workers begin on everything wanted around a spot, for a loading screen that has other
+## things to do meanwhile. Call prime() for the same spot before the first frame.
+func prepare(world_position: Vector3, reach: float = BIG_REACH) -> void:
+	_finish_crew()
 	_big_reach = reach
 	_eye = to_local(world_position)
 	_has_eye = true
 	_last_eye = _eye
 	_velocity = Vector3.ZERO
 	_plan()
-	while not _waiting.is_empty() or _running > 0:
-		_start_tasks(64)
-		for record: _Record in _tiles.values():
-			if record.task >= 0:
-				_wait(record)
-				_take(record)
+	_big_reach = BIG_REACH
+	_planned_at = Vector3.INF
+	for key: Vector3i in _waiting:
+		_crew_makes.append(_tiles[key])
+	_waiting.clear()
+	if _crew_makes.is_empty():
+		return
+	var records: Array[_Record] = _crew_makes
+	var maker: MapPlanting = planting
+	# They all read the same few arrays: with a worker on every thread they get into each other's way,
+	# and it takes three times as long as with half of them.
+	_crew = WorkerThreadPool.add_group_task(func(n: int) -> void: records[n].data = maker.tile(records[n].key),
+			records.size(), maxi(OS.get_processor_count() / 2, 2), true)
+
+
+## Makes everything wanted around a spot and waits for it: for loading screens and cameras that jump.
+func prime(world_position: Vector3, reach: float = BIG_REACH) -> void:
+	prepare(world_position, reach)
+	_finish_crew()
+	# Single tiles that were already being made.
+	for record: _Record in _tiles.values():
+		if record.task >= 0:
+			_wait(record)
+			_take(record)
 	_begin_cells()
 	_plan_cells(1 << 60)
 	_run_jobs(1 << 60)
-	_big_reach = BIG_REACH
-	_planned_at = Vector3.INF
+
+
+func _finish_crew() -> void:
+	if _crew < 0:
+		return
+	while not WorkerThreadPool.is_group_task_completed(_crew):
+		RenderingServer.force_sync() # as in Workers.finish
+		OS.delay_msec(1)
+	WorkerThreadPool.wait_for_group_task_completion(_crew)
+	_crew = -1
+	for record: _Record in _crew_makes:
+		_take(record)
+	_crew_makes = []
 
 
 func _physics_process(_delta: float) -> void:
+	_finish_crew()
 	var here: PackedVector3Array = _bike_positions()
 	for point: Vector3 in here:
 		for big: int in 2:
@@ -168,6 +204,7 @@ func _need(key: Vector3i, big: bool) -> void:
 
 
 func _process(delta: float) -> void:
+	_finish_crew()
 	var started: int = Time.get_ticks_usec()
 	var camera: Camera3D = get_viewport().get_camera_3d()
 	_has_eye = camera != null
@@ -195,6 +232,11 @@ func _process(delta: float) -> void:
 	var left: int = FRAME_BUDGET - (Time.get_ticks_usec() - started)
 	_run_jobs(maxi(left, 300))
 	_free_dead(40)
+
+
+## Where the bikes and the player's car are, in the map's own space.
+func bikes_at() -> PackedVector3Array:
+	return _bike_positions()
 
 
 func _bike_positions() -> PackedVector3Array:
@@ -293,8 +335,7 @@ func _start_tasks(most: int) -> void:
 			continue
 		var maker: MapPlanting = planting
 		record.task = WorkerThreadPool.add_task(func() -> void:
-			record.data = maker.big_tile(Vector2i(key.x, key.y)) if key.z == 1 \
-					else maker.small_tile(Vector2i(key.x, key.y)))
+			record.data = maker.tile(key))
 		_running += 1
 
 
