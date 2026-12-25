@@ -134,4 +134,9 @@ func test_nobody_stands_in_a_wall() -> void:
 				least = minf(least, Geometry2D.get_closest_point_to_segment(at, a, b).distance_to(at))
 	print("  nearest wall %.1f m" % least)
 	check(least > 1.1, "with room for the arms")
+	var space: PhysicsDirectSpaceState3D = town.map.get_world_3d().direct_space_state
+	for person: Person in town.folk.people + town.town.people:
+		var at: Vector3 = person.global_position
+		var hit: Dictionary = space.intersect_ray(PhysicsRayQueryParameters3D.create(at + Vector3.UP * 1.2, at + Vector3.DOWN * 2.0, 1))
+		check(not hit.is_empty() and absf(hit["position"].y - at.y) < 0.06, "%s stands on the ground, not in it" % person.name)
 	town.free()

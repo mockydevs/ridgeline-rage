@@ -115,7 +115,8 @@ func _read(file: String) -> Dictionary:
 func height_at(world_position: Vector3) -> float:
 	var local: Vector3 = to_local(world_position)
 	if _on_pier(local):
-		return DECK + global_position.y
+		# Its landward end may lie under a higher bank.
+		return maxf(DECK, _land(local.x, local.z)) + global_position.y
 	var deck: Vector2 = _deck_at(local)
 	if deck.y < INF:
 		return deck.x + (KERB if _on_pavement(local) else 0.0) + global_position.y
