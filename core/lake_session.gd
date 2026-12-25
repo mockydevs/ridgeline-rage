@@ -344,6 +344,7 @@ func _show_parked() -> void:
 			var up: Vector3 = map.normal_at(at)
 			var nose: Vector3 = (-way - up * -way.dot(up)).normalized()
 			parked.stand(RideMap.new(place, map), Transform3D(Basis(nose.cross(up), up, -nose), at), plays)
+			town.own = parked
 			_camera.make_current()
 			_meet_traffic(true)
 			return
