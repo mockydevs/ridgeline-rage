@@ -19,6 +19,8 @@ const NAMES: PackedStringArray = ["Hips", "Spine", "Chest", "UpperChest", "Neck"
 const MAX_REACH: float = 0.97 ## share of a limb's length; straighter looks locked and jitters
 const FOLDED_REACH: float = 0.36 ## share of arm length; closer than this folds the elbow too far
 const SOFT_SEAT: float = 0.08 ## m
+const DIP_REACH: float = 0.56 ## share of arm length, standing
+const SOFT_GIVE: float = 0.06 ## m
 const SOFT_LEG: float = 0.06 ## m
 const SOFT_ELBOW: float = 0.05 ## share of arm length
 const PITCH_MIN: float = -0.15
@@ -273,7 +275,7 @@ func solve(intent: Intent, mounts: Mounts) -> void:
 	# The bike pitches under a trunk that does not.
 	pitch += intent.tilt * lerpf(0.35, 1.0, intent.stand)
 	# Landings are taken in the back and elbows as well as the knees.
-	pitch += 0.12 * intent.takeoff + maxf(-intent.absorb, 0.0) * 1.6
+	pitch += 0.12 * intent.takeoff + _soft_start(-intent.absorb, SOFT_GIVE) * lerpf(1.6, 0.8, intent.stand)
 	var roll: float = clampf(-intent.chest_lean * lerpf(0.24, 0.42, intent.stand), -0.28, 0.28)
 	var yaw: float = clampf(intent.steer * 0.75, -0.45, 0.45)
 	# The trunk throws itself away from the fall.
@@ -282,11 +284,14 @@ func solve(intent: Intent, mounts: Mounts) -> void:
 	# Bend the torso until both arms have a comfortable reach, then move the hips if that is not enough.
 	var braced: float = maxf(intent.brake, maxf(intent.wheelie, intent.descent))
 	var relaxed: float = 0.66 - 0.08 * maxf(intent.upright, 0.0) + 0.14 * minf(intent.upright, 0.0)
-	var near: float = lerpf(lerpf(relaxed, 0.86, braced), 0.38, maxf(intent.climb, clampf(-intent.absorb * 7.0, 0.0, 1.0)))
+	var near: float = lerpf(relaxed, 0.86, braced)
+	# In a dip the elbows give about as much as the knees: folding further, the chest would drop onto the bars.
+	near = lerpf(near, minf(near, lerpf(0.38, DIP_REACH, intent.stand)), smoothstep(0.0, 0.18, -intent.absorb))
+	near = lerpf(near, 0.38, intent.climb)
 	# Elbows that stick out leave the chest room to come down to the bars.
 	near = lerpf(near, minf(near, 0.52), press)
 	# The arms fold as the bars come up and stretch as they drop away: the chest stays where it is.
-	near = lerpf(near, clampf(near - 1.05 * intent.tilt, 0.43, 0.86), intent.stand)
+	near = lerpf(near, minf(_soft_floor(near - 1.05 * intent.tilt, 0.43, SOFT_ELBOW * (1.0 - intent.climb)), 0.86), intent.stand)
 	# A wheelie hangs off all but straight arms.
 	near = lerpf(near, 0.92, intent.wheelie)
 	var far: float = lerpf(0.9, 0.96, braced)
@@ -416,8 +421,7 @@ func _place_hips(intent: Intent, mounts: Mounts, feet: Array[Vector3]) -> Vector
 	hips.x += intent.hip_slide
 	# The legs take the bumps when standing; on the seat there is only a little give.
 	hips.y += intent.absorb * lerpf(0.3, 1.0, intent.stand)
-	if intent.absorb < 0.0:
-		hips.z -= intent.absorb * 0.3 * intent.stand
+	hips.z += _soft_start(-intent.absorb, SOFT_GIVE) * 0.3 * intent.stand
 	# Coming down from the pegs the legs brake before the seat does.
 	hips.y = _soft_floor(hips.y, mounts.seat.y + 0.07 * size + above_joint, SOFT_SEAT * intent.stand)
 	hips += intent.buzz
@@ -444,6 +448,12 @@ func _place_hips(intent: Intent, mounts: Mounts, feet: Array[Vector3]) -> Vector
 static func _soft_floor(x: float, floor_: float, soft: float) -> float:
 	var above: float = x - floor_
 	return floor_ + 0.5 * (above + sqrt(above * above + soft * soft))
+
+
+## Nothing below nought, x above it; the first stretch, as long as soft, gathers speed instead of starting at once.
+static func _soft_start(x: float, soft: float) -> float:
+	x = maxf(x, 0.0)
+	return x * x / (2.0 * soft) if x < soft else x - soft * 0.5
 
 
 func _torso_turn(bend: float, yaw: float, roll: float, share: float) -> Basis:
