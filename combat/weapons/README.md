@@ -15,6 +15,9 @@ All names are invented (no real weapon brands or military designations). Core ba
 - `weapon_state.gd`: live per-weapon state — tactical (+1) & empty reload, shell-by-shell interruptible shotgun loading, burst fire, recoil, spread bloom, stance/run accuracy (`WeaponState`).
 - `ballistics.gd`: exponential drag speed/flight time, gravity drop, distance falloff, hit-zone multipliers (`HEAD x2`, `TORSO x1`, `ARM x0.75`, `LEG x0.6`), armor mitigation, material penetration, and arc raycast tracing (`Ballistics`).
 - `weapon_loadout.gd`: slots 1–4, shared ammo reserves with carry caps, bought-vs-found persistence (`remove_found_weapons()` for capture/KO), and validated save/load (`to_dict()` / `from_dict()`).
+- `weapon_audio.gd`: zero-asset procedural 3D weapon sound synthesizer (`AudioStreamWAV` cached statically, attenuated to `def.audible_radius_m`, plus dry-fire, reload, bolt, pump, and material impact sounds).
+- `weapon_effects.gd`: pooled muzzle flash, tracer streaks, flare glow, subtle material impact puffs (no gore per `FIGHTING.md`), and spring-damped `CameraKick`.
+- `weapon_pickup.gd`: dropped weapons (`40 s` despawn), story supply crates (`farm_cache`, `market_stall`, `workshop_tool`, `boat_house`, `pier_locker`, `police_roadblock`, `smuggler_drop`, `watchtower`, `armoury`), and buyable shop displays (`is_bought = true`).
 
 ## Roster (16 weapons)
 | Slot | ID | Name | Role | Ammo | Damage | Eff. Range | Audible |

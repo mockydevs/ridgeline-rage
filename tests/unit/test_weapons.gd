@@ -188,3 +188,77 @@ func test_loadout_shared_ammo_capture_drop_and_save_roundtrip() -> void:
 		"ammo": {"9mm": -50, "12ga": INF},
 	})
 	check(bad.active_id == &"fists" and bad.reserve_for(&"9mm") == 0, "corrupt save payload safely ignored")
+
+
+func test_weapon_audio_synthesizes_and_caches_all_profiles() -> void:
+	WeaponAudio.clear_cache()
+	var seen_kinds: Dictionary[StringName, bool] = {}
+	for def: WeaponDef in WeaponCatalog.all():
+		var kind: StringName = WeaponAudio.fire_kind_for(def)
+		seen_kinds[kind] = true
+		var s1: AudioStreamWAV = WeaponAudio.stream_for(kind)
+		var s2: AudioStreamWAV = WeaponAudio.stream_for(kind)
+		check(s1 != null and s1 == s2, "%s stream cached" % kind)
+		check(s1.data.size() > 128 and s1.mix_rate == WeaponAudio.SAMPLE_RATE, "%s valid PCM16 stream" % kind)
+	for extra: StringName in [&"dry_fire", &"reload_clack", &"bolt_cycle", &"pump_rack", &"impact_metal", &"impact_glass", &"impact_thud"]:
+		var st: AudioStreamWAV = WeaponAudio.stream_for(extra)
+		check(st != null and st.data.size() > 128, "%s utility sound built" % extra)
+	check(seen_kinds.has(&"suppressed_shot") and seen_kinds.has(&"shotgun_boom") and seen_kinds.has(&"marksman_boom"),
+		"distinct audio profiles generated")
+	var suppressed_len: int = WeaponAudio.stream_for(&"suppressed_shot").data.size()
+	var marksman_len: int = WeaponAudio.stream_for(&"marksman_boom").data.size()
+	check(marksman_len > suppressed_len * 2, "bolt rifle booms longer than suppressed pistol")
+
+
+func test_weapon_effects_pool_lifecycle_and_camera_kick() -> void:
+	var fx := WeaponEffects.new()
+	var rifle: WeaponDef = WeaponCatalog.lookup(&"service_rifle")
+	var shot: Dictionary = {"ok": true, "recoil_pitch_deg": 1.35, "recoil_yaw_deg": 0.45}
+	fx.spawn_muzzle(rifle, Vector3.ZERO, Vector3.FORWARD, shot)
+	fx.spawn_tracer(Vector3.ZERO, Vector3(0.0, 0.0, -40.0), false)
+	fx.spawn_tracer(Vector3.ZERO, Vector3(0.0, 6.0, -35.0), true)
+	fx.spawn_impact(Vector3(0.0, 1.0, -10.0), Vector3.BACK, &"sheet_metal")
+	fx.spawn_impact(Vector3(0.0, 1.0, -12.0), Vector3.UP, &"water")
+	check(fx.active_tracer_count() == 2 and fx.active_puff_count() == 2, "tracers and puffs tracked")
+	fx.step(0.02)
+	check(fx.kick.pitch_deg > 0.0 and fx.kick.yaw_deg != 0.0, "camera kick responds to recoil")
+	fx.step(0.2)
+	check(fx.active_tracer_count() == 1, "bullet tracer fades before flare")
+	for i: int in 60:
+		fx.step(1.0 / 60.0)
+	check(fx.active_tracer_count() == 0 and fx.active_puff_count() == 0, "all effects retire cleanly")
+	check(absf(fx.kick.pitch_deg) < 0.05, "camera kick recovers")
+	fx.clear()
+	fx.free()
+
+
+func test_weapon_pickups_crates_shops_and_respawn() -> void:
+	var loadout := WeaponLoadout.new()
+
+	var shop: WeaponPickup = WeaponPickup.make_shop_item(&"service_pistol", 15000, 24)
+	var poor: Dictionary = shop.try_collect(loadout, 5000)
+	check(not bool(poor["ok"]) and poor["reason"] == &"cant_afford", "cannot buy without funds")
+	var bought_res: Dictionary = shop.try_collect(loadout, 20000)
+	check(bool(bought_res["ok"]) and bool(bought_res["bought"]) and loadout.is_bought(&"service_pistol"), "shop marks weapon bought")
+	check(loadout.reserve_for(&"9mm") == 24, "shop adds bonus ammo")
+
+	var crate: WeaponPickup = WeaponPickup.make_crate(&"armoury")
+	var got_rifle: Dictionary = crate.try_collect(loadout)
+	check(bool(got_rifle["ok"]) and loadout.has_weapon(&"service_rifle") and not loadout.is_bought(&"service_rifle"), "armoury crate grants found rifle")
+	check(loadout.reserve_for(&"5.56mm") == 90, "armoury crate refills 5.56mm")
+	check(not bool(crate.try_collect(loadout)["ok"]) and crate.taken, "taken crate stays empty until respawn")
+	crate.step(crate.respawn_s + 1.0)
+	check(not crate.taken and crate.visible, "crate respawns after timer")
+
+	var dropped: WeaponPickup = WeaponPickup.make_dropped(&"rungu", 0, 10.0)
+	check(not dropped.step(5.0), "dropped weapon waits before despawn")
+	check(dropped.step(6.0), "dropped weapon expires after timeout")
+
+	var already_shop: WeaponPickup = WeaponPickup.make_shop_item(&"service_pistol", 15000, 0)
+	var dup_res: Dictionary = already_shop.try_collect(loadout, 99999)
+	check(not bool(dup_res["ok"]) and dup_res["reason"] == &"already_owned", "shop refuses to double-charge owned weapon")
+
+	shop.free()
+	crate.free()
+	already_shop.free()
+
