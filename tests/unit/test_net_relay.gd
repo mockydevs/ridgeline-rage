@@ -240,3 +240,14 @@ func test_interest_radius_and_disconnect_notify() -> void:
 		if int(msg.get(&"type", 0)) == NetProtocol.Type.PEER_LEFT and int(msg[&"peer_id"]) == near_peer:
 			notified += 1
 	check(notified == 2, "expected 2 PEER_LEFT notices, got %d" % notified)
+
+
+func test_add_peer_skips_occupied_id_on_wraparound() -> void:
+	var server := RelayServer.new(4, 30, 0.0)
+	var first: int = server.add_peer()
+	check(first == 1, "first peer id")
+	server.receive_packet(first, NetProtocol.encode_join(&"savanna_450", "Alice"))
+	server._next_peer_id = first
+	var second: int = server.add_peer()
+	check(second != first and second > 0, "wraparound collided with active peer id %d" % first)
+	check(server.peer_info(first).get(&"name", "") == "Alice", "active peer was overwritten")

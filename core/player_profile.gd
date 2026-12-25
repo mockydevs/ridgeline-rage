@@ -144,8 +144,8 @@ static func _read(p_path: String) -> Variant:
 	if file == null or file.get_length() > MAX_FILE_BYTES:
 		return null
 	var bytes: PackedByteArray = file.get_buffer(file.get_length())
-	# Zero bytes are what a crash often leaves behind, and they are never valid JSON.
-	if bytes.has(0):
+	# Zero bytes and invalid UTF-8 are what a crash often leaves behind.
+	if bytes.has(0) or not SafeFile.is_valid_utf8(bytes):
 		return null
 	var json := JSON.new()
 	if json.parse(bytes.get_string_from_utf8()) != OK or not json.data is Dictionary:

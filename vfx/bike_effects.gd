@@ -104,6 +104,8 @@ func set_detail(level: int) -> void:
 
 ## Forgets everything in the air and on the ground, for after a respawn.
 func clear() -> void:
+	if _bike == null or _dust == null:
+		return
 	front_marks.clear()
 	rear_marks.clear()
 	_dust.restart()
@@ -166,7 +168,7 @@ func update(delta: float) -> void:
 		var normal: Vector3 = wheel.normal
 		if not wheel.contact:
 			point = _bike.global_transform * (wheel.hub + Vector3(0.0, wheel.compression - wheel.radius, 0.0))
-			surface = (_ground.call(&"surface_at", point) as SurfaceSpec).id
+			surface = (_ground.call(&"surface_at", point) as SurfaceSpec).id if _ground != null else Surfaces.FALLBACK
 		var heading: Vector3 = (forward - normal * forward.dot(normal)).normalized()
 		if wheel.front:
 			heading = heading.rotated(normal, -_bike.balance.steer_angle)
@@ -314,10 +316,10 @@ func _landing_and_crash(delta: float, touching: bool, velocity: Vector3) -> void
 
 ## A ring of dust and crumbs, from a hard landing or a fall.
 func _burst(at: Vector3, carried: Vector3, puffs: int, lumps: int, strength: float) -> void:
-	var surface: SurfaceSpec = _ground.call(&"surface_at", at)
+	var surface: SurfaceSpec = _ground.call(&"surface_at", at) if _ground != null else Surfaces.get_surface(Surfaces.FALLBACK)
 	var row: Array = GROUND.get(surface.id, GROUND[&"hardpack"])
 	var floor_point: Vector3 = at
-	if _ground.has_method(&"height_at"):
+	if _ground != null and _ground.has_method(&"height_at"):
 		floor_point.y = _ground.call(&"height_at", at)
 	for i: int in ceili(puffs * float(row[0]) * (1.0 if detail == Detail.FULL else 0.3)):
 		var angle: float = _rng.randf() * TAU

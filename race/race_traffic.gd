@@ -100,7 +100,7 @@ static func choose(line: RacingLine, at: float, position: Vector3, speed: float,
 		if _miss(line, near, thing.position) > 7.0 or absf(line.point_at(near).y - thing.position.y) > 4.0:
 			continue
 		var one := Seen.new()
-		one.gap = near - at
+		one.gap = wrapf(near - at, -line.length * 0.5, line.length * 0.5) if line.closed else near - at
 		one.offset = line.offset_at(thing.position, near)
 		var right := Vector3(-line.direction_at(near).z, 0.0, line.direction_at(near).x)
 		one.need = thing.radius + absf(thing.along.dot(right)) + OWN_HALF + margin

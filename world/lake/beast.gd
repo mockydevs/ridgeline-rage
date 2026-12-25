@@ -17,6 +17,8 @@ const KINDS: Dictionary = {
 	&"crocodile": {"calm": 0.6, "fast": 3.9, "sees": 32.0, "boat": 0.0, "warns": 0.6, "lasts": 9.0, "rests": 8.0, "reach": 1.9, "deep": -0.03},
 }
 
+static var _streams: Dictionary = {}
+
 var kind: StringName
 var home := Vector3.ZERO
 var ground: float = 40.0 ## m from home it goes
@@ -69,7 +71,10 @@ func setup(p_kind: StringName, at: Vector3, p_ground: float, p_seed: int) -> voi
 
 func _speaker(called: String, loud: float) -> AudioStreamPlayer3D:
 	var speaker := AudioStreamPlayer3D.new()
-	speaker.stream = load(BikeAudio.DIR + called + ".wav")
+	var path: String = BikeAudio.DIR + called + ".wav"
+	if not _streams.has(path):
+		_streams[path] = load(path)
+	speaker.stream = _streams[path] as AudioStream
 	speaker.volume_db = loud
 	speaker.unit_size = 9.0
 	speaker.max_distance = 140.0
@@ -280,13 +285,17 @@ func _go(to: State, seconds: float) -> void:
 	state = to
 	_left = seconds
 	if to == State.LEAVE:
-		var from: Vector3 = global_position - (swimmer.global_position if swimmer != null else home)
+		var from: Vector3 = global_position - (swimmer.global_position if is_instance_valid(swimmer) else home)
 		_goal = home - from.normalized() * ground * 0.3 if from.length() < 0.1 else global_position + from.normalized() * 14.0
 
 
 func _prey() -> Node3D:
 	var traits: Dictionary = KINDS[kind]
 	var far: float = 1.6 if hunting() else 1.0
+	if not is_instance_valid(swimmer):
+		swimmer = null
+	if not is_instance_valid(boat):
+		boat = null
 	if swimmer != null and _flat(swimmer.global_position) < float(traits["sees"]) * far:
 		return swimmer
 	if boat != null and float(traits["boat"]) > 0.0 and _flat(boat.global_position) < float(traits["boat"]) * far:

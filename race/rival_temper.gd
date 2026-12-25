@@ -68,7 +68,13 @@ class Claims extends RefCounted:
 			peace[target] = rest
 
 	func pass_time(dt: float) -> void:
+		for key: Variant in holder.keys():
+			if not is_instance_valid(key):
+				holder.erase(key)
 		for target: Variant in peace.keys():
+			if not is_instance_valid(target):
+				peace.erase(target)
+				continue
 			peace[target] = float(peace[target]) - dt
 			if peace[target] <= 0.0:
 				peace.erase(target)
@@ -446,6 +452,8 @@ func _on_attack(_kind: RiderInput.Attack, side: int, attacker: Fighter) -> void:
 
 
 func _on_hit(attacker: Fighter, _kind: RiderInput.Attack, _impulse: Vector3, blocked: bool) -> void:
+	if not is_instance_valid(attacker) or attacker == _fighter:
+		return
 	grudges[attacker] = minf(grudge_against(attacker) + (0.6 if blocked else 1.0), FEUD)
 	if character.style == "guard":
 		_fall_back(attacker)
@@ -473,8 +481,11 @@ func _let_go(rest: float) -> void:
 ## Listens to everyone, to see their blows coming.
 func _watch(others: Array[Fighter]) -> void:
 	_others = others
+	for key: Variant in _heard.keys():
+		if not is_instance_valid(key):
+			_heard.erase(key)
 	for other: Fighter in others:
-		if not _heard.has(other):
+		if is_instance_valid(other) and not _heard.has(other):
 			_heard[other] = true
 			other.attacked.connect(_on_attack.bind(other))
 

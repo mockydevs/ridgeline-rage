@@ -50,7 +50,8 @@ func check(previous: BikeState, next: BikeState) -> StringName:
 
 static func _is_finite_state(state: BikeState) -> bool:
 	return state.position.is_finite() and state.rotation.is_finite() \
+			and state.rotation.length_squared() > 0.000001 \
 			and state.linear_velocity.is_finite() and state.angular_velocity.is_finite() \
-			and is_finite(state.steer) and is_finite(state.rpm) \
+			and is_finite(state.steer) and is_finite(state.rpm) and is_finite(state.throttle) \
 			and is_finite(state.front_compression) and is_finite(state.rear_compression) \
 			and is_finite(state.front_wheel_speed) and is_finite(state.rear_wheel_speed)

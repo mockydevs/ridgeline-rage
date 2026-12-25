@@ -76,3 +76,17 @@ func test_a_foot_holds_the_standing_bike() -> void:
 		check(rig.visual.part_node(&"clutch_lever").rotation.length() > 0.0, "%s: the clutch lever is pulled" % id)
 		rig.figure.free()
 		rig.bike.free()
+
+
+func test_controls_ignore_negative_dt_and_non_finite_rpm() -> void:
+	var controls := RiderControls.new()
+	var input := RiderInput.new()
+	input.front_brake = 0.5
+	controls.reset(2)
+	controls.step(0.1, input, 0.8, 2, 4000.0, 0.5, 10.0, 2.0)
+	var before: Vector2 = controls.pull
+	controls.step(-0.5, input, 0.8, 2, NAN, NAN, 10.0, 2.0)
+	check(controls.pull.is_equal_approx(before), "negative dt does not push levers backwards")
+	check(controls.shake.is_finite() and is_finite(controls.wrist) and is_finite(controls.lag), "non-finite rpm stays finite")
+	controls.step(STEP, input, 0.8, 2, -500.0, 0.2, 10.0, 2.0)
+	check(controls.shake.is_finite(), "negative rpm keeps shake finite")

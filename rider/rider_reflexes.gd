@@ -59,6 +59,7 @@ func start(braced: Array[Basis], arm_directions: Array[Vector3], velocity: Vecto
 
 
 func update(dt: float, pelvis: RigidBody3D, chest: RigidBody3D, head: RigidBody3D) -> void:
+	dt = maxf(dt, 0.0)
 	time += dt
 	_mode_time += dt
 	_feel(dt, chest, head)
@@ -90,6 +91,9 @@ func _feel(dt: float, chest: RigidBody3D, head: RigidBody3D) -> void:
 
 
 func _look_down(pelvis: RigidBody3D) -> void:
+	if not is_instance_valid(pelvis) or not pelvis.is_inside_tree() or pelvis.get_world_3d() == null:
+		height = INF
+		return
 	var from: Vector3 = pelvis.global_position
 	var ray := PhysicsRayQueryParameters3D.create(from + Vector3.UP * 0.3, from + Vector3.DOWN * 4.0, 1)
 	var hit: Dictionary = pelvis.get_world_3d().direct_space_state.intersect_ray(ray)
@@ -138,6 +142,8 @@ func _pose(chest: RigidBody3D) -> void:
 				# Hands out to meet the ground where the body is going.
 				var fall: Vector3 = Vector3.DOWN + travel.limit_length(4.0) * 0.2
 				var reach: Vector3 = into_chest * fall.normalized() + Vector3(s * 0.3, 0.0, -0.15)
+				if reach.length_squared() < 1e-6:
+					reach = Vector3(s * 0.3, -1.0, -0.15)
 				_arm(side, reach, 0.3, 1.0)
 				_leg(side, 0.45 + 0.1 * s, 0.2, 0.7 - 0.15 * s, 0.4)
 			Mode.LAND:

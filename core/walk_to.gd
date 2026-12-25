@@ -38,7 +38,7 @@ func step(delta: float, vehicle: Transform3D) -> State:
 	var at: Vector3 = vehicle.affine_inverse() * _walker.global_position
 	var far: float = Vector2(_goal.x - at.x, _goal.z - at.z).length()
 	var to: Vector3 = _goal
-	if at.x * _side < _half.x + 0.25 and far > 0.35:
+	if _side != 0.0 and at.x * _side < _half.x + 0.25 and far > 0.35:
 		# Round the front or the back, whichever is shorter; once chosen it stays.
 		var corner: float = _half.y + 0.55
 		if _round == 0.0:
@@ -49,7 +49,8 @@ func step(delta: float, vehicle: Transform3D) -> State:
 			to = Vector3(_side * (_half.x + 0.55), 0.0, _round * corner)
 		far += 3.0
 	if far > 0.12:
-		_walker.wish = (vehicle.basis * (to - at)).slide(Vector3.UP).normalized() * clampf(far * 2.5, 0.35, 1.0)
+		var flat: Vector3 = (vehicle.basis * (to - at)).slide(Vector3.UP)
+		_walker.wish = (flat.normalized() if flat.length_squared() > 0.0001 else Vector3.ZERO) * clampf(far * 2.5, 0.35, 1.0)
 		_walker.running = far > 4.5
 	else:
 		# There: now face it.

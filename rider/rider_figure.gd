@@ -117,6 +117,8 @@ func update_pose(delta: float) -> void:
 			return
 		delta = _waited
 	_waited = 0.0
+	if not is_instance_valid(_bike):
+		return
 	_work_controls(clampf(delta, 0.0, 0.1))
 	for side: int in 2:
 		_mounts.grips[side] = _visual.grip_transform(side == 1)
@@ -156,6 +158,8 @@ func apply_hit(world_point: Vector3, impulse: Vector3) -> void:
 	if pose == null:
 		return
 	if ragdoll != null:
+		if ragdoll.bodies.is_empty():
+			return
 		var nearest: RigidBody3D = ragdoll.bodies[0]
 		for body: RigidBody3D in ragdoll.bodies:
 			if body.global_position.distance_squared_to(world_point) < nearest.global_position.distance_squared_to(world_point):
@@ -165,15 +169,15 @@ func apply_hit(world_point: Vector3, impulse: Vector3) -> void:
 	if _recovering:
 		return
 	var to_figure: Transform3D = global_transform.affine_inverse()
-	reactions.hit(to_figure * world_point, to_figure.basis * impulse, pose.joint[RiderPose.HIPS],
-			_bike.forward_speed())
+	var speed: float = _bike.forward_speed() if is_instance_valid(_bike) else 0.0
+	reactions.hit(to_figure * world_point, to_figure.basis * impulse, pose.joint[RiderPose.HIPS], speed)
 
 
 ## Lets go of the bike. Call when the bike crashes.
 func on_crash() -> void:
 	if overlay != null:
 		overlay.reset()
-	if pose == null or ragdoll != null or not is_inside_tree() or not is_instance_valid(_bike):
+	if pose == null or ragdoll != null or not is_inside_tree() or not is_instance_valid(_bike) or not is_instance_valid(_visual):
 		return
 	_recovering = false
 	if _fresh:
@@ -212,7 +216,7 @@ func is_at_rest() -> bool:
 ## `recovered` once seated; on_respawn() cuts it short. While it runs, get_bike_lift() says how
 ## far the rider has heaved the bike up, for whoever is moving the fallen bike.
 func recover_to_bike(bike_transform: Transform3D) -> void:
-	if ragdoll == null:
+	if ragdoll == null or not is_instance_valid(_visual):
 		return
 	global_transform = _visual.global_transform
 	ragdoll.drive(pose, global_transform)
@@ -234,6 +238,8 @@ func detail() -> int:
 ## Poses the rider seated at rest on a bike standing at bike_transform and returns where the
 ## figure is for that. For recoveries, which blend into it.
 func seat_now(bike_transform: Transform3D) -> Transform3D:
+	if pose == null or not is_instance_valid(_visual):
+		return bike_transform
 	pose.skeleton.reset_bone_poses()
 	pose.set_fingers(1.0 if _detail < 2 else 0.0)
 	var still := RiderPose.Intent.new()
@@ -359,10 +365,12 @@ func _load_model() -> void:
 	if ResourceLoader.exists(path):
 		var scene: PackedScene = load(path) as PackedScene
 		if scene != null:
-			_model = scene.instantiate() as Node3D
-			if _find_skeleton(_model) == null or not RiderPose.has_all_bones(_find_skeleton(_model)):
+			var instance: Node = scene.instantiate()
+			_model = instance as Node3D
+			if _model == null or _find_skeleton(_model) == null or not RiderPose.has_all_bones(_find_skeleton(_model)):
 				push_warning("%s lacks the humanoid bones; using the stand-in rider." % path)
-				_model.free()
+				if instance != null:
+					instance.free()
 				_model = null
 	_dressed = _model != null
 	if _model == null:

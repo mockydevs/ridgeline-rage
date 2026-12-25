@@ -94,7 +94,10 @@ func _ready() -> void:
 	course.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(course)
 	course.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	course.position = Vector2(root.size.x * 0.5 - CourseStrip.SPAN * 0.5, 120.0)
+	course.offset_left = -CourseStrip.SPAN * 0.5
+	course.offset_right = CourseStrip.SPAN * 0.5
+	course.offset_top = 120.0
+	course.offset_bottom = 140.0
 	guidance = _label(26)
 	guidance.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	guidance.grow_horizontal = Control.GROW_DIRECTION_BOTH
@@ -311,17 +314,19 @@ static func _fit(label: Label, size: int, width: float) -> void:
 	var wide: float = font.get_multiline_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, size).x
 	if wide > width:
 		size = maxi(12, floori(size * width / wide) - 1)
-	label.add_theme_font_size_override("font_size", size)
+	if label.get_theme_font_size("font_size") != size:
+		label.add_theme_font_size_override("font_size", size)
 
 
 static func time_text(seconds: float) -> String:
-	var tenths: int = roundi(seconds * 10.0)
+	var tenths: int = roundi(maxf(seconds, 0.0) * 10.0)
 	@warning_ignore("integer_division")
 	return "%d:%02d.%d" % [tenths / 600, tenths / 10 % 60, tenths % 10]
 
 
 static func distance_text(metres: float) -> String:
-	return "%.1f km" % (metres / 1000.0) if metres >= 1000.0 else "%d m" % roundi(metres)
+	var m: float = maxf(metres, 0.0)
+	return "%.1f km" % (m / 1000.0) if m >= 1000.0 else "%d m" % roundi(m)
 
 
 func _label(font_size: int) -> Label:

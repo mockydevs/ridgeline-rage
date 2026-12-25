@@ -31,8 +31,16 @@ static var _made: Array[ArrayMesh] = [] # what it has joined, one for each level
 
 static func seats(kind: StringName) -> Array:
 	if _seats.is_empty():
-		_seats = JSON.parse_string(FileAccess.get_file_as_string(DIR.path_join("seats.json")))
-		_info = JSON.parse_string(FileAccess.get_file_as_string(DIR.path_join("people.json")))
+		var parsed_seats: Variant = JSON.parse_string(FileAccess.get_file_as_string(DIR.path_join("seats.json")))
+		var parsed_info: Variant = JSON.parse_string(FileAccess.get_file_as_string(DIR.path_join("people.json")))
+		if parsed_seats is Dictionary:
+			_seats = parsed_seats
+		else:
+			push_error("TrafficPeople: failed to parse seats.json")
+		if parsed_info is Dictionary:
+			_info = parsed_info
+		else:
+			push_error("TrafficPeople: failed to parse people.json")
 	return _seats.get(String(kind), [])
 
 

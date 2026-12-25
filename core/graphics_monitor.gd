@@ -44,9 +44,11 @@ func _enter_tree() -> void:
 
 func _exit_tree() -> void:
 	var viewport: Viewport = get_viewport()
+	if viewport == null:
+		return
 	RenderingServer.viewport_set_measure_render_time(viewport.get_viewport_rid(), false)
 	if settings.adaptive:
-		viewport.scaling_3d_scale = GraphicsSettings.SCALES[settings.preset] * 0.01
+		viewport.scaling_3d_scale = GraphicsSettings.SCALES[clampi(settings.preset, 0, GraphicsSettings.SCALES.size() - 1)] * 0.01
 
 
 func _notification(what: int) -> void:
@@ -71,14 +73,18 @@ func _process(_delta: float) -> void:
 		return
 	_sample = now
 	var viewport: Viewport = get_viewport()
+	if viewport == null:
+		return
 	_gpu_ms = RenderingServer.viewport_get_measured_render_time_gpu(viewport.get_viewport_rid())
-	if settings.adaptive and budget.sample(_gpu_ms):
+	if settings.adaptive and budget != null and budget.sample(_gpu_ms):
 		viewport.scaling_3d_scale = budget.scale * 0.01
-	if _label != null and now - _start >= REPORT_US:
+	if _label != null and now - _start >= REPORT_US and not _frames.is_empty():
 		_frames.sort()
-		var p95: float = _frames[ceili(_frames.size() * 0.95) - 1]
-		var fps: float = _frames.size() * 1000000.0 / (now - _start)
+		var p95_idx: int = clampi(ceili(_frames.size() * 0.95) - 1, 0, _frames.size() - 1)
+		var p95: float = _frames[p95_idx]
+		var elapsed_us: int = maxi(now - _start, 1)
+		var fps: float = _frames.size() * 1000000.0 / float(elapsed_us)
 		var gpu: String = "%.1f ms" % _gpu_ms if _gpu_ms > 0.0 else "n/a"
-		_label.text = "%.0f FPS    %d%% 3D\nP95  %.1f ms    GPU  %s" % [fps, budget.scale, p95, gpu]
+		_label.text = "%.0f FPS    %d%% 3D\nP95  %.1f ms    GPU  %s" % [fps, budget.scale if budget != null else 100, p95, gpu]
 		_start = now
 		_frames.clear()

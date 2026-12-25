@@ -147,3 +147,15 @@ func test_jump_speed_lands_gently() -> void:
 	print("  jump at %.1f m/s: lands %.1f m out at %.1f m/s into the ground" % [speed, at.x - lip, impact])
 	check_between(speed, 9.0, 24.0, "speed at the lip")
 	check(impact < 4.2, "lands hard: %.1f m/s" % impact)
+
+
+func test_rival_driver_torque_curve_edge_cases() -> void:
+	var empty := BikeSpec.new()
+	empty.torque_curve = PackedVector2Array()
+	check(RivalDriver._torque(empty, 5000.0) == 0.0, "empty torque curve safe")
+	var one := BikeSpec.new()
+	one.torque_curve = PackedVector2Array([Vector2(4000, 42)])
+	check(RivalDriver._torque(one, 6000.0) == 42.0, "single-point torque curve safe")
+	var dup := BikeSpec.new()
+	dup.torque_curve = PackedVector2Array([Vector2(3000, 30), Vector2(3000, 50)])
+	check(is_finite(RivalDriver._torque(dup, 3000.0)), "duplicate rpm safe")

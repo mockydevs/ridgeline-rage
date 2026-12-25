@@ -157,3 +157,15 @@ func test_snap_jumps_to_the_new_spot() -> void:
 	cam.snap()
 	check_near(cam.global_position.x, 500.0, 0.5, "snap puts the camera at the respawn point at once")
 	root.free()
+
+
+func test_freed_target_is_safe() -> void:
+	var rig: Array = _rig(Transform3D.IDENTITY)
+	var root: Node3D = rig[0]
+	var bike: Node3D = rig[1]
+	var cam: ChaseCamera = rig[2]
+	bike.free()
+	cam.advance(0.016)
+	cam.advance(-0.016)
+	check(true, "advance after target freed did not crash")
+	root.free()

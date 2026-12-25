@@ -89,7 +89,12 @@ func _ready() -> void:
 
 
 func _read_json(file: String) -> Dictionary:
-	return JSON.parse_string(FileAccess.get_file_as_string(PLACES.path_join(id).path_join(file)))
+	var path: String = PLACES.path_join(id).path_join(file)
+	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+	if not (parsed is Dictionary):
+		push_error("RegionMap: failed to parse JSON Dictionary from %s" % path)
+		return {}
+	return parsed
 
 
 ## The baked grids are PNG pictures whose four colours are the four bytes of one post.
@@ -97,7 +102,11 @@ func _picture(file: String, as_floats: bool) -> Image:
 	var image := Image.new()
 	var error: Error = image.load_png_from_buffer(
 			FileAccess.get_file_as_bytes(PLACES.path_join(id).path_join("map_data").path_join(file)))
+	if error != OK:
+		push_error("%s of %s is missing or damaged; is Git LFS installed?" % [file, id])
 	assert(error == OK, "%s of %s is missing or damaged; is Git LFS installed?" % [file, id])
+	if error != OK:
+		return image
 	if image.get_format() != Image.FORMAT_RGBA8:
 		image.convert(Image.FORMAT_RGBA8)
 	if as_floats:

@@ -42,6 +42,7 @@ func test_loopback_host_and_two_clients_sync_states() -> void:
 
 	var port: int = _start_host_on_free_port(host)
 	check(port > 0, "could not bind localhost ENet port")
+	check(host.max_players == 4, "host.max_players did not match start_host argument")
 	if port == 0:
 		host.queue_free()
 		c1.queue_free()

@@ -84,8 +84,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _select(options: GraphicsSettings) -> void:
-	quality[options.preset].button_pressed = true
-	caps[GraphicsSettings.LIMITS.find(options.limit)].button_pressed = true
+	quality[clampi(options.preset, 0, quality.size() - 1)].button_pressed = true
+	caps[maxi(GraphicsSettings.LIMITS.find(options.limit), 0)].button_pressed = true
 	adaptive.button_pressed = options.adaptive
 	stats.button_pressed = options.show_stats
 	_update()

@@ -184,8 +184,12 @@ func apply_to(rider: Node3D) -> void:
 			for i: int in LODS:
 				meshes[i].visible = i == 0
 		for mesh: MeshInstance3D in meshes:
+			if mesh.mesh == null:
+				continue
 			for surface: int in mesh.mesh.get_surface_count():
 				var base: Material = mesh.mesh.surface_get_material(surface)
+				if not (base is BaseMaterial3D):
+					continue
 				var slot: String = base.resource_name
 				if not made.has(slot):
 					made[slot] = _material(slot, base as BaseMaterial3D)
@@ -196,10 +200,12 @@ func apply_to(rider: Node3D) -> void:
 			carried.visible = helmet_on
 	for style: String in HAIR:
 		var mesh := rider.find_child("Hair_" + style, true, false) as MeshInstance3D
-		if mesh == null:
+		if mesh == null or mesh.mesh == null:
 			continue
 		for surface: int in mesh.mesh.get_surface_count():
 			var base := mesh.mesh.surface_get_material(surface) as BaseMaterial3D
+			if base == null:
+				continue
 			var copy := base.duplicate() as BaseMaterial3D
 			# Keeps its own name; only the colour is the rider's.
 			copy.albedo_color = hair_color

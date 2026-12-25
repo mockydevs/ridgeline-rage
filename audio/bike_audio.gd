@@ -24,6 +24,8 @@ const ROLLING: Dictionary = {
 }
 const HARD: Array[StringName] = [&"hardpack", &"dry_rock", &"wet_rock", &"tarmac"]
 
+static var _streams: Dictionary = {} ## file path -> cached AudioStream
+
 var kind: StringName = &"single"
 var detail: int = Detail.FULL
 var rpm: float = 0.0 ## what the engine sounds like it is doing now
@@ -99,7 +101,7 @@ static func engine_kind(spec: BikeSpec, look: BikeLook) -> StringName:
 static func rpm_mix(at_rpm: float) -> Array:
 	var anchors: Array[float] = EngineSynth.ANCHORS
 	var last: int = anchors.size() - 1
-	if at_rpm <= anchors[0]:
+	if not is_finite(at_rpm) or at_rpm <= anchors[0]:
 		return [0, 1.0, 0.0]
 	if at_rpm >= anchors[last]:
 		return [last - 1, 0.0, 1.0]
@@ -313,12 +315,20 @@ func _loop_voice(name: StringName) -> AudioStreamPlayer3D:
 		voice = _player(&"Wind", 6.0, 14.0)
 	else:
 		voice = _player(&"Ground", 5.0, 70.0)
-	var stream := load(DIR + text + ".wav") as AudioStreamWAV
+	var stream: AudioStreamWAV = _load_stream(DIR + text + ".wav") as AudioStreamWAV
 	if stream != null and stream.loop_mode != AudioStreamWAV.LOOP_FORWARD:
 		stream.loop_end = roundi(stream.get_length() * stream.mix_rate)
 		stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
 	voice.stream = stream
 	return voice
+
+
+static func _load_stream(path: String) -> AudioStream:
+	if _streams.has(path):
+		return _streams[path] as AudioStream
+	var stream: AudioStream = load(path) as AudioStream
+	_streams[path] = stream
+	return stream
 
 
 func _player(bus: StringName, unit_size: float, max_distance: float) -> AudioStreamPlayer3D:
@@ -337,7 +347,7 @@ func _shot(file: String, counter: StringName, gain: float, bus: StringName, pitc
 	_shot_counts[counter] = shot_count(counter) + 1
 	var player: AudioStreamPlayer3D = _shots[_next_shot]
 	_next_shot = (_next_shot + 1) % _shots.size()
-	player.stream = load(DIR + file + ".wav")
+	player.stream = _load_stream(DIR + file + ".wav")
 	player.bus = bus
 	player.volume_db = linear_to_db(gain)
 	player.pitch_scale = pitch
