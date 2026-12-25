@@ -46,6 +46,28 @@ func test_they_keep_to_the_pavements_and_come_alive_close_by() -> void:
 	map.free()
 
 
+func test_their_hair_is_the_same_far_off_and_close_by() -> void:
+	for called: String in Passers.LOOKS:
+		var person := Person.new()
+		tree.root.add_child(person)
+		person.setup_as(called)
+		var own := person._skeleton.get_node_or_null(^"Hair") as MeshInstance3D
+		var near: ArrayMesh = WalkShape.of(called).near
+		var found: int = -1
+		for surface: int in near.get_surface_count():
+			if near.surface_get_name(surface) == "Hair":
+				found = surface
+		check((own != null) == (found >= 0), "%s has hair only close by or only far off: run bake_walks.gd" % called)
+		if own != null and found >= 0:
+			var corners: PackedVector3Array = near.surface_get_arrays(found)[Mesh.ARRAY_VERTEX]
+			var box := AABB(corners[0], Vector3.ZERO)
+			for corner: Vector3 in corners:
+				box = box.expand(corner)
+			var same: AABB = own.mesh.get_aabb()
+			check(box.size.distance_to(same.size) < 0.06 and box.get_center().distance_to(same.get_center()) < 0.04, "the hair of %s is %s far off and %s close by: run bake_walks.gd" % [called, box, same])
+		person.free()
+
+
 func test_a_picture_of_a_walk_is_like_the_walk() -> void:
 	for called: String in Passers.LOOKS:
 		var shape: WalkShape = WalkShape.of(called)

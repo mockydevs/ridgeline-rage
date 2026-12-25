@@ -4,6 +4,7 @@ extends SceneTree
 ##   godot --headless --path . --script assets/people/source/bake_walks.gd [-- name ...]
 
 const PACE: float = 1.3 ## m/s
+const SPOTS: int = 6 ## along each side of a triangle, where its colour is looked up
 const FINE: int = 8 ## poses between two that are kept
 ## Triangles at most, close by and far off.
 const PARTS: Dictionary = {"Skin": [2600, 620], "Clothes": [1900, 520], "Skirt": [500, 160], "Shoes": [460, 110], "Hair": [1100, 260], "Eyes": [120, 0]}
@@ -17,6 +18,10 @@ func _run() -> void:
 	var names: PackedStringArray = OS.get_cmdline_user_args()
 	if names.is_empty():
 		names = PackedStringArray(Person.WEARS.keys())
+		# Those on the pavements whose hair or shoes are not their figure's need a walk of their own.
+		for called: String in Passers.LOOKS:
+			if Person.HAIRDOS.has(Person.worn(called).get("Hair", "")) or Person.worn(called).has("ShoesOf"):
+				names.append(called)
 	for called: String in names:
 		await _bake(called)
 	quit()
@@ -168,8 +173,10 @@ func _stretched(part: MeshInstance3D, at: Vector3) -> Vector3:
 
 func _list_pictures(shape: WalkShape, called: String, person: Person) -> void:
 	for dressed: String in shape.colours:
-		var paths: PackedStringArray = [Person.DIR + called + ".glb"]
+		var paths: PackedStringArray = [Person.DIR + Person.figure(called) + ".glb"]
 		for part: MeshInstance3D in person._skeleton.find_children("*", "MeshInstance3D", true, false):
+			if part.mesh.resource_path.begins_with(Person.DIR + "hairdos/"):
+				paths.append(part.mesh.resource_path)
 			var look: StandardMaterial3D = Person._look(dressed, part.name)
 			for picture: Texture2D in [look.albedo_texture, look.normal_texture]:
 				if picture != null and not paths.has(picture.resource_path):
@@ -199,7 +206,7 @@ func _all_in_one(shape: WalkShape, called: String, parts: Array[Dictionary]) -> 
 	whole[Mesh.ARRAY_INDEX] = indices
 	shape.far = ArrayMesh.new()
 	shape.far.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, whole)
-	for clothes: String in ["", "_b", "_c"]:
+	for clothes: String in ["", "_b", "_c"] if called == Person.figure(called) else [""]:
 		if clothes != "" and not ResourceLoader.exists(Person.DIR + called + clothes + "_clothes.jpg"):
 			continue
 		var colours := PackedColorArray()
@@ -208,12 +215,39 @@ func _all_in_one(shape: WalkShape, called: String, parts: Array[Dictionary]) -> 
 			var picture := Image.load_from_file(ProjectSettings.globalize_path(look.albedo_texture.resource_path))
 			picture.convert(Image.FORMAT_RGBA8)
 			picture.fix_alpha_edges()
-			picture.resize(128, 128, Image.INTERPOLATE_BILINEAR)
-			for mark: Vector2 in apart.surface_get_arrays(surface)[Mesh.ARRAY_TEX_UV]:
-				var colour: Color = picture.get_pixelv(Vector2i((mark.posmod(1.0) * 127.0).round())) * look.albedo_color.linear_to_srgb()
-				colour.a = 1.0
-				colours.append(colour.clamp())
+			colours.append_array(_painted(picture, look.albedo_color, apart.surface_get_arrays(surface)))
 		shape.colours[called + clothes] = colours
+
+
+## For each corner the colour of the triangles round it, not of the one spot: a seam or the dark between
+## two strands would otherwise spread over all of them.
+func _painted(picture: Image, tint: Color, arrays: Array) -> PackedColorArray:
+	var marks: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	var sums: Array[Vector4] = []
+	sums.resize(marks.size())
+	sums.fill(Vector4.ZERO)
+	var wide := Vector2(picture.get_size() - Vector2i.ONE)
+	for n: int in range(0, indices.size(), 3):
+		var a: Vector2 = marks[indices[n]]
+		var b: Vector2 = marks[indices[n + 1]]
+		var c: Vector2 = marks[indices[n + 2]]
+		var sum := Vector4.ZERO
+		for i: int in SPOTS:
+			for k: int in SPOTS - i:
+				var u: float = (i + 0.33) / SPOTS
+				var v: float = (k + 0.33) / SPOTS
+				var spot: Color = picture.get_pixelv(Vector2i(((a + (b - a) * u + (c - a) * v).posmod(1.0) * wide).round()))
+				var lit: Color = spot.srgb_to_linear()
+				sum += Vector4(lit.r, lit.g, lit.b, 1.0) * (spot.a + 0.001)
+		sum *= maxf(absf((b - a).cross(c - a)), 0.000001) / sum.w
+		for k: int in 3:
+			sums[indices[n + k]] += sum
+	var colours := PackedColorArray()
+	for sum: Vector4 in sums:
+		var colour := Color(sum.x / sum.w * tint.r, sum.y / sum.w * tint.g, sum.z / sum.w * tint.b).clamp()
+		colours.append(colour.linear_to_srgb())
+	return colours
 
 
 func _mesh(parts: Array[Dictionary], level: int) -> ArrayMesh:
