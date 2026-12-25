@@ -62,6 +62,7 @@ const _ZONE_CENTERS: Dictionary = {
 	&"berm": Vector2(130.0, -217.0),
 	&"surface_strips": Vector2(110.0, 120.0),
 	&"rocks": Vector2(140.0, -80.0),
+	&"range": Vector2(18.0, 214.0), ## beside the table of the shooting range
 }
 
 const _SHADER: String = """

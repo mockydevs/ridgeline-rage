@@ -56,6 +56,7 @@ var catch_up: bool = false ## the rivals' small help to whoever is far behind, o
 var off: OffBike ## the player off the bike, in a free ride
 var map: RideMap
 var tricks: RideTricks
+var shooting: ShootingRange ## in the test park
 var weather: RideWeather ## null where another session has the world
 var ambience: WorldAmbience
 var jobs: RideJobs ## people with something to be carried; null in a race
@@ -239,6 +240,9 @@ func _ready() -> void:
 		story.open()
 	if over == null:
 		_add_air()
+	if map.info.id == MapCatalog.TEST_PARK and start_mode != &"race":
+		shooting = ShootingRange.new(self)
+		add_child(shooting)
 	var page: String = story.arrive(map.info.id)
 	if start_mode != &"race":
 		if not page.is_empty():
@@ -519,6 +523,8 @@ func _physics_process(delta: float) -> void:
 		bike.input = _current_input
 		off.step(delta)
 		return
+	if shooting != null and shooting.armed():
+		shooting.give_back()
 	_pose_previous = _pose_current
 	_pose_current = _pose_now()
 	# Sampled once, before this step's integration reads it.
