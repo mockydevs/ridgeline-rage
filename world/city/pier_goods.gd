@@ -7,6 +7,7 @@ const KINDS: Array[StringName] = [&"fish", &"sacks", &"drums", &"cargo", &"net",
 const APART: float = 4.6 ## m from one heap to the next
 const EDGE: float = 1.5 ## m from the water
 const PATH: float = 2.6 ## m each side of the way out along the pier
+const DRIVE: float = 6.5 ## m each side of the way in from the land, where bikes and cars come and are parked
 const ROOM: float = 6.0 ## m round where the boats and those who wait for them are
 const MOST: int = 34
 const SEEN: float = 260.0 ## m
@@ -51,7 +52,7 @@ func _is_clear(at: Vector2, ring: PackedVector2Array, stand: Vector2, along: Vec
 	for n: int in ring.size():
 		if Geometry2D.get_closest_point_to_segment(at, ring[n], ring[(n + 1) % ring.size()]).distance_to(at) < EDGE:
 			return false
-	if absf((at - stand).dot(along.orthogonal())) < PATH:
+	if absf((at - stand).dot(along.orthogonal())) < (PATH if (at - stand).dot(along) > -4.0 else DRIVE):
 		return false
 	for place: Vector3 in keep:
 		if at.distance_to(Vector2(place.x, place.y)) < place.z:
