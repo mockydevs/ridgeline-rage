@@ -49,6 +49,7 @@ func test_it_comes_and_stops_and_goes() -> void:
 	check(EmergencyCar.send(traffic, Landings.ALL[&"kisumu"]["stand"]) == null, "it comes to the pier, where no road goes")
 	check(EmergencyCar.send(traffic, Vector3(0.0, 0.0, 99999.0)) == null, "it comes to where there is no road")
 	traffic.free()
+	map.get_parent().remove_child(map) # waits for its threads, or it is locked
 	map.free()
 
 
@@ -112,4 +113,5 @@ func test_it_brings_the_police_and_takes_them_home() -> void:
 	check(is_instance_valid(car) and not car._on, "the lights are still on")
 	traffic.free()
 	player.free()
+	map.get_parent().remove_child(map) # waits for its threads, or it is locked
 	map.free()

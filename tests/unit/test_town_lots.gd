@@ -31,6 +31,7 @@ func test_plots_keep_off_streets_and_houses_and_are_made_near_who_looks() -> voi
 	check(lots._shown.is_empty(), "%d pieces stay" % lots._shown.size())
 	# To go in the middle of making a piece does no harm.
 	lots.follow(eye)
+	map.get_parent().remove_child(map) # waits for its threads, or it is locked
 	map.free()
 
 

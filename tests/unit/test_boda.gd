@@ -139,6 +139,7 @@ func test_the_ones_waiting_stand_upright_clear_of_every_lane() -> void:
 				if p.distance_to(v.position) < 2.4:
 					check(false, "a parked boda %.1f m from the middle of a lane at %s" % [p.distance_to(v.position), v.position.round()])
 	traffic.free()
+	map.get_parent().remove_child(map) # waits for its threads, or it is locked
 	map.free()
 
 
@@ -245,6 +246,7 @@ func test_every_stage_has_a_shade_on_level_clear_ground() -> void:
 								grown += int(absf(local.x) < 5.2 and local.z > -2.15 and local.z < 4.6)
 		check(grown == 0, "%d plants inside the plot at %s" % [grown, frame.origin.round()])
 	traffic.free()
+	map.get_parent().remove_child(map) # waits for its threads, or it is locked
 	map.free()
 
 

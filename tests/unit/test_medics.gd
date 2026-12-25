@@ -46,6 +46,7 @@ func _begin() -> void:
 func _end() -> void:
 	traffic.free()
 	player.free()
+	map.get_parent().remove_child(map) # waits for its threads, or it is locked
 	map.free()
 
 

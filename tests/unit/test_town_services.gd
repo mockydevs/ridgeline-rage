@@ -26,6 +26,7 @@ func test_each_is_named_at_its_own_building() -> void:
 	# Nobody sells fish at the door of a hospital.
 	for front: Array in yards._fronts:
 		check(not TownServices.houses(map).has(front[5]), "building %d is a market shop as well" % front[5])
+	map.get_parent().remove_child(map) # waits for its threads, or it is locked
 	map.free()
 
 
@@ -33,6 +34,7 @@ func test_a_town_without_a_list_has_none() -> void:
 	var map := CityMap.new(&"mbita")
 	tree.root.add_child(map)
 	check(TownServices.houses(map).is_empty(), "Mbita has somebody of Kisumu")
+	map.get_parent().remove_child(map) # waits for its threads, or it is locked
 	map.free()
 
 

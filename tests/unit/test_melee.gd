@@ -97,3 +97,56 @@ func test_one_after_the_other() -> void:
 	melee.stop()
 	check(melee.part == Melee.Part.READY and melee.share() == 0.0, "broken off")
 	_clear()
+
+
+## Two who box: a foot that is down stays where it is, and neither sinks into the ground nor drags.
+func test_feet_stay_where_they_are_put_in_a_fight() -> void:
+	const STEP: float = 1.0 / 60.0
+	var ones: Array[Reaction] = []
+	var brawls: Array[Brawler] = []
+	for n: int in 2:
+		var person := Person.new()
+		tree.root.add_child(person)
+		person.setup_as("man4" if n == 0 else "woman2")
+		person.set_process(false)
+		person.position = Vector3(0.0, 0.0, 0.8 if n == 1 else -0.8)
+		person.rotation.y = 0.0 if n == 1 else PI
+		var one := Reaction.new(person, n)
+		one.steady = 9.0
+		one.temper = 0.95
+		ones.append(one)
+	for n: int in 2:
+		var brawl := Brawler.begin(ones[n], ones[1 - n].person, n)
+		brawl.might = 0.0
+		brawls.append(brawl)
+	var was: Dictionary = {}
+	var slid: float = 0.0
+	var stood: float = 0.0
+	var lowest: float = INF
+	for frame: int in 900:
+		for n: int in 2:
+			brawls[n]._time = 0.0
+			brawls[n].step(STEP)
+			# Now and then one gives ground, and the other follows.
+			var wish: Vector3 = ones[n].person.global_basis.z * 1.4 if n == 1 and frame % 240 > 180 else brawls[n].wish()
+			ones[n].step(STEP, wish, null, brawls[n].face())
+			ones[n].person.pose(STEP)
+			for side: int in 2:
+				var at: Vector3 = ones[n].person.global_transform * ones[n].person.joint("LeftToes" if side == 0 else "RightToes")
+				var key: int = n * 2 + side
+				if frame > 60 and ones[n].person.motion.stands_on(side):
+					lowest = minf(lowest, at.y)
+					if was.has(key):
+						slid += Vector2(at.x - was[key].x, at.z - was[key].z).length()
+						stood += STEP
+					was[key] = at
+				else:
+					was.erase(key)
+	check(stood > 10.0, "the feet are on the ground for %.1f s of 60" % stood)
+	check(slid / stood < 0.20, "a foot that is down slides %.0f cm in a second" % (slid / stood * 100.0))
+	check(lowest > -0.01, "a foot is %.1f cm in the ground" % (-lowest * 100.0))
+	for n: int in 2:
+		brawls[n].stop()
+	await tree.process_frame
+	for one: Reaction in ones:
+		one.person.free()
