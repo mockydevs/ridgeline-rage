@@ -24,6 +24,8 @@ const NEAR_STEP: float = 0.016 ## s between its moves; one with a body moves eve
 const FAR_STEP: float = 0.05 ## s between moves of the others
 const POPULATE: float = 0.25
 const SPARES: int = 2 ## hidden views kept ready of each model
+const STAGE_BUDGET: int = 2000 ## us of a step spent on looking for stages
+static var _known_stages: Dictionary = {} ## id of a town -> its stages, once found
 ## How much the bodies are shaken on each kind of road.
 const ROUGH: Dictionary = {&"trunk": 1.0, &"primary": 1.0, &"high_street": 1.2, &"tertiary": 2.2, &"street": 1.8, &"alley": 4.0, &"unclassified": 4.5}
 const DENSITY: Dictionary = {&"trunk": 16.0, &"tertiary": 6.0, &"unclassified": 3.0,
@@ -61,6 +63,9 @@ var vehicles: Array[TrafficVehicle] = []
 ## Bodas waiting at their stages, off the lanes. They are not among the vehicles and never move.
 var parked: Array[TrafficVehicle] = []
 var _staged: bool = false
+var _stage_search: BodaStages.Search ## going on in a town that is new
+var _town: StringName = &"" ## id of the CityMap, or empty
+var edge: float = BodaStages.EDGE ## m from the middle of the map within which bodas wait
 var stages: Array[Dictionary] = [] ## where bodas wait: BodaStages.places
 var trails: Array[PackedVector3Array] = [] ## racing lines, which no stage comes near
 var net: RoadNet = RoadNet.new()
@@ -148,11 +153,33 @@ static func _for_city(city: CityMap, share: float, seed_value: int) -> Traffic:
 	traffic.gone = 280.0
 	traffic.appear = 190.0
 	traffic.limit = 30
+	traffic.edge = city.extent().x * 0.5 - 40.0
+	traffic._town = city.id
 	traffic.setup(city.roads(), Callable(city, &"height_at"), seed_value)
 	if traffic.drawing:
 		BodaMeshes.warm_apart()
 		TrafficPeople.parts()
+	# The list is made while the screen is still black, and gone through later, a little in each step.
+	if not _known_stages.has(city.id):
+		traffic._stage_search = BodaStages.Search.new(traffic)
 	return traffic
+
+
+## A town has room for a stage in thousands of places: looked at in one go, the game would stand still.
+func _find_stages() -> void:
+	if stages.is_empty() and _town != &"":
+		if not _known_stages.has(_town):
+			if _stage_search == null:
+				_stage_search = BodaStages.Search.new(self)
+			if not _stage_search.go(self, STAGE_BUDGET if drawing else 0):
+				return
+			_known_stages[_town] = _stage_search.found
+			_stage_search = null
+		stages = _known_stages[_town].duplicate()
+		BodaStages.park(self)
+	else:
+		BodaStages.fill(self)
+	_staged = true
 
 
 func setup(roads: Array, height: Callable, seed_value: int = 1) -> void:
@@ -242,8 +269,7 @@ func step(dt: float) -> void:
 			return
 		_clear_teleported(dt)
 		if not _staged and not (drawing and BodaMeshes.baking()):
-			_staged = true
-			BodaStages.fill(self)
+			_find_stages()
 		_since_populate += dt
 		if _since_populate >= POPULATE:
 			_since_populate = 0.0

@@ -128,3 +128,28 @@ func test_five_minutes_in_kisumu() -> void:
 	walker.free()
 	traffic.free()
 	city.free()
+
+
+func test_stages_stand_in_the_town_and_are_found_in_slices() -> void:
+	var map := RideMap.new(&"kisumu")
+	tree.root.add_child(map.node)
+	var traffic: Traffic = Traffic.for_map(map)
+	var whole: Array[Dictionary] = BodaStages.places(traffic)
+	check(whole.size() == BodaStages.MOST, "%d stages" % whole.size())
+	for stage: Dictionary in whole:
+		var at: Vector3 = (stage["frame"] as Transform3D).origin
+		check(maxf(absf(at.x), absf(at.z)) < (map.node as CityMap).extent().x * 0.5, "on the map: %s" % at)
+	var search := BodaStages.Search.new(traffic)
+	var slices: int = 0
+	var slowest: int = 0
+	var done: bool = false
+	while not done and slices < 20000:
+		var started: int = Time.get_ticks_usec()
+		done = search.go(traffic, 1000)
+		slowest = maxi(slowest, Time.get_ticks_usec() - started)
+		slices += 1
+	check(done and slices > 3, "%d slices" % slices)
+	check(var_to_str(search.found) == var_to_str(whole), "cutting up the work changes nothing")
+	check(slowest < 100000, "no slice holds up the game: %d us" % slowest)
+	traffic.free()
+	map.node.free()
