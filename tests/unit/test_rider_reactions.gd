@@ -145,3 +145,19 @@ func test_recovery_ends_seated_and_respawn_skips_it() -> void:
 		done[0] = false
 	rig.free_all()
 	ground.free()
+
+
+## The g of a real landing grows over several pictures: the whole of it has to reach the head, not its beginning.
+func test_a_hard_landing_drops_the_chin_more_than_a_soft_one() -> void:
+	var chins: Array[float] = []
+	for most: float in [2.4, 5.0]:
+		var body := RiderReactions.new()
+		var chin: float = 0.0
+		for frame: int in 60:
+			var part: float = clampf(frame / 5.0, 0.0, 1.0) if frame < 8 else clampf(1.0 - (frame - 8) / 6.0, 0.0, 1.0)
+			body.update(1.0 / 60.0, 0.0, 12.0, Vector3.ZERO, lerpf(1.0, most, part), 0.0, true, Vector3.ZERO)
+			chin = maxf(chin, body.nod.x)
+		chins.append(chin)
+	print("  chin %.2f rad after a soft landing, %.2f after a hard one" % [chins[0], chins[1]])
+	check(chins[1] > chins[0] * 1.8, "the hard landing is felt")
+	check(chins[1] < 0.4, "and stays within a neck")

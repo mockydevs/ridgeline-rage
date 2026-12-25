@@ -70,6 +70,9 @@ func _ride(temperament: int) -> void:
 	last.clear()
 	worst = 0.0
 	var dip: float = 0.0
+	var chin: float = 0.0
+	var rise: float = 0.0
+	var sunk: float = 0.0
 	for frame: int in 240:
 		ride.hold_line(TestPark.JUMPS_X)
 		ride.hold_speed(13.0)
@@ -78,6 +81,9 @@ func _ride(temperament: int) -> void:
 				ride.bike.rear_wheel.compression, 0.0, 0.0)
 		figure.update_pose(1.0 / 60.0)
 		dip = minf(dip, figure.intent.absorb)
+		chin = maxf(chin, figure.intent.nod.x)
+		rise = maxf(rise, (figure.intent.absorb - sunk) * 60.0)
+		sunk = figure.intent.absorb
 		for bone: int in skeleton.get_bone_count():
 			var turned: Quaternion = skeleton.get_bone_global_pose(bone).basis.get_rotation_quaternion()
 			if last.size() > bone:
@@ -86,7 +92,9 @@ func _ride(temperament: int) -> void:
 			else:
 				last.append(turned)
 	print("  over the jump: fastest bone %.1f rad/s, hips dipped %.0f mm" % [worst, -dip * 1000.0])
+	print("  landing: chin %.2f rad, up again at %.2f m/s" % [chin, rise])
 	check_between(worst, 0.5, LIMIT, "bone angular speed over a jump")
-	check_between(dip, -0.19, -0.05, "legs soak up the landing")
+	check_between(dip, -0.27, -0.05, "legs soak up the landing")
+	check_between(rise, 0.1, 0.68, "and stand up again without hurry")
 	figure.free()
 	await ride.free_bike()

@@ -43,7 +43,7 @@ var _lean: float = 0.0
 var _lean_rate: float = 0.0
 var _rate_average: float = 0.0
 var _wobble: float = 0.0
-var _landing: bool = false
+var _blow: float = 0.0 ## g over the usual of the landing that is being taken, 0 when none is
 var _next_fidget: float = 1.0
 var _clock: float = 0.0
 var _droop_wanted: Vector2 = Vector2.ZERO
@@ -84,7 +84,7 @@ func reset(seed_: int, lean: float) -> void:
 	_lean_rate = 0.0
 	_rate_average = 0.0
 	_wobble = 0.0
-	_landing = false
+	_blow = 0.0
 	_clock = 0.0
 	buzz_time = 0.0
 	_next_fidget = _random.randf_range(0.6, 2.0)
@@ -124,12 +124,16 @@ func update(dt: float, lean: float, speed: float, jolt: Vector3, load_: float, r
 	var sideways := Vector3(jolt.x, 0.0, jolt.z)
 	if sideways.length() > 0.9:
 		hit(hips + Vector3(0.0, 0.5, 0.0), -sideways * 18.0, hips, speed)
-	if load_ > 2.1 and not _landing:
-		var blow: float = minf(load_ - 1.5, 2.5)
-		_sway_speed.x += blow * 0.9
-		_nod_speed.x += blow * 1.4
-		effort = minf(effort + 0.15, 1.0)
-	_landing = load_ > 1.6
+	# A hard landing folds the trunk and drops the chin, by as much as the blow grows.
+	if load_ > 2.1 or _blow > 0.0 and load_ > 1.6:
+		var blow: float = clampf(load_ - 1.5, _blow, 2.5)
+		if _blow == 0.0:
+			effort = minf(effort + 0.15, 1.0)
+		_sway_speed.x += (blow - _blow) * 0.9
+		_nod_speed.x += (blow - _blow) * 1.4
+		_blow = blow
+	else:
+		_blow = 0.0
 
 	if dt > 0.0:
 		var rate: float = (lean - _lean) / dt
