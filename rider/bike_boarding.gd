@@ -76,8 +76,10 @@ func rise() -> float:
 
 ## The bike in the ground's space, leaning so far.
 static func leant(upright: Transform3D, share: float, up: float) -> Transform3D:
-	var along: Vector3 = Vector3(0.0, upright.basis.z.y, upright.basis.z.z).normalized()
-	return Transform3D(Basis(along, LEANS * share), Vector3.ZERO) * Transform3D(upright.basis, upright.origin + Vector3.UP * up)
+	var along := Vector3(0.0, upright.basis.z.y, upright.basis.z.z)
+	if along.length_squared() < 1e-8:
+		along = Vector3.BACK
+	return Transform3D(Basis(along.normalized(), LEANS * share), Vector3.ZERO) * Transform3D(upright.basis, upright.origin + Vector3.UP * up)
 
 
 ## The bike now, in the ground's space.
@@ -86,14 +88,14 @@ func bike_now() -> Transform3D:
 
 
 func _pose(_delta: float) -> void:
-	if rider == null:
+	if not is_instance_valid(rider) or rider.pose == null or not is_instance_valid(_visual):
 		return
 	var riding: float = smoothstep(LASTS - SEATED, LASTS, time)
 	_body(time)
-	if riding > 0.0:
+	if riding > 0.0 and is_instance_valid(rider.pose.skeleton):
 		mix(taken(rider.pose.skeleton), riding)
 	var afoot: float = 1.0 - smoothstep(0.0, MIXES, time)
-	if afoot > 0.0 and standing != null:
+	if afoot > 0.0 and is_instance_valid(standing) and is_instance_valid(standing._skeleton):
 		mix(taken(standing._skeleton), afoot)
 
 

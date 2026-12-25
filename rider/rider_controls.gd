@@ -35,6 +35,11 @@ func reset(gear: int) -> void:
 
 ## accel: m/s^2 along the bike. revs: 0..1 of the redline. rpm: of the crank.
 func step(dt: float, input: RiderInput, throttle: float, gear: int, rpm: float, revs: float, speed: float, accel: float) -> void:
+	dt = maxf(dt, 0.0)
+	if not is_finite(rpm) or rpm < 0.0:
+		rpm = 0.0
+	if not is_finite(revs):
+		revs = 0.0
 	kick = 0.0
 	if gear != _gear:
 		if _gear >= 0:

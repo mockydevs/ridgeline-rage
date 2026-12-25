@@ -86,6 +86,8 @@ func hurry() -> void:
 
 ## Height of the ground under a world point.
 func ground(at: Vector3) -> float:
+	if not is_instance_valid(_figure) or not _figure.is_inside_tree() or _figure.get_world_3d() == null:
+		return at.y
 	var ray := PhysicsRayQueryParameters3D.create(at + Vector3.UP * 1.2, at + Vector3.DOWN * 4.0, 1)
 	var hit: Dictionary = _figure.get_world_3d().direct_space_state.intersect_ray(ray)
 	return at.y if hit.is_empty() else (hit["position"] as Vector3).y
@@ -109,6 +111,8 @@ func _stand(yaw: Basis, amount: float, from: Array[Basis]) -> void:
 
 
 func ground_normal(at: Vector3) -> Vector3:
+	if not is_instance_valid(_figure) or not _figure.is_inside_tree() or _figure.get_world_3d() == null:
+		return Vector3.UP
 	var ray := PhysicsRayQueryParameters3D.create(at + Vector3.UP * 1.2, at + Vector3.DOWN * 4.0, 1)
 	var hit: Dictionary = _figure.get_world_3d().direct_space_state.intersect_ray(ray)
 	return Vector3.UP if hit.is_empty() else hit["normal"]

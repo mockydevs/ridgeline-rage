@@ -154,3 +154,19 @@ func test_kicked_bars_do_not_jerk_the_hips() -> void:
 	check(jerk < 0.004, "no sudden step")
 	check_between(free, 0.225, 0.35, "arms and shoulders give first")
 	rig.free_all()
+
+
+func test_frame_handles_parallel_hint_and_zero_length_leg_save() -> void:
+	var b: Basis = RiderPose._frame(Vector3.RIGHT, Vector3.RIGHT)
+	check(b.is_finite() and absf(b.determinant() - 1.0) < 0.001, "parallel hint still produces orthonormal basis")
+
+	var rig: Rig = Rig.new(self, &"savanna_450")
+	var pose: RiderPose = rig.figure.pose
+	var mounts: RiderPose.Mounts = rig.figure._mounts
+	var intent := RiderPose.Intent.new()
+	intent.dab = 1.0
+	var seated_hips: Vector3 = pose._place_hips(intent, mounts, [mounts.pegs[0], mounts.pegs[1]])
+	var socket: Vector3 = seated_hips + pose.rest[RiderPose.R_UPPER_LEG] - pose.rest[RiderPose.HIPS]
+	var placed: Vector3 = pose._place_hips(intent, mounts, [mounts.pegs[0], socket])
+	check(placed.is_finite(), "soft-floor leg pull with zero distance stays finite")
+	rig.free_all()

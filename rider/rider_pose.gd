@@ -440,7 +440,7 @@ func _place_hips(intent: Intent, mounts: Mounts, feet: Array[Vector3]) -> Vector
 		var s: float = -1.0 if side == 0 else 1.0
 		# A leg on its way to the ground or back takes the hips along and lets go of them by and by.
 		var short: float = _soft_floor(length - longest, 0.0, SOFT_LEG * clampf(maxf(intent.dab * s, _save * s), 0.0, 1.0))
-		if short > 0.0 and intent.foot_out * s <= 0.0:
+		if short > 0.0 and length > 0.0001 and intent.foot_out * s <= 0.0:
 			hips += to * (short / length)
 		elif length < leg * 0.55:
 			# Very low seats: sit further up and back so the knees are not folded flat.
@@ -636,7 +636,11 @@ static func _align(a: Vector3, b: Vector3, c: Vector3, d: Vector3) -> Basis:
 
 static func _frame(x: Vector3, hint: Vector3) -> Basis:
 	var u: Vector3 = x.normalized()
-	var w: Vector3 = u.cross(hint).normalized()
+	var w: Vector3 = u.cross(hint)
+	if w.length_squared() < 1e-10:
+		var fallback: Vector3 = Vector3.UP if absf(u.y) < 0.9 else Vector3.RIGHT
+		w = u.cross(fallback)
+	w = w.normalized()
 	return Basis(u, w.cross(u), w)
 
 
