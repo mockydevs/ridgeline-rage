@@ -34,6 +34,9 @@ func _stand_car(id: StringName) -> void:
 	car.add_child(view)
 	view.build(car)
 	CarExterior.attach(view, car)
+	# On the road it follows the car by itself, smoothed; a car that stands still simply carries it.
+	view.top_level = false
+	view.transform = Transform3D.IDENTITY
 	car.process_mode = Node.PROCESS_MODE_DISABLED
 
 

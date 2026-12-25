@@ -65,6 +65,8 @@ func _process(_delta: float) -> void:
 			if _way != &"" and Journeys.leaves(_way, map.node.to_local(ride.global_position), map.info.half_extent):
 				travel(_way)
 				_way = &""
+	if drive != null:
+		drive.way_ahead = _way != &""
 	_sign.visible = _way != &""
 	if _way != &"":
 		_sign.text = "%s, %d km\nGo on to travel there, or turn round to stay" % [Journeys.WAYS[_way]["road"], Journeys.WAYS[_way]["km"]]
@@ -93,12 +95,12 @@ func _arrive(by: StringName) -> void:
 		_start_ride(profile.build_for(profile.selected))
 		if by != &"":
 			pose = Journeys.arrival(session.map, by)
-			session._place(session._ground_pose(pose[0], pose[1]))
+			session.arrive(pose[0], pose[1])
 	else:
 		_start_drive()
 		if by != &"":
 			pose = Journeys.arrival(drive.map, by)
-			drive._place(drive.ground_pose(pose[0], pose[1]))
+			drive.arrive(pose[0], pose[1])
 
 
 func _start_lake() -> void:
@@ -121,6 +123,10 @@ func _on_menu_explore() -> void:
 	if busy:
 		return
 	_keep_choice()
+	_explore()
+
+
+func _explore() -> void:
 	if profile.place == &"":
 		profile.place = Journeys.START
 	_change(StringName("explore_" + profile.place), _arrive.bind(&""), Journeys.title(profile.place))
@@ -147,6 +153,9 @@ func _on_ride_requested(build: BikeBuild) -> void:
 	profile.store(build)
 	if not profile.path.is_empty():
 		profile.save_to(profile.path)
+	if profile.mode == PlayerProfile.EXPLORE:
+		_explore()
+		return
 	# Each map takes its own time to build, so each has its own say on the loading message.
 	_change(StringName("ride_" + profile.map), _start_ride.bind(build))
 
@@ -184,7 +193,9 @@ func _leave_world() -> void:
 		lake.free()
 		lake = null
 	if session != null:
-		session.set_paused(false)
+		# Out of the tree while the garage is open from its pause.
+		if session.is_inside_tree():
+			session.set_paused(false)
 		session.free()
 		session = null
 	if drive != null:
@@ -433,6 +444,9 @@ func _resume_ride() -> void:
 
 
 func _notification(what: int) -> void:
+	# The sign is above everything, the pause menu too.
+	if what == NOTIFICATION_PAUSED and _sign != null:
+		_sign.visible = false
 	# A suspended ride is outside the tree and would otherwise outlive the game.
 	if what == NOTIFICATION_PREDELETE and is_instance_valid(session) and not session.is_inside_tree():
 		session.free()

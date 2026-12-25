@@ -110,6 +110,10 @@ func test_by_car_and_over_the_lake() -> void:
 	check(game.lake != null and game.lake.place == &"mbita" and not game.lake.parked.visible, "no car on the island shore")
 	game.lake._load_place(&"kisumu")
 	check(game.lake.parked.visible, "it waited in Kisumu")
+	await tree.process_frame
+	var views: Array[Node] = game.lake.parked.find_children("*", "CarView", true, false)
+	check(views.size() == 1 and (views[0] as Node3D).global_position.distance_to(game.lake.parked.global_position) < 0.1, "and is drawn where it stands")
+	check(views.size() == 1 and (views[0] as Node3D).is_visible_in_tree(), "to be seen")
 	game.travel(&"kisumu_road")
 	await _ready_(game)
 	check(game.drive != null and game.lake == null and game.drive.car_id == &"pickup", "on in the pickup")
@@ -117,8 +121,59 @@ func test_by_car_and_over_the_lake() -> void:
 		var car: Car = game.drive.car
 		check(car.global_position.x < -1850.0 and -car.global_basis.z.x > 0.0, "on the road from the lake, heading in: %s" % car.global_position)
 		check(not game.busy, "and not sent straight back")
+		# Towards the end of the road again: the sign, but no word of the map's end.
+		car.linear_velocity = car.global_basis.z * 30.0
+		await tree.process_frame
+		await tree.process_frame
+		game.drive._watch_stuck(0.0)
+		check(game._sign.visible, "the road ahead is named")
+		check(game.drive.nearing_edge(), "where the map's end would be announced")
+		check(not game.drive._hint.visible, "but is not: one word about the road ahead, not two")
+		game.drive._rolled = 100.0
+		game.drive.way_ahead = true
+		game.drive._stuck = 100.0
+		car.linear_velocity = Vector3.ZERO
+		car.input.throttle = 1.0
+		game.drive._watch_stuck(0.0)
+		check(game.drive._hint.visible, "a car that is stuck is still helped")
+		car.linear_velocity = car.global_basis.z * 30.0
+		await tree.process_frame
+		await tree.process_frame
+		game.drive.set_paused(true)
+		check(not game._sign.visible, "nothing over the pause menu")
+		game.drive.set_paused(false)
 	game._on_menu_requested()
 	await _ready_(game)
 	check(game.menu != null and game.menu.place == &"mai_mahiu" and game.menu.explore_button.has_focus(), "Explore goes on from there")
+	game.free()
+	tree.paused = false
+
+
+func test_out_of_the_garage_into_the_place_where_the_player_is() -> void:
+	var game := Game.new()
+	game.profile_path = ""
+	game.fade_seconds = 0.0
+	game.quit_action = func() -> void: pass
+	tree.root.add_child(game)
+	await _ready_(game)
+	game.profile.place = &"kisumu"
+	game.menu.garage_button.pressed.emit()
+	check(game.profile.mode == PlayerProfile.EXPLORE and game.garage != null, "in the garage")
+	game.garage.ui.ride_button.pressed.emit()
+	await _ready_(game)
+	check(game.lake != null and game.session == null and game.garage == null and game.lake.place == &"kisumu", "by the lake, not riding over it")
+	# From a ride into the garage and out on another build: the ride that waited is gone.
+	game.profile.place = &"hells_gate"
+	game._on_menu_requested()
+	await _ready_(game)
+	game.profile.place = &"hells_gate"
+	game.menu.explore_button.pressed.emit()
+	await _ready_(game)
+	check(game.session != null and game.session.map.info.id == &"hells_gate", "at Hell's Gate, whatever map the quick ride has")
+	game._on_garage_requested()
+	await _ready_(game)
+	game.garage.ui.ride_button.pressed.emit()
+	await _ready_(game)
+	check(game.session != null and game.session.is_inside_tree() and game.session.map.info.id == &"hells_gate" and game.garage == null, "still there")
 	game.free()
 	tree.paused = false

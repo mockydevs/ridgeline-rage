@@ -79,6 +79,7 @@ var _swing: float = 0.0 ## rad the view has swung round to look back
 var _bend: float = 0.0
 var _height: float = 0.0
 var _went: Vector3 = Vector3.FORWARD ## the way it last drove
+var way_ahead: bool = false ## the road leads on to another place: no warning of the map's edge
 var _stuck: float = 0.0
 var _rolled: float = 0.0
 var _velocities: PackedVector3Array = PackedVector3Array()
@@ -246,6 +247,11 @@ func _free(at: Vector3, heading: Vector3) -> bool:
 		if v.trailer != null and at.distance_to(v.trailer_position) < CLEAR_AHEAD * 0.5 + v.trailer.length * 0.5:
 			return false
 	return true
+
+
+## Puts the car at a place, upright on the ground, as one that comes in from elsewhere.
+func arrive(at: Vector3, heading: Vector3) -> void:
+	_place(ground_pose(at, heading))
 
 
 func _place(pose: Transform3D) -> void:
@@ -615,7 +621,7 @@ func _watch_stuck(delta: float) -> void:
 		_stuck += delta
 	var helpless: bool = _rolled >= ROLLED_AFTER or _stuck >= STUCK_AFTER
 	_hint.text = HINT if helpless else EDGE_HINT
-	_hint.visible = helpless or nearing_edge()
+	_hint.visible = helpless or (nearing_edge() and not way_ahead)
 
 
 ## Whether the car leaves the map within a few seconds if it goes on as it does.
