@@ -55,10 +55,11 @@ static var _shapes: Dictionary = {}
 
 
 static func of(called: String) -> WalkShape:
-	var figure: String = Person.figure(called)
-	if not _shapes.has(figure):
-		_shapes[figure] = load(DIR + figure + ".res")
-	return _shapes[figure]
+	if not _shapes.has(called):
+		# Other hair or other shoes than the figure's: a walk of their own.
+		var own: String = DIR + called + ".res"
+		_shapes[called] = load(own if ResourceLoader.exists(own) else DIR + Person.figure(called) + ".res")
+	return _shapes[called]
 
 
 ## The mesh of somebody in their own clothes.

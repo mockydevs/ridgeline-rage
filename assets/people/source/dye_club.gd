@@ -109,6 +109,8 @@ func _blouse(out: String, from: String, colour: Color, skirt: Color) -> void:
 			var u: float = float(x) / SIZE
 			var v: float = float(y) / SIZE
 			var below: bool = u < 0.79 and v > 0.165 and v < 0.55
+			if Vector2((u - 0.104) / 0.046, (v - 0.552) / 0.030).length() < 1.0:
+				below = false # the tip of a sleeve reaches in there
 			var shade: float = _light(source.get_pixel(x, y)) / (dark if below else light)
 			result.set_pixel(x, y, _dyed(skirt, shade * _gathers(u, v)) if below else _dyed(colour, shade))
 	_keep(result, out + "_clothes", SIZE)
