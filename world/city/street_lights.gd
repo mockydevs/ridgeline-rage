@@ -89,6 +89,8 @@ func setup(map: CityMap) -> void:
 
 func light_up(on: bool) -> void:
 	_lit = on
+	if on:
+		_since = 1.0
 	_lamp.emission_enabled = on
 	_pools.visible = on
 	set_process(on)

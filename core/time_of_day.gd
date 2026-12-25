@@ -85,6 +85,8 @@ static func apply(map: Node, id: StringName) -> void:
 		return
 	var disc := map.find_child("SunDisc", false, false) as DirectionalLight3D
 	var env: Environment = world.environment
+	if env == null or env.sky == null:
+		return
 	if current == DUSK:
 		_dusk(env, sun, disc)
 		if map is CityMap:
@@ -101,6 +103,8 @@ static func apply(map: Node, id: StringName) -> void:
 
 static func _dusk(env: Environment, sun: DirectionalLight3D, disc: DirectionalLight3D) -> void:
 	var sky := env.sky.sky_material as ProceduralSkyMaterial
+	if sky == null:
+		return
 	sky.sky_top_color = Color(0.09, 0.13, 0.30)
 	sky.sky_horizon_color = Color(0.78, 0.40, 0.24)
 	sky.sky_curve = 0.16
@@ -127,6 +131,8 @@ static func _dusk(env: Environment, sun: DirectionalLight3D, disc: DirectionalLi
 ## The last hour of sun in a town: gold rather than red, with haze that glows towards it.
 static func _gold(env: Environment, sun: DirectionalLight3D, disc: DirectionalLight3D) -> void:
 	var sky := env.sky.sky_material as ProceduralSkyMaterial
+	if sky == null:
+		return
 	sky.sky_top_color = Color(0.17, 0.25, 0.44)
 	sky.sky_horizon_color = Color(0.95, 0.60, 0.33)
 	sky.ground_horizon_color = sky.sky_horizon_color
