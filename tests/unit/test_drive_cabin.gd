@@ -138,6 +138,38 @@ func test_the_road_ahead_is_not_covered() -> void:
 		await _done(drive)
 
 
+## Where a real car has its middle pillar and the edge of its roof there is something to see, on both
+## sides; through the middle of each side window there is nothing.
+func test_the_side_windows_have_pillars_and_a_roof_edge_round_them() -> void:
+	# Points in the car's space, right side; the left is the mirror image.
+	var solid_at: Dictionary = {
+		&"saloon": [Vector3(0.74, 1.03, 0.375), Vector3(0.68, 1.12, 0.375), Vector3(0.62, 1.22, 0.375),
+				Vector3(0.57, 1.33, 0.05), Vector3(0.56, 1.34, 0.65)],
+		&"pickup": [Vector3(0.80, 1.34, -0.09), Vector3(0.77, 1.47, -0.09), Vector3(0.73, 1.60, -0.09),
+				Vector3(0.69, 1.72, -0.40), Vector3(0.69, 1.72, 0.30)],
+	}
+	var open_at: Dictionary = {
+		&"saloon": [Vector3(0.68, 1.12, 0.02), Vector3(0.68, 1.15, 0.75), Vector3(-0.68, 1.12, -0.15), Vector3(-0.68, 1.15, 0.85)],
+		&"pickup": [Vector3(0.75, 1.48, -0.38), Vector3(0.75, 1.48, 0.28), Vector3(-0.75, 1.48, -0.55), Vector3(-0.78, 1.46, 0.40)],
+	}
+	for id: StringName in CARS:
+		var drive: DriveSession = await _drive(id)
+		await _to(drive, DriveSession.View.INSIDE)
+		var eye: Vector3 = drive.view_car.cabin.eye_at()
+		var solid: Array = _triangles(drive, ["Cabin", "Fittings", "Outer", "DoorCabin", "DoorFittings", "DoorOuter"])
+		for right: Vector3 in solid_at[id]:
+			for side: float in [1.0, -1.0]:
+				var point := Vector3(right.x * side, right.y, right.z)
+				var far: float = _cast(solid, eye, (point - eye).normalized())
+				check_near(far, eye.distance_to(point), 0.12, "%s: nothing to see at %s" % [id, point])
+		# The seats may rightly stand before a window, so only the body and the door's trim are asked.
+		var shell: Array = _triangles(drive, ["Cabin", "Outer", "DoorCabin", "DoorOuter"])
+		for point: Vector3 in open_at[id]:
+			var far: float = _cast(shell, eye, (point - eye).normalized())
+			check(far > eye.distance_to(point) + 0.15, "%s: the window at %s is covered at %.2f m" % [id, point, far])
+		await _done(drive)
+
+
 ## What is near the eye is built of closed solids: a hole in one would show as a broken shape.
 func test_the_fittings_have_no_holes() -> void:
 	for id: StringName in CARS:
