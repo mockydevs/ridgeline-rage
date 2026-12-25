@@ -158,6 +158,7 @@ var _message: Label
 var _box: ChoiceBox
 var _spoken_to: int = -1
 var _pair: Array[Together] = []
+var _goods: PierGoods # goes with the map
 var _outside: Townsfolk ## the people on the pier while the player is in the club
 var _club_front: Node3D
 var _hour: StringName = TimeOfDay.DAY ## what the player has waited for
@@ -352,6 +353,7 @@ func _load_place(id: StringName) -> void:
 	var way: Vector3 = Landings.ALL[id]["way"]
 	var door: Vector3 = club_door().origin
 	yards.open_market(way, PackedVector3Array([Vector3(door.x - CLUB_FACES.x * 8.0, door.z - CLUB_FACES.z * 8.0, 15.0)] if id == CLUB_AT else []))
+	_load_pier(id, yards)
 	_leave_beach()
 	town = TownLife.new()
 	map.add_child(town)
@@ -379,7 +381,7 @@ func _load_place(id: StringName) -> void:
 	town.shouts.connect(say)
 	police.hits.connect(_hit_back)
 	police.called.connect(say.bind("Somebody is calling the police."))
-	police.arrived.connect(say.bind("Police! Stand still, or get out of their sight."))
+	police.arrived.connect(func() -> void: say("Armed police! They shoot. Take cover, or get away." if police.hunted else "Police! Stand still, or get out of their sight."))
 	police.lost.connect(say.bind("They have lost you."))
 	police.caught.connect(_arrested)
 	town.gather(Landings.ALL[id]["stand"], true)
@@ -629,19 +631,34 @@ func _standing_spots() -> PackedVector3Array:
 		for aside: float in [1.6, -1.8, 6.0, -6.5, 12.0, -12.0, 20.0, -20.0]:
 			var at: Vector3 = stand - way * (back + absf(aside) * 0.2) + side * aside
 			var high: float = map.height_at(at)
-			if map.water_depth(at) > 0.0 or high < 0.25 or high > 7.0 or spots.size() >= 6:
+			if map.water_depth(at) > 0.0 or high < 0.25 or high > 7.0 or spots.size() >= 11:
 				continue
 			at.y = high
 			var clear: bool = true
 			for other: Vector3 in spots:
-				clear = clear and other.distance_to(at) > 4.5
+				clear = clear and other.distance_to(at) > 3.2
 			if clear and _open_ground(at):
 				spots.append(at)
 	return spots
 
 
+## Cargo stands on the pier, but not where boats lie, people wait or somebody sells.
+func _load_pier(id: StringName, yards: TownYards) -> void:
+	var landing: Dictionary = Landings.ALL[id]
+	var keep := PackedVector3Array([Vector3(landing["stand"].x, landing["stand"].z, 4.0)])
+	for called: String in ["hire", "taxi", "waiting"]:
+		keep.append(Vector3(landing[called].x, landing[called].z, PierGoods.ROOM))
+	for stall: Transform3D in yards.stalls:
+		keep.append(Vector3(stall.origin.x, stall.origin.z, 4.5))
+	_goods = PierGoods.new()
+	_goods.setup(id, map._piers, CityMap.DECK, landing["stand"], landing["way"], keep)
+	map.add_child(_goods)
+
+
 ## No house within a step and no stall near.
 func _open_ground(at: Vector3) -> bool:
+	if is_instance_valid(_goods) and not _goods.is_free(at):
+		return false
 	for stall: Transform3D in (map.get_node("Yards") as TownYards).stalls:
 		if stall.origin.distance_to(at) < 3.0:
 			return false

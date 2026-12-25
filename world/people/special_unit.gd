@@ -8,7 +8,7 @@ extends RefCounted
 enum Does { MOVES, HOLDS }
 
 const RAISES: float = 0.7 ## s from seeing somebody to the first shot
-const RESTS: Vector2 = Vector2(1.2, 2.4) ## s between two bursts
+const RESTS: Vector2 = Vector2(1.4, 3.0) ## s between two bursts
 const BURST: int = 3
 const APART: float = 0.12 ## s between the shots of one
 const HURTS: float = 8.0 ## a bullet
