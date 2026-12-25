@@ -12,6 +12,7 @@ enum Mode { WALK, DRIVE, RIDE, BUSY, TALK, DATE, DANCE }
 
 const PEOPLE_KG: float = 70.0
 const REACH: float = 4.5 ## m from a boat at which one can get in
+const FROM_WALLS: float = 1.2 ## m that people who stand about keep from a house
 const DOCK: float = 16.0 ## m from a berth at which one can get out onto the pier
 const EDGE: float = 60.0 ## m inside the map's edge at which the open lake begins
 const CRUISE_KMH: float = 32.0 ## over the open lake
@@ -358,8 +359,12 @@ func _open_ground(at: Vector3) -> bool:
 		var shape: PackedVector2Array = []
 		for corner: Array in building["shape"]:
 			shape.append(Vector2(corner[0], corner[1]))
-		if Geometry2D.is_point_in_polygon(Vector2(at.x, at.z), shape):
+		var here := Vector2(at.x, at.z)
+		if Geometry2D.is_point_in_polygon(here, shape):
 			return false
+		for n: int in shape.size():
+			if Geometry2D.get_closest_point_to_segment(here, shape[n], shape[(n + 1) % shape.size()]).distance_to(here) < FROM_WALLS:
+				return false
 	return true
 
 
@@ -407,6 +412,9 @@ func _gather_fares() -> void:
 		var person := Person.new()
 		add_child(person)
 		person.setup(10 + randi() % 40, true)
+		person.motion.starts(randf() * 90.0)
+		person.motion.pastime.allowed = true
+		person.motion.pastime.cramped = true
 		person.global_position = middle + way * (who - 1) * 0.9
 		person.rotation.y = atan2(-way.x, -way.z) + PI * 0.5 + (who - 1) * 0.5
 		fares.append(person)
@@ -728,7 +736,14 @@ func _round_others(way: Vector3) -> Vector3:
 	return push
 
 
+## Nobody looks at the watch while the other one waits for an answer.
+func _pay_attention(other: Person) -> void:
+	other.motion.pastime.pause(2.0)
+	walker.person.motion.pastime.pause(2.0)
+
+
 func _go_on_trading(delta: float) -> void:
+	_pay_attention(town.people[town.busy])
 	if _step_up(delta) and _buying != &"" and not trade.over and Snack.of(town.people[town.busy]) == null:
 		var meets: Vector3 = Handing.between(walker.person, town.people[town.busy])
 		if not _paid:
@@ -780,6 +795,7 @@ func _go_on_trading(delta: float) -> void:
 
 
 func _go_on_talking(delta: float) -> void:
+	_pay_attention(folk.people[_spoken_to])
 	if talk.over:
 		_talk_ends += delta
 		if _talk_ends > 2.5 or wish.act or wish.pick > 0:

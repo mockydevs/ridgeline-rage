@@ -37,12 +37,14 @@ var _quiet: float = 2.0 # s until somebody may call again
 func setup(map: CityMap, posts: Array[Dictionary]) -> void:
 	_map = map
 	_posts = posts
+	Pastime.warm()
 	_behind.noises = around.noises
 	for n: int in mini(MOST, posts.size()):
 		var person := Person.new()
 		add_child(person)
 		person.setup_as(LOOKS[n % LOOKS.size()])
 		person.motion.starts(n * 1.7)
+		person.motion.pastime.allowed = true
 		person.visible = false
 		person.process_mode = Node.PROCESS_MODE_DISABLED
 		people.append(person)

@@ -79,6 +79,12 @@ static func clips() -> Array[Dictionary]:
 		# The swimmers lay on a bench with the head low: "pitch" lifts the whole body to lie in water.
 		{"name": &"swim_crawl", "file": "126_12", "from": 3.0, "to": 14.0, "loop": Vector2(1.8, 2.8), "contacts": false, "pitch": 22.0},
 		{"name": &"swim_breast", "file": "126_05", "from": 1.0, "to": 11.5, "loop": Vector2(3.1, 3.9), "contacts": false, "pitch": 8.0},
+		# Somebody waiting for a bus, and a stretch: only the body above the hips is used, see Pastime.
+		{"name": &"wait_road", "file": "40_10", "from": 11.0, "to": 26.4, "contacts": false},
+		{"name": &"wait_watch", "file": "40_10", "from": 30.2, "to": 35.0, "contacts": false},
+		{"name": &"wait_late", "file": "40_11", "from": 15.4, "to": 24.6, "contacts": false},
+		{"name": &"wait_scratch", "file": "40_11", "from": 25.0, "to": 30.4, "contacts": false},
+		{"name": &"wait_stretch", "file": "56_02", "from": 20.1, "to": 22.9, "contacts": false},
 	]
 
 

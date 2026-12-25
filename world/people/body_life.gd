@@ -20,6 +20,7 @@ var shift: float = 0.0 ## -1 the weight on the left leg to 1 on the right, of so
 var stance: PackedVector3Array = [Vector3.ZERO, Vector3.ZERO] ## where the feet of somebody standing are, off the recording; m
 var toes_out: PackedFloat32Array = [0.12, 0.12] ## rad
 var glance := Vector2.ZERO ## the head: to the left, down; rad
+var led: float = 0.0 ## 0 to 1: how much a recording has head and arms, which then do little by themselves
 
 var _lean_speed := Vector2.ZERO
 var _give_speed: float = 0.0
@@ -149,13 +150,15 @@ func breath() -> float:
 ## in full stride, where the recording already swings the arms.
 func shape(turn: Callable, striding: float, runs: float) -> void:
 	var air: float = breath() * lerpf(0.022, 0.075, effort)
+	var own: float = 1.0 - led
+	var looks: Vector2 = glance * own
 	# Spent, the trunk hangs forward and the shoulders go up and down with every breath.
 	var bow: float = _stoop * (1.0 - runs * 0.6) + effort * 0.10 * (1.0 - striding)
 	turn.call(&"Spine", Quaternion(Vector3.RIGHT, -bow * 0.5 - give * 1.3))
 	turn.call(&"Chest", Quaternion(Vector3.RIGHT, -bow * 0.5 - give * 1.6 + air * 0.5))
 	turn.call(&"UpperChest", Quaternion(Vector3.RIGHT, air * 0.6))
-	turn.call(&"Neck", Quaternion(Vector3.UP, glance.x * 0.4) * Quaternion(Vector3.RIGHT, bow * 0.6 + give * 1.2 - air * 0.5 - glance.y * 0.4))
-	turn.call(&"Head", Quaternion(Vector3.UP, glance.x * 0.6) * Quaternion(Vector3.RIGHT, bow * 0.4 + give * 1.0 - air * 0.6 - glance.y * 0.6)
+	turn.call(&"Neck", Quaternion(Vector3.UP, looks.x * 0.4) * Quaternion(Vector3.RIGHT, bow * 0.6 + give * 1.2 - air * 0.5 - looks.y * 0.4))
+	turn.call(&"Head", Quaternion(Vector3.UP, looks.x * 0.6) * Quaternion(Vector3.RIGHT, bow * 0.4 + give * 1.0 - air * 0.6 - looks.y * 0.6)
 			* Quaternion(Vector3.BACK, _tilt))
 	if absf(_round) > 0.004:
 		turn.call(&"Spine", Quaternion(Vector3.UP, _round * 0.35))
@@ -174,4 +177,4 @@ func shape(turn: Callable, striding: float, runs: float) -> void:
 		# Not both alike: one arm always hangs a little freer.
 		var free: float = loose * (1.0 if side == 0 else 0.86)
 		turn.call(StringName(name + "UpperArm"), Quaternion(Vector3.RIGHT, arms.x * free) * Quaternion(Vector3.BACK, -arms.y * free))
-		turn.call(StringName(name + "LowerArm"), Quaternion(Vector3.RIGHT, maxf(arms.x * free * 0.7, -0.05) + _elbows * (1.0 - runs)))
+		turn.call(StringName(name + "LowerArm"), Quaternion(Vector3.RIGHT, maxf(arms.x * free * 0.7, -0.05) + _elbows * (1.0 - runs) * own))

@@ -35,6 +35,7 @@ var ground: Callable ## (Vector3) -> m, in the world; unset, the floor is flat
 var close: bool = true ## near enough to see the feet
 var life := BodyLife.new() ## breath, weight and what swings
 var hands := HandLife.new()
+var pastime := Pastime.new() ## what somebody does who only stands about, if they are allowed to
 var stroke: float = 0.0 ## 0 gliding to 1 pulling, of a swimmer
 
 static var _fronts: Dictionary = {} ## recording -> what _front() found
@@ -112,6 +113,7 @@ func starts(at: float) -> void:
 	_strokes = at * 0.61
 	life.setup(roundi(at * 10.0))
 	hands.starts(roundi(at * 10.0))
+	pastime.starts(roundi(at * 10.0))
 
 
 ## Forgets where the feet stood: after being put somewhere else.
@@ -196,6 +198,11 @@ func _on_land(delta: float) -> Array:
 	_idle += delta
 	var stand: Array[Transform3D] = _player.sample(RiderMotionPlayer.load_motion(&"stand_idle"), _idle, _skeleton)
 	_hang_arms(stand, 1.3)
+	pastime.step(delta, close and _stands and _strides < 0.05 and watch == Vector3.INF and alert < 0.05
+			and drift == Vector3.ZERO and absf(turning) < 0.3 and _water <= 0.0)
+	if pastime.weight > 0.0:
+		pastime.lay(stand, _player, _skeleton, _index)
+	life.led = pastime.weight
 	# Slower than the slowest walk the steps get shorter, by mixing in standing still.
 	var whole: float = 0.0 if _stands else smoothstep(0.0, 1.0, clampf(_speed / (_pace[0] * 0.8), 0.0, 1.0))
 	_strides = maxf(whole, _strides - SETTLE * delta) if delta > 0.0 else whole

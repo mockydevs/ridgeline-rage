@@ -64,6 +64,9 @@ some clips sped up.
 | bend_pick_up_b.res | 26_09 |
 | moto_sit.res | 85_09 |
 | punch_a.res, kick_a.res | 111_19 |
+| wait_road.res, wait_watch.res | 40_10 |
+| wait_late.res, wait_scratch.res | 40_11 |
+| wait_stretch.res | 56_02 |
 
 | addons/terrain_3d/* | https://github.com/TokisanGames/Terrain3D | Cory Petkovsek, Roope Palmroos and contributors | MIT | Terrain add-on, version 1.1.0; its licence is in addons/terrain_3d/LICENSE.txt |
 | world/mai_mahiu/map_data/* (heights) | https://www.usgs.gov/centers/eros (SRTM 1 arc-second) | U.S. Geological Survey / NASA | Public domain | Credit: U.S. Geological Survey. Resampled, detail added, roads and trail cut in |

@@ -47,6 +47,8 @@ func say(words: String, line: StringName = &"") -> void:
 	_line = line
 	_said = 0.0
 	_speaks = clampf(words.length() * 0.058, 0.6, 7.0)
+	if person != null:
+		person.motion.pastime.pause(_speaks + 1.5) # no hand on the head while talking
 	if is_instance_valid(voice):
 		voice.stop()
 	if line == &"":

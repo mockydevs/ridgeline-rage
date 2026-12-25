@@ -52,6 +52,7 @@ func _put_away() -> void:
 ## Where the person's own movement has the trunk now.
 func _read() -> void:
 	_whole.clear()
+	person.motion.pastime.pause(1.5) # one thing at a time
 	for bone: String in ["Head", "LeftShoulder", "RightShoulder"]:
 		_whole[bone] = skeleton.get_bone_global_pose(_rest[bone][0]).orthonormalized()
 
