@@ -87,24 +87,6 @@ def nose(m, b, pickup):
         b.line("front", [(.55, y-.018-k*.033), (.697, y-.006-k*.033)], .009, "gunmetal", .015)
 
 
-def tail(m, b):
-    top = [(.325,.941), (.62,.975), (.765,.96)]
-    low = [(.388,.827), (.61,.823), (.762,.838)]
-    b.band("back", top, low, "gloss", .008)
-    b.ridge("back", top + low[::-1] + [top[0]], .012, .018, "gunmetal")
-    for k in range(2):
-        dy = k*.029
-        b.line("back", [(.375,.922-dy), (.62,.949-dy), (.742,.935-dy)], .017, "light_brake", .019)
-    b.line("back", [(.51,.856), (.732,.862)], .019, "turn", .021)
-    b.line("side", [(2.09,.945), (2.23,.954), (2.32,.946)], .034, "light_brake", .012)
-    b.line("back", [(.285,.965), (.315,.85), (.315,.613), (.24,.594), (0,.594)], .006)
-    b.ridge("back", [(0,1.024), (.49,1.024), (.73,1.00)], .022, .014, "paint")
-    cars.intake(b, "back", [(-.692,.492), (.692,.492)], [(-.565,.383), (.565,.383)])
-    b.line("back", [(.51,.527), (.71,.546)], .018, "light_brake", .009)
-    for x in [.23,.36,.49]:
-        b.ridge("back", [(x,.477), (x,.39)], .022, .028, "gunmetal")
-
-
 def make(pickup):
     if not pickup:
         return hero_door.build("saloon", dict(saloon.SALOON))
@@ -134,5 +116,14 @@ if __name__ == "__main__":
         export.clear()
         mesh, leaf, hinge, handle, cut = make(name=="pickup")
         hero_door.objects(mesh, leaf, hinge, handle, cut)
+        if name == "saloon":
+            # the lamps' clear covers, a node of their own: the game gives them their glass
+            export.to_object("Covers", saloon.covers_mesh(kit.Mesh))
         export.write(os.path.join(OUT,name+".glb"))
+        for axis, label in ((-1, "front"), (1, "rear")):
+            plate = [mesh.verts[i] for f in mesh.faces for i in f[0]]
+            if name == "saloon":
+                y = saloon.SALOON["plate_" + label]
+                zs = [p.z for p in plate if abs(abs(p.x) - 0.26) < 1e-3 and abs(abs(p.y - y) - 0.065) < 1e-3]
+                print("DUARA", label, "plate", sorted({round(z, 4) for z in zs}))
         print("DUARA",name,mesh.triangles(),"door",leaf.triangles())

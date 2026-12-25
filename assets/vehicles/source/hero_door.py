@@ -214,26 +214,28 @@ def cabin(into, b, cfg, ring, name):
     """What one sees through the opening: floor and lining, seats, dash, wheel and tunnel."""
     z0, z1 = cfg["cabin"]
     inside = Mesh()
-    b.inner(inside, z0, z1, gap=0.06, step=0.22, roof_from=cfg["screen"][1] + 0.12 if cfg["screen"] else None)
+    b.inner(inside, z0, z1, gap=0.06, step=cfg.get("lining_step", 0.22), roof_from=cfg["screen"][1] + 0.12 if cfg["screen"] else None)
     stays, _ = door.split(inside, ring, lambda pts: sum(p.x for p in pts) / len(pts) > 0.3)
     into.add(stays)
     wheel_x, hips, sit = cfg["people"][0][:3]
     leather, dark, plastic = swatch("seat"), swatch("black"), swatch("interior")
 
+    fine = cfg.get("seat_seg", 3)
+
     def seat(x, y, z, width, headrests):
-        into.box((x, y - 0.075, z - 0.03), (width * 0.74, 0.12, 0.47), "trim", leather, r=0.05, seg=3)
+        into.box((x, y - 0.075, z - 0.03), (width * 0.74, 0.12, 0.47), "trim", leather, r=0.05, seg=fine)
         for side in (-1, 1):
-            into.box((x + side * width * 0.42, y - 0.055, z - 0.03), (width * 0.17, 0.13, 0.48), "trim", leather, r=0.045, seg=3)
+            into.box((x + side * width * 0.42, y - 0.055, z - 0.03), (width * 0.17, 0.13, 0.48), "trim", leather, r=0.045, seg=fine)
         into.box((x, y - 0.17, z - 0.02), (width * 0.82, 0.09, 0.40), "trim", dark, r=0.02)
-        into.box((x, y + 0.24, z + 0.20), (width * 0.70, 0.56, 0.11), "trim", leather, r=0.05, seg=3, pitch=0.2)
+        into.box((x, y + 0.24, z + 0.20), (width * 0.70, 0.56, 0.11), "trim", leather, r=0.05, seg=fine, pitch=0.2)
         for side in (-1, 1):
             into.box((x + side * width * 0.41, y + 0.22, z + 0.185), (width * 0.16, 0.50, 0.14), "trim", leather, r=0.05,
-                     seg=3, pitch=0.2)
+                     seg=fine, pitch=0.2)
         for h in headrests:
             for side in (-1, 1):
                 into.tube([V(x + h + side * 0.05, y + 0.50, z + 0.255), V(x + h + side * 0.05, y + 0.60, z + 0.275)],
                           0.008, 6, "trim", flat("alloy"), caps=False)
-            into.box((x + h, y + 0.65, z + 0.285), (0.23, 0.15, 0.09), "trim", leather, r=0.042, seg=3, pitch=0.12)
+            into.box((x + h, y + 0.65, z + 0.285), (0.23, 0.15, 0.09), "trim", leather, r=0.042, seg=fine, pitch=0.12)
 
     for x in (wheel_x, -wheel_x):
         seat(x, hips, sit, 0.50, (0.0,))
