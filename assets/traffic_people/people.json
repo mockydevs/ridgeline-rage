@@ -1,12 +1,12 @@
 {
  "bars_0": {
   "pose": "bars",
-  "top": 0.831,
+  "top": 0.832,
   "who": "man2_b"
  },
  "bars_1": {
   "pose": "bars",
-  "top": 0.835,
+  "top": 0.836,
   "who": "man3_b"
  },
  "front_0": {
@@ -16,32 +16,32 @@
  },
  "front_1": {
   "pose": "lap",
-  "top": 0.838,
+  "top": 0.839,
   "who": "man2"
  },
  "front_2": {
   "pose": "lap",
-  "top": 0.871,
+  "top": 0.875,
   "who": "woman5"
  },
  "hold_0": {
   "pose": "hold",
-  "top": 0.862,
+  "top": 0.866,
   "who": "woman5"
  },
  "hold_1": {
   "pose": "hold",
-  "top": 0.829,
+  "top": 0.83,
   "who": "man2_b"
  },
  "hold_2": {
   "pose": "hold",
-  "top": 0.833,
+  "top": 0.834,
   "who": "man3"
  },
  "lap_0": {
   "pose": "lap",
-  "top": 0.857,
+  "top": 0.859,
   "who": "man"
  },
  "lap_1": {
@@ -51,42 +51,42 @@
  },
  "lap_2": {
   "pose": "lap",
-  "top": 0.835,
+  "top": 0.836,
   "who": "man3_b"
  },
  "lap_3": {
   "pose": "window",
-  "top": 0.859,
+  "top": 0.861,
   "who": "man_b"
  },
  "lap_4": {
   "pose": "lap",
-  "top": 0.853,
+  "top": 0.86,
   "who": "woman"
  },
  "wheel_0": {
   "pose": "wheel",
-  "top": 0.858,
+  "top": 0.859,
   "who": "man"
  },
  "wheel_1": {
   "pose": "wheel",
-  "top": 0.839,
+  "top": 0.84,
   "who": "man2"
  },
  "wheel_2": {
   "pose": "wheel",
-  "top": 0.842,
+  "top": 0.844,
   "who": "man3"
  },
  "wheel_3": {
   "pose": "wheel",
-  "top": 0.852,
+  "top": 0.859,
   "who": "woman"
  },
  "wheel_4": {
   "pose": "wheel",
-  "top": 0.858,
+  "top": 0.859,
   "who": "man_b"
  }
 }
