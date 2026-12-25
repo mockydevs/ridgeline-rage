@@ -12,7 +12,7 @@ import kit
 import lioness
 from kit import Cone, Ell
 
-CARD_COUNT = {"near": (610, 5), "mid": (150, 3), "far": (28, 3)}  # cards, rows of points along each
+CARD_COUNT = {"near": (1560, 4), "mid": (340, 3), "far": (28, 3)}  # cards, rows of points along each
 
 
 class Male(lioness.Cat):
@@ -22,7 +22,7 @@ class Male(lioness.Cat):
     def __init__(self):
         super().__init__(k=0.980, girth=1.07, head=1.491, muzzle=1.0, paw=1.02, leg=1.12, ear=1.0, reach=0.075)
         # his ears stand a little higher, so that they show round out of the mane
-        self.ek, self.ear_round = 1.06, 0.12
+        self.ek = 1.04
         self.ears(-0.024, 0.059)
         self.detail = 0.80
         self.trace = 0.10  # a grown male keeps hardly any of a cub's spots
@@ -128,8 +128,8 @@ class Male(lioness.Cat):
         masses = self.masses()
         k = self.k
         found = []
-        for centre, radius, rays in (((0, 0.52, 0.91), 0.42, 2600), ((0, 0.44, 0.68), 0.36, 1500),
-                                     ((0, 0.20, 0.62), 0.34, 700), ((0, 0.695, 1.02), 0.30, 900)):
+        for centre, radius, rays in (((0, 0.52, 0.91), 0.42, 6500), ((0, 0.44, 0.68), 0.36, 3800),
+                                     ((0, 0.20, 0.62), 0.34, 1800), ((0, 0.695, 1.02), 0.30, 2600)):
             i = np.arange(rays) + 0.5
             z = 1 - 2 * i / rays
             a = i * math.pi * (3 - math.sqrt(5))
@@ -172,7 +172,7 @@ class Male(lioness.Cat):
         rng = np.random.default_rng({"near": 5, "mid": 6, "far": 7}[level])
         masses = self.masses()
         k, hk = self.k, self.hk
-        fringe = {"near": 150, "far": 12}.get(level, 0)  # short hair round the face, hiding where the mane begins
+        fringe = {"near": 330, "far": 12}.get(level, 0)  # short hair round the face, hiding where the mane begins
         count -= fringe
         roots, normals = self.lock_roots(int(count * 1.12))
         ear = np.array(self.ear_base) * 0.45 + np.array(self.ear_tip) * 0.55
@@ -193,7 +193,7 @@ class Male(lioness.Cat):
                               & (np.linalg.norm(p * np.where(p[:, :1] < 0, (-1, 1, 1), (1, 1, 1)) - ear, axis=1) > 0.048 * hk))[0]
             taken = []
             for j in ring[np.argsort(-s[ring])]:  # the foremost first, evenly spaced
-                if len(taken) < fringe and (not taken or np.min(np.sum((p[taken] - p[j]) ** 2, 1)) > ((0.022 if level == "near" else 0.095) * k) ** 2):
+                if len(taken) < fringe and (not taken or np.min(np.sum((p[taken] - p[j]) ** 2, 1)) > ((0.0145 if level == "near" else 0.095) * k) ** 2):
                     taken.append(j)
             fringe = len(taken)
             roots, normals = np.concatenate([roots, p[taken]]), np.concatenate([normals, out[taken]])
@@ -202,13 +202,13 @@ class Male(lioness.Cat):
         tone = self.mane_tone(roots)
         long = (0.105 + 0.175 * tone) * k
         long *= 1.0 + 0.25 * kit.smooth(0.85, 0.60, q[:, 2]) * kit.smooth(0.30, 0.45, q[:, 1])
-        long *= rng.uniform(0.8, 1.2, n)
-        wide = (0.062 + 0.058 * tone) * k * rng.uniform(0.9, 1.15, n)
+        long *= rng.uniform(0.72, 1.28, n)
+        wide = (0.062 + 0.058 * tone) * k * rng.uniform(0.75, 1.20, n) * (0.66 if level == "near" else 0.80)
         if fringe:
             # the first row grows out of the face's fur: short, narrow and flat, longer further back
             rel = roots[-fringe:] - self.head_at
             behind = kit.smooth(-0.005, 0.050, self.face_edge(rel @ self.facing / hk) - rel @ self.axis / hk)
-            long[-fringe:] *= 0.36 + 0.40 * behind
+            long[-fringe:] *= 0.42 + 0.46 * behind
             wide[-fringe:] *= 0.50 + 0.25 * behind
         # toward the edge of the mane the hair gets short and thin, and on top it lies flat
         full = np.clip((self.mane_weight(roots) - 0.12) / 0.8, 0, 1)
@@ -225,7 +225,7 @@ class Male(lioness.Cat):
         way = self.flow_at(roots)
         way = way - normals * np.einsum("ij,ij->i", way, normals)[:, None]
         way /= np.maximum(np.linalg.norm(way, axis=1), 1e-6)[:, None]
-        way = way + rng.normal(0, 0.09, (n, 3)) * (1 - 0.7 * top)[:, None]
+        way = way + rng.normal(0, 0.15, (n, 3)) * (1 - 0.7 * top)[:, None]
         line = [roots - normals * 0.008 * k]
         outs = [normals]
         for i in range(1, rows):
@@ -233,7 +233,7 @@ class Male(lioness.Cat):
             heading = way * (1 - 0.45 * t) + np.array((0.0, 0.0, -1.0)) * (0.20 + 0.85 * t)
             heading /= np.maximum(np.linalg.norm(heading, axis=1), 1e-6)[:, None]
             p = line[-1] + heading * (long / (rows - 1))[:, None]
-            stand = (0.007 + 0.012 * t) * k * (1 - 0.6 * top) + rng.uniform(0, 0.006, n) * (1 - top)
+            stand = (0.007 + 0.012 * t) * k * (1 - 0.6 * top) + rng.uniform(0, 0.020, n) * (0.3 + 0.7 * t) * (1 - 0.8 * top)
             if fringe:
                 stand[-fringe:] *= 0.25
             for _ in range(2):  # it lies on the neck, and hangs free where the neck falls away
@@ -248,7 +248,7 @@ class Male(lioness.Cat):
         line = line[:, :1] + (line - line[:, :1]) * np.clip((line[:, 0, 2] - hem) / drop, 0.40, 1.0)[:, None, None]
         # none hangs so low that it would go into the ground when he lies down
         line[:, :, 2] += np.maximum(0.0, 0.508 * k - line[:, :, 2].min(1))[:, None]
-        bucket = np.clip(np.floor(tone * 5 + rng.uniform(0.15, 0.85, n)), 0, 5).astype(int)
+        bucket = np.clip(np.floor(tone * 5 + rng.normal(0.5, 0.75, n)), 0, 5).astype(int)
         # not the darkest strip on any card: among brown ones such a lock reads as a black slit
         bucket = np.minimum(bucket, 4)
         strip = bucket * 2 + rng.integers(0, 2, n)
@@ -272,7 +272,7 @@ class Male(lioness.Cat):
             if level == "near":
                 front = []
                 for i in range(rows):
-                    half = w * 0.5 * (0.62, 0.88, 1.0, 1.0, 0.92)[i]
+                    half = w * 0.5 * (0.60, 0.92, 1.0, 0.90)[i]
                     row = []
                     for j, off in enumerate((-1, 0, 1)):
                         lift = 0.08 * w if j == 1 else 0.0
@@ -381,13 +381,6 @@ class Male(lioness.Cat):
         out = super().whiskers(side)
         return [(v[0] + (v - v[0]) * 0.75, f) for v, f in out]
 
-    def paw(self, front, side, mid):
-        """His toes turn up a little, so that the big paw does not dig in as it rolls off."""
-        v, f = super().paw(front, side, mid)
-        y = (self.front if front else self.hind)["sole"][1]
-        v[:, 2] += 0.008 * self.pk * kit.smooth(*((0.012, 0.050) if front else (-0.012, 0.034)), v[:, 1] - y)
-        return v, f
-
     def weigh(self, part, at):
         return None if part == "mane" else super().weigh(part, at)
 
@@ -422,9 +415,9 @@ class Male(lioness.Cat):
 
     # ---- painting ----------------------------------------------------------------------------------
 
-    MANE_TONES = {0: ((0.690, 0.500, 0.270), (0.375, 0.235, 0.125), (0.140, 0.092, 0.060)),   # full: tawny, brown, dark
-                  1: ((0.800, 0.630, 0.385), (0.620, 0.420, 0.210), (0.420, 0.255, 0.120)),   # tawny
-                  2: ((0.700, 0.545, 0.350), (0.540, 0.390, 0.235), (0.400, 0.275, 0.165))}   # Tsavo: thin and pale
+    MANE_TONES = {0: ((0.600, 0.440, 0.275), (0.335, 0.215, 0.130), (0.125, 0.085, 0.060)),   # full: tawny, brown, dark
+                  1: ((0.665, 0.505, 0.330), (0.485, 0.335, 0.205), (0.265, 0.175, 0.115)),   # tawny
+                  2: ((0.650, 0.510, 0.345), (0.505, 0.375, 0.245), (0.365, 0.260, 0.170))}   # Tsavo: thin and pale
 
     def mane_colour(self, coat, tone):
         """The hair's colour at tones (n,) 0..1: one even run through the coat's three."""
@@ -494,7 +487,7 @@ lioness.build(globals(), Male(), "lion (male)", "lion", seeds=MALE_SEEDS,
               speeds={"walk": 1.2, "trot": 3.1, "run": 13.0, "stalk": 0.45},
               views={"scale": 0.73, "at": [0.0, 0.59, 0.02], "head": [0.0, 0.93, -0.83], "headside": [0.0, 0.93, -0.81],
                      "head_scale": 0.66, "seam": [0.0, 0.69, -0.18], "legs": [0.0, 0.30, -0.05], "sheet": [0.0, 0.58, 0.05]},
-              measures={"shoulder_height": 1.00, "body_length": 1.79, "head_length": 0.38}, budget=30000)
+              measures={"shoulder_height": 1.00, "body_length": 1.79, "head_length": 0.38}, budget=76000)
 LOW, SIT, SLEEP = lioness.LOW - 0.061, 0.305, lioness.SLEEP + 0.022  # his forearms are thick to lie on
 RUMP = lioness.RUMP
 PROP = 0.126  # asleep his shoulders rest on the mane, a little above the hips
@@ -506,6 +499,6 @@ MID_DROPS = lioness.MID_DROPS
 SHORT = [0.0, 0.55, 1.0]  # how short each coat's mane is cut
 morph = CAT.short
 cards, card_strips, card_normals = CAT.cards, CAT.card_strips, CAT.card_normals
-# the cards' triangles (32 each near, 8 farther) come out of what the rest of him is thinned to
-TARGETS["near"] -= CARD_COUNT["near"][0] * 32
+# the cards' triangles (24 each near, 8 farther) come out of what the rest of him is thinned to
+TARGETS["near"] -= CARD_COUNT["near"][0] * 24
 TARGETS["mid"] -= CARD_COUNT["mid"][0] * 8
