@@ -317,7 +317,9 @@ func _stop() -> void:
 ## Where one steps out: beside the front doors and behind them, on the side away from the road first.
 func doors() -> Array[Vector3]:
 	var found: Array[Vector3] = []
-	for at: Vector3 in [Vector3(-1.5, 0.0, -0.1), Vector3(-1.5, 0.0, 0.9), Vector3(1.5, 0.0, -0.1), Vector3(1.5, 0.0, 0.9)]:
+	var off: float = _kind.width * 0.5 + 0.6
+	var front: float = -0.1 if service == &"police" else -0.9
+	for at: Vector3 in [Vector3(-off, 0.0, front), Vector3(-off, 0.0, front + 1.0), Vector3(off, 0.0, front), Vector3(off, 0.0, front + 1.0)]:
 		var place: Vector3 = vehicle.position + vehicle.basis * at
 		place.y = _traffic._height.call(place)
 		found.append(place)

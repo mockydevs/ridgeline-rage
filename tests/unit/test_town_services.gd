@@ -55,9 +55,11 @@ func test_a_doctor_helps_and_whoever_faints_wakes_up_there() -> void:
 	lake._see_doctor()
 	await _until_walking(lake)
 	check(lake.vitals.health >= Vitals.FULL and lake.money == 0, "health %.0f, %d shillings left" % [lake.vitals.health, lake.money])
+	check(lake._whose_ambulance(lake.map.to_global(own["door"])) == &"ambulance", "a private ambulance from the county's hospital")
 	# A private one costs more, and sends nobody away either.
 	var private: Dictionary = services.nearest("hospital", Vector3(540.0, 0.0, -350.0), "private")
 	lake.walker.place(lake.map.to_global(private["door"]) + Vector3.UP * 0.05, private["out"])
+	check(lake._whose_ambulance(lake.map.to_global(private["door"])) == &"private_ambulance", "the county's ambulance from %s" % private["title"])
 	lake.vitals.health = 35.0
 	lake.money = 1000
 	lake._see_doctor()

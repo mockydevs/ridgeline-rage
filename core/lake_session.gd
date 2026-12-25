@@ -78,6 +78,7 @@ var vitals := Vitals.new()
 var life: LakeLife
 var folk: Townsfolk
 var roads: Traffic ## what drives in a town the player came to by water; the own bike or car brings its own
+var medics: Medics ## who comes when somebody is badly hurt; goes with the map
 var police: Police ## who comes when somebody has been hit; goes with the map
 var passers: Passers ## who only walks by; goes with the map
 var town: TownLife ## who sells, buys and walks about; goes with the map
@@ -334,6 +335,15 @@ func _load_place(id: StringName) -> void:
 		say("They do not get up any more."))
 	town.offended.connect(func(at: Vector3, _seen: int, _down: bool) -> void: passers.witness(at, walker.global_position))
 	passers.gather(Landings.ALL[id]["stand"], true)
+	medics = Medics.new()
+	map.add_child(medics)
+	medics.player = walker
+	medics.town = town
+	medics.passers = passers
+	medics.streets = streets
+	medics.from = _whose_ambulance
+	medics.called.connect(say.bind("Somebody has called an ambulance."))
+	medics.arrived.connect(say.bind("The ambulance is here."))
 	_fishers = FishingBoats.new()
 	add_child(_fishers)
 	_fishers.setup(Landings.ALL[id]["fishers"])
@@ -733,6 +743,8 @@ func offer() -> Array:
 			if town.asking() != null:
 				return [&"pay", "F: hand over your money     Or run, or hit first"]
 			var cut: Wounded = Wounded.of(walker.person)
+			if cut != null and cut.bleeds() and not walker.swimming and medics.free_near(at) != null:
+				return [&"medic", "F: let the medics see to the wound"]
 			if cut != null and cut.bleeds() and not walker.swimming and not town.is_healing() and town.healer_near(at) >= 0:
 				return [&"heal", "F: ask for help with the wound"]
 			if not walker.swimming and Panga.of(walker.person) == null and Panga.near(at, get_tree()) != null:
@@ -847,6 +859,9 @@ func act() -> void:
 			_pay_robber()
 		&"heal":
 			_ask_for_help(town.healer_near(walker.global_position))
+		&"medic":
+			medics.treat(medics.free_near(walker.global_position))
+			say("Pole sana! Hold still, we will see to it.")
 		&"doctor":
 			_see_doctor()
 		&"panga":
@@ -1939,6 +1954,13 @@ func _named_door(at: Vector3) -> Dictionary:
 	return services.at_door(map.to_local(at), DOOR) if services != null else {}
 
 
+## The nearest hospital sends its ambulance; where none is known, the county.
+func _whose_ambulance(at: Vector3) -> StringName:
+	var services := map.get_node_or_null(^"Services") as TownServices
+	var house: Dictionary = services.nearest("hospital", map.to_local(at)) if services != null else {}
+	return &"private_ambulance" if house.get("run", "public") == "private" else &"ambulance"
+
+
 func _needs_doctor() -> bool:
 	return vitals.health < Vitals.FULL - 1.0 or Wounded.of(walker.person) != null
 
@@ -1975,6 +1997,8 @@ func _carried_home(words: String, bill: String = "The clinic cost %d shillings."
 		_fists = null
 	if police != null:
 		police.stand_down()
+	if medics != null:
+		medics.stand_down()
 	var paid: int = mini(cost, money)
 	money -= paid
 	# Whoever is hurt wakes up at the nearest public hospital, where the town has one.

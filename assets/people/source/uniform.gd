@@ -1,27 +1,39 @@
 extends SceneTree
-## Paints the cloth of a police uniform, of no real force: a light blue shirt tucked into dark trousers.
+## Paints the cloth of uniforms, of no real force: the police have a light blue shirt tucked into dark
+## trousers, medics dark green and fire fighters dark blue with bands that throw the light back.
 ## Every pixel is painted by where it lies on the body. Run from the project's folder:
 ##   godot --headless --path . --script res://assets/people/source/uniform.gd
+## With names behind -- only those pictures.
 
 const SIZE: int = 1024
 const SHIRT := Color(0.42, 0.53, 0.68)
 const TROUSERS := Color(0.070, 0.085, 0.135)
 const LEATHER := Color(0.035, 0.032, 0.030)
 const METAL := Color(0.70, 0.66, 0.52)
-const MADE: Dictionary = {"police_man": "man4", "police_woman": "woman3"} ## picture: whose body it is painted on
+const MADE: Dictionary = {"police_man": "man4", "police_woman": "woman3", "medic_man": "man4", "medic_woman": "woman3", "fire_man": "man4", "fire_woman": "woman3"} ## picture: whose body it is painted on
+## The colour of the cloth, of the band's edge and of its middle, for whoever wears bands.
+const BANDED: Dictionary = {
+	"medic": [Color(0.045, 0.16, 0.115), Color(0.74, 0.80, 0.10), Color(0.74, 0.76, 0.76)],
+	"fire": [Color(0.060, 0.070, 0.105), Color(0.86, 0.74, 0.06), Color(0.76, 0.78, 0.78)],
+}
+const BAND: float = 0.031 ## m, half its height
 
+var _wears: Array = [] # a row of BANDED, or empty
 var _picture: Image
 var _old: Image
 var _done: PackedByteArray
 
 
 func _initialize() -> void:
+	var wanted: PackedStringArray = OS.get_cmdline_user_args()
 	for called: String in MADE:
-		_paint(called, MADE[called])
+		if wanted.is_empty() or called in wanted:
+			_paint(called, MADE[called])
 	quit()
 
 
 func _paint(called: String, who: String) -> void:
+	_wears = BANDED.get(called.get_slice("_", 0), [])
 	var model: Node = (load("res://assets/people/%s.glb" % who) as PackedScene).instantiate()
 	var part := model.find_child("Clothes", true, false) as MeshInstance3D
 	var bones := model.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
@@ -50,7 +62,7 @@ func _paint(called: String, who: String) -> void:
 	_old.decompress()
 	_old.resize(SIZE, SIZE)
 	_picture = Image.create(SIZE, SIZE, false, Image.FORMAT_RGB8)
-	_picture.fill(TROUSERS)
+	_picture.fill(_dark())
 	_done = PackedByteArray()
 	_done.resize(SIZE * SIZE)
 	for t: int in range(0, corners.size(), 3):
@@ -79,18 +91,53 @@ func _paint(called: String, who: String) -> void:
 	model.free()
 
 
+func _dark() -> Color:
+	return TROUSERS if _wears.is_empty() else _wears[0]
+
+
+## A strip that throws the light back between two bright edges.
+func _band(off: float) -> Color:
+	return _wears[2] if absf(off) < BAND * 0.45 else _wears[1]
+
+
+## A jacket with a zip: bands round the chest and the sleeves, a pocket on each side.
+func _jacket(place: Vector3, faces: Vector3, hem: float, throat: float) -> Color:
+	var side: float = absf(place.x)
+	var down: float = throat - place.y
+	for high: float in [hem + 0.15, throat - 0.17]:
+		if absf(place.y - high) < BAND:
+			return _band(place.y - high)
+	var colour: Color = _wears[0] * (1.0 - 0.25 * exp(-(place.y - hem) / 0.012))
+	if faces.z >= 0.1:
+		return colour
+	if side < 0.0045:
+		return METAL * 0.7
+	if absf(side - 0.016) < 0.0013:
+		return colour * 0.6
+	if side < 0.085 and down < 0.052 - absf(side - 0.040) * 0.8 and side > down * 0.30:
+		return colour * 1.35
+	var pocket := Vector2(side - 0.085, down - 0.085)
+	if absf(pocket.x) < 0.040 and absf(pocket.y) < 0.030 and minf(0.040 - absf(pocket.x), 0.030 - absf(pocket.y)) < 0.0018:
+		return colour * 0.55
+	return colour
+
+
 func _trousers(place: Vector3, x: int, y: int) -> Color:
 	# The seams of the old cloth, without its worn knees.
 	var old: float = _old.get_pixel(x, y).get_luminance()
 	var round_: float = 0.0
 	for way: Vector2i in [Vector2i(-14, 0), Vector2i(14, 0), Vector2i(0, -14), Vector2i(0, 14)]:
 		round_ += _old.get_pixel(clampi(x + way.x, 0, SIZE - 1), clampi(y + way.y, 0, SIZE - 1)).get_luminance() * 0.25
-	var colour: Color = TROUSERS * clampf(1.0 + (old - round_) / maxf(round_, 0.02) * 0.6, 0.7, 1.25)
+	if not _wears.is_empty() and absf(place.y - 0.36) < BAND:
+		return _band(place.y - 0.36)
+	var colour: Color = _dark() * clampf(1.0 + (old - round_) / maxf(round_, 0.02) * 0.6, 0.7, 1.25)
 	# A pressed crease down the front of each leg.
 	return colour * (1.0 + 0.16 * exp(-pow((absf(place.x) - 0.105) / 0.006, 2.0)))
 
 
 func _shirt(place: Vector3, faces: Vector3, hem: float, throat: float, neck: float) -> Color:
+	if not _wears.is_empty():
+		return _jacket(place, faces, hem, throat)
 	var belt: float = hem + 0.038
 	var front: bool = faces.z < 0.1
 	if place.y < belt:

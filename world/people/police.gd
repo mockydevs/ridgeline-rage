@@ -84,7 +84,6 @@ var _next: float = 0.0
 var _met: bool = false
 var _around := Commotion.new()
 var _random := RandomNumberGenerator.new()
-var _uniforms: Dictionary = {}
 
 
 func _init() -> void:
@@ -493,13 +492,7 @@ func _hire() -> Officer:
 
 ## A uniform and a cap, of no real force: see assets/people/source/uniform.gd.
 func _dress(person: Person, who: String) -> void:
-	var clothes := person.find_child("Clothes", true, false) as MeshInstance3D
-	if clothes != null and clothes.material_override is StandardMaterial3D:
-		if not _uniforms.has(who):
-			var blue: StandardMaterial3D = clothes.material_override.duplicate()
-			blue.albedo_texture = load(Person.DIR + ("police_woman" if who.begins_with("woman") else "police_man") + ".jpg")
-			_uniforms[who] = blue
-		clothes.material_override = _uniforms[who]
+	Uniforms.put_on(person, who, "police")
 	var head := BoneAttachment3D.new()
 	head.bone_name = "Head"
 	person._skeleton.add_child(head)

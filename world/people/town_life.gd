@@ -41,6 +41,7 @@ var own: ParkedRide ## what the player drives, with the traffic in the streets, 
 var blades: Vector2 = ARMED
 var around := Commotion.new()
 var reactions: Array[Reaction] = []
+var attended: Array[Reaction] = [] ## whom the medics see to: nobody else has to
 var _behind := Commotion.new() # the same for whoever stands behind a table: nobody walks into them
 var _returns: Array[bool] = []
 var _helps: Array[Helping] = [] # who is helping somebody, one place for each
@@ -239,7 +240,7 @@ func _mind_the_fallen(n: int, delta: float) -> void:
 	if _feared != Vector3.INF and is_instance_valid(player) and player.global_position.distance_to(at) < 4.0 and _angry > 0.0:
 		return
 	# Nobody runs there before they have understood what happened, nor if somebody is there already.
-	if reactions[n].dead or _fell[n] < 0.8 or before >= 0.0 and int(before * 4.0) == int(_fell[n] * 4.0):
+	if reactions[n].dead or reactions[n] in attended or _fell[n] < 0.8 or before >= 0.0 and int(before * 4.0) == int(_fell[n] * 4.0):
 		return
 	for helping: Helping in _helps:
 		if helping != null and helping.down == reactions[n]:
