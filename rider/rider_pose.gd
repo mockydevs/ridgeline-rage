@@ -291,7 +291,7 @@ func solve(intent: Intent, mounts: Mounts) -> void:
 	# Elbows that stick out leave the chest room to come down to the bars.
 	near = lerpf(near, minf(near, 0.52), press)
 	# The arms fold as the bars come up and stretch as they drop away: the chest stays where it is.
-	near = lerpf(near, minf(_soft_floor(near - 1.05 * intent.tilt, 0.43, SOFT_ELBOW), 0.86), intent.stand)
+	near = lerpf(near, minf(_soft_floor(near - 1.05 * intent.tilt, 0.43, SOFT_ELBOW * (1.0 - intent.climb)), 0.86), intent.stand)
 	# A wheelie hangs off all but straight arms.
 	near = lerpf(near, 0.92, intent.wheelie)
 	var far: float = lerpf(0.9, 0.96, braced)

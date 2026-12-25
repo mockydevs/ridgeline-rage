@@ -37,7 +37,15 @@ func _sample(rig: Rig, label: String) -> Dictionary:
 
 
 func test_postures_differ_the_way_riders_do() -> void:
+	# Everybody rides a little differently: always the same few, or chance decides.
+	for temperament: int in [0, 37, 111, 222]:
+		_postures(temperament)
+
+
+func _postures(temperament: int) -> void:
 	var rig: Rig = Rig.new(self, &"savanna_450")
+	rig.figure.temperament = temperament
+	rig.figure.on_respawn()
 	_ride(rig, 8.0, 0.0, 0.0, true, true, 0.0, 0.0)
 	var cruise: Dictionary = _sample(rig, "cruise")
 	_ride(rig, 8.0, 0.55, 0.0, false, true, 0.0, -0.6)
