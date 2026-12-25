@@ -66,6 +66,8 @@ for (const e of elements) {
 		walks.push({ kind, width: ON_FOOT[kind], line: loop ? ring(line) : line, area: loop });
 	}
 }
+// Streets of our own, where the map has a gap that is none in life: {kind, width, walk, line, causeway: m over the lake where it is built up}.
+for (const s of place.added || []) streets.push({ kind: s.kind, one: false, round: false, back: false, width: s.width, walk: s.walk, line: s.line, bridge: false });
 // Houses stand where they stand: where a street would run into them it is narrower, pavement first.
 let narrowed = 0;
 for (const s of streets) {
@@ -211,6 +213,24 @@ for (let z = 0; z < n; z++) for (let x = 0; x < n; x++) {
 for (const [x, z, r] of place.dredged || []) for (let i = 0; i < heights.length; i++) {
 	const d = Math.hypot((i % n) * STEP - LAND - x, Math.floor(i / n) * STEP - LAND - z);
 	if (d < r + 8) heights[i] = Math.min(heights[i], r2(-1.9 + Math.max(0, d - r) * 0.2));
+}
+// Causeways: earth under a street through shallow water, level until it meets land that is higher.
+for (const s of place.added || []) if (s.causeway) for (let i = 0; i < heights.length; i++) {
+	const q = [(i % n) * STEP - LAND, Math.floor(i / n) * STEP - LAND];
+	let away = Infinity;
+	for (let k = 1; k < s.line.length; k++) away = Math.min(away, toSegment(q, s.line[k - 1], s.line[k]));
+	const beyond = (q[0] - s.line[0][0]) * (s.line[1][0] - s.line[0][0]) + (q[1] - s.line[0][1]) * (s.line[1][1] - s.line[0][1]) < 0;
+	if (away < 30 && !beyond) heights[i] = Math.max(heights[i], r2(s.causeway - 0.5 * Math.max(0, away - s.width / 2 - s.walk - 1.5)));
+}
+// Ground made level for something built on it: a strip {from, to, width, high: [m at its two ends], bank: slope beside it}.
+for (const s of place.level || []) for (let i = 0; i < heights.length; i++) {
+	const q = [(i % n) * STEP - LAND, Math.floor(i / n) * STEP - LAND];
+	const long = Math.hypot(s.to[0] - s.from[0], s.to[1] - s.from[1]), ux = (s.to[0] - s.from[0]) / long, uz = (s.to[1] - s.from[1]) / long;
+	const along = (q[0] - s.from[0]) * ux + (q[1] - s.from[1]) * uz, aside = Math.abs((q[1] - s.from[1]) * ux - (q[0] - s.from[0]) * uz);
+	const off = Math.hypot(Math.max(0, -along, along - long), Math.max(0, aside - s.width / 2));
+	if (off > 40) continue;
+	const high = s.high[0] + (s.high[1] - s.high[0]) * clamp(along / long, 0, 1);
+	heights[i] = r2(clamp(heights[i], high - s.bank * off, high + s.bank * off));
 }
 // Bridges over water: a deck high enough for a boat, and the land raised to meet it at both ends.
 const CLEAR = 3.8, RISE = 0.045, LAP = 10; // m over the lake, slope of the ramps, m the deck lies on the land

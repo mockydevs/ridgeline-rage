@@ -11,7 +11,7 @@ const INWARD: float = 150.0 ## m along the road from its end, where one arrives
 const LANE: float = 1.9 ## m left of the middle: Kenya drives on the left
 const START: StringName = &"mai_mahiu"
 
-## by: the way by which one arrives. No "end": one leaves from where the vehicle stands.
+## by: the way by which one arrives.
 const WAYS: Dictionary = {
 	&"mai_mahiu_west": {"from": &"mai_mahiu", "end": Vector2(-2047.0, 490.0), "to": &"kisumu", "by": &"kisumu_road",
 		"road": "The road to Narok and Kisumu", "km": 290},
@@ -19,7 +19,8 @@ const WAYS: Dictionary = {
 		"road": "The highway to Naivasha and Hell's Gate", "km": 50},
 	&"hells_gate_east": {"from": &"hells_gate", "end": Vector2(2047.0, -809.0), "to": &"mai_mahiu", "by": &"mai_mahiu_north",
 		"road": "The road to Naivasha and the escarpment", "km": 50},
-	&"kisumu_road": {"from": &"kisumu", "to": &"mai_mahiu", "by": &"mai_mahiu_west",
+	# A dual carriageway: one comes in on the other side of it, from the first point of "in" towards the second.
+	&"kisumu_road": {"from": &"kisumu", "end": Vector2(1024.0, 371.0), "in": [Vector2(947.5, 293.0), Vector2(924.4, 265.0)], "to": &"mai_mahiu", "by": &"mai_mahiu_west",
 		"road": "The road to Narok and Mai Mahiu", "km": 290},
 }
 const TITLES: Dictionary = {&"mai_mahiu": "Mai Mahiu", &"hells_gate": "Hell's Gate", &"kisumu": "Kisumu",
@@ -44,7 +45,7 @@ static func ahead(place: StringName, at: Vector3, velocity: Vector3) -> StringNa
 	var flat := Vector2(at.x, at.z)
 	var going := Vector2(velocity.x, velocity.z)
 	for way: StringName in WAYS:
-		if WAYS[way]["from"] != place or not WAYS[way].has("end"):
+		if WAYS[way]["from"] != place:
 			continue
 		var end: Vector2 = WAYS[way]["end"]
 		if flat.distance_to(end) < WARN and going.dot(outward(end)) > 1.5:
@@ -67,9 +68,13 @@ static func outward(end: Vector2) -> Vector2:
 
 ## Where one comes in by a way: [position, heading], in the left lane and towards the middle of the map.
 static func arrival(map: RideMap, way: StringName) -> Array[Vector3]:
-	var end: Vector2 = WAYS[way]["end"]
-	var line: PackedVector2Array = _road_at(map, end)
+	var line: PackedVector2Array = []
 	var left: float = INWARD
+	if WAYS[way].has("in"):
+		line = PackedVector2Array(WAYS[way]["in"])
+		left = 0.0
+	else:
+		line = _road_at(map, WAYS[way]["end"])
 	for n: int in line.size() - 1:
 		var step: Vector2 = line[n + 1] - line[n]
 		if step.length() < 0.01:

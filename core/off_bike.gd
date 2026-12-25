@@ -54,11 +54,49 @@ func step_off() -> bool:
 		_ride._flash("Too steep to park here")
 		return false
 	_prepare()
-	var flat: Vector3 = Vector3(stand.basis.z.x, 0.0, stand.basis.z.z).normalized()
-	_ground = Transform3D(Basis(Vector3.UP.cross(flat), Vector3.UP, flat), stand.origin)
+	_level(stand)
 	if not foot.room_at(_beside(), _ground.origin.y, [bike.get_rid(), foot.walker.get_rid()]):
 		_ride._flash("No room to get off here")
 		return false
+	_put_by(stand)
+	foot.traffic = _ride._traffic
+	foot.begin(_beside(), _ground.basis * (Basis(Vector3.UP, BikeBoarding.FACES) * Vector3.FORWARD), _ride._camera)
+	_begin(false)
+	hold_mouse()
+	return true
+
+
+## The bike on its stand where it is, with nobody on it and nobody climbing off: the player is elsewhere.
+func leave_standing() -> void:
+	if active:
+		return
+	var bike: Bike = _ride.bike
+	var stand: Transform3D = _ride._ground_pose(bike.global_position, -bike.global_basis.z)
+	_prepare()
+	_level(stand)
+	_put_by(stand)
+	_ride._rider.visible = false
+	if "engine_off" in _ride._audio:
+		_ride._audio.set("engine_off", true)
+	place_bike()
+
+
+## Somebody who was elsewhere is here on foot now and walks to the bike to get on.
+func come(at: Vector3, face: Vector3) -> void:
+	foot.traffic = _ride._traffic
+	foot.begin(at, face, _ride._camera)
+	walk = WalkTo.new(foot, BikeBoarding.STANDS, BikeBoarding.FACES, Vector2(0.75, 2.1))
+	hold_mouse()
+
+
+func _level(stand: Transform3D) -> void:
+	var flat: Vector3 = Vector3(stand.basis.z.x, 0.0, stand.basis.z.z).normalized()
+	_ground = Transform3D(Basis(Vector3.UP.cross(flat), Vector3.UP, flat), stand.origin)
+
+
+## The session's own view and words go, and the bike no longer moves by itself.
+func _put_by(stand: Transform3D) -> void:
+	var bike: Bike = _ride.bike
 	_was = bike.global_transform
 	bike.freeze = true
 	bike.reset_to(stand)
@@ -73,11 +111,6 @@ func step_off() -> bool:
 	_ride._controls.text = CONTROLS
 	_ride._camera.target = null
 	_ride._camera.fov = ChaseCamera.FOV_REST
-	foot.traffic = _ride._traffic
-	foot.begin(_beside(), _ground.basis * (Basis(Vector3.UP, BikeBoarding.FACES) * Vector3.FORWARD), _ride._camera)
-	_begin(false)
-	hold_mouse()
-	return true
 
 
 ## One physics step while off the bike.

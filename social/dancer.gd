@@ -13,7 +13,9 @@ var with: Dancer
 var life: FaceLife
 
 var _hands: Array[Vector3] = [Vector3.INF, Vector3.INF]
+var _fidgets: bool = false ## what they were allowed before the dance
 var _lively: float = 0.8
+var _waited: float = randf() * 0.03 ## s since the last pose; not all in the same frame
 var _late: float = 0.0 ## beats this one is behind the music; nobody is exactly on it
 
 
@@ -25,6 +27,9 @@ static func of(who: Person, music: Callable, number: int) -> Dancer:
 	dancer.energy = 0.65 + 0.12 * (number * 7 % 5)
 	dancer._late = 0.05 * (number * 3 % 4)
 	dancer.life = FaceLife.of(who)
+	# Nobody scratches their neck in the middle of a dance.
+	dancer._fidgets = who.motion.pastime.allowed
+	who.motion.pastime.allowed = false
 	return dancer
 
 
@@ -35,10 +40,34 @@ static func couple(a: Dancer, b: Dancer) -> void:
 	b._late = a._late
 
 
+func _exit_tree() -> void:
+	if is_instance_valid(person) and person.motion != null:
+		person.motion.pastime.allowed = _fidgets
+
+
 func let_go() -> void:
 	if with != null:
 		with.with = null
 	with = null
+
+
+## Close by, every frame; further off, or behind whoever looks, a few times a second are enough.
+func _process(delta: float) -> void:
+	if not on:
+		return
+	_waited += delta
+	var camera: Camera3D = get_viewport().get_camera_3d()
+	if camera != null and with == null:
+		var off: Vector3 = person.global_position - camera.global_position
+		var away: float = off.length()
+		var wait: float = 0.0 if away < 7.0 else (0.03 if away < 18.0 else (0.05 if away < 45.0 else 0.12))
+		if away > 3.0 and off.dot(-camera.global_basis.z) < 0.0:
+			wait = 0.25
+		if _waited < wait:
+			return
+	_whole.clear()
+	_pose(minf(_waited, 0.05))
+	_waited = 0.0
 
 
 func _pose(delta: float) -> void:
