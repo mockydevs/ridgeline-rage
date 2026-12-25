@@ -17,6 +17,7 @@ const DECK_LIFT: float = 0.02 ## m the road of a bridge lies over the land at it
 const BEAM: float = 0.9 ## m from the road of a bridge down to its underside
 const GAUGE: float = 1.0 ## m between the rails
 const FLOOR: float = 3.2 ## m, of the plain boxes
+const STRIP: int = 16 ## rows of the land that are worked out together
 const PLINTH: float = 0.4 ## m the ground floor stands over the highest corner, at least a step
 ## Channels of the fields picture: signed distance to the edge, below zero inside.
 enum Field { ROAD, GREEN, YARD, WALK }
@@ -317,23 +318,51 @@ func _ground_material(fields: Texture2D) -> ShaderMaterial:
 
 
 func _build_land() -> void:
+	var strips: Array = []
+	strips.resize(ceili(float(_columns) / STRIP))
+	var work: Callable = func(n: int) -> void:
+		strips[n] = _strip(n * STRIP, mini((n + 1) * STRIP, _columns))
+	WorkerThreadPool.wait_for_group_task_completion(WorkerThreadPool.add_group_task(work, strips.size(), -1, true))
 	var vertices: PackedVector3Array = []
 	var normals: PackedVector3Array = []
+	var uvs: PackedVector2Array = []
 	var indices: PackedInt32Array = []
-	for j: int in _columns:
+	var faces: PackedVector3Array = []
+	for strip: Array in strips:
+		vertices.append_array(strip[0])
+		normals.append_array(strip[1])
+		uvs.append_array(strip[2])
+		indices.append_array(strip[3])
+		faces.append_array(strip[4])
+	_add_piece("Land", vertices, normals, uvs, indices, faces, _material)
+
+
+## Rows of the land from one to before another: corners, normals, places on the map, triangles, and those as faces.
+func _strip(from: int, to: int) -> Array:
+	var vertices: PackedVector3Array = []
+	var normals: PackedVector3Array = []
+	var uvs: PackedVector2Array = []
+	var indices: PackedInt32Array = []
+	var faces: PackedVector3Array = []
+	for j: int in range(from, to):
+		var z: float = j * _step - _half
 		for i: int in _columns:
 			var x: float = i * _step - _half
-			var z: float = j * _step - _half
-			vertices.append(Vector3(x, _heights[j * _columns + i], z))
+			var a: int = j * _columns + i
+			vertices.append(Vector3(x, _heights[a], z))
+			uvs.append(Vector2(x, z))
 			normals.append(Vector3(_land(x - _step, z) - _land(x + _step, z), 2.0 * _step,
 					_land(x, z - _step) - _land(x, z + _step)).normalized())
 			if i < _columns - 1 and j < _columns - 1:
-				var a: int = j * _columns + i
-				indices.append_array([a, a + 1, a + _columns + 1, a, a + _columns + 1, a + _columns])
-	var faces: PackedVector3Array = []
-	for index: int in indices:
-		faces.append(vertices[index])
-	_add_piece("Land", vertices, normals, indices, faces, _material)
+				var here := Vector3(x, _heights[a], z)
+				var east := Vector3((i + 1) * _step - _half, _heights[a + 1], z)
+				var south := Vector3(x, _heights[a + _columns], (j + 1) * _step - _half)
+				var across := Vector3(east.x, _heights[a + _columns + 1], south.z)
+				for corner: int in [a, a + 1, a + _columns + 1, a, a + _columns + 1, a + _columns]:
+					indices.append(corner)
+				for corner: Vector3 in [here, east, across, here, across, south]:
+					faces.append(corner)
+	return [vertices, normals, uvs, indices, faces]
 
 
 func _build_pavements() -> void:
@@ -358,11 +387,11 @@ func _build_pavements() -> void:
 	for n: int in tiles.size():
 		if results[n][0].is_empty():
 			continue
-		var mesh: MeshInstance3D = _add_piece("Pavement_%d" % n, results[n][0], results[n][1], [], results[n][0], material)
+		var mesh: MeshInstance3D = _add_piece("Pavement_%d" % n, results[n][0], results[n][1], results[n][2], [], results[n][0], material)
 		mesh.visibility_range_end = SLABS_TO
 
 
-## Corners and normals of one tile's slabs: tops first, then kerbs.
+## Corners, normals and places on the map of one tile's slabs: tops first, then kerbs.
 func _slabs(bytes: PackedByteArray, start: int, tops: int, kerbs: int, scale_by: float) -> Array:
 	var vertices: PackedVector3Array = []
 	var normals: PackedVector3Array = []
@@ -384,20 +413,29 @@ func _slabs(bytes: PackedByteArray, start: int, tops: int, kerbs: int, scale_by:
 		var out := Vector3(b.z - a.z, 0.0, a.x - b.x).normalized()
 		for corner: int in 6:
 			normals.append(out)
-	return [vertices, normals]
+	return [vertices, normals, _places(vertices)]
 
 
-func _add_piece(title: String, vertices: PackedVector3Array, normals: PackedVector3Array,
+## Where corners are on the map, which is where the ground's pictures lie.
+static func _places(vertices: PackedVector3Array) -> PackedVector2Array:
+	var uvs: PackedVector2Array = []
+	uvs.resize(vertices.size())
+	for i: int in vertices.size():
+		uvs[i] = Vector2(vertices[i].x, vertices[i].z)
+	return uvs
+
+
+func _add_piece(title: String, vertices: PackedVector3Array, normals: PackedVector3Array, uvs: PackedVector2Array,
 		indices: PackedInt32Array, faces: PackedVector3Array, material: Material) -> MeshInstance3D:
 	var arrays: Array = []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = vertices
 	arrays[Mesh.ARRAY_NORMAL] = normals
-	var tangents: PackedFloat32Array = []
-	var uvs: PackedVector2Array = []
-	for vertex: Vector3 in vertices:
-		tangents.append_array([1.0, 0.0, 0.0, 1.0])
-		uvs.append(Vector2(vertex.x, vertex.z))
+	# The same for every corner: doubled up, which is far quicker than one after the other.
+	var tangents: PackedFloat32Array = [1.0, 0.0, 0.0, 1.0]
+	while tangents.size() < vertices.size() * 4:
+		tangents.append_array(tangents.duplicate())
+	tangents.resize(vertices.size() * 4)
 	arrays[Mesh.ARRAY_TANGENT] = tangents
 	arrays[Mesh.ARRAY_TEX_UV] = uvs
 	if not indices.is_empty():
@@ -508,7 +546,7 @@ func _build_lake() -> void:
 			vertices.append_array([b, a, a + down, b, a + down, b + down])
 			for corner: int in 6:
 				normals.append(Vector3(b.z - a.z, 0.0, a.x - b.x).normalized())
-		_add_piece("Pier_%d" % _piers.size(), vertices, normals, [], vertices, concrete)
+		_add_piece("Pier_%d" % _piers.size(), vertices, normals, _places(vertices), [], vertices, concrete)
 
 
 ## Looks only: plain country from the edge of the land out into the haze.
@@ -628,8 +666,8 @@ func _build_decks() -> void:
 				var top: float = b.y - BEAM
 				_box(body, body_normals, Vector3(b.x, (top - 6.0) * 0.5, b.z), (b - a).normalized() * 0.5, Vector3.UP * (top + 6.0) * 0.5,
 						sb * deck.edge * 0.7)
-		_add_piece("BridgeRoad", road, road_normals, [], road, tar)
-		var beams: MeshInstance3D = _add_piece("Bridge", body, body_normals, [], body, concrete)
+		_add_piece("BridgeRoad", road, road_normals, _places(road), [], road, tar)
+		var beams: MeshInstance3D = _add_piece("Bridge", body, body_normals, _places(body), [], body, concrete)
 		beams.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		var wall := ConcavePolygonShape3D.new()
 		wall.set_faces(stops)

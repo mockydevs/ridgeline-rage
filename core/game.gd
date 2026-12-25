@@ -145,12 +145,18 @@ func _ground() -> StringName:
 
 
 func quit_game() -> void:
-	if not profile.path.is_empty():
-		profile.save_to(profile.path)
+	_save()
 	if quit_action.is_valid():
 		quit_action.call()
 	else:
 		get_tree().quit()
+
+
+func _save() -> void:
+	if lake != null:
+		lake.keep()
+	if profile != null and not profile.path.is_empty():
+		profile.save_to(profile.path)
 
 
 func _on_ride_requested(build: BikeBuild) -> void:
@@ -451,6 +457,9 @@ func _resume_ride() -> void:
 
 
 func _notification(what: int) -> void:
+	# The window's own cross and Alt+F4 end the game without asking anybody.
+	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		_save()
 	# The sign is above everything, the pause menu too.
 	if what == NOTIFICATION_PAUSED and _sign != null:
 		_sign.visible = false
