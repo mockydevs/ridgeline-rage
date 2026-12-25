@@ -67,6 +67,8 @@ func start(pose: RiderPose, figure: Transform3D, velocity: Vector3, spin: Vector
 
 ## Writes the bodies' positions into the pose and on to the skeleton.
 func drive(pose: RiderPose, figure: Transform3D) -> void:
+	if pose == null or bodies.size() < PARTS:
+		return
 	var to_figure: Transform3D = figure.affine_inverse()
 	var at: Array[Basis] = []
 	at.resize(PARTS)
@@ -94,6 +96,8 @@ func drive(pose: RiderPose, figure: Transform3D) -> void:
 
 
 func pelvis_position() -> Vector3:
+	if bodies.is_empty():
+		return global_position if is_inside_tree() else position
 	return bodies[PELVIS].get_global_transform_interpolated().origin
 
 
@@ -365,14 +369,16 @@ func _assemble(pose: RiderPose, com: PackedVector3Array, figure: Transform3D) ->
 		placed[child] = Transform3D(basis, at - basis * (joint["in_child"] as Vector3))
 
 	var lift: float = 0.0
-	var space: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
-	for part: int in PARTS:
-		for shape: Array in bodies[part].get_meta(&"shapes"):
-			for end: int in 2:
-				var point: Vector3 = placed[part] * ((shape[end] as Vector3) - com[part])
-				var ray := PhysicsRayQueryParameters3D.create(point + Vector3.UP * 0.9, point + Vector3.DOWN * 0.5, 1)
-				var hit: Dictionary = space.intersect_ray(ray)
-				if not hit.is_empty():
-					lift = maxf(lift, (hit["position"] as Vector3).y + float(shape[2]) * pose.size + 0.01 - point.y)
+	var world: World3D = get_world_3d()
+	if world != null:
+		var space: PhysicsDirectSpaceState3D = world.direct_space_state
+		for part: int in PARTS:
+			for shape: Array in bodies[part].get_meta(&"shapes"):
+				for end: int in 2:
+					var point: Vector3 = placed[part] * ((shape[end] as Vector3) - com[part])
+					var ray := PhysicsRayQueryParameters3D.create(point + Vector3.UP * 0.9, point + Vector3.DOWN * 0.5, 1)
+					var hit: Dictionary = space.intersect_ray(ray)
+					if not hit.is_empty():
+						lift = maxf(lift, (hit["position"] as Vector3).y + float(shape[2]) * pose.size + 0.01 - point.y)
 	for part: int in PARTS:
 		bodies[part].global_transform = Transform3D(placed[part].basis, placed[part].origin + Vector3.UP * lift)

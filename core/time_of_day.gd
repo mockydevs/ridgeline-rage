@@ -72,20 +72,32 @@ static func known(id: StringName) -> bool:
 	return TITLES.has(id)
 
 
-## Call once a map is in the tree. A freshly built map is in daylight, so day changes nothing.
+const DAY_META: StringName = &"_tod_day"
+
+
+## Call once a map is in the tree. Restores saved daylight when switching back from dusk or night.
 static func apply(map: Node, id: StringName) -> void:
 	current = id if known(id) else DAY
-	if current == DAY:
+	if map == null:
 		return
-	if map is CityMap:
-		(map as CityMap).light_windows(0.34 if current == DUSK else 0.52)
+	if current == DAY:
+		if map.has_meta(DAY_META):
+			_restore_day(map)
+		return
 	var world := map.find_child("Sky", false, false) as WorldEnvironment
 	var sun := map.find_child("Sun", false, false) as DirectionalLight3D
 	if world == null or sun == null:
 		return
 	var disc := map.find_child("SunDisc", false, false) as DirectionalLight3D
 	var env: Environment = world.environment
+	if env == null or env.sky == null:
+		return
+	if not map.has_meta(DAY_META):
+		_save_day(map, env, sun, disc)
+	if map is CityMap:
+		(map as CityMap).light_windows(0.34 if current == DUSK else 0.52)
 	if current == DUSK:
+		_restore_env_and_sun(map.get_meta(DAY_META), env, sun, disc)
 		_dusk(env, sun, disc)
 		if map is CityMap:
 			_gold(env, sun, disc)
@@ -99,8 +111,75 @@ static func apply(map: Node, id: StringName) -> void:
 			_near_shadows(sun)
 
 
+static func _save_day(map: Node, env: Environment, sun: DirectionalLight3D, disc: DirectionalLight3D) -> void:
+	var sky_mat: Material = env.sky.sky_material.duplicate() if env.sky.sky_material != null else null
+	var snap: Dictionary = {
+		&"sky_mat": sky_mat,
+		&"ambient_light_source": env.ambient_light_source,
+		&"ambient_light_color": env.ambient_light_color,
+		&"ambient_light_energy": env.ambient_light_energy,
+		&"fog_light_color": env.fog_light_color,
+		&"fog_depth_begin": env.fog_depth_begin,
+		&"fog_depth_end": env.fog_depth_end,
+		&"fog_density": env.fog_density,
+		&"fog_sun_scatter": env.fog_sun_scatter,
+		&"sun_basis": sun.basis,
+		&"sun_color": sun.light_color,
+		&"sun_energy": sun.light_energy,
+		&"sun_shadow_mode": sun.directional_shadow_mode,
+		&"sun_shadow_dist": sun.directional_shadow_max_distance,
+		&"has_disc": disc != null,
+	}
+	if disc != null:
+		snap[&"disc_visible"] = disc.visible
+		snap[&"disc_basis"] = disc.basis
+		snap[&"disc_color"] = disc.light_color
+		snap[&"disc_energy"] = disc.light_energy
+	map.set_meta(DAY_META, snap)
+	# Work on a copy so authored sky resources stay untouched across reloads.
+	if sky_mat != null:
+		env.sky.sky_material = sky_mat.duplicate()
+
+
+static func _restore_env_and_sun(snap: Dictionary, env: Environment, sun: DirectionalLight3D, disc: DirectionalLight3D) -> void:
+	var sky_mat: Material = snap.get(&"sky_mat")
+	if sky_mat != null:
+		env.sky.sky_material = sky_mat.duplicate()
+	env.ambient_light_source = snap[&"ambient_light_source"]
+	env.ambient_light_color = snap[&"ambient_light_color"]
+	env.ambient_light_energy = snap[&"ambient_light_energy"]
+	env.fog_light_color = snap[&"fog_light_color"]
+	env.fog_depth_begin = snap[&"fog_depth_begin"]
+	env.fog_depth_end = snap[&"fog_depth_end"]
+	env.fog_density = snap[&"fog_density"]
+	env.fog_sun_scatter = snap[&"fog_sun_scatter"]
+	sun.basis = snap[&"sun_basis"]
+	sun.light_color = snap[&"sun_color"]
+	sun.light_energy = snap[&"sun_energy"]
+	sun.directional_shadow_mode = snap[&"sun_shadow_mode"]
+	sun.directional_shadow_max_distance = snap[&"sun_shadow_dist"]
+	if disc != null and bool(snap.get(&"has_disc", false)):
+		disc.visible = snap[&"disc_visible"]
+		disc.basis = snap[&"disc_basis"]
+		disc.light_color = snap[&"disc_color"]
+		disc.light_energy = snap[&"disc_energy"]
+
+
+static func _restore_day(map: Node) -> void:
+	if map is CityMap:
+		(map as CityMap).light_windows(0.0)
+	var world := map.find_child("Sky", false, false) as WorldEnvironment
+	var sun := map.find_child("Sun", false, false) as DirectionalLight3D
+	if world == null or sun == null or world.environment == null or world.environment.sky == null:
+		return
+	var disc := map.find_child("SunDisc", false, false) as DirectionalLight3D
+	_restore_env_and_sun(map.get_meta(DAY_META), world.environment, sun, disc)
+
+
 static func _dusk(env: Environment, sun: DirectionalLight3D, disc: DirectionalLight3D) -> void:
 	var sky := env.sky.sky_material as ProceduralSkyMaterial
+	if sky == null:
+		return
 	sky.sky_top_color = Color(0.09, 0.13, 0.30)
 	sky.sky_horizon_color = Color(0.78, 0.40, 0.24)
 	sky.sky_curve = 0.16
@@ -127,6 +206,8 @@ static func _dusk(env: Environment, sun: DirectionalLight3D, disc: DirectionalLi
 ## The last hour of sun in a town: gold rather than red, with haze that glows towards it.
 static func _gold(env: Environment, sun: DirectionalLight3D, disc: DirectionalLight3D) -> void:
 	var sky := env.sky.sky_material as ProceduralSkyMaterial
+	if sky == null:
+		return
 	sky.sky_top_color = Color(0.17, 0.25, 0.44)
 	sky.sky_horizon_color = Color(0.95, 0.60, 0.33)
 	sky.ground_horizon_color = sky.sky_horizon_color

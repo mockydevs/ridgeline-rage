@@ -303,3 +303,15 @@ func _twelve() -> void:
 		_ride(rig, &"gravel", 15.0, 4.0, 0.2)
 		_end(rig)
 	await physics_steps(2)
+
+
+func test_clear_before_setup_and_null_ground_burst_safe() -> void:
+	var fx := BikeEffects.new()
+	fx.clear()
+	fx.free()
+	var rig: Dictionary = _rig(&"savanna_450", false)
+	var fx2: BikeEffects = rig["fx"]
+	fx2._ground = null
+	fx2._burst(Vector3.ZERO, Vector3.ZERO, 4, 4, 0.5)
+	check(true, "null ground burst did not crash")
+	_end(rig)

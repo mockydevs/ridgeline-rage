@@ -199,3 +199,16 @@ func test_a_race_is_shown_only_once_the_picture_has_settled() -> void:
 	check(game.session.race.countdown > RivalRace.COUNT_SECONDS - 0.05,
 			"the whole countdown is seen: %.2f s left" % game.session.race.countdown)
 	await _end(game)
+
+
+func test_start_menu_falls_back_on_unlisted_map_id() -> void:
+	var unlisted: StringName = &"nonexistent_or_unlisted"
+	for entry: MapCatalog.Info in MapCatalog.every():
+		if not entry.listed:
+			unlisted = entry.id
+			break
+	var menu := StartMenu.new()
+	menu.map_id = unlisted
+	tree.root.add_child(menu)
+	check(menu.map_id == MapCatalog.MAI_MAHIU, "unlisted map id falls back safely")
+	menu.free()

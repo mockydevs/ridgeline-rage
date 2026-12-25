@@ -44,7 +44,11 @@ var _plants: PlantStreamer
 func _ready() -> void:
 	if not _heights.is_empty():
 		return
-	_info = JSON.parse_string(FileAccess.get_file_as_string(DATA_DIR.path_join("map.json")))
+	var parsed_info: Variant = JSON.parse_string(FileAccess.get_file_as_string(DATA_DIR.path_join("map.json")))
+	if not (parsed_info is Dictionary):
+		push_error("MaiMahiu: failed to parse map.json")
+		return
+	_info = parsed_info
 	for id: String in _info["surfaces"]:
 		_surface_ids.append(StringName(id))
 	# Unpacking the ground is work for several cores; nothing of it asks the rendering server.
@@ -141,7 +145,11 @@ func _build_plants(planting: MapPlanting) -> void:
 
 
 static func _planting_rules() -> Dictionary:
-	return JSON.parse_string(FileAccess.get_file_as_string(DATA_DIR.path_join("planting.json")))
+	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(DATA_DIR.path_join("planting.json")))
+	if not (parsed is Dictionary):
+		push_error("MaiMahiu: failed to parse planting.json")
+		return {}
+	return parsed
 
 
 ## The trees, bush, rocks and grass, planted around cameras and bikes.
@@ -348,6 +356,8 @@ static func _curve(points: Array) -> Curve3D:
 static func _unpack(file: String, size: int) -> PackedByteArray:
 	var packed: PackedByteArray = FileAccess.get_file_as_bytes(DATA_DIR.path_join(file))
 	var data: PackedByteArray = packed.decompress(size, FileAccess.COMPRESSION_DEFLATE)
+	if data.size() != size:
+		push_error("%s is missing or damaged; is Git LFS installed?" % file)
 	assert(data.size() == size, "%s is missing or damaged; is Git LFS installed?" % file)
 	return data
 

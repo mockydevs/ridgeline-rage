@@ -150,3 +150,22 @@ func test_feet_stay_where_they_are_put_in_a_fight() -> void:
 	await tree.process_frame
 	for one: Reaction in ones:
 		one.person.free()
+
+
+class NullVitalsDummy extends StaticBody3D:
+	var vitals: Vitals = null
+
+
+func test_null_vitals_and_tilted_cone_safe() -> void:
+	var me := _dummy(Vector3(800, 0, 0))
+	var blank := NullVitalsDummy.new()
+	blank.collision_layer = 2
+	_stand(blank, Vector3(800, 0, -0.7), Vector3(0.6, 1.8, 0.6))
+	var target := _dummy(Vector3(800, 0, -0.9))
+	me.rotation.x = deg_to_rad(35.0)
+	await tree.physics_frame
+	await tree.physics_frame
+	var melee := Melee.new()
+	_blow(melee, me)
+	check(target.vitals.health == 88.0, "tilted attacker should still hit inside horizontal cone: %s" % target.vitals.health)
+	_clear()

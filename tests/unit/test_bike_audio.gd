@@ -449,6 +449,15 @@ func _twelve() -> Array[WeakRef]:
 	return refs
 
 
+func test_rpm_mix_handles_nan_and_car_audio_safe_when_freed() -> void:
+	var mix: Array = BikeAudio.rpm_mix(NAN)
+	check(mix[0] == 0 and is_finite(float(mix[1])) and is_finite(float(mix[2])), "rpm_mix NaN safe: %s" % [mix])
+	var car_audio := CarAudio.new()
+	car_audio.crash(0.5)
+	car_audio.update(0.016)
+	car_audio.free()
+
+
 ## The audio thread releases stopped playbacks in its own time, which the fixed game step outruns.
 ## Without this they, and their streams, are still held when the run ends.
 func _let_audio_settle() -> void:

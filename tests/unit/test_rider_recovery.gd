@@ -140,3 +140,20 @@ func test_gets_up_from_twenty_falls() -> void:
 		rig.free_all()
 	for ground: StaticBody3D in grounds:
 		ground.free()
+
+
+func test_detached_recovery_and_ragdoll_guards() -> void:
+	var plain := RiderRecovery.new()
+	check_near(plain.ground(Vector3(1.0, 2.5, 3.0)), 2.5, 0.001, "detached ground returns point y")
+	check(plain.ground_normal(Vector3.ZERO).is_equal_approx(Vector3.UP), "detached normal returns up")
+
+	var motion := RiderMotionRecovery.new()
+	check(motion.hips_position().is_equal_approx(Vector3.ZERO), "hips_position before begin returns zero")
+
+	var ragdoll := RiderRagdoll.new()
+	check(ragdoll.pelvis_position().is_equal_approx(Vector3.ZERO), "empty ragdoll pelvis returns origin")
+	ragdoll.drive(null, Transform3D.IDENTITY)
+	ragdoll.free()
+
+	var leant: Transform3D = BikeBoarding.leant(Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3.ZERO), 1.0, 0.0)
+	check(leant.basis.is_finite(), "BikeBoarding.leant stays finite when bike faces X")

@@ -138,13 +138,13 @@ func add_peer() -> int:
 	if _peers.size() >= max_players:
 		return 0
 	var id: int = _next_peer_id
-	_next_peer_id += 1
-	if _next_peer_id > NetProtocol.MAX_PEER_ID:
-		_next_peer_id = 1
 	var tries: int = 0
-	while _peers.has(_next_peer_id) and tries < NetProtocol.MAX_PEER_ID:
-		_next_peer_id = (_next_peer_id % NetProtocol.MAX_PEER_ID) + 1
+	while _peers.has(id) and tries < NetProtocol.MAX_PEER_ID:
+		id = (id % NetProtocol.MAX_PEER_ID) + 1
 		tries += 1
+	if _peers.has(id):
+		return 0
+	_next_peer_id = (id % NetProtocol.MAX_PEER_ID) + 1
 	var win_pkts: Array[int] = []
 	win_pkts.resize(FLOOD_WINDOW_SECONDS)
 	win_pkts.fill(0)

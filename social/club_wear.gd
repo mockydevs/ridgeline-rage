@@ -8,9 +8,20 @@ static var _meshes: Dictionary = {}
 static var _cloths: Dictionary = {}
 
 
+static func _find_skeleton(who: Person) -> Skeleton3D:
+	if who == null or not is_instance_valid(who):
+		return null
+	var found: Array[Node] = who.find_children("*", "Skeleton3D", true, false)
+	return found[0] as Skeleton3D if not found.is_empty() else null
+
+
 static func hat(who: Person, kind: Hat, colour: Color) -> void:
-	var skeleton := who.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
+	var skeleton: Skeleton3D = _find_skeleton(who)
+	if skeleton == null:
+		return
 	var bone: int = skeleton.find_bone("Head")
+	if bone < 0:
+		return
 	var rest: Transform3D = skeleton.get_bone_global_rest(bone)
 	# Where the skull is differs from body to body: from the head's joint to the eyes tells its size.
 	var holds := BoneAttachment3D.new()
@@ -52,14 +63,26 @@ static func crown(skeleton: Skeleton3D) -> Vector3:
 
 ## A phone in the hand, its lamp on.
 static func phone(who: Person, side: int) -> void:
-	var skeleton := who.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
+	var skeleton: Skeleton3D = _find_skeleton(who)
+	if skeleton == null:
+		return
+	var hand_name: String = ["LeftHand", "RightHand"][clampi(side, 0, 1)]
+	var mid_name: String = ["LeftMiddleProximal", "RightMiddleProximal"][clampi(side, 0, 1)]
+	var hand_bone: int = skeleton.find_bone(hand_name)
+	var mid_bone: int = skeleton.find_bone(mid_name)
+	if hand_bone < 0 or mid_bone < 0:
+		return
 	var holds := BoneAttachment3D.new()
 	holds.name = "Phone"
-	holds.bone_name = ["LeftHand", "RightHand"][side]
+	holds.bone_name = hand_name
 	skeleton.add_child(holds)
-	var rest: Transform3D = skeleton.get_bone_global_rest(skeleton.find_bone(holds.bone_name))
-	var middle: Vector3 = skeleton.get_bone_global_rest(skeleton.find_bone(["LeftMiddleProximal", "RightMiddleProximal"][side])).origin
-	var along: Vector3 = (middle - rest.origin).normalized()
+	var rest: Transform3D = skeleton.get_bone_global_rest(hand_bone)
+	var middle: Vector3 = skeleton.get_bone_global_rest(mid_bone).origin
+	var diff: Vector3 = middle - rest.origin
+	if diff.length_squared() < 0.000001:
+		holds.queue_free()
+		return
+	var along: Vector3 = diff.normalized()
 	var out: Vector3 = Vector3.FORWARD.slide(along).normalized()
 	var turned := Basis(along.cross(out), along, out).orthonormalized()
 	var place := Transform3D(turned, middle + along * 0.045)

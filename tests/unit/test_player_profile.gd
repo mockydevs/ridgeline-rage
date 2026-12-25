@@ -133,3 +133,16 @@ func test_build_for_returns_a_copy() -> void:
 	build.number = 7
 	check(profile.build_for(&"nyati_650").number == 46, "editing the copy changes nothing saved")
 	check(profile.build_for(&"nope") == null, "unknown model")
+
+
+func test_invalid_utf8_rejected_cleanly() -> void:
+	var path: String = _path("bad_utf8")
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	file.store_buffer(PackedByteArray([0x80, 0xFF, 0xC0, 0xAF, 0xED, 0xA0, 0x80]))
+	file.close()
+	check(SafeFile.read(path).is_empty(), "SafeFile rejects invalid UTF-8")
+	check(SafeFile.read("").is_empty(), "SafeFile rejects empty path")
+	var g: GraphicsSettings = GraphicsSettings.load_from(path)
+	check(g.preset == GraphicsSettings.Preset.HIGH, "GraphicsSettings defaults on invalid UTF-8")
+	var p: PlayerProfile = PlayerProfile.load_from(path)
+	check(p.selected == PlayerProfile.DEFAULT_BIKE, "PlayerProfile defaults on invalid UTF-8")

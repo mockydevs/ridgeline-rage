@@ -237,3 +237,13 @@ func test_sampling_is_cheap() -> void:
 	print("     sample: %.1f us" % best)
 	check(best < 50.0, "one sample takes %.1f us" % best)
 	skeleton.free()
+
+
+func test_empty_motion_is_safe() -> void:
+	var skeleton: Skeleton3D = Rigs.make()
+	var empty := RiderMotion.new()
+	var sampled: Array[Transform3D] = player.sample(empty, 0.5, skeleton)
+	check(sampled.size() == skeleton.get_bone_count(), "empty clip returns rest pose")
+	var root: Transform3D = player.root_transform(empty, 0.5, skeleton)
+	check(root.is_equal_approx(Transform3D.IDENTITY), "empty clip returns identity root")
+	skeleton.free()

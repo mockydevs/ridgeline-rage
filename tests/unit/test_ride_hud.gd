@@ -198,6 +198,11 @@ func test_suspension_bars_follow_the_bike_spec_travel() -> void:
 	hud.free()
 
 
+func test_race_hud_clamps_negative_time_and_distance() -> void:
+	check(RaceHud.time_text(-0.5) == "0:00.0", "negative time clamped")
+	check(RaceHud.distance_text(-12.0) == "0 m", "negative distance clamped")
+
+
 func test_electric_bike_hides_the_gear() -> void:
 	var hud: RideHud = _hud()
 	var electric: BikeSpec = BikeSpec.new()

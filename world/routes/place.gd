@@ -81,13 +81,18 @@ static func from_dict(data: Dictionary) -> Place:
 	var pos := Vector3.ZERO
 	if pos_raw is Array and (pos_raw as Array).size() >= 3:
 		var arr: Array = pos_raw
-		pos = Vector3(float(arr[0]), float(arr[1]), float(arr[2]))
-	elif pos_raw is Vector3:
+		pos = Vector3(SafeFile.number(arr[0], 0.0), SafeFile.number(arr[1], 0.0), SafeFile.number(arr[2], 0.0))
+	elif pos_raw is Vector3 and (pos_raw as Vector3).is_finite():
 		pos = pos_raw
-	var minutes_val: float = maxf(float(data.get("minutes", 10.0)), 0.0)
-	var id_val := StringName(String(data.get("id", "")))
-	var name_val: String = String(data.get("name", ""))
-	var kind_val: Kind = parse_kind(String(data.get("kind", "view")))
-	var note_val: String = String(data.get("note", ""))
-	var discovered_val: bool = bool(data.get("discovered", false))
+	var minutes_val: float = maxf(SafeFile.number(data.get("minutes", 10.0), 10.0), 0.0)
+	var id_raw: Variant = data.get("id", "")
+	var id_val := StringName(String(id_raw)) if (id_raw is String or id_raw is StringName) else &""
+	var name_raw: Variant = data.get("name", "")
+	var name_val: String = String(name_raw) if (name_raw is String or name_raw is StringName) else ""
+	var kind_raw: Variant = data.get("kind", "view")
+	var kind_val: Kind = parse_kind(String(kind_raw) if (kind_raw is String or kind_raw is StringName) else "view")
+	var note_raw: Variant = data.get("note", "")
+	var note_val: String = String(note_raw) if (note_raw is String or note_raw is StringName) else ""
+	var discovered_raw: Variant = data.get("discovered", false)
+	var discovered_val: bool = discovered_raw if discovered_raw is bool else false
 	return make(id_val, name_val, kind_val, pos, minutes_val, note_val, discovered_val)

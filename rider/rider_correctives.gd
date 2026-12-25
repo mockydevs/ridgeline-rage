@@ -50,15 +50,19 @@ class Limb extends RefCounted:
 		upper = skeleton.find_bone(side + "Upper" + limb)
 		lower = skeleton.find_bone(side + "Lower" + limb)
 		tip = skeleton.find_bone(side + ("Hand" if arm else "Foot"))
+		bend = Shape.new(skeleton, StringName(("flex_elbow_" if arm else "flex_knee_") + side[0]))
+		swing = Shape.new(skeleton, StringName(("flex_shoulder_" if arm else "flex_hip_") + side[0]))
+		if upper < 0 or lower < 0 or tip < 0:
+			return
 		var a: Vector3 = skeleton.get_bone_global_rest(upper).origin
 		var b: Vector3 = skeleton.get_bone_global_rest(lower).origin
 		var c: Vector3 = skeleton.get_bone_global_rest(tip).origin
 		rest_bend = (b - a).angle_to(c - b)
 		rest_swing = atan2(a.z - b.z, a.y - b.y)
-		bend = Shape.new(skeleton, StringName(("flex_elbow_" if arm else "flex_knee_") + side[0]))
-		swing = Shape.new(skeleton, StringName(("flex_shoulder_" if arm else "flex_hip_") + side[0]))
 
 	func update(skeleton: Skeleton3D, into_rest: Basis, reference: float) -> Vector3:
+		if upper < 0 or lower < 0 or tip < 0:
+			return Vector3.ZERO
 		var a: Vector3 = skeleton.get_bone_global_pose(upper).origin
 		var b: Vector3 = skeleton.get_bone_global_pose(lower).origin
 		var c: Vector3 = skeleton.get_bone_global_pose(tip).origin
@@ -96,15 +100,19 @@ func refresh() -> void:
 	if _breath == null:
 		_bind_rig(skeleton)
 	_breath.put(breath_depth * (0.5 - 0.5 * cos(_time * TAU * breaths_per_minute / 60.0)))
+	if _hips < 0 or _chest < 0:
+		return
 	var pelvis: Basis = _into_rest(skeleton, _hips)
 	var torso: Basis = _into_rest(skeleton, _chest)
 	for i: int in 2:
 		var leg: Limb = _legs[i]
 		var thigh: Vector3 = leg.update(skeleton, pelvis, KNEE_REF)
-		leg.swing.put((atan2(-thigh.z, -thigh.y) - leg.rest_swing) / HIP_REF)
+		if thigh.length_squared() > 0.0:
+			leg.swing.put((atan2(-thigh.z, -thigh.y) - leg.rest_swing) / HIP_REF)
 		var arm: Limb = _arms[i]
 		var reach: Vector3 = arm.update(skeleton, torso, ELBOW_REF)
-		arm.swing.put(_shoulder(reach, -1.0 if i == 0 else 1.0))
+		if reach.length_squared() > 0.0:
+			arm.swing.put(_shoulder(reach, -1.0 if i == 0 else 1.0))
 
 
 func _into_rest(skeleton: Skeleton3D, anchor: int) -> Basis:

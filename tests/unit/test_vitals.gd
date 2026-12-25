@@ -30,3 +30,11 @@ func test_down_is_told_once() -> void:
 	check(vitals.is_down() and vitals.health == 0.0 and times.size() == 1, "down once, and does not heal")
 	vitals.restore()
 	check(vitals.health == Vitals.FULL, "whole again when restored")
+
+
+func test_nan_damage_and_delta_ignored() -> void:
+	var vitals := Vitals.new()
+	vitals.hit(25.0)
+	vitals.hit(NAN)
+	vitals.step(NAN)
+	check(is_finite(vitals.health) and vitals.health == 75.0, "NaN corrupted health: %s" % vitals.health)

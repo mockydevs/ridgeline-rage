@@ -159,7 +159,11 @@ func step(delta: float) -> bool:
 
 
 func hips_position() -> Vector3:
+	if not is_instance_valid(_skeleton):
+		return _figure.global_position if is_instance_valid(_figure) else Vector3.ZERO
 	var bone: int = _skeleton.find_bone("Hips")
+	if bone < 0:
+		return _skeleton.global_position
 	return _skeleton.global_transform * _skeleton.get_bone_global_pose(bone).origin
 
 
@@ -192,6 +196,8 @@ func _play(blend: float) -> void:
 func _ground_hands() -> void:
 	for side: String in ["Left", "Right"]:
 		var hand: int = _skeleton.find_bone(side + "Hand")
+		if hand < 0:
+			continue
 		var at: Vector3 = _node * _skeleton.get_bone_global_pose(hand).origin
 		var floor_y: float = ground(at) + HAND_CLEARANCE
 		if at.y < floor_y:
@@ -203,11 +209,15 @@ func _ground_hands() -> void:
 ## A boot the clip has planted stays on its spot, whatever blending and turning go on above it.
 func _hold_feet() -> void:
 	var count: int = clip.get("frame_count")
+	if count <= 0:
+		return
 	var frame: int = int(clip_time * 60.0)
-	frame = posmod(frame, count) if clip.get("loop") else mini(frame, count - 1)
+	frame = posmod(frame, count) if clip.get("loop") else clampi(frame, 0, count - 1)
 	for side: int in 2:
 		var name: String = "Left" if side == 0 else "Right"
 		var toes: int = _skeleton.find_bone(name + "Toes")
+		if toes < 0:
+			continue
 		var at: Vector3 = _node * _skeleton.get_bone_global_pose(toes).origin
 		var planted: bool = clip.call(&"planted", frame, side) and at.y - ground(at) < 0.16
 		if planted:
@@ -223,6 +233,8 @@ func _hold_feet() -> void:
 		if _correction[side].length_squared() < 1e-6 and over <= 0.0:
 			continue
 		var foot: int = _skeleton.find_bone(name + "Foot")
+		if foot < 0:
+			continue
 		var ankle: Vector3 = _node * _skeleton.get_bone_global_pose(foot).origin + _correction[side] + Vector3.UP * over
 		_reach(_skeleton.find_bone(name + "UpperLeg"), _skeleton.find_bone(name + "LowerLeg"), foot,
 				_node.affine_inverse() * ankle)
@@ -231,6 +243,8 @@ func _hold_feet() -> void:
 ## Two bone reach on the posed skeleton, keeping the joint bending the way it did and the end bone
 ## facing as it was. `target` is in skeleton space.
 func _reach(upper: int, lower: int, end: int, target: Vector3) -> void:
+	if upper < 0 or lower < 0 or end < 0:
+		return
 	var a: Vector3 = _skeleton.get_bone_global_pose(upper).origin
 	var b: Vector3 = _skeleton.get_bone_global_pose(lower).origin
 	var c: Vector3 = _skeleton.get_bone_global_pose(end).origin
@@ -239,10 +253,18 @@ func _reach(upper: int, lower: int, end: int, target: Vector3) -> void:
 	var second: float = b.distance_to(c)
 	var to: Vector3 = target - a
 	var length: float = clampf(to.length(), absf(first - second) + 0.001, (first + second) * 0.999)
+	if first < 1e-5 or second < 1e-5 or length < 1e-5:
+		return
 	var along: Vector3 = to.normalized()
+	if along.length_squared() < 1e-8:
+		along = (c - a).normalized()
 	var line: Vector3 = (c - a).normalized()
 	var bulge: Vector3 = (b - a) - line * (b - a).dot(line)
-	bulge = (bulge - along * bulge.dot(along)).normalized()
+	bulge = bulge - along * bulge.dot(along)
+	if bulge.length_squared() < 1e-8:
+		var fallback: Vector3 = Vector3.FORWARD if absf(along.z) < 0.9 else Vector3.RIGHT
+		bulge = fallback - along * fallback.dot(along)
+	bulge = bulge.normalized()
 	var cosine: float = clampf((first * first + length * length - second * second) / (2.0 * first * length), -1.0, 1.0)
 	var mid: Vector3 = a + (along * cosine + bulge * sqrt(1.0 - cosine * cosine)) * first
 	_aim(upper, b - a, mid - a)
@@ -302,6 +324,8 @@ func _turn_towards(target: Vector3, delta: float) -> void:
 ## Shaking the fall out of the helmet, on the first strides.
 func _shake_head() -> void:
 	var bone: int = _skeleton.find_bone("Head")
+	if bone < 0:
+		return
 	var size: float = sin(PI * clampf((_time - 0.03) / 0.3, 0.0, 1.0))
 	var up: Vector3 = _skeleton.get_bone_global_pose(bone).basis.inverse() * Vector3.UP
 	_skeleton.set_bone_pose_rotation(bone, _skeleton.get_bone_pose_rotation(bone)

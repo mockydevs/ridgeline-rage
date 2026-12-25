@@ -82,8 +82,10 @@ func show_state(state: BikeState, throttle: float, brake: float, surface_id: Str
 
 	rpm_bar.value = state.rpm
 	dial.show_revs(state.rpm / maxf(rpm_bar.max_value, 1.0))
-	rpm_warning = state.rpm >= _red_rpm
-	rpm_bar.add_theme_stylebox_override("fill", _fill_red if rpm_warning else _fill_normal)
+	var warn: bool = state.rpm >= _red_rpm
+	if warn != rpm_warning:
+		rpm_warning = warn
+		rpm_bar.add_theme_stylebox_override("fill", _fill_red if rpm_warning else _fill_normal)
 
 	throttle_bar.value = clampf(throttle, 0.0, 1.0) * 100.0
 	brake_bar.value = clampf(brake, 0.0, 1.0) * 100.0

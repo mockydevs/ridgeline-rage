@@ -81,8 +81,9 @@ func forward_speed() -> float:
 
 ## Weight of the people in it, kg: more of them sink it deeper.
 func set_load(kilos: float) -> void:
-	mass = 850.0 + kilos
-	center_of_mass = Vector3(0.0, (850.0 * 0.32 + kilos * 0.7) / mass, 0.25 * 850.0 / mass)
+	var safe_kilos: float = maxf(kilos, 0.0) if is_finite(kilos) else 0.0
+	mass = 850.0 + safe_kilos
+	center_of_mass = Vector3(0.0, (850.0 * 0.32 + safe_kilos * 0.7) / mass, 0.25 * 850.0 / mass)
 
 
 ## Puts it at rest, floating or lying, bow along -z of `at`.
@@ -109,7 +110,10 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 	var side: Vector3 = frame.basis.x
 	for i: int in _columns.size():
 		var foot: Vector3 = frame * _columns[i]
-		var under: float = float(water.call(foot)) - foot.y
+		var surface_y: float = float(water.call(foot))
+		if not is_finite(surface_y):
+			continue
+		var under: float = surface_y - foot.y
 		if under <= 0.0:
 			continue
 		afloat += 1.0 / _columns.size()
@@ -126,7 +130,8 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 		force -= side * (across * 40.0 + across * absf(across) * 60.0) * minf(wet * 5.0, 1.5)
 		state.apply_force(force, foot - frame.origin)
 	var screw: Vector3 = frame * Vector3(0.0, -0.25, length * 0.5 + 0.15)
-	engine_wet = float(water.call(screw)) > screw.y
+	var screw_surface: float = float(water.call(screw))
+	engine_wet = is_finite(screw_surface) and screw_surface > screw.y
 	if not engine_wet:
 		return
 	var way: Vector3 = forward.rotated(frame.basis.y, turned)

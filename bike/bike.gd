@@ -467,7 +467,7 @@ func _wheel(state: PhysicsDirectBodyState3D, wheel: WheelProbe, heading: Vector3
 				# Leaned over, the tyre needs its grip for the side: the rider brakes more gently.
 				most = lerpf(most, Balance.BRAKE_SLIP_LEANED[assist],
 						smoothstep(Balance.BRAKE_LEAN_FROM, Balance.BRAKE_LEAN_FULL, absf(balance.lean_target)))
-				if wheel.kappa < -most * peak:
+				if wheel.kappa * signf(vx) < -most * peak:
 					braking = 0.0
 			wheel.spin += (torque_in - force.y * radius) / spin_inertia * h
 			# Brakes and rolling drag only ever slow the wheel, never turn it backwards.

@@ -45,8 +45,10 @@ func show_car(car: Car, throttle: float, brake: float, lamps: CarLamps) -> void:
 	small_label.text = "%s km/h   %s" % [speed_label.text, gear_label.text]
 	rpm_bar.value = car.drivetrain.rpm
 	dial.show_revs(car.drivetrain.rpm / maxf(rpm_bar.max_value, 1.0))
-	rpm_warning = car.drivetrain.rpm >= _redline * RED_ZONE_FRACTION
-	rpm_bar.add_theme_stylebox_override("fill", _fill_red if rpm_warning else _fill_normal)
+	var warn: bool = car.drivetrain.rpm >= _redline * RED_ZONE_FRACTION
+	if warn != rpm_warning:
+		rpm_warning = warn
+		rpm_bar.add_theme_stylebox_override("fill", _fill_red if rpm_warning else _fill_normal)
 	throttle_bar.value = clampf(throttle, 0.0, 1.0) * 100.0
 	brake_bar.value = clampf(brake, 0.0, 1.0) * 100.0
 	var surface: StringName = car.wheels[Car.RL].surface_id

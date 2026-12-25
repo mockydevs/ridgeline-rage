@@ -132,6 +132,8 @@ func sample(motion: RiderMotion, time: float, skeleton: Skeleton3D) -> Array[Tra
 	# (retargeting and, with ik, the leg solve), so a call normally only blends two stored frames.
 	# The only allocation is the returned array.
 	var rig: Rig = _rig(skeleton)
+	if motion == null or motion.frame_count <= 0:
+		return rig.rest.duplicate()
 	var count: int = motion.frame_count
 	var at: float = time * RiderMotion.FPS
 	var first: int
@@ -345,6 +347,8 @@ func rebase(pose: Array[Transform3D], skeleton: Skeleton3D, move: Transform3D) -
 
 ## Where the clip has carried the rider, relative to where it started.
 func root_transform(motion: RiderMotion, time: float, skeleton: Skeleton3D) -> Transform3D:
+	if motion == null or motion.frame_count <= 0 or motion.root.is_empty():
+		return Transform3D.IDENTITY
 	var at: float = time * RiderMotion.FPS
 	var cycles: float = 0.0
 	if motion.loop:

@@ -8,16 +8,22 @@ const PUFFS: int = 14
 const LIFE: float = 0.55 ## s
 
 static var _puff: QuadMesh
+static var _sound: AudioStream
+static var _sound_checked: bool = false
 
 
 static func play(bike: Bike, point: Vector3, impulse: Vector3) -> void:
 	var at: Vector3 = bike.global_transform.affine_inverse() * point
 	var strength: float = clampf(impulse.length() / 130.0, 0.2, 1.0)
-	if ResourceLoader.exists(SOUND):
+	if not _sound_checked:
+		_sound_checked = true
+		if ResourceLoader.exists(SOUND):
+			_sound = load(SOUND) as AudioStream
+	if _sound != null:
 		BikeAudio.ensure_buses()
 		var thud := AudioStreamPlayer3D.new()
 		thud.name = "HitSound"
-		thud.stream = load(SOUND)
+		thud.stream = _sound
 		thud.bus = &"Impacts"
 		thud.unit_size = 6.0
 		thud.max_distance = 80.0

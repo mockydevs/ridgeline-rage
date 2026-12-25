@@ -23,7 +23,7 @@ func follow(hub_world: Vector3, up: Vector3, dt: float) -> bool:
 	if needed <= 0.0:
 		return false
 	point = hub_world + up * below
-	compression_velocity = clampf((needed - compression) / dt, -MAX_CLOSING_SPEED, MAX_CLOSING_SPEED)
+	compression_velocity = clampf((needed - compression) / maxf(dt, 0.0001), -MAX_CLOSING_SPEED, MAX_CLOSING_SPEED)
 	compression = needed
 	return true
 
@@ -69,7 +69,7 @@ func sense(space: PhysicsDirectSpaceState3D, hub_world: Vector3, up: Vector3, fo
 		_depths[i] = 0.0
 	point = point_sum / total
 	normal = normal_sum.normalized()
-	compression_velocity = clampf((best - compression) / dt, -MAX_CLOSING_SPEED, MAX_CLOSING_SPEED)
+	compression_velocity = clampf((best - compression) / maxf(dt, 0.0001), -MAX_CLOSING_SPEED, MAX_CLOSING_SPEED)
 	compression = best
 	contact = true
 	var facing: float = up.dot(normal)

@@ -161,3 +161,40 @@ func test_a_hard_landing_drops_the_chin_more_than_a_soft_one() -> void:
 	print("  chin %.2f rad after a soft landing, %.2f after a hard one" % [chins[0], chins[1]])
 	check(chins[1] > chins[0] * 1.8, "the hard landing is felt")
 	check(chins[1] < 0.4, "and stays within a neck")
+
+
+func test_reactions_and_figure_guard_invalid_inputs_and_teardown() -> void:
+	var reactions := RiderReactions.new()
+	reactions.reset(4, 0.1)
+	reactions.hit(Vector3(0.0, 1.0, 0.0), Vector3(NAN, 0.0, 0.0), Vector3.ZERO, 5.0)
+	reactions.hit(Vector3(INF, 1.0, 0.0), Vector3(50.0, 0.0, 0.0), Vector3.ZERO, 5.0)
+	reactions.update(-0.2, 0.3, 8.0, Vector3.ZERO, 1.0, 0.0, true, Vector3.ZERO)
+	check(reactions.sway.is_finite() and reactions.nod.is_finite() and is_finite(reactions.dab), "invalid hit and negative dt stay finite")
+
+	var rig: Rig = _riding(10.0)
+	rig.bike.free()
+	rig.figure.update_pose(1.0 / 60.0)
+	rig.figure.apply_hit(Vector3.ZERO, Vector3(20.0, 0.0, 0.0))
+	rig.figure.on_crash()
+	check(rig.figure.ragdoll == null, "crash after bike freed does not spawn ragdoll")
+	rig.figure.free()
+
+	var bare := Skeleton3D.new()
+	bare.add_bone("Root")
+	var correctives := RiderCorrectives.new()
+	bare.add_child(correctives)
+	correctives.refresh()
+	correctives.free()
+	bare.free()
+
+	var reflexes := RiderReflexes.new()
+	var pelvis := RigidBody3D.new()
+	var chest := RigidBody3D.new()
+	var head := RigidBody3D.new()
+	reflexes.start([Basis.IDENTITY, Basis.IDENTITY, Basis.IDENTITY, Basis.IDENTITY, Basis.IDENTITY, Basis.IDENTITY,
+		Basis.IDENTITY, Basis.IDENTITY, Basis.IDENTITY, Basis.IDENTITY, Basis.IDENTITY], [Vector3.LEFT, Vector3.RIGHT], Vector3.ZERO, 1)
+	reflexes.update(-0.1, pelvis, chest, head)
+	check(reflexes.height == INF and reflexes.time == 0.0, "detached pelvis and negative dt are safe")
+	pelvis.free()
+	chest.free()
+	head.free()
