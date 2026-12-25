@@ -646,7 +646,11 @@ def front_posts(m, shell, lip):
             return [a+o, a+o*.15, a+d, b-d, b+o*.15, b+o]
         windows.sweep(m, [section(a, b, o) for (a, b), o in zip(bend, outs)], soft("pillar"))
         # the screen's rubber runs on up past the bend into the headlining
-        tube(m,[lower[0]+out*.15,upper[0]+out*.15,upper[0]+out*.15+V(s*.012,.03,.02)],.007,soft("rubber"))
+        run = [lower[0]+out*.15,upper[0]+out*.15,upper[0]+out*.15+V(s*.012,.03,.02)]
+        if "posts" in shell.spec:
+            # round with the moulding: run straight on, it stands off it as a second post
+            run = [row[0]+o*.15 for row, o in zip(bend[:9], outs)]
+        tube(m,run,.007,soft("rubber"))
         # A moulded triangular sail closes the lower corner against the door top.
         a = lower[1]
         c = a.lerp(upper[1], .31)
