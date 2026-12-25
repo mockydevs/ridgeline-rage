@@ -112,10 +112,10 @@ def interior(m, b, c):
 
 
 def plates_and_mirrors(m, b, c, lod):
-    lift = c.get("plate_lift", 0.028)
-    modern.plate(m, b, True, c["plate_front"], c["index"], lift)
+    plate = c.get("plate_fn", modern.plate)
+    plate(m, b, True, c["plate_front"], c["index"])
     if c["plate_rear"] is not None:
-        modern.plate(m, b, False, c["plate_rear"], c["index"], lift)
+        plate(m, b, False, c["plate_rear"], c["index"])
     if c["mirror"]:
         z, y = c["mirror"]
         c.get("mirror_fn", modern.car_mirror)(m, b, z, y, lod, c.get("mirror_tag", "paint"))

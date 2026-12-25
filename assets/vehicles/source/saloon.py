@@ -11,10 +11,10 @@ from mathutils.bvhtree import BVHTree
 
 import modern
 import modern_cars as cars
-from kit import V, table
+from kit import Mesh, V, table
 from modern import half
 
-Z0, Z1 = -2.28, 2.47
+Z0, Z1 = -2.28, 2.41
 AXLES, WHEEL_Y, ARCH = (-1.41, 1.41), 0.34, 0.38
 WELL = 0.57  # how far in the wheel wells go
 
@@ -51,22 +51,22 @@ def curve(points):
 # ------------------------------------------------------------ the car's lines
 
 # the roof, bonnet and boot lid along the middle
-TOP = curve([(Z0, 0.712), (-2.24, 0.756), (-2.16, 0.788), (-1.95, 0.836), (-1.60, 0.902), (-1.25, 0.950),
+TOP = curve([(Z0, 0.752), (-2.24, 0.795), (-2.16, 0.826), (-1.95, 0.868), (-1.60, 0.920), (-1.25, 0.957),
              (-1.00, 0.986), (-0.75, 1.122), (-0.50, 1.255), (-0.25, 1.364), (-0.02, 1.424), (0.30, 1.450),
-             (0.62, 1.449), (0.92, 1.424), (1.20, 1.360), (1.50, 1.245), (1.78, 1.136), (1.97, 1.108),
-             (2.20, 1.100), (2.36, 1.116), (2.42, 1.102), (Z1, 1.052)])
+             (0.62, 1.449), (0.92, 1.424), (1.20, 1.360), (1.50, 1.245), (1.77, 1.138), (1.95, 1.110),
+             (2.15, 1.101), (2.30, 1.115), (2.36, 1.103), (Z1, 1.056)])
 # the foot of the side windows, the crest of the wings
-BELT = curve([(Z0, 0.678), (-2.16, 0.748), (-1.95, 0.794), (-1.60, 0.858), (-1.25, 0.902), (-0.95, 0.928),
-              (-0.40, 0.934), (0.40, 0.948), (1.20, 0.984), (1.70, 1.028), (2.10, 1.058), (2.36, 1.074),
-              (Z1, 1.015)])
+BELT = curve([(Z0, 0.718), (-2.16, 0.787), (-1.95, 0.827), (-1.60, 0.878), (-1.25, 0.912), (-0.95, 0.930),
+              (-0.40, 0.934), (0.40, 0.948), (1.20, 0.984), (1.70, 1.028), (2.06, 1.058), (2.30, 1.073),
+              (Z1, 1.018)])
 # the shoulder line
-SHOULDER = curve([(Z0, 0.585), (-2.10, 0.672), (-1.80, 0.752), (-1.41, 0.808), (-0.90, 0.832), (0.40, 0.858),
-                  (1.41, 0.895), (2.00, 0.925), (2.36, 0.932), (Z1, 0.900)])
-SILL = curve([(Z0, 0.285), (-2.14, 0.225), (-1.90, 0.200), (1.80, 0.208), (2.15, 0.270), (Z1, 0.375)])
+SHOULDER = curve([(Z0, 0.618), (-2.10, 0.705), (-1.80, 0.772), (-1.41, 0.815), (-0.90, 0.832), (0.40, 0.858),
+                  (1.41, 0.895), (1.96, 0.924), (2.30, 0.932), (Z1, 0.902)])
+SILL = curve([(Z0, 0.292), (-2.14, 0.228), (-1.90, 0.200), (1.80, 0.215), (2.09, 0.300), (Z1, 0.400)])
 # half the width at the shoulder
 WIDTH = curve([(Z0, 0.745), (-2.20, 0.800), (-2.02, 0.860), (-1.75, 0.903), (-1.41, 0.920), (-0.90, 0.910),
-               (0.20, 0.908), (1.00, 0.914), (1.41, 0.920), (1.90, 0.903), (2.20, 0.872), (2.38, 0.830),
-               (Z1, 0.775)])
+               (0.20, 0.908), (1.00, 0.914), (1.41, 0.920), (1.86, 0.903), (2.15, 0.872), (2.32, 0.830),
+               (Z1, 0.778)])
 # how far the foot of the glass stands in from the widest point
 INSET = curve([(Z0, 0.115), (-1.60, 0.098), (-0.95, 0.072), (1.70, 0.074), (Z1, 0.085)])
 # half the width of the roof at the head of the glass
@@ -74,10 +74,10 @@ ROOF = curve([(-1.00, 0.705), (-0.50, 0.648), (0.00, 0.612), (0.60, 0.608), (1.1
               (1.76, 0.690)])
 # the side's section under the shoulder: how far in, from the sill (0) to the shoulder (1)
 FLANK = curve([(0.0, -0.092), (0.035, -0.052), (0.10, -0.026), (0.22, -0.010), (0.31, -0.012), (0.54, -0.043),
-               (0.70, -0.040), (0.85, -0.016), (0.945, -0.003), (1.0, 0.0)])
+               (0.70, -0.040), (0.85, -0.022), (0.945, -0.008), (1.0, 0.0)])
 # how far the two ends stand back: by height, and towards the corners
-NOSE = curve([(0.20, 0.080), (0.30, 0.022), (0.43, 0.000), (0.56, 0.000), (0.66, 0.016), (0.76, 0.040),
-              (1.2, 0.040)])
+NOSE = curve([(0.20, 0.048), (0.30, 0.010), (0.43, 0.000), (0.58, 0.000), (0.69, 0.008), (0.79, 0.028),
+              (1.2, 0.030)])
 TAIL = curve([(0.28, 0.105), (0.43, 0.030), (0.60, 0.000), (0.74, 0.010), (0.90, 0.036), (1.00, 0.022),
               (1.12, 0.034), (1.3, 0.04)])
 NOSE_REACH, TAIL_REACH = 0.66, 0.56
@@ -98,14 +98,14 @@ def quad_bezier(a, c, b, t):
 
 
 # where the points of the side lie between the lower edge and the shoulder
-FLANK_T = (0.0, 0.035, 0.11, 0.22, 0.32, 0.54, 0.70, 0.85, 0.945, 1.0)
-N_LEDGE, N_GLASS, N_EDGE, N_ROOF = 2, 3, 3, 6
+FLANK_T = (0.0, 0.035, 0.11, 0.22, 0.32, 0.43, 0.54, 0.70, 0.85, 0.945, 1.0)
+N_LEDGE, N_GLASS, N_EDGE, N_ROOF = 2, 4, 3, 6
 
 
 class Saloon(modern.Body):
     def __init__(self, c, lod):
         super().__init__(c, lod)
-        self.covers = []  # the clear covers of the lamps, as rows of points
+        self.gaps = []
 
     # -------------------------------------------------------- one half cross-section
 
@@ -140,8 +140,8 @@ class Saloon(modern.Body):
             pts.append((self.side_x(z, y, sill, shoulder), y))
         xb = w - INSET(z)
         ledge_from, crest = (pts[-1][0], shoulder), (xb, belt)
-        control = (w - 0.030, shoulder + min(0.028, (belt - shoulder) * 0.4))
-        pts += [quad_bezier(ledge_from, control, crest, i / N_LEDGE) for i in range(1, N_LEDGE + 1)]
+        lit = (ledge_from[0] - 0.022, shoulder + min(0.022, (belt - shoulder) * 0.5))
+        pts += [lit, crest]
 
         high = top - belt
         g = smoothstep((high - 0.065) / 0.24)
@@ -168,11 +168,11 @@ class Saloon(modern.Body):
         i_glass = i_belt + N_GLASS
         i_edge = i_glass + N_EDGE
         sill = SILL(z)
-        mid = p[i_side + 5]
+        mid = p[i_side + 6]
         belt, glass, edge = p[i_belt], p[i_glass], p[i_edge]
         rows = [(0.0, sill), (p[i_side][0] - 0.03, sill), (p[i_side + 2][0], sill + 0.03), (p[i_side + 3][0], sill + 0.09),
                 mid, p[i_sh], belt, (belt[0] - 0.012, belt[1] + 0.016),
-                ((belt[0] + glass[0]) / 2, (belt[1] + glass[1]) / 2), glass, edge, p[i_edge + 2], p[i_edge + 4], p[-1]]
+                ((belt[0] + glass[0]) / 2, (belt[1] + glass[1]) / 2), glass, edge, p[i_edge + 2], p[i_edge + 3], p[-1]]
         floor = self.arch(z) if arches else -1.0
         return [[x, max(y, floor) if i < 7 else y] for i, (x, y) in enumerate(rows)]
 
@@ -180,7 +180,7 @@ class Saloon(modern.Body):
 
     def stations(self):
         density = self.c.get("density", 1.0)
-        step = 0.105 / density
+        step = 0.088 / density
         keys = {}
         for end, s in ((Z0, 1), (Z1, -1)):
             for d in (0.0, 0.012, 0.035, 0.068, 0.108, 0.16, 0.23):
@@ -257,7 +257,7 @@ class Saloon(modern.Body):
 
         for a, b in zip(cols, cols[1:]):
             for j in range(len(a) - 1):
-                tag = "black" if j < 3 else "paint"
+                tag = "gloss" if j < 3 else "paint"
                 quad = [a[j], a[j + 1], b[j + 1], b[j]]
                 face(quad, tag)
                 face([mirrored(p) for p in quad[::-1]], tag)
@@ -410,15 +410,45 @@ class Saloon(modern.Body):
                 self.T.append([[ids[0], ids[2], ids[3]], wall])
             self.refresh()
 
-    def groove(self, view, pts, width=0.0055, depth=0.008, sides=(1, -1)):
-        """A panel gap: narrow, with depth, dark at the bottom."""
-        dense = [pts[0]]
-        for a, b in zip(pts, pts[1:]):
-            k = max(1, int(math.hypot(b[0] - a[0], b[1] - a[1]) / 0.40))
-            dense += [(mix(a[0], b[0], (i + 1) / k), mix(a[1], b[1], (i + 1) / k)) for i in range(k)]
-        left, right = modern.ribbon(dense, width)
-        quads = [[left[i], left[i + 1], right[i + 1], right[i]] for i in range(len(dense) - 1)]
-        self.recess(view, quads, depth, "gloss", "gloss", sides=sides, straight=False)
+    def gap(self, view, pts, sides=(1, -1)):
+        """Notes a panel gap; lay_gaps draws them all once the skin is finished."""
+        self.gaps += [(view, pts, side) for side in sides]
+
+    def lay_gaps(self, ring, width=0.0055, lift=0.0022):
+        """Unbroken dark strips a constant way off the finished skin: (the body's, the door's)."""
+        body, leaf = Mesh(), Mesh()
+        dark = lambda p, c, n: (0.0, 0.0)
+        for view, pts, side in self.gaps:
+            run = []
+            for a, b in zip(pts, pts[1:]):
+                k = max(1, int(math.ceil(math.hypot(b[0] - a[0], b[1] - a[1]) / 0.008)))
+                run += [(mix(a[0], b[0], i / k), mix(a[1], b[1], i / k)) for i in range(k)]
+            run.append(pts[-1])
+            on = []
+            for a, b in run:
+                p, n = self.hit(view, a, b, side)
+                if not self.missed:
+                    on.append((p + n * lift, n))
+            # points a straight piece would pass close by are left out
+            keep = [0]
+            for i in range(2, len(on)):
+                a, b = on[keep[-1]][0], on[i][0]
+                along = (b - a).normalized()
+                if (b - a).length > 0.09 or any((on[k][0] - a).cross(along).length > 0.0007 for k in range(keep[-1] + 1, i)):
+                    keep.append(i - 1)
+            keep.append(len(on) - 1)
+            on = [on[k] for k in keep]
+            edges = []
+            for i, (p, n) in enumerate(on):
+                along = on[min(i + 1, len(on) - 1)][0] - on[max(i - 1, 0)][0]
+                across = n.cross(along).normalized() * width * 0.5
+                edges.append((p + across, p - across))
+            for i in range(len(on) - 1):
+                mid = (on[i][0] + on[i + 1][0]) / 2
+                swings = mid.x > 0.3 and (inside_ring(ring, mid) or off_ring(ring, mid) < 0.006)
+                m = leaf if swings else body
+                m.quad(edges[i][0], edges[i + 1][0], edges[i + 1][1], edges[i][1], "gap", dark, out=on[i][1] + on[i + 1][1])
+        return body, leaf
 
     def patch(self, view, upper, lower, n=10, m=4, side=1):
         """Rows of points on the skin between two lines, for a lamp's cover."""
@@ -431,6 +461,20 @@ class Saloon(modern.Body):
                 row.append((p, normal))
             rows.append(row)
         return rows
+
+
+def off_ring(ring, p):
+    best = 9.0
+    for a, b in zip(ring, ring[1:] + ring[:1]):
+        dz, dy = b[0] - a[0], b[1] - a[1]
+        f = max(0.0, min(1.0, ((p.z - a[0]) * dz + (p.y - a[1]) * dy) / (dz * dz + dy * dy or 1.0)))
+        best = min(best, math.hypot(p.z - a[0] - dz * f, p.y - a[1] - dy * f))
+    return best
+
+
+def inside_ring(ring, p):
+    """Within a convex outline given anticlockwise in (z, y)."""
+    return all((b[0] - a[0]) * (p.y - a[1]) - (b[1] - a[1]) * (p.z - a[0]) >= 0 for a, b in zip(ring, ring[1:] + ring[:1]))
 
 
 def ring_of(upper, lower):
@@ -496,14 +540,14 @@ SALOON = dict(
     top=_densely(TOP), belt=_densely(BELT), sill=_densely(SILL), width=_densely(WIDTH),
     roof_width=[(Z0, 0.70), (-1.0, 0.70), (0.0, 0.61), (1.1, 0.60), (Z1, 0.70)],
     arches=tuple((a, WHEEL_Y, ARCH) for a in AXLES),
-    seat_seg=1, lining_step=0.34,
+    seat_seg=1, lining_step=0.5,
     windows=[(-0.93, -0.19, 0.335, 0.335), (0.425, 0.425, 1.03, 1.48)],
     screen=(-1.0, -0.18), rear_screen=(1.05, 1.70),
     cabin=(-0.90, 1.35), dash=-0.76, mirror=(-0.80, 0.985),
     people=[(0.40, 0.52, 0.05, "driver", 64), (-0.38, 0.54, 0.85, "p", 19)], apart=True,
     wipers=((0.58, -0.945, 0.05, -0.79), (0.0, -0.95, -0.52, -0.80)),
     plate_front=0.470, plate_rear=0.758, lamp_at=(0.58, 0.65), arch_tag=None,
-    body_class=Saloon, shut_lines=_no_lines,
+    body_class=Saloon, shut_lines=_no_lines, door_edge=0.012,
 )
 
 
@@ -529,32 +573,34 @@ def lens_unit(m, b, view, x, y, radius, side):
     n = (n + b.towards(view, side) * 2.0).normalized()
     across = V(0, 1, 0).cross(n).normalized()
     up = n.cross(across)
-    axis = [across * math.cos(t * math.pi / 8) + up * math.sin(t * math.pi / 8) for t in range(16)]
+    axis = [across * math.cos(t * math.pi / 6) + up * math.sin(t * math.pi / 6) for t in range(12)]
     prev = None
     for r, z, tag in ((1.05, 0.0, None), (1.0, 0.016, "gunmetal"), (0.86, 0.019, "chrome"), (0.66, 0.012, "gloss"),
                       (0.48, 0.017, "tint"), (0.24, 0.022, "light_front")):
         ring = [p + n * z + d * (r * radius) for d in axis]
         if prev:
-            for i in range(16):
+            for i in range(12):
                 m.quad(prev[i - 1], prev[i], ring[i], ring[i - 1], *modern.look(tag), out=n)
         prev = ring
     m.face([m.v(q) for q in prev], *modern.look("light_front"), out=n)
 
 
 # the lamps' outlines: front view and back view, (x, y), the right one
-HEAD_UP = [(0.345, 0.664), (0.55, 0.693), (0.73, 0.713), (0.845, 0.718)]
-HEAD_LOW = [(0.385, 0.610), (0.58, 0.612), (0.73, 0.636), (0.845, 0.698)]
+HEAD_UP = [(0.345, 0.698), (0.55, 0.727), (0.73, 0.747), (0.845, 0.752)]
+HEAD_LOW = [(0.385, 0.644), (0.58, 0.646), (0.73, 0.670), (0.845, 0.732)]
 TAIL_UP = [(0.345, 0.985), (0.56, 1.000), (0.76, 0.999), (0.885, 0.978)]
 TAIL_LOW = [(0.385, 0.912), (0.56, 0.898), (0.74, 0.894), (0.885, 0.928)]
 
-GRILLE = [(-0.318, 0.640), (0.318, 0.640), (0.405, 0.598), (0.300, 0.540), (-0.300, 0.540), (-0.405, 0.598)]
+GRILLE = [(-0.318, 0.665), (0.318, 0.665), (0.405, 0.622), (0.300, 0.550), (-0.300, 0.550), (-0.405, 0.622)]
 INTAKE = [(-0.505, 0.390), (0.505, 0.390), (0.575, 0.345), (0.455, 0.262), (-0.455, 0.262), (-0.575, 0.345)]
 FOG = [(0.625, 0.385), (0.775, 0.412), (0.770, 0.345), (0.665, 0.322)]
 PLATE_WELL = [(-0.305, 0.678), (0.305, 0.678), (0.335, 0.842), (-0.335, 0.842)]
-EXHAUST_X, EXHAUST_Y = 0.50, 0.388
+EXHAUST_X, EXHAUST_Y = 0.50, 0.466
 
 # the clear covers of the lamps, for the game to give them their own glass
 COVERS = []
+# the panel gaps: the body's and the door's
+GAPS = []
 
 
 def cover(b, view, upper, lower):
@@ -573,35 +619,47 @@ def covers_mesh(mesh_type):
     return m
 
 
+def plate(m, b, front_, y, index):
+    """The shared plate, its backing black: the shared swatch turns brown this low down."""
+    made = Mesh()
+    modern.plate(made, b, front_, y, index, 0.022)
+    black = modern.flat("gloss")(None, None, None)
+    base = len(m.verts)
+    m.verts.extend(made.verts)
+    for k, (ids, mat, uvs) in enumerate(made.faces):
+        m.faces.append(([base + i for i in ids], mat, uvs if k == 0 else [black] * len(ids)))
+
+
 def front(m, b):
     del COVERS[:]
     cover(b, "front", HEAD_UP, HEAD_LOW)
     # panel gaps round the bonnet, before anything is sunk into the nose
-    b.groove("top", [(0.600, -2.175), (0.690, -1.93), (0.752, -1.55), (0.765, -1.035)])
-    b.groove("top", [(-0.766, -1.035), (-0.40, -1.028), (0.0, -1.025), (0.40, -1.028), (0.766, -1.035)], sides=(1,))
-    b.groove("top", [(-0.601, -2.175), (-0.35, -2.195), (0.0, -2.205), (0.35, -2.195), (0.601, -2.175)], sides=(1,))
-    b.groove("side", [(-2.02, 0.655), (-1.90, 0.668), (-1.745, 0.655)])
+    b.gap("top", [(0.600, -2.175), (0.690, -1.93), (0.752, -1.55), (0.765, -1.035)])
+    b.gap("top", [(-0.766, -1.035), (-0.40, -1.028), (0.0, -1.025), (0.40, -1.028), (0.766, -1.035)], sides=(1,))
+    b.gap("top", [(-0.601, -2.175), (-0.35, -2.195), (0.0, -2.205), (0.35, -2.195), (0.601, -2.175)], sides=(1,))
+    # the bumper's joint, from the arch to the lamp
+    b.gap("side", [(-1.775, 0.660), (-1.90, 0.690), (-2.03, 0.722)])
 
     b.recess("front", [ring_of(HEAD_UP, HEAD_LOW)], 0.034, "gloss", "gloss", sides=(1, -1), straight=False)
     b.recess("front", [GRILLE], 0.040, "gloss", "gloss")
     b.recess("front", [INTAKE], 0.055, "gloss", "gloss")
     b.recess("front", [FOG], 0.028, "gloss", "gloss", sides=(1, -1), straight=False)
     # the black lip under the bumper, round to the arches
-    b.cut_many("front", [[(-0.99, 0.10), (0.99, 0.10), (0.99, 0.252), (-0.99, 0.252)]], "gloss")
+    b.cut_many("front", [[(-0.99, 0.10), (0.99, 0.10), (0.99, 0.261), (-0.99, 0.261)]], "gloss")
     for side in (1, -1):
-        b.cut_many("side", [[(-2.45, 0.10), (-1.76, 0.10), (-1.76, 0.266), (-2.45, 0.252)]], "gloss", side)
+        b.cut_many("side", [[(-2.45, 0.10), (-1.76, 0.10), (-1.76, 0.272), (-2.45, 0.261)]], "gloss", side)
 
-    b.line("front", [(0.365, 0.652), (0.55, 0.676), (0.72, 0.695), (0.815, 0.705)], 0.014, "drl", 0.008)
-    b.line("front", [(0.365, 0.636), (0.55, 0.652)], 0.005, "alloy", 0.006)
+    b.line("front", [(0.365, 0.686), (0.55, 0.710), (0.72, 0.729), (0.815, 0.739)], 0.014, "drl", 0.008)
+    b.line("front", [(0.365, 0.670), (0.55, 0.686)], 0.005, "alloy", 0.006)
     for side in (1, -1):
-        lens_unit(m, b, "front", 0.575, 0.645, 0.026, side)
-        lens_unit(m, b, "front", 0.662, 0.655, 0.026, side)
-    b.line("front", [(0.62, 0.620), (0.73, 0.642), (0.805, 0.678)], 0.011, "turn", 0.008)
+        lens_unit(m, b, "front", 0.575, 0.679, 0.026, side)
+        lens_unit(m, b, "front", 0.662, 0.689, 0.026, side)
+    b.line("front", [(0.62, 0.654), (0.73, 0.676), (0.805, 0.712)], 0.011, "turn", 0.008)
 
     b.line("front", closed(grown(GRILLE, 0.008)), 0.009, "alloy", 0.003, sides=(1,))
-    for y, half_ in ((0.565, 0.325), (0.590, 0.372), (0.615, 0.350)):
+    for y, half_ in ((0.580, 0.335), (0.610, 0.378), (0.640, 0.370)):
         b.line("front", [(-half_, y), (0.0, y), (half_, y)], 0.007, "gunmetal", 0.016, sides=(1,))
-    modern.emblem(b, "front", "duara", 0.0, 0.675, 0.046, 0.006)
+    modern.emblem(b, "front", "duara", 0.0, 0.705, 0.048, 0.006)
     b.line("front", [(0.655, 0.360), (0.750, 0.378)], 0.013, "alloy", 0.008)
 
 
@@ -609,34 +667,37 @@ def rear(m, b):
     cover(b, "back", TAIL_UP, TAIL_LOW)
     lamp = ring_of(TAIL_UP, TAIL_LOW)
     # the boot lid's gaps
-    b.groove("top", [(0.665, 1.83), (0.690, 2.10), (0.668, 2.36)])
-    b.groove("top", [(-0.667, 1.83), (0.0, 1.835), (0.667, 1.83)], sides=(1,))
-    b.groove("back", [(0.335, 1.030), (0.338, 0.90), (0.365, 0.665), (0.335, 0.648)])
-    b.groove("back", [(-0.337, 0.648), (0.0, 0.648), (0.337, 0.648)], sides=(1,))
-    b.groove("side", [(1.775, 0.660), (2.02, 0.780), (2.22, 0.885), (2.34, 0.900)])
+    b.gap("top", [(0.665, 1.83), (0.690, 2.06), (0.668, 2.30)])
+    b.gap("top", [(-0.667, 1.83), (0.0, 1.835), (0.667, 1.83)], sides=(1,))
+    b.gap("back", [(0.335, 1.030), (0.338, 0.90), (0.365, 0.665), (0.335, 0.648)])
+    b.gap("side", [(1.780, 0.662), (1.93, 0.675), (2.03, 0.735), (2.085, 0.915)])
+    b.gap("back", [(-0.337, 0.648), (0.0, 0.648), (0.337, 0.648)], sides=(1,))
 
     b.recess("back", [lamp], 0.024, "gloss", "gloss", sides=(1, -1), straight=False)
     for side in (1, -1):
-        b.cut_many("side", [[(2.075, 0.968), (2.335, 0.988), (2.335, 0.906), (2.21, 0.915)]], "light_brake", side)
+        b.cut_many("side", [[(2.03, 0.964), (2.34, 0.992), (2.34, 0.912), (2.17, 0.915)]], "light_brake", side)
     b.recess("back", [PLATE_WELL], 0.022, "paint", "paint")
     b.recess("back", [[(-0.33, 0.958), (0.33, 0.958), (0.33, 0.992), (-0.33, 0.992)]], 0.012, "gloss", "gloss")
     # the dark lower part of the bumper
-    b.cut_many("back", [[(-0.99, 0.15), (0.99, 0.15), (0.99, 0.497), (-0.99, 0.497)]], "gloss")
+    b.cut_many("back", [[(-0.80, 0.15), (0.80, 0.15), (0.80, 0.525), (-0.80, 0.525)]], "gloss")
     for side in (1, -1):
-        b.cut_many("side", [[(1.70, 0.10), (2.55, 0.10), (2.55, 0.497), (1.70, 0.318)]], "gloss", side)
-    pipe = [(EXHAUST_X + 0.095 * math.cos(a), EXHAUST_Y + 0.043 * math.sin(a)) for a in (2 * math.pi * i / 12 for i in range(12))]
-    b.recess("back", [pipe], 0.060, "black", "black", sides=(1, -1))
+        b.cut_many("side", [[(1.70, 0.10), (2.55, 0.10), (2.55, 0.525), (2.14, 0.525), (1.70, 0.318)]], "gloss", side)
+    pipe = [(EXHAUST_X + 0.092 * math.cos(a), EXHAUST_Y + 0.036 * math.sin(a)) for a in (2 * math.pi * i / 12 for i in range(12))]
+    b.recess("back", [pipe], 0.060, "gloss", "gloss", sides=(1, -1))
 
     b.line("back", [(0.375, 0.972), (0.56, 0.984), (0.76, 0.982), (0.865, 0.968)], 0.016, "light_brake", 0.007)
     b.line("back", [(0.405, 0.924), (0.56, 0.914), (0.74, 0.911), (0.860, 0.932)], 0.016, "light_brake", 0.007)
     b.line("back", [(0.62, 0.947), (0.83, 0.950)], 0.013, "turn", 0.007)
     b.line("back", [(-0.315, 0.975), (0.0, 0.977), (0.315, 0.975)], 0.008, "light_brake", 0.005, sides=(1,))
-    b.line("back", [(-0.56, 0.497), (0.0, 0.497), (0.56, 0.497)], 0.009, "alloy", 0.004, sides=(1,))
-    b.line("back", [(0.66, 0.545), (0.80, 0.552)], 0.022, "light_brake", 0.005)
+    b.line("back", [(-0.56, 0.528), (0.0, 0.528), (0.56, 0.528)], 0.009, "alloy", 0.004, sides=(1,))
+    b.line("back", [(0.66, 0.578), (0.80, 0.584)], 0.022, "light_brake", 0.005)
     for side in (1, -1):
-        rim = [b.surface("back", x, y, 0.006, side)[0] for x, y in grown(pipe, 0.004)]
-        m.tube(closed(rim), 0.011, 6, *modern.look("alloy"), caps=False)
+        rim = [b.surface("back", x, y, 0.001, side)[0] for x, y in grown(pipe, 0.003)]
+        m.tube(closed(rim), 0.008, 6, *modern.look("alloy"), caps=False)
     flanks(m, b)
+    import door
+    del GAPS[:]
+    GAPS.extend(b.lay_gaps(door.outline("saloon", b)))
 
 
 def flanks(m, b):
@@ -645,8 +706,8 @@ def flanks(m, b):
 
     def over(z):
         return b.section(z)[9][1] + 0.032
-    b.groove("side", closed(door.outline("saloon", b)))
-    b.groove("side", [(0.375, 0.370), (0.975, 0.370), (0.980, 0.455), (1.025, 0.585), (1.115, 0.695), (1.27, 0.800),
+    b.gap("side", closed(door.outline("saloon", b)))
+    b.gap("side", [(0.375, 0.370), (0.975, 0.370), (0.980, 0.455), (1.025, 0.585), (1.115, 0.695), (1.27, 0.800),
                       (1.44, 0.885), (1.525, 0.995), (1.40, 1.120)] + [(z, over(z)) for z in (1.10, 0.76, 0.42)])
     for z, y in ((0.14, 0.820), (1.08, 0.842)):
         slot = [(z - 0.095, y - 0.006), (z - 0.075, y - 0.020), (z + 0.075, y - 0.018), (z + 0.095, y - 0.003),
@@ -654,10 +715,10 @@ def flanks(m, b):
         b.recess("side", [slot], 0.009, "gloss", "gloss", sides=(1, -1))
         b.line("side", [(z - 0.078, y + 0.001), (z + 0.078, y + 0.003)], 0.024, "paint", 0.008)
         b.line("side", [(z - 0.070, y + 0.010), (z + 0.070, y + 0.012)], 0.004, "alloy", 0.010)
-    b.groove("side", closed([(1.66, 0.835), (1.69, 0.805), (1.77, 0.812), (1.79, 0.84), (1.785, 0.90), (1.76, 0.918),
+    b.gap("side", closed([(1.66, 0.835), (1.69, 0.805), (1.77, 0.812), (1.79, 0.84), (1.785, 0.90), (1.76, 0.918),
                              (1.68, 0.912), (1.66, 0.89)]), sides=(-1,))
     for outline in window_outlines(b):
-        b.line("side", closed(grown(outline, 0.004)), 0.012, "alloy", 0.004)
+        b.line("side", closed(grown(outline, 0.003)), 0.008, "alloy", 0.004)
 
 
 def mirror(m, b, z, y, lod, tag="paint"):
@@ -687,4 +748,4 @@ def mirror(m, b, z, y, lod, tag="paint"):
         m.box(head + V(side * 0.012, -0.012, -0.068), (0.11, 0.011, 0.008), mat, tex)
 
 
-SALOON.update(front=front, rear=rear, mirror_fn=mirror, plate_lift=0.022)
+SALOON.update(front=front, rear=rear, mirror_fn=mirror, plate_fn=plate)

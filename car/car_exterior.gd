@@ -4,6 +4,7 @@ extends RefCounted
 const CloseWheel = preload("res://car/close_wheel.gd")
 const DIR := "res://assets/vehicles/surfaces/"
 const DARK := Color(0.014, 0.017, 0.022)
+const GAPS_DARK_TO := 15.0 ## m
 const SATIN := Color(0.36, 0.40, 0.44)
 const BRIGHT := Color(0.73, 0.76, 0.78)
 
@@ -23,6 +24,10 @@ static func attach(view: CarView, car: Car) -> void:
 	# The saloon's lamps sit in pockets, under clear covers of their own.
 	var covers := scene.find_child("Covers", true, false) as MeshInstance3D
 	var cover_mesh: Mesh = covers.mesh if covers != null else null
+	var gaps: Array[Mesh] = []
+	for label: String in ["Gaps", "Gaps_Door"]:
+		var found := scene.find_child(label, true, false) as MeshInstance3D
+		gaps.append(found.mesh if found != null else null)
 	scene.free()
 	var overrides: Array[Material] = []
 	for i in body.mesh.get_surface_count():
@@ -33,7 +38,7 @@ static func attach(view: CarView, car: Car) -> void:
 		body.set_surface_override_material(i, overrides[i])
 	for lamp: MeshInstance3D in view._reverse:
 		var side := signf(lamp.position.x)
-		lamp.position = Vector3(side * 0.67, 0.904, 2.724) if pickup else Vector3(side * 0.47, 0.948, 2.411)
+		lamp.position = Vector3(side * 0.67, 0.904, 2.724) if pickup else Vector3(side * 0.47, 0.948, 2.351)
 		lamp.scale = Vector3(0.68, 0.35, 0.8)
 		lamp.rotation.y = side * (0.0 if pickup else 0.12)
 	var cover := SurfaceTool.new()
@@ -62,6 +67,10 @@ static func attach(view: CarView, car: Car) -> void:
 			if body.mesh.surface_get_material(i).resource_name == "paint":
 				painted = body.get_surface_override_material(i)
 		view.take_door(leaf, painted)
+	if gaps[0] != null:
+		_gaps(body, gaps[0], Vector3.ZERO, car.spec.paint)
+	if gaps[1] != null and leaf != null:
+		_gaps(leaf, gaps[1], -leaf.position, car.spec.paint)
 	var lens := StandardMaterial3D.new()
 	lens.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	lens.albedo_color = Color(0.48, 0.67, 0.78, 0.12)
@@ -86,6 +95,26 @@ static func attach(view: CarView, car: Car) -> void:
 		CloseWheel.fit(wheel as MeshInstance3D, pickup)
 		_rim(wheel, pickup, alloy)
 	_plate(body, pickup, alloy)
+
+
+## Panel gaps: dark near to, only a shade darker than the paint from further off, where a line
+## thinner than a pixel would break into dashes.
+static func _gaps(parent: Node3D, mesh: Mesh, at: Vector3, paint: Color) -> void:
+	var shades: Array[Color] = [paint.darkened(0.93), paint.darkened(0.45)]
+	for i in 2:
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = shades[i]
+		mat.roughness = 0.6
+		mat.metallic_specular = 0.2
+		var strips := MeshInstance3D.new()
+		strips.name = ["GapsNear", "GapsFar"][i]
+		strips.mesh = mesh
+		strips.material_override = mat
+		strips.position = at
+		strips.visibility_range_begin = 0.0 if i == 0 else GAPS_DARK_TO
+		strips.visibility_range_end = GAPS_DARK_TO if i == 0 else CarView.LOD_NEAR
+		strips.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		parent.add_child(strips)
 
 
 static func _mount(parent: Node3D, tool: SurfaceTool, material: Material, label: String) -> void:
@@ -215,7 +244,7 @@ static func _plate(body: MeshInstance3D, pickup: bool, material: Material) -> vo
 			var badge := Vector3(0, 0.115 if pickup else 0.127, 0)
 			if not pickup:
 				# the saloon's lid stands back above the pocket the plate sits in
-				badge.z = -0.02
+				badge.z = -0.013
 			_ring(tool, badge, 0, 0.047, 0.003, DARK, 40)
 			_ring(tool, badge + Vector3.BACK * 0.004, 0.038, 0.045, 0.003, BRIGHT, 40)
 			_ring(tool, badge + Vector3(0.008, 0, 0.005), 0.020, 0.026, 0.002, BRIGHT, 32)
@@ -223,7 +252,7 @@ static func _plate(body: MeshInstance3D, pickup: bool, material: Material) -> vo
 		_mount(body, tool, material, label)
 		var fixings := body.get_node(label) as Node3D
 		if rear:
-			fixings.position = Vector3(0, 0.92, 2.734) if pickup else Vector3(0, 0.758, 2.456)
+			fixings.position = Vector3(0, 0.92, 2.734) if pickup else Vector3(0, 0.758, 2.396)
 		else:
 			fixings.rotation.y = PI
 			fixings.position = Vector3(0, 0.8, -2.601) if pickup else Vector3(0, 0.47, -2.301)

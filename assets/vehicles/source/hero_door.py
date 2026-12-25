@@ -64,8 +64,15 @@ def build(name, cfg):
             out[i] += n
     out = [n.normalized() for n in out]
 
-    lining(goes, panel, out, cfg)
-    frame(stays, panel, out, ring, name, b)
+    # A body with gaps and recesses cut into it has edges inside the door too: only those along the
+    # door's own outline get walls and jambs.
+    near = cfg.get("door_edge")
+
+    def outer_edge(p, q):
+        return near is None or all(off_ring(ring, v) < near for v in (p, q))
+
+    lining(goes, panel, out, cfg, outer_edge)
+    frame(stays, panel, out, ring, name, b, outer_edge)
     hinge = door.hinge(name, b)
     card(goes, name, cfg, b)
     for idx, mat, uvs in held["mirrors"].faces:
@@ -80,7 +87,17 @@ def build(name, cfg):
     return stays, goes, hinge, handle, cut
 
 
-def lining(into, panel, out, cfg):
+def off_ring(ring, v):
+    """How far a point is from the door's outline, seen from the side."""
+    best = 9.0
+    for a, b in zip(ring, ring[1:] + ring[:1]):
+        dz, dy = b[0] - a[0], b[1] - a[1]
+        t = max(0.0, min(1.0, ((v.z - a[0]) * dz + (v.y - a[1]) * dy) / (dz * dz + dy * dy or 1.0)))
+        best = min(best, math.hypot(v.z - a[0] - dz * t, v.y - a[1] - dy * t))
+    return best
+
+
+def lining(into, panel, out, cfg, outer_edge):
     """The inner side of the door's skin and glass, and the walls that make a solid of it."""
     glass, firm = [], []
     for face in panel.faces:
@@ -98,6 +115,10 @@ def lining(into, panel, out, cfg):
     outline = {(min(a, b), max(a, b)) for a, b in door.edges_once(panel, panel.faces)}
     for a, b in door.edges_once(panel, firm):
         p, q = panel.verts[a], panel.verts[b]
+        # the foot of a window in the door is an edge too, between glass and skin
+        glazed = any(a in f[0] and b in f[0] for f in glass)
+        if not glazed and not outer_edge(p, q):
+            continue
         away = (q - p).cross(out[a] + out[b])
         mat, tex = PAINT if (min(a, b), max(a, b)) in outline else RUBBER
         into.quad(p, q, q - out[b] * 0.028, p - out[a] * 0.028, mat, tex, out=away)
@@ -120,12 +141,13 @@ def loop_of(edges):
     return best
 
 
-def frame(into, panel, out, ring, name, b):
+def frame(into, panel, out, ring, name, b, outer_edge):
     """The opening in the body: jambs and sill in the body's paint, the rubber seal, a step plate."""
     edges = door.edges_once(panel, panel.faces)
     middle = V(0, sum(p[1] for p in ring) / len(ring), sum(p[0] for p in ring) / len(ring))
     # the jambs run straight in towards the cabin: following the skin's curve they fold over
     deep = V(-0.075, 0, 0)
+    edges = [(a, c) for a, c in edges if outer_edge(panel.verts[a], panel.verts[c])]
     for a, c in edges:
         p, q = panel.verts[a], panel.verts[c]
         away = middle - (p + q) / 2

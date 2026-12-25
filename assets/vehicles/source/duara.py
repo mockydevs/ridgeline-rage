@@ -119,6 +119,8 @@ if __name__ == "__main__":
         if name == "saloon":
             # the lamps' clear covers, a node of their own: the game gives them their glass
             export.to_object("Covers", saloon.covers_mesh(kit.Mesh))
+            for label, gaps in zip(("Gaps", "Gaps_Door"), saloon.GAPS):
+                export.to_object(label, gaps)
         export.write(os.path.join(OUT,name+".glb"))
         for axis, label in ((-1, "front"), (1, "rear")):
             plate = [mesh.verts[i] for f in mesh.faces for i in f[0]]
