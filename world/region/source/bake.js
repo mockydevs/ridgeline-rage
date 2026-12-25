@@ -74,6 +74,22 @@ for (const i of beds.touched) {
 	const x = i % W, z = (i / W) | 0, j = (z >> 1) * (W / 2) + (x >> 1);
 	if (!(x & 1) && !(z & 1)) base[j] = Math.round((base[j] - place.ground.stream * (1 - smooth(1, 8, beds.dist[i]))) / COARSE_STEP) * COARSE_STEP;
 }
+// --- dams: a hollow with a bank all round it, so that the water stands level ---
+const ponds = geo.ways.filter(w => w.pond && (place.ground.ponds || 0) > 0 && w.points.every(p => inside(p[0], p[1]))).map(w => ({ points: resample([...w.points], 3).map(p => ({ x: p[0], z: p[1] })) }));
+const within = (ring, x, z) => { let odd = false; for (let i = 0, k = ring.length - 1; i < ring.length; k = i++) if (ring[i].z > z !== ring[k].z > z && x < (ring[k].x - ring[i].x) * (z - ring[i].z) / (ring[k].z - ring[i].z) + ring[i].x) odd = !odd; return odd; };
+const BANK = 26, shores = corridor(ponds, BANK), shore = new Float32Array(W * D).fill(99); // m from the water's edge, below 0 in it
+for (const pond of ponds) {
+	const rim = pond.points.map(p => base[(row(p.z) >> 1) * (W / 2) + (col(p.x) >> 1)]).sort((a, b) => a - b);
+	pond.level = Math.round(rim[(rim.length * 0.35) | 0] * 4) / 4;
+	const xs = pond.points.map(p => p.x), zs = pond.points.map(p => p.z);
+	for (let z = row(Math.min(...zs) - BANK) & ~1; z <= row(Math.max(...zs) + BANK); z += 2) for (let x = col(Math.min(...xs) - BANK) & ~1; x <= col(Math.max(...xs) + BANK); x += 2) {
+		const i = z * W + x, j = (z >> 1) * (W / 2) + (x >> 1), wet = within(pond.points, x - HX, z - HZ), d = Math.min(shores.dist[i], BANK);
+		if (!wet && d >= BANK) continue;
+		const from = base[j], to = wet ? pond.level - 0.12 - place.ground.ponds * smooth(0, 16, d) : Math.max(pond.level + 0.05 + 0.5 * smooth(0, 9, d), Math.min(from, pond.level + 0.05 + d * 0.16));
+		base[j] = Math.round(lerp(to, from, wet ? 0 : smooth(9, BANK, d)) / COARSE_STEP) * COARSE_STEP;
+		for (const k of [i, i + 1, i + W, i + W + 1]) shore[k] = wet ? -d : d;
+	}
+}
 const plain = doubled(base, W / 2, D / 2), height = plain.slice();
 
 // --- what the ground is made of ---
@@ -94,6 +110,7 @@ const steepness = i => {
 const slope = new Float32Array(W * D);
 const cover = Buffer.alloc(W * D * 4), clearOf = new Float32Array(W * D).fill(99), dirtEdge = new Float32Array(W * D).fill(99), tarEdge = new Float32Array(W * D).fill(99);
 const look = place.ground, soilA = SLOT[look.soil[0]], soilB = SLOT[look.soil[1]];
+const streamside = look.riverine ? corridor(streams, 50) : null;
 const patches = field((x, z) => fbm(x / 60, z / 60, seed + 20)), thickets = field((x, z) => fbm(x / 70, z / 70, seed + 22)), mottle = field((x, z) => noise(x / 13, z / 13, seed + 21));
 for (let i = 0; i < W * D; i++) {
 	const x = i % W, z = (i / W) | 0, wx = x - HX, wz = z - HZ, s = slope[i] = steepness(i);
@@ -105,7 +122,11 @@ for (let i = 0; i < W * D; i++) {
 	else setGround(i, soilA, soilB, smooth(-0.25, 0.3, patch + 0.35 * mottle(wx, wz)));
 	// Bush: in the gullies and on broken slopes, thin on the open ground, none on the faces.
 	const bush = look.bush[0] + look.bush[1] * smooth(0.12, 0.5, s) + 0.3 * smooth(0.5, 2, wet) + 0.9 * thickets(wx, wz);
-	cover[i * 4] = Math.round(clamp(bush, 0, 1) * (1 - smooth(0.75, 1.1, s)) * 15) * 17;
+	// Along the streams, dry or not, the roots find water: a ribbon of thicket and trees through open grass.
+	const banks = look.riverine ? look.riverine * (1 - smooth(6, 34 + 14 * patch, streamside.dist[i])) : 0;
+	const beside = smooth(2, 20, shore[i]); // game keeps the ground bare round its water
+	cover[i * 4] = Math.round(clamp(Math.max(bush, banks), 0, 1) * beside * (1 - smooth(0.75, 1.1, s)) * 15) * 17;
+	if (shore[i] < 14) setGround(i, shore[i] < 1.5 ? DUST : soilB, shore[i] < 1.5 ? DUST : soilA, smooth(3, 14, shore[i] + 5 * patch));
 }
 for (const i of beds.touched) if (beds.dist[i] < 3.5 && slope[i] < 0.8) setGround(i, GRAVEL, DUST, 0.3 + 0.5 * noise((i % W) / 6, ((i / W) | 0) / 6, seed + 24));
 log('surfaces');
@@ -148,10 +169,39 @@ log(`${roads.length} roads, ${streams.length} streams`);
 
 // --- the trail ---
 const grid = buildGrid(geo, size);
+// The shortest way by road through some points, as [x, z] every 4 m.
+function along(through) {
+	const nodes = new Map(), key = p => Math.round(p[0] * 2) + ',' + Math.round(p[1] * 2);
+	const node = p => { const k = key(p); if (!nodes.has(k)) nodes.set(k, { at: p, to: [] }); return nodes.get(k); };
+	for (const w of geo.ways) if (ROADS[w.road] && !ROADS[w.road].paint) for (let i = 0; i + 1 < w.points.length; i++) {
+		const [a, b] = [w.points[i], w.points[i + 1]];
+		if (!inside(a[0], a[1]) || !inside(b[0], b[1])) continue;
+		const n = node(a), m = node(b), d = Math.hypot(a[0] - b[0], a[1] - b[1]);
+		n.to.push([m, d]); m.to.push([n, d]);
+	}
+	const all = [...nodes.values()], near = p => all.reduce((a, b) => Math.hypot(a.at[0] - p[0], a.at[1] - p[1]) < Math.hypot(b.at[0] - p[0], b.at[1] - p[1]) ? a : b);
+	const points = [];
+	for (let i = 0; i + 1 < through.length; i++) {
+		const from = near(through[i]), goal = near(through[i + 1]), cost = new Map([[from, 0]]), came = new Map(), open = new Set([from]);
+		while (open.size) {
+			let n = null;
+			for (const o of open) if (!n || cost.get(o) < cost.get(n)) n = o;
+			if (n === goal) break;
+			open.delete(n);
+			for (const [m, d] of n.to) if (cost.get(n) + d < (cost.get(m) ?? Infinity)) { cost.set(m, cost.get(n) + d); came.set(m, n); open.add(m); }
+		}
+		if (!cost.has(goal)) throw new Error('no road to ' + through[i + 1]);
+		const leg = [];
+		for (let n = goal; n; n = n === from ? null : came.get(n)) leg.unshift(n.at);
+		points.push(...(points.length ? leg.slice(1) : leg));
+	}
+	return resample(points, 4);
+}
 const roadAt = (x, z) => { const v = onRoad[postAt(x, z)]; return Number.isNaN(v) ? null : v; };
 const before = height.slice(), groundAt = (x, z) => sample(before, x, z);
 const T = place.trail;
-const line = meander(route(grid, T.through, T.steep), seed + 30, T.meander ?? 6, []);
+// Where nobody may leave the tracks the line follows them.
+const line = T.on_roads ? along(T.through) : meander(route(grid, T.through, T.steep), seed + 30, T.meander ?? 6, []);
 const main = design(line, groundAt, roadAt, { half: T.half, seed: seed + 31, maxDown: T.down, maxUp: T.up });
 const nearest = at => main.reduce((best, p, i) => Math.hypot(p.x - at[0], p.z - at[1]) < Math.hypot(main[best].x - at[0], main[best].z - at[1]) ? i : best, 0);
 const cuts = (place.shortcuts || []).map(s => [nearest(s.from), nearest(s.to)]);
@@ -264,6 +314,7 @@ fs.writeFileSync(path.join(OUT, 'map.json'), JSON.stringify({
 	block: BLOCK, across: ACROSS, blocks, far: { ...FAR, columns: fw, rows: fd },
 	zones, trail, shortcuts: shortcuts.map((t, n) => ({ from: cuts[n][0], to: cuts[n][1], points: path3(t) })),
 	jumps: extras.jumps.map(j => ({ s: lengthTo(trail, j.s), height: j.height })), dips: extras.dips.map(s => lengthTo(trail, s)),
+	...(ponds.length ? { ponds: ponds.map(p => ({ level: p.level, points: p.points.map(q => [r2(q.x), r2(q.z)]) })) } : {}),
 	roads: whole, buildings: geo.ways.filter(w => w.building).map(middle).filter(p => inside(p[0], p[1])),
 }) + '\n');
 run(pictures);

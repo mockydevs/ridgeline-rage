@@ -2,11 +2,12 @@
 
 An open-world adventure in Kenya. Ride, drive and explore real places, from the cliffs of the Rift Valley to the streets of Kisumu, Mombasa and Nairobi, and choose for yourself what to do there: travel, work, meet people, watch animals, race or fight. Built with Godot 4.8. Free and open source.
 
-**Status: early prototype.** The open world is the goal, not yet the game you can download. Today there are two real places, the Mai Mahiu escarpment and the gorge of Hell's Gate, where you can ride, drive and race three computer rivals. Cities, more places and the journeys between them are being added step by step: [the open world](docs/TEMBEA_KENYA.md) says where the game is going, and the [game plan](docs/GAME_PLAN.md) holds the details.
+**Status: early prototype.** The open world is the goal, not yet the game you can download. Today there are three real places, the Mai Mahiu escarpment, the gorge of Hell's Gate and Nairobi National Park, where you can ride and drive; in the first two you can race three computer rivals. Cities, more places and the journeys between them are being added step by step: [the open world](docs/TEMBEA_KENYA.md) says where the game is going, and the [game plan](docs/GAME_PLAN.md) holds the details.
 
 ## What works today
 - **The Mai Mahiu escarpment**: a 4.7 km trail that drops 421 m, on land built from real height and map data, through the green bush, tall grass and boulders that grow there
 - **Hell's Gate gorge**: 5.1 km from the dry plain down between red cliffs, on the real shape of the land; race it, ride it freely or drive it
+- **Nairobi National Park**: 4 x 4 km of plains with the city's towers on the horizon; drive the game tracks past prides of lions and herds of zebra, and stay in the car
 - **A race against three computer rivals**, each with their own character, who ride by the same physics as you: easy, normal or hard
 - **Basic combat**: punch, kick, shove and block at speed
 - **Traffic on the real roads**: more than twenty kinds of lorry, bus, matatu, car and pickup, most of them modern, that keep left, crawl uphill and react to you

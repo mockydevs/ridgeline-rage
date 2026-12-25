@@ -10,7 +10,7 @@ func test_every_way_is_a_real_road_and_leads_back() -> void:
 		check(Journeys.WAYS[one["by"]]["by"] == way and Journeys.WAYS[one["by"]]["to"] == one["from"], "%s leads back" % way)
 	for place: StringName in Journeys.TITLES:
 		check(ResourceLoader.exists("res://assets/journeys/%s.jpg" % place), "a picture of %s" % place)
-	for place: StringName in [&"mai_mahiu", &"hells_gate"]:
+	for place: StringName in [&"mai_mahiu", &"hells_gate", &"nairobi_park"]:
 		var map := RideMap.new(place)
 		tree.root.add_child(map.node)
 		await tree.process_frame
@@ -22,7 +22,7 @@ func test_every_way_is_a_real_road_and_leads_back() -> void:
 			var out: Vector2 = Journeys.outward(end)
 			check(Vector2(pose[0].x, pose[0].z).distance_to(end) < 200.0, "%s: arrives near its end, %s" % [way, pose[0]])
 			check(map.inside(pose[0], Journeys.EDGE + 5.0), "%s: well on the map" % way)
-			check(map.surface_at(pose[0]).id in [&"tarmac", &"murram", &"dirt", &"gravel"], "%s: on the road, not on %s" % [way, map.surface_at(pose[0]).id])
+			check(map.surface_at(pose[0]).id in [&"tarmac", &"murram", &"dry_murram", &"dirt", &"gravel"], "%s: on the road, not on %s" % [way, map.surface_at(pose[0]).id])
 			check(Journeys.ahead(place, pose[0], pose[1] * 10.0) == &"", "%s: not sent away on arrival" % way)
 			check(Journeys.ahead(place, pose[0], -pose[1] * 10.0) == way, "%s: announced to who turns round" % way)
 			var edge := Vector3(end.x, 0.0, end.y) - Vector3(out.x, 0.0, out.y) * 20.0

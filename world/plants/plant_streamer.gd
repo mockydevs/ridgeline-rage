@@ -90,11 +90,20 @@ func _on_node_added(node: Node) -> void:
 ## Takes away everything growing in some circles (x, z, radius) and keeps it away. Tiles already
 ## planted there are made again as they are next wanted.
 func clear_ground(circles: PackedVector3Array) -> void:
+	_change_ground(planting.clearings, circles)
+
+
+## Makes the grass short and thin towards the middle of some circles (x, z, radius), as where animals lie.
+func wear_ground(circles: PackedVector3Array) -> void:
+	_change_ground(planting.worn, circles)
+
+
+func _change_ground(list: PackedVector3Array, circles: PackedVector3Array) -> void:
 	_finish_crew()
 	for record: _Record in _tiles.values():
 		_wait(record)
 		_take(record)
-	planting.clearings.append_array(circles)
+	list.append_array(circles)
 	for record: _Record in _tiles.values():
 		for spot: Vector3 in circles:
 			if record.rect.grow(spot.z).has_point(Vector2(spot.x, spot.y)):
