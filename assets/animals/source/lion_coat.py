@@ -88,7 +88,7 @@ def paint_head(colour, p, normal, part, seed, tones):
     off = np.array((0.800, 0.715, 0.570))
     jaw = part == CAT.PARTS.index("jaw")
     pads = kit.smooth(0.002, -0.022, d + wob * 1.2) * kit.smooth(0.092, 0.140, s + wob * 2) * ~jaw
-    chin = kit.smooth(0.100, 0.145, s + wob * 2) * kit.smooth(-0.088, -0.062, d + wob) * jaw
+    chin = (0.45 + 0.55 * kit.smooth(0.030, 0.100, s + wob * 2)) * jaw
     throat = kit.smooth(-0.094, -0.112, d + wob) * kit.smooth(-0.01, 0.050, s)
     colour = mix(colour, off, np.maximum(np.maximum(pads, chin * 0.85), throat * (0.0 if hasattr(CAT, "mane_masses") else 0.35)))
     # pale above the eye, and the pale patch under it
@@ -135,7 +135,7 @@ def paint_head(colour, p, normal, part, seed, tones):
     crease, t = kit.polyline(np.stack([s, d], 1), [(cs + 0.004, cd - 0.014), (0.062, -0.010), (0.052, -0.058)])
     colour = mix(colour, np.array(tones["back"]) * 0.60, kit.smooth(0.008, 0.002, crease + wob * 0.5) * 0.35 * ((x > 0.028) & (x < 0.075)) * (1 - 0.5 * t))
     # inside the mouth: what faces down on the upper side and up on the jaw
-    roof = skin & (facing < -0.60) & (d < -0.030) & (s > 0.03) & (s < 0.155) & (x < 0.030)
+    roof = skin & (facing < -0.60) & (d < -0.030) & (d > -0.070) & (s > 0.03) & (s < 0.155) & (x < 0.030)  # not the throat
     floor = jaw & (facing > 0.55) & (s > -0.01) & (s < 0.140) & (x < 0.030)
     lip = jaw & (facing > 0.55) & (s > -0.01) & (s < 0.150) & (x >= 0.030) & (x < 0.056)
     colour = mix(colour, DARK, lip * 0.88)  # the lower lip's line, not mouth red, at the sides
