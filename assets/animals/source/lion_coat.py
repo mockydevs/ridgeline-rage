@@ -12,13 +12,13 @@ ANIMAL = __import__(build.ARGS[0])
 CAT = ANIMAL.CAT
 
 # one coat per seed: tawny, pale sandy, dusky
-COATS = [{"base": (0.665, 0.495, 0.300), "back": (0.505, 0.350, 0.205), "belly": (0.845, 0.750, 0.585)},
-         {"base": (0.735, 0.585, 0.385), "back": (0.600, 0.450, 0.280), "belly": (0.885, 0.815, 0.675)},
-         {"base": (0.575, 0.440, 0.295), "back": (0.400, 0.295, 0.200), "belly": (0.790, 0.700, 0.560)}]
+COATS = [{"base": (0.640, 0.500, 0.340), "back": (0.480, 0.355, 0.235), "belly": (0.830, 0.755, 0.625)},
+         {"base": (0.700, 0.575, 0.415), "back": (0.560, 0.435, 0.300), "belly": (0.870, 0.810, 0.695)},
+         {"base": (0.555, 0.440, 0.315), "back": (0.385, 0.295, 0.215), "belly": (0.775, 0.700, 0.580)}]
 CREAM = np.array((0.905, 0.855, 0.745))
 DARK = np.array((0.115, 0.075, 0.050))
 BLACK = np.array((0.045, 0.030, 0.022))
-NOSE = np.array((0.520, 0.305, 0.260))
+NOSE = np.array((0.480, 0.315, 0.275))
 MOUTH = np.array((0.300, 0.090, 0.085))
 TONGUE = np.array((0.640, 0.330, 0.330))
 TOOTH = np.array((0.905, 0.870, 0.770))
@@ -69,7 +69,7 @@ def outside_eye(u, v):
     straight line low over the iris, the lower lid touching its bottom."""
     t = np.clip(np.abs(u) / 0.98, 0, 1)
     level = v - 0.28 * u
-    return np.maximum(np.maximum(level - 0.42 * (1 - t ** 6), -0.68 * (1 - t ** 2) - level), np.abs(u) - 0.98)
+    return np.maximum(np.maximum(level - 0.52 * (1 - t ** 6), -0.68 * (1 - t ** 2) - level), np.abs(u) - 0.98)
 
 
 def paint_head(colour, p, normal, part, seed, tones):
@@ -96,7 +96,10 @@ def paint_head(colour, p, normal, part, seed, tones):
     above = kit.smooth(1.05, 0.45, np.sqrt((u + 0.15) ** 2 * 0.55 + (v - 1.85) ** 2 * 2.4) + wob * 20) * kit.smooth(-1.4, 0.0, w)
     colour = mix(colour, CREAM, above * 0.12)
     under = kit.smooth(1.20, 0.55, np.sqrt((u + 0.20) ** 2 * 0.40 + (v + 1.60) ** 2 * 2.0) + wob * 20) * kit.smooth(-1.4, 0.0, w)
-    colour = mix(colour, CREAM, under * 0.28)
+    colour = mix(colour, CREAM, under * 0.20)
+    # the skin at the nose's edge is leather too, and black where it looks out of a nostril
+    leather = kit.smooth(0.0290, 0.0245, x) * kit.smooth(0.1420, 0.1480, s) * kit.smooth(-0.0030, 0.0005, d) * kit.smooth(0.0285, 0.0255, d) * (part == CAT.PARTS.index("body"))
+    colour = mix(colour, DARK * 0.8, leather)
     # whisker spots in rows on the pads
     for row, dd in enumerate((-0.004, -0.011, -0.018, -0.025)):
         phase = 0.5 * (row % 2)
@@ -108,7 +111,7 @@ def paint_head(colour, p, normal, part, seed, tones):
     eye_on = CAT.eye()[0]
     mirrored = np.stack([np.abs(p[:, 0]), p[:, 1], p[:, 2]], 1)
     near = kit.smooth(1.9, 1.5, np.linalg.norm(mirrored - eye_on, axis=1) / r) * kit.smooth(-0.3, 0.0, w)
-    rim = kit.smooth(0.34, 0.10, outside_eye(u, v)) * near
+    rim = kit.smooth(0.26, 0.10, outside_eye(u, v)) * near
     colour = mix(colour, DARK * 0.75, rim * np.where(part == CAT.PARTS.index("lid"), 0.2, 0.95))
     cs, cd, cx = (float(a[0]) for a in local_head(inner_corner()[None]))
     side = (x > 0.014) & (x < 0.058)
@@ -201,9 +204,14 @@ def paint(p, normal, part, seed):
         base_at = np.array(CAT.ear_base)
         up = (np.stack([np.abs(e[:, 0]), e[:, 1], e[:, 2]], 1) - base_at) @ (np.array(CAT.ear_tip) - base_at)
         up = up / np.sum((np.array(CAT.ear_tip) - base_at) ** 2)
-        inside = kit.smooth(0.05, 0.45, normal[ear] @ np.array((0.0, 1.0, 0.0)))
+        # inside the cup, found from its shape and not from the way each spot faces
+        frame_at, frame_up, frame_front, frame_across, _ = CAT.ear_frame(1)
+        rel = np.stack([np.abs(e[:, 0]), e[:, 1], e[:, 2]], 1) - frame_at
+        half = 0.160 * CAT.wide * CAT.hk * CAT.ek
+        shell = np.sqrt((rel @ frame_across / half) ** 2 + (rel @ frame_front / half / 0.52) ** 2 + ((rel @ frame_up / half - 0.62) / 1.10) ** 2)
+        inside = kit.smooth(0.985, 0.90, shell) * kit.smooth(-0.15, 0.10, rel @ frame_front / half)
         out = mix(colour[ear], DARK * 1.3, kit.smooth(0.25, 0.55, up) * kit.smooth(1.00, 0.72, up) * 0.82)
-        hollow = mix(np.tile((base + CREAM) * 0.47, (len(e), 1)), np.array((0.33, 0.22, 0.15)), kit.smooth(0.60, 0.15, up) + 0.25 * kit.noise(e * 160, seed))
+        hollow = mix(np.tile((base + CREAM) * 0.47, (len(e), 1)), np.array((0.42, 0.31, 0.23)), kit.smooth(0.45, 0.05, up) + 0.25 * kit.noise(e * 160, seed))
         rim = kit.smooth(0.55, 0.82, up + 0.05 * kit.noise(e * 90, seed))
         hollow = mix(hollow, base * 0.96, rim)
         colour[ear] = out + (hollow - out) * inside[:, None]

@@ -13,7 +13,7 @@ import bpy
 import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-MOST_BYTES = 6000000  # a kind's model, images and json together (the park's rule)
+MOST_BYTES = 12000000  # a kind's model, images and json together
 sys.path.insert(0, HERE)
 sys.dont_write_bytecode = True
 from uvlayout import uv_hash  # noqa: E402

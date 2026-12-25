@@ -314,7 +314,7 @@ class Cat:
              Ell("head", q(0.133, -0.017, 0.0285), r(0.0265, 0.033, 0.0265), tilt=t, k=0.007 * hk),
              Ell("head", q(0.146, -0.022, 0.0190), r(0.0195, 0.0195, 0.0195), tilt=t, k=0.007 * hk),
              Ell("head", q(0.104, -0.026, 0.0400), r(0.0150, 0.040, 0.0200), tilt=t, k=0.014 * hk),  # the lip, running back
-             Ell("head", q(0.036, 0.052, 0.042), r(0.021, 0.018, 0.0085), tilt=t, k=0.014 * hk),  # the brow over the eye
+             Ell("head", q(0.036, 0.052, 0.042), r(0.026, 0.026, 0.0070), tilt=t, k=0.020 * hk),  # the brow over the eye
              Cone("head", q(0.046, -0.010, 0.068), q(-0.022, 0.000, 0.080), 0.0150 * hk * w, 0.0130 * hk * w, k=0.016 * hk),  # the cheekbone
              Ell("head", q(-0.002, -0.056, 0.066), r(0.022, 0.044, 0.044), tilt=t, k=0.022 * hk),  # the chewing muscle and its fur
              Ell("head", q(0.026, -0.064, 0.047), r(0.019, 0.032, 0.026), tilt=t, k=0.014 * hk),  # flesh over the mouth's corner
@@ -336,18 +336,18 @@ class Cat:
             m.append(Ell("head", tuple(centre), (er * 0.96,) * 3, k=0.0020 * hk, sub=True))
             # the lids follow the painted almond (outside_eye in lion_coat.py) round the ball
             # each lid is skin drawn over the ball in rows, from its edge away from the eye
-            for way, rad, edge in ((1.0, 0.150, lambda u, t: 0.28 * u + 0.42 * (1 - t ** 6) + 0.10),
+            for way, rad, edge in ((1.0, 0.150, lambda u, t: 0.28 * u + 0.52 * (1 - t ** 6) + 0.10),
                                    (-1.0, 0.120, lambda u, t: 0.28 * u - 0.66 * (1 - t ** 2) - 0.10)):
-                for row in range(5):
+                for row in range(4):
                     line = []
                     for t in np.linspace(-1.0, 1.0, 9):
                         u = 1.04 * t
-                        v = edge(u, abs(t)) + way * row * 0.21
+                        v = edge(u, abs(t)) + way * row * 0.20
                         reach = math.hypot(u, v)
                         fore = math.sqrt(max(0.0, 1.0 - 0.72 * min(reach, 1.15) ** 2))
                         line.append(tuple(centre + (across * u + up * v + look * fore) * er))
                     for a, b in zip(line[:-1], line[1:]):
-                        m.append(Cone("head", a, b, er * (rad + 0.03 * row), er * (rad + 0.03 * row), k=(0.0014 if row == 0 else 0.0045) * hk))
+                        m.append(Cone("head", a, b, er * (rad + 0.01 * row), er * (rad + 0.01 * row), k=(0.0014 if row == 0 else 0.0045 + 0.0025 * row) * hk))
             # the inner corner runs down toward the nose as a fine furrow
             inner = centre + (across * -1.05 + up * -0.36 + look * 0.62) * er
             m.append(Cone("head", tuple(inner), tuple(inner + (across * -0.50 - up * 0.62 + look * 0.20) * er), er * 0.13, er * 0.07, k=0.003 * hk, sub=True))
@@ -381,7 +381,7 @@ class Cat:
             cone("tibia", (0.140, -0.350, 0.550), (0.130, -0.640, 0.325), 0.088, 0.043, 0.76, 0.036, lg),
             cone("tibia", (0.128, -0.570, 0.440), (0.130, -0.694, 0.320), 0.026, 0.019, 0.8, 0.034, lg),
             ell("cannon_h", (0.130, -0.672, 0.308), (0.033, 0.050, 0.042), blend=0.018),
-            cone("cannon_h", (0.128, -0.660, 0.290), (0.125, -0.600, 0.092), 0.041, 0.041, 0.90, 0.026, lg),
+            cone("cannon_h", (0.128, -0.660, 0.290), (0.125, -0.600, 0.092), 0.042, 0.046, 0.92, 0.034, lg),
             cone("pastern_h", (0.125, -0.600, 0.085), (0.125, -0.552, 0.060), 0.046, 0.047, 1.0, 0.016, lg),
             # ---- shoulder and fore leg: heavy, thick-wristed
             ell("scap", (0.098, 0.335, 0.800), (0.072, 0.125, 0.190), -0.55, 0.055, wide=g),
@@ -390,8 +390,8 @@ class Cat:
             ell("forearm", (0.140, 0.285, 0.525), (0.046, 0.056, 0.060), blend=0.030),
             cone("forearm", (0.140, 0.318, 0.535), (0.132, 0.357, 0.200), 0.090, 0.047, 0.94, 0.036, lg),
             cone("forearm", (0.138, 0.305, 0.490), (0.133, 0.345, 0.310), 0.074, 0.050, 0.95, 0.040, lg),  # the heavy forearm
-            ell("cannon_f", (0.132, 0.354, 0.185), (0.043, 0.046, 0.050), blend=0.040),
-            cone("cannon_f", (0.132, 0.358, 0.175), (0.132, 0.388, 0.085), 0.045, 0.048, 0.95, 0.034, lg),
+            ell("cannon_f", (0.132, 0.354, 0.185), (0.041, 0.044, 0.056), blend=0.050),
+            cone("cannon_f", (0.132, 0.358, 0.175), (0.132, 0.388, 0.085), 0.050, 0.052, 0.97, 0.040, lg),
             cone("pastern_f", (0.132, 0.388, 0.080), (0.132, 0.422, 0.057), 0.050, 0.049, 1.0, 0.030, lg),
             # ---- neck: short, thick, running smoothly off the shoulders
             cone("neck1", (0, 0.34, 0.780), (0, 0.565 + 0.5 * n, 0.888), 0.190, 0.142 if f else 0.134, 0.88, 0.09, g),
@@ -509,8 +509,8 @@ class Cat:
             u = wide  # half its width
             masses = [Ell("ear", (0, 0.00, 0.62 * u), (u, 0.52 * u, 1.10 * u), k=0.1 * u),
                       Cone("ear", (0, -0.05 * u, -0.55 * u), (0, -0.05 * u, 0.35 * u), 0.98 * u, 0.86 * u, 0.98, 0.45 * u),
-                      Ell("ear", (0, 0.60 * u, 0.78 * u), (0.80 * u, 0.58 * u, 0.80 * u), k=0.18 * u, sub=True),
-                      Ell("ear", (0, 0.40 * u, 0.30 * u), (0.52 * u, 0.26 * u, 0.56 * u), k=0.26 * u, sub=True),
+                      Ell("ear", (0, 0.60 * u, 0.78 * u), (0.76 * u, 0.48 * u, 0.76 * u), k=0.20 * u, sub=True),
+                      Ell("ear", (0, 0.40 * u, 0.30 * u), (0.46 * u, 0.18 * u, 0.50 * u), k=0.30 * u, sub=True),
                       Cone("ear", (0.70 * u, 0.40 * u, -0.10 * u), (0.80 * u, 0.22 * u, 0.62 * u), 0.17 * u, 0.09 * u, k=0.16 * u)]
             v, f = shell(masses, (-1.5 * u, -1.5 * u, -1.6 * u), (1.5 * u, 1.5 * u, 2.1 * u), 0.055 * u, rows * n * 2 + 2 * n, 5)
             return base + np.outer(v[:, 0], across) + np.outer(v[:, 1], front) + np.outer(v[:, 2], up), f
