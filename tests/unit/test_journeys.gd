@@ -22,7 +22,7 @@ func test_every_way_is_a_real_road_and_leads_back() -> void:
 			var out: Vector2 = Journeys.outward(end)
 			check(Vector2(pose[0].x, pose[0].z).distance_to(end) < 200.0, "%s: arrives near its end, %s" % [way, pose[0]])
 			check(map.inside(pose[0], Journeys.EDGE + 5.0), "%s: well on the map" % way)
-			check(map.surface_at(pose[0]).id in [&"tarmac", &"murram", &"dirt", &"gravel"], "%s: on the road, not on %s" % [way, map.surface_at(pose[0]).id])
+			check(map.surface_at(pose[0]).id in [&"tarmac", &"murram", &"dry_murram", &"dirt", &"gravel"], "%s: on the road, not on %s" % [way, map.surface_at(pose[0]).id])
 			check(Journeys.ahead(place, pose[0], pose[1] * 10.0) == &"", "%s: not sent away on arrival" % way)
 			check(Journeys.ahead(place, pose[0], -pose[1] * 10.0) == way, "%s: announced to who turns round" % way)
 			var edge := Vector3(end.x, 0.0, end.y) - Vector3(out.x, 0.0, out.y) * 20.0
