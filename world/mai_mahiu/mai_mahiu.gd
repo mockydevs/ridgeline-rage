@@ -15,12 +15,6 @@ const SIZE: int = 4096 ## posts per side; post i sits at i - HALF metres
 const HALF: int = 2048
 const BASE: int = 2048
 const TINT: int = 512
-const TILE: int = 256 ## metres per side of one collision tile
-## Tiles start this far apart, so that they overlap by a metre: a ray straight down the shared edge
-## of two height maps can slip between them.
-const TILE_STEP: int = 255
-const TILES: int = 17
-const TILES_PER_STEP: int = 6 ## collision tiles away from every line, built after loading
 const SPAWN_AT: float = 10.0 ## metres along the trail
 
 ## Texture slot: name of the packed set and the metres one copy covers.
@@ -41,9 +35,7 @@ var _trail: Curve3D
 var _shortcuts: Array[Curve3D] = []
 var _highway: Vector3 = Vector3.ZERO
 var _terrain: Terrain3D
-var _tiles_waiting: Array[Vector2i] = []
-var _collision_source: Image
-var _ground: Node3D
+var _ground: GroundTiles
 var _camera: Camera3D
 var _plants: PlantStreamer
 
@@ -54,11 +46,14 @@ func _ready() -> void:
 	_info = JSON.parse_string(FileAccess.get_file_as_string(DATA_DIR.path_join("map.json")))
 	for id: String in _info["surfaces"]:
 		_surface_ids.append(StringName(id))
-	var heights: Image = _load_heights()
+	# Unpacking the ground is work for several cores; nothing of it asks the rendering server.
+	var made: Array = Workers.together([_load_heights, _unpack.bind("control.bin", SIZE * SIZE * 4), _load_cover, _load_tint])
+	var heights: Image = made[0]
 	_heights = heights.get_data().to_float32_array()
-	var control: PackedByteArray = _unpack("control.bin", SIZE * SIZE * 4)
+	var control: PackedByteArray = made[1]
 	_control = control.to_int32_array()
-	_cover = _unpack("cover.bin", SIZE * SIZE * 4)
+	_cover = made[2][0]
+	_cover_texture = ImageTexture.create_from_image(made[2][1])
 	_trail = _curve(_info["trail"])
 	for shortcut: Dictionary in _info["shortcuts"]:
 		_shortcuts.append(_curve(shortcut["points"]))
@@ -68,15 +63,18 @@ func _ready() -> void:
 			var at: Array = points[points.size() >> 1]
 			_highway = Vector3(at[0], 0.0, at[1])
 			break
-	_build_collision(heights)
-	_build_terrain(heights, control)
-	_build_far()
 	var scenery := MaiMahiuScenery.new()
 	scenery.name = "Scenery"
 	add_child(scenery)
+	# Where the boulders lie and what may grow where is thought out while the ground is built.
 	scenery.build(self, _info)
+	var planting: Workers.Job = _plan_plants()
+	_build_collision(heights)
+	_build_terrain(heights, control, made[3])
+	_build_far()
+	scenery.finish_rocks()
 	_build_sky()
-	_build_plants()
+	_build_plants(planting.result())
 
 
 ## What grows here is the map's own data: the game's plants, placed by this map's rules.
@@ -86,8 +84,7 @@ func clear_ground(circles: PackedVector3Array) -> void:
 		_plants.clear_ground(circles)
 
 
-func _build_plants() -> void:
-	var planting := MapPlanting.new()
+func _plan_plants() -> Workers.Job:
 	var lines: Array = []
 	var curves: Array[Curve3D] = [_trail]
 	curves.append_array(_shortcuts)
@@ -118,9 +115,19 @@ func _build_plants() -> void:
 	var jumps_at: Array = []
 	for jump: Dictionary in _info["jumps"]:
 		jumps_at.append([0, float(jump["s"])])
-	planting.setup({"heights": _heights, "cover": _cover, "control": _control, "surfaces": _info["surfaces"],
+	var about: Dictionary = {"heights": _heights, "cover": _cover, "control": _control, "surfaces": _info["surfaces"],
 			"lines": lines, "jumps": jumps_at,
-			"rules": _planting_rules()})
+			"rules": _planting_rules()}
+	# The models are loaded here, the worker only reads about them.
+	for kind: StringName in PlantLibrary.kinds():
+		PlantLibrary.scene_info(kind)
+	return Workers.begin(func() -> MapPlanting:
+		var planting := MapPlanting.new()
+		planting.setup(about)
+		return planting)
+
+
+func _build_plants(planting: MapPlanting) -> void:
 	_plants = PlantStreamer.new()
 	_plants.name = "Plants"
 	_plants.setup(planting)
@@ -157,7 +164,11 @@ func height_at(world_position: Vector3) -> float:
 
 
 func normal_at(world_position: Vector3) -> Vector3:
-	var local: Vector3 = to_local(world_position)
+	return (global_basis * local_normal(to_local(world_position))).normalized()
+
+
+## The same in the map's own space and not yet of length 1. Asks no node, so that a worker can use it.
+func local_normal(local: Vector3) -> Vector3:
 	var gx: float = clampf(local.x + HALF, 0.0, SIZE - 1)
 	var gz: float = clampf(local.z + HALF, 0.0, SIZE - 1)
 	var x: int = mini(int(gx), SIZE - 2)
@@ -171,17 +182,23 @@ func normal_at(world_position: Vector3) -> Vector3:
 	else:
 		dx = _heights[i + SIZE + 1] - _heights[i + SIZE]
 		dz = _heights[i + SIZE] - _heights[i]
-	return (global_basis * Vector3(-dx, 1.0, -dz)).normalized()
+	return Vector3(-dx, 1.0, -dz)
 
 
 func surface_at(world_position: Vector3) -> SurfaceSpec:
-	var word: int = _control[_nearest(to_local(world_position))]
+	return Surfaces.get_surface(local_surface(to_local(world_position)))
+
+
+## The same in the map's own space, for a worker.
+func local_surface(local: Vector3) -> StringName:
+	var at: int = _nearest(local)
+	var word: int = _control[at]
 	var slot: int = (word >> 22) & 31 if (word >> 14) & 255 > 127 else (word >> 27) & 31
 	# The control map carries a trail's material past its edge, for drawing; off the edge is grass.
-	var past: float = _cover[_nearest(to_local(world_position)) * 4 + 2] / 32.0 - 4.0
+	var past: float = _cover[at * 4 + 2] / 32.0 - 4.0
 	if past > 0.3 and past < 1.25 and _surface_ids[slot] != &"tarmac":
-		return Surfaces.get_surface(&"grass")
-	return Surfaces.get_surface(_surface_ids[slot])
+		return &"grass"
+	return _surface_ids[slot]
 
 
 ## Every road as {kind, points: [[x, z], ...]}, the form RoadNet.build() takes. Treat it as read-only.
@@ -259,11 +276,21 @@ func jumps() -> PackedFloat32Array:
 
 ## The bush cover as a picture, one texel a metre, for shaders.
 func cover_texture() -> ImageTexture:
-	if _cover_texture != null:
-		return _cover_texture
-	var image: Image = Image.create_from_data(SIZE, SIZE, false, Image.FORMAT_RGBA8, _cover)
+	return _cover_texture
+
+
+## The cover's bytes, and the same as a picture.
+func _load_cover() -> Array:
+	var bytes: PackedByteArray = _unpack("cover.bin", SIZE * SIZE * 4)
+	var image: Image = Image.create_from_data(SIZE, SIZE, false, Image.FORMAT_RGBA8, bytes)
 	image.generate_mipmaps()
-	return ImageTexture.create_from_image(image)
+	return [bytes, image]
+
+
+func _load_tint() -> Image:
+	var tint: Image = Image.create_from_data(TINT, TINT, false, Image.FORMAT_RGBA8, _unpack("tint.bin", TINT * TINT * 4))
+	tint.resize(SIZE, SIZE, Image.INTERPOLATE_BILINEAR)
+	return tint
 
 
 func _nearest(local: Vector3) -> int:
@@ -344,85 +371,32 @@ func _load_heights() -> Image:
 	return image
 
 
-## Collision under every line a bike is meant to follow is built at once; the rest of the square,
-## a few tiles each physics step, within half a second.
 func _build_collision(heights: Image) -> void:
-	# The last tiles reach past the grid: its edge posts are repeated out to them.
-	var reach: int = (TILES - 1) * TILE_STEP + TILE + 1
-	_collision_source = Image.create_empty(reach, reach, false, Image.FORMAT_RF)
-	_collision_source.blit_rect(heights, Rect2i(0, 0, SIZE, SIZE), Vector2i.ZERO)
-	var last_row: Image = heights.get_region(Rect2i(0, SIZE - 1, SIZE, 1))
-	for row: int in range(SIZE, reach):
-		_collision_source.blit_rect(last_row, Rect2i(0, 0, SIZE, 1), Vector2i(0, row))
-	var last_column: Image = _collision_source.get_region(Rect2i(SIZE - 1, 0, 1, reach))
-	for column: int in range(SIZE, reach):
-		_collision_source.blit_rect(last_column, Rect2i(0, 0, 1, reach), Vector2i(column, 0))
-	_ground = Node3D.new()
+	_ground = GroundTiles.new()
 	_ground.name = "Ground"
 	add_child(_ground)
-	var wanted: Dictionary = {}
 	var lines: Array[Curve3D] = [_trail]
 	lines.append_array(_shortcuts)
-	for line: Curve3D in lines:
-		for point: Vector3 in line.get_baked_points():
-			for corner: Vector2 in [Vector2(-60, -60), Vector2(60, -60), Vector2(-60, 60), Vector2(60, 60)]:
-				wanted[_tile_of(point.x + corner.x, point.z + corner.y)] = true
-	wanted[_tile_of(_highway.x, _highway.z)] = true
-	for tz: int in TILES:
-		for tx: int in TILES:
-			var tile := Vector2i(tx, tz)
-			if wanted.has(tile):
-				_add_tile(tile)
-			else:
-				_tiles_waiting.append(tile)
-
-
-static func _tile_of(x: float, z: float) -> Vector2i:
-	return Vector2i(clampi(int((x + HALF) / TILE_STEP), 0, TILES - 1), clampi(int((z + HALF) / TILE_STEP), 0, TILES - 1))
+	_ground.setup(heights, Vector2(HALF, HALF), lines, [_highway])
 
 
 ## Builds whatever collision is still to come, for those who cannot wait for it.
 func finish_collision() -> void:
-	for tile: Vector2i in _tiles_waiting:
-		_add_tile(tile)
-	_tiles_waiting.clear()
-	_collision_source = null
+	_ground.finish()
 
 
 func _physics_process(_delta: float) -> void:
-	if _tiles_waiting.is_empty():
+	if _ground.is_finished():
 		set_physics_process(false)
-		_collision_source = null
 		return
-	for n: int in mini(TILES_PER_STEP, _tiles_waiting.size()):
-		_add_tile(_tiles_waiting.pop_back())
+	var there: PackedVector3Array = _plants.bikes_at()
+	var camera: Camera3D = get_viewport().get_camera_3d()
+	if camera != null:
+		there.append(to_local(camera.global_position))
+	_ground.step(there)
 
 
-func _add_tile(tile: Vector2i) -> void:
-	# A HeightMapShape3D splits its cells along the other diagonal from the drawn terrain.
-	# Turned a quarter turn, with its posts turned back to match, the two agree.
-	var region: Image = _collision_source.get_region(Rect2i(tile * TILE_STEP, Vector2i(TILE + 1, TILE + 1)))
-	region.rotate_90(CLOCKWISE)
-	var shape := HeightMapShape3D.new()
-	shape.map_width = TILE + 1
-	shape.map_depth = TILE + 1
-	shape.map_data = region.get_data().to_float32_array()
-	var collider := CollisionShape3D.new()
-	collider.name = "Collider"
-	collider.shape = shape
-	# A body per tile: one body for all would be rebuilt with every tile it gained.
-	var body := StaticBody3D.new()
-	body.name = "Tile_%d_%d" % [tile.x, tile.y]
-	body.collision_layer = 1
-	body.collision_mask = 0
-	# Exactly a quarter turn: rounding would open a hair's gap between tiles.
-	body.transform = Transform3D(Basis(Vector3(0, 0, -1), Vector3.UP, Vector3(1, 0, 0)),
-			Vector3(-HALF + tile.x * TILE_STEP + TILE * 0.5, 0.0, -HALF + tile.y * TILE_STEP + TILE * 0.5))
-	body.add_child(collider)
-	_ground.add_child(body)
-
-
-func _build_terrain(heights: Image, control: PackedByteArray) -> void:
+func _build_terrain(heights: Image, control: PackedByteArray, tint: Image) -> void:
 	var terrain: Terrain3D = Terrain3D.new()
 	terrain.name = "Terrain"
 	terrain.region_size = Terrain3D.SIZE_1024
@@ -438,9 +412,6 @@ func _build_terrain(heights: Image, control: PackedByteArray) -> void:
 	terrain.set_clipmap_target(self)
 
 	var words: Image = Image.create_from_data(SIZE, SIZE, false, Image.FORMAT_RF, control)
-	var tint: Image = Image.create_from_data(TINT, TINT, false, Image.FORMAT_RGBA8,
-			_unpack("tint.bin", TINT * TINT * 4))
-	tint.resize(SIZE, SIZE, Image.INTERPOLATE_BILINEAR)
 	var images: Array[Image] = [heights, words, tint]
 	terrain.data.import_images(images, Vector3(-HALF, 0.0, -HALF), 0.0, 1.0)
 	var valley: Array = _planting_rules()["valley_floor"]["height"]

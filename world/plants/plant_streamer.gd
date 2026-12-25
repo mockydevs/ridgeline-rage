@@ -197,6 +197,11 @@ func _process(delta: float) -> void:
 	_free_dead(40)
 
 
+## Where the bikes and the player's car are, in the map's own space.
+func bikes_at() -> PackedVector3Array:
+	return _bike_positions()
+
+
 func _bike_positions() -> PackedVector3Array:
 	var list: PackedVector3Array = []
 	for i: int in range(_bikes.size() - 1, -1, -1):

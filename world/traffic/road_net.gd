@@ -573,16 +573,22 @@ func add_crossings(points: PackedVector3Array) -> void:
 		var a := Vector2(line[i].x, line[i].z)
 		var b := Vector2(line[i + 1].x, line[i + 1].z)
 		var cell := Vector2i(floori(a.x / CELL), floori(a.y / CELL))
+		# Lane id -> its points nearby. Points are 2 m apart and so are those of the line, so whatever this
+		# piece of it crosses has its point in these cells.
 		var ids: Dictionary = {}
 		for x: int in range(-1, 2):
 			for z: int in range(-1, 2):
 				for code: int in _cells.get(cell + Vector2i(x, z), PackedInt32Array()):
-					ids[code >> 16] = true
+					ids.get_or_add(code >> 16, []).append(code & 0xffff)
 		for id: int in ids:
 			var lane: Lane = lanes[id]
 			if lane.node >= 0:
 				continue
-			for j: int in lane.points.size() - 1:
+			var nearby: Array = ids[id]
+			nearby.sort()
+			for j: int in nearby:
+				if j >= lane.points.size() - 1:
+					continue
 				var hit: Variant = Geometry2D.segment_intersects_segment(a, b,
 						Vector2(lane.points[j].x, lane.points[j].z), Vector2(lane.points[j + 1].x, lane.points[j + 1].z))
 				if hit == null:

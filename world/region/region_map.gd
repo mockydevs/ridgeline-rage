@@ -13,10 +13,6 @@ extends Node3D
 const PLACES: String = "res://world/places"
 const TEXTURE_DIR: String = "res://world/mai_mahiu/textures"
 const REGION: int = 1024 ## a place measures whole Terrain3D regions
-const TILE: int = 256 ## metres per side of one collision tile
-## Tiles overlap by a metre: a ray straight down a shared edge can slip between two height maps.
-const TILE_STEP: int = 255
-const TILES_PER_STEP: int = 6 ## collision tiles away from every line, built after loading
 const SPAWN_AT: float = 10.0 ## metres along the trail
 
 ## Texture slot: name of the packed set and the metres one copy covers.
@@ -40,9 +36,7 @@ var _shortcuts: Array[Curve3D] = []
 var _terrain: Terrain3D
 var _camera: Camera3D
 var _plants: PlantStreamer
-var _ground: Node3D
-var _tiles_waiting: Array[Vector2i] = []
-var _collision_source: Image
+var _ground: GroundTiles
 
 
 func _init(p_id: StringName) -> void:
@@ -59,9 +53,13 @@ func _ready() -> void:
 	_half = Vector2(_size) * 0.5
 	for surface: String in _info["surfaces"]:
 		_surface_ids.append(StringName(surface))
-	var heights: Image = _full_grid("base.bin", "fine_height.bin", Image.INTERPOLATE_BILINEAR, true)
-	var control: Image = _full_grid("ground.bin", "fine_ground.bin", Image.INTERPOLATE_NEAREST, false)
-	var cover: Image = _full_grid("cover.bin", "fine_cover.bin", Image.INTERPOLATE_BILINEAR, false)
+	var made: Array = Workers.together([
+			_full_grid.bind("base.bin", "fine_height.bin", Image.INTERPOLATE_BILINEAR, true),
+			_full_grid.bind("ground.bin", "fine_ground.bin", Image.INTERPOLATE_NEAREST, false),
+			_full_grid.bind("cover.bin", "fine_cover.bin", Image.INTERPOLATE_BILINEAR, false)])
+	var heights: Image = made[0]
+	var control: Image = made[1]
+	var cover: Image = made[2]
 	_heights = heights.get_data().to_float32_array()
 	_control = control.get_data().to_int32_array()
 	_cover = cover.get_data()
@@ -340,82 +338,33 @@ static func _curve(points: Array) -> Curve3D:
 
 # Collision.
 
-## Collision under every line a bike is meant to follow is built at once; the rest, a few tiles each
-## physics step, within half a second.
 func _build_collision(heights: Image) -> void:
-	var tiles: Vector2i = _tile_count()
-	# The last tiles reach past the grid: its edge posts are repeated out to them.
-	var reach: Vector2i = (tiles - Vector2i.ONE) * TILE_STEP + Vector2i(TILE + 1, TILE + 1)
-	_collision_source = Image.create_empty(reach.x, reach.y, false, Image.FORMAT_RF)
-	_collision_source.blit_rect(heights, Rect2i(Vector2i.ZERO, _size), Vector2i.ZERO)
-	for row: int in range(_size.y, reach.y):
-		_collision_source.blit_rect(heights, Rect2i(0, _size.y - 1, _size.x, 1), Vector2i(0, row))
-	var last: Image = _collision_source.get_region(Rect2i(_size.x - 1, 0, 1, reach.y))
-	for column: int in range(_size.x, reach.x):
-		_collision_source.blit_rect(last, Rect2i(0, 0, 1, reach.y), Vector2i(column, 0))
-	_ground = Node3D.new()
+	_ground = GroundTiles.new()
 	_ground.name = "Ground"
 	add_child(_ground)
-	var wanted: Dictionary = {}
 	var lines: Array[Curve3D] = [_trail]
 	lines.append_array(_shortcuts)
-	for line: Curve3D in lines:
-		for point: Vector3 in line.get_baked_points():
-			for corner: Vector2 in [Vector2(-60, -60), Vector2(60, -60), Vector2(-60, 60), Vector2(60, 60)]:
-				var at: Vector2 = (Vector2(point.x, point.z) + corner + _half) / TILE_STEP
-				wanted[Vector2i(at.floor()).clamp(Vector2i.ZERO, tiles - Vector2i.ONE)] = true
-	for z: int in tiles.y:
-		for x: int in tiles.x:
-			var tile := Vector2i(x, z)
-			if wanted.has(tile):
-				_add_tile(tile)
-			else:
-				_tiles_waiting.append(tile)
-
-
-func _tile_count() -> Vector2i:
-	return Vector2i(ceili(float(_size.x) / TILE_STEP), ceili(float(_size.y) / TILE_STEP))
+	_ground.setup(heights, _half, lines)
 
 
 ## Builds whatever collision is still to come, for those who cannot wait for it.
 func finish_collision() -> void:
-	for tile: Vector2i in _tiles_waiting:
-		_add_tile(tile)
-	_tiles_waiting.clear()
-	_collision_source = null
+	_ground.finish()
 
 
 func _physics_process(_delta: float) -> void:
-	if _tiles_waiting.is_empty():
+	if _ground.is_finished():
 		set_physics_process(false)
-		_collision_source = null
 		return
-	for n: int in mini(TILES_PER_STEP, _tiles_waiting.size()):
-		_add_tile(_tiles_waiting.pop_back())
-
-
-func _add_tile(tile: Vector2i) -> void:
-	# A HeightMapShape3D splits its cells along the other diagonal from the drawn terrain.
-	# Turned a quarter turn, with its posts turned back to match, the two agree.
-	var region: Image = _collision_source.get_region(Rect2i(tile * TILE_STEP, Vector2i(TILE + 1, TILE + 1)))
-	region.rotate_90(CLOCKWISE)
-	var shape := HeightMapShape3D.new()
-	shape.map_width = TILE + 1
-	shape.map_depth = TILE + 1
-	shape.map_data = region.get_data().to_float32_array()
-	var collider := CollisionShape3D.new()
-	collider.name = "Collider"
-	collider.shape = shape
-	# A body per tile: one body for all would be rebuilt with every tile it gained.
-	var body := StaticBody3D.new()
-	body.name = "Tile_%d_%d" % [tile.x, tile.y]
-	body.collision_layer = 1
-	body.collision_mask = 0
-	# Exactly a quarter turn: rounding would open a hair's gap between tiles.
-	body.transform = Transform3D(Basis(Vector3(0, 0, -1), Vector3.UP, Vector3(1, 0, 0)),
-			Vector3(tile.x * TILE_STEP + TILE * 0.5 - _half.x, 0.0, tile.y * TILE_STEP + TILE * 0.5 - _half.y))
-	body.add_child(collider)
-	_ground.add_child(body)
+	if _plants == null:
+		# Nobody to tell where the bikes are.
+		_ground.finish()
+		return
+	var there: PackedVector3Array = _plants.bikes_at()
+	var camera: Camera3D = get_viewport().get_camera_3d()
+	if camera != null:
+		there.append(to_local(camera.global_position))
+	_ground.step(there)
 
 
 # Looks.

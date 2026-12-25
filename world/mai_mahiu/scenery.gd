@@ -162,6 +162,8 @@ static func paint_cover(material: Terrain3DMaterial, cover: ImageTexture, floor_
 	material.set_shader_param(&"floor_heights", floor_heights)
 
 
+var _rocks: Workers.Job ## laying out the boulders
+var _rock_meshes: Array[ArrayMesh] = []
 var _painting: int = -1 ## the worker task laying out the road markings, -1 when there is none
 var _painted: Array = [] ## the worker puts the markings here: it touches no node of the map
 
@@ -191,6 +193,8 @@ func _process(_delta: float) -> void:
 
 ## The worker must be done before the height grid it reads goes.
 func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE and _rocks != null:
+		_rocks.result()
 	if what == NOTIFICATION_PREDELETE and _painting >= 0:
 		Workers.finish(_painting)
 		_painting = -1
@@ -344,11 +348,23 @@ func _build_rocks(map: MaiMahiu) -> void:
 	var trail: Curve3D = map.trail()
 	var lines: Array[Curve3D] = map.shortcuts()
 	lines.append(trail)
+	# Worked out here once: after this the worker only reads it.
+	trail.sample_baked_with_rotation(0.0)
+	for line: Curve3D in lines:
+		line.get_baked_points()
+	_rocks = Workers.begin(_lay_rocks.bind(map, map.global_transform.affine_inverse(), rng, hulls, lines))
+	_rock_meshes = meshes
+
+
+## Where every boulder lies: {groups: Vector3i(cell, shape, cell) -> transforms, solids: [place, points of its hull]}.
+## Runs on a worker: it asks the map for numbers only.
+static func _lay_rocks(map: MaiMahiu, home: Transform3D, rng: RandomNumberGenerator, hulls: Array[PackedVector3Array], lines: Array[Curve3D]) -> Dictionary:
+	var trail: Curve3D = lines[-1]
 	# Points of every line, by 16 m cell, to keep boulders off them.
 	var taken: Dictionary = {}
 	for line: Curve3D in lines:
 		for point: Vector3 in line.get_baked_points():
-			var local: Vector3 = map.to_local(point)
+			var local: Vector3 = home * point
 			var cell := Vector2i(floori(local.x / 16.0), floori(local.z / 16.0))
 			if not taken.has(cell):
 				taken[cell] = PackedVector2Array()
@@ -358,7 +374,7 @@ func _build_rocks(map: MaiMahiu) -> void:
 	for n: int in 26000:
 		var x: float = rng.randf_range(-1950.0, 1950.0)
 		var z: float = rng.randf_range(-1950.0, 1950.0)
-		if map.normal_at(map.to_global(Vector3(x, 0.0, z))).y > 0.68:
+		if map.local_normal(Vector3(x, 0.0, z)).normalized().y > 0.68:
 			continue
 		for k: int in rng.randi_range(1, 4):
 			places.append(Vector3(x + rng.randf_range(-4.0, 4.0), z + rng.randf_range(-4.0, 4.0),
@@ -379,15 +395,12 @@ func _build_rocks(map: MaiMahiu) -> void:
 				places.append(Vector3(at.x, at.z, size))
 		offset += rng.randf_range(5.0, 14.0)
 
-	var body := Node3D.new()
-	body.name = "Boulders"
-	add_child(body)
+	var solids: Array = []
 	var groups: Dictionary = {}
 	for place: Vector3 in places:
 		var at := Vector3(place.x, 0.0, place.y)
 		var size: float = place.z
-		var world: Vector3 = map.to_global(at)
-		if map.surface_at(world).id == &"tarmac" or absf(at.x) > 2000.0 or absf(at.z) > 2000.0:
+		if map.local_surface(at) == &"tarmac" or absf(at.x) > 2000.0 or absf(at.z) > 2000.0:
 			continue
 		at.y = map._local_height(at.x, at.z)
 		var clearance: float = 100.0
@@ -408,18 +421,34 @@ func _build_rocks(map: MaiMahiu) -> void:
 		groups[key].append(where)
 		# Only those a thrown rider could reach need to be solid.
 		if clearance < 30.0 and size > 0.45:
-			var hull := ConvexPolygonShape3D.new()
 			var points: PackedVector3Array = hulls[shape].duplicate()
 			for i: int in points.size():
 				points[i] = where.basis * points[i]
-			hull.points = points
-			var collider := CollisionShape3D.new()
-			collider.shape = hull
-			_solid(body, Transform3D(Basis.IDENTITY, where.origin), collider)
+			solids.append([where.origin, points])
+	return {"groups": groups, "solids": solids}
+
+
+## Puts the boulders where the worker has found room for them.
+func finish_rocks() -> void:
+	if _rocks == null:
+		return
+	var laid: Dictionary = _rocks.result()
+	_rocks = null
+	var body := Node3D.new()
+	body.name = "Boulders"
+	add_child(body)
+	for solid: Array in laid["solids"]:
+		var hull := ConvexPolygonShape3D.new()
+		hull.points = solid[1]
+		var collider := CollisionShape3D.new()
+		collider.shape = hull
+		_solid(body, Transform3D(Basis.IDENTITY, solid[0]), collider)
+	var groups: Dictionary = laid["groups"]
 	for key: Vector3i in groups:
 		var list: Array[Transform3D] = []
 		list.assign(groups[key])
-		add_child(_scatter("Rocks_%d_%d_%d" % [key.x, key.y, key.z], meshes[key.y], list, 900.0))
+		add_child(_scatter("Rocks_%d_%d_%d" % [key.x, key.y, key.z], _rock_meshes[key.y], list, 900.0))
+	_rock_meshes.clear()
 
 
 ## A static body of its own on the ground layer.
