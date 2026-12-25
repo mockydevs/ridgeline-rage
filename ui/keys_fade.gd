@@ -18,6 +18,11 @@ static func on(line: Label) -> KeysFade:
 	return fade
 
 
+## A key that asks for the line: gone, it comes back; there, it goes.
+func toggle() -> void:
+	_left = 0.0 if _left > 0.0 else READ + FADES
+
+
 func _process(delta: float) -> void:
 	if _line.text != _said:
 		_said = _line.text

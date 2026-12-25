@@ -122,6 +122,12 @@ func test_line_of_keys_goes_and_comes_back_with_new_words() -> void:
 	line.text = "F: get off"
 	fade._process(0.1)
 	check_near(line.modulate.a, 1.0, 0.001, "something new")
+	fade.toggle()
+	fade._process(0.1)
+	check_near(line.modulate.a, 0.0, 0.001, "sent away")
+	fade.toggle()
+	fade._process(0.1)
+	check(line.modulate.a > 0.99, "asked for again")
 	line.free()
 
 
