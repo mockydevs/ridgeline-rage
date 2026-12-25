@@ -3,8 +3,8 @@
  "bones": 37,
  "budgets": {
   "far": 900,
-  "mid": 4000,
-  "near": 14000,
+  "mid": 9000,
+  "near": 36000,
   "vfar": 150
  },
  "clips": {
@@ -169,15 +169,15 @@
  },
  "levels": {
   "far": 812,
-  "mid": 3900,
-  "near": 13900,
+  "mid": 8900,
+  "near": 35900,
   "vfar": 144
  },
- "painted": "c6c272b4038a39669e3d8f04a769a6ff",
+ "painted": "793e6831c6b8da4e934484e53540e943",
  "sizes": {
-  "belly_height": 0.597,
-  "body_length": 2.194,
-  "head_length": 0.539,
+  "belly_height": 0.599,
+  "body_length": 2.178,
+  "head_length": 0.533,
   "shoulder_height": 1.31
  },
  "soles": {
@@ -203,15 +203,16 @@
   ]
  },
  "sources": {
-  "assemble.py": "d547eaeff1a8685d28fd5db77114c170",
-  "build.py": "378cddb1490522f659583b2fd909efa2",
-  "checks.py": "08a5d1ebc25dd7e9818529d230bd344a",
+  "assemble.py": "3746b75e5d0ecde2ff16ed1e58703868",
+  "build.py": "eacfc367374f219a4c47ce39c8562923",
+  "checks.py": "f96688418f351ea8e6ab3ffeed28fa41",
   "far.py": "4d728969c2dfab4c7b56859a1f8c5b46",
-  "kit.py": "ce44c40e5190ae9eded8c33d1705379d",
+  "kit.py": "c138464f274468bda96e7abb13db7f71",
   "rig.py": "2d4c5acf11cc717d1140345a32d40d22",
+  "sculpt.py": "07c2643c69887ad271d6f8096f862869",
   "uvlayout.py": "ded911aa8a9d2d32f928522cce7ccd9e",
-  "zebra.py": "d42aff0452529d8a857b6b1a3ed281c8",
-  "zebra_coat.py": "562214c1267d9db888359745cd5fc7d4",
+  "zebra.py": "0e4e9193f1ff16f0d2b61304a553f62f",
+  "zebra_coat.py": "47475f4f4e6e8d0637b96d1714a750fe",
   "zebra_motion.py": "6668b6292f93d380ed24c39fba395677"
  },
  "views": {
