@@ -10,6 +10,7 @@ const RIDGE: float = 7.6
 const PILLARS_AT: float = 6.0 ## m before the middle of the roof, where the wall runs too
 const WALL: float = 25.0 ## m of stone to each side
 const FENCE: float = 250.0 ## m of wire beyond the wall
+const ROOM: float = 5.0 ## m from the middle of a road that wall and fence leave free
 const WOOD := Color(0.36, 0.24, 0.15)
 const PLASTER := Color(0.80, 0.70, 0.52)
 const GREEN := Color(0.07, 0.25, 0.13)
@@ -20,7 +21,7 @@ const STONES: Array[Color] = [Color(0.55, 0.47, 0.38), Color(0.62, 0.55, 0.45), 
 var gap: float = 3.5 ## m from the road's middle to the nearest thing beside it
 var _random := RandomNumberGenerator.new()
 var _ground: Callable
-var _keep_clear: Array = []
+var _keep_clear: Dictionary = {} ## the roads, from ParkMesh.sort_lines()
 var _solid: StaticBody3D
 var _fine := SurfaceTool.new() # seen near by
 var _plain := SurfaceTool.new() # seen from anywhere
@@ -35,7 +36,7 @@ var _thatch := SurfaceTool.new()
 func build(at: Vector3, heading: Vector3, half_road: float, ground: Callable = Callable(), keep_clear: Array = []) -> void:
 	_random.seed = 1946
 	_ground = ground
-	_keep_clear = keep_clear
+	_keep_clear = ParkMesh.sort_lines(keep_clear, ROOM)
 	gap = maxf(half_road, 2.0) + 1.0
 	transform = Transform3D(Basis.looking_at(Vector3(heading.x, 0.0, heading.z).normalized()), at)
 	_solid = StaticBody3D.new()
@@ -334,7 +335,7 @@ func _rules_board(at: Vector3) -> void:
 
 func _through(x: float, z: float) -> bool:
 	var there: Vector3 = transform * Vector3(x, 0.0, z)
-	return ParkMesh.to_lines(Vector2(there.x, there.z), _keep_clear) < 5.0
+	return ParkMesh.is_near(Vector2(there.x, there.z), _keep_clear, ROOM)
 
 
 func _wall(side: float) -> void:
