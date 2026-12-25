@@ -667,10 +667,8 @@ static func controls(kit: MeshKit, at: BikeLayout) -> void:
 		kit.rod(metal, knee, tip, 0.0085, 8)
 		kit.disc(metal, root, Vector3.RIGHT, 0.014, 0.016, 12)
 		kit.rod(BikeMaterials.alloy(), tip + Vector3(-side * 0.012, 0, 0), tip + Vector3(side * 0.026, 0, 0), 0.0095, 8)
-	# The side stand, folded up along the swingarm.
-	var foot := Vector3(-0.168, p.y - 0.062, p.z + 0.235)
-	kit.rod(metal, Vector3(-0.136, p.y - 0.075, p.z - 0.03), foot, 0.012, 8)
-	kit.box(metal, foot, Vector3(0.05, 0.012, 0.06))
+	# The lug the side stand hangs on.
+	kit.box(metal, SideStand.hinge(at) + Vector3(0.012, 0.016, 0.0), Vector3(0.020, 0.040, 0.034), Basis.IDENTITY, 0.004)
 
 
 ## Flat sided frame spar.

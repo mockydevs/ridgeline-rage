@@ -17,6 +17,8 @@ static var _built: Dictionary[String, Dictionary] = {}
 var lights: BikeLights
 var player_lamps: bool = false ## set before build(): the player's bike throws the better light
 
+var stand: SideStand ## folded unless somebody parks the bike
+
 var _spec: BikeSpec
 var _look: BikeLook
 var _layout: BikeLayout
@@ -77,6 +79,10 @@ func build(spec: BikeSpec, look: BikeLook) -> void:
 	_swing = _add_part(&"swingarm", self)
 	_rear_wheel = _add_part(&"rear_wheel", _swing, &"swingarm")
 	_shock = _add_part(&"shock", self)
+	stand = SideStand.new()
+	stand.name = "Stand"
+	add_child(stand)
+	prop(0.0)
 	_apply_meshes()
 	_apply_pose()
 	set_dirt(_dirt)
@@ -86,6 +92,11 @@ func build(spec: BikeSpec, look: BikeLook) -> void:
 		lights.visual = self
 		lights.is_player = player_lamps
 		add_child(lights)
+
+
+## Cuts the side stand to the height of the ground in the bike's space, in the middle.
+func prop(ground: float) -> void:
+	stand.build(SideStand.hinge(_layout), ground)
 
 
 ## Where the lamps are, in bike space at rest; see BikeLamps.spots. Empty before the first build.
