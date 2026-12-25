@@ -226,3 +226,37 @@ func test_ten_people_cost_little() -> void:
 	print("     reactions of ten people: %.0f us a frame" % each)
 	check(each < 600.0 * slower(quickest), "%.0f us a frame" % each)
 	_clear()
+
+
+func test_nobody_runs_into_a_wall_or_past_what_they_run_from() -> void:
+	var person := Person.new()
+	tree.root.add_child(person)
+	person.setup_as("woman2")
+	var wall := StaticBody3D.new()
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(12.0, 3.0, 0.3)
+	shape.shape = box
+	wall.add_child(shape)
+	tree.root.add_child(wall)
+	wall.global_position = Vector3(0.0, 1.5, 1.2)
+	await physics_steps(2)
+	# A fight 1.5 m before them, and the wall right behind them.
+	var danger := Vector3(0.0, 0.0, -1.5)
+	for number: int in 4:
+		var one := Reaction.new(person, number)
+		person.global_position = Vector3.ZERO
+		one.placed()
+		one.frighten(danger, 3.0 * one.steady)
+		check(one.mood == Reaction.Mood.FLEES, "does not run")
+		var least: float = INF
+		for n: int in 150:
+			one.step(1.0 / 60.0, Vector3.ZERO, null)
+			least = minf(least, person.global_position.distance_to(danger))
+			if n % 3 == 0:
+				await tree.physics_frame
+		check(least > 1.2, "runs %.2f m past the danger" % least)
+		check(person.global_position.distance_to(danger) > 5.0, "gets only %.1f m away" % person.global_position.distance_to(danger))
+		check(person.global_position.z < 1.1, "runs through the wall")
+	wall.free()
+	person.free()
