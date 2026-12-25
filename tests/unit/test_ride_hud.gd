@@ -24,7 +24,7 @@ func test_speed_reads_kilometres_per_hour() -> void:
 	var state: BikeState = _state()
 	state.linear_velocity = Vector3(0.0, 0.0, -25.0) ## 25 m/s
 	hud.show_state(state, 0.0, 0.0, &"hardpack")
-	check(hud.speed_label.text == "90 km/h", "25 m/s shows as 90 km/h, got '%s'" % hud.speed_label.text)
+	check(hud.speed_label.text == "90" and hud.dial.unit.text == "km/h", "25 m/s shows as 90 km/h, got '%s'" % hud.speed_label.text)
 	check_near(hud.speed_kmh, 90.0, 0.001, "speed in km/h")
 	hud.free()
 
@@ -35,7 +35,7 @@ func test_gear_and_rev_warning() -> void:
 	state.gear = 3
 	state.rpm = 4000.0
 	hud.show_state(state, 0.0, 0.0, &"hardpack")
-	check(hud.gear_label.text.contains("3"), "gear 3 is shown, got '%s'" % hud.gear_label.text)
+	check(hud.gear_label.text == "3", "gear 3 is shown, got '%s'" % hud.gear_label.text)
 	check(not hud.rpm_warning, "4000 rpm is not a warning")
 	state.rpm = 9600.0
 	hud.show_state(state, 0.0, 0.0, &"hardpack")
@@ -102,26 +102,37 @@ func test_surface_name_is_readable() -> void:
 	hud.free()
 
 
-func test_help_is_visible_at_start_then_hides_after_eight_seconds() -> void:
+func test_only_the_round_instrument_is_there_at_the_start() -> void:
 	var hud: RideHud = _hud()
-	check(hud.help_panel.visible, "help is visible when the HUD enters the tree")
-	hud._process(7.9)
-	check(hud.help_panel.visible, "help still visible at 7.9 s")
-	hud._process(0.2)
-	check(not hud.help_panel.visible, "help hides after 8 s")
+	check(not hud.help_panel.visible and not hud._panel.visible, "no list and no bars over the view")
+	check(hud.speed_label.is_visible_in_tree() and hud.dial.is_visible_in_tree(), "the speed is there")
 	hud.free()
 
 
-func test_f1_shows_help_for_eight_seconds_after_being_hidden() -> void:
+func test_line_of_keys_goes_and_comes_back_with_new_words() -> void:
+	var line := Label.new()
+	tree.root.add_child(line)
+	line.text = "F: get on"
+	var fade: KeysFade = KeysFade.on(line)
+	fade._process(0.1)
+	check_near(line.modulate.a, 1.0, 0.001, "to be read")
+	for n: int in 14:
+		fade._process(1.0)
+	check_near(line.modulate.a, 0.0, 0.001, "gone")
+	line.text = "F: get off"
+	fade._process(0.1)
+	check_near(line.modulate.a, 1.0, 0.001, "something new")
+	line.free()
+
+
+func test_f1_shows_controls_and_details_for_a_while() -> void:
 	var hud: RideHud = _hud()
-	hud._process(8.5)
-	check(not hud.help_panel.visible, "help hidden after the start period")
 	hud._unhandled_input(_f1())
-	check(hud.help_panel.visible, "F1 shows the controls")
-	hud._process(7.9)
-	check(hud.help_panel.visible, "help still visible at 7.9 s after F1")
+	check(hud.help_panel.visible and hud._panel.visible, "F1 shows the controls and the bars")
+	hud._process(RideHud.HELP_SECONDS - 0.1)
+	check(hud.help_panel.visible, "long enough to be read")
 	hud._process(0.2)
-	check(not hud.help_panel.visible, "help hides 8 s after F1")
+	check(not hud.help_panel.visible and not hud._panel.visible, "and then both go")
 	hud.free()
 
 
@@ -134,9 +145,9 @@ func test_controls_text_says_s_also_brakes_the_rear() -> void:
 func test_f1_twice_hides_help_early() -> void:
 	var hud: RideHud = _hud()
 	hud._unhandled_input(_f1())
-	check(not hud.help_panel.visible, "F1 hides the controls when they are showing")
+	check(hud.help_panel.visible, "F1 shows the controls")
 	hud._unhandled_input(_f1())
-	check(hud.help_panel.visible, "F1 shows them again")
+	check(not hud.help_panel.visible, "F1 hides them when they are showing")
 	hud.free()
 
 
@@ -197,7 +208,8 @@ func test_panel_sits_bottom_right_at_1080p() -> void:
 	var hud: RideHud = _hud()
 	await tree.process_frame
 	var size: Vector2 = hud.get_viewport().get_visible_rect().size
-	var rect: Rect2 = hud._panel.get_global_rect()
+	var rect: Rect2 = hud._instruments.get_global_rect()
+	check(rect.end.x <= size.x and rect.end.y <= size.y, "all of it on the screen: %s in %s" % [rect, size])
 	check(rect.get_center().x > size.x * 0.5, "panel centre is in the right half")
 	check(rect.get_center().y > size.y * 0.5, "panel centre is in the bottom half")
 	hud.free()

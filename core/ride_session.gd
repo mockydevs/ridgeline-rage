@@ -241,7 +241,7 @@ func _prepare_trail() -> void:
 			menu_requested.emit())
 	_title.offset_top = 112.0
 	_hint.offset_top = 160.0
-	_controls.text = "T: assist level   Backspace / Back: reset   L: lights   Z / C: indicate   X: hazards   Esc / Start: pause"
+	_controls.text = "F1: all controls   Backspace / Back: reset   L: lights   Z / C: indicate   Esc / Start: pause"
 	restart_race()
 
 
@@ -831,12 +831,13 @@ func _build_overlay() -> void:
 	root.add_child(_hint)
 
 	_controls = _label(20)
-	_controls.text = "N / P: next / previous bike   T: assist level   1-9, 0: zones   F / B: get off   L: lights   Z / C: indicate   X: hazards   Esc / Start: pause"
+	_controls.text = "F1: all controls   N / P: next / previous bike   F / B: get off   L: lights   Z / C: indicate   Esc / Start: pause"
 	_controls.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	_controls.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_controls.offset_left = 16.0
 	_controls.offset_bottom = -16.0
 	root.add_child(_controls)
+	KeysFade.on(_controls)
 
 	_pause_menu = PauseMenu.new()
 	_pause_menu.name = "PauseMenu"
