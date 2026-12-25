@@ -305,6 +305,7 @@ func _lamp(at_: Vector3, colour: Color, power: float, reach: float) -> OmniLight
 	lamp.light_color = colour
 	lamp.light_energy = power
 	lamp.omni_range = reach
+	lamp.light_specular = 0.25 # no hard spots on the floor
 	lamp.distance_fade_enabled = true
 	lamp.distance_fade_begin = 70.0
 	lamp.distance_fade_length = 20.0

@@ -96,6 +96,7 @@ static func apply(map: Node, id: StringName) -> void:
 			env.ambient_light_energy = 0.2
 			env.ambient_light_color = Color(0.36, 0.40, 0.56)
 			sun.light_energy = 0.14
+			_near_shadows(sun)
 
 
 static func _dusk(env: Environment, sun: DirectionalLight3D, disc: DirectionalLight3D) -> void:
@@ -142,8 +143,13 @@ static func _gold(env: Environment, sun: DirectionalLight3D, disc: DirectionalLi
 	if disc != null:
 		disc.light_color = Color(1.0, 0.72, 0.40)
 	# So low a sun throws the shadow of the whole town through every split; the haze hides the far ones.
+	_near_shadows(sun)
+
+
+## Half the drawing for shadows; for hours when those far off are not seen.
+static func _near_shadows(sun: DirectionalLight3D) -> void:
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-	sun.directional_shadow_max_distance = 160.0
+	sun.directional_shadow_max_distance = 120.0
 
 
 static func _night(env: Environment, sun: DirectionalLight3D, disc: DirectionalLight3D) -> void:

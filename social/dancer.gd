@@ -63,7 +63,7 @@ func let_go() -> void:
 	with = null
 
 
-## Close by, every frame; further off, or behind whoever looks, a few times a second are enough.
+## Beside whoever looks, every frame; a few steps off, every other one; further off, or behind whoever looks, a few times a second are enough.
 func _process(delta: float) -> void:
 	if not on:
 		return
@@ -72,7 +72,7 @@ func _process(delta: float) -> void:
 	if camera != null and with == null:
 		var off: Vector3 = person.global_position - camera.global_position
 		var away: float = off.length()
-		var wait: float = 0.0 if away < 7.0 else (0.03 if away < 18.0 else (0.05 if away < 45.0 else 0.12))
+		var wait: float = 0.0 if away < 2.6 else (0.024 if away < 18.0 else (0.05 if away < 45.0 else 0.12))
 		if away > 3.0 and off.dot(-camera.global_basis.z) < 0.0:
 			wait = 0.25
 		if _waited < wait or wait > 0.0 and not Person.takes_turn(_waited, wait, delta):
@@ -103,7 +103,7 @@ func _pose(delta: float) -> void:
 	life.smile = 0.55 + 0.25 * sin(now * 0.31 + style)
 	var rest: Vector3 = hips_at_rest()
 	var hips := Basis.from_euler(Vector3(0.05 * much, 0.16 * swing * much, -0.13 * swing * much))
-	place_hips(rest + goes + Vector3(0.065 * swing * much, -0.035 - 0.045 * down * much - bounce, 0.02), hips)
+	place_hips(rest + goes + Vector3(0.065 * swing * much, -0.028 - 0.042 * down * much - bounce, 0.02), hips)
 	# The back takes the hips' tilt out again, and the shoulders turn against them.
 	var parts: Array[String] = ["Spine", "Chest", "UpperChest"]
 	for n: int in 3:
