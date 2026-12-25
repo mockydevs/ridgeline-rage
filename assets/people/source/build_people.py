@@ -816,7 +816,8 @@ def cropped_top(box, body, points, faces, corners, covers):
         near = np.clip(1 - np.abs(points[some, 2] - edge) / 0.09, 0, 1)[:, None]
         points[some, :2] += out / np.maximum(np.linalg.norm(out, axis=1), 1e-6)[:, None] * off * near
     level = body[covers, 2]
-    covers = covers[(level < waist - 0.025) | (level > hem + 0.03)]
+    # Over round hips the edge dips in front, by up to 3 cm.
+    covers = covers[(level < waist - 0.060) | (level > hem + 0.03)]
     return [faces[k] for k in keep], [corners[k] for k in keep], covers
 
 
