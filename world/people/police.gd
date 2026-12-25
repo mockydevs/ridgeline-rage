@@ -28,6 +28,7 @@ const FROM: Vector2 = Vector2(32.0, 46.0) ## m away they come from
 const DETOUR: float = 85.0 ## m of way to the player that is still near enough to come from
 const MOVED: float = 30.0 ## m the player gets from where the ways are known before they are looked at anew
 const SEES: float = 34.0 ## m by day
+const KNOWN: float = 4.0 ## s an armed one goes on without seeing the player, who has just been there
 const PACE: Vector3 = Vector3(1.9, 3.5, 5.1) ## m/s: calmly, in a hurry, and as fast as they can
 const BREATH: float = 9.0 ## s that they can run like that
 const BLENDS: float = 2.0 ## m/s at most, among others, that nobody looks at twice
@@ -205,11 +206,16 @@ func take_shot(who: Person, from: Vector3, damage: float) -> bool:
 			continue
 		hunt(player.global_position, Alarm.MOST)
 		_end_brawl(officer)
+		if officer.unit != null:
+			officer.unit.pinned = 1.6
+			if officer.one.vitals.health <= damage * 0.6:
+				officer.unit.stand() # falls from there
 		if officer.one.struck(from, damage * (0.6 if officer.unit != null else 1.0)):
 			officer.fallen = true
 			officer.one.tumble.for_good = true
 			if officer.unit != null:
 				officer.unit.lower()
+				officer.unit.stand()
 		return true
 	return false
 
@@ -248,18 +254,30 @@ func _recognise(delta: float) -> void:
 		recognised.emit()
 
 
-## One of the armed ones sees the player.
+## One of the armed ones fights: from place to place, not more than half of them on the move at once.
 func _fight(officer: Officer, delta: float) -> void:
 	var here: Vector3 = officer.person.global_position
 	var to: Vector3 = player.global_position - here
 	to.y = 0.0
-	var wish: Vector3 = officer.unit.moves(player.global_position, delta)
 	var far: float = to.length()
-	officer.one.sidles = far <= SpecialUnit.FAR.y
-	if far > SpecialUnit.FAR.y:
-		wish = _towards(officer, player.global_position, PACE.z if far > 30.0 else PACE.y, delta)
-	officer.one.step(delta, _apart(officer, wish), null, atan2(-to.x, -to.z) if officer.one.sidles else INF)
-	if far > SEES or not officer.unit.fires(player.global_position, delta):
+	var unit: SpecialUnit = officer.unit
+	var moving: int = 0
+	var fighting: int = 0
+	var places: PackedVector3Array = []
+	for other: Officer in officers:
+		if other != officer and other.out and not other.fallen and other.unit != null and other.unit.is_armed():
+			fighting += 1
+			moving += int(other.unit.does == SpecialUnit.Does.MOVES and other.unit.knows > 0.0)
+			places.append(other.unit.spot if other.unit.spot != Vector3.INF else other.person.global_position)
+	if unit.spot == Vector3.INF or unit.fights(player.global_position, moving * 2 < fighting + 1, delta):
+		unit.choose(player.global_position, places, ways.is_open if ways.is_ready() else Callable(), town.height_of if town != null else Callable())
+	var runs: bool = unit.does == SpecialUnit.Does.MOVES
+	officer.one.sidles = not runs
+	if runs:
+		officer.one.step(delta, _apart(officer, _towards(officer, unit.spot, PACE.z if far > 14.0 else PACE.y * 1.15, delta)) if not unit.is_down() else Vector3.ZERO, null)
+	else:
+		officer.one.step(delta, Vector3.ZERO, null, atan2(-to.x, -to.z))
+	if not officer.sees or not unit.fires(player.global_position, delta):
 		return
 	var from: Vector3 = officer.unit.hands.muzzle()
 	var at: Vector3 = player.global_position + Vector3.UP * (0.2 if player.swimming else 1.15)
@@ -440,7 +458,8 @@ func _go(officer: Officer, delta: float) -> int:
 			_dismiss(officer)
 		return 0
 	if officer.unit != null:
-		if officer.sees and alarm.level > 0 and hunted:
+		officer.unit.knows = KNOWN if officer.sees else officer.unit.knows - delta
+		if officer.unit.knows > 0.0 and alarm.level > 0 and hunted and officer.unit.is_armed():
 			_fight(officer, delta)
 			return 0
 		one.sidles = false
@@ -554,6 +573,8 @@ func _dismiss(officer: Officer) -> void:
 	officer.out = false
 	officer.sees = false
 	officer.person.visible = false
+	if officer.unit != null:
+		officer.unit.stand()
 	officer.person.set_process(false)
 	officer.fallen = false
 

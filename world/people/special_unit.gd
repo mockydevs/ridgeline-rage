@@ -1,17 +1,25 @@
 class_name SpecialUnit
 extends RefCounted
-## What the armed ones of the police do, and what they wear: helmets and vests of no real force. They come
-## for whoever has a stolen gun, and they shoot. They keep their distance, and miss more the further away
-## and the faster somebody is.
+## How the armed ones of the police fight, and what they wear: helmets and vests of no real force. They come
+## for whoever has a stolen gun, and they shoot. They spread out and go from cover to cover, some moving
+## while the others hold the aim; behind cover they come up to shoot and go down again, in the open they
+## kneel, or lie flat when it is far.
 
-const FAR: Vector2 = Vector2(9.0, 20.0) ## m: between these they stand and shoot
-const RAISES: float = 0.9 ## s from seeing somebody to the first shot
-const RESTS: Vector2 = Vector2(1.3, 2.5) ## s between two bursts
+enum Does { MOVES, HOLDS }
+
+const RAISES: float = 0.7 ## s from seeing somebody to the first shot
+const RESTS: Vector2 = Vector2(1.2, 2.4) ## s between two bursts
 const BURST: int = 3
 const APART: float = 0.12 ## s between the shots of one
 const HURTS: float = 8.0 ## a bullet
-const SURE: Vector3 = Vector3(0.72, 0.016, 0.065) ## chance to hit close by, less for each m and for each m/s
-
+const SURE: Vector3 = Vector3(0.72, 0.014, 0.065) ## chance to hit close by, less for each m and for each m/s
+const FAR: Vector2 = Vector2(11.0, 24.0) ## m from the one they fight that a place should be
+const REACH: float = 17.0 ## m they run for a place
+const ROOM: float = 4.5 ## m between two of them
+const LOW: float = 0.55 ## m over the ground that cover must hide, at least
+const EYES: float = 1.45
+const HOLDS: Vector2 = Vector2(5.0, 9.0) ## s at a place before the next
+const LIES: float = 15.0 ## m from which they lie down in the open
 const THICK: float = 0.022 ## m of the vest
 
 static var _cloth: Dictionary = {}
@@ -20,12 +28,19 @@ static var _vests: Dictionary = {}
 
 var one: Reaction
 var hands: WeaponHands
+var pose: ShooterPose
 var gun: WeaponDef
 var burst: int = 0
+var does: Does = Does.HOLDS
+var spot := Vector3.INF ## where they are, or are going
+var covered: bool = false ## something low stands before the spot
+var pinned: float = 0.0 ## s that they stay down, after a bullet
+var knows: float = 0.0 ## s they still fight without having seen anybody; the others tell them
 
 var _waits: float = RAISES
-var _side: float = 1.0
-var _turns: float = 0.0
+var _holds: float = 0.0
+var _late: float = 0.0
+var _settles: float = 0.0 # s until the pose is taken
 var _random := RandomNumberGenerator.new()
 
 
@@ -33,16 +48,19 @@ func _init(who: Reaction, number: int, with: StringName = &"service_rifle") -> v
 	one = who
 	gun = WeaponCatalog.lookup(with)
 	_random.seed = 900 + number
-	_side = 1.0 if number % 2 == 0 else -1.0
 	take_up()
 
 
 func take_up() -> void:
 	burst = 0
 	_waits = RAISES
+	spot = Vector3.INF
+	pinned = 0.0
 	if not is_instance_valid(hands):
 		hands = WeaponHands.give(one.person)
 		hands.take(gun)
+	if not is_instance_valid(pose):
+		pose = ShooterPose.give(one.person)
 
 
 ## The rifle is somebody else's now, or lies there.
@@ -50,46 +68,118 @@ func drop() -> void:
 	if is_instance_valid(hands):
 		hands.let_go()
 	hands = null
+	stand()
+
+
+## Up at once.
+func stand() -> void:
+	_settles = 0.0
+	if is_instance_valid(pose):
+		pose.rise()
 
 
 func is_armed() -> bool:
 	return is_instance_valid(hands)
 
 
+## Nobody to shoot at just now: they get up, the barrel low.
 func lower() -> void:
 	burst = 0
 	_waits = RAISES
+	spot = Vector3.INF
+	_take_pose(ShooterPose.Kind.STAND)
 	if is_armed():
 		hands.raised = false
 
 
-## Where they go while they see `at`, m/s.
-func moves(at: Vector3, delta: float) -> Vector3:
-	var way: Vector3 = at - one.person.global_position
-	way.y = 0.0
-	var far: float = way.length()
-	way = way.normalized()
-	_turns -= delta
-	if _turns <= 0.0:
-		_turns = _random.randf_range(2.0, 4.5)
-		_side = -_side
-	if far > FAR.y:
-		return way * 4.2
-	if far < FAR.x * 0.6:
-		return -way * 1.6
-	return way.cross(Vector3.UP) * _side * 0.7
+func is_down() -> bool:
+	return _settles > 0.0 or is_instance_valid(pose) and pose.kind != ShooterPose.Kind.STAND
+
+
+func _take_pose(to: ShooterPose.Kind) -> void:
+	if not is_instance_valid(pose) or pose.kind == to:
+		return
+	_settles = ShooterPose.TAKES.x + (ShooterPose.TAKES.y if ShooterPose.Kind.PRONE in [to, pose.kind] else 0.0)
+	pose.take(to)
+
+
+## Looks for the next place to fight from. open: (Vector3) -> bool. others: where the rest of them are or go.
+func choose(at: Vector3, others: PackedVector3Array, open: Callable, height: Callable) -> void:
+	var here: Vector3 = one.person.global_position
+	var space: PhysicsDirectSpaceState3D = one.person.get_world_3d().direct_space_state
+	var best: float = -INF
+	var now: float = Errand.flat(here, at)
+	# Each time a little nearer, but never right up to them.
+	var wanted: float = clampf(now - 5.0, FAR.x, FAR.y - 4.0)
+	for n: int in 22:
+		var to: Vector3 = here + Vector3.FORWARD.rotated(Vector3.UP, _random.randf() * TAU) * (REACH * sqrt(_random.randf())) if n > 0 else here
+		if height.is_valid():
+			to.y = float(height.call(to))
+		var far: float = Errand.flat(to, at)
+		if n > 0 and (far < FAR.x * 0.8 or far > maxf(FAR.y, now) or open.is_valid() and not open.call(to)):
+			continue
+		var aim: Vector3 = at + Vector3.UP * 1.2
+		if not _clear(space, to + Vector3.UP * EYES, aim):
+			continue # nothing to shoot at from there
+		var hides: bool = not _clear(space, to + Vector3.UP * LOW, at + Vector3.UP * 1.0)
+		var good: float = 3.0 * float(hides) - absf(far - wanted) * 0.12 - Errand.flat(here, to) * 0.05 + _random.randf() * 0.4
+		for other: Vector3 in others:
+			good -= maxf(ROOM - Errand.flat(other, to), 0.0) * 0.9
+			# From several sides, not in a row.
+			var angle: float = absf(angle_difference(atan2(other.x - at.x, other.z - at.z), atan2(to.x - at.x, to.z - at.z)))
+			good += minf(angle, 1.0) * 0.35
+		if good > best:
+			best = good
+			spot = to
+			covered = hides
+	if best == -INF:
+		spot = here
+		covered = false
+	_holds = _random.randf_range(HOLDS.x, HOLDS.y)
+	_late = 0.0
+	does = Does.MOVES if Errand.flat(spot, here) > 1.0 else Does.HOLDS
+
+
+static func _clear(space: PhysicsDirectSpaceState3D, from: Vector3, to: Vector3) -> bool:
+	var hit: Dictionary = space.intersect_ray(PhysicsRayQueryParameters3D.create(from, to, 3))
+	return hit.is_empty() or (hit["position"] as Vector3).distance_to(to) < 0.8
+
+
+## One step of fighting `at`. may_move: enough of the others hold their aim. True when it is time for a new place.
+func fights(at: Vector3, may_move: bool, delta: float) -> bool:
+	pinned -= delta
+	_settles -= delta
+	hands.raised = does == Does.HOLDS
+	if does == Does.MOVES:
+		_late += delta
+		_take_pose(ShooterPose.Kind.STAND)
+		if Errand.flat(one.person.global_position, spot) < 0.7 or _late > 7.0:
+			does = Does.HOLDS
+			_waits = minf(_waits, 0.35)
+		return false
+	_holds -= delta
+	var far: float = Errand.flat(one.person.global_position, at)
+	var to: ShooterPose.Kind
+	if covered:
+		# Up to shoot, down in between.
+		to = ShooterPose.Kind.STAND if pinned <= 0.0 and (burst > 0 or _waits < 0.55) else ShooterPose.Kind.KNEEL
+	elif pinned > 0.0 or far > LIES:
+		to = ShooterPose.Kind.PRONE
+	else:
+		to = ShooterPose.Kind.KNEEL
+	_take_pose(to)
+	return _holds <= 0.0 and may_move and burst <= 0
 
 
 ## Whether a shot falls now.
 func fires(at: Vector3, delta: float) -> bool:
-	if not is_armed():
+	if not is_armed() or does == Does.MOVES:
 		return false
-	var from: Vector3 = one.person.global_position + Vector3.UP * 1.45
+	var from: Vector3 = hands.muzzle()
 	var to: Vector3 = at + Vector3.UP * 1.2 - from
-	hands.raised = true
-	hands.pitch = atan2(to.y, Vector2(to.x, to.z).length())
+	hands.pitch = clampf(atan2(to.y, Vector2(to.x, to.z).length()), -0.6, 0.7)
 	_waits -= delta
-	if _waits > 0.0 or (-one.person.global_basis.z).angle_to(Vector3(to.x, 0.0, to.z)) > 0.25:
+	if _waits > 0.0 or pinned > 0.0 or _settles > 0.0 or (-one.person.global_basis.z).angle_to(Vector3(to.x, 0.0, to.z)) > 0.25:
 		return false
 	if burst <= 0:
 		burst = BURST
@@ -99,9 +189,10 @@ func fires(at: Vector3, delta: float) -> bool:
 	return true
 
 
+## A steady shot is surer: kneeling, and more so lying.
 func hits(far: float, pace: float, hidden: bool) -> bool:
-	var sure: float = clampf(SURE.x - far * SURE.y - pace * SURE.z, 0.06, 0.7)
-	return _random.randf() < sure * (0.5 if hidden else 1.0)
+	var sure: float = SURE.x - far * SURE.y - pace * SURE.z + [0.0, 0.05, 0.10][pose.kind]
+	return _random.randf() < clampf(sure, 0.06, 0.7) * (0.5 if hidden else 1.0)
 
 
 static func dress(person: Person, who: String) -> void:
