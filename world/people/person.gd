@@ -54,16 +54,23 @@ var _sitter: Sitter ## how they sit, once they have
 var _face: Dictionary = {} # move -> [[part, its key], ...]
 var _hurt: float = 0.0
 var _bloody: ShaderMaterial
+var _skirt: SkirtCloth
 
 var _bones: Dictionary = {} # bone -> [index, parent's name, rest in the figure's space, its turn, own rest place]
 var _late: float = 0.0
 
 static var _looks: Dictionary = {}
+static var _skirts: Dictionary = {}
+static var _hairs: Dictionary = {}
 
 const BLOODY: String = "
 shader_type spatial;
 render_mode blend_mix, depth_draw_never;
 uniform float hurt = 0.0;
+" + SkirtCloth.STRETCH + "
+void vertex() {
+	VERTEX = stretched(VERTEX);
+}
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float noise(vec2 p) {
 	vec2 i = floor(p);
@@ -92,6 +99,13 @@ func setup_as(called: String, jacket: bool = false) -> void:
 	_take(model)
 	for part: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
 		part.material_override = _look(called, part.name)
+		if SkirtCloth.is_skirt(called, part.name):
+			part.material_override = _skirt_look(called, part.name)
+			_skirt = SkirtCloth.new(part, _skeleton)
+		var hair: String = WEARS[called.trim_suffix("_b")].get("Hair", "") if part.name == &"Hair" else ""
+		if HairSwing.can(hair):
+			part.material_override = _hair_look(called)
+			HairSwing.new().setup(part, _skeleton, hair)
 		part.visible = jacket or part.name != &"Jacket"
 		if part.name == &"Crop":
 			# Nobody sees single curls from further away; the skin is painted black there.
@@ -130,6 +144,9 @@ func set_wet(amount: float) -> void:
 		return
 	_wet = amount
 	for part: MeshInstance3D in _skeleton.find_children("*", "MeshInstance3D", true, false):
+		if part.material_override is ShaderMaterial and part.name in [&"Clothes", &"Hair"]:
+			part.set_instance_shader_parameter(&"wet", amount)
+			continue
 		if not part.material_override is StandardMaterial3D:
 			continue # riding kit
 		var dry: StandardMaterial3D = part.get_meta(&"dry", part.material_override)
@@ -185,6 +202,19 @@ func _relax_hands() -> void:
 func _bend(bone: int, by: Basis) -> void:
 	var above: Basis = _skeleton.get_bone_global_rest(_skeleton.get_bone_parent(bone)).basis.orthonormalized()
 	_skeleton.set_bone_pose_rotation(bone, (above.inverse() * by * _skeleton.get_bone_global_rest(bone).basis.orthonormalized()).get_rotation_quaternion())
+
+
+static func _skirt_look(called: String, part: String) -> ShaderMaterial:
+	if not _skirts.has(called):
+		_skirts[called] = SkirtCloth.made_of(_look(called, part))
+	return _skirts[called]
+
+
+static func _hair_look(called: String) -> ShaderMaterial:
+	var who: String = called.trim_suffix("_b")
+	if not _hairs.has(who):
+		_hairs[who] = HairSwing.made_of(_look(called, "Hair"))
+	return _hairs[who]
 
 
 ## What a part of somebody is made of; made once.
