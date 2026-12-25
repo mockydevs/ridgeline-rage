@@ -74,12 +74,21 @@ def van_like(c, lod, style_of):
         window_seals(m, sh, c["windows"], c["screen"], c["rear_screen"])
         for z, k0, k1 in c["gaps"]:
             sh.line_up(m, z, k0, k1, 0.012, "trim", sw("black"), out=0.003)
-        sh.inner(m, c["screen"][1] - 0.1, c["cabin_end"], step=0.6)
+        sh.inner(m, c["screen"][1] - 0.1, c["cabin_end"], step=0.6, plain="shirt_b" if c.get("bus") else None)
         dz = c["screen"][1] - 0.1
         m.box((0, table(sh.belt, dz) - 0.1, dz), (table(sh.width, dz) * 1.85, 0.18, 0.3), "trim", sw("interior"), r=0.06)
-        occupants(m, c["people"])
-        for x, y, z in c["seats"]:
-            m.box((x, y + 0.27, z + 0.17), (0.4, 0.62, 0.1), "trim", sw("seat"), r=0.04)
+        if c.get("bus"):
+            occupants(m, c["people"][:1])
+            riders = [(x, y, z) for x, y, z, _, _ in c["people"][1:]]
+            for (x, y, z), spec in zip(riders, c["people"][1:]):
+                parts.person(m, (x, y, z), spec[4])
+            for x, y, z in riders + list(c["seats"]):
+                parts.bus_seat(m, (x, y, z), 0.42)
+            parts.deck(m, min(p[2] for p in riders) - 0.5, c["cabin_end"] - 0.05, min(p[1] for p in riders) - 0.46, c["width"][-1][1] - 0.12)
+        else:
+            occupants(m, c["people"])
+            for x, y, z in c["seats"]:
+                m.box((x, y + 0.27, z + 0.17), (0.4, 0.62, 0.1), "trim", sw("seat"), r=0.04)
         windscreen_wipers(m, sh, c["screen"])
         exhaust(m, c["exhaust"], lod)
         # the post down the middle of the screen
@@ -138,7 +147,7 @@ def matatu(lod):
 BUS_Z = [(-1.75 + 0.02, -0.72), (-0.6, 0.42), (0.54, 1.56), (1.68, 2.7), (2.82, 3.76)]
 
 MINIBUS = dict(
-    index=5, z0=-3.53, z1=4.01, axles=(-2.1, 2.1), radius=0.45, art_top=3.1, end_width=2.2,
+    bus=True, index=5, z0=-3.53, z1=4.01, axles=(-2.1, 2.1), radius=0.45, art_top=3.1, end_width=2.2,
     top=[(-3.53, 1.66), (-3.45, 1.80), (-3.2, 2.66), (-3.0, 2.80), (-2.6, 2.86), (3.7, 2.85), (3.92, 2.78), (4.01, 2.62)],
     belt=[(-3.53, 1.50), (-3.3, 1.63), (4.01, 1.66)],
     sill=[(-3.53, 0.62), (-3.2, 0.52), (3.4, 0.52), (4.01, 0.72)],
@@ -188,7 +197,7 @@ def minibus(lod):
 # ---------------------------------------------------------------- coach
 
 COACH = dict(
-    index=6, z0=-4.97, z1=5.97, axles=(-2.8, 2.8), radius=0.52,
+    bus=True, index=6, z0=-4.97, z1=5.97, axles=(-2.8, 2.8), radius=0.52,
     top=[(-4.97, 1.75), (-4.9, 1.92), (-4.62, 2.95), (-4.4, 3.18), (-3.9, 3.26), (5.6, 3.26), (5.87, 3.18), (5.97, 3.0)],
     belt=[(-4.97, 1.55), (-4.7, 1.78), (-3.0, 1.90), (5.97, 1.90)],
     sill=[(-4.97, 0.56), (-4.6, 0.44), (5.4, 0.44), (5.97, 0.70)],

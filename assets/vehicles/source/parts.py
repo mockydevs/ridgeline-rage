@@ -217,6 +217,23 @@ def seat(m, at, width=0.46, back=0.55):
     m.box(s + V(0, back * 0.45, 0.2), (width, back, 0.11), "trim", sw("seat"), r=0.05, pitch=-0.16)
 
 
+def bus_seat(m, at, width=0.46):
+    """A seat of a bus or coach, there whether anyone sits or not: a cushion 12 cm thick under the
+    seat point, a backrest leaning a little back up to the neck with a rounded top, and a leg down
+    to the deck 45 cm below."""
+    s, h = V(*at), width / 2
+    side = [(-0.25, -0.04), (-0.22, -0.01), (0.17, -0.01), (0.17, -0.13), (-0.21, -0.13), (-0.25, -0.10)]  # z, y
+    m.rings([[s + V(x, y, z) for z, y in side] for x in (-h, h)], "trim", sw("shirt_a"))
+    back = [(-h, -0.13), (h, -0.13), (h, 0.49), (h - 0.05, 0.57), (h * 0.45, 0.61), (-h * 0.45, 0.61), (0.05 - h, 0.57), (-h, 0.49)]
+    m.rings([[s + V(x, y, z + (y + 0.01) * 0.14) for x, y in back] for z in (0.13, 0.22)], "trim", sw("shirt_a"))
+    m.box(s + V(0, -0.29, 0.02), (0.07, 0.32, 0.07), "trim", sw("black"))
+
+
+def deck(m, z0, z1, y, half):
+    """The floor the seats of a bus stand on."""
+    m.quad(V(-half, y, z0), V(half, y, z0), V(half, y, z1), V(-half, y, z1), "trim", sw("interior"), out=V(0, 1, 0))
+
+
 def driver(m, at, seed=1, who=None):
     """A driver with hands on the wheel, and the wheel. `who` takes the person, if apart from the rest."""
     s = V(*at)

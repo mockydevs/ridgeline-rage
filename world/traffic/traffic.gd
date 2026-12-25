@@ -125,6 +125,7 @@ static func for_map(map: RideMap, share: float = 1.0, seed_value: int = 1, race:
 	# Bodas and their stages appear once their meshes are baked, a few seconds into the ride.
 	if traffic.drawing:
 		BodaMeshes.warm_apart()
+		TrafficPeople.parts()
 	for line: Curve3D in lines:
 		traffic.net.add_crossings(line.get_baked_points())
 	# The stages are laid out with the map, so that the grass is never seen to vanish from them.
@@ -150,6 +151,7 @@ static func _for_city(city: CityMap, share: float, seed_value: int) -> Traffic:
 	traffic.setup(city.roads(), Callable(city, &"height_at"), seed_value)
 	if traffic.drawing:
 		BodaMeshes.warm_apart()
+		TrafficPeople.parts()
 	return traffic
 
 
@@ -179,6 +181,7 @@ func _enter_tree() -> void:
 
 func _exit_tree() -> void:
 	BodaMeshes.stop()
+	TrafficPeople.settle()
 	get_tree().node_added.disconnect(_on_node_added)
 	clear()
 	_bikes.clear()
@@ -1044,7 +1047,9 @@ func _passengers(v: TrafficVehicle, wanted: float, since: float) -> float:
 			or lane.crossings.any(func(c: RoadNet.Crossing) -> bool: return absf(c.s - v.s - v.stop_at) < 25.0) \
 			or (v.stop_at < v.speed * v.speed / 5.0 and v.signal_pull == 0):
 		v.stop_at = 60.0
-		v.lateral_target = v.home
+		# Giving up on a place to stop must not steer it back into a boda it is going round.
+		if not v.swerving:
+			v.lateral_target = v.home
 		v.signal_pull = 0
 		return INF
 	if v.signal_pull == 0 and not _clear_to_pull_in(v):

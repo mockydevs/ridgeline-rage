@@ -83,7 +83,8 @@ def shut_lines(b, c):
 
 def interior(m, b, c):
     z0, z1 = c["cabin"]
-    b.inner(m, z0, z1, gap=0.055, step=c.get("lining", 0.45), roof_from=c["screen"][1] + 0.12 if c["screen"] else c.get("roof_from"))
+    b.inner(m, z0, z1, gap=0.055, step=c.get("lining", 0.45), roof_from=c["screen"][1] + 0.12 if c["screen"] else c.get("roof_from"),
+            plain="shirt_b" if c.get("bus") else None)
     dz = c["dash"]
     w = table(c["width"], dz)
     block(m, (0, table(c["belt"], dz) - 0.09, dz), (w * 1.75, 0.15, 0.3), "interior", r=0.06)
@@ -95,13 +96,19 @@ def interior(m, b, c):
         driver, others = m.extra["Body_Driver"], m.extra["Body_Passengers"]
     modern.people(m, c["people"][:1], who=driver)
     for x, y, z, _, seed in c["people"][1:]:
-        if len(c["people"]) > 2:
+        if c.get("bus"):
+            parts.bus_seat(m, (x, y, z), 0.5)
+        elif len(c["people"]) > 2:
             # many seats: plain backs are all that shows through the dark glass
             m.box((x, y + 0.18, z + 0.17), (0.4, 0.66, 0.1), "trim", sw("seat"))
         else:
             parts.seat(m, (x, y, z))
             if others is not None:
                 parts.person(others, (x, y, z), seed)
+    if c.get("bus"):
+        first = min(spec[2] for spec in c["people"][1:])
+        low = min(spec[1] for spec in c["people"][1:])
+        parts.deck(m, first - 0.5, z1 - 0.2, low - 0.46, table(c["width"], 0.0) - 0.12)
 
 
 def plates_and_mirrors(m, b, c, lod):
