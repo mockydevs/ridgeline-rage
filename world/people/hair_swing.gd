@@ -11,6 +11,7 @@ const DRAG: float = 1.9 ## 1/s
 const FALLS: float = 9.8
 const WIND: float = 2.6 ## m/s of wind it feels at most: whoever goes faster sits in something
 const SWINGS: float = 2.0 ## m/s against the head at most
+const LIES: float = 90.0 ## 1/s^2 by which it stays on a back that is bent forwards
 const BACK: float = 0.25 ## m from the spine to where the back has rounded off to the side
 
 const HAIR: String = "
@@ -63,6 +64,7 @@ var _part: MeshInstance3D
 var _skeleton: Skeleton3D
 var _head: int
 var _chest: int
+var _hips: int
 var _own: Array[Vector3] = [] ## root, middle and end in the space of the head's bone
 var _down: Vector3 ## the same way
 var _far: float
@@ -100,6 +102,7 @@ func setup(part: MeshInstance3D, skeleton: Skeleton3D, hair: String) -> void:
 	_skeleton = skeleton
 	_head = skeleton.find_bone("Head")
 	_chest = skeleton.find_bone("UpperChest")
+	_hips = skeleton.find_bone("Hips")
 	var rest: Transform3D = skeleton.get_bone_global_rest(_head)
 	var shape: Array = _shape(part.mesh, rest.origin.y + float(HANGS[hair]))
 	for point: Vector3 in shape:
@@ -163,16 +166,24 @@ func _process(delta: float) -> void:
 	var aside: Vector3 = chest.basis.x.normalized()
 	var behind: Vector3 = chest.basis.z.normalized()
 	var lengths: Array[float] = [_own[0].distance_to(_own[1]), _own[1].distance_to(_own[2])]
+	# The more level the back, the more the hair lies on it by its own weight and does not slide off.
+	var bent: float = smoothstep(0.25, 0.65, behind.y)
+	# A bent back is two lines, from the neck to the chest and from there to the hips.
+	var up: Vector3 = chest.basis.y.normalized()
+	var low: Vector3 = (space * _skeleton.get_bone_global_pose(_hips).origin - chest.origin).normalized()
+	var low_behind: Vector3 = behind.lerp((behind - low * behind.dot(low)).normalized(), bent)
 	var goes: Vector3 = (root - before) / maxi(steps, 1) # m a step
 	var air: Vector3 = goes - goes.limit_length(WIND * STEP)
 	for step: int in steps:
 		var from: Vector3 = before.lerp(root, float(step + 1) / steps)
 		for i: int in 2:
-			var moves: Vector3 = air + (_at[i] - _was[i] - air) * exp(-DRAG * STEP)
+			var moves: Vector3 = air + (_at[i] - _was[i] - air) * exp(-(DRAG + 5.0 * bent) * STEP)
 			moves = goes + (moves - goes).limit_length(SWINGS * STEP)
 			_was[i] = _at[i]
 			# Hair keeps a little of its own shape.
-			_at[i] += moves + (Vector3.DOWN * FALLS + (stiff[i] - _at[i]) * [26.0, 7.0][i]) * STEP * STEP
+			var on: float = (from - chest.origin).dot(up) - lengths[0] - lengths[1] * i
+			var lies: Vector3 = chest.origin + (up * on + behind * _off[i] if on > 0.0 else low * -on + low_behind * _off[i])
+			_at[i] += moves + (Vector3.DOWN * FALLS * (1.0 - 0.8 * bent) + (stiff[i] - _at[i]) * ([26.0, 7.0][i] * (1.0 - bent)) + (lies - _at[i]) * (LIES * bent)) * STEP * STEP
 		for turn: int in 3:
 			_at[0] = from + (_at[0] - from).normalized() * lengths[0]
 			var apart: Vector3 = _at[1] - _at[0]
@@ -183,10 +194,11 @@ func _process(delta: float) -> void:
 				# It lies on the back and never goes round to the front.
 				var from_spine: Vector3 = _at[i] - chest.origin
 				var side: float = from_spine.dot(aside) / BACK
-				var inside: float = _off[i] * sqrt(maxf(1.0 - side * side, 0.1)) - from_spine.dot(behind)
+				var out: Vector3 = behind if from_spine.dot(up) > 0.0 else low_behind
+				var inside: float = _off[i] * sqrt(maxf(1.0 - side * side, 0.1)) - from_spine.dot(out)
 				if inside > 0.0:
-					_at[i] += behind * inside
-					_was[i] += behind * inside * 0.7 # it does not bounce
+					_at[i] += out * inside
+					_was[i] += out * inside * 0.7 # it does not bounce
 	var back: Basis = space.basis.orthonormalized().inverse()
 	var down: Vector3 = (head.basis * _down).normalized()
 	_part.set_instance_shader_parameter(&"hangs_from", head * _own[0])

@@ -34,6 +34,7 @@ var wobble: float = 0.0 ## 0 to 1: the arms save the balance
 var tumble: Tumble ## once they have been knocked over
 
 var pain: float = 0.0 ## 0 to 1, after a fall
+var sidles: bool = false ## small steps without turning away from what they face; or held by somebody
 
 var _face: FaceLife
 var _speed: float = 0.0
@@ -82,6 +83,7 @@ func placed() -> void:
 		_face.fright = 0.0
 		_face.pain = 0.0
 	velocity = Vector3.ZERO
+	sidles = false
 	_speed = 0.0
 	_slide = Vector3.ZERO
 	_turn = 0.0
@@ -190,6 +192,18 @@ func _risen() -> void:
 	_flees = _random.randf_range(3.0, 6.0)
 	fright = 0.5
 	person.motion.life.effort = maxf(person.motion.life.effort, 0.85)
+
+
+## Somebody has helped them up: they turn to them and calm down sooner.
+func helped_by(who: Reaction) -> void:
+	_source = who.person.global_position
+	_flees = minf(_flees, 3.2)
+	fright = minf(fright, 0.25)
+
+
+## Sees that something has happened there.
+func minds(at: Vector3, seconds: float) -> void:
+	_look(at, seconds)
 
 
 ## Something frightful there, going that way in m/s: 0 to 1 and more.
@@ -345,7 +359,11 @@ func _move(delta: float, wish: Vector3, face: float) -> void:
 		Mood.CALM:
 			wish.y = 0.0
 			goal = wish.length()
-			if goal > 0.05:
+			if sidles:
+				goal = 0.0
+				slides = wish
+				heading = face
+			elif goal > 0.05:
 				heading = atan2(-wish.x, -wish.z)
 			elif face != INF:
 				heading = face
@@ -381,7 +399,7 @@ func _move(delta: float, wish: Vector3, face: float) -> void:
 			_flees -= delta
 			push = 3.4
 			var back: Vector3 = _source - person.global_position
-			if _speed < 1.0:
+			if _speed < 1.0 and not sidles:
 				heading = atan2(-back.x, -back.z)
 				_look(_source, 0.4)
 			if _flees <= 0.0:
@@ -394,7 +412,7 @@ func _move(delta: float, wish: Vector3, face: float) -> void:
 	var was: float = _speed
 	_speed = move_toward(_speed, goal, push * delta)
 	if slides != Vector3.ZERO:
-		_slide = _slide.move_toward(slides, 14.0 * delta)
+		_slide = _slide.move_toward(slides, (3.0 if sidles else 14.0) * delta)
 	else:
 		_slide = _slide.move_toward(Vector3.ZERO, (FALTERS if mood == Mood.STUMBLES else 5.0) * delta)
 	var ahead: Vector3 = -person.global_basis.z.normalized()
@@ -412,6 +430,13 @@ func _move(delta: float, wish: Vector3, face: float) -> void:
 	person.motion.alert = maxf(scare, wobble)
 	_watches -= delta
 	person.motion.watch = _watch if _watches > 0.0 else Vector3.INF
+
+
+## Whether they see a way straight there.
+func can_get_to(at: Vector3) -> bool:
+	var way: Vector3 = at - person.global_position
+	way.y = 0.0
+	return way.length() < 0.8 or _open(way, way.length() - 0.6)
 
 
 ## Whether nothing solid is in the way.
