@@ -38,11 +38,24 @@ func test_time_of_day_guards_missing_sky_and_night_to_dusk() -> void:
 	TimeOfDay.apply(map, TimeOfDay.NIGHT)
 
 	var sky := Sky.new()
-	sky.sky_material = ProceduralSkyMaterial.new()
+	var authored_sky := ProceduralSkyMaterial.new()
+	var day_top := Color(0.2, 0.45, 0.85)
+	authored_sky.sky_top_color = day_top
+	sky.sky_material = authored_sky
 	env.sky = sky
+	env.ambient_light_energy = 1.2
+	sun.light_energy = 1.8
 	TimeOfDay.apply(map, TimeOfDay.NIGHT)
+	check(env.sky.sky_material is ShaderMaterial, "NIGHT applies night shader")
 	TimeOfDay.apply(map, TimeOfDay.DUSK)
-	check(env.sky.sky_material is ShaderMaterial, "NIGHT followed by DUSK does not crash")
+	check(env.sky.sky_material is ProceduralSkyMaterial, "NIGHT followed by DUSK restores procedural sky")
+	TimeOfDay.apply(map, TimeOfDay.DAY)
+	check_near(env.ambient_light_energy, 1.2, 0.001, "DAY restores ambient energy")
+	check_near(sun.light_energy, 1.8, 0.001, "DAY restores sun energy")
+	check((env.sky.sky_material as ProceduralSkyMaterial).sky_top_color.is_equal_approx(day_top),
+			"DAY restores authored sky top color")
+	check(authored_sky.sky_top_color.is_equal_approx(day_top),
+			"authored sky resource is never mutated")
 
 	TimeOfDay.current = TimeOfDay.DAY
 	map.free()
