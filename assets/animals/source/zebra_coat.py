@@ -319,6 +319,8 @@ def paint(p, normal, part, seed):
         edge = kit.smooth(0.012, 0.019, np.abs(rel[:, 0]) - 0.002)
         colour[lids] = np.array((0.175, 0.130, 0.105)) - np.array((0.10, 0.075, 0.060)) * edge[:, None]
 
+    # a little shade in the hollows between the muscles
+    colour = colour * (1.0 + 6.0 * zebra.relief(p) * body)[:, None]
     # hair: the black is a little brown and faded, the white warm and uneven
     grain = kit.noise(p * 210.0, 5)
     patch = kit.noise(p * 6.0, seed + 40) * 0.6 + kit.noise(p * 19.0, seed + 41) * 0.4
@@ -397,7 +399,8 @@ def hair_height(p, normal, part):
     a = np.einsum("ij,ij->i", p, f)
     q = p - f * (a * 0.84)[:, None]
     h = kit.noise(q * 170.0, 90) * 0.00038 + kit.noise(q * 370.0, 91) * 0.00018
-    h += kit.noise(p * 22.0, 92) * 0.0004
+    h += kit.noise(p * 22.0, 92) * 0.0002
+    h += zebra.relief(p) * (part == 0)  # the muscles
     h[(part == 2) | (part == 6) | (part == 7)] = 0
     h[part == 3] = kit.noise(p[part == 3] * np.array((300, 300, 40)), 93) * 0.0004
     return h
