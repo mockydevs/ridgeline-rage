@@ -1,6 +1,7 @@
 class_name CarExterior
 extends RefCounted
 ## Close-up finishes for the player's Duara models. No changes to traffic or shared GLBs.
+const CloseWheel = preload("res://car/close_wheel.gd")
 const DIR := "res://assets/vehicles/surfaces/"
 const DARK := Color(0.014, 0.017, 0.022)
 const SATIN := Color(0.36, 0.40, 0.44)
@@ -42,10 +43,10 @@ static func attach(view: CarView, car: Car) -> void:
 			"paint":
 				var coat := mat.duplicate() as StandardMaterial3D
 				coat.clearcoat_enabled = true
-				coat.clearcoat = 0.69
-				coat.clearcoat_roughness = 0.16
-				coat.roughness = 0.66
-				coat.metallic = 0.38
+				coat.clearcoat = 0.82
+				coat.clearcoat_roughness = 0.135
+				coat.roughness = 0.54
+				coat.metallic = 0.31
 				body.set_surface_override_material(i, coat)
 			"trim":
 				_grille(body, i, pickup)
@@ -69,6 +70,7 @@ static func attach(view: CarView, car: Car) -> void:
 	alloy.roughness = 0.26
 	alloy.metallic = 0.74
 	for wheel in view.wheels:
+		CloseWheel.fit(wheel as MeshInstance3D, pickup)
 		_rim(wheel, pickup, alloy)
 	_plate(body, pickup, alloy)
 
@@ -159,10 +161,7 @@ static func _rim(wheel: Node3D, pickup: bool, alloy: Material) -> void:
 	var tool := SurfaceTool.new()
 	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var face := 0.14 if pickup else 0.115
-	var lip := 0.278 if pickup else 0.268
 	var center := Vector3.BACK * (face + 0.009)
-	_ring(tool, center, lip - 0.010, lip, 0.003, BRIGHT, 72)
-	_ring(tool, center, lip - 0.016, lip - 0.010, 0.002, DARK, 72)
 	# Rotor faces and cooling perforations rotate with the hub.
 	var rotor := center - Vector3.BACK * 0.061
 	var radius := 0.199 if pickup else 0.182
@@ -174,9 +173,7 @@ static func _rim(wheel: Node3D, pickup: bool, alloy: Material) -> void:
 			var angle := TAU * (i + row * 0.28) / 18.0
 			var offset := Vector3.RIGHT.rotated(Vector3.BACK, angle) * (radius - 0.018 - row * 0.029)
 			_ring(tool, rotor + offset + Vector3.BACK * 0.002, 0, 0.004, 0.0, DARK, 7)
-	var bead := 0.34 if pickup else 0.288
-	_ring(tool, center, bead - 0.002, bead + 0.001, 0.001, Color(0.036, 0.038, 0.041), 72)
-	var hub := center + Vector3.BACK * 0.021
+	var hub := center + Vector3.BACK * 0.008
 	_ring(tool, hub, 0, 0.046, 0.004, DARK, 32)
 	_ring(tool, hub + Vector3.BACK * 0.005, 0.029, 0.035, 0.002, BRIGHT, 32)
 	var bolts := 6 if pickup else 5
@@ -185,6 +182,7 @@ static func _rim(wheel: Node3D, pickup: bool, alloy: Material) -> void:
 		_ring(tool, at, 0, 0.014, 0.001, DARK, 12)
 		_ring(tool, at + Vector3.BACK * 0.002, 0, 0.009, 0.002, SATIN, 6)
 	_mount(wheel, tool, alloy, "MachinedLip")
+	(wheel.get_node("MachinedLip") as MeshInstance3D).visibility_range_end = CloseWheel.RANGE
 	(wheel.get_node("MachinedLip") as Node3D).rotation.y = signf(wheel.position.x) * PI * 0.5
 
 
