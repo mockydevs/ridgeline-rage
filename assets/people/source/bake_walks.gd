@@ -98,7 +98,10 @@ func _plain(part: MeshInstance3D, most: Array) -> Dictionary:
 		var chosen: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
 		for level: int in made.get_surface_lod_count(0):
 			if chosen.size() / 3 > limit:
-				chosen = made.get_surface_lod_indices(0, level)
+				var fewer: PackedInt32Array = made.get_surface_lod_indices(0, level)
+				if part.name == "Hair" and not _covers(arrays[Mesh.ARRAY_VERTEX], fewer, part.mesh.get_aabb()):
+					break # a ponytail without the hair on the head
+				chosen = fewer
 		levels.append(PackedInt32Array() if limit == 0 else chosen)
 	var number: Dictionary = {}
 	var result: Dictionary = {"part": part, "corners": PackedVector3Array(), "normals": PackedVector3Array(), "marks": PackedVector2Array(), "bones": [], "levels": []}
@@ -120,6 +123,16 @@ func _plain(part: MeshInstance3D, most: Array) -> Dictionary:
 			indices.append(number[index])
 		result["levels"].append(indices)
 	return result
+
+
+## Whether these triangles still reach as far as all of them do.
+static func _covers(corners: PackedVector3Array, indices: PackedInt32Array, whole: AABB) -> bool:
+	if indices.is_empty():
+		return false
+	var box := AABB(corners[indices[0]], Vector3.ZERO)
+	for index: int in indices:
+		box = box.expand(corners[index])
+	return box.size.distance_to(whole.size) < 0.05 and box.get_center().distance_to(whole.get_center()) < 0.035
 
 
 func _write(person: Person, parts: Array[Dictionary], places: Image, turns: Image, row: int) -> void:
