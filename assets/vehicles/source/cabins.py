@@ -25,6 +25,7 @@ import door  # noqa: E402
 import kit  # noqa: E402
 import modern  # noqa: E402
 import modern_cars  # noqa: E402
+import windows  # noqa: E402
 from kit import Mesh, V, table  # noqa: E402
 
 OUT = os.path.join(os.path.dirname(HERE), "cabins")
@@ -463,6 +464,18 @@ def split(poly, f):
     return (above if len(above) > 2 else []), (below if len(below) > 2 else []), cut_
 
 
+def outside_of(poly, terms):
+    """The pieces of a polygon where any term is nought or more; what has all of them below is dropped."""
+    out = []
+    for f in terms:
+        kept, poly, _ = split(poly, f)
+        if kept:
+            out.append(kept)
+        if not poly:
+            break
+    return out
+
+
 def strips(segments):
     """Lines of points from loose two-point pieces that share their ends."""
     def key(p):
@@ -522,6 +535,8 @@ def lining(into, shell):
     def belt(p):
         return table(c["belt"], p.z)
 
+    sides = windows.Side(shell)
+
     def inward(p, n):
         return p - n * (gap + (sunk(p.z, foot, 0.040, gap) - gap) * max(0.0, min(1.0, (n.y - 0.2) / 0.5)))
 
@@ -563,15 +578,17 @@ def lining(into, shell):
         polys = [r for q in polys for r in keep_above(q, c["screen"][0] + 0.26, -1, lambda p, n: p.y - spec["dash"]["crest"][1] + 0.02)]
         # the boot lid is not part of the cabin
         polys = [r for q in polys for r in keep_above(q, spec["rear"], 1, lambda p, n: p.y - belt(p) - 0.06)]
+        polys = [r for q in polys for r in outside_of(q, windows.keeps(sides))]
         for q in polys:
             head, rest, cut_ = split(q, lambda p, n: min(p.y - belt(p) - 0.22, (n.y - 0.72) * 0.4))
-            if len(cut_) == 2:
+            if len(cut_) == 2 and not windows.inside_glass(sides, (cut_[0][0] + cut_[1][0]) / 2):
                 edge.append(tuple(inward(p, n) - n * 0.004 for p, n in cut_))
             if head:
                 add(head, soft("head"), normal)
             if rest:
                 high, low, _ = split(rest, lambda p, n: p.y - belt(p) + 0.02)
-                if high and not (abs(centre.x) > .5 and centre.z < c["windows"][0][1]+.07):
+                if high and not (abs(centre.x) > .5 and centre.z < c["windows"][0][1]+.07
+                                 and centre.y < sides.high(centre.z) + 0.02):
                     add(high, soft("pillar"), normal)
                 if low:
                     upper, lower, _ = split(low, lambda p, n: p.y - belt(p) + 0.16)
@@ -587,6 +604,7 @@ def lining(into, shell):
 def front_posts(m, shell, lip):
     """A continuous trim from cowl to roof, with separate inboard and door weather seals."""
     truck = shell.spec["rough"]
+    sides = windows.Side(shell)
     if truck:
         bottom = ((.752, 1.216, -1.125), (.829, 1.203, -.953))
         top = ((.664, 1.694, -.658), (.715, 1.694, -.598))
@@ -598,12 +616,31 @@ def front_posts(m, shell, lip):
             return [V(x*s,y,z) for x,y,z in row]
         lower, upper = pair(bottom), pair(top)
         out = V(s*.032, .018, -.022)
-        def section(a,b):
+        # One moulding from the cowl up the screen, round in one curve and back along the roof's edge to
+        # the rear pillar. Past the screen it stays under the headlining all the way, so that no line
+        # of the two cutting each other shows.
+        def edge(z):
+            return (sides.at(s, z, windows.rail_top(sides, z), windows.RAIL - 0.006) - V(0, 0.008, 0),
+                    sides.at(s, z, sides.high(z) - 0.002, windows.RAIL))
+        start = sides.front[1] + 0.25
+        corner = edge(sides.front[1] + 0.07)
+        turned = edge(start)
+        bend = [lower]
+        for i in range(11):
+            t = i / 10.0
+            bend.append([low.lerp(up, 0.68).lerp(mid, t).lerp(mid.lerp(end, t), t)
+                         for low, up, mid, end in zip(lower, upper, corner, turned)])
+        inward = V(s*.034, .012, 0)
+        outs = [out.lerp(inward, max(0.0, i - 1) / 10.0) for i in range(len(bend))]
+        for z in windows.stations(start, sides.end[0] + 0.01, 0.07)[1:]:
+            bend.append(list(edge(z)))
+            outs.append(inward)
+        def section(a, b, o):
             d = (b-a).normalized()*.008
-            return [a+out, a+out*.15, a+d, b-d, b+out*.15, b+out]
-        m.rings([section(*lower),section(*upper)], soft("pillar"), none)
-        for j in (0,1):
-            tube(m,[lower[j]+out*.15,upper[j]+out*.15],.007,soft("rubber"))
+            return [a+o, a+o*.15, a+d, b-d, b+o*.15, b+o]
+        windows.sweep(m, [section(a, b, o) for (a, b), o in zip(bend, outs)], soft("pillar"))
+        # the screen's rubber runs on up past the bend into the headlining
+        tube(m,[lower[0]+out*.15,upper[0]+out*.15,upper[0]+out*.15+V(s*.012,.03,.02)],.007,soft("rubber"))
         # A moulded triangular sail closes the lower corner against the door top.
         a = lower[1]
         c = a.lerp(upper[1], .31)
@@ -614,16 +651,6 @@ def front_posts(m, shell, lip):
         pos, yaw = mirror_places(shell)["MirrorRight" if s>0 else "MirrorLeft"]
         rot = ry(yaw)
         slab(lip if s>0 else m,pos-rot@V(0,0,.014),.184,.111,.024,.017,soft("rubber"),rot,4)
-        # Bridge the roof return to the side window above the driver.
-        edge = upper[1]
-        # One continuous door seal overlaps the front post and the side headliner.
-        start = lower[1].lerp(edge, .815 if truck else .79)
-        end = V(.722*s,1.637,-.36) if truck else V(.595*s,1.274,.054)
-        elbow = V(.717*s,1.613,-.575) if truck else V(.604*s,1.257,-.094)
-        def flange(p):
-            return [p+V(-.012*s,0,0),p+V(.018*s,0,0),p+V(.016*s,.084,0),p+V(-.012*s,.084,0)]
-        m.rings([flange(start),flange(elbow),flange(end)],soft("head"),none)
-        tube(m,[start,elbow,end],.007,soft("rubber"))
 
 
 def frames(m, shell, posts, lip):
@@ -635,6 +662,9 @@ def frames(m, shell, posts, lip):
         # the two cuts at the foot of the screen leave a sliver of a pane in the corner, and a step
         # in the edge: neither gets rubber of its own
         if len(chain) < 10:
+            continue
+        # the side windows have frames of their own
+        if abs(sum(p.x for p, _ in chain)) / len(chain) > 0.4:
             continue
         screen = shell.c["screen"][0]
         chain = [(p, n) for p, n in chain if not (abs(p.x) > 0.60 and p.z <= screen + 0.045)]
@@ -681,6 +711,57 @@ def pillars(m, shell):
         for k in range(3):
             at = V(on.x - side * (0.082 + 0.004 * k), y + 0.010, z - 0.03 + 0.03 * k)
             tube(m, [tuple(at + V(-0.028, 0, -0.008)), tuple(at + V(0.028, 0, 0.008))], 0.0035, gloss("piano"), 8)
+
+
+def side_trim(car, leaf, shell):
+    """Window frames, pillars, roof edge and sills. The frame and sill of the driver's own window go
+    with the door (`leaf`); all else stays with the car."""
+    sides = windows.Side(shell)
+    door_front = door.MODELS["pickup" if shell.spec["rough"] else "saloon"]["front"]
+    sill_colour = soft("pk_dash" if shell.spec["rough"] else "dash")
+    for s in (1, -1):
+        for opening, own in ((sides.front, s > 0), (sides.rear, False)):
+            part = leaf if own else car
+            windows.frame(part, sides, s, opening, soft("rubber"))
+            windows.sill(part, sides, s, opening, sill_colour, door_front + 0.03 if own else -9.0)
+        windows.b_pillar(car, sides, s, soft("pillar"))
+        windows.c_pillar(car, sides, s, soft("pillar"))
+
+
+def handles_and_belts(m, shell):
+    """A grab handle over each passenger door, and the front seats' belts on the middle pillars."""
+    sides = windows.Side(shell)
+    mid = (sides.front[2] + sides.rear[0]) / 2
+    front_z = sides.front[2] - 0.28
+    rear_z = (sides.rear[0] + min(sides.rear[2], sides.rear[3])) / 2 + 0.03
+    for s, z in ((-1, front_z), (-1, rear_z), (1, rear_z)):
+        points = []
+        for dz, lift, inset in ((-0.11, 0.034, 0.030), (-0.085, 0.020, 0.072), (0.0, 0.016, 0.078),
+                                (0.085, 0.020, 0.072), (0.11, 0.034, 0.030)):
+            points.append(tuple(sides.at(s, z + dz, sides.high(z + dz) + lift, inset)))
+        rod(m, points, 0.0095, soft("pillar"), 8)
+        for end in (points[0], points[-1]):
+            pillow(m, end, (0.012, 0.017, 0.028), soft("head"), 0.6, 10, 6)
+    for s in (1, -1):
+        high = sides.high(mid) - 0.085
+        belt = sides.belt(mid)
+
+        def on(y, proud=0.010):
+            return sides.at(s, mid, y, windows.pillar_inset(sides, mid, y) + 0.006 + proud)
+
+        # the height adjuster, the ring the belt runs through and the belt down beside the seat
+        pillow(m, tuple(on(high + 0.010, -0.008)), (0.007, 0.034, 0.016), soft("rubber"), 0.35, 12, 8)
+        pillow(m, tuple(on(high, -0.001)), (0.007, 0.009, 0.028), gloss("gun"), 0.5, 12, 8)
+        path = [on(high - 0.006, 0.006)] + [on(high + (belt - high) * t) for t in (0.33, 0.66, 1.0)]
+        foot = V(s * (spec_seat(shell) + 0.235), shell.spec["floor"] + 0.10, mid - 0.03)
+        path += [on(belt - 0.09, 0.012), foot]
+        width, thick = V(0, 0, 0.023), V(0.0025, 0, 0)
+        windows.sweep(m, [[p - width - thick, p + width - thick, p + width + thick, p - width + thick] for p in path],
+                      soft("rubber"))
+
+
+def spec_seat(shell):
+    return shell.spec["seat"][0]
 
 
 # ---------------------------------------------------------------- the furniture
@@ -1175,29 +1256,43 @@ def floor_and_walls(m, shell):
             panel([(-wa, ya, a), (wa, ya, a), (wb, yb, b), (-wb, yb, b)], soft("cloth"), (0, 1, 0))
 
 
+def visor(m, shell, side, z0, z1):
+    """A sun visor folded up: a pad lying along the headlining, its back sunk into it all round, so
+    that no edge of it cuts through; the hinge along its front."""
+    def under(x, z, deep):
+        return V(side * x, shell.height(side * x, z) - deep, z)
+
+    rings = []
+    for x, short, thick in ((0.190, 0.022, 0.028), (0.198, 0.006, 0.037), (0.215, 0.0, 0.040), (0.29, 0.0, 0.040),
+                            (0.38, 0.0, 0.040), (0.455, 0.0, 0.040), (0.475, 0.008, 0.037), (0.485, 0.026, 0.028)):
+        a, b = z0 + short, z1 - short
+        zs = [a, a + 0.010] + [a + (b - a) * k / 4 for k in (1, 2, 3)] + [b - 0.010, b]
+        face = [under(x, v, thick - (0.007 if v in (a, b) else 0.0)) for v in zs]
+        back = [under(x, v, 0.012) for v in (b, (a + b) / 2, a)]
+        rings.append(face + back)
+    windows.sweep(m, rings, soft("head"))
+    rod(m, [tuple(under(x, z0 - 0.006, 0.030)) for x in (0.19, 0.29, 0.38, 0.45)], 0.005, gloss("gun"), 6)
+
+
 def overhead(m, shell):
     spec = shell.spec
     y, z = spec["visor"]
-    for x in (-0.36, 0.36):
-        slab(m, (x, y - 0.012, z + 0.05), 0.34, 0.14, 0.022, 0.05, soft("head"), rx(math.pi / 2 - 0.12))
-        rod(m, [(x - 0.19, y - 0.004, z - 0.02), (x + 0.13, y - 0.004, z - 0.02)], 0.006, gloss("gun"), 6)
+    for s in (-1, 1):
+        visor(m, shell, s, z - 0.02, z + 0.11)
     # the lamp and the holder of the mirror
     slab(m, (0, y + 0.005, z + 0.13), 0.16, 0.085, 0.024, 0.03, soft("pillar"), rx(math.pi / 2 - 0.1))
     slab(m, (0, y - 0.01, z + 0.13), 0.07, 0.04, 0.012, 0.016, gloss("white"), rx(math.pi / 2 - 0.1))
 
 
-def mirror_housing(m, shell):
-    """The centre mirror's shell and arm; its glass is a part of its own."""
+def beads(shell):
+    """(the beaded string under the inside mirror, its upper end): a part of its own, hung from that
+    point, so that the game can let it swing."""
     spec = shell.spec
     mi = spec["mirror"]
-    w, h = mi["size"]
+    h = mi["size"][1]
     rot = ry(mi["yaw"]) @ rx(-mi["tilt"])
     at = V(*mi["at"])
-    slab(m, at + rot @ V(0, 0, -0.018), w + 0.022, h + 0.022, 0.03, 0.03, gloss("piano"), rot)
-    top = spec["visor"][0]
-    z = mi["at"][2]
-    above = (shell.height(0.0, z - 0.04) or top + 0.04) - 0.04
-    rod(m, [at + rot @ V(0, 0, -0.035), V(at.x, above, z - 0.045)], 0.0095, soft("rubber"), 8)
+    m = Part()
     # a beaded string hanging from the arm, in the colours of the flag
     rng = random.Random(5)
     colours = ["red", "white", "black", "white", "green", "white", "yellow"]
@@ -1213,6 +1308,22 @@ def mirror_housing(m, shell):
     m.ball(end, (0.011, 0.014, 0.011), 10, 6, gloss("red"), none)
     for _ in range(9):
         tube(m, [end + V(0, -0.008, 0), end + V(rng.uniform(-0.012, 0.012), -0.045, rng.uniform(-0.012, 0.012))], 0.0016, soft("red"), 3)
+    m.verts = [v - start for v in m.verts]
+    return m, start
+
+
+def mirror_housing(m, shell):
+    """The centre mirror's shell and arm; its glass is a part of its own."""
+    spec = shell.spec
+    mi = spec["mirror"]
+    w, h = mi["size"]
+    rot = ry(mi["yaw"]) @ rx(-mi["tilt"])
+    at = V(*mi["at"])
+    slab(m, at + rot @ V(0, 0, -0.018), w + 0.022, h + 0.022, 0.03, 0.03, gloss("piano"), rot)
+    top = spec["visor"][0]
+    z = mi["at"][2]
+    above = (shell.height(0.0, z - 0.04) or top + 0.04) - 0.04
+    rod(m, [at + rot @ V(0, 0, -0.035), V(at.x, above, z - 0.045)], 0.0095, soft("rubber"), 8)
 
 
 def flag(m, shell):
@@ -1277,6 +1388,7 @@ def furniture(shell):
     flag(sheets, shell)
     posts, lip = Part(), Part()
     frames(rubber, shell, posts, lip)
+    side_trim(posts, lip, shell)
     pillars(m, shell)
     dashboard(m, shell)
     instruments(m, shell)
@@ -1292,6 +1404,7 @@ def furniture(shell):
     last = len(m.verts)
     overhead(m, shell)
     mirror_housing(m, shell)
+    handles_and_belts(m, shell)
     # the grains of dust lie flat on the dash: sheets too
     fittings = Part()
     fittings.verts = m.verts
@@ -1443,6 +1556,8 @@ def moving(shell):
     out["MirrorCentre"] = (rounded_glass(mi["size"][0], mi["size"][1], gloss("glass"), 0.024, True), mi["at"], (-mi["tilt"], mi["yaw"]))
     for name, (at, yaw) in mirror_places(shell).items():
         out[name] = (rounded_glass(0.165, 0.094, gloss("glass"), 0.014, True), tuple(at), (0.0, yaw))
+    string, top = beads(shell)
+    out["Beads"] = (string, tuple(top), (0.0, 0.0))
     up = spec["arm"][0]
     for name in ("R", "L"):
         out["ArmUpper" + name] = (limb(up, 0.050, 0.038, "sleeve"), (0, 0, 0), (0.0, 0.0))
@@ -1625,26 +1740,6 @@ def doors_share(name, shell, sheets, fittings, rubber, outside):
         at = centre([fittings.verts[i] for i in face[0]])
         mine = face[0][0] in fittings.door_verts and at.x > 0.3 and at.z < front
         (card if mine else kept).faces.append(face)
-    # the frame round the door's window, or an open door shows its pane's rubber as a wire
-    run = []
-    for (z0, y0), (z1, y1) in zip(ring, ring[1:] + ring[:1]):
-        for i in range(24):
-            z, y = z0 + (z1 - z0) * i / 24, y0 + (y1 - y0) * i / 24
-            sill = table(belt, z)
-            if y < sill + 0.01:
-                continue
-            x = door.side_x(tree, min(y, table(belt, z) + 0.01), z)
-            top = shell.b.section(z)[9]
-            if x is None:
-                continue
-            high = min(1.0, max(0.0, (y - sill) / max(0.05, top[1] - sill)))
-            # down the front it lies close to the skin, behind the body's post as the driver sees it
-            inset = 0.008 if z < shell.c["windows"][0][1] - 0.02 else 0.030
-            run.append(V(x + (top[0] - x) * high - inset, min(y, top[1]) - inset * 0.7, z))
-    frame = Part()
-    start = max(range(len(run)), key=lambda i: (run[i] - run[i - 1]).length)
-    frame.tube(run[start:] + run[:start], 0.012, 8, soft("pillar"), none)
-    sheets_go.put(frame)
     goes = {"DoorCabin": sheets_go, "DoorFittings": card, "DoorOuter": outer_goes}
     return goes, sheets_stay, kept, outer_stays, door.hinge(kind, shell.b)
 
