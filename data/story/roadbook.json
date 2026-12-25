@@ -152,6 +152,18 @@
         "line": "Red dust has one rule: if it finds a seam in your bag, it moves in permanently."
       }
     ],
+    "nairobi_park": [
+      {
+        "id": "np_skyline",
+        "speaker": "The Quiet Watcher",
+        "line": "Nowhere else do lions nap under the reflection of office glass. Kill the engine and stay still."
+      },
+      {
+        "id": "np_respect",
+        "speaker": "The Margin-Writer",
+        "line": "The fast drivers see only dust. The calm ones get the whole afternoon."
+      }
+    ],
     "mombasa": [
       {
         "id": "mba_ferry",
