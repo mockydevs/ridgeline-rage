@@ -377,3 +377,12 @@ func test_missing_parts_are_simply_absent() -> void:
 	check(session.get_node_or_null("Rider") == null and not session.bike.is_crashed, "rides without them")
 	session.free()
 	await tree.physics_frame
+
+
+func test_closing_the_window_keeps_the_place() -> void:
+	var path: String = _path("closing")
+	var game: Game = await _start(path)
+	game.profile.place = &"mbita"
+	game.notification(Node.NOTIFICATION_WM_CLOSE_REQUEST)
+	check(PlayerProfile.load_from(path).place == &"mbita", "where the player was last: %s" % PlayerProfile.load_from(path).place)
+	await _end(game)

@@ -5,6 +5,7 @@ extends TestCase
 func test_in_and_out_again() -> void:
 	var left: PackedInt32Array = []
 	var asked: Array[int] = [0]
+	var before: int = int(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT))
 	for n: int in 3:
 		var lake := (load("res://scenes/lake.tscn") as PackedScene).instantiate() as LakeSession
 		lake.sampling = false
@@ -25,4 +26,5 @@ func test_in_and_out_again() -> void:
 		for frame: int in 5:
 			await tree.process_frame
 		left.append(int(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT)))
-	check(left[2] <= left[0], "no nodes left behind: %s" % left)
+	# Kisumu comes first, with the club on the shore.
+	check(left.count(before) == left.size(), "no nodes left behind: %d before, then %s" % [before, left])

@@ -26,6 +26,7 @@ const REACH: float = 200.0 ## m from a junction: further out, nobody would get o
 const MOUTH_REACH: float = 90.0 ## m from where a trail leaves the road
 const EDGE: float = MaiMahiu.HALF - 40.0 ## m from the middle of the map: beyond, it is unfinished
 const BUSH_MOST: float = 0.45 ## of the ground round about under bush: more is forest
+const TILT: float = 0.08 ## the most a floor may lean, as a slope
 const LEVEL: float = 0.03 ## m the ground under a shelter may stray from a flat floor
 ## The stages in turn, with their paint.
 const STYLES: Array[Array] = [
@@ -174,6 +175,11 @@ void fragment() {
 static func fill(traffic: Traffic) -> void:
 	if traffic.stages.is_empty():
 		traffic.stages = places(traffic)
+	park(traffic)
+
+
+## Puts the bikes on the stages there are.
+static func park(traffic: Traffic) -> void:
 	var next_id: int = -2
 	for stage: Dictionary in traffic.stages:
 		for spot: Dictionary in stage["bikes"]:
@@ -220,35 +226,63 @@ static func stand(height: Callable, at: Vector3, face: Vector3, wheelbase: float
 ## "anchor", "bikes"}. People get off at junctions and where a track leaves the road, so a stage is
 ## near one of those, two at the most and then on different roads.
 static func places(traffic: Traffic) -> Array[Dictionary]:
-	var spots: Array = candidates(traffic)
-	spots.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	var search := Search.new(traffic)
+	search.go(traffic)
+	return search.found
+
+
+## Looks through the candidates, the best first. In a town there are thousands, so that it can be done a
+## little at a time; how the work is cut up makes no difference to what is found.
+class Search extends RefCounted:
 	var found: Array[Dictionary] = []
-	for spot: Array in spots:
-		if found.size() >= MOST:
-			break
-		var frame: Transform3D = spot[1]
+	var _spots: Array
+	var _next: int = 0
+
+	func _init(traffic: Traffic) -> void:
+		_spots = BodaStages.candidates(traffic)
+		_spots.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+
+	## True once everything has been looked at. budget: microseconds, 0 for as long as it takes.
+	func go(traffic: Traffic, budget: int = 0) -> bool:
+		var started: int = Time.get_ticks_usec()
+		while _next < _spots.size() and found.size() < MOST:
+			_look(traffic, _spots[_next])
+			_next += 1
+			if budget > 0 and Time.get_ticks_usec() - started > budget:
+				break
+		return _next >= _spots.size() or found.size() >= MOST
+
+	func _look(traffic: Traffic, spot: Array) -> void:
 		var here: int = 0
-		var crowded: bool = false
 		for other: Dictionary in found:
-			crowded = crowded or (other["frame"] as Transform3D).origin.distance_to(frame.origin) < APART \
-					or (other["anchor"] == spot[4] and other["piece"] == spot[3])
-			here += int(other["anchor"] == spot[4])
-		if crowded or here >= 2 or not _free(traffic, frame):
-			continue
+			if other["anchor"] == spot[4]:
+				here += 1
+				if here >= 2 or other["piece"] == spot[3]:
+					return
+		# Only now: fitting a floor takes many looks at the ground, and few spots are ever asked for one.
+		var fitted: Variant = BodaStages._floor(traffic, spot[1], spot[6])
+		if fitted == null:
+			return
+		var frame: Transform3D = fitted
+		for other: Dictionary in found:
+			if (other["frame"] as Transform3D).origin.distance_to(frame.origin) < APART:
+				return
+		if not BodaStages._free(traffic, frame):
+			return
 		var others: int = found.filter(func(s: Dictionary) -> bool: return s["kind"] != &"hub").size()
 		var style: Array = STYLES[others % STYLES.size()]
 		# A Hub goes to one big junction, if the whole of its longer plot is as open.
-		if others == found.size() and spot[5] >= HUB_JOINS and _free(traffic, frame, PLOT_HALF[&"hub"]):
+		if others == found.size() and spot[5] >= HUB_JOINS and BodaStages._free(traffic, frame, PLOT_HALF[&"hub"]):
 			style = [&"hub", HUB_PAINT]
-		if studio_kind != &"":
-			style = [studio_kind, HUB_PAINT if studio_kind == &"hub" else style[1]]
+		if BodaStages.studio_kind != &"":
+			style = [BodaStages.studio_kind, HUB_PAINT if BodaStages.studio_kind == &"hub" else style[1]]
 		found.append({"frame": frame, "road": spot[2], "piece": spot[3], "anchor": spot[4], "kind": style[0],
-				"paint": style[1], "bikes": _bikes(traffic, frame, 40 + found.size())})
-	return found
+				"paint": style[1], "bikes": BodaStages._bikes(traffic, frame, 40 + found.size())})
 
 
-## Every open, level spot near enough to where people get off: [score (lower is better), frame, half
-## the road's width, the road piece, the place it serves, the roads meeting there]. Lanes and trails are not yet looked at.
+## Every open spot near enough to where people get off: [score (lower is better), middle, half the
+## road's width, the road piece, the place it serves, the roads meeting there, the way it faces].
+## Whether it is level and clear of lanes and trails is not yet looked at.
 static func candidates(traffic: Traffic) -> Array:
 	var net: RoadNet = traffic.net
 	# x, z, how far out it still serves; junctions first, so that they claim what is near them.
@@ -284,14 +318,12 @@ static func candidates(traffic: Traffic) -> Array:
 				var out: Vector2 = Vector2(-along.y, along.x) * side
 				var centre: Vector2 = line[i] + out * (half + SETBACK)
 				# Past the detailed map there is neither verge nor plants, and the road breaks off.
-				if maxf(absf(centre.x), absf(centre.y)) > EDGE:
+				if maxf(absf(centre.x), absf(centre.y)) > traffic.edge:
 					continue
 				var bush: float = _bush_about(traffic, centre, -out)
 				if bush > BUSH_MOST:
 					continue
-				var frame: Variant = _floor(traffic, centre, -out)
-				if frame != null:
-					spots.append([bush + away * 0.002, frame, half, n, serves, joins[serves]])
+				spots.append([bush + away * 0.002, centre, half, n, serves, joins[serves], -out])
 	return spots
 
 
@@ -313,12 +345,19 @@ static func _bush_about(traffic: Traffic, centre: Vector2, ahead: Vector2) -> fl
 ## The shelter's floor, fitted to the ground and facing `ahead`, or null where the ground is not flat.
 static func _floor(traffic: Traffic, centre: Vector2, ahead: Vector2) -> Variant:
 	var across := Vector2(-ahead.y, ahead.x)
+	# Five looks are enough to turn most places down: no floor that passes below can fail here.
+	var level: float = _height_of(traffic, centre)
+	for arm: Vector2 in [across * 3.75, ahead * 1.6]:
+		var one: float = _height_of(traffic, centre + arm)
+		var other: float = _height_of(traffic, centre - arm)
+		if absf(one + other - level * 2.0) > LEVEL * 4.0 + 0.001 or absf(one - other) > TILT * arm.length() * 2.0 + LEVEL * 2.0 + 0.001:
+			return null
 	var samples: Array[Vector3] = [] # across, ahead, height
 	var sum := Vector3.ZERO
 	for x: float in [-3.75, -2.5, -1.25, 0.0, 1.25, 2.5, 3.75]:
 		for z: float in [-1.6, -0.8, 0.0, 0.8, 1.6]:
 			var p: Vector2 = centre + across * x + ahead * z
-			var y: float = float(traffic._height.call(Vector3(p.x, 0.0, p.y)))
+			var y: float = _height_of(traffic, p)
 			samples.append(Vector3(x, z, y))
 			sum += Vector3(x * y, z * y, y)
 	# The samples are even about the middle, so the slopes fit apart.
@@ -329,7 +368,7 @@ static func _floor(traffic: Traffic, centre: Vector2, ahead: Vector2) -> Variant
 		zz += s.y * s.y
 	var tilt := Vector2(sum.x / xx, sum.y / zz)
 	var middle: float = sum.z / samples.size()
-	if tilt.length() > 0.08:
+	if tilt.length() > TILT:
 		return null
 	for s: Vector3 in samples:
 		if absf(s.z - middle - tilt.x * s.x - tilt.y * s.y) > LEVEL:
@@ -342,6 +381,10 @@ static func _floor(traffic: Traffic, centre: Vector2, ahead: Vector2) -> Variant
 		x_axis = -x_axis
 		up = -up
 	return Transform3D(Basis(x_axis, up, z_axis), Vector3(centre.x, middle + 0.02, centre.y))
+
+
+static func _height_of(traffic: Traffic, at: Vector2) -> float:
+	return float(traffic._height.call(Vector3(at.x, 0.0, at.y)))
 
 
 ## Whether the whole plot, from behind the shelter to the tarmac, is clear of lanes, trails and
