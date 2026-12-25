@@ -324,9 +324,9 @@ def step_cycle(u, duty, travel, mid, lift, fold, hoof_flick, pastern_flick, shap
     return (y, z, hoof + pastern, pastern, bend)
 
 
-def bake(rig, bones, name, seconds, pose_at, every=1):
-    """Keys a clip that loops: the last frame is the first again. every: frames from one key to the next,
-    for slow clips that need not be posed on every frame."""
+def bake(rig, bones, name, seconds, pose_at, every=1, once=False):
+    """Keys a clip that loops: the last frame is the first again, unless it plays `once`. every: frames
+    from one key to the next, for slow clips that need not be posed on every frame."""
     frames = max(2, int(round(seconds * FPS)))
     action = bpy.data.actions.new(name)
     rig.animation_data_create()
@@ -337,7 +337,7 @@ def bake(rig, bones, name, seconds, pose_at, every=1):
     keyed = sorted(set(range(0, frames, every)) | {frames})
     values = {}
     for frame in keyed:
-        pose = pose_at((frame % frames) / frames)
+        pose = pose_at((frame if once else frame % frames) / frames)
         worst = max(worst, pose.clamped)
         world = {}
         for n, (parent, _, _) in bones.items():

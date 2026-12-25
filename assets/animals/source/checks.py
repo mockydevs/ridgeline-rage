@@ -151,8 +151,17 @@ def main():
             bpy.context.scene.frame_set(first_frame + frame)
             shots.append(mesh_arrays(body, True)[0])
         shots = np.array(shots)
-        loop = float(np.linalg.norm(shots[0] - shots[-1], axis=1).max())
-        check(loop < 0.003, "%s: loop closes (%.1f mm)" % (name, loop * 1000))
+        if clip.get("once"):  # ends where the next clip begins
+            after = actions[clip["into"]]
+            rig.animation_data.action = after
+            if after.slots:
+                rig.animation_data.action_slot = after.slots[0]
+            bpy.context.scene.frame_set(int(round(after.frame_range[0])))
+            goal, what = mesh_arrays(body, True)[0], "ends in the first pose of " + clip["into"]
+        else:
+            goal, what = shots[0], "loop closes"
+        loop = float(np.linalg.norm(goal - shots[-1], axis=1).max())
+        check(loop < 0.003, "%s: %s (%.1f mm)" % (name, what, loop * 1000))
         low = float(shots[:, :, 2].min())
         check(low > -0.01, "%s: nothing under the ground (lowest %.1f mm)" % (name, low * 1000))
         worst = 0.0
