@@ -75,10 +75,15 @@ func step(dt: float, throttle: float, brake: float, speed: float, wheel_speed: f
 
 func torque_at(engine_rpm: float) -> float:
 	var curve: PackedVector2Array = spec.torque_curve
+	if curve.is_empty():
+		return 0.0
 	if engine_rpm <= curve[0].x:
 		return curve[0].y
 	for i: int in range(1, curve.size()):
 		if engine_rpm <= curve[i].x:
+			var span: float = curve[i].x - curve[i - 1].x
+			if absf(span) < 0.0001:
+				return curve[i].y
 			return remap(engine_rpm, curve[i - 1].x, curve[i].x, curve[i - 1].y, curve[i].y)
 	return curve[curve.size() - 1].y
 

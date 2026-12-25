@@ -224,7 +224,7 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 		var patch: Vector3 = velocity + turning.cross(_arm[i] - com)
 		_vx[i] = patch.dot(_along[i])
 		_vy[i] = patch.dot(_side[i])
-		var static_load: float = mass * GRAVITY * (spec.front_weight if front else 1.0 - spec.front_weight) * 0.5
+		var static_load: float = maxf(mass * GRAVITY * (spec.front_weight if front else 1.0 - spec.front_weight) * 0.5, 1.0)
 		var sensitivity: float = clampf(1.0 - spec.load_sensitivity * (_loads[i] / static_load - 1.0), 0.8, 1.08)
 		_grip[i] = surface.grip * (spec.tyre_grip_front if front else spec.tyre_grip_rear) \
 				* spec.surface_grip.get(surface.id, 1.0) * sensitivity * _loads[i]
@@ -327,6 +327,8 @@ func _load_springs() -> void:
 				+ (spec.bump_damping if v > 0.0 else spec.rebound_damping) * v
 	for axle: int in 2:
 		var l: int = axle * 2
+		if not wheels[l].contact or not wheels[l + 1].contact:
+			continue
 		var bar: float = (spec.front_anti_roll if axle == 0 else spec.rear_anti_roll) \
 				* clampf(wheels[l].compression - wheels[l + 1].compression, -spec.travel, spec.travel)
 		_loads[l] += bar

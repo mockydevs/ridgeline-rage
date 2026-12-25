@@ -117,3 +117,17 @@ func test_downshifts_when_slowing_and_reset() -> void:
 	box.reset()
 	check(box.gear == 1, "reset to first")
 	check_near(box.rpm, 1700.0, 0.1, "reset to idle")
+
+
+func test_torque_curve_empty_and_duplicate_rpm_safe() -> void:
+	var empty_spec := BikeSpec.new()
+	empty_spec.torque_curve = PackedVector2Array()
+	var empty_box := Drivetrain.new(empty_spec)
+	var empty_t: float = empty_box.step(DT, 1.0, false, false, _speed(30.0))
+	check(is_finite(empty_t) and empty_t == 0.0, "empty torque curve safe: %s" % empty_t)
+
+	var dup_spec := BikeSpec.new()
+	dup_spec.torque_curve = PackedVector2Array([Vector2(3000, 40), Vector2(3000, 55), Vector2(6000, 60)])
+	var dup_box := Drivetrain.new(dup_spec)
+	var dup_t: float = dup_box.step(DT, 1.0, false, false, _speed(20.0))
+	check(is_finite(dup_t), "duplicate rpm torque curve produced NaN/Inf")

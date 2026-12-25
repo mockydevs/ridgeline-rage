@@ -111,6 +111,6 @@ func sense(space: PhysicsDirectSpaceState3D, hub_world: Vector3, up: Vector3, fo
 		total += w
 	point = point_sum / total
 	normal = normal_sum.normalized()
-	compression_velocity = clampf((best - compression) / dt, -MAX_CLOSING_SPEED, MAX_CLOSING_SPEED)
+	compression_velocity = clampf((best - compression) / maxf(dt, 0.0001), -MAX_CLOSING_SPEED, MAX_CLOSING_SPEED)
 	compression = best
 	contact = true

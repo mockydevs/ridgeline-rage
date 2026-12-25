@@ -155,3 +155,25 @@ func test_steering_is_gentler_at_speed_and_returns() -> void:
 	await rig.seconds(0.5)
 	check_near(rig.car.steer_angle, 0.0, 0.001, "wheel back to straight")
 	rig.close()
+
+
+func test_car_torque_curve_and_one_wheel_airborne_anti_roll() -> void:
+	var cspec := CarSpec.new()
+	cspec.torque_curve = PackedVector2Array()
+	var empty_dt := CarDrivetrain.new(cspec)
+	check(is_finite(empty_dt.torque_at(3000.0)) and empty_dt.torque_at(3000.0) == 0.0, "empty car torque curve")
+	cspec.torque_curve = PackedVector2Array([Vector2(2000, 120), Vector2(2000, 150)])
+	var dup_dt := CarDrivetrain.new(cspec)
+	check(is_finite(dup_dt.torque_at(2000.0)), "duplicate rpm car torque curve")
+
+	var car := Car.new()
+	car.setup(CarSpec.of(&"saloon"))
+	car.wheels[Car.FL].contact = true
+	car.wheels[Car.FL].compression = 0.08
+	car.wheels[Car.FL].compression_velocity = 0.0
+	car.wheels[Car.FR].contact = false
+	car.wheels[Car.FR].compression = 0.0
+	car._load_springs()
+	var expected_plain: float = car.spec.front_spring * 0.08
+	check_near(car._loads[Car.FL], expected_plain, 0.5, "no phantom anti-roll force with other wheel airborne")
+	car.free()
