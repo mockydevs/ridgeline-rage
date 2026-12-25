@@ -71,7 +71,6 @@ func test_somebody_comes_goes_down_and_helps_them_up() -> void:
 			var now: Vector3 = other.person.global_transform.affine_inverse() * _joint(other, "RightHand")
 			if hand != Vector3.INF and help != null and help.stage != Helping.Stage.COMES:
 				quickest = maxf(quickest, now.distance_to(hand) / STEP)
-				if OS.has_environment("LOUD") and now.distance_to(hand) / STEP > 4.0: print("   t %.2f stage %d %.1f m/s at %s hold %.2f aim %s" % [time, help.stage, now.distance_to(hand) / STEP, now, help._hold, help._at[1].value])
 			hand = now
 			lowest = minf(lowest, _joint(other, "Hips").y)
 			if help != null and help.stage == Helping.Stage.LIFTS:
