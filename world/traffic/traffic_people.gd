@@ -48,7 +48,7 @@ static func aboard(kind: VehicleKinds.Kind, variant: int) -> Array:
 	for seat: Array in seats(kind.id):
 		var what: String = seat[3]
 		var driver: bool = what == "wheel" or what == "bars"
-		if not driver and (found.size() >= MOST or luck.randf() > (0.72 if crowded else 0.45)):
+		if not driver and (kind.alone or found.size() >= MOST or luck.randf() > (0.72 if crowded else 0.45)):
 			continue
 		var group: String = what if what != "seat" else "lap"
 		var choices: Array = _info.keys().filter(func(n: String) -> bool: return n.begins_with(group + "_"))
@@ -87,9 +87,13 @@ static func parts() -> Dictionary:
 	return _parts
 
 
+static func _filling_of(kind: VehicleKinds.Kind, variant: int) -> String:
+	return "%s%s %d" % [kind.id, " alone" if kind.alone else "", variant % VARIANTS]
+
+
 ## Everyone aboard as one mesh: lod 0 near, 1 middle, 2 far. Null where the kind has no seats.
 static func mesh(kind: VehicleKinds.Kind, variant: int, lod: int) -> ArrayMesh:
-	var key: String = "%s %d %d" % [kind.id, variant % VARIANTS, lod]
+	var key: String = "%s %d" % [_filling_of(kind, variant), lod]
 	if not _meshes.has(key):
 		material()
 		_meshes[key] = _join(kind, variant % VARIANTS, lod)
@@ -101,7 +105,7 @@ static func mesh(kind: VehicleKinds.Kind, variant: int, lod: int) -> ArrayMesh:
 static func ready(kind: VehicleKinds.Kind, variant: int) -> bool:
 	if _task >= 0 and WorkerThreadPool.is_task_completed(_task):
 		settle()
-	var filling: String = "%s %d" % [kind.id, variant % VARIANTS]
+	var filling: String = _filling_of(kind, variant)
 	var missing: bool = false
 	for lod: int in _levels(kind):
 		missing = missing or not _meshes.has("%s %d" % [filling, lod])

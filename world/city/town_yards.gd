@@ -57,9 +57,12 @@ func setup(map: CityMap) -> void:
 	var boards := SurfaceTool.new()
 	for tool: SurfaceTool in [sheets, stone, boards]:
 		tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var named: Dictionary = TownServices.houses(map)
 	for index: int in _houses.size():
 		_random.seed = int(_houses[index]["seed"]) * 7919 + index
 		var kind: String = _houses[index]["kind"]
+		if named.has(index) and kind not in YARD_KINDS:
+			continue # a hospital or a bank is no market shop
 		if kind == "shops" or kind == "kiosk":
 			_shop(sheets, stone, boards, index)
 		elif kind in YARD_KINDS:
@@ -114,6 +117,14 @@ static func _cells_of(ring: PackedVector2Array, margin: float) -> Array[Vector2i
 		for z: int in range(floori(box.position.y / CELL), floori(box.end.y / CELL) + 1):
 			cells.append(Vector2i(x, z))
 	return cells
+
+
+## The building that stands here, but not `own`; or -1.
+func house_at(at: Vector2, own: int = -1) -> int:
+	for index: int in _cells.get(Vector2i(floori(at.x / CELL), floori(at.y / CELL)), PackedInt32Array()):
+		if index != own and _boxes[index].has_point(at) and Geometry2D.is_point_in_polygon(at, _rings[index]):
+			return index
+	return -1
 
 
 ## Whether nothing is in the way here: no house but `own` nearer than `margin` (3 m at most), no
