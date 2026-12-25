@@ -10,6 +10,7 @@ enum Stage { NONE, FALLS, LIES, RISES, STEADIES }
 const RATE: Vector2 = Vector2(1.45, 1.85) ## how much faster than recorded one gets up
 const LIES: Vector2 = Vector2(0.7, 2.4) ## s
 const LIMIT: float = 7.0 ## s after which the fall is over, still or not
+const WAITS: float = 9.0 ## s at most that they wait for somebody who comes to help
 const MEETS: float = 0.45 ## s from the way one lies to the recording
 const STEADIES: float = 0.4 ## s from the recording to standing by oneself
 
@@ -17,6 +18,7 @@ var person: Person
 var stage: Stage = Stage.NONE
 var height: Callable ## (Vector3) -> m of the ground
 var ragdoll: RiderRagdoll
+var waits: bool = false ## somebody is on the way to help them up
 
 var _skeleton: Skeleton3D
 var _pose := RiderPose.new()
@@ -60,6 +62,7 @@ func fall(velocity: Vector3, spin: Vector3) -> void:
 	add_child(ragdoll)
 	ragdoll.start(_pose, person.global_transform, velocity, spin, person.global_position + Vector3.UP * 0.85, null)
 	stage = Stage.FALLS
+	waits = false
 	_time = 0.0
 	_still = 0.0
 	set_process(true)
@@ -106,7 +109,7 @@ func _process(delta: float) -> void:
 				_still = _random.randf_range(LIES.x, LIES.y)
 		Stage.LIES:
 			_follow()
-			if _time > _still:
+			if _time > (WAITS if waits else _still):
 				_rise()
 		Stage.RISES:
 			var at: float = _time * _rate
