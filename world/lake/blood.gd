@@ -34,6 +34,8 @@ var _wide: float = 1.0
 
 ## big: 1 for a bite.
 static func spill(parent: Node, at: Vector3, big: float = 1.0) -> void:
+	if not Wound.shown:
+		return
 	if _look == null:
 		_look = ShaderMaterial.new()
 		_look.shader = Shader.new()
@@ -56,6 +58,8 @@ static func spill(parent: Node, at: Vector3, big: float = 1.0) -> void:
 
 ## Only the drops.
 static func throw_up(parent: Node, at: Vector3, big: float = 1.0) -> void:
+	if not Wound.shown:
+		return
 	var drops := Splash.new(int(110 * big), 0.03, 4.4 * sqrt(big))
 	if _drop == null:
 		_drop = QuadMesh.new()

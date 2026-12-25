@@ -159,6 +159,7 @@ var _black: ColorRect
 var _black_text: Label
 var _pause_menu: RideSession.PauseMenu
 var _night_button: CheckButton
+var _blood_button: CheckButton
 
 
 func _ready() -> void:
@@ -629,6 +630,7 @@ func _recall_market() -> void:
 	var kept: Dictionary = SafeFile.read(_market_file())
 	outfit = "_b" if kept.get("outfit") is String and kept["outfit"] == "_b" else ""
 	nightlife = not kept.get("nightlife") is bool or kept["nightlife"]
+	Wound.shown = not kept.get("blood") is bool or kept["blood"]
 	var bought: Variant = kept.get("bought")
 	if bought is Dictionary:
 		for stall: String in bought:
@@ -638,7 +640,7 @@ func _recall_market() -> void:
 func _keep_market() -> void:
 	if memory == "":
 		return
-	SafeFile.write(_market_file(), {"outfit": outfit, "bought": _customer, "nightlife": nightlife})
+	SafeFile.write(_market_file(), {"outfit": outfit, "bought": _customer, "nightlife": nightlife, "blood": Wound.shown})
 
 
 ## Everything the game remembers of the player here. For when it is about to end.
@@ -1961,7 +1963,7 @@ func _process(delta: float) -> void:
 	_hold_bar.size.x = 220.0 * maxf(_grip, 0.0)
 	_bleed(delta)
 	_bruises = minf(_bruises, Vitals.FULL - vitals.health)
-	walker.person.set_hurt(clampf(1.0 - (vitals.health + _bruises) / Vitals.FULL, 0.0, 1.0))
+	walker.person.set_hurt(clampf(1.0 - (vitals.health + _bruises) / Vitals.FULL, 0.0, 1.0) if Wound.shown else 0.0)
 	_bar.color = Color(0.75, 0.15, 0.1).lerp(Color(0.25, 0.65, 0.25), vitals.health / Vitals.FULL)
 	(_bar.get_parent() as Control).visible = vitals.health < Vitals.FULL or life.hunting() != &""
 	var words: Array = offer()
@@ -2137,6 +2139,7 @@ func set_paused(value: bool) -> void:
 	if value:
 		_pause_menu.garage_button.visible = false
 		_night_button.set_pressed_no_signal(nightlife)
+		_blood_button.set_pressed_no_signal(Wound.shown)
 		# Not while one is in there or out with somebody.
 		_night_button.disabled = club != null or date != null or mode != Mode.WALK
 		_pause_menu.menu_button.visible = not menu_requested.get_connections().is_empty()
@@ -2220,6 +2223,13 @@ func _build_overlay() -> void:
 		nightlife = on
 		_keep_market())
 	_pause_menu.menu_button.get_parent().add_child(_night_button)
+	_blood_button = CheckButton.new()
+	_blood_button.text = "Blood"
+	_blood_button.add_theme_font_size_override("font_size", 22)
+	_blood_button.toggled.connect(func(on: bool) -> void:
+		Wound.shown = on
+		_keep_market())
+	_pause_menu.menu_button.get_parent().add_child(_blood_button)
 	_pause_menu.quit_requested.connect(func() -> void:
 		if quit_requested.get_connections().is_empty():
 			get_tree().quit()

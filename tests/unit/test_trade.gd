@@ -118,12 +118,16 @@ func test_the_market_is_remembered() -> void:
 	l.outfit = "_b"
 	l._customer = {"mbita 3": 4}
 	l.nightlife = false
+	Wound.shown = false
 	l._keep_market()
+	Wound.shown = true
 	var again := LakeSession.new()
 	again.memory = file
 	again._recall_market()
 	check(again.outfit == "_b" and again._customer.get("mbita 3") == 4, "clothes and custom: %s %s" % [again.outfit, again._customer])
 	check(not again.nightlife, "nightlife stays switched off")
+	check(not Wound.shown, "blood stays switched off")
+	Wound.shown = true
 	DirAccess.remove_absolute(l._market_file())
 	l.free()
 	again.free()

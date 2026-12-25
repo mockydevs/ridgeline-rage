@@ -25,6 +25,7 @@ render_mode blend_mix, depth_draw_never;
 uniform sampler2D where_cut : filter_linear, repeat_disable; // r: the new stain, g: the cuts, b: what was stained before
 uniform sampler2D cloth : filter_linear, repeat_disable, hint_default_black; // r: how far from the middle of a cloth tied round, b: where there may be one
 uniform float tied = 0.0;
+uniform float seen = 1.0; // 0 where blood is switched off
 uniform float spread = 0.0;
 uniform float dry = 0.0;
 " + SkirtCloth.STRETCH + "
@@ -49,8 +50,8 @@ void fragment() {
 	float soaked = here.r + uneven * here.r;
 	// Thin where it has only just come to.
 	float stain = here.r > 0.01 ? smoothstep(edge, edge + 0.07, soaked) * mix(0.62, 1.0, smoothstep(edge, edge + 0.45, soaked)) : 0.0;
-	stain = max(stain, here.b);
-	float cut = smoothstep(0.45, 0.75, here.g + uneven * 0.3);
+	stain = max(stain, here.b) * seen;
+	float cut = smoothstep(0.45, 0.75, here.g + uneven * 0.3) * seen;
 	ALBEDO = mix(mix(vec3(0.085, 0.003, 0.004), vec3(0.042, 0.005, 0.004), dry), vec3(0.028, 0.001, 0.001), cut);
 	ROUGHNESS = mix(0.55, 0.9, dry);
 	SPECULAR = 0.25;
@@ -62,7 +63,7 @@ void fragment() {
 		// Three turns, one a little over the other, and what comes through them.
 		float turn = fract(off / 0.028 + 0.5 + noise(UV * 22.0) * 0.35);
 		vec3 cotton = vec3(0.56, 0.50, 0.40) * mix(0.55, 1.0, smoothstep(0.0, 0.22, turn)) * (0.86 + 0.14 * noise(UV * 420.0));
-		float through = smoothstep(0.62, 0.95, here.r + uneven * 0.25) * 0.75;
+		float through = smoothstep(0.62, 0.95, here.r + uneven * 0.25) * 0.75 * seen;
 		ALBEDO = mix(ALBEDO, mix(cotton, vec3(0.10, 0.008, 0.007), through), there);
 		ROUGHNESS = mix(ROUGHNESS, 0.95, there);
 		ALPHA = max(ALPHA, there);
@@ -272,7 +273,7 @@ func _process(delta: float) -> void:
 		var coat: ShaderMaterial = _coats[part]
 		coat.set_shader_parameter(&"spread", _spread)
 		coat.set_shader_parameter(&"dry", clampf((_age - 40.0) / 120.0, 0.0, 1.0))
-		if shown and part.material_overlay != coat:
+		if (shown or _bands.has(part)) and part.material_overlay != coat:
 			_lay(part, coat)
 	_since += delta
 	if _since >= LOOKS:
@@ -308,7 +309,8 @@ func _drip(delta: float, flows: float) -> void:
 func _show() -> void:
 	for part: MeshInstance3D in _coats:
 		var coat: ShaderMaterial = _coats[part]
-		if shown:
+		coat.set_shader_parameter(&"seen", float(shown))
+		if shown or _bands.has(part):
 			_lay(part, coat)
 		elif part.material_overlay == coat:
 			part.material_overlay = coat.next_pass
@@ -364,6 +366,7 @@ func _put_on(part: MeshInstance3D, picture: PackedByteArray) -> void:
 	coat.shader = _shader
 	coat.set_shader_parameter(&"where_cut", ImageTexture.create_from_image(image))
 	coat.set_shader_parameter(&"spread", _spread)
+	coat.set_shader_parameter(&"seen", float(shown))
 	_coats[part] = coat
 	if shown:
 		_lay(part, coat)
