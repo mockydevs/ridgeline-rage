@@ -18,6 +18,8 @@ const FUR: Dictionary = {
 	"lioness": {"length": 0.014, "cell": 0.001, "lie": 0.85, "shells": 10, "eyes": true},
 	"lion": {"length": 0.015, "cell": 0.001, "lie": 0.85, "shells": 8, "eyes": true},
 	"zebra": {"length": 0.020, "cell": 0.001, "lie": 0.75, "shells": 8, "eyes": false},
+	"giraffe": {"length": 0.022, "cell": 0.001, "lie": 0.75, "shells": 8, "eyes": false},
+	"buffalo": {"length": 0.030, "cell": 0.0012, "lie": 0.82, "shells": 6, "eyes": false},
 }
 
 ## Metres from the camera by which each third of the shells has faded out (the last: all of them).
