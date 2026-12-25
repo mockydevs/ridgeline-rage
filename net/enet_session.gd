@@ -74,7 +74,8 @@ func start_host(port: int = DEFAULT_PORT, max_players: int = RelayServer.DEFAULT
 	_enet = enet
 	role = Role.HOST
 	send_hz = clampi(p_send_hz, 1, tick_hz)
-	server = RelayServer.new(max_players, send_hz, interest_radius)
+	self.max_players = clampi(max_players, 1, 255)
+	server = RelayServer.new(self.max_players, send_hz, interest_radius)
 	_elapsed = 0.0
 	_local_tick = 0
 	_start_usec = _now_usec()

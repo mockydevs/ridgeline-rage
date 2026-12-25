@@ -380,7 +380,7 @@ func _threat_side() -> int:
 	var found: int = side
 	for node: Node in get_tree().get_nodes_in_group(GROUP):
 		var other: Fighter = node as Fighter
-		if other == self or not is_instance_valid(other.bike) or other.bike.is_crashed:
+		if other == self or not is_instance_valid(other.bike) or other.bike.is_crashed or other.bike.freeze:
 			continue
 		var to: Vector3 = other.bike.global_position - frame.origin
 		if to.length_squared() < nearest:
