@@ -5,25 +5,31 @@ extends Node3D
 
 const DIR: String = "res://assets/people/"
 const NAMES: Array[String] = ["man", "woman", "man2", "woman2", "woman4_b", "man3", "woman3", "man_b", "woman5", "woman2_b", "man2_b",
-	"woman4", "woman_b", "man3_b", "woman3_b", "woman5_b", "woman6", "woman7_b", "woman7", "woman6_b"] ## name_b: other clothes
+	"woman4", "woman_b", "man3_b", "woman3_b", "woman5_b", "woman6", "woman7_b", "woman7", "woman6_b",
+	"man4", "man5", "man6", "man7", "man4_b", "man5_b", "man6_b", "man7_b"] ## name_b: other clothes
 ## The pictures of assets/people that each one wears; several share them.
 const WEARS: Dictionary = {
 	"man": {"Skin": "designed_male", "Shoes": "sneakers_white", "Bumps": "male_casualsuit04"},
 	"man2": {"Skin": "designed_brown", "Shoes": "shoes04", "Bumps": "male_casualsuit03"},
 	"man3": {"Skin": "designed_bearded", "Shoes": "shoes03", "Bumps": "male_casualsuit04"},
+	"man4": {"Skin": "designed_deep", "Relief": "designed_male", "Shoes": "shoes04", "Bumps": "male_casualsuit04"},
+	"man5": {"Skin": "designed_elder", "Shoes": "shoes03", "Bumps": "male_casualsuit03"},
+	"man6": {"Skin": "designed_shaven", "Shoes": "shoes04", "Bumps": "male_casualsuit04"},
+	"man7": {"Skin": "designed_bald", "Shoes": "shoes03", "Bumps": "male_casualsuit03"},
 	"woman": {"Skin": "designed_female", "Shoes": "sneakers_cream", "Hair": "ponytail01", "Bumps": "female_casualsuit01"},
 	"woman2": {"Skin": "designed_dark", "Shoes": "shoes03", "Hair": "braid01", "Bumps": "female_elegantsuit01"},
 	"woman3": {"Skin": "designed_olive", "Shoes": "shoes03", "Hair": "long01", "Bumps": "female_casualsuit01"},
-	"woman4": {"Skin": "young_african_female", "Shoes": "shoes01", "Bumps": "female_casualsuit02"},
+	"woman4": {"Skin": "designed_umber", "Shoes": "shoes01", "Bumps": "female_casualsuit02"},
 	"woman5": {"Skin": "designed_freckled", "Shoes": "shoes04", "Hair": "ponytail01", "Bumps": "female_sportsuit01"},
 	"woman6": {"Skin": "designed_tan", "Shoes": "shoes03", "Hair": "long01", "Bumps": "female_sportsuit01"},
-	"woman7": {"Skin": "tan_female", "Shoes": "shoes03", "Hair": "afro01", "Bumps": "female_sportsuit01"},
+	"woman7": {"Skin": "designed_honey", "Shoes": "shoes03", "Hair": "bob02", "Bumps": "female_sportsuit01"},
 }
 ## Hair as it grows is nearly black; these have theirs lighter.
-const TINTS: Dictionary = {"woman": Color(1.7, 1.55, 1.5), "woman3": Color(1.15, 1.05, 1.0), "woman5": Color(2.3, 1.4, 0.95), "woman6": Color(1.9, 1.55, 1.35), "man3": Color(1.25, 1.1, 1.0)}
+const TINTS: Dictionary = {"woman": Color(1.7, 1.55, 1.5), "woman3": Color(1.15, 1.05, 1.0), "woman5": Color(2.3, 1.4, 0.95), "woman6": Color(1.9, 1.55, 1.35), "woman7": Color(1.45, 1.2, 1.1), "man3": Color(1.25, 1.1, 1.0), "man5": Color(2.3, 2.15, 2.0)}
 const LIMBS: Array[Array] = [["LeftUpperLeg", "LeftLowerLeg", "LeftFoot", "LeftToes", "LeftUpperArm", "LeftLowerArm", "LeftHand"],
 	["RightUpperLeg", "RightLowerLeg", "RightFoot", "RightToes", "RightUpperArm", "RightLowerArm", "RightHand"]]
 
+var looks_like: String = "" ## which of NAMES this is
 var ankle: float = 0.1 ## m from the ground to the ankle, in this one's shoes
 var gait: float = 0.0 ## m/s it is walking or swimming at
 var turning: float = 0.0 ## rad/s, left positive
@@ -95,6 +101,7 @@ func setup(who: int, jacket: bool = false, _close: bool = false) -> void:
 
 
 func setup_as(called: String, jacket: bool = false) -> void:
+	looks_like = called
 	var model := (load(DIR + called.trim_suffix("_b") + ".glb") as PackedScene).instantiate() as Node3D
 	_take(model)
 	for part: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
@@ -248,7 +255,8 @@ static func _look(called: String, part: String) -> StandardMaterial3D:
 				look.alpha_scissor_threshold = 0.35
 				look.alpha_antialiasing_mode = BaseMaterial3D.ALPHA_ANTIALIASING_ALPHA_TO_COVERAGE
 				look.cull_mode = BaseMaterial3D.CULL_DISABLED
-	var bumps: String = DIR + (String(wears["Bumps"]) if part == "Clothes" else picture) + "_normal.jpg"
+	var relief: String = wears.get("Relief", picture) if part == "Skin" else picture
+	var bumps: String = DIR + (String(wears["Bumps"]) if part == "Clothes" else relief) + "_normal.jpg"
 	if ResourceLoader.exists(bumps):
 		look.normal_enabled = true
 		look.normal_texture = load(bumps)
@@ -273,7 +281,7 @@ static func _look(called: String, part: String) -> StandardMaterial3D:
 		look.anisotropy = 0.7
 	if part == "Skin":
 		look.roughness = 1.0
-		look.roughness_texture = load(DIR + key + "_rough.jpg")
+		look.roughness_texture = load(DIR + relief + "_rough.jpg")
 		look.normal_scale = 0.8
 		look.detail_enabled = true
 		look.detail_blend_mode = BaseMaterial3D.BLEND_MODE_MUL

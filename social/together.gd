@@ -125,23 +125,32 @@ func _arm(n: int, delta: float) -> void:
 		touches = between
 		closes = 0.42
 	else:
-		# The other hand rests on the thigh, or goes to the cheek and to the chest.
+		# The other hand rests on the thigh, or goes to the cheek, and to the arm that is held there.
 		var free: float = smoothstep(0.05, 0.75, _near)
 		var front: Vector3 = (mine.basis * other.person.global_basis * Vector3.FORWARD + Vector3.FORWARD).normalized()
 		var toward: Vector3 = Vector3(side, 0.0, 0.0)
 		var goal: Vector3
+		var onto: Vector3 = Vector3.UP * 0.85 + toward * 0.50 - front * 0.10
+		var turned: Vector3 = -front - toward * 0.25
 		if first:
 			goal = mine * other.person.global_transform * other.at("Head") + Vector3(0.0, -0.035, 0.0) + front * 0.086 - toward * 0.030
 		else:
-			goal = mine * other.person.global_transform * other.at("UpperChest") + Vector3(0.0, 0.07, 0.0) + front * 0.195 - toward * 0.05
-		var onto: Vector3 = (Vector3.UP * 0.85 + toward * 0.50 - front * 0.10) if first else (Vector3.UP * 0.45 + toward * 0.85)
+			var theirs: Transform3D = mine * other.person.global_transform
+			var held: Array = Person.LIMBS[1 - n].slice(4)
+			var elbow: Vector3 = theirs * other.at(held[1])
+			var along: Vector3 = theirs * other.at(held[2]) - elbow
+			goal = elbow + along * 0.42 + front * 0.046
+			# Across the arm, the fingers over it.
+			onto = front.cross(along).normalized()
+			onto *= signf(onto.dot(toward + Vector3.UP * 0.3))
+			turned = -front
 		var rests := Vector3(out * 0.10 + side * 0.04, person.seat + 0.20, -0.36)
 		touches = rests.lerp(goal, free) + front * 0.10 * sin(PI * free)
 		fingers = Vector3(-out * 0.22, -0.10, -1.0).normalized().slerp(onto.normalized(), free)
-		palm = Vector3.DOWN.slerp((-front - toward * 0.25).normalized(), free)
+		palm = Vector3.DOWN.slerp(turned.normalized(), free)
 		bends = bends.lerp(Vector3(out * 0.45, -0.95, -0.25), free)
-		closes = lerpf(0.24, 0.20 if first else 0.27, free)
-		beside = (0.13 if first else 0.17) * free
+		closes = lerpf(0.24, 0.20 if first else 0.46, free)
+		beside = (0.13 if first else 0.06) * free
 	# The place given is the palm's; the wrist lies behind and over it.
 	var wrist: Vector3 = touches - fingers.normalized() * 0.085 - palm.normalized() * 0.026
 	if _hands[n] == Vector3.INF:
@@ -149,4 +158,5 @@ func _arm(n: int, delta: float) -> void:
 	_hands[n] = _hands[n].lerp(wrist, 1.0 - exp(-9.0 * delta))
 	reach(names, _hands[n], bends)
 	hand(n, fingers, palm)
+	share_twist(n)
 	curl(n, closes, snappedf(beside, 0.01))

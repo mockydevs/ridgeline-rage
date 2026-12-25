@@ -24,7 +24,7 @@ WOMAN = {"gender": 0.0, "age": 0.50, "muscle": 0.50, "weight": 0.52, "proportion
 FACE = [["Eyes", "eyes", "low-poly", 1024], ["Brows", "eyebrows", "eyebrow001", 512], ["Lashes", "eyelashes", "eyelashes01", 512],
         ["Teeth", "teeth", "teeth_base", 512]]
 # Cropped hair is in the picture of the skin.
-HAIR = {"woman": "ponytail01", "woman2": "braid01", "woman3": "long01", "woman5": "ponytail01", "woman6": "long01", "woman7": "afro01"}
+HAIR = {"woman": "ponytail01", "woman2": "braid01", "woman3": "long01", "woman5": "ponytail01", "woman6": "long01", "woman7": "bob02"}
 # PARTY is the short top of the tracksuit over the skirt, cut to a mini.
 PARTY = "party"
 JEANS, SHORTS, SKIRT, TRACKSUIT = "female_casualsuit01", "female_casualsuit02", "female_elegantsuit01", "female_sportsuit01"
@@ -32,6 +32,11 @@ PEOPLE = {
     "man": [MAN, 1.75, "mixed_male", "male_casualsuit04", 2048, "shoes04"],
     "man2": [dict(MAN, age=0.62, weight=0.60, muscle=0.5), 1.71, "brown_male", "male_casualsuit03", 1024, "shoes04"],
     "man3": [dict(MAN, age=0.72, weight=0.86, muscle=0.45, proportions=0.45), 1.70, "fair_male", "male_casualsuit04", 1024, "shoes03"],
+    # Men mixed from the three above, see mixing.py: tall and dark, an elder, a slim young one, a broad bald one.
+    "man4": [dict(MAN, age=0.52, muscle=0.66, weight=0.46), 1.81, "", "male_casualsuit04", 1024, "shoes04"],
+    "man5": [dict(MAN, age=0.80, weight=0.62, muscle=0.42), 1.69, "", "male_casualsuit03", 1024, "shoes03"],
+    "man6": [dict(MAN, age=0.52, weight=0.40, muscle=0.46), 1.73, "", "male_casualsuit04", 1024, "shoes04"],
+    "man7": [dict(MAN, age=0.62, weight=0.78, muscle=0.66), 1.79, "", "male_casualsuit03", 1024, "shoes03"],
     # Grown women of all shapes: middling, full all over, curved, slender, athletic.
     "woman": [WOMAN, 1.65, "tan_female", JEANS, 2048, "shoes01"],
     "woman2": [dict(WOMAN, age=0.64, weight=0.84, muscle=0.45, cupsize=0.72, firmness=0.4), 1.62, "middleage_african_female", SKIRT, 1024, "shoes03"],
@@ -91,13 +96,17 @@ MOVES = {
 # Colour of the short hairs where long hair begins, as Person.TINTS makes the rest.
 HAIRLINES = {"woman": (0.16, 0.13, 0.115), "woman3": (0.13, 0.115, 0.10), "woman5": (0.27, 0.125, 0.075), "woman6": (0.22, 0.155, 0.12)}
 # Cropped hair that stands off the scalp: its length in m.
-CROPPED = {"man": 0.0085, "man2": 0.0035, "man3": 0.0030, "woman4": 0.0065}
+CROPPED = {"man": 0.0085, "man2": 0.0035, "man3": 0.0030, "man4": 0.0060, "man5": 0.0030, "man6": 0.0050, "woman4": 0.0065}
 SHELLS = 10
 # Shirt, trim, and a printed pattern or none.
 DYES = {
     "man": [(0.17, 0.30, 0.36), (0.14, 0.26, 0.31), ""], "man_b": [(0.06, 0.07, 0.08), (0.45, 0.46, 0.48), ""],
-    "man2": [(0.46, 0.52, 0.42), (0.46, 0.52, 0.42), ""], "man2_b": [(0.10, 0.18, 0.34), (0.80, 0.80, 0.78), ""],
+    "man2": [(0.46, 0.52, 0.42), (0.46, 0.52, 0.42), ""], "man2_b": [(0.60, 0.40, 0.10), (0.80, 0.80, 0.78), ""],
     "man3": [(0.07, 0.08, 0.17), (0.05, 0.06, 0.13), ""], "man3_b": [(0.36, 0.38, 0.36), (0.10, 0.10, 0.11), ""],
+    "man4": [(0.66, 0.64, 0.60), (0.60, 0.58, 0.54), ""], "man4_b": [(0.50, 0.13, 0.09), (0.10, 0.10, 0.11), ""],
+    "man5": [(0.42, 0.50, 0.60), (0.42, 0.50, 0.60), ""], "man5_b": [(0.52, 0.42, 0.30), (0.52, 0.42, 0.30), ""],
+    "man6": [(0.72, 0.52, 0.12), (0.12, 0.12, 0.13), ""], "man6_b": [(0.12, 0.30, 0.20), (0.70, 0.70, 0.66), ""],
+    "man7": [(0.13, 0.13, 0.15), (0.13, 0.13, 0.15), ""], "man7_b": [(0.36, 0.11, 0.12), (0.36, 0.11, 0.12), ""],
     "woman": [(0.62, 0.28, 0.22), (0.54, 0.23, 0.18), ""], "woman_b": [(0.80, 0.78, 0.75), (0.08, 0.09, 0.12), ""],
     "woman2": [(0.78, 0.54, 0.08), (0.72, 0.49, 0.06), ""], "woman2_b": [(0.10, 0.22, 0.34), (0.60, 0.62, 0.66), ""],
     "woman3": [(0.08, 0.18, 0.25), (0.07, 0.16, 0.22), ""], "woman3_b": [(0.42, 0.05, 0.08), (0.36, 0.04, 0.07), ""],
@@ -107,7 +116,7 @@ DYES = {
     "woman7": [(0.70, 0.50, 0.12), (0.05, 0.05, 0.06), ""], "woman7_b": [(0.46, 0.08, 0.30), (0.80, 0.70, 0.74), ""],
 }
 # Trousers and skirts in the colours of the designs; those not named keep the cloth of the pack.
-TROUSERS = {"man2": (0.50, 0.42, 0.31), "man3": (0.25, 0.26, 0.17), "woman2": (0.16, 0.25, 0.38), "woman3": (0.08, 0.18, 0.25), "woman5": (0.13, 0.14, 0.13)}
+TROUSERS = {"man2_b": (0.15, 0.21, 0.32), "man5_b": (0.10, 0.11, 0.13), "man7_b": (0.15, 0.21, 0.32), "man5": (0.24, 0.22, 0.20), "man6": (0.12, 0.12, 0.13), "man7": (0.36, 0.31, 0.24), "man2": (0.50, 0.42, 0.31), "man3": (0.25, 0.26, 0.17), "woman2": (0.16, 0.25, 0.38), "woman3": (0.08, 0.18, 0.25), "woman5": (0.13, 0.14, 0.13)}
 # The mini skirts; "" is the printed cloth.
 MINIS = {"woman6": (0.52, 0.18, 0.10), "woman6_b": (0.10, 0.15, 0.27), "woman7": (0.045, 0.045, 0.055), "woman7_b": (0.30, 0.30, 0.32)}
 # On the pack's own pictures, in 512ths from the top left: the maker's sign on the shirt (x, y, x, y) and
@@ -130,6 +139,7 @@ LABELS = {"male_casualsuit04": (259, 215, 295, 235), "female_casualsuit01": (246
 
 sys.path.insert(0, HERE)
 import likeness  # noqa: E402  the heads made after designs
+import mixing  # noqa: E402  the heads made after designs
 
 
 def read_obj(path):
@@ -845,6 +855,67 @@ def mix_skin(name):
     return save_pixels(both[0] * (1 - keep) + both[1] * keep, name)
 
 
+def swept(hair, skin, eyes):
+    """A fringe that hung over one eye, combed to the side; and no ear through the hair."""
+    out = hair.copy()
+    middle, front = eyes.mean(axis=0), eyes[:, 1].max()
+    low = 1 - likeness.smoothstep(out[:, 2], middle[2] + 0.030, middle[2] + 0.085)
+    ahead = likeness.smoothstep(out[:, 1], front - 0.065, front - 0.035)
+    much = low * ahead
+    # Everything between the parting and the temple goes to the temple, the nearer ones further.
+    temple = 0.066
+    across = out[:, 0] > -0.035
+    x = np.where(across, out[:, 0] + np.maximum(temple - out[:, 0], 0) * 0.88 * much, out[:, 0])
+    # Round the head, not straight out in front of it.
+    round_ = front - 0.070 + 0.092 * np.sqrt(np.clip(1 - (x / 0.088) ** 2, 0, 1))
+    y = np.where(across & (much > 0), np.minimum(out[:, 1], out[:, 1] * (1 - much) + round_ * much), out[:, 1])
+    out[:, 0], out[:, 1] = x, y
+    ear = skin[(np.abs(skin[:, 2] - middle[2]) < 0.05) & (skin[:, 1] < front - 0.06) & (skin[:, 1] > front - 0.14)]
+    for side in (-1, 1):
+        edge = (ear[:, 0] * side).max() + 0.004
+        here = (np.abs(out[:, 2] - middle[2] + 0.005) < 0.055) & (out[:, 1] < front - 0.05) & (out[:, 1] > front - 0.15) & (out[:, 0] * side > 0.055)
+        out[here, 0] = side * np.maximum(out[here, 0] * side, edge)
+    return out
+
+
+def under_the_hem(points, faces, corners, suit):
+    """Trousers or a skirt that came through the shirt over them go 5 mm under it."""
+    from mathutils.bvhtree import BVHTree
+    box = SUITS[suit][2]
+    middle = np.array([np.asarray(c)[:, :2].mean(axis=0) for c in corners]) * 512
+    down = 512 - middle[:, 1]
+    below = (middle[:, 0] >= box[0]) & (middle[:, 0] < box[2]) & (down >= box[1]) & (down < box[3])
+    shirt = [list(f) for f, b in zip(faces, below) if not b]
+    tree = BVHTree.FromPolygons([tuple(p) for p in points], shirt)
+    worn_above = {i for f in shirt for i in f}
+    out, moved = points.copy(), 0
+    axis = points[list(worn_above)].mean(axis=0)
+    for i in sorted({i for f, b in zip(faces, below) if b for i in f} - worn_above):
+        at, normal, _face, far = tree.find_nearest(tuple(points[i]))
+        if at is None or far > 0.025:
+            continue
+        at, normal = np.array(at), np.array(normal)
+        if normal[:2] @ (at - axis)[:2] < 0:
+            normal = -normal
+        off = points[i] - at
+        high = normal @ off
+        if high > -0.005 and np.linalg.norm(off - high * normal) < 0.003:
+            out[i] = at - normal * 0.005
+            moved += 1
+    print("  under the hem", moved)
+    return out
+
+
+def mixed_skin(how, base):
+    def rows(path):
+        image = bpy.data.images.load(path)
+        image.scale(2048, 2048)
+        rgb = np.array(image.pixels[:], np.float32).reshape(2048, 2048, -1)[::-1, :, :3].copy()
+        bpy.data.images.remove(image)
+        return rgb
+    return save_pixels(mixing.mix(how, rows(os.path.join(OUT, base + ".jpg")), lambda name: rows(skin_file(name)))[::-1], how["skin"])
+
+
 def paint_strands(name):
     """Relief of single strands out of the picture of the hair."""
     image = bpy.data.images.load(os.path.join(OUT, name + ".png"))
@@ -1043,6 +1114,8 @@ def gaze(eyes):
 def build(name):
     build_, height, skin, suit, sharp, shoes = PEOPLE[name]
     party = suit == PARTY
+    mixed = mixing.MIXES.get(name)
+    origin = mixed["base"] if mixed else name
     wear = [["Clothes", "clothes", TRACKSUIT if party else suit, sharp]] + ([["Skirt", "clothes", SKIRT, 512]] if party else []) + [["Shoes", "clothes", shoes, 1024]]
     print("PERSON", name)
     # The rider's own body maker, without its last line, which would write the rider's body.
@@ -1051,7 +1124,7 @@ def build(name):
         exec(compile(handle.read().rsplit("main()", 1)[0], RIDER, "exec"), maker)
     maker["BUILD"].clear()
     maker["BUILD"].update(build_)
-    other_body, other_rig, other = maker["generate"](ORIGINS.get(name, maker["FACE_MIX"]))
+    other_body, other_rig, other = maker["generate"](ORIGINS.get(origin, maker["FACE_MIX"]))
     face = np.array([v.co[:] for v in other.vertices])
     face_head = np.array(other_rig.data.bones["head"].head_local[:])
     body, rig, me = maker["generate"](maker["BODY_MIX"])
@@ -1066,7 +1139,7 @@ def build(name):
     t = np.clip((verts[:, 2] - (neck[2] + 0.035)) / 0.06, 0.0, 1.0)
     fade = (t * t * (3 - 2 * t))[:, None]
     verts = verts + ((face - face_head) - (verts - head)) * fade
-    verts = verts + maker["target_delta"]({**SHAPES.get(name, {}), **FACES.get(name, {}), **SMILE}, len(verts), "")
+    verts = verts + maker["target_delta"]({**SHAPES.get(name, {}), **FACES.get(origin, {}), **SMILE}, len(verts), "")
     calm = {k: v for k, v in maker["SCULPT"].items() if "opened-up" not in k and (name.startswith("man") or not k.startswith("chin/"))}
     verts = verts + maker["target_delta"](calm, len(verts), "") * fade
 
@@ -1104,7 +1177,10 @@ def build(name):
     pieces = []
     hidden = np.zeros(len(verts), bool)
     hair = [["Hair", "hair", HAIR[name], 1024]] if name in HAIR else []
-    like = likeness.Likeness(name) if name in likeness.DESIGNS else None
+    like = likeness.Likeness(origin) if origin in likeness.DESIGNS else None
+    if mixed:
+        like.d = {k: v for k, v in like.d.items() if k not in ("shoes", "tail", "waves")}
+        like.d["skin"] = mixed["skin"]
     for what, folder, asset, size in FACE + hair + wear:
         if what == "Brows" and like:
             continue  # they are in the picture of the skin
@@ -1207,6 +1283,13 @@ def build(name):
         b[0] = (b[0] - centre) * scale + lift
         b[1] = (b[1] - centre) * scale + lift
 
+    if mixed:
+        # Another body stands elsewhere: the views are found again by the eyes.
+        start, end = [p for p in pieces if p[0] == "Eyes"][0][-1]
+        eyes = everything[start:end]
+        like.cy = eyes[:, 1].max() - (500 - 212) * likeness.PX
+        like.cz = (eyes[:, 2].min() + eyes[:, 2].max()) / 2 - (500 - like.d["level"]) * likeness.PX
+        print("  middle %.4f %.4f" % (like.cy, like.cz), "of the base", like.d["middle"])
     if like:
         everything[:len(verts)] = like.move(everything[:len(verts)], "Skin")
         for piece in pieces:
@@ -1215,6 +1298,21 @@ def build(name):
                 everything[start:end] = like.move(everything[start:end], piece[0])
                 if piece[0] == "Hair" and "waves" in like.d:
                     everything[start:end] = like.wave(everything[start:end])
+    if HAIR.get(name) == "bob02":
+        start, end = [p for p in pieces if p[0] == "Hair"][0][-1]
+        eyes = [p for p in pieces if p[0] == "Eyes"][0][-1]
+        everything[start:end] = swept(everything[start:end], everything[:len(verts)][in_body], everything[eyes[0]:eyes[1]])
+    if mixed:
+        after = maker["target_delta"](mixed["after"], len(verts), "") * turn * scale
+        everything[:len(verts)] += after
+        for piece in pieces:
+            if piece[0] in ("Eyes", "Lashes", "Teeth"):
+                by = (after[piece[4]] * piece[5][:, :, None]).sum(axis=1)
+                start, end = piece[-1]
+                if piece[0] == "Eyes":
+                    for one in (everything[start:end, 0] < 0, everything[start:end, 0] >= 0):
+                        by[one] = by[one].mean(axis=0)  # they stay round
+                everything[start:end] += by
 
     for ob in list(bpy.data.objects):
         bpy.data.objects.remove(ob)
@@ -1238,8 +1336,8 @@ def build(name):
     points, sides, side_uvs, holds, moves_now = smooth(tuck(everything[:len(verts)], [faces[k] for k in chosen], cloths), [faces[k] for k in chosen], [face_uvs[k] for k in chosen], weights, moved,
                                                        np.array([fine[faces[k]].all() for k in chosen]))
     add_mesh("Skin", points, sides, side_uvs, holds, order, armature, moves_now)
-    source = mix_skin(skin) if skin in SKINS else skin_file(skin)
-    if like and (fresh(like.d["skin"]) or fresh(like.d["skin"] + "_rough")):
+    source = mixed_skin(mixed, likeness.DESIGNS[origin]["skin"]) if mixed else mix_skin(skin) if skin in SKINS else skin_file(skin)
+    if like and not mixed and (fresh(like.d["skin"]) or fresh(like.d["skin"] + "_rough")):
         above = [k for k, f in enumerate(sides) if points[f, 2].min() > bones["Neck"][0][2] - 0.06 and np.abs(points[f, 0]).max() < 0.13]
         base = bpy.data.images.load(source)
         base.scale(2048, 2048)
@@ -1257,17 +1355,19 @@ def build(name):
     skin = like.d["skin"] if like else skin
     if fresh(skin):
         picture(source, skin, 2048)
-    if fresh(skin + "_rough"):
+    if not (mixed and "relief" in mixed) and fresh(skin + "_rough"):
         paint_skin(source, skin)
     if name in CROPPED:
         scalp = [k for k, f in enumerate(sides) if points[f, 2].min() > bones["Neck"][0][2]]
-        layers = crop(points, [sides[k] for k in scalp], [side_uvs[k] for k in scalp], holds, skin, CROPPED[name])
+        layers = crop(points, [sides[k] for k in scalp], [side_uvs[k] for k in scalp], holds, likeness.DESIGNS[origin]["skin"] if mixed else skin, CROPPED[name])
         add_mesh("Crop", *layers[:4], order, armature, colours=layers[4])
     for what, _p, asset_faces, corners, hangs, shares, path, size, (start, end) in pieces:
         with_face = None
         if what in ("Brows", "Lashes", "Teeth"):
             with_face = {move: (by[hangs] * shares[:, :, None]).sum(axis=1) for move, by in moved.items()}
         worn, held = everything[start:end], all_weights[start:end]
+        if what == "Clothes" and os.path.basename(path) == "female_elegantsuit01":
+            worn = under_the_hem(worn, asset_faces, corners, os.path.basename(path))
         if what == "Teeth":
             with_face["Kiss"] = with_face["Kiss"] + np.array([0.0, -0.010, 0.0])  # out of sight
         if what == "Eyes":
@@ -1291,7 +1391,7 @@ def build(name):
             if what == "Clothes" and kind == "":
                 for style in (name, name + "_b"):
                     dye(os.path.join(path, f), os.path.basename(path), DYES[style], style + "_clothes", size if style == name else 1024)
-                    if style in ("man2", "woman2", "woman2_b"):
+                    if style in ("man2", "man2_b", "woman2", "woman2_b") or mixed and os.path.basename(path) == "male_casualsuit03":
                         # Bits of the shoulder and the collar lie among the trousers or on the skirt in the picture.
                         made = bpy.data.images.load(os.path.join(OUT, style + "_clothes.jpg"))
                         rgb = np.array(made.pixels[:], np.float32).reshape(made.size[1], made.size[0], -1)[..., :3]

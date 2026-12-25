@@ -46,6 +46,11 @@ func test_in_and_out_of_the_club() -> void:
 	var door: Transform3D = LakeSession.club_door()
 	l.walker.place(door * Vector3(0.0, 0.1, -1.6), door.basis.z)
 	await _press(l, func() -> void: pass)
+	l.nightlife = false
+	check(l.offer()[0] == &"closed", "closed when nightlife is switched off")
+	var plain := Conversation.new(_fan(), "A", &"man", false, true)
+	check(not ("Ask them out" in plain.answers() or "Ask for the phone number" in plain.answers() or "Invite them for a boat ride" in plain.answers()), "and people are only talked to: %s" % plain.answers())
+	l.nightlife = true
 	check(l.offer()[0] == &"enter", "at the door")
 	await _press(l, func() -> void: l.wish.act = true)
 	await _until(l, func() -> bool: return l.club != null and l.mode == LakeSession.Mode.WALK)
