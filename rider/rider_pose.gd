@@ -18,6 +18,8 @@ const NAMES: PackedStringArray = ["Hips", "Spine", "Chest", "UpperChest", "Neck"
 
 const MAX_REACH: float = 0.97 ## share of a limb's length; straighter looks locked and jitters
 const FOLDED_REACH: float = 0.36 ## share of arm length; closer than this folds the elbow too far
+const SOFT_SEAT: float = 0.08 ## m
+const SOFT_ELBOW: float = 0.05 ## share of arm length
 const PITCH_MIN: float = -0.15
 const PITCH_MAX: float = 1.25
 ## Share of the torso's bend taken by hips, spine, chest and upper chest, cumulative.
@@ -73,6 +75,8 @@ class Intent extends RefCounted:
 	var dab: float = 0.0 ## -1 left foot down, +1 right
 	## A foot or the hips holding the bike up: -1 falling left, +1 right.
 	var save: float = 0.0
+	## m from each grip to where the trunk still takes it to be: a kick of the bars ends in the elbows.
+	var grip_lag: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
 	var droop: Vector2 = Vector2.ZERO
 	var foot_shift: Vector2 = Vector2.ZERO
 	var shrug: float = 0.0
@@ -252,6 +256,7 @@ func solve(intent: Intent, mounts: Mounts) -> void:
 		if intent.strike_hand[side] > 0.0:
 			var on_grip: Vector3 = mounts.grips[side].origin - hand_turn[side] * _palm[side]
 			held[side] = wrists[side].lerp(on_grip, intent.strike_hand[side])
+		held[side] += intent.grip_lag[side] * (1.0 - clampf(intent.hand_free[side], 0.0, 1.0))
 	var hips: Vector3 = _place_hips(intent, mounts, feet)
 	var pitch: float = lerpf(0.3, 0.8, intent.stand)
 	pitch = lerpf(pitch, 1.0, intent.tuck)
@@ -303,7 +308,9 @@ func solve(intent: Intent, mounts: Mounts) -> void:
 		var short: float = 0.0
 		var pull := Vector3.ZERO
 		for side: int in 2:
-			var to: Vector3 = held[side] - joint[L_UPPER_ARM + side]
+			# No arm is longer than it is, however slowly the trunk follows.
+			var end: Vector3 = held[side] if intent.strike_hand[side] > 0.0 else wrists[side]
+			var to: Vector3 = end - joint[L_UPPER_ARM + side]
 			var over: float = to.length() - arm_length(side) * MAX_REACH
 			if over > short:
 				short = over
@@ -410,7 +417,8 @@ func _place_hips(intent: Intent, mounts: Mounts, feet: Array[Vector3]) -> Vector
 	hips.y += intent.absorb * lerpf(0.3, 1.0, intent.stand)
 	if intent.absorb < 0.0:
 		hips.z -= intent.absorb * 0.3 * intent.stand
-	hips.y = maxf(hips.y, mounts.seat.y + 0.07 * size + above_joint)
+	# Coming down from the pegs the legs brake before the seat does.
+	hips.y = _soft_floor(hips.y, mounts.seat.y + 0.07 * size + above_joint, SOFT_SEAT * intent.stand)
 	hips += intent.buzz
 
 	for side: int in 2:
@@ -426,6 +434,12 @@ func _place_hips(intent: Intent, mounts: Mounts, feet: Array[Vector3]) -> Vector
 			# Very low seats: sit further up and back so the knees are not folded flat.
 			hips += Vector3(0.0, 0.8, 0.6) * (leg * 0.55 - length)
 	return hips
+
+
+## x, but never below the floor; the last stretch, about as long as soft, slows down instead of stopping dead.
+static func _soft_floor(x: float, floor_: float, soft: float) -> float:
+	var above: float = x - floor_
+	return floor_ + 0.5 * (above + sqrt(above * above + soft * soft))
 
 
 func _torso_turn(bend: float, yaw: float, roll: float, share: float) -> Basis:
@@ -461,8 +475,9 @@ func _fit_pitch(hips: Vector3, wanted: float, yaw: float, roll: float, wrists: A
 	if too_far:
 		target = far
 		limit = PITCH_MAX
-	elif shortest < near and longest < far:
-		target = near
+	elif shortest < near + 3.0 * SOFT_ELBOW and longest < far:
+		# Elbows give more and more way, they do not lock at an angle.
+		target = _soft_floor(shortest, near, SOFT_ELBOW)
 		limit = PITCH_MIN
 	else:
 		return wanted
