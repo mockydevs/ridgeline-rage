@@ -88,7 +88,7 @@ func test_in_and_out_of_the_club() -> void:
 	check(l.club == null and l.map.visible and l.hire.visible, "out again")
 	for n: int in 60:
 		await tree.physics_frame
-	check(l.walker.global_position.y > 0.8 and l.walker.global_position.y < 2.0, "on the pier")
+	check(absf(l.walker.global_position.y - door.origin.y) < 0.6, "in the street")
 	check(l.folk.people[0].is_inside_tree(), "with the people of the pier")
 	l.free()
 

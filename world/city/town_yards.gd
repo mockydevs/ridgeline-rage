@@ -156,7 +156,7 @@ func _open_ground() -> void:
 		var roll: float = _random.randf()
 		var size: float = _random.randf_range(0.75, 1.15)
 		var kind: StringName = OPEN[_random.randi() % OPEN.size()]
-		if roll < 0.42 and is_free(at, 2.6) and not _in_yard(at):
+		if roll < 0.42 and is_free(at, 2.6) and not _in_yard(at) and not _map.is_levelled(at):
 			_plant(kind, at, size)
 
 

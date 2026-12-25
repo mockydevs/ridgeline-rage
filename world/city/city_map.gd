@@ -23,6 +23,7 @@ enum Field { ROAD, GREEN, YARD, WALK }
 
 var id: StringName
 var _place: Dictionary = {}
+var _walls := ShaderMaterial.new() ## of all houses
 var _info: Dictionary = {}
 var _heights: PackedFloat32Array = [] ## row-major, _columns to a row
 var _columns: int = 0
@@ -121,6 +122,23 @@ func height_at(world_position: Vector3) -> float:
 	if deck.y < INF:
 		return deck.x + (KERB if _on_pavement(local) else 0.0) + global_position.y
 	return _land(local.x, local.z) + (KERB if _on_pavement(local) else 0.0) + global_position.y
+
+
+## Which part of the rooms has a light on: 0 by day.
+func light_windows(part: float) -> void:
+	_walls.set_shader_parameter("evening", part)
+
+
+## Whether the ground here was made level for something that is built on it.
+func is_levelled(at: Vector2) -> bool:
+	for strip: Dictionary in _place.get("level", []):
+		var from := Vector2(strip["from"][0], strip["from"][1])
+		var to := Vector2(strip["to"][0], strip["to"][1])
+		var way: Vector2 = (to - from).normalized()
+		var along: float = (at - from).dot(way)
+		if along > -6.0 and along < from.distance_to(to) + 6.0 and absf((at - from).cross(way)) < float(strip["width"]) * 0.5 + 2.0:
+			return true
+	return false
 
 
 ## How deep the lake is here, in metres; 0 on land and on the piers. Under a bridge there is water.
@@ -715,7 +733,7 @@ func show_blocks() -> void:
 				middle += corner / ring.size()
 			if Geometry2D.is_point_in_polygon(middle, ring):
 				tanks.append(Transform3D(Basis.IDENTITY, Vector3(middle.x, roof + 1.35, middle.y)))
-	var wall := ShaderMaterial.new()
+	var wall: ShaderMaterial = _walls
 	wall.shader = load("res://world/city/house_wall.gdshader")
 	wall.set_shader_parameter("storey", FLOOR)
 	var cement := StandardMaterial3D.new()

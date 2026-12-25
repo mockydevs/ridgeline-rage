@@ -77,6 +77,8 @@ static func apply(map: Node, id: StringName) -> void:
 	current = id if known(id) else DAY
 	if current == DAY:
 		return
+	if map is CityMap:
+		(map as CityMap).light_windows(0.34 if current == DUSK else 0.52)
 	var world := map.find_child("Sky", false, false) as WorldEnvironment
 	var sun := map.find_child("Sun", false, false) as DirectionalLight3D
 	if world == null or sun == null:

@@ -23,6 +23,7 @@ var _speaks: float = 0.0 ## s left
 var _line: StringName = &"" ## of Spoken, being said
 var _said: float = 0.0 ## s of it
 var _pace: float = 1.0 ## everybody speaks at their own
+var _late: float = 0.0
 var _mouth: float = 0.0
 var _opens: float = 0.0
 var _syllable: float = 0.0
@@ -76,6 +77,13 @@ func is_speaking() -> bool:
 
 
 func _process(delta: float) -> void:
+	# From further away nobody sees an eye move.
+	_late += delta
+	var camera: Camera3D = get_viewport().get_camera_3d()
+	if _late < 0.1 and camera != null and camera.global_position.distance_squared_to(person.global_position) > 225.0:
+		return
+	delta = _late
+	_late = 0.0
 	_speaks = maxf(_speaks - delta, 0.0)
 	_syllable -= delta
 	if _syllable <= 0.0:

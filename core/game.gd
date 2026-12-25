@@ -60,6 +60,9 @@ func _process(_delta: float) -> void:
 	if profile != null and profile.mode == PlayerProfile.EXPLORE and not busy and garage == null:
 		var ride: RigidBody3D = session.bike if session != null else (drive.car if drive != null else null)
 		var map: RideMap = session.map if session != null else (drive.map if drive != null else null)
+		if lake != null and lake.parked.riding:
+			ride = lake.parked.body()
+			map = lake.parked.map
 		if ride != null:
 			_way = Journeys.ahead(map.info.id, map.node.to_local(ride.global_position), ride.linear_velocity)
 			if _way != &"" and Journeys.leaves(_way, map.node.to_local(ride.global_position), map.info.half_extent):
@@ -67,6 +70,8 @@ func _process(_delta: float) -> void:
 				_way = &""
 	if drive != null:
 		drive.way_ahead = _way != &""
+	elif lake != null and lake.parked != null and lake.parked.session is DriveSession:
+		(lake.parked.session as DriveSession).way_ahead = _way != &""
 	_sign.visible = _way != &""
 	if _way != &"":
 		_sign.text = "%s, %d km\nGo on to travel there, or turn round to stay" % [Journeys.WAYS[_way]["road"], Journeys.WAYS[_way]["km"]]
@@ -89,6 +94,9 @@ func _arrive(by: StringName) -> void:
 		_close_garage()
 	if Journeys.by_the_lake(profile.place):
 		_start_lake()
+		if by != &"" and lake.parked.session != null:
+			var road: Array[Vector3] = Journeys.arrival(lake.parked.map, by)
+			lake.ride_in(road[0], road[1])
 		return
 	var pose: Array[Vector3] = []
 	if profile.vehicle == PlayerProfile.MOTORBIKE:
@@ -111,7 +119,6 @@ func _start_lake() -> void:
 		lake.plays = "woman"
 	lake.menu_requested.connect(_on_menu_requested)
 	lake.quit_requested.connect(quit_game)
-	lake.left_place.connect(travel)
 	add_child(lake)
 	lake.park(ParkedRide.of(profile))
 	if graphics.adaptive or graphics.show_stats:

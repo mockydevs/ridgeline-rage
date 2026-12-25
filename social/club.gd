@@ -1,7 +1,7 @@
 class_name Club
 extends Node3D
-## Taa Nane, "eight lights": the club at the end of the pier, an invented place. The room lies far
-## above the lake, where nobody sees it, and has its own light. front() is what stands on the pier.
+## Taa Nane, "eight lights": the club in the street above the pier, an invented place. The room lies far
+## above the lake, where nobody sees it, and has its own light. front() is what stands in the street.
 
 const TITLE: String = "Taa Nane"
 const ROOM: Vector3 = Vector3(18.0, 4.5, 14.0)
@@ -189,6 +189,7 @@ func setup(known: Dictionary, songs: bool) -> void:
 		folk.people[n].rotation.y = PI * 0.5
 		folk.people[n].seat = 0.46
 		folk.people[n].sitting = true
+		folk.people[n].motion.pastime.allowed = false
 	# The one who plays the music, and the one behind the bar.
 	var dj := Person.new()
 	add_child(dj)
@@ -238,7 +239,35 @@ func off_step() -> Vector2:
 	return Vector2((_beats - step * 2.0) * 60.0 / bpm, step)
 
 
-func _process(delta: float) -> void:
+## What the session asks a club, whichever it is.
+func title() -> String:
+	return TITLE
+
+
+## How many of the guests, the first ones, dance.
+func dancing() -> int:
+	return DANCING
+
+
+## Where the player dances with somebody.
+func middle() -> Vector3:
+	return global_transform * Vector3(1.0, 0.0, 1.35)
+
+
+func at_door(here: Vector3) -> bool:
+	return Vector2(here.x - DOOR.x, here.z - DOOR.z).length() < 1.4
+
+
+func at_bar(here: Vector3) -> bool:
+	return absf(here.x - BAR.x) < 1.2 and absf(here.z - BAR.z) < 3.4
+
+
+## Where one can sit down and let the day go by.
+func at_rest(_here: Vector3) -> bool:
+	return false
+
+
+func _keep_time(delta: float) -> void:
 	_beats += delta * bpm / 60.0
 	if _music.playing:
 		# The clock runs evenly and leans towards what is heard.
@@ -249,6 +278,10 @@ func _process(delta: float) -> void:
 	if _beats >= SONG_BEATS and not dancers.any(func(d: Dancer) -> bool: return d.with != null):
 		_song += 1
 		_start_song(_music.playing)
+
+
+func _process(delta: float) -> void:
+	_keep_time(delta)
 	var camera: Camera3D = get_viewport().get_camera_3d()
 	if camera != null:
 		_near_light.global_position = camera.global_position + Vector3.UP * 0.5 + camera.global_basis.x * 0.7
@@ -545,7 +578,8 @@ static func front(aloud: bool) -> Node3D:
 	var house := Node3D.new()
 	var plaster: StandardMaterial3D = _paint(Color(0.10, 0.12, 0.20), 0.8)
 	var trim: StandardMaterial3D = _paint(Color(0.62, 0.45, 0.22), 0.45, 0.6)
-	_solid(house, Vector3(0.0, 2.4, 8.6), Vector3(16.4, 4.8, 17.0), plaster)
+	# It reaches into the ground, which is not level.
+	_solid(house, Vector3(0.0, 1.65, 8.6), Vector3(16.4, 6.3, 17.0), plaster)
 	_box(house, Vector3(0.0, 4.88, 8.6), Vector3(16.8, 0.16, 17.4), trim)
 	_box(house, Vector3(0.0, 0.12, 8.6), Vector3(16.5, 0.24, 17.1), _paint(Color(0.05, 0.05, 0.06), 0.7))
 	for side: float in [-1.0, 1.0]:
@@ -566,7 +600,7 @@ static func front(aloud: bool) -> Node3D:
 	_box(house, Vector3(0.0, 2.55, -0.45), Vector3(2.6, 0.12, 1.2), trim)
 	_box(house, Vector3(0.0, 1.2, 0.08), Vector3(1.9, 2.4, 0.06), _paint(Color(0.30, 0.05, 0.08), 0.5))
 	_box(house, Vector3(0.0, 1.2, 0.03), Vector3(0.025, 2.4, 0.04), _glow(Color(1.0, 0.5, 0.25), 2.5))
-	_sign(TITLE.to_upper(), Vector3(0.0, 3.65, -0.02), PI, 1.15, Color(1.0, 0.16, 0.48), house)
+	_dress(house, trim)
 	var lamp := OmniLight3D.new()
 	lamp.position = Vector3(0.0, 2.3, -0.9)
 	lamp.light_color = Color(1.0, 0.45, 0.45)
@@ -627,6 +661,46 @@ static func _box(to: Node3D, at: Vector3, size: Vector3, material: Material) -> 
 
 
 ## A box one cannot walk through.
+## What makes it a place to go to: a tall front with fins of light, a canopy with bulbs, a carpet with ropes, and
+## the eight lights of its name along both sides.
+static func _dress(house: Node3D, trim: Material) -> void:
+	var dark: StandardMaterial3D = _paint(Color(0.035, 0.035, 0.05), 0.35)
+	var pink: StandardMaterial3D = _glow(LAMPS[0], 2.8)
+	var blue: StandardMaterial3D = _glow(LAMPS[1], 2.8)
+	var warm: StandardMaterial3D = _glow(Color(1.0, 0.66, 0.30), 3.0)
+	# The tall front, higher than the roof behind it.
+	_box(house, Vector3(0.0, 5.5, 0.15), Vector3(17.2, 3.4, 0.56), dark)
+	_box(house, Vector3(0.0, 7.24, 0.15), Vector3(17.5, 0.12, 0.8), trim)
+	_box(house, Vector3(0.0, 7.12, -0.15), Vector3(17.2, 0.05, 0.05), pink)
+	_sign(TITLE.to_upper(), Vector3(0.0, 6.02, -0.16), PI, 1.75, Color(1.0, 0.16, 0.48), house)
+	for side: float in [-1.0, 1.0]:
+		for n: int in 4:
+			var x: float = side * (7.0 + n * 0.45)
+			_box(house, Vector3(x, 3.6, -0.12), Vector3(0.10, 7.0 - n * 0.7, 0.45), dark)
+			_box(house, Vector3(x, 3.6, -0.36), Vector3(0.045, 6.8 - n * 0.7, 0.03), pink if n % 2 == 0 else blue)
+		# Eight lights, four on each side, washing the walls.
+		for n: int in 4:
+			var z: float = [1.8, 4.0, 13.2, 15.4][n]
+			_box(house, Vector3(side * 8.24, 2.5, z), Vector3(0.10, 3.6, 0.5), dark)
+			_box(house, Vector3(side * 8.31, 2.5, z), Vector3(0.03, 3.4, 0.09), [pink, blue, warm, blue][n])
+		_box(house, Vector3(side * 8.23, 4.7, 8.6), Vector3(0.05, 0.05, 17.0), pink)
+		_sign(TITLE.to_upper(), Vector3(side * 8.26, 3.75, 8.6), side * PI * 0.5, 0.9, Color(1.0, 0.16, 0.48), house)
+		# Posts and ropes along the carpet.
+		for n: int in 3:
+			_box(house, Vector3(side * 1.35, 0.48, -0.7 - n * 1.3), Vector3(0.06, 0.96, 0.06), trim)
+			_box(house, Vector3(side * 1.35, 0.98, -0.7 - n * 1.3), Vector3(0.11, 0.06, 0.11), trim)
+			if n < 2:
+				_box(house, Vector3(side * 1.35, 0.80, -1.35 - n * 1.3), Vector3(0.045, 0.045, 1.26), _paint(Color(0.45, 0.02, 0.06), 0.8))
+	# The canopy over the door, with bulbs under it.
+	_box(house, Vector3(0.0, 3.05, -1.35), Vector3(5.2, 0.26, 2.9), dark)
+	_box(house, Vector3(0.0, 3.05, -2.82), Vector3(5.24, 0.07, 0.03), blue)
+	for side: float in [-1.0, 1.0]:
+		_box(house, Vector3(side * 2.62, 3.05, -1.35), Vector3(0.03, 0.07, 2.9), blue)
+	for n: int in 18:
+		_box(house, Vector3(-2.1 + n % 6 * 0.84, 2.90, -0.55 - n / 6 * 0.85), Vector3(0.10, 0.06, 0.10), warm)
+	_box(house, Vector3(0.0, 0.02, -1.9), Vector3(2.3, 0.05, 3.8), _paint(Color(0.42, 0.02, 0.05), 0.95))
+
+
 static func _solid(to: Node3D, at: Vector3, size: Vector3, material: Material) -> void:
 	_box(to, at, size, material)
 	var body := StaticBody3D.new()
