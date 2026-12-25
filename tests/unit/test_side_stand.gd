@@ -23,7 +23,7 @@ func test_every_bike_stands_on_it() -> void:
 
 func _lowest(stand: SideStand) -> float:
 	var low: float = INF
-	for point: Vector3 in ((stand.get_child(0) as MeshInstance3D).mesh as ArrayMesh).surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+	for point: Vector3 in (stand.mesh as ArrayMesh).surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
 		low = minf(low, (stand.global_transform * point).y)
 	return low
 

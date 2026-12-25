@@ -177,7 +177,7 @@ func _prepare() -> void:
 
 func _put_stand() -> void:
 	_stand = _ride._visual.stand
-	_ride._visual.prop(-(_ground.affine_inverse() * _upright).origin.y)
+	_stand.prop(-(_ground.affine_inverse() * _upright).origin.y)
 
 
 func _begin(inwards: bool) -> void:

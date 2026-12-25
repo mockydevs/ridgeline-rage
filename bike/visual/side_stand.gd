@@ -1,23 +1,19 @@
 class_name SideStand
-extends Node3D
-## The prop a parked motorbike leans on, on its left. Every bike carries one; ridden, it is folded back
-## along the frame.
+extends MeshInstance3D
+## The prop a parked motorbike leans on, on its left: a part of every bike, folded back along the frame
+## while it is ridden. Its mesh is made standing, for level ground right under the wheels.
 
 const LEANS: float = 0.17 ## rad to the left when the bike stands on it
 const REACHES := Vector3(-0.17, 0.0, -0.03) ## m out and forwards from its hinge, where its foot stands
-const SEEN: float = 30.0 ## m
+const FOLDED := Vector3(-0.10, 0.05, 1.0) ## which way it points when folded
 
-var out: float = -1.0: ## 0 folded away, 1 on the ground
+var out: float = 0.0: ## 0 folded away, 1 on the ground
 	set(value):
-		if is_equal_approx(value, out):
-			return
 		out = value
-		quaternion = _folded.slerp(Quaternion.IDENTITY, out)
+		_put()
 
-var _folded: Quaternion
-var _leg: MeshInstance3D
-
-static var _steel: StandardMaterial3D
+var _made: Vector3 ## from the hinge to the foot, as the mesh is
+var _way: Vector3 ## the same for the ground it stands on
 
 
 ## Where it hangs, in the bike's space.
@@ -25,44 +21,35 @@ static func hinge(at: BikeLayout) -> Vector3:
 	return Vector3(-0.136, at.pivot.y - 0.075, at.pivot.z - 0.03)
 
 
-## at_: its hinge. ground: the height of the ground in the bike's space, in the middle.
-func build(at_: Vector3, ground: float) -> void:
-	position = at_
-	var foot := Vector3(at_.x + REACHES.x, 0.0, at_.z + REACHES.z)
+## From the hinge to the foot. ground: its height in the bike's space, in the middle.
+static func reach(from: Vector3, ground: float) -> Vector3:
+	var foot := Vector3(from.x + REACHES.x, 0.0, from.z + REACHES.z)
 	foot.y = ground - foot.x * tan(LEANS)
-	var way: Vector3 = foot - at_
-	_folded = Quaternion(way.normalized(), Vector3(-0.10, 0.05, 1.0).normalized())
-	var whole := SurfaceTool.new()
-	_add(whole, _rod(0.0125, 0.0095, way.length()), Transform3D(Basis(Quaternion(Vector3.DOWN, way.normalized())), way * 0.5))
-	_add(whole, _rod(0.021, 0.026, 0.008), Transform3D(Basis(Vector3.BACK, -LEANS), way + Vector3.UP * 0.004))
-	_add(whole, _rod(0.019, 0.019, 0.034), Transform3D(Basis(Vector3.BACK, PI * 0.5), Vector3.ZERO))
-	if _steel == null:
-		_steel = StandardMaterial3D.new()
-		_steel.albedo_color = Color(0.13, 0.13, 0.14)
-		_steel.metallic = 0.7
-		_steel.roughness = 0.45
-	if _leg == null:
-		_leg = MeshInstance3D.new()
-		_leg.name = "Leg"
-		_leg.visibility_range_end = SEEN
-		add_child(_leg)
-	_leg.mesh = whole.commit()
-	_leg.material_override = _steel
-	# Where it was, but between its new ends.
-	var now: float = maxf(out, 0.0)
-	out = -1.0
-	out = now
+	return foot - from
 
 
-static func _rod(top: float, bottom: float, height: float) -> CylinderMesh:
-	var rod := CylinderMesh.new()
-	rod.top_radius = top
-	rod.bottom_radius = bottom
-	rod.height = height
-	rod.radial_segments = 12
-	rod.rings = 1
-	return rod
+## In the bike's space, like every part.
+static func shape(kit: MeshKit, metal: Material, from: Vector3) -> void:
+	var foot: Vector3 = from + reach(from, 0.0)
+	kit.rod(metal, from, foot, 0.012, 8)
+	if kit.detail < 2:
+		kit.box(metal, foot + Vector3.UP * 0.006, Vector3(0.05, 0.012, 0.06), Basis(Vector3.BACK, -LEANS), 0.002)
 
 
-static func _add(whole: SurfaceTool, mesh: Mesh, at_: Transform3D) -> void:
-	whole.append_from(mesh, 0, at_)
+## Sets it to the height of the ground in the bike's space, in the middle.
+func prop(ground: float) -> void:
+	_made = reach(position, 0.0)
+	_way = reach(position, ground)
+	_put()
+
+
+func _put() -> void:
+	if _way == Vector3.ZERO:
+		return
+	cast_shadow = SHADOW_CASTING_SETTING_ON if out > 0.0 else SHADOW_CASTING_SETTING_OFF
+	var along: Vector3 = _made.normalized()
+	var more: float = _way.length() / _made.length() - 1.0
+	var longer := Basis(Vector3.RIGHT + along * along.x * more, Vector3.UP + along * along.y * more,
+			Vector3.BACK + along * along.z * more)
+	var folded := Quaternion(_way.normalized(), FOLDED.normalized())
+	basis = Basis(folded.slerp(Quaternion.IDENTITY, clampf(out, 0.0, 1.0)) * Quaternion(along, _way.normalized())) * longer
