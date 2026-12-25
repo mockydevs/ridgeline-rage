@@ -175,3 +175,86 @@ func test_a_skipping_front_wheel_is_no_wheelie() -> void:
 		rig.figure.update_pose(1.0 / 60.0)
 	check(rig.figure.intent.wheelie > 0.8, "held up, it is one: %.2f" % rig.figure.intent.wheelie)
 	rig.free_all()
+
+
+## The hardest change of speed of the head in the bike's space, m/s^2, while something happens frame by frame.
+func _hardest_knock(rig: Rig, frames: int, happens: Callable) -> float:
+	var last: Vector3 = rig.figure.pose.joint[RiderPose.HEAD]
+	var speed := Vector3.ZERO
+	var hardest: float = 0.0
+	for i: int in frames:
+		happens.call(i)
+		var now: Vector3 = rig.figure.pose.joint[RiderPose.HEAD]
+		# The first step only gets it going.
+		if i > 1:
+			hardest = maxf(hardest, ((now - last) * 60.0 - speed).length() * 60.0)
+		speed = (now - last) * 60.0
+		last = now
+	return hardest
+
+
+func test_a_kick_of_the_bars_ends_in_the_elbows() -> void:
+	var rig: Rig = Rig.new(self, &"savanna_450")
+	rig.figure.temperament = 0
+	_ride(rig, 15.0, -0.2, 0.55, true, true, 0.0, -0.42)
+	var straight: Transform3D = rig.visual._steer.transform
+	var intent: RiderPose.Intent = rig.figure.intent
+	# As measured on the trail, and there every frame: half up, the weight back, downhill into a bend.
+	# The outer arm is then all but straight and has nothing to give.
+	var solve := func(steer: float) -> void:
+		rig.visual._steer.transform = straight * Transform3D(Basis(Vector3.UP, steer))
+		rig.figure.update_pose(1.0 / 60.0)
+		intent.stand = 0.41
+		intent.tilt = -0.2
+		intent.weight = -0.42
+		intent.absorb = 0.04
+		rig.figure.pose.solve(intent, rig.figure._mounts)
+	for i: int in 5:
+		solve.call(0.0)
+	var pose: RiderPose = rig.figure.pose
+	var most: float = 0.0
+	for turned: int in [-1, 1]:
+		var kick: Array[float] = [0.03, 0.09, 0.13, 0.08, 0.02]
+		most = maxf(most, _hardest_knock(rig, 20, func(i: int) -> void:
+			solve.call(turned * (kick[i - 3] if i >= 3 and i < 8 else 0.0))
+			for side: int in 2:
+				check(pose.palm_point(side).distance_to(rig.figure._mounts.grips[side].origin) < 0.015, "the hands stay on the bars")))
+	check(most < 9.0, "the bars knock the head: %.0f m/s2" % most)
+	rig.free_all()
+
+
+func test_a_deep_dip_is_cushioned() -> void:
+	var rig: Rig = Rig.new(self, &"savanna_450")
+	rig.figure.temperament = 0
+	_ride(rig, 15.0, 0.0, 0.55, true, true, 0.0, 0.0)
+	var intent: RiderPose.Intent = rig.figure.intent
+	intent.stand = 0.36
+	# The legs give way at a steady 1.1 m/s: any knock comes from the body's own stops.
+	var knock: float = _hardest_knock(rig, 11, func(i: int) -> void:
+		intent.absorb = 0.02 - 0.018 * i
+		rig.figure.pose.solve(intent, rig.figure._mounts))
+	check(knock < 100.0, "the body strikes bottom: %.0f m/s2" % knock)
+	rig.free_all()
+
+
+## After a near fall the right foot is down, after a stop the left one: taken up as the bike rolls off.
+## Pulled up at full speed at once it jolted the head with 240 m/s2.
+func test_a_foot_taken_up_does_not_jolt_the_body() -> void:
+	for side: int in [-1, 1]:
+		var rig: Rig = Rig.new(self, &"savanna_450")
+		rig.figure.temperament = 0
+		_ride(rig, 0.8, 0.0, 0.0, true, true, 0.0, -0.5)
+		var reactions: RiderReactions = rig.figure.reactions
+		var most: Array[float] = [0.0]
+		var knock: float = _hardest_knock(rig, 90, func(i: int) -> void:
+			# Rolling off: faster by and by.
+			rig.bike.linear_velocity = -rig.bike.basis.z * (0.8 + 0.02 * i)
+			if i < 40:
+				reactions._dab_wanted = side
+				reactions._dab_left = 0.05
+			rig.figure.update_pose(1.0 / 60.0)
+			most[0] = maxf(most[0], reactions.dab * side))
+		check(most[0] > 0.9, "side %d: the foot was down: %.2f" % [side, most[0]])
+		check(absf(reactions.dab) < 0.1, "side %d: and is up again: %.2f" % [side, reactions.dab])
+		check(knock < 65.0, "side %d: the head jolts: %.0f m/s2" % [side, knock])
+		rig.free_all()

@@ -15,6 +15,9 @@ const SLIP_IMPULSE: float = 55.0 ## N s that tears a hand off the grip
 var sway: Vector3 = Vector3.ZERO ## bend forwards, turn right, tip right; rad
 var nod: Vector2 = Vector2.ZERO ## head forwards, head right; rad
 var hand_off: Vector2 = Vector2.ZERO ## left, right: 0 gripping, 1 fully off
+const DAB_QUICK: float = 14.0 ## 1/s, down in a good quarter of a second
+const DAB_CALM: float = 9.0 ## 1/s, in not quite half a second
+
 var dab: float = 0.0 ## -1 left foot down, +1 right
 var effort: float = 0.0 ## 0 resting, 1 blowing hard
 var breath: float = 0.0 ## rad
@@ -30,6 +33,7 @@ var _sway_speed: Vector3 = Vector3.ZERO
 var _nod_speed: Vector2 = Vector2.ZERO
 var _slip_time: Vector2 = Vector2(SLIP_SECONDS, SLIP_SECONDS)
 var _dab_wanted: float = 0.0
+var _dab_speed: float = 0.0
 var _dab_left: float = 0.0
 var _halted: float = 0.0 ## s the bike has all but stood still
 var _rests: bool = false ## a foot is down because the bike stands
@@ -60,6 +64,7 @@ func reset(seed_: int, lean: float) -> void:
 	_slip_time = Vector2(SLIP_SECONDS, SLIP_SECONDS)
 	dab = 0.0
 	_dab_wanted = 0.0
+	_dab_speed = 0.0
 	_dab_left = 0.0
 	_halted = 0.0
 	_rests = false
@@ -178,9 +183,13 @@ func update(dt: float, lean: float, speed: float, jolt: Vector3, load_: float, r
 	var asked: float = _dab_wanted if _dab_left > 0.0 else 0.0
 	if _rests or _unhurried:
 		_unhurried = _rests or absf(dab) > 0.02
-		dab = move_toward(dab, asked, 2.3 * dt)
-	else:
-		dab = lerpf(dab, asked, 1.0 - exp(-9.0 * dt))
+	# A leg has weight, and the hips go with it: it neither starts nor stops at full speed.
+	var pace: float = DAB_CALM if _rests or _unhurried else DAB_QUICK
+	var swings: int = ceili(dt * 240.0)
+	for i: int in swings:
+		var part: float = dt / swings
+		_dab_speed += (pace * pace * (asked - dab) - 2.0 * pace * _dab_speed) * part
+		dab = clampf(dab + _dab_speed * part, -1.0, 1.0)
 
 	var working: float = clampf(rough * 0.9 + absf(lean) * 0.4 + absf(speed) / 60.0 + _wobble, 0.0, 1.0)
 	# Wind is lost far faster than it comes back.

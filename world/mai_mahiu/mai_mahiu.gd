@@ -184,6 +184,11 @@ func surface_at(world_position: Vector3) -> SurfaceSpec:
 	return Surfaces.get_surface(_surface_ids[slot])
 
 
+## Every road as {kind, points: [[x, z], ...]}, the form RoadNet.build() takes. Treat it as read-only.
+func roads() -> Array:
+	return _info["roads"]
+
+
 ## How much of the ground here is under bush, 0 to 1. Zero on roads, the railway and the trails
 ## with 1.5 m each side. The same map colours the ground, so plants placed by it will agree.
 func bush_cover(at: Vector3) -> float:

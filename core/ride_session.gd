@@ -754,6 +754,11 @@ func _spot_before(time: float) -> SafeSpot:
 	return null
 
 
+## Puts the player on the bike at a place, upright on the ground, as somebody who comes in from elsewhere.
+func arrive(at: Vector3, heading: Vector3) -> void:
+	_place(_ground_pose(at, heading))
+
+
 ## Resets the bike to target and starts a fresh history, so no later respawn jumps back over it.
 func _place(target: Transform3D) -> void:
 	_let_go_of_bike()

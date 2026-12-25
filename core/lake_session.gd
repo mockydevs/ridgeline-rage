@@ -6,6 +6,7 @@ extends Node3D
 
 signal quit_requested ## unheard when the session runs alone, which then quits by itself
 signal menu_requested
+signal left_place(way: StringName) ## the player rides off by a road of Journeys
 
 enum Mode { WALK, DRIVE, RIDE, BUSY, TALK, DATE, DANCE }
 
@@ -26,6 +27,8 @@ const LOOK_SPEED: float = 0.0032 ## rad a pixel
 const CLUB_AT: StringName = &"kisumu"
 const CLUB_HIGH: float = 400.0 ## m over the lake, where the club's room is
 const SODA: int = 50 ## shillings
+const PARKED_AT: StringName = &"kisumu" ## the road ends here: from here on it is walking and boats
+const PARKED_WAY: StringName = &"kisumu_road"
 const HELP: String = "W A S D: walk or steer     Shift: run     Mouse: look round     F: get in, get out, talk     Left mouse or E: hit\n1 to 5: choose     T: skip the taxi ride     C: man or woman     Esc: pause     F1: hide this"
 
 ## What the player asks for in one physics step. Tests fill it themselves with `sampling` off.
@@ -40,6 +43,7 @@ class Wish extends RefCounted:
 	var look := Vector2.ZERO ## rad
 
 var place: StringName = &"kisumu"
+var parked: ParkedRide ## the bike or car the player came with; null when the lake is played alone
 var map: CityMap
 var mode: Mode = Mode.BUSY
 var walker: Walker
@@ -171,6 +175,9 @@ func _ready() -> void:
 func _exit_tree() -> void:
 	if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	# Left out of its own pause: whatever comes next is not to stand still.
+	if _pause_menu != null and _pause_menu.visible:
+		get_tree().paused = false
 
 
 # Places and people.
@@ -281,8 +288,38 @@ func _load_place(id: StringName) -> void:
 		_club_front.transform = club_door()
 	_moor(hire, "hire")
 	_moor(taxi, "taxi")
+	_show_parked()
 	if not aboard:
 		_gather_fares()
+
+
+## Leaves the player's bike or car where the pier meets the land. It waits there while they are away over the lake.
+func park(vehicle: ParkedRide) -> void:
+	parked = vehicle
+	add_child(parked)
+	_show_parked()
+
+
+func _show_parked() -> void:
+	if parked == null:
+		return
+	parked.visible = place == PARKED_AT
+	if not parked.visible:
+		return
+	var stand: Vector3 = Landings.ALL[place]["stand"]
+	var way: Vector3 = Landings.ALL[place]["way"]
+	var side: Vector3 = way.cross(Vector3.UP)
+	for back: float in [8.0, 12.0, 16.0, 21.0, 27.0, 36.0, 46.0]:
+		for aside: float in [3.2, -3.2, 5.0, -5.0, 8.0, -8.0, 12.0, -12.0]:
+			var at: Vector3 = stand - way * back + side * aside
+			at.y = map.height_at(at)
+			if map.water_depth(at) > 0.0 or at.y < 0.3 or map.normal_at(at).y < 0.97 or not _open_ground(at) \
+					or club_door().origin.distance_to(at) < 5.0:
+				continue
+			var up: Vector3 = map.normal_at(at)
+			var nose: Vector3 = (-way - up * -way.dot(up)).normalized()
+			parked.global_transform = Transform3D(Basis(nose.cross(up), up, -nose), at)
+			return
 
 
 ## The club's door on the pier, looking out to the boats.
@@ -474,6 +511,8 @@ func offer() -> Array:
 			var seller: int = town.seller_near(at) if not walker.swimming else -1
 			if seller >= 0:
 				return [&"trade", "F: greet the %s" % Trade.SELLERS[MarketStall.sells(town.stall_of(seller))].to_lower()]
+			if parked != null and parked.visible and _flat(at, parked.global_position) < parked.reach:
+				return [&"ride_on", "F: %s, %d km" % [Journeys.WAYS[PARKED_WAY]["road"], Journeys.WAYS[PARKED_WAY]["km"]]]
 			var someone: int = folk.near(at) if not walker.swimming else -1
 			if someone >= 0:
 				return [&"talk", "F: talk to %s" % (folk.name_of(someone) if _acquaintance(someone).stage > Acquaintance.Stage.STRANGER else ("her" if folk.is_woman(someone) else "him"))]
@@ -551,6 +590,8 @@ func act() -> void:
 			var at: Vector3 = _shore(hire.global_position, 1.0)
 			walker.place(at + Vector3.UP * 0.1, at - hire.global_position)
 			_start_walking()
+		&"ride_on":
+			left_place.emit(PARKED_WAY)
 		&"enter":
 			_enter_club()
 		&"leave":
