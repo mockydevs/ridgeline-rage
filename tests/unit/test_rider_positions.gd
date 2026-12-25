@@ -235,3 +235,26 @@ func test_a_deep_dip_is_cushioned() -> void:
 		rig.figure.pose.solve(intent, rig.figure._mounts))
 	check(knock < 100.0, "the body strikes bottom: %.0f m/s2" % knock)
 	rig.free_all()
+
+
+## After a near fall the right foot is down, after a stop the left one: taken up as the bike rolls off.
+## Pulled up at full speed at once it jolted the head with 240 m/s2.
+func test_a_foot_taken_up_does_not_jolt_the_body() -> void:
+	for side: int in [-1, 1]:
+		var rig: Rig = Rig.new(self, &"savanna_450")
+		rig.figure.temperament = 0
+		_ride(rig, 0.8, 0.0, 0.0, true, true, 0.0, -0.5)
+		var reactions: RiderReactions = rig.figure.reactions
+		var most: Array[float] = [0.0]
+		var knock: float = _hardest_knock(rig, 90, func(i: int) -> void:
+			# Rolling off: faster by and by.
+			rig.bike.linear_velocity = -rig.bike.basis.z * (0.8 + 0.02 * i)
+			if i < 40:
+				reactions._dab_wanted = side
+				reactions._dab_left = 0.05
+			rig.figure.update_pose(1.0 / 60.0)
+			most[0] = maxf(most[0], reactions.dab * side))
+		check(most[0] > 0.9, "side %d: the foot was down: %.2f" % [side, most[0]])
+		check(absf(reactions.dab) < 0.1, "side %d: and is up again: %.2f" % [side, reactions.dab])
+		check(knock < 65.0, "side %d: the head jolts: %.0f m/s2" % [side, knock])
+		rig.free_all()
