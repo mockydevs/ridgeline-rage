@@ -114,4 +114,5 @@ static func run(case: TestCase, where: StringName, seed_value: int) -> void:
 			float(alive) / STEPS, ids.size(), longest])
 	bike.free()
 	traffic.free()
+	map.get_parent().remove_child(map) # waits for its threads, or it is locked
 	map.free()

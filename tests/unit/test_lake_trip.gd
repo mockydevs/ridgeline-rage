@@ -141,6 +141,7 @@ func test_piers_have_deep_water_and_no_earth_on_them() -> void:
 				var at: Vector3 = way[i - 1].lerp(way[i], part / 20.0)
 				check(map.water_depth(by + at) > 1.0, "%s: the way out is water at %s" % [id, at])
 		if id != &"kisumu":
+			map.get_parent().remove_child(map) # waits for its threads, or it is locked
 			map.free()
 
 

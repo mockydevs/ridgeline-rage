@@ -23,4 +23,5 @@ func test_masts_stand_clear_and_the_nearest_shine_after_dark() -> void:
 			shining += int((light as SpotLight3D).is_visible_in_tree())
 		check(shining > 0 and shining <= StreetLights.SHINING if dark else shining == 0, "%d shine, dark: %s" % [shining, dark])
 	camera.free()
+	map.get_parent().remove_child(map) # waits for its threads, or it is locked
 	map.free()
