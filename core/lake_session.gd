@@ -277,6 +277,7 @@ func _load_place(id: StringName) -> void:
 		remove_child(_fishers)
 		_fishers.free()
 	place = id
+	MarketStall.warm()
 	map = CityMap.new(id)
 	add_child(map)
 	map.show_blocks()
