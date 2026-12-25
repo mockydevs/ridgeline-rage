@@ -1,6 +1,6 @@
 class_name Melee
 extends RefCounted
-## Blows on foot, with fists or a stick: when a blow lands and whom it finds. Whoever fights owns one,
+## Blows on foot, with fists, a stick or a panga: when a blow lands and whom it finds. Whoever fights owns one,
 ## calls `strike` when they want to hit and `step` every physics step. Anything with a `vitals`
 ## property of type Vitals can be hit. Shows nothing: `part` and `share` say what to show.
 
@@ -11,8 +11,9 @@ enum Part { READY, WIND, STRIKE, RECOVER }
 
 ## Seconds of each part, the share of the strike at which it arrives, metres, and harm.
 const WEAPONS: Dictionary = {
-	&"fists": {&"wind": 0.10, &"strike": 0.12, &"land": 0.8, &"recover": 0.28, &"reach": 1.0, &"damage": 12.0},
+	&"fists": {&"wind": 0.16, &"strike": 0.10, &"land": 0.9, &"recover": 0.32, &"reach": 1.25, &"damage": 12.0},
 	&"stick": {&"wind": 0.22, &"strike": 0.16, &"land": 0.7, &"recover": 0.45, &"reach": 1.6, &"damage": 34.0},
+	&"panga": {&"wind": 0.46, &"strike": 0.15, &"land": 0.85, &"recover": 0.66, &"reach": 1.62, &"damage": 27.0},
 }
 const BUFFER: float = 0.2 ## s before the end that the next blow is remembered
 const HALF_ANGLE: float = 0.75 ## rad to each side of straight ahead
@@ -22,6 +23,7 @@ const SOLID: int = 1 ## collision layer of walls, which stop a blow
 var weapon: StringName = &"fists"
 var part: Part = Part.READY
 var hand: int = 0 ## fists take turns: 0 left, 1 right
+var folk: Callable ## (from: Vector3, ahead: Vector3, reach: float, damage: float) -> bool: hits somebody who has no body of their own
 
 var _time: float = 0.0
 var _arrived: bool = false
@@ -45,13 +47,15 @@ func share() -> float:
 
 
 ## by: who strikes; faces its own -z and stands at its soles. mask: collision layers of those who can be hit.
-func step(delta: float, by: CollisionObject3D, mask: int = 2) -> void:
+func step(delta: float, by: Node3D, mask: int = 2) -> void:
 	if part == Part.READY:
 		return
 	_time += delta
 	if part == Part.STRIKE and not _arrived and _time >= _length() * float(WEAPONS[weapon][&"land"]):
 		_arrived = true
 		_land(by, mask)
+		if part == Part.READY:
+			return # whoever was hit has ended it
 	if _time < _length():
 		return
 	_time -= _length()
@@ -87,10 +91,16 @@ func _length() -> float:
 
 
 ## Hits the nearest one in front within reach, unless a wall stands between.
-func _land(by: CollisionObject3D, mask: int) -> void:
+func _land(who: Node3D, mask: int) -> void:
 	var reach: float = WEAPONS[weapon][&"reach"]
-	var from: Vector3 = by.global_position + Vector3.UP * HEIGHT
-	var ahead: Vector3 = -by.global_basis.z
+	var from: Vector3 = who.global_position + Vector3.UP * HEIGHT
+	var ahead: Vector3 = -who.global_basis.z
+	if folk.is_valid() and bool(folk.call(from, ahead, reach, float(WEAPONS[weapon][&"damage"]))):
+		return
+	var by := who as CollisionObject3D
+	if by == null:
+		missed.emit()
+		return
 	var ball := SphereShape3D.new()
 	ball.radius = reach
 	var query := PhysicsShapeQueryParameters3D.new()

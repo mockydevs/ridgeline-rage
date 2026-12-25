@@ -5,6 +5,8 @@ extends RefCounted
 ## balance when pushed. It moves its Person; call step() once a frame, with where they would like to go.
 
 signal took_fright(from: Vector3)
+signal bled ## has lost too much and dies
+signal beaten ## has no strength left and goes down
 
 enum Mood { CALM, ASIDE, STUMBLES, FLEES, SPENT, DOWN }
 
@@ -20,6 +22,7 @@ const SHOVED: float = 2.6 ## m/s at most that a push gives
 const TURNS: float = 4.6 ## rad/s
 const CALMS: float = 0.07 ## of fright, per second
 const LIMIT: float = 1.0 ## fright at which one runs
+const REELS: float = 0.013 ## m/s that one goes back for each point of a blow, times ten
 
 var person: Person
 var mood: Mood = Mood.CALM
@@ -34,8 +37,14 @@ var wobble: float = 0.0 ## 0 to 1: the arms save the balance
 var tumble: Tumble ## once they have been knocked over
 
 var pain: float = 0.0 ## 0 to 1, after a fall
+var vitals := Vitals.new()
+var temper: float = 0.5 ## 0 gives way to 1 hits back
+var might: float = 1.0 ## 0.6 weak to 1.6 strong
+var dead: bool = false
+var falls: int = 0 ## how often they were beaten down
 var sidles: bool = false ## small steps without turning away from what they face; or held by somebody
 
+var wounded: Wounded ## since somebody cut them
 var _face: FaceLife
 var _speed: float = 0.0
 var _slide := Vector3.ZERO
@@ -56,6 +65,8 @@ var _heard: int = 0
 var _touched: float = 0.0
 var _scared_to: float = 0.0
 var _beat: float = 0.0
+var _covers: float = 0.0 # 0 to 1: the arms over the face
+var _covers_for: float = 0.0
 var _side: float = 1.0
 var _random := RandomNumberGenerator.new()
 
@@ -70,6 +81,9 @@ func _init(who: Person, number: int = 0) -> void:
 	_runs = _random.randf_range(RUNS.x, RUNS.y)
 	_thinks = _random.randf() * THINKS
 	_side = signf(_random.randf() - 0.5)
+	temper = _random.randf()
+	might = _random.randf_range(0.6, 1.6)
+	person.motion.fight.starts(number)
 
 
 ## After being put somewhere else.
@@ -92,6 +106,9 @@ func placed() -> void:
 	scare = 0.0
 	_scared_to = 0.0
 	wobble = 0.0
+	person.motion.fight.calms()
+	_covers = 0.0
+	_covers_for = 0.0
 	person.motion.watch = Vector3.INF
 	person.motion.drift = Vector3.ZERO
 
@@ -105,6 +122,8 @@ func step(delta: float, wish: Vector3, around: Commotion, face: float = INF) -> 
 	if delta <= 0.0:
 		return
 	_show(delta)
+	if wounded != null:
+		_weaken()
 	if mood == Mood.DOWN:
 		velocity = Vector3.ZERO
 		return
@@ -125,10 +144,38 @@ func step(delta: float, wish: Vector3, around: Commotion, face: float = INF) -> 
 			mood = Mood.ASIDE
 	_move(delta, wish, face)
 	_scared_to = move_toward(_scared_to, 0.0, delta * 0.8)
+	vitals.step(delta)
+	_covers_for -= delta
+	_covers = lerpf(_covers, float(_covers_for > 0.0 and mood != Mood.FLEES), 1.0 - exp(-(20.0 if _covers_for > 0.0 else 4.0) * delta))
 	scare = lerpf(scare, _scared_to, 1.0 - exp(-(16.0 if _scared_to > scare else 3.0) * delta))
 	var unsure: float = clampf(_slide.length() / 1.6, 0.0, 1.0) if mood == Mood.STUMBLES else 0.0
 	wobble = lerpf(wobble, unsure, 1.0 - exp(-(13.0 if unsure > wobble else 3.2) * delta))
 	_beat += delta
+
+
+## Whoever has lost much falls, and stays down until somebody has bound them up.
+func _weaken() -> void:
+	vitals.open = wounded.bleeds()
+	if mood == Mood.DOWN:
+		if tumble != null and not dead:
+			tumble.for_good = wounded.bleeds() or wounded.is_spent() and not wounded.wound.bound
+			if wounded.is_deadly():
+				die()
+				bled.emit()
+	elif wounded.is_spent() and not wounded.wound.bound:
+		var way: Vector3 = _uphill()
+		knock(way, person.global_position + way)
+	pain = maxf(pain, 0.75 if wounded.bleeds() else 0.0)
+	wounded.hand_free = mood != Mood.DOWN and _covers < 0.3
+
+
+## Whoever faints sinks down against the slope: beside the lake nobody is to roll into the water.
+func _uphill() -> Vector3:
+	var here: Vector3 = person.global_position
+	var hit: Dictionary = person.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(here + Vector3.UP, here + Vector3.DOWN, 1))
+	var lean: Vector3 = hit.get("normal", Vector3.UP)
+	lean.y = 0.0
+	return -lean.normalized() * (0.6 + lean.length() * 4.0) if lean.length() > 0.04 else -person.global_basis.z * 0.5
 
 
 ## What the face shows of it. Only a face near enough to be seen gets a life of its own.
@@ -169,6 +216,33 @@ func shove(way: Vector3) -> void:
 		mood = Mood.STUMBLES
 
 
+## Hit by a fist or a stick from there, at the side of the face it came to (-1 their left to 1 their
+## right), or in the body. True if that was more than they can take.
+func struck(from: Vector3, damage: float, side: float = 0.0, body: bool = false, edge: Vector3 = Vector3.INF) -> bool:
+	if mood == Mood.DOWN:
+		return false
+	var way: Vector3 = person.global_position - from
+	way.y = 0.0
+	way = way.normalized() if way.length() > 0.05 else person.global_basis.z
+	vitals.hit(damage)
+	pain = minf(pain + damage * 0.035, 1.0)
+	if edge != Vector3.INF:
+		wounded = Wounded.cut(person, edge, way, damage)
+	var here: Vector3 = person.global_basis.orthonormalized().inverse() * way
+	var hard: float = clampf(damage / 12.0, 0.5, 2.2)
+	person.motion.fight.struck(here, side, hard, body)
+	_waits = -1.0
+	if vitals.is_down():
+		falls += 1
+		knock(way * (1.5 + hard * 0.5) + Vector3.UP * 0.4, from)
+		beaten.emit()
+		return true
+	shove(way * damage * REELS * 10.0)
+	_covers_for = 0.0 if body else _random.randf_range(0.7, 1.5) * (1.4 - temper)
+	_look(from, 3.0)
+	return false
+
+
 ## Knocked off their feet: way in m/s. They fall, get up again, and are shaken.
 func knock(way: Vector3, from: Vector3) -> void:
 	if mood == Mood.DOWN or not person.is_inside_tree():
@@ -181,13 +255,40 @@ func knock(way: Vector3, from: Vector3) -> void:
 	placed()
 	mood = Mood.DOWN
 	_source = from
+	var panga: Panga = Panga.of(person)
+	if panga != null and panga.drawn:
+		panga.drop(way * 0.4, height)
 	var flat := Vector3(way.x, 0.0, way.z)
 	# Hit low, the legs are swept away and the head goes back to where the blow came from.
 	var spin: Vector3 = Vector3.UP.cross(-flat.normalized()) * clampf(flat.length() * 0.32, 0.6, 4.5) if flat.length() > 0.1 else Vector3.ZERO
 	tumble.fall(way, spin + Vector3.UP * _side * _random.randf_range(0.2, 1.4))
 
 
+## They do not get up again.
+func die() -> void:
+	dead = true
+	if tumble != null:
+		tumble.for_good = true
+	if _face != null:
+		_face.process_mode = Node.PROCESS_MODE_DISABLED
+	person.face(&"Blink", 1.0)
+
+
+## Somebody new stands here.
+func begin_anew() -> void:
+	dead = false
+	falls = 0
+	wounded = null
+	Wounded.clear(person)
+	vitals.restore()
+	if tumble != null:
+		tumble.for_good = false
+
+
 func _risen() -> void:
+	if vitals.is_down():
+		vitals.restore()
+		vitals.health = 45.0
 	mood = Mood.SPENT
 	_flees = _random.randf_range(3.0, 6.0)
 	fright = 0.5
@@ -227,7 +328,7 @@ func _flee(from: Vector3, going: Vector3) -> void:
 		var along: Vector3 = going.normalized()
 		var aside: Vector3 = way - along * way.dot(along)
 		way = (aside.normalized() if aside.length() > 0.05 else along.cross(Vector3.UP) * _side) - along * 0.35
-	_away = _open_way(way.normalized() if way.length() > 0.1 else person.global_basis.z)
+	_away = open_way(way.normalized() if way.length() > 0.1 else person.global_basis.z)
 	took_fright.emit(from)
 
 
@@ -384,7 +485,7 @@ func _move(delta: float, wish: Vector3, face: float) -> void:
 			quick = TURNS
 			push = 4.6
 			if _thinks == THINKS and not _open(_away, 2.4):
-				_away = _open_way(_away)
+				_away = open_way(_away)
 			heading = atan2(-_away.x, -_away.z)
 			goal = _runs * clampf(cos(angle_difference(person.rotation.y, heading)) * 1.3, 0.0, 1.0)
 			# Now and then a look over the shoulder.
@@ -404,6 +505,8 @@ func _move(delta: float, wish: Vector3, face: float) -> void:
 				_look(_source, 0.4)
 			if _flees <= 0.0:
 				mood = Mood.CALM
+	if wounded != null:
+		goal *= wounded.pace()
 	var off: float = angle_difference(person.rotation.y, heading)
 	_turn = move_toward(_turn, clampf(off * (3.0 if quick < 3.0 else 8.0), -quick, quick), 24.0 * delta)
 	if absf(off) < 0.02 and absf(_turn) < 0.1:
@@ -416,6 +519,8 @@ func _move(delta: float, wish: Vector3, face: float) -> void:
 	else:
 		_slide = _slide.move_toward(Vector3.ZERO, (FALTERS if mood == Mood.STUMBLES else 5.0) * delta)
 	var ahead: Vector3 = -person.global_basis.z.normalized()
+	if _slide.length() > 0.35:
+		_slide = _stopped(_slide)
 	velocity = ahead * _speed + _slide
 	person.global_position += velocity * delta
 	if height.is_valid():
@@ -470,6 +575,21 @@ func _clear(from: Vector3, to: Vector3, short: float) -> bool:
 	return true
 
 
+## Pushed against a table or a wall one goes no further, but along it.
+func _stopped(way: Vector3) -> Vector3:
+	if not person.is_inside_tree():
+		return way
+	var from: Vector3 = person.global_position + Vector3.UP * 0.6
+	var room: float = 0.54 + 0.08 * person.motion.fight.weight # who boxes has a knee in front
+	var hit: Dictionary = person.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + way.normalized() * room, 1))
+	if hit.is_empty():
+		return way
+	var off: Vector3 = hit["normal"]
+	off.y = 0.0
+	off = off.normalized()
+	return way - off * minf(way.dot(off), 0.0)
+
+
 ## Whether nothing solid is in the way.
 func _open(way: Vector3, far: float) -> bool:
 	var to: Vector3 = person.global_position + way.normalized() * far
@@ -481,7 +601,8 @@ func _open(way: Vector3, far: float) -> bool:
 	return person.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from, to + Vector3.UP * 0.8, 1)).is_empty()
 
 
-func _open_way(way: Vector3) -> Vector3:
+## The nearest way to this one that nothing solid is in.
+func open_way(way: Vector3) -> Vector3:
 	for turn: float in [0.0, 0.5, 1.0, 1.5, 2.0]:
 		for side: float in [_side, -_side]:
 			var other: Vector3 = way.rotated(Vector3.UP, turn * side)
@@ -492,6 +613,22 @@ func _open_way(way: Vector3) -> Vector3:
 
 ## What fright and a lost balance do to the pose. turn: see BodyLife.shape.
 func _act(turn: Callable) -> void:
+	# Whoever has the fists up already has the arms where they are needed.
+	var boxes: float = 1.0 - person.motion.fight.weight
+	var covers: float = _covers * boxes
+	var wobble: float = self.wobble * lerpf(0.25, 1.0, boxes)
+	var scare: float = self.scare * boxes
+	if covers > 0.01:
+		# Down behind the arms, chin on the chest.
+		turn.call(&"Spine", Quaternion(Vector3.RIGHT, -0.16 * covers))
+		turn.call(&"UpperChest", Quaternion(Vector3.RIGHT, -0.14 * covers))
+		turn.call(&"Head", Quaternion(Vector3.RIGHT, -0.22 * covers))
+		for side: int in 2:
+			var out: float = -1.0 if side == 0 else 1.0
+			var name: String = "Left" if side == 0 else "Right"
+			var most: float = covers * (1.0 if out == _side else 0.9)
+			turn.call(StringName(name + "UpperArm"), Quaternion(Vector3.UP, out * 0.34 * most) * Quaternion(Vector3.RIGHT, 0.86 * most))
+			turn.call(StringName(name + "LowerArm"), Quaternion(Vector3.UP, out * 0.55 * most) * Quaternion(Vector3.RIGHT, 2.05 * most))
 	if scare > 0.01:
 		var s: float = scare * (0.45 if mood == Mood.FLEES else 1.0)
 		turn.call(&"Spine", Quaternion(Vector3.RIGHT, 0.10 * s))

@@ -12,6 +12,8 @@ var health: float = FULL
 var heals: float = 4.0 ## a second
 var heals_after: float = 6.0 ## s without harm
 
+var open: bool = false ## a wound still bleeds: nothing heals
+
 var _calm: float = INF
 
 
@@ -31,7 +33,7 @@ func is_down() -> bool:
 
 
 func step(delta: float) -> void:
-	if health <= 0.0 or health >= FULL:
+	if health <= 0.0 or health >= FULL or open:
 		return
 	_calm += delta
 	if _calm >= heals_after:
@@ -41,4 +43,5 @@ func step(delta: float) -> void:
 ## Whole again.
 func restore() -> void:
 	health = FULL
+	open = false
 	_calm = INF

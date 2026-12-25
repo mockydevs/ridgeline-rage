@@ -62,3 +62,84 @@ func test_a_picture_of_a_walk_is_like_the_walk() -> void:
 		# In the middle of a step everybody is a few centimetres lower.
 		check(tall > head + 0.05 and tall < head + 0.34, "%s is %.2f m, the head at %.2f: run bake_walks.gd again" % [called, tall, head])
 		person.free()
+
+
+func test_whoever_is_hit_runs_or_hits_back_and_a_cut_bleeds() -> void:
+	var map := CityMap.new(&"kisumu")
+	tree.root.add_child(map)
+	map.show_blocks()
+	var passers := Passers.new()
+	map.add_child(passers)
+	passers.setup(map, map.get_node(^"Yards") as TownYards)
+	passers.set_process(false)
+	passers.around = Commotion.new()
+	passers.dress(true)
+	var walker := Walker.new()
+	tree.root.add_child(walker)
+	walker.set_physics_process(false)
+	passers.player = walker
+	var camera := Camera3D.new()
+	tree.root.add_child(camera)
+	camera.global_position = Vector3(57.0, map.height_at(Vector3(57.0, 0.0, 196.0)) + 1.7, 196.0)
+	camera.make_current()
+	passers.gather(camera.global_position, true)
+	var told: Array = []
+	passers.offended.connect(func(_at: Vector3, _seen: int, down: bool) -> void: told.append(down))
+	var one: Passers.Passer = passers.walkers[0]
+	camera.global_position = map.to_global(one.at) + Vector3(2.0, 1.7, 2.0)
+	for n: int in 20:
+		_pass(passers)
+	for other: Passers.Passer in passers.walkers:
+		if other.real >= 0 and passers._reactions[other.real].is_calm():
+			one = other
+	check(one.real >= 0, "nobody is real close by")
+	var look: int = one.real
+	var who: Reaction = passers._reactions[look]
+	who.steady = 5.0
+	for bold: bool in [false, true]:
+		who.temper = 0.95 if bold else 0.1
+		who.placed()
+		walker.global_position = who.person.global_position - who.person.global_basis.z * 0.9
+		var from: Vector3 = walker.global_position + Vector3.UP * Melee.HEIGHT
+		var ahead: Vector3 = who.person.global_basis.z
+		check(passers.before(from, ahead, 1.4) != null, "nobody there to be hit")
+		check(passers.take_blow(from, ahead, 1.4, 8.0, 1.0), "the blow hits nobody")
+		check(passers._brawls.has(look) == bold, "bold %s, hits back %s" % [bold, passers._brawls.has(look)])
+		check(bold or who.fright > 0.0, "is not afraid")
+		for n: int in 20:
+			_pass(passers)
+	var trouble: Vector3 = map.to_local(who.person.global_position)
+	var far: Dictionary = {}
+	for other: Passers.Passer in passers.walkers:
+		if other != one and other.real < 0 and other.at.distance_to(trouble) > 6.0:
+			far[other] = true
+	for n: int in 100:
+		passers._shun(who.person.global_position)
+		_pass(passers)
+		for other: Passers.Passer in passers.walkers:
+			if far.has(other) and other.real < 0 and other.at.distance_to(trouble) < 3.0:
+				far.erase(other)
+				check(false, "somebody walks into the fight")
+	check(told.size() == 2, "%d blows were seen" % told.size())
+	passers._end_brawl(look)
+	Wounded.cut(who.person, who.person.global_transform * who.person.joint("Chest"), Vector3.FORWARD, 30.0)
+	who.wounded = Wounded.of(who.person)
+	check(who.wounded != null and passers._is_hurt(one), "a cut leaves no wound")
+	camera.global_position += Vector3(30.0, 0.0, 0.0)
+	_pass(passers)
+	check(one.real == look, "whoever bleeds becomes a picture 30 m off")
+	camera.global_position += Vector3(70.0, 0.0, 0.0)
+	passers.gather(camera.global_position)
+	check(not passers.walkers.has(one) and passers._used[look] < 0, "lies there for ever")
+	await tree.process_frame
+	walker.free()
+	camera.free()
+	map.free()
+	for child: Node in tree.root.get_children():
+		if child is BloodMarks:
+			child.free()
+
+
+func _pass(passers: Passers) -> void:
+	passers.around.begin(0.05)
+	passers._process(0.05)

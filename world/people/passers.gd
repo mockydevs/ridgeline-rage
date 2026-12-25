@@ -5,6 +5,10 @@ extends Node3D
 ## for all who wear the same. Whoever comes close to the viewer becomes a Person of flesh and blood, who
 ## looks, goes out of the way and takes fright, and a picture again further off.
 
+signal hits_back(damage: float, from: Vector3)
+signal offended(at: Vector3, seen_by: int, down: bool)
+signal killed(at: Vector3, seen_by: int)
+
 const MOST: int = 130
 const NEAR: float = 125.0 ## m within which they are
 const GONE: float = 150.0
@@ -18,6 +22,9 @@ const LEAST: float = 16.0 ## m, of a way worth walking
 const APART: float = 0.34 ## m left of the middle of the pavement that everybody keeps
 const CELL: float = 48.0
 const QUIET: float = 0.16 ## how many walk where there is no pavement, against one with
+const LEFT: float = 70.0 ## m from which whoever lies there or bleeds is seen no more
+const SHUNS: float = 9.0 ## m from a fight at which whoever comes towards it turns back
+const SHUNS_FOR: float = 6.0 ## s after the last blow
 const TURNS: int = 3 ## frames between two steps of those far off
 const LOOKS: Array[String] = ["woman4_c", "man4", "woman2", "man3_c", "woman_b", "man2_b", "woman3_c", "man6", "woman2_b", "man7_b", "woman4", "man_b", "woman5_b", "man5"]
 
@@ -46,7 +53,11 @@ var ways: Array[PackedVector3Array] = [] ## the middle of each pavement, with th
 var walkers: Array[Passer] = []
 var share: float = 1.0 ## of MOST; fewer at night
 var around: Commotion ## what the real ones mind
+var player: Walker
 var _map: CityMap
+var _trouble := Vector3.INF # where there is a fight, as they see it on their map
+var _troubled: float = 0.0 # s it still keeps them away
+var _brawls: Dictionary = {} # look -> Brawler, of whoever hits back
 var _cells: Dictionary = {} # Vector2i -> Array of [way, point]
 var _busy: PackedFloat32Array = [] # for each way
 var _frame: int = 0
@@ -195,7 +206,8 @@ static func _cell(at: Vector3) -> Vector2i:
 func gather(eye: Vector3, at_once: bool = false) -> void:
 	var here: Vector3 = _map.to_local(eye)
 	for n: int in range(walkers.size() - 1, -1, -1):
-		if walkers[n].real < 0 and walkers[n].at.distance_to(here) > GONE:
+		var away: float = walkers[n].at.distance_to(here)
+		if walkers[n].real < 0 and away > GONE or away > LEFT and _is_hurt(walkers[n]):
 			_forget(n)
 	var wanted: int = int(MOST * share)
 	if walkers.size() >= wanted:
@@ -276,6 +288,9 @@ func _process(delta: float) -> void:
 	if _next < 0.0:
 		_next = 0.4
 		gather(camera.global_position)
+	_troubled -= delta
+	for look: int in _brawls:
+		_shun(_pool[look].global_position)
 	_frame += 1
 	var counts: Array[PackedInt32Array] = []
 	for look: int in LOOKS.size():
@@ -287,6 +302,7 @@ func _process(delta: float) -> void:
 			continue
 		walker.late += delta
 		if not walker.plain or (_frame + n) % TURNS == 0:
+			_turn_back(walker)
 			_go(walker, walker.late)
 			_place(walker, walker.late)
 			walker.late = 0.0
@@ -399,10 +415,12 @@ func _make_real(walker: Passer, n: int) -> void:
 		var person := Person.new()
 		add_child(person)
 		person.setup_as(LOOKS[look])
+		Wound.warm(person)
 		_pool[look] = person
 		var one := Reaction.new(person, 100 + look)
 		one.height = _map.height_at
 		one.free = func(at: Vector3) -> bool: return _map.water_depth(at) <= 0.0
+		one.bled.connect(func() -> void: killed.emit(person.global_position, witness(person.global_position, person.global_position)))
 		_reactions[look] = one
 	var person: Person = _pool[look]
 	person.position = walker.at
@@ -411,6 +429,7 @@ func _make_real(walker: Passer, n: int) -> void:
 	person.visible = true
 	person.process_mode = Node.PROCESS_MODE_INHERIT
 	person.motion.placed()
+	_reactions[look].begin_anew()
 	_reactions[look].placed()
 	var rests: bool = walker.rests > 0.0
 	person.gait = 0.0 if rests else walker.pace
@@ -424,6 +443,7 @@ func _make_real(walker: Passer, n: int) -> void:
 
 func _let_go(walker: Passer) -> void:
 	var look: int = walker.real
+	_end_brawl(look)
 	_pool[look].visible = false
 	_pool[look].process_mode = Node.PROCESS_MODE_DISABLED
 	_used[look] = -1
@@ -437,7 +457,16 @@ func _live(walker: Passer, delta: float, eye: Vector3) -> void:
 	var one: Reaction = _reactions[look]
 	var before: Vector3 = person.position
 	var wish := Vector3.ZERO
-	if one.is_calm():
+	var brawl: Brawler = _brawls.get(look)
+	if brawl != null:
+		brawl.step(delta)
+		if brawl.over:
+			_end_brawl(look)
+			brawl = null
+		else:
+			wish = brawl.wish()
+	elif one.is_calm():
+		_turn_back(walker)
 		var phase: float = walker.phase
 		walker.off = Vector3.ZERO
 		_go(walker, 0.0)
@@ -459,14 +488,14 @@ func _live(walker: Passer, delta: float, eye: Vector3) -> void:
 			if walker.along == on + 1.4 * walker.ahead:
 				walker.along = on
 		walker.phase = phase
-	one.step(delta, wish, around)
+	one.step(delta, wish, around if brawl == null else null, INF if brawl == null else brawl.face())
 	# As far along the way as they have really come.
 	var way: PackedVector3Array = ways[walker.way]
 	var n: int = clampi(int(walker.along / STEP), 0, way.size() - 2)
 	var run: Vector3 = (way[n + 1] - way[n]).normalized()
 	walker.along = clampf(walker.along + (person.position - before).dot(run), -0.1, (way.size() - 1) * STEP + 0.1)
 	var here: Vector3 = person.position
-	if one.is_calm() and here.distance_to(eye) > UNREAL:
+	if one.is_calm() and brawl == null and not _is_hurt(walker) and here.distance_to(eye) > UNREAL:
 		walker.off = Vector3.ZERO
 		walker.phase = person.motion._phase
 		walker.face = person.rotation.y
@@ -475,3 +504,106 @@ func _live(walker: Passer, delta: float, eye: Vector3) -> void:
 		walker.face = person.rotation.y
 		walker.off = here - walker.at
 	walker.at = here
+
+
+func _is_hurt(walker: Passer) -> bool:
+	return walker.real >= 0 and (_reactions[walker.real].dead or _reactions[walker.real].wounded != null)
+
+
+## The nearest of them in front of a blow, or null.
+func before(from: Vector3, ahead: Vector3, reach: float, wide: float = 0.75) -> Person:
+	var look: int = _before(from, ahead, reach, wide)
+	return _pool[look] if look >= 0 else null
+
+
+func _before(from: Vector3, ahead: Vector3, reach: float, wide: float) -> int:
+	var best: int = -1
+	var least: float = reach
+	for look: int in _used.size():
+		if _used[look] < 0 or _reactions[look].mood == Reaction.Mood.DOWN:
+			continue
+		var way: Vector3 = _pool[look].global_position - from
+		if absf(way.y + Melee.HEIGHT) > 1.2:
+			continue
+		way.y = 0.0
+		if way.length() < least and (way.length() < 0.1 or way.angle_to(ahead) < wide):
+			least = way.length()
+			best = look
+	return best
+
+
+## The player's blow, if one of them stands there: see TownLife.take_blow.
+func take_blow(from: Vector3, ahead: Vector3, reach: float, damage: float, side: float, body: bool = false, edge: Vector3 = Vector3.INF) -> bool:
+	var look: int = _before(from, ahead, reach, 0.75)
+	if look < 0 or _pool[look].motion.fight.is_slipping():
+		return false
+	var one: Reaction = _reactions[look]
+	var at: Vector3 = _pool[look].global_position
+	var fell: bool = one.struck(from, damage, side, body, edge)
+	var blade: bool = edge != Vector3.INF
+	if _brawls.has(look):
+		_brawls[look].hurt()
+	elif not fell and one.temper > (0.9 if blade else TownLife.BOLD) and is_instance_valid(player):
+		var brawl := Brawler.begin(one, player, 200 + look)
+		brawl.hits.connect(func(much: float, there: Vector3) -> void: hits_back.emit(much, there))
+		_brawls[look] = brawl
+	elif not fell:
+		one.frighten(from, 2.4 if blade else (1.6 if one.temper < TownLife.MEEK else 0.55))
+	offended.emit(at, witness(at, from, 2.4 if blade else 1.0), fell)
+	return true
+
+
+## A blow is on its way to this one, who may see it come.
+func sees_blow(who: Person) -> void:
+	var look: int = _pool.find(who)
+	if look >= 0 and _brawls.has(look):
+		_brawls[look].sees_blow()
+
+
+func _shun(at: Vector3) -> void:
+	_trouble = _map.to_local(at)
+	_troubled = SHUNS_FOR
+
+
+## Nobody walks into a fight: whoever comes towards one goes back where they came from.
+func _turn_back(walker: Passer) -> void:
+	if _troubled <= 0.0:
+		return
+	var way: Vector3 = _trouble - walker.at
+	way.y = 0.0
+	if way.length() > SHUNS:
+		return
+	walker.rests = 0.0
+	walker.until = maxf(walker.until, 8.0)
+	var points: PackedVector3Array = ways[walker.way]
+	var n: int = clampi(int(walker.along / STEP), 0, points.size() - 2)
+	if (points[n + 1] - points[n]).dot(way) * walker.ahead <= 0.0:
+		return
+	var before: Vector3 = walker.at
+	walker.ahead = -walker.ahead
+	walker.off = Vector3.ZERO
+	_place(walker, 0.0)
+	walker.off = before - walker.at
+
+
+## Those who see it: near ones are frightened, others look. How many they are.
+func witness(at: Vector3, from: Vector3, fear: float = 1.0) -> int:
+	var count: int = 0
+	_shun(at)
+	for look: int in _used.size():
+		if _used[look] < 0 or _reactions[look].mood == Reaction.Mood.DOWN or _brawls.has(look):
+			continue
+		var away: float = _pool[look].global_position.distance_to(at)
+		if away < 0.05 or away > TownLife.STARES:
+			continue
+		count += 1
+		_reactions[look].minds(at, _random.randf_range(2.5, 5.0))
+		if away < TownLife.FEARS:
+			_reactions[look].frighten(from, fear * (1.0 - away / TownLife.FEARS) * lerpf(1.1, 0.35, _reactions[look].temper))
+	return count
+
+
+func _end_brawl(look: int) -> void:
+	if _brawls.has(look):
+		_brawls[look].stop()
+		_brawls.erase(look)

@@ -18,6 +18,14 @@ var person: Person
 var stage: Stage = Stage.NONE
 var height: Callable ## (Vector3) -> m of the ground
 var ragdoll: RiderRagdoll
+var for_good: bool = false: ## they stay down
+	set(value):
+		if for_good and not value and stage == Stage.LIES and not is_processing():
+			# Lies at rest: from here on they can come round again.
+			ragdoll.process_mode = Node.PROCESS_MODE_INHERIT
+			set_process(true)
+			_time = 0.0
+		for_good = value
 var waits: bool = false ## somebody is on the way to help them up
 
 var _skeleton: Skeleton3D
@@ -109,7 +117,13 @@ func _process(delta: float) -> void:
 				_still = _random.randf_range(LIES.x, LIES.y)
 		Stage.LIES:
 			_follow()
-			if _time > (WAITS if waits else _still):
+			if for_good:
+				_follow()
+				if _time > 2.0:
+					# Nothing moves any more: the body need not be reckoned.
+					set_process(false)
+					ragdoll.process_mode = Node.PROCESS_MODE_DISABLED
+			elif _time > (WAITS if waits else _still):
 				_rise()
 		Stage.RISES:
 			var at: float = _time * _rate

@@ -13,6 +13,8 @@ const STANDS: float = 0.12 ## m/s under which somebody stands
 const HALTS: float = 0.8 ## m/s under which somebody who brakes takes the last step to a stand
 const SLIPS: float = 0.17 ## m a planted foot may be dragged before it lets go
 const STEP_FROM: float = 0.055 ## m a standing foot may be off its place before it steps there
+const BOX_FROM: float = 0.10 ## m the same for somebody who boxes, whose feet are never quite still
+const BOX_PACE: float = 2.9 ## m/s at which such a foot goes at most
 const STEP_S: float = 0.34
 const STEP_QUICK: float = 0.21 ## s, of somebody who turns round fast
 const TWISTS: Vector2 = Vector2(0.38, 0.75) ## rad a foot may point away from the body before it steps, and at most
@@ -36,6 +38,7 @@ var close: bool = true ## near enough to see the feet
 var life := BodyLife.new() ## breath, weight and what swings
 var hands := HandLife.new()
 var pastime := Pastime.new() ## what somebody does who only stands about, if they are allowed to
+var fight := FightMoves.new() ## the stance and the blows of somebody who boxes, and what a blow does to them
 var stroke: float = 0.0 ## 0 gliding to 1 pulling, of a swimmer
 
 static var _fronts: Dictionary = {} ## recording -> what _front() found
@@ -67,6 +70,7 @@ var _from: PackedVector3Array = [Vector3.ZERO, Vector3.ZERO]
 var _aim: PackedFloat32Array = [0.0, 0.0] ## rad, in the world: where a planted foot points, against the body
 var _turned: PackedFloat32Array = [0.0, 0.0] ## rad the hips and the stance turn each foot in the pose
 var _twist: PackedFloat32Array = [0.0, 0.0] ## rad each foot is turned from where the recording has it
+var _soles: PackedVector3Array = [Vector3.INF, Vector3.INF] ## where each foot was, in the world
 var _was := Vector3.INF
 var _hands := Vector2.INF
 var _out: Array[bool] = [false, false] ## hands that are over the water
@@ -149,12 +153,14 @@ func step(delta: float) -> void:
 		_stepping.fill(-1.0)
 		_twist.fill(0.0)
 		_drop = 0.0
+		_soles.fill(Vector3.INF)
 	_was = here.origin
 	_speed = lerpf(_speed, gait, 1.0 - exp(-14.0 * delta)) if delta > 0.0 else gait
 	_stands = _speed < STANDS or gait < HALTS and (push < -1.5 or _stands and push < 0.5)
 	_water = move_toward(_water, float(swimming), delta * 2.2) if delta > 0.0 else float(swimming)
 	_player.ik = close
 	_player.fingers = false
+	fight.step(delta)
 	_known = false
 	var pose: Array[Transform3D]
 	var planted: int = 3
@@ -203,11 +209,16 @@ func _on_land(delta: float) -> Array:
 	if pastime.weight > 0.0:
 		pastime.lay(stand, _player, _skeleton, _index)
 	life.led = pastime.weight
+	var boxing: Array[Transform3D] = []
+	var boxes: float = smoothstep(0.0, 1.0, fight.weight) if _water <= 0.0 else 0.0
+	if boxes > 0.0:
+		boxing = fight.pose(_player, _skeleton, _mix)
+		stand = _mix(stand, boxing, boxes) if boxes < 1.0 else boxing
 	# Slower than the slowest walk the steps get shorter, by mixing in standing still.
 	var whole: float = 0.0 if _stands else smoothstep(0.0, 1.0, clampf(_speed / (_pace[0] * 0.8), 0.0, 1.0))
 	_strides = maxf(whole, _strides - SETTLE * delta) if delta > 0.0 else whole
 	if _strides < 0.01:
-		return [stand, 3]
+		return [stand, fight.planted() if _boxes() else 3]
 	var first: int = 0
 	var blend: float = 1.0
 	if _speed < _pace[1]:
@@ -231,12 +242,19 @@ func _on_land(delta: float) -> Array:
 	_hang_arms(pose, 1.0 - smoothstep(RUNS.x, RUNS.y, _speed))
 	if _strides < 0.99:
 		pose = _mix(stand, pose, smoothstep(0.0, 1.0, _strides))
+	if boxes > 0.0:
+		fight.lay_over(pose, boxing, _index, boxes * _strides)
 	if _stands:
 		return [pose, 3]
 	var main: RiderMotion = a if blend < 0.5 else b
 	var at: float = fposmod(_phase + _strikes[first if blend < 0.5 else first + 1], 1.0)
 	var frame: int = mini(int(at * main.frame_count), main.frame_count - 1)
 	return [pose, int(main.weights[frame * 2] > 225) | int(main.weights[frame * 2 + 1] > 225) << 1]
+
+
+## Stands and boxes: the feet then go where the recorded ones do.
+func _boxes() -> bool:
+	return fight.weight > 0.5 and _stands and _strides < 0.05
 
 
 ## The recorded walker carried the forearms high: most people let them hang.
@@ -395,7 +413,8 @@ func _bend(pose: Array[Transform3D], delta: float) -> void:
 		var tilt := Basis(Vector3.RIGHT, -lean.x) * Basis(Vector3.BACK, lean.y)
 		pose[hips] = Transform3D(tilt, Vector3.ZERO) * pose[hips]
 	if close and _water <= 0.0:
-		pose[hips].origin.y -= maxf(life.give, -0.012) + 0.055 * alert * (1.0 - _strides)
+		pose[hips].origin.y -= maxf(life.give, -0.012) + 0.055 * alert * (1.0 - _strides) + fight.sinks()
+		pose[hips].origin.z -= fight.goes_in()
 		var rests: float = life.shift * (1.0 - _strides)
 		pose[hips].origin += Vector3(rests * 0.045, -absf(rests) * 0.008, 0.0)
 		_turn(pose, hips, Quaternion(Vector3.BACK, rests * 0.055))
@@ -412,6 +431,7 @@ func _bend(pose: Array[Transform3D], delta: float) -> void:
 		life.shape(_turn_later, _strides, smoothstep(RUNS.x, RUNS.y, _speed))
 		if acts.is_valid():
 			acts.call(_turn_later)
+		fight.shape(_turn_later)
 	if absf(_look) > 0.005 and close:
 		_turn_later(&"Neck", Quaternion(Vector3.UP, _look * 0.4))
 		_turn_later(&"Head", Quaternion(Vector3.UP, _look * 0.6))
@@ -456,6 +476,7 @@ func _hold_feet(pose: Array[Transform3D], planted: int, delta: float) -> void:
 	var world: Transform3D = _skeleton.get_global_transform_interpolated() if _skeleton.is_inside_tree() else _skeleton.transform
 	var back: Transform3D = world.affine_inverse()
 	var hips: int = _index("Hips")
+	var boxes: bool = _boxes()
 	var stands: bool = _stands
 	var yaw: float = atan2(world.basis.z.x, world.basis.z.z)
 	# Where each foot of the pose points: the hips and the stance turn it as well as the body.
@@ -467,7 +488,7 @@ func _hold_feet(pose: Array[Transform3D], planted: int, delta: float) -> void:
 	# Turning, a foot is put down ahead of the body, to where that will be.
 	var lead: float = clampf(turning * step_s * 0.45, -0.4, 0.4) if stands else 0.0
 	var further: Vector3 = (drift * step_s * 0.5).limit_length(0.34) if stands else Vector3.ZERO
-	if stands and not (_held[0] or _held[1]) and _stepping[0] < 0.0 and _stepping[1] < 0.0:
+	if stands and not boxes and not (_held[0] or _held[1]) and _stepping[0] < 0.0 and _stepping[1] < 0.0:
 		# Stopped with both feet in the air: the lower one lands first.
 		var first: int = 0 if _global(pose, _toes[0]).origin.y < _global(pose, _toes[1]).origin.y else 1
 		_held[first] = true
@@ -496,7 +517,7 @@ func _hold_feet(pose: Array[Transform3D], planted: int, delta: float) -> void:
 				_off[side] = goal - foot
 				if stands:
 					life.lands(0.12)
-		elif stands and not _held[side]:
+		elif stands and not boxes and not _held[side]:
 			# The leg that was swinging comes to stand beside the other one.
 			_stepping[side] = 0.0
 			_aim[side] = points[side] + _twist[side]
@@ -516,15 +537,15 @@ func _hold_feet(pose: Array[Transform3D], planted: int, delta: float) -> void:
 			var away: float = Vector2(goal.x - foot.x, goal.z - foot.z).length()
 			# Left far behind it comes up as soon as the other foot is about to land.
 			var free: bool = _stepping[1 - side] < 0.0 or away > SLIPS and _stepping[1 - side] > step_s * (0.6 if away < SLIPS * 2.2 else 0.25)
-			if stands and free and (away > STEP_FROM or absf(_twist[side]) > TWISTS.x):
+			if stands and free and (away > (BOX_FROM if boxes else STEP_FROM) or absf(_twist[side]) > TWISTS.x):
 				_stepping[side] = 0.0
 				_from[side] = _lock[side]
 			elif not stands and away > SLIPS:
 				_held[side] = false
 				_off[side] = goal - foot
-			elif away > SLIPS * 3.0:
+			elif away > SLIPS * (1.6 if boxes else 3.0):
 				# Turned a long way at once: it is dragged rather than the leg twisted.
-				_lock[side] = foot + (goal - foot) * (SLIPS * 3.0 / away)
+				_lock[side] = foot + (goal - foot) * (SLIPS * (1.6 if boxes else 3.0) / away)
 				goal = _lock[side]
 		else:
 			if _held[side]:
@@ -533,12 +554,26 @@ func _hold_feet(pose: Array[Transform3D], planted: int, delta: float) -> void:
 			_off[side] *= exp(-LET_GO * delta)
 			_twist[side] *= exp(-LET_GO * delta)
 			goal = foot + _off[side]
+		if boxes and _soles[side] != Vector3.INF and delta > 0.0:
+			# From one recording into the next a foot takes a quick step, and no jump.
+			var goes := Vector2(goal.x - _soles[side].x, goal.z - _soles[side].z)
+			if goes.length() > BOX_PACE * delta:
+				lift = maxf(lift, minf(goes.length() * 0.3, 0.05))
+				goes = goes.limit_length(BOX_PACE * delta)
+				goal = Vector3(_soles[side].x + goes.x, goal.y, _soles[side].z + goes.y)
+				if _held[side] and _stepping[side] < 0.0:
+					_lock[side] = goal
+				elif not _held[side]:
+					_off[side] = goal - foot
+		_soles[side] = goal
 		goal.y = foot.y + lift
 		if ground.is_valid():
 			rises[side] = clampf(float(ground.call(goal)) - world.origin.y, -0.45, 0.45)
 			goal.y += rises[side]
 		goals[side] = back * goal + Basis(Vector3.UP, _twist[side]) * (_global(pose, _chain[side * 3 + 2]).origin - ball)
 	# The hips come down with the lower foot, and as far as a planted leg needs to reach.
+	# Shoved or boxing one does not sink over a foot left behind: that is dragged along.
+	var sinks: float = 0.14 if fight.weight > 0.0 or drift.length() > 0.5 else 0.5
 	var need: float = -minf(minf(rises[0], rises[1]), 0.0)
 	for side: int in 2:
 		var hip: Vector3 = _global(pose, _chain[side * 3]).origin
@@ -546,7 +581,7 @@ func _hold_feet(pose: Array[Transform3D], planted: int, delta: float) -> void:
 		var away: Vector3 = goals[side] - hip
 		var level: float = sqrt(maxf(reach * reach - away.x * away.x - away.z * away.z, 0.0))
 		if _held[side]:
-			need = maxf(need, minf(-level - away.y, 0.5) if -away.y > level else 0.0)
+			need = maxf(need, minf(-level - away.y, sinks) if -away.y > level else 0.0)
 	_drop = lerpf(_drop, clampf(need, 0.0, 0.5), 1.0 - exp(-13.0 * delta)) if delta > 0.0 else need
 	pose[hips].origin.y -= _drop
 	_sunk = _drop
