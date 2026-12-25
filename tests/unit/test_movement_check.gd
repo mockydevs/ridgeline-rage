@@ -107,3 +107,9 @@ func test_cheats_are_named() -> void:
 	var bad_rotation: BikeState = _state(1004, Vector3.ZERO, Vector3.ZERO)
 	bad_rotation.rotation = Quaternion(NAN, 0, 0, 1)
 	check(m.check(still, bad_rotation) == &"not_finite", "rotation")
+	var zero_quat: BikeState = _state(1004, Vector3.ZERO, Vector3.ZERO)
+	zero_quat.rotation = Quaternion(0, 0, 0, 0)
+	check(m.check(still, zero_quat) == &"not_finite", "zero quaternion")
+	var bad_throttle: BikeState = _state(1004, Vector3.ZERO, Vector3.ZERO)
+	bad_throttle.throttle = NAN
+	check(m.check(still, bad_throttle) == &"not_finite", "nan throttle")

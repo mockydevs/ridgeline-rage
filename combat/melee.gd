@@ -94,7 +94,12 @@ func _length() -> float:
 func _land(who: Node3D, mask: int) -> void:
 	var reach: float = WEAPONS[weapon][&"reach"]
 	var from: Vector3 = who.global_position + Vector3.UP * HEIGHT
-	var ahead: Vector3 = -who.global_basis.z
+	var ahead_raw: Vector3 = -who.global_basis.z
+	var ahead := Vector3(ahead_raw.x, 0.0, ahead_raw.z)
+	if ahead.length_squared() < 0.0001:
+		ahead = Vector3.FORWARD
+	else:
+		ahead = ahead.normalized()
 	if folk.is_valid() and bool(folk.call(from, ahead, reach, float(WEAPONS[weapon][&"damage"]))):
 		return
 	var by := who as CollisionObject3D
@@ -113,7 +118,10 @@ func _land(who: Node3D, mask: int) -> void:
 	var nearest: float = INF
 	for found: Dictionary in space.intersect_shape(query, 16):
 		var target := found[&"collider"] as Node3D
-		if target == null or not &"vitals" in target or (target.get(&"vitals") as Vitals).is_down():
+		if target == null or not (&"vitals" in target):
+			continue
+		var target_vitals: Vitals = target.get(&"vitals") as Vitals
+		if target_vitals == null or target_vitals.is_down():
 			continue
 		var way := Vector3(target.global_position.x - from.x, 0.0, target.global_position.z - from.z)
 		if way.length() > 0.05 and way.angle_to(ahead) > HALF_ANGLE:
@@ -125,10 +133,13 @@ func _land(who: Node3D, mask: int) -> void:
 		missed.emit()
 		return
 	(best.get(&"vitals") as Vitals).hit(WEAPONS[weapon][&"damage"], by)
-	landed.emit(best, Vector3(best.global_position.x, from.y, best.global_position.z) - ahead * 0.25)
+	landed.emit(best, Vector3(best.global_position.x, from.y, best.global_position.z) - ahead.normalized() * 0.25)
 
 
 func _open(space: PhysicsDirectSpaceState3D, from: Vector3, to: Vector3, by: CollisionObject3D, target: Node3D) -> bool:
 	var ray := PhysicsRayQueryParameters3D.create(from, to, SOLID)
-	ray.exclude = [by.get_rid(), (target as CollisionObject3D).get_rid()]
+	var exclude_rids: Array[RID] = [by.get_rid()]
+	if target is CollisionObject3D:
+		exclude_rids.append((target as CollisionObject3D).get_rid())
+	ray.exclude = exclude_rids
 	return space.intersect_ray(ray).is_empty()
