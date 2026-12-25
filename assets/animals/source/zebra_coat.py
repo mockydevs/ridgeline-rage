@@ -186,19 +186,23 @@ def stripes_on_body(p, seed):
         jitter = rng.normal(0, 0.006 if leg else 0.016, 2)
         pts = pts + jitter + rng.normal(0, 0.004 if leg else 0.010, pts.shape)
         pts, widths = spline(pts, widths)
+        # every random number is drawn before anything is skipped: the coat is painted a piece at a time,
+        # and each piece has to come to the same stripes
+        broad = rng.uniform(0.65 if leg else 0.86, 1.25 if leg else 1.12)
+        fork = rng.integers(8, len(pts) - 8) if not leg and rng.random() < 0.5 else None
         lo, hi = pts.min(0) - 0.14, pts.max(0) + 0.14
         near = np.nonzero((at[:, 0] > lo[0]) & (at[:, 0] < hi[0]) & (at[:, 1] > lo[1]) & (at[:, 1] < hi[1]))[0]
         if not len(near):
             continue
         d, w = along_curve(at[near], pts, widths)
-        w = w * rng.uniform(0.65 if leg else 0.86, 1.25 if leg else 1.12) * swell[near]
+        w = w * broad * swell[near]
         dark[near] = np.minimum(dark[near], d - w)
         if shadow:
             # a brownish shadow stripe in the white above and behind each broad rump band
             d2, t2 = kit.polyline(at[near] + (0.012, -0.070), pts)
             faint[near] = np.minimum(faint[near], d2 - 0.013 * swell[near] * np.sin(math.pi * np.clip(t2, 0.05, 0.95)))
-        if not leg and rng.random() < 0.5:  # a short fork leaving the band
-            i = rng.integers(8, len(pts) - 8)
+        if fork is not None:  # a short fork leaving the band
+            i = fork
             start = pts[i]
             along = pts[i + 1] - pts[i - 1]
             side = np.array((-along[1], along[0])) / np.linalg.norm(along)

@@ -98,8 +98,9 @@ def paint_head(colour, p, normal, part, seed, tones):
     under = kit.smooth(1.20, 0.55, np.sqrt((u + 0.20) ** 2 * 0.40 + (v + 1.60) ** 2 * 2.0) + wob * 20) * kit.smooth(-1.4, 0.0, w)
     colour = mix(colour, CREAM, under * 0.20)
     # the skin at the nose's edge is leather too, and black where it looks out of a nostril
-    leather = kit.smooth(0.0290, 0.0245, x) * kit.smooth(0.1420, 0.1480, s) * kit.smooth(-0.0030, 0.0005, d) * kit.smooth(0.0285, 0.0255, d) * (part == CAT.PARTS.index("body"))
-    colour = mix(colour, DARK * 0.8, leather)
+    round_nose = np.sqrt((x / (0.0275 * (0.62 + 0.38 * kit.smooth(-0.002, 0.012, d)))) ** 2 + ((d - 0.0125) / 0.0145) ** 2)
+    leather = kit.smooth(1.10, 0.92, round_nose + wob * 10) * kit.smooth(0.1420, 0.1480, s) * (part == CAT.PARTS.index("body"))
+    colour = mix(colour, NOSE * 0.42, leather * 0.9)
     # whisker spots in rows on the pads
     for row, dd in enumerate((-0.004, -0.011, -0.018, -0.025)):
         phase = 0.5 * (row % 2)
@@ -154,8 +155,10 @@ def ear_inside(e):
     at, up, front, across, _ = CAT.ear_frame(1)
     rel = np.stack([np.abs(e[:, 0]), e[:, 1], e[:, 2]], 1) - at
     half = 0.160 * CAT.wide * CAT.hk * CAT.ek
-    shell = np.sqrt((rel @ across / half) ** 2 + (rel @ front / half / 0.52) ** 2 + ((rel @ up / half - 0.62) / 1.10) ** 2)
-    return kit.smooth(0.985, 0.90, shell) * kit.smooth(-0.15, 0.10, rel @ front / half)
+    x, y, z = rel @ across / half, rel @ front / half, rel @ up / half
+    cup = np.minimum(np.sqrt((x / 0.76) ** 2 + ((y - 0.60) / 0.48) ** 2 + ((z - 0.78) / 0.76) ** 2),
+                     np.sqrt((x / 0.46) ** 2 + ((y - 0.40) / 0.18) ** 2 + ((z - 0.30) / 0.50) ** 2))  # what lioness.ear carves out
+    return kit.smooth(1.22, 1.10, cup)
 
 
 def paint(p, normal, part, seed):
