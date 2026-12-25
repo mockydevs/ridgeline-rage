@@ -79,6 +79,38 @@ def smin(a, b, k):
     return b + (a - b) * h - k * h * (1.0 - h)
 
 
+def distance(points, masses):
+    """The masses' surface function at points (n, 3): negative inside. Each mass is asked only near it."""
+    x, y, z = np.abs(points[:, 0]), points[:, 1], points[:, 2]
+    out = np.full(len(points), 0.5)
+    for m in masses:
+        lo, hi = m.box()
+        pad = m.k + 0.10
+        at = np.nonzero((x > lo[0] - pad) & (x < hi[0] + pad) & (y > lo[1] - pad) & (y < hi[1] + pad) & (z > lo[2] - pad) & (z < hi[2] + pad))[0]
+        if not len(at):
+            continue
+        d = m.dist(x[at], y[at], z[at])
+        out[at] = -smin(-out[at], d, m.k) if m.sub else smin(out[at], d, m.k)
+    return out
+
+
+def slope(points, masses, e=0.0012):
+    """Which way out is, from the surface function: finer than any mesh made of it."""
+    out = np.zeros_like(points)
+    for way in ((1, -1, -1), (-1, -1, 1), (-1, 1, -1), (1, 1, 1)):
+        w = np.array(way, float)
+        out += w * distance(points + w * e, masses)[:, None]
+    return out / np.maximum(np.linalg.norm(out, axis=1), 1e-9)[:, None]
+
+
+def hollow(points, normal, masses):
+    """0..1: how open to the sky a place is; small in folds, between toes, in corners."""
+    out = np.ones(len(points))
+    for h, weight in ((0.006, 0.35), (0.018, 0.45), (0.050, 0.45)):
+        out *= 1.0 - weight * np.clip(1.0 - distance(points + normal * h, masses) / h, 0.0, 1.0)
+    return out
+
+
 def field(masses, low, high, step):
     """Signed distance on a grid, negative inside. Only x >= 0 is computed and then mirrored."""
     nx = int(math.ceil(high[0] / step))

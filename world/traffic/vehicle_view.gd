@@ -347,6 +347,7 @@ func _model(kind: VehicleKinds.Kind, into: Node3D, colour: int, wheels: Array) -
 		elif part.name.begins_with("Body"):
 			if part.get_parent() != sprung and not part.get_parent().name.begins_with("Body"):
 				part.get_parent().remove_child(part)
+				part.owner = null
 				sprung.add_child(part)
 			for mesh: MeshInstance3D in _meshes(part):
 				if part.name.ends_with("_LOD2"):

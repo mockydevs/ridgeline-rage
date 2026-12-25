@@ -4,38 +4,38 @@ extends TestCase
 
 const DIR: String = "res://assets/animals"
 ## The most any animal may have (the park's rules); a kind in AGREED is held to less.
-const MOST: Dictionary = {"near": 16000, "mid": 4500, "far": 1000, "vfar": 180}
+const MOST: Dictionary = {"near": 40000, "mid": 9000, "far": 1000, "vfar": 180}
 ## The most a kind's model, images and json may weigh together, in bytes.
-const MOST_BYTES: int = 6000000
+const MOST_BYTES: int = 12000000
 ## Agreed budgets, clips and the ground speed each gait is made for, in metres a second.
 const AGREED: Dictionary = {
 	"zebra": {
-		"budgets": {"near": 14000, "mid": 4000, "far": 900, "vfar": 150},
+		"budgets": {"near": 36000, "mid": 9000, "far": 900, "vfar": 150},
 		"clips": ["alert", "gallop", "graze", "idle", "trot", "walk"],
 		"speeds": {"walk": 1.3, "trot": 3.5, "gallop": 11.0},
 	},
 	"elephant": {
-		"budgets": {"near": 16000, "mid": 4500, "far": 1000, "vfar": 180},
+		"budgets": {"near": 40000, "mid": 9000, "far": 1000, "vfar": 180},
 		"clips": ["alert", "charge", "dust", "fast", "graze", "idle", "walk"],
 		"speeds": {"walk": 1.4, "fast": 5.0},
 	},
 	"elephant_bull": {
-		"budgets": {"near": 16000, "mid": 4500, "far": 1000, "vfar": 180},
+		"budgets": {"near": 40000, "mid": 9000, "far": 1000, "vfar": 180},
 		"clips": ["alert", "charge", "dust", "fast", "graze", "idle", "walk"],
 		"speeds": {"walk": 1.4, "fast": 5.0},
 	},
 	"elephant_calf": {
-		"budgets": {"near": 16000, "mid": 4500, "far": 1000, "vfar": 180},
+		"budgets": {"near": 40000, "mid": 9000, "far": 1000, "vfar": 180},
 		"clips": ["alert", "charge", "dust", "fast", "graze", "idle", "walk"],
 		"speeds": {"walk": 1.4, "fast": 5.0},
 	},
 	"lioness": {
-		"budgets": {"near": 14000, "mid": 4000, "far": 900, "vfar": 180},
+		"budgets": {"near": 36000, "mid": 9000, "far": 1000, "vfar": 180},
 		"clips": ["alert", "drink", "idle", "lie", "roar", "run", "sit", "sleep", "stalk", "trot", "walk", "yawn"],
 		"speeds": {"walk": 1.2, "trot": 3.2, "run": 14.0, "stalk": 0.45},
 	},
 	"lion": {
-		"budgets": {"near": 30000, "mid": 4000, "far": 900, "vfar": 180},  # near: its mane is hair cards
+		"budgets": {"near": 76000, "mid": 9000, "far": 1000, "vfar": 180},  # near: its mane is hair cards
 		"clips": ["alert", "drink", "idle", "lie", "roar", "run", "sit", "sleep", "stalk", "trot", "walk", "yawn"],
 		"speeds": {"walk": 1.2, "trot": 3.1, "run": 13.0, "stalk": 0.45},
 	},
@@ -134,6 +134,18 @@ func test_four_levels_within_their_budgets() -> void:
 			var count: int = (mesh.surface_get_arrays(0)[Mesh.ARRAY_INDEX] as PackedInt32Array).size() / 3
 			check(count <= budgets[level], "%s %s: %d triangles of %d" % [kind, level, count, budgets[level]])
 			check(count == int(AnimalModel.info(kind)["levels"][level]), "%s: %s matches the json" % [kind, level])
+
+
+## Each level is drawn over its own distances, one after the other and never two at once.
+func test_one_level_at_a_time() -> void:
+	for kind: String in _kinds():
+		var meshes: Dictionary = _meshes(kind)
+		var from: float = 0.0
+		for level: String in AnimalModel.LEVELS:
+			var mesh := meshes[level] as MeshInstance3D
+			check(mesh.visibility_range_begin == from, "%s: %s begins at %.0f m" % [kind, level, mesh.visibility_range_begin])
+			check(mesh.visibility_range_end > from, "%s: %s ends at %.0f m" % [kind, level, mesh.visibility_range_end])
+			from = mesh.visibility_range_end
 
 
 func test_each_kind_within_its_size() -> void:

@@ -3,8 +3,8 @@
  "bones": 47,
  "budgets": {
   "far": 1000,
-  "mid": 4500,
-  "near": 16000,
+  "mid": 9000,
+  "near": 40000,
   "vfar": 180
  },
  "clips": {
@@ -199,14 +199,14 @@
  },
  "levels": {
   "far": 804,
-  "mid": 4450,
-  "near": 15900,
+  "mid": 8900,
+  "near": 39800,
   "vfar": 164
  },
- "painted": "bd23fb6a95c550f0ff567765ad2aa2ea",
+ "painted": "f83c42750d1fdeae5850abeb6e00e310",
  "sizes": {
-  "belly_height": 0.33,
-  "body_length": 1.083,
+  "belly_height": 0.329,
+  "body_length": 1.082,
   "head_top": 0.974,
   "shoulder_height": 0.871
  },
@@ -233,15 +233,15 @@
   ]
  },
  "sources": {
-  "assemble.py": "d547eaeff1a8685d28fd5db77114c170",
-  "build.py": "378cddb1490522f659583b2fd909efa2",
-  "checks.py": "08a5d1ebc25dd7e9818529d230bd344a",
-  "elephant_body.py": "32ce51305cd9e61a3742caffb3f7edf5",
+  "assemble.py": "3746b75e5d0ecde2ff16ed1e58703868",
+  "build.py": "eacfc367374f219a4c47ce39c8562923",
+  "checks.py": "f96688418f351ea8e6ab3ffeed28fa41",
+  "elephant_body.py": "67b768cea9f914bcf22e368eb7492b52",
   "elephant_calf.py": "be582ff1d6c61cb55ea8b7c4e41b0124",
   "elephant_coat.py": "ec866a8d90963b5896cb8ebcc40930c8",
   "elephant_motion.py": "145be3347e7c0ffc2d918cc55989bad2",
   "far.py": "4d728969c2dfab4c7b56859a1f8c5b46",
-  "kit.py": "ce44c40e5190ae9eded8c33d1705379d",
+  "kit.py": "c138464f274468bda96e7abb13db7f71",
   "rig.py": "2d4c5acf11cc717d1140345a32d40d22",
   "uvlayout.py": "ded911aa8a9d2d32f928522cce7ccd9e"
  },

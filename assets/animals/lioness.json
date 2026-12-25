@@ -2,9 +2,9 @@
  "animal": "lioness",
  "bones": 38,
  "budgets": {
-  "far": 900,
-  "mid": 4000,
-  "near": 14000,
+  "far": 1000,
+  "mid": 9000,
+  "near": 36000,
   "vfar": 180
  },
  "clips": {
@@ -306,15 +306,15 @@
  },
  "levels": {
   "far": 670,
-  "mid": 3900,
-  "near": 13940,
+  "mid": 8900,
+  "near": 35940,
   "vfar": 142
  },
- "painted": "0c2f7cb26e63ac6b065ff8c800fe385a",
+ "painted": "cba40d6bfc36a78ea1678c9fcfbb0664",
  "sizes": {
-  "belly_height": 0.428,
-  "body_length": 1.588,
-  "head_length": 0.367,
+  "belly_height": 0.429,
+  "body_length": 1.642,
+  "head_length": 0.369,
   "shoulder_height": 0.891
  },
  "soles": {
@@ -340,14 +340,14 @@
   ]
  },
  "sources": {
-  "assemble.py": "d547eaeff1a8685d28fd5db77114c170",
-  "build.py": "378cddb1490522f659583b2fd909efa2",
-  "checks.py": "08a5d1ebc25dd7e9818529d230bd344a",
+  "assemble.py": "3746b75e5d0ecde2ff16ed1e58703868",
+  "build.py": "eacfc367374f219a4c47ce39c8562923",
+  "checks.py": "f96688418f351ea8e6ab3ffeed28fa41",
   "far.py": "4d728969c2dfab4c7b56859a1f8c5b46",
-  "kit.py": "ce44c40e5190ae9eded8c33d1705379d",
-  "lion_coat.py": "466f8c497dcdc07ca3c50268a75660f2",
+  "kit.py": "c138464f274468bda96e7abb13db7f71",
+  "lion_coat.py": "6026d4322885522dad18d9b560f5cbab",
   "lion_motion.py": "81a15335d6399ad79fcc038a3dc881a8",
-  "lioness.py": "a46ecef4a303d33899bf82c4ac27ecc7",
+  "lioness.py": "7339e66829c9b8981fcb6e5c65602276",
   "rig.py": "2d4c5acf11cc717d1140345a32d40d22",
   "uvlayout.py": "ded911aa8a9d2d32f928522cce7ccd9e"
  },
