@@ -26,20 +26,23 @@ const WEARS: Dictionary = {
 }
 ## What differs from WEARS with the third set of clothes, "_c", for going out; as if other people wore them.
 const OUT: Dictionary = {
-	"woman_c": {"Skin": "designed_umber"},
-	"woman2_c": {"Skin": "designed_umber"},
-	"woman3_c": {"Skin": "designed_umber"},
-	"woman5_c": {"Skin": "designed_dark"},
-	"woman6_c": {"Skin": "designed_umber"},
-	"woman7_c": {"Skin": "designed_dark"},
+	"woman_c": {"Skin": "designed_umber", "Hair": "box_braids"},
+	"woman2_c": {"Skin": "designed_umber", "Hair": "afro", "Shoes": "sneakers_white", "ShoesOf": "woman5"},
+	"woman3_c": {"Skin": "designed_umber", "Hair": "box_braids", "Shoes": "sneakers_white", "ShoesOf": "woman5"},
+	"woman4_c": {"Shoes": "sneakers_cream", "Hair": "puffs"},
+	"woman5_c": {"Skin": "designed_dark", "Shoes": "sneakers_white"},
+	"woman6_c": {"Skin": "designed_umber", "Shoes": "sneakers_white", "ShoesOf": "woman5"},
+	"woman7_c": {"Skin": "designed_dark", "Shoes": "sneakers_white", "ShoesOf": "woman5"},
 	"man_c": {"Skin": "designed_brown"},
-	"man2_c": {"Skin": "designed_deep", "Relief": "designed_male"},
+	"man2_c": {"Shoes": "sneakers_white", "Skin": "designed_deep", "Relief": "designed_male"},
 	"man3_c": {"Skin": "designed_deep", "Relief": "designed_male"},
-	"man6_c": {"Skin": "designed_deep", "Relief": "designed_male"},
+	"man6_c": {"Shoes": "sneakers_white", "Skin": "designed_deep", "Relief": "designed_male"},
 }
+## Hair made by make_hair.gd, which takes the place of what the figure has: the picture it is made of.
+const HAIRDOS: Dictionary = {"afro": "dense_curls", "puffs": "dense_curls", "box_braids": "box_braids"}
 ## Hair as it grows is nearly black; these have theirs lighter.
 const TINTS: Dictionary = {"woman": Color(1.7, 1.55, 1.5), "woman3": Color(1.15, 1.05, 1.0), "woman5": Color(2.3, 1.4, 0.95), "woman6": Color(1.9, 1.55, 1.35), "woman7": Color(1.45, 1.2, 1.1), "man3": Color(1.25, 1.1, 1.0), "man5": Color(2.3, 2.15, 2.0),
-	"woman2_c": Color(4.2, 2.7, 1.3), "woman5_c": Color(3.2, 0.8, 0.7)}
+	"woman_c": Color(0.8, 0.77, 0.77), "woman3_c": Color(2.3, 1.35, 0.85), "woman5_c": Color(3.2, 0.8, 0.7)}
 const TURNS: int = 8 ## poses a frame, of people who are not close by
 const LIMBS: Array[Array] = [["LeftUpperLeg", "LeftLowerLeg", "LeftFoot", "LeftToes", "LeftUpperArm", "LeftLowerArm", "LeftHand"],
 	["RightUpperLeg", "RightLowerLeg", "RightFoot", "RightToes", "RightUpperArm", "RightLowerArm", "RightHand"]]
@@ -134,6 +137,10 @@ func setup_as(called: String, jacket: bool = false) -> void:
 	looks_like = called
 	var model := (load(DIR + figure(called) + ".glb") as PackedScene).instantiate() as Node3D
 	_take(model)
+	if HAIRDOS.has(worn(called).get("Hair", "")):
+		_put_on_hair(figure(called), worn(called)["Hair"])
+	if worn(called).has("ShoesOf"):
+		(_skeleton.get_node(^"Shoes") as MeshInstance3D).mesh = load("%shairdos/%s_shoes_of_%s.res" % [DIR, figure(called), worn(called)["ShoesOf"]])
 	for part: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
 		part.material_override = _look(called, part.name)
 		if SkirtCloth.is_skirt(called, part.name):
@@ -151,6 +158,24 @@ func setup_as(called: String, jacket: bool = false) -> void:
 	_relax_hands()
 	motion.setup(self, _skeleton)
 	pose(0.0)
+
+
+func _put_on_hair(who: String, hairdo: String) -> void:
+	var skin: MeshInstance3D = _skeleton.get_node(^"Skin")
+	for called: String in ["Hair", "Crop"]:
+		var path: String = "%shairdos/%s_%s%s.res" % [DIR, who, hairdo, "" if called == "Hair" else "_curls"]
+		var part: MeshInstance3D = _skeleton.get_node_or_null(called)
+		if not ResourceLoader.exists(path):
+			if part != null:
+				part.free()
+			continue
+		if part == null:
+			part = MeshInstance3D.new()
+			part.name = called
+			_skeleton.add_child(part)
+		part.skin = skin.skin
+		part.skeleton = ^".."
+		part.mesh = load(path)
 
 
 ## The player as on the bike: helmet, boots and riding kit.
@@ -265,7 +290,7 @@ static func _look(called: String, part: String) -> StandardMaterial3D:
 		"Skirt":
 			key = called + "_skirt"
 		"Skin", "Shoes", "Hair":
-			key = wears[part]
+			key = HAIRDOS.get(wears[part], wears[part])
 		"Brows":
 			key = "eyebrow010" if called.begins_with("woman") else "eyebrow001"
 		_:
