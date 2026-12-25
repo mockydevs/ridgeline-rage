@@ -561,6 +561,13 @@ func take_blow(from: Vector3, ahead: Vector3, reach: float, damage: float, side:
 	return true
 
 
+## Shots: see TownLife.gunfire.
+func gunfire(at: Vector3) -> void:
+	for look: int in _reactions.size():
+		if _used[look] >= 0 and not _brawls.has(look):
+			_reactions[look].gunfire(at)
+
+
 ## A blow is on its way to this one, who may see it come.
 func sees_blow(who: Person) -> void:
 	var look: int = _pool.find(who)

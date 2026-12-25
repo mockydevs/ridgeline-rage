@@ -624,6 +624,17 @@ func hears(at: Vector3, loud: float) -> void:
 	around.noise(at, loud)
 
 
+## Shots: everybody who hears them runs, lies down or hides.
+func gunfire(at: Vector3) -> void:
+	for n: int in people.size():
+		if _at[n] < 0 or not people[n].visible:
+			continue
+		if _helps[n] != null:
+			_helps[n].give_up()
+		if _brawls[n] == null:
+			reactions[n].gunfire(at)
+
+
 ## Nobody runs into the lake.
 func height_of(at: Vector3) -> float:
 	return _map.height_at(at)
