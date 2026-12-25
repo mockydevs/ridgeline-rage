@@ -25,6 +25,8 @@ const QUIET: float = 0.16 ## how many walk where there is no pavement, against o
 const LEFT: float = 70.0 ## m from which whoever lies there or bleeds is seen no more
 const SHUNS: float = 9.0 ## m from a fight at which whoever comes towards it turns back
 const SHUNS_FOR: float = 6.0 ## s after the last blow
+const AGAIN: float = 0.5 ## s after which a fight that goes on frightens those beside it again
+const ELBOWS: float = 1.5 ## m that two who fight the same one keep between them
 const TURNS: int = 3 ## frames between two steps of those far off
 const LOOKS: Array[String] = ["woman4_c", "man4", "woman2", "man3_c", "woman_b", "man2_b", "woman3_c", "man6", "woman2_b", "man7_b", "woman4", "man_b", "woman5_b", "man5"]
 
@@ -57,6 +59,7 @@ var player: Walker
 var _map: CityMap
 var _trouble := Vector3.INF # where there is a fight, as they see it on their map
 var _troubled: float = 0.0 # s it still keeps them away
+var _again: float = 0.0
 var _brawls: Dictionary = {} # look -> Brawler, of whoever hits back
 var _cells: Dictionary = {} # Vector2i -> Array of [way, point]
 var _busy: PackedFloat32Array = [] # for each way
@@ -289,8 +292,13 @@ func _process(delta: float) -> void:
 		_next = 0.4
 		gather(camera.global_position)
 	_troubled -= delta
+	_again -= delta
 	for look: int in _brawls:
 		_shun(_pool[look].global_position)
+		if _again <= 0.0:
+			witness(_pool[look].global_position, _pool[look].global_position, 0.8)
+	if _again <= 0.0:
+		_again = AGAIN
 	_frame += 1
 	var counts: Array[PackedInt32Array] = []
 	for look: int in LOOKS.size():
@@ -464,7 +472,7 @@ func _live(walker: Passer, delta: float, eye: Vector3) -> void:
 			_end_brawl(look)
 			brawl = null
 		else:
-			wish = brawl.wish()
+			wish = _spread(look, brawl.wish())
 	elif one.is_calm():
 		_turn_back(walker)
 		var phase: float = walker.phase
@@ -558,6 +566,23 @@ func sees_blow(who: Person) -> void:
 	var look: int = _pool.find(who)
 	if look >= 0 and _brawls.has(look):
 		_brawls[look].sees_blow()
+
+
+## Two who fight the same one do not stand in each other: each goes round to their own side.
+func _spread(look: int, wish: Vector3) -> Vector3:
+	var here: Vector3 = _pool[look].global_position
+	for other: int in _brawls:
+		if other == look:
+			continue
+		var away: Vector3 = here - _pool[other].global_position
+		away.y = 0.0
+		if away.length() > ELBOWS:
+			continue
+		var round: Vector3 = (player.global_position - here).normalized().cross(Vector3.UP)
+		round.y = 0.0
+		var side: float = signf(away.dot(round)) if absf(away.dot(round)) > 0.05 else (1.0 if look > other else -1.0)
+		wish += (round * side + away.normalized() * 0.5) * (1.0 - away.length() / ELBOWS) * 2.2
+	return wish.limit_length(Brawler.COMES)
 
 
 func _shun(at: Vector3) -> void:

@@ -328,7 +328,7 @@ func _flee(from: Vector3, going: Vector3) -> void:
 		var along: Vector3 = going.normalized()
 		var aside: Vector3 = way - along * way.dot(along)
 		way = (aside.normalized() if aside.length() > 0.05 else along.cross(Vector3.UP) * _side) - along * 0.35
-	_away = open_way(way.normalized() if way.length() > 0.1 else person.global_basis.z)
+	_away = _way_out(way.normalized() if way.length() > 0.1 else person.global_basis.z)
 	took_fright.emit(from)
 
 
@@ -485,7 +485,7 @@ func _move(delta: float, wish: Vector3, face: float) -> void:
 			quick = TURNS
 			push = 4.6
 			if _thinks == THINKS and not _open(_away, 2.4):
-				_away = open_way(_away)
+				_away = _way_out(_away)
 			heading = atan2(-_away.x, -_away.z)
 			goal = _runs * clampf(cos(angle_difference(person.rotation.y, heading)) * 1.3, 0.0, 1.0)
 			# Now and then a look over the shoulder.
@@ -599,6 +599,25 @@ func _open(way: Vector3, far: float) -> bool:
 		return true
 	var from: Vector3 = person.global_position + Vector3.UP * 0.8
 	return person.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from, to + Vector3.UP * 0.8, 1)).is_empty()
+
+
+## The best way to run: roughly this one, with room to run, and never past whatever they run from.
+func _way_out(way: Vector3) -> Vector3:
+	var back: Vector3 = _source - person.global_position
+	back.y = 0.0
+	var near: bool = back.length() < 5.0
+	var best: Vector3 = way
+	var most: float = -INF
+	for n: int in 12:
+		var other: Vector3 = way.rotated(Vector3.UP, n * TAU / 12.0 * _side)
+		var room: float = 1.0 if _open(other, 7.0) else (0.5 if _open(other, 3.5) else (0.15 if _open(other, 1.6) else 0.0))
+		var good: float = room * (1.3 + other.dot(way))
+		if near and other.dot(back.normalized()) > 0.3:
+			good *= 0.15
+		if good > most:
+			most = good
+			best = other
+	return best
 
 
 ## The nearest way to this one that nothing solid is in.
