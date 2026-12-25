@@ -15,6 +15,7 @@ const SIZE: int = 4096 ## posts per side; post i sits at i - HALF metres
 const HALF: int = 2048
 const BASE: int = 2048
 const TINT: int = 512
+const PRIMED: float = 300.0 ## m around the start that are planted before anybody looks
 const SPAWN_AT: float = 10.0 ## metres along the trail
 
 ## Texture slot: name of the packed set and the metres one copy covers.
@@ -71,10 +72,13 @@ func _ready() -> void:
 	var planting: Workers.Job = _plan_plants()
 	_build_collision(heights)
 	_build_terrain(heights, control, made[3])
+	_build_plants(planting.result())
 	_build_far()
 	scenery.finish_rocks()
 	_build_sky()
-	_build_plants(planting.result())
+	if DisplayServer.get_name() != "headless":
+		# Out to where the far canopy takes over; the rest streams in within a second or two.
+		_plants.prime(spawn_transform().origin, PRIMED)
 
 
 ## What grows here is the map's own data: the game's plants, placed by this map's rules.
@@ -133,8 +137,7 @@ func _build_plants(planting: MapPlanting) -> void:
 	_plants.setup(planting)
 	add_child(_plants)
 	if DisplayServer.get_name() != "headless":
-		# Out to where the far canopy takes over; the rest streams in within a second or two.
-		_plants.prime(spawn_transform().origin, 300.0)
+		_plants.prepare(spawn_transform().origin, PRIMED)
 
 
 static func _planting_rules() -> Dictionary:

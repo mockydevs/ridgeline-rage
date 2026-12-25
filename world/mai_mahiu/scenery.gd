@@ -162,6 +162,7 @@ static func paint_cover(material: Terrain3DMaterial, cover: ImageTexture, floor_
 	material.set_shader_param(&"floor_heights", floor_heights)
 
 
+static var _stones: Dictionary = {} ## the shapes of the boulders, once made
 var _rocks: Workers.Job ## laying out the boulders
 var _rock_meshes: Array[ArrayMesh] = []
 var _painting: int = -1 ## the worker task laying out the road markings, -1 when there is none
@@ -338,12 +339,19 @@ func _build_rocks(map: MaiMahiu) -> void:
 	stone.uv1_triplanar = true
 	stone.uv1_world_triplanar = true
 	stone.uv1_scale = Vector3.ONE * 0.28
-	for n: int in ROCK_SHAPES:
-		var mesh: ArrayMesh = _rock_mesh(rng)
-		mesh.surface_set_material(0, stone)
-		meshes.append(mesh)
-		# A few dozen points: the full mesh takes several milliseconds to make solid, boulder by boulder.
-		hulls.append(mesh.create_convex_shape(true, true).points)
+	if _stones.is_empty():
+		for n: int in ROCK_SHAPES:
+			var mesh: ArrayMesh = _rock_mesh(rng)
+			mesh.surface_set_material(0, stone)
+			meshes.append(mesh)
+			# A few dozen points: the full mesh takes several milliseconds to make solid, boulder by boulder.
+			hulls.append(mesh.create_convex_shape(true, true).points)
+		_stones = {"meshes": meshes, "hulls": hulls, "chance": rng.state}
+	else:
+		# The same every time: the chance goes on from where it was after making them.
+		meshes.assign(_stones["meshes"])
+		hulls.assign(_stones["hulls"])
+		rng.state = _stones["chance"]
 
 	var trail: Curve3D = map.trail()
 	var lines: Array[Curve3D] = map.shortcuts()
@@ -448,7 +456,7 @@ func finish_rocks() -> void:
 		var list: Array[Transform3D] = []
 		list.assign(groups[key])
 		add_child(_scatter("Rocks_%d_%d_%d" % [key.x, key.y, key.z], _rock_meshes[key.y], list, 900.0))
-	_rock_meshes.clear()
+	_rock_meshes = [] # not clear(): the shapes are kept for the next visit
 
 
 ## A static body of its own on the ground layer.

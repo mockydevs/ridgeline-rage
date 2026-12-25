@@ -22,6 +22,7 @@ const STOP_BACK: float = 3.5 ## m a driver waits short of a junction, clear of a
 const NEAR: float = 90.0 ## m from anybody within which a vehicle moves often
 const NEAR_STEP: float = 0.016 ## s between its moves; one with a body moves every step
 const FAR_STEP: float = 0.05 ## s between moves of the others
+const PARKED_LOOK: int = 10 ## frames between two looks at a parked vehicle
 const POPULATE: float = 0.25
 const SPARES: int = 2 ## hidden views kept ready of each model
 const STAGE_BUDGET: int = 2000 ## us of a step spent on looking for stages
@@ -1595,7 +1596,11 @@ func _update_parked_views(eye: Vector3, delta: float) -> void:
 	var nearest: TrafficVehicle = null
 	var reach: float = BodaStages.SHOWN * BodaStages.SHOWN
 	var hide_at: float = BodaStages.SHOWN + 30.0
+	var frame: int = Engine.get_process_frames()
 	for v: TrafficVehicle in parked:
+		# One that stands there looks the same from frame to frame: now and then will do for its lamps.
+		if v.view != null and v.down < 0.0 and (frame + v.id) % PARKED_LOOK != 0:
+			continue
 		if v.down >= 0.0:
 			v.down += delta
 		var distance_sq: float = eye.distance_squared_to(v.position)
@@ -1607,7 +1612,7 @@ func _update_parked_views(eye: Vector3, delta: float) -> void:
 			v.view.queue_free()
 			v.view = null
 		else:
-			(v.view as VehicleView).show_vehicle(v, sqrt(distance_sq), Vector3.ZERO, delta)
+			(v.view as VehicleView).show_vehicle(v, sqrt(distance_sq), Vector3.ZERO, delta if v.down >= 0.0 else delta * PARKED_LOOK)
 	if nearest != null and is_inside_tree() and not BodaMeshes.baking():
 		_show(nearest)
 		(nearest.view as VehicleView).show_vehicle(nearest, sqrt(reach), Vector3.ZERO, delta)

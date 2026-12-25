@@ -26,6 +26,7 @@ const WEARS: Dictionary = {
 }
 ## Hair as it grows is nearly black; these have theirs lighter.
 const TINTS: Dictionary = {"woman": Color(1.7, 1.55, 1.5), "woman3": Color(1.15, 1.05, 1.0), "woman5": Color(2.3, 1.4, 0.95), "woman6": Color(1.9, 1.55, 1.35), "woman7": Color(1.45, 1.2, 1.1), "man3": Color(1.25, 1.1, 1.0), "man5": Color(2.3, 2.15, 2.0)}
+const TURNS: int = 8 ## poses a frame, of people who are not close by
 const LIMBS: Array[Array] = [["LeftUpperLeg", "LeftLowerLeg", "LeftFoot", "LeftToes", "LeftUpperArm", "LeftLowerArm", "LeftHand"],
 	["RightUpperLeg", "RightLowerLeg", "RightFoot", "RightToes", "RightUpperArm", "RightLowerArm", "RightHand"]]
 
@@ -63,6 +64,8 @@ var _bloody: ShaderMaterial
 var _skirt: SkirtCloth
 
 var _bones: Dictionary = {} # bone -> [index, parent's name, rest in the figure's space, its turn, own rest place]
+static var _turn_frame: int = -1 ## the frame _turns_taken counts for
+static var _turns_taken: int = 0
 var _late: float = 0.0
 
 static var _looks: Dictionary = {}
@@ -314,9 +317,22 @@ func _process(delta: float) -> void:
 		wait = 0.3 if away >= 45.0 or not sitting else 0.05
 	elif away > 7.0 and gait < 0.05 and absf(turning) < 0.05 and motion.drift == Vector3.ZERO and not swimming and not sitting:
 		wait = 0.03 # the feet stay where they are: half the poses are enough
-	if _late >= wait:
+	if _late >= wait and (wait == 0.0 or takes_turn(_late > wait * 2.0)):
 		pose(_late)
 		_late = 0.0
+
+
+## Whether somebody who need not be posed every frame may be now. Only so many are in one frame, or a
+## crowd that began together would all move in the same one and leave the next ones empty.
+static func takes_turn(overdue: bool) -> bool:
+	var frame: int = Engine.get_process_frames()
+	if frame != _turn_frame:
+		_turn_frame = frame
+		_turns_taken = 0
+	if _turns_taken >= TURNS and not overdue:
+		return false
+	_turns_taken += 1
+	return true
 
 
 func pose(delta: float) -> void:

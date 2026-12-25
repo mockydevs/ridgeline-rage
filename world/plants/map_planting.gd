@@ -270,6 +270,11 @@ static func _lengths(points: PackedVector3Array) -> PackedFloat32Array:
 
 # Tiles.
 
+## The tile of a PlantStreamer: x, z, and 1 for a big one or 0 for a small one.
+func tile(key: Vector3i) -> Dictionary:
+	return big_tile(Vector2i(key.x, key.y)) if key.z == 1 else small_tile(Vector2i(key.x, key.y))
+
+
 ## Trees, bush, shrubs and boulders of one big tile. Returns {cells: cell -> {key -> buffer},
 ## cards: class -> buffer, far: key -> buffer (kinds whose far level is a mesh),
 ## solids: [kind, Transform3D], bounds: AABB}.
