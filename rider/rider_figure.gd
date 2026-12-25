@@ -58,6 +58,7 @@ var _stand_lag: float = 0.0
 var _absorb_speed: float = 0.0
 var _pitch: float = 0.0
 var _pitch_rate: float = 0.0
+var _front_up: float = 0.0 ## s the front wheel has been off the ground with the rear one on it
 var _jolt: Vector3 = Vector3.ZERO
 var _wind: float = 0.0
 var _curl: PackedFloat32Array = [1.0, 1.0] ## how closed each hand is
@@ -475,9 +476,14 @@ func _think(dt: float) -> void:
 	var weight: float = clampf(input.weight, -1.0, 1.0) if input != null else 0.0
 
 	# A wheel in the air and the nose up on the other is a wheelie; both wheels on a slope is a climb or a drop.
+	# A front wheel that only skips over a crest is neither.
+	if bike.front_wheel.contact:
+		_front_up = 0.0
+	elif bike.rear_wheel.contact:
+		_front_up += dt
 	var wheelie: float = 0.0
 	if not airborne and bike.rear_wheel.contact and not bike.front_wheel.contact:
-		wheelie = smoothstep(0.1, 0.28, pitch) * moving
+		wheelie = smoothstep(0.1, 0.28, pitch) * smoothstep(0.2, 0.45, _front_up) * moving
 	var climb: float = 0.0 if airborne else smoothstep(0.17, 0.4, pitch) * moving * (1.0 - wheelie)
 	var descent: float = 0.0 if airborne else smoothstep(0.15, 0.36, -pitch) * moving
 	# The face of a jump: the nose swings up fast at speed.
@@ -554,6 +560,8 @@ func _think(dt: float) -> void:
 			_absorb_speed += (ABSORB_STIFFNESS * (absorb - intent.absorb) - ABSORB_DAMPING * _absorb_speed) * h
 			intent.absorb = clampf(intent.absorb + _absorb_speed * h, -0.19, 0.07)
 
+	# As far as none of these shows, a body lets the bike rock beneath it. Inertia does not wait: no easing.
+	intent.tilt = clampf(pitch, -0.4, 0.4) * (1.0 - intent.wheelie) * (1.0 - intent.climb) * (1.0 - intent.descent) * moving
 	# Already eased by the bike, and nothing while it flies or lies.
 	intent.save = bike.balance.saving * bike.balance.saving_side
 	intent.upright = _upright * (1.0 - intent.stand)

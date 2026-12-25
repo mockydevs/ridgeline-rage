@@ -63,6 +63,7 @@ class Intent extends RefCounted:
 	var sole_to: Vector3 = Vector3.RIGHT
 	var hip_slide: float = 0.0 ## m the hips have moved across the seat, right positive
 	var wheelie: float = 0.0
+	var tilt: float = 0.0 ## rad the bike's nose has come up under a body that stays as it was
 	var climb: float = 0.0 ## steep way up
 	var descent: float = 0.0 ## steep way down
 	var takeoff: float = 0.0 ## compressing for a take-off
@@ -263,6 +264,8 @@ func solve(intent: Intent, mounts: Mounts) -> void:
 	pitch = lerpf(pitch, slope + 0.75, intent.climb)
 	pitch = lerpf(pitch, 0.35, intent.descent)
 	pitch = lerpf(pitch, 0.6, intent.flight)
+	# The bike pitches under a trunk that does not.
+	pitch += intent.tilt * lerpf(0.35, 1.0, intent.stand)
 	# Landings are taken in the back and elbows as well as the knees.
 	pitch += 0.12 * intent.takeoff + maxf(-intent.absorb, 0.0) * 1.6
 	var roll: float = clampf(-intent.chest_lean * lerpf(0.24, 0.42, intent.stand), -0.28, 0.28)
@@ -276,6 +279,8 @@ func solve(intent: Intent, mounts: Mounts) -> void:
 	var near: float = lerpf(lerpf(relaxed, 0.86, braced), 0.38, maxf(intent.climb, clampf(-intent.absorb * 7.0, 0.0, 1.0)))
 	# Elbows that stick out leave the chest room to come down to the bars.
 	near = lerpf(near, minf(near, 0.52), press)
+	# The arms fold as the bars come up and stretch as they drop away: the chest stays where it is.
+	near = lerpf(near, clampf(near - 1.05 * intent.tilt, 0.43, 0.86), intent.stand)
 	# A wheelie hangs off all but straight arms.
 	near = lerpf(near, 0.92, intent.wheelie)
 	var far: float = lerpf(0.9, 0.96, braced)
@@ -388,6 +393,8 @@ func _place_hips(intent: Intent, mounts: Mounts, feet: Array[Vector3]) -> Vector
 	standing.y -= (-0.03 * intent.wheelie + 0.14 * intent.descent + 0.07 * intent.climb + 0.13 * intent.takeoff + 0.045 * intent.flight) * size
 	seated.z += (0.12 * intent.wheelie - 0.12 * intent.climb + 0.14 * intent.descent + 0.04 * maxf(intent.upright, 0.0) + 0.04 * minf(intent.upright, 0.0)) * size
 
+	# Over the pegs as gravity has it, whichever way the bike points.
+	standing = Vector3(0.0, peg.y, peg.z) + Basis(Vector3.RIGHT, -intent.tilt * 0.95) * (standing - Vector3(0.0, peg.y, peg.z))
 	var hips: Vector3 = seated.lerp(standing, smoothstep(0.0, 1.0, intent.stand))
 	# Out over the outside peg in corners.
 	hips.x -= sin(clampf(intent.lean, -0.9, 0.9)) * lerpf(0.03, 0.09, intent.stand)
@@ -514,6 +521,8 @@ func _arm(side: int, s: float, wrist: Vector3, intent: Intent) -> void:
 	var drop: float = (joint[upper].y - wrist.y) / size
 	raise -= 1.3 * smoothstep(0.42, 0.12, drop)
 	raise += 0.2 * intent.press * (1.0 - 0.75 * intent.stand)
+	# Folded far, high elbows would look like wings.
+	raise -= 3.0 * maxf(intent.tilt, 0.0) * intent.stand
 	# Outside elbow high through a fast corner.
 	raise += 0.6 * clampf(-intent.corner * s, 0.0, 1.0)
 	# Elbows out to wrestle the bars through a save, the outside one most.
