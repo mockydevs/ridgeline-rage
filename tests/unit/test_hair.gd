@@ -63,6 +63,10 @@ func test_in_a_fast_boat_it_does_not_stand_out() -> void:
 	var hair: HairSwing = _swing(one)
 	hair.set_process(false)
 	one.sitting = true
+	# Dropping onto the seat throws the hair about as well: that is not the wind.
+	for i: int in 90:
+		one.pose(STEP)
+		hair._process(STEP)
 	var most: float = 0.0
 	for i: int in 240:
 		one.position.z -= minf(i * 0.1, 14.0) * STEP

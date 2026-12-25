@@ -132,7 +132,15 @@ func test_rocking_is_not_rough_ground() -> void:
 
 ## Over bumps the bike pitches; a standing rider's head and hips keep their place over the pegs.
 func test_the_bike_pitches_under_a_standing_rider() -> void:
+	# Everybody holds themselves a little differently.
+	for who: int in 6:
+		_stand_through_pitching(who * 37)
+
+
+func _stand_through_pitching(temperament: int) -> void:
 	var rig: Rig = Rig.new(self, &"savanna_450")
+	rig.figure.temperament = temperament
+	rig.figure.on_respawn()
 	_ride(rig, 9.0, 0.0, 0.0, true, true, 0.0, 0.0)
 	var intent: RiderPose.Intent = rig.figure.intent
 	intent.stand = 1.0
@@ -146,9 +154,10 @@ func test_the_bike_pitches_under_a_standing_rider() -> void:
 		var trunk: Vector3 = up * (pose.joint[RiderPose.NECK] - pose.joint[RiderPose.HIPS])
 		heads.append(-(up * (pose.joint[RiderPose.HEAD] - rig.figure._mounts.pegs[0])).z)
 		trunks.append(atan2(-trunk.z, trunk.y))
-		check(pose.palm_point(0).distance_to(rig.figure._mounts.grips[0].origin) < 0.015, "holds on at %.2f" % pitch)
-		var elbow: Vector3 = up * (pose.joint[RiderPose.L_LOWER_ARM] - pose.joint[RiderPose.L_UPPER_ARM])
-		check(elbow.y < -0.02, "no wings at %.2f: elbow %.2f m above the shoulder" % [pitch, elbow.y])
+		for side: int in 2:
+			check(pose.palm_point(side).distance_to(rig.figure._mounts.grips[side].origin) < 0.015, "%d holds on at %.2f" % [temperament, pitch])
+			var elbow: Vector3 = up * (pose.joint[RiderPose.L_LOWER_ARM + side] - pose.joint[RiderPose.L_UPPER_ARM + side])
+			check(elbow.y < -0.02, "%d no wings at %.2f: elbow %.2f m above the shoulder" % [temperament, pitch, elbow.y])
 	# Rocking with the bike the head would go 0.55 m to and fro.
 	check(heads.max() - heads.min() < 0.2, "the head stays over the pegs: %s" % [heads])
 	check(trunks.max() - trunks.min() < 0.2, "the trunk keeps its angle: %s" % [trunks])

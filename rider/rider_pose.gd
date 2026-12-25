@@ -522,7 +522,7 @@ func _arm(side: int, s: float, wrist: Vector3, intent: Intent) -> void:
 	raise -= 1.3 * smoothstep(0.42, 0.12, drop)
 	raise += 0.2 * intent.press * (1.0 - 0.75 * intent.stand)
 	# Folded far, high elbows would look like wings.
-	raise -= 3.0 * maxf(intent.tilt, 0.0) * intent.stand
+	raise -= 6.0 * maxf(intent.tilt, 0.0) * intent.stand
 	# Outside elbow high through a fast corner.
 	raise += 0.6 * clampf(-intent.corner * s, 0.0, 1.0)
 	# Elbows out to wrestle the bars through a save, the outside one most.
