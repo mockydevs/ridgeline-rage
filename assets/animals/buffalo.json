@@ -173,12 +173,12 @@
   "near": 35900,
   "vfar": 150
  },
- "painted": "d541fbb371e6fd90e25bd38f99d3e97e",
+ "painted": "afa960c061cd37830c5693bfc89fc664",
  "sizes": {
   "belly_height": 0.651,
   "body_length": 2.728,
   "head_length": 0.568,
-  "shoulder_height": 1.548
+  "shoulder_height": 1.556
  },
  "soles": {
   "LF": [
@@ -204,8 +204,8 @@
  },
  "sources": {
   "assemble.py": "3746b75e5d0ecde2ff16ed1e58703868",
-  "buffalo.py": "6c55f42e6a1b0628fb11ec0ea77642f7",
-  "buffalo_coat.py": "0d284523965d83b83841e5d958cf487f",
+  "buffalo.py": "6aa2d6a71affd2d9b06c3656e665be5d",
+  "buffalo_coat.py": "257ce3dc7665353dd0e16c0195e01081",
   "buffalo_motion.py": "93156a1453eb5ea2eceb702d6446dbdf",
   "build.py": "eacfc367374f219a4c47ce39c8562923",
   "checks.py": "f96688418f351ea8e6ab3ffeed28fa41",
