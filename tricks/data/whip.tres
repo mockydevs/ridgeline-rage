@@ -1,0 +1,28 @@
+[gd_resource type="Resource" script_class="TrickDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://tricks/trick_def.gd" id="1_td"]
+
+[resource]
+script = ExtResource("1_td")
+id = &"whip"
+display_name = "Whip"
+tier = "medium"
+direction = Vector2(0.707107, 0.707107)
+min_air_time = 0.9
+phase_out_s = 0.22
+phase_back_s = 0.24
+base_points = 230.0
+points_per_second = 280.0
+bike_weight_bonus = 0.35
+key_poses = Array[Dictionary]([{
+"bar_turn_deg": -24.0,
+"bike_whip_deg": 38.0,
+"left_foot": Vector3(0, 0, 0),
+"left_hand": Vector3(0, 0, 0),
+"pelvis_offset": Vector3(-0.12, 0.06, 0.04),
+"phase": "hold",
+"right_foot": Vector3(0, 0, 0),
+"right_hand": Vector3(0, 0, 0),
+"torso_pitch_deg": -6.0,
+"torso_roll_deg": 18.0
+}])
