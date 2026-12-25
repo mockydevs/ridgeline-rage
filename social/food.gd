@@ -16,18 +16,13 @@ const WHOLE: Dictionary = {
 ## Handed over the same way, but put away and not eaten.
 const KEPT: Array[StringName] = [&"note", &"clothes"]
 const SERVED: Array[StringName] = [&"kachumbari", &"ugali", &"omena", &"tilapia", &"clothes"] ## eaten from a dish with the fingers
+## The part of the goods' picture on each, the same as on the tables of the stalls.
+const SKINS: Dictionary = {&"tomato": &"tomato", &"orange": &"orange", &"mango": &"mango", &"maize": &"roast", &"tilapia": &"fried"}
 
-static var _paint: StandardMaterial3D
 
-
+## One material for all food: what has no places in the picture looks at its white corner.
 static func paint() -> StandardMaterial3D:
-	if _paint == null:
-		_paint = StandardMaterial3D.new()
-		_paint.vertex_color_use_as_albedo = true
-		_paint.vertex_color_is_srgb = true
-		_paint.roughness = 0.5
-		_paint.cull_mode = BaseMaterial3D.CULL_DISABLED
-	return _paint
+	return MarketAtlas.goods_material()
 
 
 static func is_long(what: StringName) -> bool:
@@ -54,10 +49,17 @@ static func bite_at(what: StringName, n: int) -> float:
 
 
 ## A whole thing after some bites.
-## rough: with fewer corners, for a table full of them.
+## rough: with fewer corners.
 static func whole(what: StringName, bitten: int, rough: bool = false) -> ArrayMesh:
 	if what == &"note":
 		return _note()
+	var rings: int = 16 if rough else (36 if what == &"tilapia" else 28)
+	var parts: int = 12 if rough else (28 if what == &"tilapia" else 24)
+	return model(what, bitten, rings, parts, SKINS[what])
+
+
+## The same with any number of corners and any skin of the goods' picture. The stalls use it too.
+static func model(what: StringName, bitten: int, rings: int, parts: int, skin: StringName) -> ArrayMesh:
 	var kind: Dictionary = WHOLE[what]
 	var size: Vector3 = kind["size"]
 	var holes: Array[Vector4] = []
@@ -67,59 +69,110 @@ static func whole(what: StringName, bitten: int, rough: bool = false) -> ArrayMe
 		holes.append(Vector4(along, [0.1, -0.2, 0.35, 0.0][n % 4] * size.y, size.z * (0.95 if (is_long(what) or what == &"tilapia") else 0.9 - 0.25 * (n / 2)), wide))
 	var tool := SurfaceTool.new()
 	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var rings: int = 32 if rough else (72 if what == &"tilapia" else 28)
-	var parts: int = 16 if rough else (36 if what == &"tilapia" else 24)
+	var picture: Rect2 = MarketAtlas.goods(skin)
 	for ring: int in rings:
 		for part: int in parts:
 			for step: Vector2i in [Vector2i(0, 0), Vector2i(1, 1), Vector2i(1, 0), Vector2i(0, 0), Vector2i(0, 1), Vector2i(1, 1)]:
-				_put(tool, what, kind, float(ring + step.x) / rings * 2.0 - 1.0, TAU * (part + step.y) / parts, holes)
+				_put(tool, what, kind, picture, float(ring + step.x) / rings * 2.0 - 1.0, float(part + step.y) / parts, holes)
+	if what == &"tilapia" and rings >= 8:
+		_fins(tool, size, picture, maxi(rings / 4, 2))
+	elif what == &"tomato":
+		_calyx(tool, size)
 	tool.generate_normals()
+	tool.generate_tangents()
 	return tool.commit()
 
 
-static func _put(tool: SurfaceTool, what: StringName, kind: Dictionary, u: float, turn: float, holes: Array[Vector4]) -> void:
+static func _put(tool: SurfaceTool, what: StringName, kind: Dictionary, picture: Rect2, u: float, round_the: float, holes: Array[Vector4]) -> void:
 	var size: Vector3 = kind["size"]
-	var colour: Color = kind["skin"]
+	var turn: float = TAU * round_the
 	var round_: float = sqrt(maxf(1.0 - u * u, 0.0))
 	var tall: float = round_
 	var deep: float = round_
+	var x: float = u
+	var middle: float = 0.0
+	var place := Vector2(round_the, (u + 1.0) * 0.5)
 	match what:
 		&"maize":
 			tall = pow(maxf(1.0 - pow(absf(u), 6.0), 0.0), 0.5) * (1.0 - 0.18 * maxf(u, 0.0))
 			tall *= 1.0 + 0.05 * sin(u * 46.0) * sin(turn * 12.0)
 			deep = tall
-			colour = colour.darkened(0.55 * smoothstep(0.55, 0.9, sin(u * 9.0 + turn * 2.0) * 0.5 + 0.5)) # roasted
+			place = Vector2((u + 1.0) * 0.5, round_the)
 		&"tilapia":
-			var body: float = sqrt(maxf(1.0 - pow((u + 0.22) / 0.78, 2.0), 0.0))
-			var tail: float = smoothstep(0.50, 0.95, u) * 1.05
-			tall = maxf(body, maxf(tail, 0.16)) * float(absf(u) < 0.999)
-			deep = maxf(body, 0.10) * float(absf(u) < 0.999)
-			var high: float = cos(turn) * tall
-			colour = colour.lightened(0.14 * (0.5 + 0.5 * sin(u * 70.0) * sin(turn * 7.0)))
-			# Thin fins along the back and under the belly, with rays.
-			if absf(cos(turn)) > 0.97 and u > -0.55 and u < 0.42:
-				tall += (0.34 if cos(turn) > 0.0 else 0.16) * sqrt(maxf(1.0 - pow((u + 0.06) / 0.48, 2.0), 0.0))
-				colour = colour.darkened(0.45 + 0.15 * sin(u * 120.0))
-			elif u > 0.55:
-				colour = colour.darkened(0.40 + 0.15 * sin(high * 40.0))
-			elif absf(u + 0.62) < 0.022 and absf(high) < 0.55:
-				colour = colour.darkened(0.6) # the gill
-			elif Vector2((u + 0.80) * size.x, (high - 0.18) * size.y).length() < 0.0065:
-				colour = Color(0.90, 0.88, 0.80) # the eye, white from the frying
-			else:
-				for cut: float in [-0.35, -0.10, 0.15]:
-					if absf(u + high * 0.10 - cut) < 0.022 and absf(high) < 0.6:
-						colour = Color(0.86, 0.76, 0.58)
+			# The body ends at the narrow part before the tail.
+			x = lerpf(-1.0, 0.68, (u + 1.0) * 0.5)
+			tall = MarketAtlas.fish_half(x) if u < 0.999 else 0.0
+			deep = tall * (1.0 - 0.62 * smoothstep(-0.1, 0.68, x))
 		&"mango":
-			colour = colour.lerp(Color(0.72, 0.22, 0.10), smoothstep(-0.3, 0.9, u) * 0.6)
-	var at := Vector3(u * size.x, cos(turn) * tall * size.y, sin(turn) * deep * size.z)
+			# Fuller on one side of the stalk, with a bent point.
+			tall *= 1.0 + 0.07 * u
+			middle = 0.10 * size.y * sin(u * 2.6)
+		&"orange", &"tomato":
+			x = u * (1.0 - 0.05 * pow(absf(u), 8.0))
+	var at := Vector3(x * size.x, cos(turn) * tall * size.y + middle, sin(turn) * deep * size.z)
+	if what == &"tilapia":
+		place = _side(at, size)
+	var colour := Color.WHITE
+	var inside: bool = false
 	for hole: Vector4 in holes:
 		var off: float = Vector2(at.x - hole.x, at.y - hole.y).length()
 		if off < hole.w and at.z > hole.z - sqrt(hole.w * hole.w - off * off) and at.z > -size.z * 0.55:
 			at.z = maxf(hole.z - sqrt(hole.w * hole.w - off * off), -size.z * 0.55)
 			colour = (kind["flesh"] as Color).darkened(0.12 * fposmod(off * 400.0, 1.0))
+			inside = true
 	tool.set_color(colour)
+	tool.set_uv(MarketAtlas.goods(&"white").get_center() if inside else picture.position + place * picture.size)
 	tool.add_vertex(at)
+
+
+## A fish's picture is its side.
+static func _side(at: Vector3, size: Vector3) -> Vector2:
+	return Vector2(clampf(at.x / size.x * 0.5 + 0.5, 0.0, 1.0), clampf(0.5 - at.y / (size.y * 2.8), 0.0, 1.0))
+
+
+## Back fin, belly fin, tail and the two at the sides: flat, with ragged edges.
+static func _fins(tool: SurfaceTool, size: Vector3, picture: Rect2, fine: int) -> void:
+	var sheet: Callable = func(columns: int, rows: int, shape: Callable) -> void:
+		for column: int in columns:
+			for row: int in rows:
+				for step: Vector2i in [Vector2i(0, 0), Vector2i(1, 1), Vector2i(1, 0), Vector2i(0, 0), Vector2i(0, 1), Vector2i(1, 1)]:
+					var at: Vector3 = (shape.call(float(column + step.x) / columns, float(row + step.y) / rows, column + step.x) as Vector3) * size
+					tool.set_color(Color.WHITE)
+					tool.set_uv(picture.position + _side(at, size) * picture.size)
+					tool.add_vertex(at)
+	sheet.call(fine * 2, 1, func(s: float, v: float, n: int) -> Vector3:
+		var x: float = lerpf(-0.45, 0.52, s)
+		var up: float = 0.40 * pow(sin(PI * clampf(s, 0.04, 0.96)), 0.45) * (1.0 - 0.22 * (n % 2))
+		return Vector3(x + v * 0.08, MarketAtlas.fish_half(x) - 0.06 + v * up, 0.0))
+	sheet.call(fine, 1, func(s: float, v: float, n: int) -> Vector3:
+		var x: float = lerpf(0.10, 0.56, s)
+		return Vector3(x + v * 0.10, -MarketAtlas.fish_half(x) + 0.05 - v * 0.30 * sin(PI * clampf(s, 0.08, 0.92)) * (1.0 - 0.15 * (n % 2)), 0.0))
+	sheet.call(2, 4, func(s: float, v: float, _n: int) -> Vector3:
+		var w: float = v * 2.0 - 1.0
+		return Vector3(lerpf(0.62, 1.0 - 0.12 * (1.0 - absf(w)), s), w * lerpf(0.20, 0.98, s), 0.0))
+	for way: float in [-1.0, 1.0]:
+		sheet.call(2, 1, func(s: float, v: float, _n: int) -> Vector3:
+			return Vector3(lerpf(-0.42, -0.08, s), lerpf(-0.18, -0.55, s) - v * 0.28 * sin(PI * clampf(s, 0.1, 0.9)), way * (1.02 + 0.45 * s)))
+
+
+## The green star at the stalk of a tomato.
+static func _calyx(tool: SurfaceTool, size: Vector3) -> void:
+	var picture: Rect2 = MarketAtlas.goods(&"calyx")
+	for n: int in 5:
+		var turn: float = TAU * n / 5.0 + 0.3
+		var corners: Array[Vector3] = [Vector3(-1.04, 0.0, 0.0), Vector3(-0.90, cos(turn - 0.6) * 0.30, sin(turn - 0.6) * 0.30),
+			Vector3(-0.86, cos(turn) * 0.72, sin(turn) * 0.72), Vector3(-0.90, cos(turn + 0.6) * 0.30, sin(turn + 0.6) * 0.30)]
+		for k: int in [0, 1, 2, 0, 2, 3]:
+			tool.set_color(Color.WHITE)
+			tool.set_uv(picture.position + Vector2(k * 0.3, k * 0.25) * picture.size)
+			tool.add_vertex(corners[k] * size + Vector3(-0.001 * float(k != 0), 0.0, 0.0))
+	for n: int in 4:
+		var turn: float = TAU * n / 4.0
+		var next: float = TAU * (n + 1) / 4.0
+		for corner: Vector3 in [Vector3(-1.03, cos(turn) * 0.10, sin(turn) * 0.10), Vector3(-1.03, cos(next) * 0.10, sin(next) * 0.10), Vector3(-1.30, 0.08, 0.05)]:
+			tool.set_color(Color.WHITE)
+			tool.set_uv(picture.get_center())
+			tool.add_vertex(corner * size)
 
 
 ## Money of no real country: a plain sheet with a lighter border, bent a little.
