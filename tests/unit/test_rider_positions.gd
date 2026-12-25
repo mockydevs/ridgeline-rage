@@ -128,3 +128,41 @@ func test_rocking_is_not_rough_ground() -> void:
 		else:
 			check(most < 0.1, "stays seated as the bike rocks: %.2f" % most)
 		rig.free_all()
+
+
+## Over bumps the bike pitches; a standing rider's head and hips keep their place over the pegs.
+func test_the_bike_pitches_under_a_standing_rider() -> void:
+	var rig: Rig = Rig.new(self, &"savanna_450")
+	_ride(rig, 9.0, 0.0, 0.0, true, true, 0.0, 0.0)
+	var intent: RiderPose.Intent = rig.figure.intent
+	intent.stand = 1.0
+	var heads: Array[float] = []
+	var trunks: Array[float] = []
+	for pitch: float in [-0.2, 0.0, 0.25]:
+		intent.tilt = pitch
+		var pose: RiderPose = rig.figure.pose
+		pose.solve(intent, rig.figure._mounts)
+		var up := Basis(Vector3.RIGHT, pitch)
+		var trunk: Vector3 = up * (pose.joint[RiderPose.NECK] - pose.joint[RiderPose.HIPS])
+		heads.append(-(up * (pose.joint[RiderPose.HEAD] - rig.figure._mounts.pegs[0])).z)
+		trunks.append(atan2(-trunk.z, trunk.y))
+		check(pose.palm_point(0).distance_to(rig.figure._mounts.grips[0].origin) < 0.015, "holds on at %.2f" % pitch)
+		var elbow: Vector3 = up * (pose.joint[RiderPose.L_LOWER_ARM] - pose.joint[RiderPose.L_UPPER_ARM])
+		check(elbow.y < -0.02, "no wings at %.2f: elbow %.2f m above the shoulder" % [pitch, elbow.y])
+	# Rocking with the bike the head would go 0.55 m to and fro.
+	check(heads.max() - heads.min() < 0.2, "the head stays over the pegs: %s" % [heads])
+	check(trunks.max() - trunks.min() < 0.2, "the trunk keeps its angle: %s" % [trunks])
+	rig.free_all()
+
+
+func test_a_skipping_front_wheel_is_no_wheelie() -> void:
+	var rig: Rig = Rig.new(self, &"savanna_450")
+	_ride(rig, 9.0, 0.3, 0.0, true, true, 0.0, 0.0)
+	rig.bike.front_wheel.contact = false
+	for i: int in 9:
+		rig.figure.update_pose(1.0 / 60.0)
+	check(rig.figure.intent.wheelie < 0.05, "a moment off the ground: %.2f" % rig.figure.intent.wheelie)
+	for i: int in 60:
+		rig.figure.update_pose(1.0 / 60.0)
+	check(rig.figure.intent.wheelie > 0.8, "held up, it is one: %.2f" % rig.figure.intent.wheelie)
+	rig.free_all()

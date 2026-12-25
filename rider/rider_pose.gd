@@ -280,7 +280,7 @@ func solve(intent: Intent, mounts: Mounts) -> void:
 	# Elbows that stick out leave the chest room to come down to the bars.
 	near = lerpf(near, minf(near, 0.52), press)
 	# The arms fold as the bars come up and stretch as they drop away: the chest stays where it is.
-	near = lerpf(near, clampf(near - 1.05 * intent.tilt, 0.42, 0.86), intent.stand)
+	near = lerpf(near, clampf(near - 1.05 * intent.tilt, 0.43, 0.86), intent.stand)
 	# A wheelie hangs off all but straight arms.
 	near = lerpf(near, 0.92, intent.wheelie)
 	var far: float = lerpf(0.9, 0.96, braced)
@@ -521,7 +521,8 @@ func _arm(side: int, s: float, wrist: Vector3, intent: Intent) -> void:
 	var drop: float = (joint[upper].y - wrist.y) / size
 	raise -= 1.3 * smoothstep(0.42, 0.12, drop)
 	raise += 0.2 * intent.press * (1.0 - 0.75 * intent.stand)
-	raise += 1.2 * maxf(intent.tilt, 0.0) * intent.stand
+	# Folded far, high elbows would look like wings.
+	raise -= 1.9 * maxf(intent.tilt, 0.0) * intent.stand
 	# Outside elbow high through a fast corner.
 	raise += 0.6 * clampf(-intent.corner * s, 0.0, 1.0)
 	# Elbows out to wrestle the bars through a save, the outside one most.
