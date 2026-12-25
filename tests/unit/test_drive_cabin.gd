@@ -116,7 +116,7 @@ func test_the_road_ahead_is_not_covered() -> void:
 		var eye: Vector3 = drive.view_car.cabin.eye_at()
 		var base: float = -1.02 if id == &"saloon" else -1.19
 		var solid: Array = _triangles(drive, ["Cabin", "Fittings", "Outer", "DoorCabin", "DoorFittings", "DoorOuter", "SteeringWheel", "HandL", "HandR", "ArmUpperL",
-				"ArmUpperR", "ArmForeL", "ArmForeR", "Screen", "MirrorCentre", "Cluster", "StalkLeft", "StalkRight"])
+				"ArmUpperR", "ArmForeL", "ArmForeR", "Screen", "MirrorCentre", "Cluster", "StalkLeft", "StalkRight", "Beads"])
 		for down: float in [0.0, 2.0, 4.0, 6.0, 8.0]:
 			var run: float = 0.0
 			var widest: float = 0.0

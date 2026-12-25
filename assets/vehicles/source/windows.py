@@ -158,17 +158,6 @@ def rail_top(side_of, z):
     return min(side_of.high(z) + 0.028 + 0.030 * full, side_of.roof(z) - 0.028)
 
 
-def rail(m, side_of, side, mat):
-    """The roof's edge: one rounded moulding from the screen's post to the rear pillar."""
-    rings = []
-    for z in stations(side_of.front[1] + 0.12, side_of.end[0] + 0.01, 0.07):
-        y, top = side_of.high(z), rail_top(side_of, z)
-        rings.append([side_of.at(side, z, h, inset) for h, inset in
-                      ((y - 0.004, 0.004), (y - 0.001, RAIL - 0.012), (y + 0.010, RAIL - 0.002),
-                       (top - 0.008, RAIL - 0.004), (top + 0.002, RAIL - 0.016), (top + 0.010, 0.012), (top + 0.006, 0.0), (y + 0.004, 0.0))])
-    sweep(m, rings, mat)
-
-
 def pillar_inset(side_of, z, y):
     """Proud of the door cards below the sill, slimmer against the glass above."""
     t = max(0.0, min(1.0, (y - side_of.belt(z) + 0.04) / 0.08))

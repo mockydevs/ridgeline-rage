@@ -616,26 +616,31 @@ def front_posts(m, shell, lip):
             return [V(x*s,y,z) for x,y,z in row]
         lower, upper = pair(bottom), pair(top)
         out = V(s*.032, .018, -.022)
-        # up the screen and round in one curve into the roof's edge
-        z = upper[0].z + 0.17
-        turned = [sides.at(s, z, windows.rail_top(sides, z) - 0.004, windows.RAIL - 0.002),
-                  sides.at(s, z, sides.high(z) - 0.002, windows.RAIL)]
-        corner = sides.front[1] + 0.13
-        over = [upper[0], sides.at(s, corner, sides.high(corner) - 0.004, windows.RAIL)]
+        # One moulding from the cowl up the screen, round in one curve and back along the roof's edge to
+        # the rear pillar. Past the screen it stays under the headlining all the way, so that no line
+        # of the two cutting each other shows.
+        def edge(z):
+            return (sides.at(s, z, windows.rail_top(sides, z), windows.RAIL - 0.006) - V(0, 0.008, 0),
+                    sides.at(s, z, sides.high(z) - 0.002, windows.RAIL))
+        start = sides.front[1] + 0.25
+        corner = edge(sides.front[1] + 0.07)
+        turned = edge(start)
         bend = [lower]
-        for i in range(9):
-            t = i / 8.0
-            bend.append([low.lerp(up, 0.70).lerp(mid, t).lerp(mid.lerp(end, t), t)
-                         for low, up, mid, end in zip(lower, upper, over, turned)])
-        outs = [out.lerp(V(s*.030, .016, 0), max(0.0, i - 1) / 8.0) for i in range(len(bend))]
+        for i in range(11):
+            t = i / 10.0
+            bend.append([low.lerp(up, 0.68).lerp(mid, t).lerp(mid.lerp(end, t), t)
+                         for low, up, mid, end in zip(lower, upper, corner, turned)])
+        inward = V(s*.034, .012, 0)
+        outs = [out.lerp(inward, max(0.0, i - 1) / 10.0) for i in range(len(bend))]
+        for z in windows.stations(start, sides.end[0] + 0.01, 0.07)[1:]:
+            bend.append(list(edge(z)))
+            outs.append(inward)
         def section(a, b, o):
             d = (b-a).normalized()*.008
             return [a+o, a+o*.15, a+d, b-d, b+o*.15, b+o]
         windows.sweep(m, [section(a, b, o) for (a, b), o in zip(bend, outs)], soft("pillar"))
-        # the seals along its two edges: the inner one ends buried in the roof, the outer one runs
-        # round the bend with the post into the window's frame
+        # the screen's rubber runs on up past the bend into the headlining
         tube(m,[lower[0]+out*.15,upper[0]+out*.15,upper[0]+out*.15+V(s*.012,.03,.02)],.007,soft("rubber"))
-        tube(m,[lower[1]+out*.15]+[b+o*.15 for (_, b), o in zip(bend[::2], outs[::2])],.007,soft("rubber"))
         # A moulded triangular sail closes the lower corner against the door top.
         a = lower[1]
         c = a.lerp(upper[1], .31)
@@ -719,7 +724,6 @@ def side_trim(car, leaf, shell):
             part = leaf if own else car
             windows.frame(part, sides, s, opening, soft("rubber"))
             windows.sill(part, sides, s, opening, sill_colour, door_front + 0.03 if own else -9.0)
-        windows.rail(car, sides, s, soft("pillar"))
         windows.b_pillar(car, sides, s, soft("pillar"))
         windows.c_pillar(car, sides, s, soft("pillar"))
 
@@ -1252,29 +1256,43 @@ def floor_and_walls(m, shell):
             panel([(-wa, ya, a), (wa, ya, a), (wb, yb, b), (-wb, yb, b)], soft("cloth"), (0, 1, 0))
 
 
+def visor(m, shell, side, z0, z1):
+    """A sun visor folded up: a pad lying along the headlining, its back sunk into it all round, so
+    that no edge of it cuts through; the hinge along its front."""
+    def under(x, z, deep):
+        return V(side * x, shell.height(side * x, z) - deep, z)
+
+    rings = []
+    for x, short, thick in ((0.190, 0.022, 0.028), (0.198, 0.006, 0.037), (0.215, 0.0, 0.040), (0.29, 0.0, 0.040),
+                            (0.38, 0.0, 0.040), (0.455, 0.0, 0.040), (0.475, 0.008, 0.037), (0.485, 0.026, 0.028)):
+        a, b = z0 + short, z1 - short
+        zs = [a, a + 0.010] + [a + (b - a) * k / 4 for k in (1, 2, 3)] + [b - 0.010, b]
+        face = [under(x, v, thick - (0.007 if v in (a, b) else 0.0)) for v in zs]
+        back = [under(x, v, 0.012) for v in (b, (a + b) / 2, a)]
+        rings.append(face + back)
+    windows.sweep(m, rings, soft("head"))
+    rod(m, [tuple(under(x, z0 - 0.006, 0.030)) for x in (0.19, 0.29, 0.38, 0.45)], 0.005, gloss("gun"), 6)
+
+
 def overhead(m, shell):
     spec = shell.spec
     y, z = spec["visor"]
-    for x in (-0.36, 0.36):
-        slab(m, (x, y - 0.012, z + 0.05), 0.34, 0.14, 0.022, 0.05, soft("head"), rx(math.pi / 2 - 0.12))
-        rod(m, [(x - 0.19, y - 0.004, z - 0.02), (x + 0.13, y - 0.004, z - 0.02)], 0.006, gloss("gun"), 6)
+    for s in (-1, 1):
+        visor(m, shell, s, z - 0.02, z + 0.11)
     # the lamp and the holder of the mirror
     slab(m, (0, y + 0.005, z + 0.13), 0.16, 0.085, 0.024, 0.03, soft("pillar"), rx(math.pi / 2 - 0.1))
     slab(m, (0, y - 0.01, z + 0.13), 0.07, 0.04, 0.012, 0.016, gloss("white"), rx(math.pi / 2 - 0.1))
 
 
-def mirror_housing(m, shell):
-    """The centre mirror's shell and arm; its glass is a part of its own."""
+def beads(shell):
+    """(the beaded string under the inside mirror, its upper end): a part of its own, hung from that
+    point, so that the game can let it swing."""
     spec = shell.spec
     mi = spec["mirror"]
-    w, h = mi["size"]
+    h = mi["size"][1]
     rot = ry(mi["yaw"]) @ rx(-mi["tilt"])
     at = V(*mi["at"])
-    slab(m, at + rot @ V(0, 0, -0.018), w + 0.022, h + 0.022, 0.03, 0.03, gloss("piano"), rot)
-    top = spec["visor"][0]
-    z = mi["at"][2]
-    above = (shell.height(0.0, z - 0.04) or top + 0.04) - 0.04
-    rod(m, [at + rot @ V(0, 0, -0.035), V(at.x, above, z - 0.045)], 0.0095, soft("rubber"), 8)
+    m = Part()
     # a beaded string hanging from the arm, in the colours of the flag
     rng = random.Random(5)
     colours = ["red", "white", "black", "white", "green", "white", "yellow"]
@@ -1290,6 +1308,22 @@ def mirror_housing(m, shell):
     m.ball(end, (0.011, 0.014, 0.011), 10, 6, gloss("red"), none)
     for _ in range(9):
         tube(m, [end + V(0, -0.008, 0), end + V(rng.uniform(-0.012, 0.012), -0.045, rng.uniform(-0.012, 0.012))], 0.0016, soft("red"), 3)
+    m.verts = [v - start for v in m.verts]
+    return m, start
+
+
+def mirror_housing(m, shell):
+    """The centre mirror's shell and arm; its glass is a part of its own."""
+    spec = shell.spec
+    mi = spec["mirror"]
+    w, h = mi["size"]
+    rot = ry(mi["yaw"]) @ rx(-mi["tilt"])
+    at = V(*mi["at"])
+    slab(m, at + rot @ V(0, 0, -0.018), w + 0.022, h + 0.022, 0.03, 0.03, gloss("piano"), rot)
+    top = spec["visor"][0]
+    z = mi["at"][2]
+    above = (shell.height(0.0, z - 0.04) or top + 0.04) - 0.04
+    rod(m, [at + rot @ V(0, 0, -0.035), V(at.x, above, z - 0.045)], 0.0095, soft("rubber"), 8)
 
 
 def flag(m, shell):
@@ -1522,6 +1556,8 @@ def moving(shell):
     out["MirrorCentre"] = (rounded_glass(mi["size"][0], mi["size"][1], gloss("glass"), 0.024, True), mi["at"], (-mi["tilt"], mi["yaw"]))
     for name, (at, yaw) in mirror_places(shell).items():
         out[name] = (rounded_glass(0.165, 0.094, gloss("glass"), 0.014, True), tuple(at), (0.0, yaw))
+    string, top = beads(shell)
+    out["Beads"] = (string, tuple(top), (0.0, 0.0))
     up = spec["arm"][0]
     for name in ("R", "L"):
         out["ArmUpper" + name] = (limb(up, 0.050, 0.038, "sleeve"), (0, 0, 0), (0.0, 0.0))

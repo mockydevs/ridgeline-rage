@@ -109,7 +109,7 @@ func build(car: Car, lamps: CarLamps, skin: Color, body: String = "man") -> void
 	add_child(model)
 	for label: String in ["SteeringWheel", "NeedleSpeed", "NeedleRevs", "StalkLeft", "StalkRight", "GearLever",
 			"Handbrake", "MirrorCentre", "MirrorLeft", "MirrorRight", "Screen", "Cluster", "Cabin", "Fittings", "Outer", "Glass", "DoorCabin", "DoorFittings", "DoorOuter",
-			"ArmUpperL", "ArmUpperR"]:
+			"ArmUpperL", "ArmUpperR", "Beads"]:
 		var part: Node3D = model.find_child(label, true, false) as Node3D
 		_parts[label] = part
 		# as seen from the car, also for what hangs on the door
