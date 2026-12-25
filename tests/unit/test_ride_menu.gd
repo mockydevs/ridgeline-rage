@@ -64,7 +64,11 @@ func test_keyboard_chooses_the_map_and_free_ride() -> void:
 	var game: Game = await _start(path)
 	var menu: StartMenu = game.menu
 	check(menu != null and game.session == null and not game.garage.ui.root.visible, "opens on the start screen")
-	check(menu.map_id == MapCatalog.MAI_MAHIU and _focus(game) == menu.free_button, "Mai Mahiu offered first")
+	check(menu.map_id == MapCatalog.MAI_MAHIU and _focus(game) == menu.explore_button, "exploring is offered first, from Mai Mahiu")
+	for i: int in 5:
+		if _focus(game) != menu.free_button:
+			_key(game, KEY_DOWN)
+	check(_focus(game) == menu.free_button, "down past all choices to the quick ride")
 	check(menu.map_buttons[MapCatalog.MAI_MAHIU].text == "Mai Mahiu escarpment"
 			and menu.map_buttons[MapCatalog.TEST_PARK].text == "Test park", "named")
 
@@ -94,6 +98,9 @@ func test_gamepad_chooses_a_hard_race_and_it_is_remembered() -> void:
 	var path: String = _path("pad")
 	var game: Game = await _start(path)
 	var menu: StartMenu = game.menu
+	for i: int in 5:
+		if _focus(game) != menu.free_button:
+			_pad(game, JOY_BUTTON_DPAD_DOWN)
 	_pad(game, JOY_BUTTON_DPAD_UP)
 	for i: int in 3:
 		if _focus(game) != menu.skill_buttons[&"hard"]:
@@ -168,7 +175,7 @@ func test_old_and_damaged_profiles_load() -> void:
 	var game: Game = await _start(path)
 	check(game.profile.selected == &"nyati_650" and game.profile.assist == 2 and game.profile.rider.get("jersey") == "00ff00",
 			"nothing lost")
-	check(game.menu.map_id == MapCatalog.MAI_MAHIU and game.menu.mode == &"free" and game.menu.skill == &"normal", "offered")
+	check(game.menu.map_id == MapCatalog.MAI_MAHIU and game.menu.mode == PlayerProfile.EXPLORE and game.menu.skill == &"normal", "offered")
 	await _end(game)
 
 	file = FileAccess.open(path, FileAccess.WRITE)

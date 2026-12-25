@@ -73,7 +73,7 @@ func test_keyboard_chooses_the_saloon_and_drives() -> void:
 	check(menu.vehicle == PlayerProfile.MOTORBIKE and menu.race_button.visible, "the motorbike is offered first")
 	_walk(game, menu.vehicle_buttons[menu.vehicle], func() -> void:
 		var on: Control = _focus(game)
-		_key(game, KEY_LEFT if on in menu.vehicle_buttons.values() else KEY_UP))
+		_key(game, KEY_LEFT if on in menu.vehicle_buttons.values() else KEY_DOWN))
 	_walk(game, menu.vehicle_buttons[&"saloon"], _key.bind(game, KEY_RIGHT))
 	_key(game, KEY_ENTER)
 	check(menu.vehicle == &"saloon" and menu.free_button.text == "Drive", "saloon: the one way on is Drive")
@@ -94,7 +94,7 @@ func test_gamepad_chooses_the_pickup_and_the_bike_again() -> void:
 	var menu: StartMenu = game.menu
 	_walk(game, menu.vehicle_buttons[menu.vehicle], func() -> void:
 		var on: Control = _focus(game)
-		_pad(game, JOY_BUTTON_DPAD_LEFT if on in menu.vehicle_buttons.values() else JOY_BUTTON_DPAD_UP))
+		_pad(game, JOY_BUTTON_DPAD_LEFT if on in menu.vehicle_buttons.values() else JOY_BUTTON_DPAD_DOWN))
 	_walk(game, menu.vehicle_buttons[&"pickup"], _pad.bind(game, JOY_BUTTON_DPAD_RIGHT))
 	_pad(game, JOY_BUTTON_A)
 	_walk(game, menu.free_button, _pad.bind(game, JOY_BUTTON_DPAD_DOWN))

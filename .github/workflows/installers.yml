@@ -1,5 +1,6 @@
 name: installers
-# Builds the game people download, installs it on a clean Windows machine and rides every bike.
+# Builds the game people download for Windows, Mac and Linux, installs it on clean machines, rides every
+# bike, and puts the result of main on the download page.
 on:
   push:
     branches: [main]
@@ -10,7 +11,8 @@ permissions:
   contents: read
 concurrency:
   group: installers-${{ github.ref }}
-  cancel-in-progress: true
+  # On main a build runs to its end, or with many changes in a day none would ever reach the players.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 env:
   GODOT_URL: https://github.com/godotengine/godot-builds/releases/download/4.8-stable
   TEMPLATES_SHA512: 1a9f118018565249d83751c9278940b08c1c00bf5c02951a55741a122cefed497fe7178832ec3818b3887f7adab03b0e4f07b0526080325292d2a08679f7e307
@@ -81,6 +83,18 @@ jobs:
           grep -q "^SMOKE ok" /tmp/smoke.log
       - name: Pack the Linux build
         run: tar -czf "RidgelineRage-Linux-${{ steps.version.outputs.version }}.tar.gz" -C build --transform 's/^linux/RidgelineRage/' linux
+      - name: Build the Linux installer
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: bash installer/linux_deb.sh build/linux "$VERSION" "RidgelineRage-Linux-$VERSION.deb"
+      - name: Install it and ride every bike
+        run: |
+          sudo apt-get install -y "./RidgelineRage-Linux-${{ steps.version.outputs.version }}.deb"
+          ridgeline-rage --headless -- --smoke-test > /tmp/deb.log 2>&1 || true
+          grep -E "^SMOKE|ERROR" /tmp/deb.log | head -40
+          grep -q "^SMOKE ok" /tmp/deb.log
+          sudo apt-get remove -y ridgeline-rage
+          test ! -e /opt/ridgeline-rage/RidgelineRage.x86_64
       - uses: actions/upload-artifact@v4
         with:
           name: windows-files
@@ -89,7 +103,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: RidgelineRage-Linux
-          path: RidgelineRage-Linux-*.tar.gz
+          path: |
+            RidgelineRage-Linux-*.tar.gz
+            RidgelineRage-Linux-*.deb
           compression-level: 0
           retention-days: 30
   windows:
@@ -138,3 +154,143 @@ jobs:
           path: build/RidgelineRage-Setup-*.exe
           compression-level: 0
           retention-days: 30
+  mac-files:
+    # Apart from the others: Macs with Apple's own chips want the textures in another format, which takes long to make.
+    needs: export
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      VERSION: ${{ needs.export.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: List art files
+        run: git lfs ls-files -l | cut -d' ' -f1 | sort > .lfs-ids
+      - uses: actions/cache@v4
+        with:
+          path: .git/lfs
+          key: lfs-${{ hashFiles('.lfs-ids') }}
+          restore-keys: lfs-
+      - name: Get art files
+        run: git lfs pull
+      - name: Get Godot 4.8
+        run: |
+          curl -sSfL -o /tmp/godot.zip "$GODOT_URL/Godot_v4.8-stable_linux.x86_64.zip"
+          echo "df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  /tmp/godot.zip" | sha256sum -c -
+          unzip -q /tmp/godot.zip -d /tmp/godot
+          mv /tmp/godot/Godot_v4.8-stable_linux.x86_64 /tmp/godot/godot
+      - uses: actions/cache@v4
+        id: templates
+        with:
+          path: ~/.local/share/godot/export_templates/4.8.stable
+          key: godot-templates-4.8-stable-macos
+      - name: Get export templates
+        if: steps.templates.outputs.cache-hit != 'true'
+        run: |
+          curl -sSfL -o /tmp/templates.zip "$GODOT_URL/Godot_v4.8-stable_export_templates.tpz"
+          echo "$TEMPLATES_SHA512  /tmp/templates.zip" | sha512sum -c -
+          to=~/.local/share/godot/export_templates/4.8.stable
+          mkdir -p "$to"
+          unzip -q -j /tmp/templates.zip templates/version.txt templates/macos.zip -d "$to"
+          rm /tmp/templates.zip
+      - name: Set the version and the texture format
+        run: |
+          sed -i "s/^config\/version=.*/config\/version=\"$VERSION\"/" project.godot
+          sed -i 's/^\[rendering\]$/[rendering]\n\ntextures\/vram_compression\/import_etc2_astc=true/' project.godot
+          grep -q '^textures/vram_compression/import_etc2_astc=true' project.godot
+      - name: Export
+        run: |
+          mkdir -p build/macos
+          touch build/.gdignore
+          /tmp/godot/godot --headless --path . --import > /tmp/import.log 2>&1 || { cat /tmp/import.log; exit 1; }
+          /tmp/godot/godot --headless --path . --export-release macOS build/macos/RidgelineRage.zip 2>&1 | tee /tmp/export.log
+          if grep -E "SCRIPT ERROR|Parse Error|^ERROR" /tmp/export.log; then echo "ERRORS WHILE EXPORTING"; exit 1; fi
+          test -s build/macos/RidgelineRage.zip
+          /tmp/godot/godot --headless --path . --script res://installer/licences.gd -- "$PWD/build/macos/licences"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac-files
+          path: build/macos
+          compression-level: 0
+          retention-days: 1
+  mac:
+    needs: [export, mac-files]
+    runs-on: macos-15
+    timeout-minutes: 30
+    env:
+      VERSION: ${{ needs.export.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: mac-files
+          path: files
+      - name: Build the disk image
+        run: |
+          mkdir image
+          ditto -x -k files/RidgelineRage.zip image
+          app="$(ls -d image/*.app)"
+          # Not Apple's approval, which costs money: only the mark without which these Macs start nothing.
+          codesign --force --deep --sign - "$app"
+          codesign --verify --deep --strict "$app"
+          cp -R files/licences image/Licences
+          ln -s /Applications image/Applications
+          hdiutil create -volname "Ridgeline Rage" -srcfolder image -format UDZO -ov "RidgelineRage-Mac-$VERSION.dmg"
+      - name: Install it from the disk image and ride every bike
+        run: |
+          hdiutil attach "RidgelineRage-Mac-$VERSION.dmg" -mountpoint /tmp/disk -nobrowse -readonly
+          mkdir -p "$HOME/Applications"
+          cp -R /tmp/disk/*.app "$HOME/Applications/"
+          hdiutil detach /tmp/disk
+          run="$(find "$HOME"/Applications/*.app/Contents/MacOS -type f | head -1)"
+          "$run" --headless -- --smoke-test > smoke.log 2>&1 || true
+          grep -E "^SMOKE|ERROR|WARNING" smoke.log | head -80
+          if grep -qE "SCRIPT ERROR|^ERROR" smoke.log; then exit 1; fi
+          grep -q "^SMOKE ok" smoke.log
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RidgelineRage-Mac
+          path: RidgelineRage-Mac-*.dmg
+          compression-level: 0
+          retention-days: 30
+  release:
+    # What people download. Only builds of main that were installed and played on all three systems get here.
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: [export, windows, mac]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.export.outputs.version }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: RidgelineRage-*
+          path: all
+          merge-multiple: true
+      - name: Publish the installers
+        run: |
+          # The same names in every release, so that a link to the newest one never changes.
+          mkdir out
+          mv all/RidgelineRage-Setup-*.exe out/RidgelineRage-Windows-Setup.exe
+          mv all/RidgelineRage-Mac-*.dmg out/RidgelineRage-Mac.dmg
+          mv all/RidgelineRage-Linux-*.deb out/RidgelineRage-Linux.deb
+          mv all/RidgelineRage-Linux-*.tar.gz out/RidgelineRage-Linux.tar.gz
+          (cd out && sha256sum RidgelineRage-* > SHA256SUMS.txt && cat SHA256SUMS.txt)
+          cat > notes.md <<'NOTES'
+          **Early prototype.** Every time the game gets better, a new version appears here. Install it over the old one: your bikes, progress and settings are kept.
+
+          | Your computer | Download |
+          |---|---|
+          | Windows 10 or 11 | `RidgelineRage-Windows-Setup.exe` |
+          | Mac with an Apple chip (M1 or newer) | `RidgelineRage-Mac.dmg` |
+          | Ubuntu, Debian, Mint | `RidgelineRage-Linux.deb` |
+          | Other Linux | `RidgelineRage-Linux.tar.gz` |
+
+          The installers are not signed yet, so Windows and macOS warn you the first time. [How to start it anyway](https://github.com/mockydevs/ridgeline-rage#play-it).
+          NOTES
+          # Hidden until every file is there; only then does it become the newest.
+          gh release delete "v$VERSION" --yes --cleanup-tag 2>/dev/null || true
+          gh release create "v$VERSION" out/* --draft --target "$GITHUB_SHA" --title "Ridgeline Rage $VERSION" --notes-file notes.md --generate-notes
+          gh release edit "v$VERSION" --draft=false --latest

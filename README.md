@@ -25,15 +25,26 @@ An open-world adventure in Kenya. Ride, drive and explore real places, from the 
 - Map packs that anyone can make
 
 ## Play it
-Every change to the game builds a fresh Windows installer. You need a free GitHub account to download it for now.
+Free, and no account is needed. Every improvement to the game becomes a new version here by itself, after it has been installed and played by our test machines.
 
-1. Open the [latest installer builds](https://github.com/mockydevs/ridgeline-rage/actions/workflows/installers.yml?query=branch%3Amain+is%3Asuccess) and click the newest one.
-2. Under **Artifacts**, download **RidgelineRage-Windows-Setup** and unzip it.
-3. Run `RidgelineRage-Setup`. It needs no administrator password. To update, run a newer one: your bikes and settings are kept.
+| Your computer | Download the newest version |
+|---|---|
+| **Windows** 10 or 11, 64-bit | [**RidgelineRage-Windows-Setup.exe**](https://github.com/mockydevs/ridgeline-rage/releases/latest/download/RidgelineRage-Windows-Setup.exe) |
+| **Mac** with an Apple chip (M1 or newer) | [**RidgelineRage-Mac.dmg**](https://github.com/mockydevs/ridgeline-rage/releases/latest/download/RidgelineRage-Mac.dmg) |
+| **Linux**: Ubuntu, Debian, Mint | [**RidgelineRage-Linux.deb**](https://github.com/mockydevs/ridgeline-rage/releases/latest/download/RidgelineRage-Linux.deb) |
+| **Linux**: any other | [**RidgelineRage-Linux.tar.gz**](https://github.com/mockydevs/ridgeline-rage/releases/latest/download/RidgelineRage-Linux.tar.gz) |
 
-Windows may say it protected your PC, because the installer is not signed yet. Choose **More info**, then **Run anyway**.
+Each is about 400 MB. [All versions](https://github.com/mockydevs/ridgeline-rage/releases), with what changed.
 
-**You need** 64-bit Windows 10 or 11 and a graphics card that supports Vulkan or Direct3D 12. We build and test on an RTX 3050 laptop. There is a **RidgelineRage-Linux** download in the same place, which has had less testing. A macOS version will come later.
+**The first start.** The installers are not signed yet, so your computer warns you:
+- **Windows:** run the file. At "Windows protected your PC" choose **More info**, then **Run anyway**. It needs no administrator password.
+- **Mac:** open the file and drag the game onto **Applications**. Start it once and close the warning, then open **System Settings**, **Privacy & Security**, and choose **Open Anyway**.
+- **Ubuntu, Debian, Mint:** `sudo apt install ./RidgelineRage-Linux.deb` in the folder of the download. The game is then in your menu.
+- **Other Linux:** unpack the file and run `RidgelineRage.x86_64`.
+
+**To update,** install the newer version over the old one. Your bikes, progress and settings are kept.
+
+**You need** a graphics card that supports Vulkan, Direct3D 12 or Metal. We build and test on a Windows laptop with an RTX 3050. The Mac and Linux versions are started and ridden by test machines without a screen, but have been played much less by people: [tell us](https://github.com/mockydevs/ridgeline-rage/issues) how it runs on yours.
 
 ## Controls
 | | Keyboard | Gamepad |
