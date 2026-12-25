@@ -1,0 +1,190 @@
+extends TestCase
+## Realistic capabilities, ballistics, reload rules, and story loadout persistence for combat/weapons/.
+
+
+func test_catalog_completeness_and_fighting_md_baselines() -> void:
+	var all: Array[WeaponDef] = WeaponCatalog.all()
+	check(all.size() == 16, "expected 16 story weapons, got %d" % all.size())
+	var seen: Dictionary[StringName, bool] = {}
+	for def: WeaponDef in all:
+		check(def.id != &"" and not seen.has(def.id), "unique id: %s" % def.id)
+		seen[def.id] = true
+		check(not def.display_name.is_empty(), "%s has display name" % def.id)
+		check(not def.role.is_empty() and not def.where_from.is_empty() and not def.story_context.is_empty(),
+			"%s has story metadata" % def.id)
+		check_between(def.slot, 1, 4, "%s slot" % def.id)
+		check(not def.fire_modes.is_empty(), "%s has fire modes" % def.id)
+		check(def.damage > 0.0 and def.effective_range_m > 0.0 and def.max_range_m >= def.effective_range_m,
+			"%s positive valid damage and range" % def.id)
+		check(def.audible_radius_m > 0.0 and def.mass_kg >= 0.0, "%s valid acoustics and mass" % def.id)
+
+	var fists: WeaponDef = WeaponCatalog.lookup(&"fists")
+	check_near(fists.damage, 12.0, 0.01, "fists damage matches FIGHTING.md")
+	check_near(fists.shots_per_second(), 2.0, 0.05, "fists rate matches FIGHTING.md")
+	check_near(fists.reach_m, 1.0, 0.01, "fists reach matches FIGHTING.md")
+
+	var panga: WeaponDef = WeaponCatalog.lookup(&"panga")
+	var bakora: WeaponDef = WeaponCatalog.lookup(&"bakora")
+	check_near(panga.damage, 34.0, 0.01, "panga damage")
+	check_near(bakora.damage, 34.0, 0.01, "bakora damage")
+	check_near(panga.reach_m, 1.6, 0.01, "panga reach")
+	check(panga.is_bladed and panga.wound_depth > 0.5 and not bakora.is_bladed, "blade vs blunt wound flag")
+
+	var pistol: WeaponDef = WeaponCatalog.lookup(&"service_pistol")
+	check_near(pistol.damage, 25.0, 0.01, "pistol damage")
+	check(pistol.mag_capacity == 12, "pistol mag")
+	check_near(pistol.shots_per_second(), 3.0, 0.05, "pistol rate")
+	check_near(pistol.effective_range_m, 40.0, 0.01, "pistol range")
+
+	var rifle: WeaponDef = WeaponCatalog.lookup(&"service_rifle")
+	check_near(rifle.damage, 30.0, 0.01, "rifle damage")
+	check(rifle.mag_capacity == 30, "rifle mag")
+	check_near(rifle.shots_per_second(), 7.0, 0.05, "rifle rate")
+	check_near(rifle.effective_range_m, 150.0, 0.01, "rifle range")
+
+	var shotgun: WeaponDef = WeaponCatalog.lookup(&"pump_shotgun")
+	check(shotgun.pellets == 8 and is_equal_approx(shotgun.damage, 9.0), "shotgun 9x8 pellets")
+	check(shotgun.mag_capacity == 6, "shotgun tube")
+	check_near(shotgun.shots_per_second(), 1.0, 0.05, "shotgun rate")
+	check_near(shotgun.effective_range_m, 20.0, 0.01, "shotgun range")
+
+
+func test_realistic_capability_ordering() -> void:
+	var compact: WeaponDef = WeaponCatalog.lookup(&"compact_9mm")
+	var pistol: WeaponDef = WeaponCatalog.lookup(&"service_pistol")
+	var quiet: WeaponDef = WeaponCatalog.lookup(&"suppressed_pistol")
+	var smg: WeaponDef = WeaponCatalog.lookup(&"compact_smg")
+	var shotgun: WeaponDef = WeaponCatalog.lookup(&"pump_shotgun")
+	var rifle: WeaponDef = WeaponCatalog.lookup(&"service_rifle")
+	var marksman: WeaponDef = WeaponCatalog.lookup(&"marksman_rifle")
+	var flare: WeaponDef = WeaponCatalog.lookup(&"flare_pistol")
+
+	check(marksman.effective_range_m > rifle.effective_range_m
+		and rifle.effective_range_m > smg.effective_range_m
+		and smg.effective_range_m > pistol.effective_range_m
+		and pistol.effective_range_m > compact.effective_range_m
+		and compact.effective_range_m > shotgun.effective_range_m,
+		"effective range ordering matches weapon classes")
+	check(quiet.is_suppressed and quiet.audible_radius_m < pistol.audible_radius_m * 0.35,
+		"suppressed pistol is dramatically quieter")
+	check(marksman.muzzle_velocity_mps > pistol.muzzle_velocity_mps
+		and pistol.muzzle_velocity_mps > quiet.muzzle_velocity_mps
+		and quiet.muzzle_velocity_mps > flare.muzzle_velocity_mps,
+		"muzzle velocities reflect real classes")
+	check(not WeaponCatalog.lookup(&"pepper_spray").is_lethal
+		and not WeaponCatalog.lookup(&"shock_baton").is_lethal
+		and not flare.is_lethal,
+		"less-lethal and signal gear marked non-lethal")
+	check(marksman.point_blank_damage() * WeaponDef.zone_multiplier(WeaponDef.HitZone.HEAD) >= 100.0,
+		"marksman headshot downs an unarmored target")
+
+
+func test_ballistics_drop_falloff_zones_armor_and_penetration() -> void:
+	var pistol: WeaponDef = WeaponCatalog.lookup(&"service_pistol")
+	var rifle: WeaponDef = WeaponCatalog.lookup(&"service_rifle")
+	var marksman: WeaponDef = WeaponCatalog.lookup(&"marksman_rifle")
+	var shotgun: WeaponDef = WeaponCatalog.lookup(&"pump_shotgun")
+	var flare: WeaponDef = WeaponCatalog.lookup(&"flare_pistol")
+
+	var drop_rifle_150: float = Ballistics.drop_at(150.0, rifle.muzzle_velocity_mps, rifle.gravity_scale, rifle.bullet_drag)
+	var drop_pistol_40: float = Ballistics.drop_at(40.0, pistol.muzzle_velocity_mps, pistol.gravity_scale, pistol.bullet_drag)
+	var drop_flare_75: float = Ballistics.drop_at(75.0, flare.muzzle_velocity_mps, flare.gravity_scale, flare.bullet_drag)
+	check_between(drop_rifle_150, 0.12, 0.25, "5.56mm drop at 150 m")
+	check_between(drop_pistol_40, 0.04, 0.12, "9mm drop at 40 m")
+	check(drop_flare_75 > drop_rifle_150 * 6.0, "flare arcs steeply compared to rifle")
+	check(Ballistics.speed_at(100.0, rifle.muzzle_velocity_mps, rifle.bullet_drag) < rifle.muzzle_velocity_mps,
+		"drag decelerates projectile")
+
+	check_near(Ballistics.damage_at(rifle, 50.0, WeaponDef.HitZone.TORSO), 30.0, 0.01, "full damage before falloff")
+	check_near(Ballistics.damage_at(rifle, 50.0, WeaponDef.HitZone.HEAD), 60.0, 0.01, "head x2")
+	check_near(Ballistics.damage_at(rifle, 50.0, WeaponDef.HitZone.LEG), 18.0, 0.01, "leg x0.6")
+	check_near(Ballistics.damage_at(rifle, 260.0, WeaponDef.HitZone.TORSO), 15.0, 0.01, "min falloff at end")
+	check_near(Ballistics.damage_at(rifle, 501.0, WeaponDef.HitZone.TORSO), 0.0, 0.001, "zero past max range")
+
+	var dmg_marksman: float = Ballistics.damage_at(marksman, 100.0, WeaponDef.HitZone.TORSO, 0.6)
+	var dmg_pistol: float = Ballistics.damage_at(pistol, 20.0, WeaponDef.HitZone.TORSO, 0.6)
+	check(dmg_marksman / marksman.damage > dmg_pistol / pistol.damage, "rifle penetrates armor better than pistol")
+
+	check(bool(Ballistics.penetrates(rifle, &"glass", 0.02)["through"]), "rifle pierces glass")
+	check(bool(Ballistics.penetrates(rifle, &"wood", 0.08)["through"]), "rifle pierces thin wood")
+	check(not bool(Ballistics.penetrates(rifle, &"concrete", 0.12)["through"]), "concrete stops rifle")
+	check(not bool(Ballistics.penetrates(shotgun, &"sheet_metal", 0.06)["through"]), "sheet metal stops buckshot")
+	check(Ballistics.trace_shot(null, rifle, Vector3.ZERO, Vector3.FORWARD, 1).is_empty(), "null space trace safe")
+
+
+func test_weapon_state_reload_modes_spread_and_recoil() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 17
+
+	var pistol_st := WeaponState.new(WeaponCatalog.lookup(&"service_pistol"), true)
+	check(pistol_st.total_rounds() == 13, "pistol starts 12+1 loaded")
+	var hip_spread: float = pistol_st.current_spread_deg()
+	pistol_st.aiming = true
+	pistol_st.crouching = true
+	var ads_crouch_spread: float = pistol_st.current_spread_deg()
+	pistol_st.aiming = false
+	pistol_st.crouching = false
+	pistol_st.speed_mps = 5.5
+	var run_spread: float = pistol_st.current_spread_deg()
+	check(ads_crouch_spread < hip_spread and hip_spread < run_spread, "stance and running affect spread")
+
+	pistol_st.speed_mps = 0.0
+	var shot: Dictionary = pistol_st.try_fire(rng, Vector3.ZERO, Vector3.FORWARD)
+	check(bool(shot["ok"]) and (shot["rays"] as Array).size() == 1, "pistol fires one ray")
+	check(pistol_st.total_rounds() == 12, "pistol decrements loaded rounds")
+	check(pistol_st.recoil_pitch_deg > 0.0 and pistol_st.spread_bloom_deg > 0.0, "recoil and bloom applied")
+	check(pistol_st.start_reload(30), "tactical reload starts")
+	check(not pistol_st.reloading_empty, "tactical reload flag")
+	check(pistol_st.step(2.0, 30) == 1, "tactical reload tops mag back to 12+1")
+	check(pistol_st.total_rounds() == 13, "restored 12+1")
+
+	# Drain pistol completely -> empty reload takes longer and racks chamber.
+	while pistol_st.total_rounds() > 0:
+		pistol_st.step(1.0)
+		pistol_st.try_fire(rng, Vector3.ZERO, Vector3.FORWARD)
+	check(pistol_st.start_reload(12) and pistol_st.reloading_empty, "empty reload starts")
+	check(pistol_st.step(1.6, 12) == 0 and pistol_st.is_reloading, "empty reload slower than tactical")
+	check(pistol_st.step(0.6, 12) == 12 and pistol_st.total_rounds() == 12 and pistol_st.chambered, "empty reload loads and chambers")
+
+	# Shotgun fires 8 pellets and can interrupt shell-by-shell reload to fire.
+	var sg := WeaponState.new(WeaponCatalog.lookup(&"pump_shotgun"), false)
+	check(sg.start_reload(6), "empty shotgun starts shell reload")
+	check(sg.step(0.9, 6) == 1 and sg.total_rounds() == 1 and sg.is_reloading, "first shell chambered while continuing")
+	check(sg.can_fire(), "shell-by-shell reload can be interrupted when loaded")
+	var sg_shot: Dictionary = sg.try_fire(rng, Vector3.ZERO, Vector3.FORWARD)
+	check(bool(sg_shot["ok"]) and (sg_shot["rays"] as Array).size() == 8 and not sg.is_reloading, "shotgun fires 8 pellets and cancels reload")
+
+	# Select-fire SMG cycles modes.
+	var smg := WeaponState.new(WeaponCatalog.lookup(&"compact_smg"), true)
+	check(smg.current_mode() == WeaponDef.Mode.SEMI, "smg starts semi")
+	check(smg.cycle_fire_mode() == WeaponDef.Mode.BURST, "smg cycles burst")
+	check(smg.cycle_fire_mode() == WeaponDef.Mode.AUTO, "smg cycles auto")
+	check(smg.step(-1.0, 50) == 0, "negative dt is safe")
+
+
+func test_loadout_shared_ammo_capture_drop_and_save_roundtrip() -> void:
+	var loadout := WeaponLoadout.new()
+	check(loadout.has_weapon(&"fists") and loadout.active_id == &"fists", "starts with bare fists")
+	loadout.add_weapon(&"service_pistol", true, true)
+	loadout.add_weapon(&"compact_smg", false, true)
+	loadout.add_weapon(&"service_rifle", false, true)
+	check(loadout.add_ammo(&"9mm", 500) == WeaponCatalog.ammo_cap(&"9mm"), "ammo clamps to carry cap")
+	check(loadout.select_slot(2) == &"service_pistol", "select_slot picks sidearm")
+	check(loadout.select_slot(3) == &"compact_smg", "select_slot picks SMG")
+
+	var saved: Dictionary = loadout.to_dict()
+	var restored: WeaponLoadout = WeaponLoadout.from_dict(saved)
+	check(restored.has_weapon(&"service_pistol") and restored.is_bought(&"service_pistol"), "restores bought pistol")
+	check(restored.has_weapon(&"service_rifle") and not restored.is_bought(&"service_rifle"), "restores found rifle")
+	check(restored.reserve_for(&"9mm") == WeaponCatalog.ammo_cap(&"9mm"), "restores shared 9mm reserve")
+
+	var dropped: Array[StringName] = restored.remove_found_weapons()
+	check(dropped.has(&"compact_smg") and dropped.has(&"service_rifle"), "capture drops found island weapons")
+	check(restored.has_weapon(&"fists") and restored.has_weapon(&"service_pistol"), "bought weapon and fists survive capture")
+
+	var bad := WeaponLoadout.from_dict({
+		"active": "no_such_gun",
+		"weapons": {"service_pistol": {"mag": NAN, "mode": 99}, "bad_id": {}},
+		"ammo": {"9mm": -50, "12ga": INF},
+	})
+	check(bad.active_id == &"fists" and bad.reserve_for(&"9mm") == 0, "corrupt save payload safely ignored")
