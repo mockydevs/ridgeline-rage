@@ -515,7 +515,7 @@ func _live(walker: Passer, delta: float, eye: Vector3) -> void:
 
 
 func _is_hurt(walker: Passer) -> bool:
-	return walker.real >= 0 and (_reactions[walker.real].dead or _reactions[walker.real].wounded != null)
+	return walker.real >= 0 and (_reactions[walker.real].dead or _reactions[walker.real].wounded != null or _reactions[walker.real].broken != "")
 
 
 ## The nearest of them in front of a blow, or null.

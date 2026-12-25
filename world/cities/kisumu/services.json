@@ -1,0 +1,31 @@
+{
+	"note": "Real places in the middle of Kisumu, each at its own building. 'house' is a point inside the building in the map's metres. Where: OpenStreetMap (ODbL) unless 'source' says otherwise. Names only, in plain letters: no logo, and nobody named here has anything to do with this game.",
+	"places": [
+		{"id": "county_referral", "name": "KISUMU COUNTY REFERRAL HOSPITAL", "kind": "hospital", "run": "public", "house": [372, -10], "osm": 798632041},
+		{"id": "aga_khan", "name": "THE AGA KHAN HOSPITAL", "kind": "hospital", "run": "private", "house": [512, -335], "osm": 1116344655},
+		{"id": "nightingale", "name": "NIGHTINGALE MEDICAL CENTRE", "kind": "hospital", "run": "private", "house": [391, 681], "osm": 1192172995},
+		{"id": "railways_health", "name": "RAILWAYS HEALTH FACILITY", "kind": "hospital", "run": "public", "house": [-363, 235], "osm": 1061203419},
+		{"id": "city_hall", "name": "KISUMU CITY HALL", "line": "County Government of Kisumu", "kind": "county", "house": [259, 447], "osm": 388336502, "source": "kisumu.go.ke: the Governor's office is at City Hall"},
+		{"id": "ardhi_house", "name": "ARDHI HOUSE", "line": "Ministry of Lands", "kind": "government", "house": [435, 274], "osm": 324340725},
+		{"id": "haki_house", "name": "HAKI HOUSE", "line": "Registrar of Marriages", "kind": "government", "house": [463, 287], "osm": 324340727},
+		{"id": "law_courts", "name": "KISUMU LAW COURTS", "kind": "government", "house": [292, 515], "osm": 388336503},
+		{"id": "old_law_courts", "name": "OLD LAW COURTS", "kind": "government", "house": [342, 458], "osm": 322355702},
+		{"id": "regional_commissioner", "name": "REGIONAL COMMISSIONER NYANZA", "kind": "government", "house": [-236, 696], "osm": 225901392},
+		{"id": "police_nyanza", "name": "KENYA POLICE", "line": "Nyanza Headquarters", "kind": "police", "house": [528, 300], "osm": 324340734},
+		{"id": "dci_nyanza", "name": "KENYA POLICE", "line": "DCI Nyanza Headquarters", "kind": "police", "house": [557, 290], "osm": 324340736},
+		{"id": "kcb", "name": "KCB BANK", "kind": "bank", "house": [178, 438], "osm": 179566505},
+		{"id": "central_bank", "name": "CENTRAL BANK OF KENYA", "line": "Kisumu", "kind": "bank", "house": [-70, 741], "osm": 1132419376},
+		{"id": "tuffoam_mall", "name": "TUFFOAM MALL", "kind": "mall", "house": [115, 482], "osm": 653361393, "tenants": [
+			{"id": "safaricom_shop", "name": "SAFARICOM SHOP", "kind": "phones", "source": "Safaricom press release on its Kisumu regional headquarters; Samsung Kenya store list"}]},
+		{"id": "tivoli_centre", "name": "TIVOLI CENTRE", "kind": "mall", "house": [256, 358], "osm": 324334186, "tenants": [
+			{"id": "airtel_shop", "name": "AIRTEL SHOP", "kind": "phones", "source": "TechArena, 10 December 2024"},
+			{"id": "credit_bank", "name": "CREDIT BANK", "kind": "bank", "source": "branch directory, date unknown"}]},
+		{"id": "mega_plaza", "name": "MEGA PLAZA", "kind": "mall", "house": [26, 283], "osm": 1162471945, "tenants": [
+			{"id": "airtel_mega", "name": "AIRTEL SHOP", "kind": "phones", "source": "paybillke.com, checked 11 September 2026: Mega Mall, ground floor"}]}
+	],
+	"further": [
+		{"name": "City of Kisumu Fire Station", "kind": "fire", "at": [-0.08965, 34.75770], "osm": 1115656242, "note": "1.3 km north of the middle, outside the town as it is built now"},
+		{"name": "Jaramogi Oginga Odinga Teaching & Referral Hospital", "kind": "hospital", "run": "public", "at": [-0.08863, 34.77141], "osm": 798364264},
+		{"name": "Avenue Hospital", "kind": "hospital", "run": "private", "at": [-0.09113, 34.76789], "osm": 1129224845}
+	]
+}

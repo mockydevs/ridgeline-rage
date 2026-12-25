@@ -133,6 +133,7 @@ const TABLE: Dictionary = {
 
 
 class Kind extends RefCounted:
+	var alone: bool = false ## nobody inside but the driver
 	var id: StringName
 	var group: StringName ## the row's class
 	var share: Dictionary = {}
@@ -186,6 +187,7 @@ static func hurried(id: StringName, faster: float) -> Kind:
 		var like: Kind = of(id)
 		for field: String in ["length", "width", "height", "wheelbase", "track", "wheel_radius", "mass", "gross"]:
 			one.set(field, like.get(field))
+		one.alone = true # who comes with it gets out by itself
 		one.pace *= faster
 		one.accel *= 1.0 + (faster - 1.0) * 1.5
 		one.brake *= 1.09

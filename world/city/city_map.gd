@@ -715,12 +715,13 @@ func show_blocks() -> void:
 	var straw := SurfaceTool.new()
 	var tanks: Array[Transform3D] = []
 	var index: int = -1
+	var named: Dictionary = TownServices.houses(self)
 	for tool: SurfaceTool in [walls, decks, iron, straw]:
 		tool.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for building: Dictionary in _info["buildings"]:
 		index += 1
 		var front: int = front_of(index)
-		var trades: bool = building["kind"] in ["shops", "kiosk"]
+		var trades: bool = building["kind"] in ["shops", "kiosk"] and not named.has(index)
 		var ring: PackedVector2Array = []
 		var low: float = INF
 		var high: float = -INF
@@ -813,6 +814,10 @@ func show_blocks() -> void:
 	yards.name = "Yards"
 	add_child(yards)
 	yards.setup(self)
+	var services := TownServices.new()
+	services.name = "Services"
+	add_child(services)
+	services.setup(self, yards)
 	var tufts := TownGrass.new()
 	tufts.name = "Grass"
 	add_child(tufts)
