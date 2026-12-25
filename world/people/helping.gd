@@ -16,7 +16,6 @@ const ROUND: float = 0.75 ## m further out that they walk round the head or the 
 const ASKS: float = 0.9 ## s they stand together before the hands let go
 const BINDS: float = 4.0 ## s that they press on a wound and tie it first
 const PATIENCE: float = 14.0 ## s after which whoever has not got there gives up
-const DEEP: float = 0.44 ## m the hips go down at most
 const LOW: Vector2 = Vector2(1.05, 0.35) ## m over the ground of the chest: from here on down one bends, and there as deep as one can
 const HOLDS: float = 0.055 ## m from the wrist's line to the middle of an arm that is held
 
@@ -24,6 +23,7 @@ var helper: Reaction
 var down: Reaction
 var stage: Stage = Stage.COMES
 var over: bool = false ## done; whoever began it frees it
+var keeps: bool = false ## stays down with them, for somebody else is coming
 
 var _beside := Vector3.ZERO # from the chest to the helper, level, in the world
 var _by := Vector3.INF # where they walk first
@@ -141,7 +141,7 @@ func _process(delta: float) -> void:
 				if _time > BINDS:
 					cut.bind()
 					_time = TAKES
-			elif _time > TAKES + 0.35:
+			elif _time > TAKES + 0.35 and not keeps:
 				if down.tumble != null:
 					down.tumble.waits = false
 				_next(Stage.LIFTS)
@@ -174,7 +174,7 @@ func _process(delta: float) -> void:
 		return
 	_seen = person.posed
 	_whole.clear()
-	_go_down(_deep)
+	go_down(_deep)
 	_read()
 	_bowed = lerpf(_bowed, 0.22 if stage >= Stage.LIFTS else 0.42, 1.0 - exp(-4.0 * delta))
 	_incline(_bowed * _deep, 0.0)
@@ -217,24 +217,6 @@ func _grips() -> Array[Vector3]:
 		there[_hand] = mine * cut.wound.place()
 		there[1 - _hand] = there[_hand] + Vector3(0.05, 0.03, 0.0)
 	return there
-
-
-## Hips down over feet that stay where they are.
-func _go_down(k: float) -> void:
-	if k < 0.005:
-		return
-	var feet: Array[Transform3D] = []
-	for side: int in 2:
-		feet.append(skeleton.get_bone_global_pose(_rest[Person.LIMBS[side][2]][0]).orthonormalized())
-	var hips: Transform3D = skeleton.get_bone_global_pose(_rest["Hips"][0]).orthonormalized()
-	var turned_: Basis = hips.basis * (_rest["Hips"][3] as Basis).orthonormalized().inverse()
-	place_hips(hips.origin + Vector3(0.0, -DEEP * k, 0.13 * k), turned_)
-	for side: int in 2:
-		var limb: Array = Person.LIMBS[side].slice(0, 3)
-		var out: float = side * 2.0 - 1.0
-		reach(limb, feet[side].origin, Vector3(0.35 * out, 0.1, -1.0))
-		var known: Array = _rest[limb[2]]
-		turn(limb[2], feet[side].basis * (known[3] as Basis).orthonormalized().inverse())
 
 
 ## The hand goes from where it hangs to where it takes hold. What is out of reach it stretches out for.

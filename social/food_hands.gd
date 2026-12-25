@@ -13,6 +13,7 @@ const PLATE: float = 0.030 ## m from the palm to the foot of a dish
 const GIVES: float = 1.35 ## s from the start of a handing over until the other one has it
 const LEANS: float = 0.88 ## rad, at most
 const TWISTS: float = 0.55 ## rad the shoulder comes forward with it, at most
+const DEEP: float = 0.44 ## m the hips go down at most
 const ARMS: Array[Array] = [["LeftUpperArm", "LeftLowerArm", "LeftHand"], ["RightUpperArm", "RightLowerArm", "RightHand"]]
 
 var what: StringName
@@ -149,3 +150,21 @@ func _in_hand(side: int, thick: float, upright: bool) -> Transform3D:
 	if along.x < 0.0:
 		return Transform3D(Basis(-along, -fingers, palm), at_)
 	return Transform3D(Basis(along, fingers, palm), at_)
+
+
+## Hips down over feet that stay where they are.
+func go_down(k: float) -> void:
+	if k < 0.005:
+		return
+	var feet: Array[Transform3D] = []
+	for side: int in 2:
+		feet.append(skeleton.get_bone_global_pose(_rest[Person.LIMBS[side][2]][0]).orthonormalized())
+	var hips: Transform3D = skeleton.get_bone_global_pose(_rest["Hips"][0]).orthonormalized()
+	var turned_: Basis = hips.basis * (_rest["Hips"][3] as Basis).orthonormalized().inverse()
+	place_hips(hips.origin + Vector3(0.0, -DEEP * k, 0.13 * k), turned_)
+	for side: int in 2:
+		var limb: Array = Person.LIMBS[side].slice(0, 3)
+		var out: float = side * 2.0 - 1.0
+		reach(limb, feet[side].origin, Vector3(0.35 * out, 0.1, -1.0))
+		var known: Array = _rest[limb[2]]
+		turn(limb[2], feet[side].basis * (known[3] as Basis).orthonormalized().inverse())

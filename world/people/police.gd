@@ -296,14 +296,14 @@ func _go(officer: Officer, delta: float) -> int:
 			if Errand.flat(door, here) < 1.3:
 				_dismiss(officer)
 				return 0
-			one.step(delta, _apart(officer, officer.errand.towards(door, 1.6, delta)), _around)
+			one.step(delta, _apart(officer, _towards(officer, door, 1.6, delta)), _around)
 			return 0
 		var off: Vector3 = here - player.global_position
 		off.y = 0.0
 		if off.length() > GONE:
 			_dismiss(officer)
 			return 0
-		one.step(delta, _apart(officer, officer.errand.towards(here + off.normalized() * 14.0, 1.3, delta)), _around)
+		one.step(delta, _apart(officer, _towards(officer, here + off.normalized() * 14.0, 1.3, delta)), _around)
 		return 0
 	if officer.sees:
 		var to: Vector3 = player.global_position - here
@@ -321,7 +321,7 @@ func _go(officer: Officer, delta: float) -> int:
 		elif to.length() < 6.0 and player.velocity.length() < STILL:
 			pace = PACE.x
 		officer.search = Vector3.INF
-		one.step(delta, _apart(officer, officer.errand.towards(player.global_position + _side(officer), pace, delta)), null)
+		one.step(delta, _apart(officer, _towards(officer, player.global_position + _side(officer), pace, delta)), null)
 		return 0
 	officer.breath = minf(officer.breath + delta * 0.5, BREATH)
 	var goal: Vector3 = last_seen if officer.search == Vector3.INF else officer.search
@@ -334,7 +334,7 @@ func _go(officer: Officer, delta: float) -> int:
 			officer.search = _corner()
 		one.step(delta, Vector3.ZERO, _around, officer.person.rotation.y + sin(officer.looked * 4.0) * 1.2)
 		return 0
-	one.step(delta, _apart(officer, officer.errand.towards(goal, PACE.y if officer.search == Vector3.INF else PACE.x * 1.2, delta)), null)
+	one.step(delta, _apart(officer, _towards(officer, goal, PACE.y if officer.search == Vector3.INF else PACE.x * 1.2, delta)), null)
 	return 0
 
 
@@ -353,6 +353,10 @@ func _corner() -> Vector3:
 			most = good
 			best = at
 	return best
+
+
+func _towards(officer: Officer, to: Vector3, pace: float, delta: float) -> Vector3:
+	return Medics.round_car(patrol, officer.person.global_position, to, pace, officer.errand.towards(to, pace, delta))
 
 
 ## From two sides, not both to the same spot.

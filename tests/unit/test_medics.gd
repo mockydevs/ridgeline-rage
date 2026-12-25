@@ -9,6 +9,11 @@ class Street extends Medics:
 	func _everybody() -> Array[Reaction]:
 		return folk
 
+	func gone(one: Reaction) -> void:
+		super(one)
+		folk.erase(one)
+		one.person.visible = false
+
 
 var map: CityMap
 var traffic: Traffic
@@ -57,7 +62,7 @@ func _somebody(number: int, off: Vector3) -> Reaction:
 	return one
 
 
-func test_they_come_bind_the_wound_and_drive_off() -> void:
+func test_they_bind_the_wound_and_take_them_away_on_a_stretcher() -> void:
 	await _begin()
 	var hurt: Reaction = _somebody(1, Vector3(2.0, 0.0, 3.0))
 	hurt.wounded = Wounded.cut(hurt.person, hurt.person.global_transform * hurt.person.joint("Chest"), Vector3(1.0, 0.0, 0.0), 40.0)
@@ -70,26 +75,46 @@ func test_they_come_bind_the_wound_and_drive_off() -> void:
 	var worked: bool = false
 	var car: EmergencyCar = null
 	var close: float = INF
+	var stages: Dictionary = {}
+	var off: float = 0.0
+	var rides: float = 0.0
+	var through: int = 0
 	var time: float = 0.0
-	while time < 110.0:
+	while time < 150.0:
 		await tree.process_frame
 		time += 1.0 / 120.0
-		hurt.step(1.0 / 120.0, Vector3.ZERO, null)
+		if hurt in medics.folk:
+			hurt.step(1.0 / 120.0, Vector3.ZERO, null)
+		if medics.rescue != null:
+			stages[medics.rescue.stage] = true
+			if medics.rescue.aboard:
+				off = maxf(off, hurt.person.global_transform.origin.distance_to(medics.rescue.stretcher.bed().origin))
+				rides = maxf(rides, Errand.flat(hurt.person.global_position, at))
+		if medics.car != null and medics.car.there:
+			for one: Medics.Medic in medics.crew:
+				if one.out and medics.car.is_inside(one.person.global_position):
+					through += 1
 		if medics.car != null:
 			car = medics.car
 			came = came or car.there
 		most = maxi(most, medics.crew.filter(func(one: Medics.Medic) -> bool: return one.out).size())
-		worked = worked or medics.crew.any(func(one: Medics.Medic) -> bool: return one.helps != null or one.binds != null)
+		worked = worked or medics.rescue != null or medics.crew.any(func(one: Medics.Medic) -> bool: return one.helps != null or one.binds != null)
 		if medics.crew.size() == 2 and medics.crew[0].out and medics.crew[1].out:
 			close = minf(close, Errand.flat(medics.crew[0].person.global_position, medics.crew[1].person.global_position))
 		if came and medics.car == null:
 			break
 	check(close > 0.45, "one medic stands in the other, %.2f m" % close)
+	if medics.rescue != null:
+		print("  stuck at %d, %.1f s" % [medics.rescue.stage, medics.rescue._time])
 	print("  all of it in %.0f s, lost %.2f" % [time, hurt.wounded.wound.lost])
 	check(called.size() == 1 and came, "no ambulance: called %d, came %s" % [called.size(), came])
 	check(most == 2, "%d medics got out" % most)
 	check(worked and not hurt.dead and not hurt.wounded.bleeds(), "worked %s, dead %s, still bleeds %s" % [worked, hurt.dead, hurt.wounded.bleeds()])
-	check(hurt.mood != Reaction.Mood.DOWN, "still on the ground")
+	print("  steps %s" % [stages.keys()])
+	check(stages.has(Rescue.Stage.LIFTS) and stages.has(Rescue.Stage.IN) and stages.has(Rescue.Stage.CLOSES), "not all of it: %s" % [stages.keys()])
+	check(hurt not in medics.folk and not hurt.person.visible, "still lies in the street")
+	check(off < 0.35 and rides > 3.0, "%.2f m from the stretcher, taken %.1f m" % [off, rides])
+	check(through == 0, "walks through the ambulance in %d frames" % through)
 	check(medics.car == null and medics.crew.all(func(one: Medics.Medic) -> bool: return not one.out), "they do not go home")
 	check(is_instance_valid(car) and not car._on, "the lights are still on")
 	_end()
@@ -117,7 +142,7 @@ func test_they_see_to_the_player_who_asks() -> void:
 	Wounded.cut(player.person, player.person.global_transform * player.person.joint("Chest"), Vector3(1.0, 0.0, 0.0), 30.0)
 	var time: float = 0.0
 	var asked: bool = false
-	while time < 110.0:
+	while time < 150.0:
 		await tree.process_frame
 		time += 1.0 / 120.0
 		if not asked and medics.free_near(player.global_position) != null:

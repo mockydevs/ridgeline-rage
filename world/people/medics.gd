@@ -1,7 +1,7 @@
 class_name Medics
 extends Node3D
 ## Who comes when somebody in the town is badly hurt: an ambulance by the streets, and two who get out of
-## it, bind wounds, help people up and drive off again. It comes from the nearest hospital, public or
+## it, bind wounds, take away on a stretcher whoever lies there, and drive off again. It comes from the nearest hospital, public or
 ## private. They help everybody, the player too.
 
 signal called ## somebody has phoned for them
@@ -48,6 +48,7 @@ var from: Callable ## (Vector3) -> StringName: whose ambulance comes there, see 
 var car: EmergencyCar
 var crew: Array[Medic] = []
 var ways := TownWays.new()
+var rescue: Rescue ## while somebody is put on the stretcher and taken away
 
 var _at := Vector3.INF # where they were called to
 var _calls: float = -1.0
@@ -56,6 +57,7 @@ var _rests: float = 0.0
 var _aboard: int = 0
 var _steps_out: float = 0.0
 var _goes_home: float = 0.0
+var _full: bool = false # somebody is in the car already
 var _lain: Dictionary = {} # Reaction -> s on the ground
 var _done: Dictionary = {} # Reaction -> whom they could not help or have helped, until the car has gone
 var _random := RandomNumberGenerator.new()
@@ -121,6 +123,7 @@ func treat(medic: Medic) -> void:
 func stand_down() -> void:
 	_calls = -1.0
 	_at = Vector3.INF
+	_end_rescue()
 	for medic: Medic in crew:
 		_dismiss(medic)
 	_send_off()
@@ -151,6 +154,15 @@ func _process(delta: float) -> void:
 		ways.keep(_at, 25.0, get_world_3d().direct_space_state)
 	_get_out(delta)
 	var out: int = 0
+	_begin_rescue()
+	if rescue != null:
+		_goes_home = 0.0
+		for medic: Medic in crew:
+			medic.one.fright = 0.0
+		rescue.step(delta)
+		if rescue.is_over():
+			_end_rescue()
+		return
 	for medic: Medic in crew:
 		if medic.out:
 			_go(medic, delta)
@@ -176,7 +188,7 @@ func _look_round(passed: float) -> void:
 			_lain[one] = float(_lain.get(one, 0.0)) + passed
 		else:
 			_lain.erase(one)
-		if (car != null or _calls >= 0.0) and one.wounded != null and not one.dead and one.person.global_position.distance_to(_at) < ROUND:
+		if (car != null or _calls >= 0.0 or _rests > 0.0) and one.wounded != null and not one.dead and one.person.global_position.distance_to(_at) < ROUND:
 			one.wounded.wound.lost = minf(one.wounded.wound.lost, HOLDS_ON)
 		var far: float = one.person.global_position.distance_to(player.global_position)
 		if far < least and needs(one):
@@ -199,6 +211,7 @@ func _send_for() -> void:
 	if car == null:
 		return
 	_done.clear()
+	_full = false
 	_goes_home = 0.0
 	car.arrived.connect(func(_doors: Array[Vector3]) -> void:
 		_aboard = LOOKS.size()
@@ -244,6 +257,8 @@ func _in_reach(at: Vector3) -> bool:
 
 
 func _choose(medic: Medic) -> Reaction:
+	if _full:
+		return null # to the hospital first
 	var best: Reaction = null
 	var least: float = ROUND
 	for one: Reaction in _everybody():
@@ -301,7 +316,7 @@ func _go(medic: Medic, delta: float) -> void:
 			_done[medic.patient] = true
 			_leave(medic)
 			return
-		one.step(delta, medic.errand.towards(to, HURRIES, delta), null)
+		one.step(delta, towards(medic, to, HURRIES, delta), null)
 		return
 	if _player_needs() and _in_reach(player.global_position):
 		# They come to the player, who has only to stand still and ask.
@@ -311,7 +326,7 @@ func _go(medic: Medic, delta: float) -> void:
 		if way.length() < 1.3:
 			one.step(delta, Vector3.ZERO, null, atan2(-way.x, -way.z))
 		else:
-			one.step(delta, medic.errand.towards(to + _side(medic), HURRIES if way.length() > 5.0 else WALKS, delta), null)
+			one.step(delta, towards(medic, to + _side(medic), HURRIES if way.length() > 5.0 else WALKS, delta), null)
 		return
 	var busy: Medic = null
 	for other: Medic in crew:
@@ -324,13 +339,88 @@ func _go(medic: Medic, delta: float) -> void:
 		if Errand.flat(there, here) < LOOKS_ON:
 			one.step(delta, _apart(medic, Vector3.ZERO), null, atan2(-way.x, -way.z))
 		else:
-			one.step(delta, _apart(medic, medic.errand.towards(there, minf(HURRIES, 0.6 + way.length() - LOOKS_ON), delta)), null)
+			one.step(delta, _apart(medic, towards(medic, there, minf(HURRIES, 0.6 + way.length() - LOOKS_ON), delta)), null)
 		return
 	var door: Vector3 = car.doors()[crew.find(medic)]
 	if Errand.flat(door, here) < 1.2:
 		_dismiss(medic)
 		return
-	one.step(delta, _apart(medic, medic.errand.towards(door, WALKS, delta)), null)
+	one.step(delta, _apart(medic, towards(medic, door, WALKS, delta)), null)
+
+
+## Once both are out, whoever lies there and cannot get up is taken away.
+func _begin_rescue() -> void:
+	if rescue != null or _full or car == null or not car.there or _aboard > 0 or crew.size() < 2 or crew.any(func(medic: Medic) -> bool: return not medic.out or medic.binds != null):
+		return
+	var who: Reaction = null
+	for medic: Medic in crew:
+		if medic.patient != null and medic.patient.mood == Reaction.Mood.DOWN:
+			who = medic.patient
+	if who == null:
+		return
+	var near: int = 0 if Errand.flat(crew[0].person.global_position, who.person.global_position) < Errand.flat(crew[1].person.global_position, who.person.global_position) else 1
+	if crew[1 - near].helps != null:
+		near = 1 - near
+	if crew[1 - near].helps != null:
+		return
+	for medic: Medic in crew:
+		medic.patient = who
+	rescue = Rescue.new()
+	add_child(rescue)
+	rescue.begin(self, who, crew[near], crew[1 - near])
+
+
+func _end_rescue() -> void:
+	if rescue == null:
+		return
+	var it: Rescue = rescue
+	rescue = null
+	it.stop()
+	it.queue_free()
+	for medic: Medic in crew:
+		_leave(medic)
+		medic.errand.restart()
+
+
+## They are in the ambulance, and nobody of the street any more.
+func gone(one: Reaction) -> void:
+	_full = true
+	_done[one] = true
+	one.placed()
+	_lain.erase(one)
+	if town != null and one in town.reactions:
+		var n: int = town.reactions.find(one)
+		town._taken.erase(town._at[n])
+		town._at[n] = -1
+		one.person.visible = false
+		one.person.process_mode = Node.PROCESS_MODE_DISABLED
+	elif passers != null and one in passers._reactions:
+		var walker: int = passers._used[passers._reactions.find(one)]
+		if walker >= 0:
+			passers._forget(walker)
+
+
+## m/s towards a place, along the ways of the town and round the car, not through it.
+func towards(medic: Medic, to: Vector3, pace: float, delta: float, clear: float = EmergencyCar.CLEAR) -> Vector3:
+	return round_car(car, medic.person.global_position, to, pace, medic.errand.towards(to, pace, delta), clear)
+
+
+static func round_car(by: EmergencyCar, here: Vector3, to: Vector3, pace: float, wish: Vector3, clear: float = EmergencyCar.CLEAR) -> Vector3:
+	if by == null or not is_instance_valid(by) or not by.there or by.vehicle.position.distance_to(here) > 14.0:
+		return wish
+	var via: Vector3 = to
+	if by.vehicle.position.distance_to(to) < 14.0:
+		via = by.past(here, to, clear)
+	if via == to and wish.length() > 0.05:
+		var ahead: Vector3 = here + wish.normalized() * minf(Errand.flat(here, to), 2.5)
+		via = by.past(here, ahead, clear)
+		if via == ahead:
+			return wish
+	if via == to:
+		return wish
+	var way: Vector3 = via - here
+	way.y = 0.0
+	return way.normalized() * pace
 
 
 ## Not through each other.

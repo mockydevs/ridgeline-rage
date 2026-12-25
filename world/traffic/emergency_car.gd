@@ -86,6 +86,9 @@ void fragment() {
 	ROUGHNESS = behind ? 0.45 : 0.05;
 }"
 const RATE: int = 22050
+const ROOM: float = 5.5 ## m behind an ambulance
+const CLEAR: float = 0.45 ## m between the side of the car and the middle of who walks by
+const OPENS := Vector2(0.68, 1.36) ## m, half the width and the height of the doors at the back
 const OWNER: StringName = &"emergency_car" ## on a view: whose paint it has
 
 static var _siren: AudioStreamWAV
@@ -102,6 +105,7 @@ var _lamps: Array[StandardMaterial3D] = []
 var _shine: OmniLight3D
 var _sound: AudioStreamPlayer3D
 var _on: bool = true
+var _doors: Array[Node3D] = []
 var _row: Dictionary
 var _kind: VehicleKinds.Kind
 var _painted: VehicleView # whose body has our paint now
@@ -181,6 +185,8 @@ func _take(v: TrafficVehicle, lanes: PackedInt32Array, goal: int, stop: float) -
 	v.errand = lanes.slice(1)
 	v.goal = goal
 	v.goal_s = stop
+	if _has_doors():
+		v.back += ROOM # whoever comes behind leaves the doors at the back free
 	_traffic._extend(v)
 	if v.view != null:
 		(v.view as VehicleView).reuse(v)
@@ -326,9 +332,115 @@ func doors() -> Array[Vector3]:
 	return found
 
 
+## Its middle to its back in m.
+func back() -> float:
+	return _kind.length * 0.5
+
+
+func _has_doors() -> bool:
+	return _row["model"] == &"matatu_new"
+
+
+## Whether that is in the car, or less than `clear` m from it.
+func is_inside(at: Vector3, clear: float = 0.0) -> bool:
+	var here: Vector3 = (at - vehicle.position) * vehicle.basis
+	return absf(here.x) < _kind.width * 0.5 + clear and absf(here.z) < _kind.length * 0.5 + clear
+
+
+## Where to go first on the way from here to there: there, or a corner of the car to go round.
+func past(from: Vector3, to: Vector3, clear: float = CLEAR) -> Vector3:
+	var a: Vector3 = (from - vehicle.position) * vehicle.basis
+	var b: Vector3 = (to - vehicle.position) * vehicle.basis
+	var half := Vector2(_kind.width, _kind.length) * 0.5 + Vector2.ONE * clear
+	var here := Vector2(a.x, a.z)
+	var there := Vector2(b.x, b.z)
+	var body := Rect2(-half, half * 2.0)
+	if body.has_point(here):
+		# Too near already: straight away from it.
+		var out: Vector2 = half - here.abs()
+		var way := Vector2(signf(here.x) if here.x != 0.0 else 1.0, 0.0) if out.x < out.y else Vector2(0.0, signf(here.y) if here.y != 0.0 else 1.0)
+		if not body.has_point(there) and not _crosses(body.grow(-0.3), here, there):
+			return to
+		return _back_in_world(here + way * (minf(out.x, out.y) + 0.25), from.y)
+	if not _crosses(body, here, there):
+		return to
+	var corners: Array[Vector2] = []
+	for side: Vector2 in [Vector2(-1.0, -1.0), Vector2(1.0, -1.0), Vector2(1.0, 1.0), Vector2(-1.0, 1.0)]:
+		corners.append(side * (half + Vector2.ONE * 0.12))
+	var best := Vector2.INF
+	var least: float = INF
+	for n: int in 4:
+		if _crosses(body, here, corners[n]):
+			continue
+		for other: int in [n, (n + 1) % 4, (n + 3) % 4]:
+			# Who ends beside the car gets as near as may be.
+			var far: float = here.distance_to(corners[n]) + corners[n].distance_to(corners[other]) + corners[other].distance_to(there)
+			if _crosses(body.grow(-0.2), corners[other], there):
+				far += 20.0
+			if far < least:
+				least = far
+				best = corners[n]
+	return _back_in_world(best, from.y) if best != Vector2.INF else to
+
+
+func _back_in_world(at: Vector2, height: float) -> Vector3:
+	var place: Vector3 = vehicle.position + vehicle.basis * Vector3(at.x, 0.0, at.y)
+	place.y = height
+	return place
+
+
+static func _crosses(body: Rect2, a: Vector2, b: Vector2) -> bool:
+	if body.has_point(a) or body.has_point(b):
+		return true
+	var corners: Array[Vector2] = [body.position, Vector2(body.end.x, body.position.y), body.end, Vector2(body.position.x, body.end.y)]
+	for n: int in 4:
+		if Geometry2D.segment_intersects_segment(a, b, corners[n], corners[(n + 1) % 4]) != null:
+			return true
+	return false
+
+
+## The two doors at the back: 0 shut to 1 wide open.
+func open_back(k: float) -> void:
+	if not _has_doors():
+		return
+	if _doors.is_empty():
+		var hollow := Node3D.new()
+		add_child(hollow)
+		_doors.append(hollow)
+		var sill: float = 0.80
+		_part(hollow, Vector3(OPENS.x * 2.0, OPENS.y, 0.01), Vector3(0.0, sill + OPENS.y * 0.5, back() + 0.012), Color(0.10, 0.115, 0.12))
+		_part(hollow, Vector3(OPENS.x * 1.5, 0.05, 0.01), Vector3(0.0, sill + OPENS.y - 0.12, back() + 0.018), Color(0.9, 0.95, 1.0)).emission_enabled = true
+		_part(hollow, Vector3(OPENS.x * 2.0, 0.05, 0.09), Vector3(0.0, sill - 0.02, back() + 0.03), Color(0.35, 0.36, 0.37))
+		for side: float in [-1.0, 1.0]:
+			var hinge := Node3D.new()
+			hinge.position = Vector3(side * OPENS.x, sill, back() + 0.03)
+			hinge.set_meta(&"side", side)
+			add_child(hinge)
+			_doors.append(hinge)
+			_part(hinge, Vector3(OPENS.x - 0.01, OPENS.y, 0.045), Vector3(-side * OPENS.x * 0.5, OPENS.y * 0.5, 0.0), Color(0.90, 0.91, 0.91))
+			_part(hinge, Vector3(OPENS.x - 0.16, 0.44, 0.052), Vector3(-side * OPENS.x * 0.5, OPENS.y - 0.36, 0.0), Color(0.36, 0.41, 0.43))
+			_part(hinge, Vector3(OPENS.x - 0.01, 0.22, 0.050), Vector3(-side * OPENS.x * 0.5, 0.24, 0.0), _row["band"])
+	for door: Node3D in _doors:
+		door.visible = k > 0.0
+		if door.has_meta(&"side"):
+			door.rotation.y = float(door.get_meta(&"side")) * smoothstep(0.0, 1.0, k) * 1.95
+
+
+func _part(on: Node3D, size: Vector3, at: Vector3, colour: Color) -> StandardMaterial3D:
+	var look: StandardMaterial3D = _box(size, at, colour)
+	var part: Node = get_child(get_child_count() - 1)
+	remove_child(part)
+	on.add_child(part)
+	look.emission = colour
+	return look
+
+
 ## Off again, like anybody else.
 func leave() -> void:
 	_on = false
+	if _has_doors():
+		vehicle.back = _kind.length * 0.5
+		open_back(0.0)
 	vehicle.goal = -1
 	vehicle.errand = PackedInt32Array()
 	vehicle.eagerness = 0.8
