@@ -1,0 +1,388 @@
+{
+ "animal": "lioness",
+ "bones": 38,
+ "budgets": {
+  "far": 900,
+  "mid": 4000,
+  "near": 14000,
+  "vfar": 180
+ },
+ "clips": {
+  "alert": {
+   "frames": 600,
+   "seconds": 5.0,
+   "slide_given": 0.0,
+   "speed": 0.0,
+   "stance": {
+    "LF": [
+     0.0,
+     1.0
+    ],
+    "LH": [
+     0.0,
+     1.0
+    ],
+    "RF": [
+     0.0,
+     1.0
+    ],
+    "RH": [
+     0.0,
+     1.0
+    ]
+   },
+   "stride": 0.0
+  },
+  "drink": {
+   "frames": 480,
+   "seconds": 4.0,
+   "slide_given": 0.0,
+   "speed": 0.0,
+   "stance": {
+    "LF": [
+     0.0,
+     1.0
+    ],
+    "LH": [
+     0.0,
+     1.0
+    ],
+    "RF": [
+     0.0,
+     1.0
+    ],
+    "RH": [
+     0.0,
+     1.0
+    ]
+   },
+   "stride": 0.0
+  },
+  "idle": {
+   "frames": 960,
+   "seconds": 8.0,
+   "slide_given": 0.0,
+   "speed": 0.0,
+   "stance": {
+    "LF": [
+     0.0,
+     1.0
+    ],
+    "LH": [
+     0.0,
+     1.0
+    ],
+    "RF": [
+     0.0,
+     1.0
+    ],
+    "RH": [
+     0.0,
+     1.0
+    ]
+   },
+   "stride": 0.0
+  },
+  "lie": {
+   "frames": 1200,
+   "seconds": 10.0,
+   "slide_given": 0.0,
+   "speed": 0.0,
+   "stance": {
+    "LF": [
+     0.0,
+     1.0
+    ],
+    "LH": [
+     0.0,
+     1.0
+    ],
+    "RF": [
+     0.0,
+     1.0
+    ],
+    "RH": [
+     0.0,
+     1.0
+    ]
+   },
+   "stride": 0.0
+  },
+  "roar": {
+   "frames": 840,
+   "seconds": 7.0,
+   "slide_given": 0.0,
+   "speed": 0.0,
+   "stance": {
+    "LF": [
+     0.0,
+     1.0
+    ],
+    "LH": [
+     0.0,
+     1.0
+    ],
+    "RF": [
+     0.0,
+     1.0
+    ],
+    "RH": [
+     0.0,
+     1.0
+    ]
+   },
+   "stride": 0.0
+  },
+  "run": {
+   "flight": true,
+   "frames": 43,
+   "seconds": 0.35833333333333334,
+   "slide_given": 0.187,
+   "speed": 14.0,
+   "stance": {
+    "LF": [
+     0.55,
+     0.175
+    ],
+    "LH": [
+     0.0,
+     0.175
+    ],
+    "RF": [
+     0.45,
+     0.175
+    ],
+    "RH": [
+     0.09,
+     0.175
+    ]
+   },
+   "stride": 5.0167
+  },
+  "sit": {
+   "frames": 960,
+   "seconds": 8.0,
+   "slide_given": 0.0,
+   "speed": 0.0,
+   "stance": {
+    "LF": [
+     0.0,
+     1.0
+    ],
+    "LH": [
+     0.0,
+     1.0
+    ],
+    "RF": [
+     0.0,
+     1.0
+    ],
+    "RH": [
+     0.0,
+     1.0
+    ]
+   },
+   "stride": 0.0
+  },
+  "sleep": {
+   "frames": 960,
+   "seconds": 8.0,
+   "slide_given": 0.0,
+   "speed": 0.0,
+   "stance": {},
+   "stride": 0.0
+  },
+  "stalk": {
+   "frames": 193,
+   "seconds": 1.6083333333333334,
+   "slide_given": 0.0,
+   "speed": 0.45,
+   "stance": {
+    "LF": [
+     0.22,
+     0.76
+    ],
+    "LH": [
+     0.0,
+     0.76
+    ],
+    "RF": [
+     0.72,
+     0.76
+    ],
+    "RH": [
+     0.5,
+     0.76
+    ]
+   },
+   "stride": 0.7238
+  },
+  "trot": {
+   "frames": 68,
+   "seconds": 0.5666666666666667,
+   "slide_given": 0.038,
+   "speed": 3.2,
+   "stance": {
+    "LF": [
+     0.5,
+     0.42
+    ],
+    "LH": [
+     0.0,
+     0.42
+    ],
+    "RF": [
+     0.0,
+     0.42
+    ],
+    "RH": [
+     0.5,
+     0.42
+    ]
+   },
+   "stride": 1.8133
+  },
+  "walk": {
+   "frames": 120,
+   "seconds": 1.0,
+   "slide_given": 0.019,
+   "speed": 1.2,
+   "stance": {
+    "LF": [
+     0.25,
+     0.66
+    ],
+    "LH": [
+     0.0,
+     0.66
+    ],
+    "RF": [
+     0.75,
+     0.66
+    ],
+    "RH": [
+     0.5,
+     0.66
+    ]
+   },
+   "stride": 1.2
+  },
+  "yawn": {
+   "frames": 600,
+   "seconds": 5.0,
+   "slide_given": 0.0,
+   "speed": 0.0,
+   "stance": {
+    "LF": [
+     0.0,
+     1.0
+    ],
+    "LH": [
+     0.0,
+     1.0
+    ],
+    "RF": [
+     0.0,
+     1.0
+    ],
+    "RH": [
+     0.0,
+     1.0
+    ]
+   },
+   "stride": 0.0
+  }
+ },
+ "coats": [
+  "lioness_coat1.jpg",
+  "lioness_coat2.jpg",
+  "lioness_coat3.jpg"
+ ],
+ "feet": {
+  "LF": "hoof_f_L",
+  "LH": "hoof_h_L",
+  "RF": "hoof_f_R",
+  "RH": "hoof_h_R"
+ },
+ "levels": {
+  "far": 670,
+  "mid": 3900,
+  "near": 13940,
+  "vfar": 142
+ },
+ "painted": "0c2f7cb26e63ac6b065ff8c800fe385a",
+ "sizes": {
+  "belly_height": 0.428,
+  "body_length": 1.588,
+  "head_length": 0.367,
+  "shoulder_height": 0.891
+ },
+ "soles": {
+  "LF": [
+   -0.11787600000000001,
+   0.0,
+   -0.399171
+  ],
+  "LH": [
+   -0.111625,
+   0.0,
+   0.5033662400000001
+  ],
+  "RF": [
+   0.11787600000000001,
+   0.0,
+   -0.399171
+  ],
+  "RH": [
+   0.111625,
+   0.0,
+   0.5033662400000001
+  ]
+ },
+ "sources": {
+  "assemble.py": "d547eaeff1a8685d28fd5db77114c170",
+  "build.py": "378cddb1490522f659583b2fd909efa2",
+  "checks.py": "08a5d1ebc25dd7e9818529d230bd344a",
+  "far.py": "4d728969c2dfab4c7b56859a1f8c5b46",
+  "kit.py": "ce44c40e5190ae9eded8c33d1705379d",
+  "lion_coat.py": "466f8c497dcdc07ca3c50268a75660f2",
+  "lion_motion.py": "81a15335d6399ad79fcc038a3dc881a8",
+  "lioness.py": "a46ecef4a303d33899bf82c4ac27ecc7",
+  "rig.py": "2d4c5acf11cc717d1140345a32d40d22",
+  "uvlayout.py": "ded911aa8a9d2d32f928522cce7ccd9e"
+ },
+ "views": {
+  "at": [
+   0.0,
+   0.52,
+   0.02
+  ],
+  "head": [
+   0.0,
+   0.83,
+   -0.74
+  ],
+  "head_scale": 0.55,
+  "headside": [
+   0.0,
+   0.83,
+   -0.72
+  ],
+  "legs": [
+   0.0,
+   0.27,
+   -0.05
+  ],
+  "scale": 0.66,
+  "seam": [
+   0.0,
+   0.62,
+   -0.1
+  ],
+  "sheet": [
+   0.0,
+   0.52,
+   0.05
+  ]
+ }
+}

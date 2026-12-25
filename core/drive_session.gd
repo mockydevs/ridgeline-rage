@@ -38,6 +38,7 @@ const LEAVES: float = 1.0 ## m/s over which nobody gets out
 const REACH: float = 4.0 ## m from the side of the car at which one can get in
 const CONTROLS: String = "F1: all controls   V: view   M / D-pad right: map   F / LB: get out   L: lights   H: horn   Esc / Start: pause"
 const FOOT_CONTROLS: String = "W A S D: walk   Shift / A: run   Mouse / right stick: look round   M / D-pad right: map   F / LB: get in   Backspace / Back: back to the car   Esc / Start: pause"
+const LION: float = 17.0 ## m/s of a vehicle that would do as much harm as a lion's pounce
 const EDGE_WARNING_S: float = 6.0 ## s before the map's edge at which it is announced
 const EDGE_HINT: String = "The map ends ahead: turn round"
 const TURNED_ROUND: String = "The map ends here: you have been turned round"
@@ -55,6 +56,7 @@ var view_car: CarView
 var lamps: CarLamps
 var audio: CarAudio
 var traffic: Traffic ## null on a map without roads
+var park: ParkDress ## null outside the national parks
 var player_input: DriveInput
 var view: View = View.CHASE
 var respawns: int = 0
@@ -73,6 +75,7 @@ var _overlay: CanvasLayer
 var _rear: Label
 var _rear_in := 0.0
 var _pause_menu: RideSession.PauseMenu
+var _by_lion: bool = false
 var _drive_time: float = 0.0
 var _title: Label
 var _hint: Label
@@ -100,6 +103,10 @@ func _ready() -> void:
 	if over == null:
 		add_child(map.node)
 		TimeOfDay.apply(map.node, start_time)
+		park = ParkDress.put_on(map)
+		if park != null:
+			park.life.watch = _seen_by_animals
+			park.life.strikes.connect(_mauled)
 	player_input = DriveInput.new()
 	add_child(player_input)
 
@@ -572,11 +579,31 @@ func _door() -> Vector3:
 	return Vector3.INF
 
 
+## What the park's animals notice: the car, and the player when out of it.
+func _seen_by_animals() -> Array:
+	var there: Array = [{"at": car.global_position, "speed": car.linear_velocity.length(), "on_foot": false}]
+	if foot.active and not foot.safe:
+		there.append({"at": foot.walker.global_position, "speed": foot.walker.velocity.length(), "on_foot": true})
+	return there
+
+
+## A lion has reached the player on foot.
+func _mauled(at: Vector3, from: Vector3) -> void:
+	if not foot.active or foot.safe:
+		return
+	_by_lion = true
+	foot.struck(LION, at - from, null)
+	_by_lion = false
+
+
 func _knocked_down() -> void:
 	foot.vitals.restore()
 	foot.input.reset = false
 	var door: Vector3 = _door()
 	foot.walker.place(door if door != Vector3.INF else car.global_position + Vector3.UP * (car.spec.height + 0.3), -car.global_basis.z)
+	if _by_lion:
+		_flash("A lion got you. In the park everybody stays in the car")
+		return
 	_flash("You were knocked down. Look right, left and right again")
 
 

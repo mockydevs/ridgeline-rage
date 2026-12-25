@@ -20,6 +20,19 @@ const TEXTURES: Array[Array] = [
 	["hardpack", 3.2], ["murram", 3.6], ["gravel", 2.6], ["litter", 3.4],
 	["rock_wall", 7.0], ["tarmac", 3.0], ["dust", 4.0], ["rock_ledge", 5.0],
 ]
+## Open grassland: dry thatch between the tufts close by, and from where the tufts are no longer
+## drawn on the ground itself takes the colour of the standing grass.
+const _SWARD: String = """
+		{
+			float open = smoothstep(0.6, 3.0, min(dirt_edge, tar_edge) + (fine - 0.5) * 2.0) * (1.0 - smoothstep(0.35, 0.8, cover.r));
+			float drift = texture(noise_texture, v_vertex.xz * 0.0047).r;
+			vec3 straw = vec3(%.4f, %.4f, %.4f) * (0.5 + 0.45 * broad + 0.3 * fine + 0.25 * drift);
+			straw = mix(straw, straw * vec3(0.72, 0.86, 0.6), smoothstep(0.5, 0.75, drift) * 0.7);
+			vec3 thatch = lum * vec3(1.45, 1.12, 0.66);
+			mat.albedo_height.rgb = mix(mat.albedo_height.rgb, thatch, 0.75 * open);
+			mat.albedo_height.rgb = mix(mat.albedo_height.rgb, straw / max(color_map.rgb, vec3(0.3)), open * smoothstep(25.0, 130.0, eye) * 0.92);
+		}
+"""
 
 var id: StringName
 var _place: Dictionary = {}
@@ -35,6 +48,7 @@ var _trail: Curve3D
 var _shortcuts: Array[Curve3D] = []
 var _terrain: Terrain3D
 var _camera: Camera3D
+var _far_posts: PackedFloat32Array = []
 var _plants: PlantStreamer
 var _ground: GroundTiles
 
@@ -69,6 +83,7 @@ func _ready() -> void:
 	_build_collision(heights)
 	_build_terrain(heights, control)
 	_build_far()
+	_build_ponds()
 	build_sky(self, _place["look"])
 	_build_plants()
 
@@ -146,6 +161,12 @@ func _build_plants() -> void:
 func clear_ground(circles: PackedVector3Array) -> void:
 	if _plants != null:
 		_plants.clear_ground(circles)
+
+
+## Wears the grass down towards the middle of some circles (x, z, radius), as where animals lie.
+func wear_ground(circles: PackedVector3Array) -> void:
+	if _plants != null:
+		_plants.wear_ground(circles)
 
 
 ## The trees, bush, rocks and grass, planted around cameras and bikes. Null where nothing grows.
@@ -253,6 +274,37 @@ func jumps() -> PackedFloat32Array:
 	var result: PackedFloat32Array = []
 	for jump: Dictionary in _info["jumps"]:
 		result.append(float(jump["s"]))
+	return result
+
+
+## What stands and lives in a national park (see ParkDress). Empty elsewhere.
+func park() -> Dictionary:
+	return _place.get("park", {})
+
+
+## Height of the ground on the map and, more roughly, in the country round it.
+func height_far(x: float, z: float) -> float:
+	if absf(x) < _half.x - 1.0 and absf(z) < _half.y - 1.0:
+		return _height_in(_heights, _size, x, z)
+	var far: Dictionary = _info["far"]
+	if _far_posts.is_empty():
+		_far_posts = _picture("far.bin", true).get_data().to_float32_array()
+	var width: int = int(far["columns"])
+	var at: Vector2 = (Vector2(x, z) + _half + Vector2.ONE * float(far["reach"])) / float(far["step"])
+	at = at.clamp(Vector2.ZERO, Vector2(width - 1.001, int(far["rows"]) - 1.001))
+	var k: int = int(at.y) * width + int(at.x)
+	var u: float = at.x - int(at.x)
+	return lerpf(lerpf(_far_posts[k], _far_posts[k + 1], u), lerpf(_far_posts[k + width], _far_posts[k + width + 1], u), at.y - int(at.y))
+
+
+## The dams: {level: height of the water, ring: its shore, x and z}.
+func ponds() -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	for pond: Dictionary in _info.get("ponds", []):
+		var ring: PackedVector2Array = []
+		for point: Array in pond["points"]:
+			ring.append(Vector2(point[0], point[1]))
+		result.append({"level": float(pond["level"]), "ring": ring})
 	return result
 
 
@@ -397,7 +449,13 @@ func _build_terrain(heights: Image, control: Image) -> void:
 ## The shared ground shader was written for a square of four regions.
 func _fit_shader(material: Terrain3DMaterial) -> void:
 	var shader: Shader = material.shader_override
-	if shader == null or _size == Vector2i(4096, 4096):
+	if shader == null:
+		return
+	if _place["look"].has("sward"):
+		var straw: Color = _colour(_place["look"]["sward"]).srgb_to_linear()
+		shader.code = shader.code.replace("		float away = smoothstep(canopy_range.x", _SWARD % [straw.r, straw.g, straw.b] + "		float away = smoothstep(canopy_range.x")
+	if _size == Vector2i(4096, 4096):
+		material.shader_override = shader
 		return
 	shader.code = shader.code.replace("(v_vertex.xz + vec2(2048.5)) / 4096.0",
 			"(v_vertex.xz + vec2(%.1f, %.1f)) / vec2(%.1f, %.1f)" % [_half.x + 0.5, _half.y + 0.5, _size.x, _size.y])
@@ -436,6 +494,39 @@ func _material() -> Terrain3DMaterial:
 
 static func _colour(list: Array) -> Color:
 	return Color(list[0], list[1], list[2])
+
+
+## Still water behind the dams, a little wider than its shore: the ground hides the edge.
+func _build_ponds() -> void:
+	for pond: Dictionary in ponds():
+		var arrays: Array = []
+		arrays.resize(Mesh.ARRAY_MAX)
+		var vertices: PackedVector3Array = []
+		var normals: PackedVector3Array = []
+		var tangents: PackedFloat32Array = []
+		var ring: PackedVector2Array = Geometry2D.offset_polygon(pond["ring"], 3.0)[0]
+		for point: Vector2 in ring:
+			vertices.append(Vector3(point.x, pond["level"], point.y))
+			normals.append(Vector3.UP)
+			tangents.append_array([1.0, 0.0, 0.0, 1.0])
+		var indices: PackedInt32Array = Geometry2D.triangulate_polygon(ring)
+		if (vertices[indices[1]] - vertices[indices[0]]).cross(vertices[indices[2]] - vertices[indices[0]]).y > 0.0:
+			indices.reverse()
+		arrays[Mesh.ARRAY_VERTEX] = vertices
+		arrays[Mesh.ARRAY_NORMAL] = normals
+		arrays[Mesh.ARRAY_TANGENT] = tangents
+		arrays[Mesh.ARRAY_INDEX] = indices
+		var mesh := ArrayMesh.new()
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		var water := ShaderMaterial.new()
+		water.shader = load("res://world/city/city_water.gdshader")
+		water.set_shader_parameter(&"ripples", load(TEXTURE_DIR.path_join("dust_normal.webp")))
+		var instance := MeshInstance3D.new()
+		instance.name = "Pond"
+		instance.mesh = mesh
+		instance.material_override = water
+		instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(instance, true)
 
 
 ## Looks only: the country beyond the place.

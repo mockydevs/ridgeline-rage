@@ -70,7 +70,10 @@ function natural(geo, size, rules, source) {
 	const w = size[0] / COARSE, d = size[1] / COARSE, coarse = new Float32Array(w * d);
 	for (let z = 0; z < d; z++) for (let x = 0; x < w; x++) coarse[z * w + x] = geo.elevation((x + 0.5) * COARSE - size[0] / 2, (z + 0.5) * COARSE - size[1] / 2);
 	const cliffs = rules.cliffs, reach = cliffs && Math.round(cliffs.reach / COARSE);
+	// The survey is a metre or two out from post to post, which shows as humps on a plain: calm (m) evens it out.
+	const calm = rules.calm && Math.round(rules.calm / COARSE);
 	const grids = {
+		even: calm && shared(box(box(coarse, w, d, calm), w, d, calm)),
 		gully: shared(gullies(coarse, w, d, rules.seed + 1)),
 		low: cliffs && shared(extreme(coarse, w, d, reach, 1)), high: cliffs && shared(extreme(coarse, w, d, reach, -1)),
 	};
@@ -84,12 +87,12 @@ function natural(geo, size, rules, source) {
 function rows({ source, size, rules, grids, height, wet, from, to }) {
 	const geo = openGeo(source.folder, source.place, true), cliffs = rules.cliffs, w = size[0] / COARSE, d = size[1] / COARSE;
 	const read = grid => reader(grid, w, d, COARSE, size);
-	const gully = read(grids.gully), low = cliffs && read(grids.low), high = cliffs && read(grids.high);
+	const gully = read(grids.gully), low = cliffs && read(grids.low), high = cliffs && read(grids.high), even = grids.even && read(grids.even);
 	const W = size[0] / 2;
 	for (let z = from; z < to; z++) for (let x = 0; x < W; x++) {
 		// Half a metre in, so that doubling the grid lands on whole metres.
 		const wx = x * 2 + 0.5 - size[0] / 2, wz = z * 2 + 0.5 - size[1] / 2, i = z * W + x;
-		let h = geo.elevation(wx, wz), rocky = 0;
+		let h = even ? even(wx, wz) : geo.elevation(wx, wz), rocky = 0;
 		if (cliffs) {
 			const a = low(wx, wz), b = high(wx, wz), rise = b - a;
 			rocky = smooth(cliffs.from, cliffs.from + 25, rise);
