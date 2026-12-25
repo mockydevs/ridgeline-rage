@@ -51,3 +51,23 @@ func test_weather_audio_synthesizes_cached_loops() -> void:
 		check(wav != null and not wav.data.is_empty(), "%s loop generated" % profile)
 		check(wav.loop_mode == AudioStreamWAV.LOOP_FORWARD, "%s loops forward" % profile)
 		check(wav == WeatherAudio.stream_for(profile), "%s stream cached" % profile)
+
+
+func test_weather_cycle_blends_rain_dust_and_transitions() -> void:
+	SurfaceWeather.clear_registered()
+	var mat: ShaderMaterial = SurfaceWeather.make_material(Color(0.3, 0.3, 0.3))
+	var wc := WeatherCycle.new(&"tea", 7)
+	wc.auto_advance = false
+	wc.force_state(WeatherCycle.State.SHOWER, 40.0)
+	for i: int in 15:
+		wc.step(2.0)
+	check(wc.rain > 0.7, "rain ramps up during shower: %.2f" % wc.rain)
+	check(wc.dust < 0.08, "dust settles in rain: %.2f" % wc.dust)
+	check_near(float(mat.get_shader_parameter(&"rain")), wc.rain, 0.02, "material synced with WeatherCycle")
+	for i: int in 10:
+		wc.step(2.0)
+	check(wc.state == WeatherCycle.State.CLEARING, "advances naturally from shower to clearing")
+	wc.free()
+	SurfaceWeather.set_rain(0.0)
+	SurfaceWeather.set_dust(0.22)
+	SurfaceWeather.clear_registered()
