@@ -239,7 +239,7 @@ func _hand_out(foot: FootMode) -> void:
 	controller = WeaponController.new()
 	controller.owner_node = foot.walker
 	controller.material_of = func(hit: Object, _info: Dictionary) -> StringName:
-		return &"sheet_metal" if hit is Plate and (hit as Plate).far > 0.0 else (&"wood" if hit is Plate else &"concrete")
+		return &"steel" if hit is Plate and (hit as Plate).far > 0.0 else (&"wood" if hit is Plate else &"concrete")
 	add_child(controller)
 	for def: WeaponDef in WeaponCatalog.all():
 		controller.loadout.add_weapon(def.id)
