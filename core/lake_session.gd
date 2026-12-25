@@ -6,9 +6,8 @@ extends Node3D
 
 signal quit_requested ## unheard when the session runs alone, which then quits by itself
 signal menu_requested
-signal left_place(way: StringName) ## the player rides off by a road of Journeys
 
-enum Mode { WALK, DRIVE, RIDE, BUSY, TALK, DATE, DANCE }
+enum Mode { WALK, DRIVE, RIDE, BUSY, TALK, DATE, DANCE, ROAD } ## ROAD: on the own bike or in the own car
 
 const PEOPLE_KG: float = 70.0
 const REACH: float = 4.5 ## m from a boat at which one can get in
@@ -26,10 +25,13 @@ const CARE: int = 200 ## shillings, for being fished out
 const MESSAGE_S: float = 5.0
 const LOOK_SPEED: float = 0.0032 ## rad a pixel
 const CLUB_AT: StringName = &"kisumu"
+const CLUB_STANDS := Vector3(-722.65, 7.74, 517.72)
+const CLUB_FACES := Vector3(0.316, 0.0, -0.949)
 const CLUB_HIGH: float = 400.0 ## m over the lake, where the club's room is
 const SODA: int = 50 ## shillings
-const PARKED_AT: StringName = &"kisumu" ## the road ends here: from here on it is walking and boats
-const PARKED_WAY: StringName = &"kisumu_road"
+const PARKED_AT: StringName = &"kisumu" ## the only one of the places here with a road to the rest of the world
+const SINKS: float = -0.55 ## m; a vehicle lower than this is in the lake
+const COMES: float = 0.7 ## s for the view to come over from the road
 const HELP: String = "W A S D: walk or steer     Shift: run     Mouse: look round     F: get in, get out, talk     Left mouse or E: hit\n1 to 5: choose     T: skip the taxi ride     C: man or woman     Esc: pause     F1: hide this"
 
 ## What the player asks for in one physics step. Tests fill it themselves with `sampling` off.
@@ -98,6 +100,10 @@ var _pulled: float = 0.0 ## the side the player last pulled to
 var _bleeds: float = 0.0 ## s until the next blood
 var _wound: float = 0.0 ## s the player still leaves blood in the water
 var _shake: float = 0.0
+var _dry: Array[Vector3] = [] ## place and heading where the vehicle last was safe from the lake
+var _in_kit: bool = false ## the walker still wears the riding kit
+var _came_from: Transform3D ## where the view was on the road
+var _comes: float = 1.0 ## how far it has come from there
 var _churn: Splash ## the water round a fight
 var _rams: int = 0
 var _warned: StringName = &""
@@ -121,6 +127,8 @@ var _spoken_to: int = -1
 var _pair: Array[Together] = []
 var _outside: Townsfolk ## the people on the pier while the player is in the club
 var _club_front: Node3D
+var _hour: StringName = TimeOfDay.DAY ## what the player has waited for
+var _beach: BeachClub ## the open-air club on the shore, where there is one
 var _ring: BeatRing
 var _partners: Array[Dancer] = [] ## the player and who dances with them
 var _talk_ends: float = 0.0
@@ -236,6 +244,8 @@ func _sit(person: Person, boat: Boat, seat: int) -> void:
 
 ## Puts the world of a landing round the player. The old one goes first: one place at a time.
 func _load_place(id: StringName) -> void:
+	if parked != null:
+		parked.away()
 	if map != null:
 		remove_child(map)
 		map.free()
@@ -246,11 +256,14 @@ func _load_place(id: StringName) -> void:
 	map = CityMap.new(id)
 	add_child(map)
 	map.show_blocks()
+	if _hour != TimeOfDay.DAY:
+		TimeOfDay.apply(map, _hour)
 	var yards: TownYards = map.get_node("Yards")
 	yards.plants.set_bikes([walker])
 	var way: Vector3 = Landings.ALL[id]["way"]
 	var door: Vector3 = club_door().origin
-	yards.open_market(way, PackedVector3Array([Vector3(door.x, door.z, 13.0)] if id == CLUB_AT else []))
+	yards.open_market(way, PackedVector3Array([Vector3(door.x - CLUB_FACES.x * 8.0, door.z - CLUB_FACES.z * 8.0, 15.0)] if id == CLUB_AT else []))
+	_leave_beach()
 	town = TownLife.new()
 	map.add_child(town)
 	town.setup(map, yards.posts)
@@ -283,10 +296,17 @@ func _load_place(id: StringName) -> void:
 	if _club_front != null:
 		_club_front.free()
 		_club_front = null
+	if _beach != null:
+		_beach.free()
+		_beach = null
 	if id == CLUB_AT:
 		_club_front = Club.front(sampling)
 		add_child(_club_front)
 		_club_front.transform = club_door()
+		_beach = BeachClub.new()
+		add_child(_beach)
+		_beach.transform = BeachClub.at()
+		_beach.setup(known, sampling)
 	_moor(hire, "hire")
 	_moor(taxi, "taxi")
 	_show_parked()
@@ -298,6 +318,9 @@ func _load_place(id: StringName) -> void:
 func park(vehicle: ParkedRide) -> void:
 	parked = vehicle
 	add_child(parked)
+	parked.left.connect(_off_the_road)
+	parked.menu_requested.connect(func() -> void: menu_requested.emit())
+	parked.quit_requested.connect(_pause_menu.quit_requested.emit)
 	_show_parked()
 
 
@@ -319,14 +342,108 @@ func _show_parked() -> void:
 				continue
 			var up: Vector3 = map.normal_at(at)
 			var nose: Vector3 = (-way - up * -way.dot(up)).normalized()
-			parked.global_transform = Transform3D(Basis(nose.cross(up), up, -nose), at)
+			parked.stand(RideMap.new(place, map), Transform3D(Basis(nose.cross(up), up, -nose), at), plays)
+			_camera.make_current()
+			_meet_traffic(true)
 			return
 
 
-## The club's door on the pier, looking out to the boats.
+## The cars in the streets see somebody on foot, and can knock them down.
+func _meet_traffic(on_foot: bool) -> void:
+	var traffic: Traffic = parked.traffic()
+	if traffic == null:
+		return
+	# Vehicles are as solid as the ground.
+	walker.collision_mask = 3
+	if on_foot:
+		traffic.track(walker)
+	else:
+		traffic.forget(walker)
+	if not traffic.struck_walker.is_connected(_run_into):
+		traffic.struck_walker.connect(_run_into)
+
+
+func _run_into(_who: CharacterBody3D, speed: float, way: Vector3) -> void:
+	if mode != Mode.WALK or speed < FootMode.HURTS:
+		return
+	walker.velocity += way.normalized() * minf(speed, 6.0) + Vector3.UP * 1.5
+	vitals.hit((speed - FootMode.HURTS) * FootMode.HARM, null)
+	_red.modulate.a = 0.38
+	_shake = 1.0
+	_thump.play()
+	if vitals.is_down():
+		_carried_home("You were run over. Look right, left and right again")
+
+
+# On the road.
+
+## From on foot to the own bike or car: the player walks up to it and gets on.
+func _take_the_road() -> void:
+	var at: Vector3 = walker.global_position
+	var face: Vector3 = -walker.global_basis.z
+	_onto_the_road()
+	parked.mount(at, face, _camera.global_transform)
+
+
+## Comes into town by the road.
+func ride_in(at: Vector3, heading: Vector3) -> void:
+	_onto_the_road()
+	parked.arrive(at, heading)
+	say("%s. The lake is at the far end of town." % Landings.title(place))
+
+
+func _onto_the_road() -> void:
+	_meet_traffic(false)
+	_stop_walking()
+	mode = Mode.ROAD
+	_dry.clear()
+	_message_left = 0.0
+	_message.visible = false
+	_status.visible = false
+	_help.visible = false
+	(map.get_node("Yards") as TownYards).plants.set_bikes([parked.body()])
+
+
+## The player has got off and stands there.
+func _off_the_road(at: Vector3, face: Vector3, view: Transform3D) -> void:
+	if parked.kit() != null:
+		walker.setup(plays, parked.kit())
+		_in_kit = true
+	_start_walking()
+	walker.place(at, face)
+	_yaw = view.basis.get_euler().y
+	_pitch = clampf(view.basis.get_euler().x, -1.1, 0.35)
+	_came_from = view
+	_comes = 0.0
+	_camera.make_current()
+	_status.visible = true
+	_help.visible = true
+	_held[&"act"] = true
+	_meet_traffic(true)
+	(map.get_node("Yards") as TownYards).plants.set_bikes([walker])
+	if sampling and DisplayServer.get_name() != "headless":
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+## A bike or a car in the lake is put back where it was dry.
+func _keep_dry() -> void:
+	var vehicle: RigidBody3D = parked.body()
+	var at: Vector3 = vehicle.global_position
+	if at.y < SINKS and map.water_depth(at) > 0.0 and not _dry.is_empty():
+		Splash.burst(self, Vector3(at.x, 0.05, at.z), 2.4)
+		parked.arrive(_dry[0], _dry[1])
+		say("That was the lake. Your %s is back on dry land." % parked.called())
+		return
+	var soon: Vector3 = at + vehicle.linear_velocity * Vector3(1.5, 0.0, 1.5)
+	if at.y > 0.4 and vehicle.global_basis.y.y > 0.9 and map.water_depth(soon) <= 0.0 and map.normal_at(at).y > 0.95:
+		var ahead: Vector3 = -vehicle.global_basis.z * Vector3(1.0, 0.0, 1.0)
+		if _dry.is_empty() or _dry[0].distance_to(at) > 6.0:
+			_dry = [at, ahead.normalized()]
+
+
+## The club's door, looking out to the street that goes down to the pier.
 static func club_door() -> Transform3D:
-	var way: Vector3 = Landings.ALL[CLUB_AT]["way"]
-	return Transform3D(Basis.looking_at(way), (Landings.ALL[CLUB_AT]["stand"] as Vector3) - way * 32.5 + way.cross(Vector3.UP) * 2.4)
+	return Transform3D(Basis.looking_at(CLUB_FACES), CLUB_STANDS)
 
 
 ## Dry places for people, about where the pier meets the land.
@@ -381,6 +498,7 @@ func _moor(boat: Boat, berth: String) -> void:
 func play_as(who: String) -> void:
 	plays = who
 	walker.setup(who + outfit)
+	_in_kit = false
 	var seated: Node = _player.get_parent()
 	_player.free()
 	_player = Person.new()
@@ -438,9 +556,17 @@ func _start_walking() -> void:
 
 
 func _stop_walking() -> void:
+	_take_off_kit()
 	walker.visible = false
 	walker.process_mode = Node.PROCESS_MODE_DISABLED
 	walker.global_position = Vector3(0.0, -200.0, 0.0)
+
+
+## Out of the riding kit.
+func _take_off_kit() -> void:
+	if _in_kit:
+		walker.setup(plays + outfit)
+		_in_kit = false
 
 
 ## Whom the player knows, from the last time.
@@ -519,8 +645,8 @@ func offer() -> Array:
 			var seller: int = town.seller_near(at) if not walker.swimming else -1
 			if seller >= 0:
 				return [&"trade", "F: greet the %s" % Trade.SELLERS[MarketStall.sells(town.stall_of(seller))].to_lower()]
-			if parked != null and parked.visible and _flat(at, parked.global_position) < parked.reach:
-				return [&"ride_on", "F: %s, %d km" % [Journeys.WAYS[PARKED_WAY]["road"], Journeys.WAYS[PARKED_WAY]["km"]]]
+			if parked != null and parked.visible and parked.within_reach(at):
+				return [&"ride_on", "F: " + ("get on your motorbike" if parked.called() == "motorbike" else "get into your car")]
 			var someone: int = folk.near(at) if not walker.swimming else -1
 			if someone >= 0:
 				return [&"talk", "F: talk to %s" % (folk.name_of(someone) if _acquaintance(someone).stage > Acquaintance.Stage.STRANGER else ("her" if folk.is_woman(someone) else "him"))]
@@ -540,13 +666,18 @@ func offer() -> Array:
 
 func _offer_inside(at: Vector3) -> Array:
 	var here: Vector3 = club.global_transform.affine_inverse() * at
-	if _flat(here, Club.DOOR) < 1.4:
-		return [&"leave", "F: go out to the pier"]
+	if club.at_door(here):
+		return [&"leave", "F: go outside"]
 	var someone: int = folk.near(at)
+	# Among people at the bar one can still order: only who stands right there is meant.
+	if someone >= 0 and (club.at_bar(here) or club.at_rest(here)) and _flat(at, folk.people[someone].global_position) > 0.95:
+		someone = -1
 	if someone >= 0:
 		return [&"talk", "F: talk to %s" % (folk.name_of(someone) if _acquaintance(someone).stage > Acquaintance.Stage.STRANGER else ("her" if folk.is_woman(someone) else "him"))]
-	if absf(here.x - Club.BAR.x) < 1.2 and absf(here.z - Club.BAR.z) < 3.4:
+	if club.at_bar(here):
 		return [&"soda", "F: a cold soda, %d shillings" % SODA]
+	if club.at_rest(here):
+		return [&"later", {TimeOfDay.DAY: "F: sit down and wait for the sunset", TimeOfDay.DUSK: "F: stay until it is night"}.get(TimeOfDay.current, "F: stay until the morning")]
 	return []
 
 
@@ -599,9 +730,11 @@ func act() -> void:
 			walker.place(at + Vector3.UP * 0.1, at - hire.global_position)
 			_start_walking()
 		&"ride_on":
-			left_place.emit(PARKED_WAY)
+			_take_the_road()
 		&"enter":
 			_enter_club()
+		&"later":
+			_let_time_pass()
 		&"leave":
 			_leave_club()
 		&"soda":
@@ -627,7 +760,7 @@ func _acquaintance(n: int) -> Acquaintance:
 func _start_talking(n: int) -> void:
 	mode = Mode.TALK
 	walker.wish = Vector3.ZERO
-	if club != null and n < Club.DANCING:
+	if club != null and n < club.dancing():
 		club.dancers[n].on = false
 	folk.turn_to(n, walker.global_position)
 	var way: Vector3 = folk.people[n].global_position - walker.global_position
@@ -807,7 +940,7 @@ func _go_on_talking(delta: float) -> void:
 			if dances:
 				_start_dancing(_spoken_to)
 				return
-			if club != null and _spoken_to < Club.DANCING:
+			if club != null and _spoken_to < club.dancing():
 				club.dancers[_spoken_to].on = true
 			if together:
 				_go_out(folk.near(walker.global_position))
@@ -832,6 +965,7 @@ func _enter_club() -> void:
 	walker.wish = Vector3.ZERO
 	_black_text.text = Club.TITLE
 	await _fade(1.0)
+	_take_off_kit()
 	club = Club.new()
 	add_child(club)
 	club.global_position = (Landings.ALL[place]["stand"] as Vector3) * Vector3(1.0, 0.0, 1.0) + Vector3.UP * CLUB_HIGH
@@ -869,29 +1003,89 @@ func _leave_club() -> void:
 
 ## Nothing outside is seen or lights the room while the player is in the club.
 func _show_lake(on: bool) -> void:
-	for thing: Node3D in [map, _fishers, life, _outside if not on else folk, hire, taxi, _club_front]:
+	for thing: Node3D in [map, _fishers, life, _outside if not on else folk, hire, taxi, _club_front, _beach]:
 		thing.visible = on
 	_club_front.process_mode = Node.PROCESS_MODE_INHERIT if on else Node.PROCESS_MODE_DISABLED
+	_beach.process_mode = _club_front.process_mode
 	if on:
 		town.gather(walker.global_position, true)
+
+
+## The club on the shore has no door: who walks down its steps is in it, and who walks away has left.
+func _visit_beach() -> void:
+	if _beach == null or (club != null and club != _beach):
+		return
+	var there: bool = _beach.holds(walker.global_position)
+	if there and club == null:
+		club = _beach
+		_outside = folk
+		folk = club.folk
+		say("%s. F on somebody to talk or to ask for a dance, F at the bar for a soda, F at a sofa to wait for the evening." % club.title())
+		if _in_kit:
+			_leave_kit_at_the_gate()
+	elif not there and club == _beach:
+		_leave_beach()
+
+
+func _leave_beach() -> void:
+	if _beach == null or club != _beach:
+		return
+	_keep()
+	folk = _outside
+	_outside = null
+	club = null
+
+
+func _leave_kit_at_the_gate() -> void:
+	mode = Mode.BUSY
+	walker.wish = Vector3.ZERO
+	_black_text.text = club.title()
+	await _fade(1.0)
+	_take_off_kit()
+	mode = Mode.WALK
+	await _fade(0.0)
+
+
+## Day, dusk, night, and the day again.
+func _let_time_pass() -> void:
+	mode = Mode.BUSY
+	walker.wish = Vector3.ZERO
+	_message.visible = false
+	_message_left = 0.0
+	var next: StringName = {TimeOfDay.DAY: TimeOfDay.DUSK, TimeOfDay.DUSK: TimeOfDay.NIGHT}.get(TimeOfDay.current, TimeOfDay.DAY)
+	_black_text.text = {TimeOfDay.DUSK: "The sun goes down", TimeOfDay.NIGHT: "Later that night", TimeOfDay.DAY: "The next morning"}[next]
+	await _fade(1.0)
+	_hour = next
+	if next == TimeOfDay.DAY:
+		# A new day is a freshly built place.
+		var at: Vector3 = walker.global_position
+		var faces: Vector3 = -walker.global_basis.z
+		TimeOfDay.current = next
+		_load_place(place)
+		walker.place(at, faces)
+	else:
+		TimeOfDay.apply(map, next)
+		_beach.light_up()
+	mode = Mode.WALK
+	await _fade(0.0)
 
 
 func _start_dancing(n: int) -> void:
 	mode = Mode.DANCE
 	var partner: Person = folk.people[n]
 	# On the dance floor, opposite each other.
-	var middle: Vector3 = club.global_transform * Vector3(1.0, 0.0, 1.35)
+	var middle: Vector3 = club.middle()
 	walker.place(middle + Vector3(-Dancer.APART * 0.5, 0.02, 0.0), Vector3.RIGHT)
 	walker.held = true
 	partner.global_position = middle + Vector3(Dancer.APART * 0.5, 0.0, 0.0)
 	folk.turn_to(n, walker.global_position)
 	var mine: Dancer = Dancer.of(walker.person, club.beat, 0)
-	var theirs: Dancer = club.dancers[n] if n < Club.DANCING else Dancer.of(partner, club.beat, n)
+	var theirs: Dancer = club.dancers[n] if n < club.dancing() else Dancer.of(partner, club.beat, n)
 	Dancer.couple(mine, theirs)
 	mine.on = true
 	theirs.on = true
 	_partners = [mine, theirs]
-	for other: int in Club.DANCING:
+	for other: int in club.dancing():
 		# Room for the two.
 		if other != n and _flat(folk.people[other].global_position, middle) < 1.3:
 			folk.people[other].global_position += (folk.people[other].global_position - middle).normalized() * 1.0
@@ -923,7 +1117,7 @@ func _stop_dancing() -> void:
 	_partners[0].let_go()
 	_partners[0].on = false
 	_partners[0].queue_free()
-	if n < Club.DANCING:
+	if n < club.dancing():
 		_partners[1].energy = 0.9
 	else:
 		_partners[1].on = false
@@ -958,7 +1152,8 @@ func _sit_together() -> void:
 	_message_left = 0.0
 	_black_text.text = "The sun goes down"
 	await _fade(1.0)
-	TimeOfDay.apply(map, TimeOfDay.DUSK)
+	if _hour == TimeOfDay.DAY:
+		TimeOfDay.apply(map, TimeOfDay.DUSK)
 	# The bow to the evening sun.
 	var sun: Vector3 = (map.find_child("Sun", true, false) as Node3D).global_basis.z
 	var face_it: float = atan2(-sun.x, -sun.z)
@@ -1056,6 +1251,7 @@ func _come_home() -> void:
 	_help.visible = true
 	_end_date()
 	# Another day.
+	_hour = TimeOfDay.DAY
 	TimeOfDay.current = TimeOfDay.DAY
 	_load_place(place)
 	_stand_on_pier()
@@ -1199,6 +1395,11 @@ func _turn_back() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if mode == Mode.ROAD:
+		life.watch(null, null)
+		if parked.riding:
+			_keep_dry()
+		return
 	if sampling:
 		_sample()
 	if not choices.is_empty() and wish.pick > 0:
@@ -1226,7 +1427,8 @@ func _physics_process(delta: float) -> void:
 			var way: Vector3 = Basis(Vector3.UP, _yaw) * Vector3(wish.move.x, 0.0, -wish.move.y)
 			walker.wish = way
 			walker.running = wish.run
-			if club == null:
+			_visit_beach()
+			if club == null or club == _beach:
 				_mind_the_water(delta)
 			else:
 				vitals.step(delta)
@@ -1446,13 +1648,17 @@ func _spoil_date() -> void:
 
 
 func _fished_out() -> void:
+	_carried_home("Fishermen pulled you out just in time")
+
+
+func _carried_home(words: String) -> void:
 	mode = Mode.BUSY
 	_let_go()
 	_wound = 0.0
 	life.watch(null, null)
 	var paid: int = mini(CARE, money)
 	money -= paid
-	_black_text.text = "Fishermen pulled you out just in time"
+	_black_text.text = words
 	await _fade(1.0)
 	_moor(hire, "hire")
 	vitals.restore()
@@ -1471,7 +1677,8 @@ func _process(delta: float) -> void:
 	if wish.look.length() > 0.0005:
 		_looked = 0.0
 	wish.look = Vector2.ZERO
-	_place_camera(delta)
+	if mode != Mode.ROAD:
+		_place_camera(delta)
 	_open_hulls()
 	_throw_water()
 	if _message_left > 0.0:
@@ -1562,7 +1769,11 @@ func _place_camera(delta: float) -> void:
 		eye.y = maxf(eye.y, 0.9)
 	eye.y = maxf(eye.y, 0.35)
 	_camera.fov = lens
-	_camera.global_transform = Transform3D(way, eye)
+	var to := Transform3D(way, eye)
+	if _comes < 1.0:
+		_comes = minf(_comes + delta / COMES, 1.0)
+		to = _came_from.interpolate_with(to, smoothstep(0.0, 1.0, _comes))
+	_camera.global_transform = to
 
 
 ## Tells the lake where the boats are, so that it does not show inside them.
@@ -1627,6 +1838,9 @@ func _sample() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	# On the road the ride has its own keys and its own pause.
+	if mode == Mode.ROAD:
+		return
 	var mouse := event as InputEventMouseMotion
 	if mouse != null and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		wish.look += mouse.relative * LOOK_SPEED
@@ -1641,6 +1855,9 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func set_paused(value: bool) -> void:
+	if mode == Mode.ROAD:
+		parked.session.call(&"set_paused", value)
+		return
 	get_tree().paused = value
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if value or not sampling else Input.MOUSE_MODE_CAPTURED
 	if value:

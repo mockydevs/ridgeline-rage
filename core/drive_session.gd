@@ -48,6 +48,7 @@ var start_map: StringName = MapCatalog.MAI_MAHIU
 var start_time: StringName = TimeOfDay.DAY
 var traffic_share: float = 1.0
 
+var over: RideMap ## a map that stands in the world already, set before adding to the tree; null, it makes its own
 var map: RideMap
 var car: Car
 var view_car: CarView
@@ -92,12 +93,13 @@ var _parked: bool = true ## the handbrake stays on from being put down until a p
 
 
 func _ready() -> void:
-	map = RideMap.new(start_map)
+	map = over if over != null else RideMap.new(start_map)
 	_camera = ChaseCamera.new()
 	add_child(_camera)
 	_camera.make_current()
-	add_child(map.node)
-	TimeOfDay.apply(map.node, start_time)
+	if over == null:
+		add_child(map.node)
+		TimeOfDay.apply(map.node, start_time)
 	# The car starts away from the trail, where the ground would otherwise arrive a little later.
 	if map.node.has_method(&"finish_collision"):
 		map.node.call(&"finish_collision")

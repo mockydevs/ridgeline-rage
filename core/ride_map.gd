@@ -6,12 +6,13 @@ var node: Node3D ## the map itself; add it to the tree before asking it anything
 var info: MapCatalog.Info
 
 
-func _init(id: StringName) -> void:
+## standing: the map's node when it is in the world already; left out, a new one is made.
+func _init(id: StringName, standing: Node3D = null) -> void:
 	info = MapCatalog.info(id)
 	if info == null:
 		push_warning("Unknown map '%s', using the test park" % id)
 		info = MapCatalog.info(MapCatalog.TEST_PARK)
-	node = info.make.call()
+	node = standing if standing != null else info.make.call()
 
 
 func height_at(at: Vector3) -> float:

@@ -8,6 +8,7 @@ render_mode cull_disabled;
 // COLOR: the paint, and in its alpha a number that is the house's own, over a half for a side with shops.
 
 uniform float storey = 3.1;
+uniform float evening = 0.0; // how many of the rooms have a light on, 0 by day
 
 varying flat float own;
 varying flat float shop;
@@ -48,7 +49,14 @@ vec4 niche(vec2 at, vec2 slope, float deep, vec2 middle, vec2 size, vec2 soft, v
 	return vec4(side, seen);
 }
 
+// The light of a room: most have a warm bulb, some a white tube, a few only the television.
+vec3 lamp_of(float which) {
+	vec3 lamp = which < 0.62 ? vec3(1.0, 0.60, 0.26) : (which < 0.88 ? vec3(0.78, 0.92, 1.0) : vec3(0.30, 0.45, 1.0) * (0.7 + 0.3 * sin(TIME * (5.0 + which * 7.0)) * sin(TIME * 2.3)));
+	return lamp * (0.55 + 0.45 * fract(which * 37.0));
+}
+
 void fragment() {
+	vec3 glow = vec3(0.0);
 	vec2 at = UV;
 	vec2 soft = max(fwidth(UV), vec2(0.004));
 	float wall = abs(UV2.x);
@@ -116,6 +124,12 @@ void fragment() {
 				colour = mix(colour, paint * 0.62, frame);
 				colour = mix(colour, mix(on_tin.y > down ? tin_at.rgb : inside, behind, tin_at.w), hole);
 				rough = mix(rough, on_tin.y > down ? 0.6 : 0.95, hole);
+				// An open shop is lit: its shelves, and a little of the wall round the door.
+				if (evening > 0.0 && down > 0.0) {
+					vec3 lamp = lamp_of(hash(vec2(own * 53.0, bay)) * 0.88);
+					float bulb = exp(-1.2 * length(shelf - vec2(0.0, 2.1)));
+					glow += lamp * (hole * step(on_tin.y, down) * (inside * (1.6 + 4.0 * bulb) + 0.10 * bulb) + (1.0 - hole) * 0.10 * exp(-1.6 * abs(in_bay.y - 1.3)));
+				}
 			} else if (door_here) {
 				vec2 middle = vec2(0.0, 1.04);
 				vec2 size = vec2(0.92, 2.06);
@@ -164,7 +178,14 @@ void fragment() {
 				colour = mix(colour, mix(reveal.rgb, pane, reveal.w), glass);
 				colour = mix(colour, vec3(0.13, 0.13, 0.14), bars * glass);
 				colour = mix(colour, paint * 0.80, sill);
-				rough = mix(rough, 0.12, glass * reveal.w * (1.0 - bars) * (1.0 - sash));
+				float clear = glass * reveal.w * (1.0 - bars) * (1.0 - sash);
+				rough = mix(rough, 0.12, clear);
+				float awake = hash(vec2(bay * 3.0 + own * 131.0, level * 7.0 + 1.0));
+				if (awake < evening) {
+					float bulb = exp(-1.8 * length(on_cloth - middle - vec2(0.0, 0.35)));
+					vec3 through = mix(vec3(1.0), (cloth * 0.75 + 0.1) * folds, curtain);
+					glow += lamp_of(hash(vec2(awake * 91.0, own))) * through * clear * (0.35 + 0.95 * bulb);
+				}
 			}
 		}
 	}
@@ -175,5 +196,6 @@ void fragment() {
 	}
 	ALBEDO = colour * colour * (colour * 0.305306 + 0.682171) + colour * 0.012522;
 	ROUGHNESS = rough;
+	EMISSION = glow;
 	SPECULAR = 0.35;
 }

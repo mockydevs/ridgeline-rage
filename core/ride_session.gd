@@ -59,6 +59,8 @@ var tracker: TrailTracker ## progress down the trail; null on a map without one
 var race: RivalRace ## null in a free ride
 var race_seed: int = RivalRace.SEED ## set before the race is made: the luck of its riders
 
+var over: RideMap ## a map that stands in the world already, set before adding to the tree; null, it makes its own
+
 var _park: Node3D: ## the map's node
 	get:
 		return map.node
@@ -178,14 +180,15 @@ class PauseMenu extends CanvasLayer:
 
 
 func _ready() -> void:
-	map = RideMap.new(start_map)
+	map = over if over != null else RideMap.new(start_map)
 	# On return from the garage Terrain3D reads its saved camera during tree entry.
 	# The camera must already be in the tree for its global transform to be valid.
 	_camera = ChaseCamera.new()
 	add_child(_camera)
 	_camera.make_current()
-	add_child(map.node)
-	TimeOfDay.apply(map.node, start_time)
+	if over == null:
+		add_child(map.node)
+		TimeOfDay.apply(map.node, start_time)
 	player_input = PlayerInput.new()
 	add_child(player_input)
 	_hud = RideHud.new()

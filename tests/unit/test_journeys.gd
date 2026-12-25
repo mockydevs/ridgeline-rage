@@ -67,12 +67,19 @@ func test_from_the_escarpment_to_the_lake_and_back() -> void:
 		game.free()
 		return
 	var parked: ParkedRide = game.lake.parked
-	check(parked != null and parked.visible and parked.global_position.y > 0.2, "the bike stands on dry land at %s" % parked.global_position)
-	game.lake.walker.place(parked.global_position + Vector3(1.2, 0.3, 0.0), Vector3.FORWARD)
-	await tree.physics_frame
-	var offered: Array = game.lake.offer()
-	check(not offered.is_empty() and offered[0] == &"ride_on", "F rides back: %s" % [offered])
-	game.lake.act()
+	check(parked.riding and game.lake.mode == LakeSession.Mode.ROAD, "still riding, into town")
+	check(parked.body().global_position.x > 900.0 and -parked.body().global_basis.z.x < 0.0, "by the road from the east: %s" % parked.body().global_position)
+	check(not game.busy, "and not sent straight back")
+	# Out again on the other side of the dual carriageway.
+	var away: Vector3 = Vector3(33.0, 0.0, 35.0).normalized()
+	parked.arrive(Vector3(951.0, 0.0, 290.0), away)
+	parked.body().linear_velocity = away * 15.0
+	await tree.process_frame
+	await tree.process_frame
+	check(game._sign.visible and game._sign.text.contains("Mai Mahiu"), "the road out is named")
+	parked.arrive(Vector3(990.0, 0.0, 333.2), away)
+	parked.body().linear_velocity = away * 15.0
+	await _until(func() -> bool: return game.busy)
 	await _ready_(game)
 	check(game.session != null and game.lake == null and game.session.map.info.id == &"mai_mahiu", "back on the escarpment")
 	if game.session != null:
@@ -107,19 +114,19 @@ func test_by_car_and_over_the_lake() -> void:
 	game.profile.place = &"mbita"
 	game.menu.explore_button.pressed.emit()
 	await _ready_(game)
-	check(game.lake != null and game.lake.place == &"mbita" and not game.lake.parked.visible, "no car on the island shore")
+	check(game.lake != null and game.lake.place == &"mbita" and game.lake.parked.session == null, "no car on the island shore")
 	game.lake._load_place(&"kisumu")
 	check(game.lake.parked.visible, "it waited in Kisumu")
 	await tree.process_frame
 	var views: Array[Node] = game.lake.parked.find_children("*", "CarView", true, false)
-	check(views.size() == 1 and (views[0] as Node3D).global_position.distance_to(game.lake.parked.global_position) < 0.1, "and is drawn where it stands")
+	check(views.size() == 1 and (views[0] as Node3D).global_position.distance_to(game.lake.parked.body().global_position) < 0.1, "and is drawn where it stands")
 	check(views.size() == 1 and (views[0] as Node3D).is_visible_in_tree(), "to be seen")
 	var parked: ParkedRide = game.lake.parked
-	game.lake.walker.place(parked.global_position + parked.global_basis.z * 3.6 + Vector3.UP * 0.2, Vector3.FORWARD)
+	game.lake.walker.place(parked.body().global_position + parked.body().global_basis.z * 3.6 + Vector3.UP * 0.2, Vector3.FORWARD)
 	await tree.physics_frame
 	var offered: Array = game.lake.offer()
 	check(not offered.is_empty(), "something to do behind the pickup")
-	check(parked.reach > 3.6, "it can be reached from behind too")
+	check(parked.within_reach(game.lake.walker.global_position), "it can be reached from behind too")
 	game.travel(&"kisumu_road")
 	await _ready_(game)
 	check(game.drive != null and game.lake == null and game.drive.car_id == &"pickup", "on in the pickup")
