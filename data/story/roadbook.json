@@ -1,0 +1,284 @@
+{
+  "title": "The Unfinished Roadbook",
+  "epigraph": "Write who was with you when you stopped being in a hurry.",
+  "pages": [
+    {
+      "page": 1,
+      "place": "mai_mahiu",
+      "title": "The Tin Under the Railing",
+      "everyday_hook": "Chai steams by the escarpment turn while lorry drivers argue about brakes, rain, and whose cousin owes them lunch.",
+      "wonder_note": "Stop when fog fills the valley. Count the notes in the dented tea tin below the railing. If one is folded in blue ink, do not open it until dusk.",
+      "unlock_hint": "A brown sign points toward the Rift Valley viewpoint above the bend.",
+      "completion_prompt": "The blue note is dated tomorrow. Leave a line of your own for whoever climbs up after you."
+    },
+    {
+      "page": 2,
+      "place": "hells_gate",
+      "title": "The Half-Second Echo",
+      "everyday_hook": "Dust sneaks inside sealed bags, goats negotiate no known traffic laws, and mechanics swap stories over lukewarm soda.",
+      "wonder_note": "Near the steam vents, clap once before rain reaches the ridge. Tell me if the gorge still waits half a beat before answering.",
+      "unlock_hint": "Mechanics along the road keep mentioning a brass compass lost somewhere past the gate.",
+      "completion_prompt": "The old tracker says the compass never points north—only toward the road you have not tried yet."
+    },
+    {
+      "page": 3,
+      "place": "kericho",
+      "title": "The Second Verse",
+      "everyday_hook": "Mist hangs over clipped green rows before sunrise while pickers trade jokes down the picking paths without losing a beat.",
+      "wonder_note": "Everyone knows the first verse about the cyclist racing the afternoon storm. Nobody remembers the end. Bring fresh ginger down the valley lane.",
+      "unlock_hint": "Ask anyone wearing a gumboot about the rain song they hum on quiet mornings.",
+      "completion_prompt": "The retired choir teacher smiles before you even finish knocking. The second verse is slower than you expect."
+    },
+    {
+      "page": 4,
+      "place": "kisumu",
+      "title": "The Green Letter Boat",
+      "everyday_hook": "Tilapia sizzles under blue iron roofs, engines cough awake near the pier, and every Sunday match is replayed at twice the volume.",
+      "wonder_note": "Watch the horizon when the lake turns brass. If a green boat crosses without shouting for fares, ask whether it still carries letters without stamps.",
+      "unlock_hint": "Fishermen near the jetty joke about a recipe written on the back of a thirty-year-old train ticket.",
+      "completion_prompt": "A grandmother on the pier reads the back of the ticket aloud twice, laughing at how much pepper she forgot."
+    },
+    {
+      "page": 5,
+      "place": "tsavo",
+      "title": "The Calf Named Mvua",
+      "everyday_hook": "Red dust turns tyres, roofs, and hides the same warm rust. High on the bank, the morning train hums above the crossings.",
+      "wonder_note": "The guard in the third coach draws every elephant he knows by ear-notch and walk. Ask him which tracks crossed after the dry month.",
+      "unlock_hint": "Passengers leave small pencil notes inside the station timetable when they spot a familiar herd.",
+      "completion_prompt": "Two small prints beside a much larger one lead toward the waterhole. Beside them, somebody wrote one word: Mvua."
+    },
+    {
+      "page": 6,
+      "place": "mombasa",
+      "title": "When You Stopped Hurrying",
+      "everyday_hook": "Salt air warms the evening steps, ferry horns answer each other across the channel, and nobody finishes a meal quickly.",
+      "wonder_note": "No treasure waits at the end of the rails. Just water, warm rice, and one blank line left on purpose.",
+      "unlock_hint": "The end of the line smells like cardamom, sea wind, and cooling iron.",
+      "completion_prompt": "Write who was with you when you stopped being in a hurry."
+    }
+  ],
+  "rumours": {
+    "mai_mahiu": [
+      {
+        "id": "mm_chai_tin",
+        "speaker": "The Margin-Writer",
+        "line": "Somebody emptied the tea tin last Tuesday and left two shillings and a drawing of a chicken. Nobody knows why."
+      },
+      {
+        "id": "mm_horn",
+        "speaker": "The Mile-Counter",
+        "line": "Old Joseph knows which lorry is climbing the escarpment before it clears the bend—just by how apologetically its horn wheezes."
+      },
+      {
+        "id": "mm_rain",
+        "speaker": "The Tuner",
+        "line": "When swallows dip low over the viewpoint, tighten your strap. Fog gets down here faster than gossip."
+      }
+    ],
+    "hells_gate": [
+      {
+        "id": "hg_echo",
+        "speaker": "The Quiet Watcher",
+        "line": "Shouting in the gorge is bad manners before dusk. Sometimes it throws your voice back sounding slightly smarter than you."
+      },
+      {
+        "id": "hg_goat",
+        "speaker": "The Mile-Counter",
+        "line": "A spotted goat stopped three racers and a tour van on the straight last week. It did not even look up from the grass."
+      }
+    ],
+    "kericho": [
+      {
+        "id": "kr_song",
+        "speaker": "The Songkeeper",
+        "line": "Rain on these iron roofs always starts slow, like somebody tapping a saucer to test if the choir is awake."
+      },
+      {
+        "id": "kr_ginger",
+        "speaker": "The Margin-Writer",
+        "line": "If you knock at the teacher's door without ginger, she still gives you tea—just weaker, with a raised eyebrow."
+      }
+    ],
+    "kisumu": [
+      {
+        "id": "ks_green_boat",
+        "speaker": "The Crossing Hand",
+        "line": "If your boat keeps pulling left near dusk, either the prop is bent or it misses somebody in Mbita."
+      },
+      {
+        "id": "ks_fish",
+        "speaker": "The Margin-Writer",
+        "line": "Eat first. Half the people shouting at the pier before noon are only fighting low blood sugar."
+      },
+      {
+        "id": "ks_song",
+        "speaker": "The Songkeeper",
+        "line": "At six o'clock this town plays one chord: frying onions, one guitar, and an alternator pretending it is fine."
+      }
+    ],
+    "homa_bay": [
+      {
+        "id": "hb_lantern",
+        "speaker": "The Crossing Hand",
+        "line": "Count the lights across the bay before cloud rolls in. There is always one extra lantern nobody claims."
+      },
+      {
+        "id": "hb_wind",
+        "speaker": "The Tuner",
+        "line": "Salt and lake wind humble every shiny nut on a bike. Carry a rag and oil, or learn humility."
+      }
+    ],
+    "mbita": [
+      {
+        "id": "mb_letters",
+        "speaker": "The Crossing Hand",
+        "line": "No stamp, no wax seal—just a folded page handed over with a nod. Strange how those never seem to get lost."
+      },
+      {
+        "id": "mb_quiet",
+        "speaker": "The Margin-Writer",
+        "line": "By seven the pier slows down enough that you can hear the fish argue with the reeds."
+      }
+    ],
+    "tsavo": [
+      {
+        "id": "tv_mvua",
+        "speaker": "The Quiet Watcher",
+        "line": "The ones who belong here were walking that path before we drew any map. Ease off the throttle."
+      },
+      {
+        "id": "tv_dust",
+        "speaker": "The Tuner",
+        "line": "Red dust has one rule: if it finds a seam in your bag, it moves in permanently."
+      }
+    ],
+    "mombasa": [
+      {
+        "id": "mba_ferry",
+        "speaker": "The Songkeeper",
+        "line": "Listen to the ferry horns answer each other after dark. Sounds like two old uncles greeting across a yard."
+      },
+      {
+        "id": "mba_rice",
+        "speaker": "The Margin-Writer",
+        "line": "You rode five hundred kilometres of hills and dust—at least sit down properly before eating coconut rice."
+      }
+    ],
+    "default": [
+      {
+        "id": "def_tea",
+        "speaker": "The Margin-Writer",
+        "line": "Good road or rough road, the best advice is always at whichever stall still has steam coming off the kettle."
+      },
+      {
+        "id": "def_home",
+        "speaker": "The Mile-Counter",
+        "line": "Smart riders make it home for supper. Heroes just buy new rims."
+      }
+    ]
+  },
+  "missions": {
+    "farm_delivery": {
+      "intros": [
+        "These crates are for Auntie Rose's stall before the lunch rush. Keep the tomatoes round, not jam.",
+        "Fresh sukuma wiki and milk—if you hit every pothole, the neighbours will be eating buttered grass."
+      ],
+      "smooth": "Not a bruise on a single tomato. Take the full pay—and tell your mother I said hello.",
+      "rough": "A bit shaken, like my cousin's singing, though we can still sell it. Here is most of the pay.",
+      "late": "You missed the first crowd, sawa—half the market still cooks late. Less pay, no hard feelings.",
+      "very_late": "Even the goats finished lunch waiting for you! Next time leave before the kettle cools."
+    },
+    "boda_ride": {
+      "intros": [
+        "Take me to the clinic gate, please. My shoes hurt and I refuse to arrive looking terrified.",
+        "No stunts today, boss—I am carrying my sister's wedding cake tin on my lap."
+      ],
+      "smooth": "Asante sana! Smooth as warm porridge. Keep the extra coins for chai.",
+      "rough": "My soul is still back at the second corner, though my knees made it. Thank you anyway.",
+      "late": "We arrived after the bell, though at least we arrived in one piece. Here is what I can spare.",
+      "very_late": "I think walking would have built less suspense! Still, pole for the traffic."
+    },
+    "urgent_medicine": {
+      "intros": [
+        "The ridge clinic ran short of bandages before dawn. Steady hands beat reckless speed on the mud.",
+        "Cool box strapped tight. Take the clean line when the track splits—somebody is waiting."
+      ],
+      "smooth": "Right on time and intact. You just saved three families a very long walk down the hill.",
+      "rough": "The box took a knock, yet the seal held. Drink some water before you head back.",
+      "late": "Later than we hoped, though the nurse can still use every single pack. Asante for bringing it.",
+      "very_late": "We had to borrow from the next town while you were on the road. Still grateful you tried."
+    },
+    "breakdown_rescue": {
+      "intros": [
+        "My matatu coughed twice past the bridge and decided it was retired. Blue scarf on the mirror.",
+        "Brought the wrong spanner myself, naturally. Look for a white pickup waving an old calendar."
+      ],
+      "smooth": "You found me before my passengers voted me off the road! Full pay and a soda next time.",
+      "rough": "Looks like you fought the gravel to get here, yet the part fits. Bless you.",
+      "late": "Half my passengers caught a bus already, still—better late than camping beside the ditch.",
+      "very_late": "I nearly learned how to rebuild the engine out of sheer boredom. Next time, please hurry."
+    },
+    "courier_race": {
+      "intros": [
+        "Three riders, one envelope, zero excuses. Short trail eats tyres; long road eats clocks.",
+        "First stamp wins bragging rights and supper. Keep your elbows clean out there."
+      ],
+      "smooth": "First to the desk and the seal is still crisp. Take the envelope—and the glory.",
+      "rough": "A little muddy around the corners, still faster than anybody else's excuse.",
+      "late": "Second place still buys mandazi. The other rider cut the ridge cleanly today.",
+      "very_late": "The clerk went for tea and locked the stamp box twice while waiting. Rematch tomorrow?"
+    },
+    "night_getaway": {
+      "intros": [
+        "Warehouse is empty, no innocent soul inside—take only what the crooked dealer stole, then vanish.",
+        "Keep the lamp low past the gate and split ways at the bridge. Calm heads lose patrol faster."
+      ],
+      "smooth": "Clean out, clean home, nobody hurt. The street gets back what belonged to it.",
+      "rough": "Louder than we planned, though the crates made it back. Lay low until morning.",
+      "late": "Sun nearly caught you on the bend—still, you brought the goods home safe.",
+      "very_late": "Patrol locked half the district before you cleared the gate. Better luck on a quieter night."
+    }
+  },
+  "phrases": [
+    {
+      "word": "habari",
+      "english": "How are things? / What is the news?",
+      "context": "The warm opening before any business begins."
+    },
+    {
+      "word": "sawa",
+      "english": "Okay / All right / Agreed",
+      "context": "Useful for sealing a deal, forgiving a delay, or moving on calmly."
+    },
+    {
+      "word": "asante",
+      "english": "Thank you",
+      "context": "Especially welcome at a stall after a good meal."
+    },
+    {
+      "word": "pole",
+      "english": "Sorry for what happened / Take heart",
+      "context": "Said gently after a stumble, bad traffic, or a long climb—not only your own fault."
+    },
+    {
+      "word": "karibu",
+      "english": "Welcome / Come near",
+      "context": "Heard across market tables, workshops, and front doors."
+    },
+    {
+      "word": "mvua",
+      "english": "Rain",
+      "context": "Also the name a Tsavo railway guard gave a young elephant who vanished in the dry season."
+    },
+    {
+      "word": "safari_njema",
+      "english": "Good journey / Travel well",
+      "context": "The parting wish on any road where you might not meet again until next season."
+    },
+    {
+      "word": "haya_basi",
+      "english": "All right then / Let us get going",
+      "context": "Said right before standing up, kicking a stand, or pulling out of a stall."
+    }
+  ]
+}
