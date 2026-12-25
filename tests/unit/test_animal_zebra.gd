@@ -30,12 +30,12 @@ const AGREED: Dictionary = {
 		"speeds": {"walk": 1.4, "fast": 5.0},
 	},
 	"lioness": {
-		"budgets": {"near": 36000, "mid": 9000, "far": 900, "vfar": 180},
+		"budgets": {"near": 36000, "mid": 9000, "far": 1000, "vfar": 180},
 		"clips": ["alert", "drink", "idle", "lie", "roar", "run", "sit", "sleep", "stalk", "trot", "walk", "yawn"],
 		"speeds": {"walk": 1.2, "trot": 3.2, "run": 14.0, "stalk": 0.45},
 	},
 	"lion": {
-		"budgets": {"near": 76000, "mid": 9000, "far": 900, "vfar": 180},  # near: its mane is hair cards
+		"budgets": {"near": 76000, "mid": 9000, "far": 1000, "vfar": 180},  # near: its mane is hair cards
 		"clips": ["alert", "drink", "idle", "lie", "roar", "run", "sit", "sleep", "stalk", "trot", "walk", "yawn"],
 		"speeds": {"walk": 1.2, "trot": 3.1, "run": 13.0, "stalk": 0.45},
 	},

@@ -513,7 +513,8 @@ class Cat:
                       Ell("ear", (0, 0.40 * u, 0.30 * u), (0.46 * u, 0.18 * u, 0.50 * u), k=0.30 * u, sub=True),
                       Cone("ear", (0.70 * u, 0.40 * u, -0.10 * u), (0.80 * u, 0.22 * u, 0.62 * u), 0.17 * u, 0.09 * u, k=0.16 * u)]
             v, f = shell(masses, (-1.5 * u, -1.5 * u, -1.6 * u), (1.5 * u, 1.5 * u, 2.1 * u), 0.055 * u, rows * n * 2 + 2 * n, 5)
-            return base + np.outer(v[:, 0], across) + np.outer(v[:, 1], front) + np.outer(v[:, 2], up), f
+            # across, front and up are a left-handed set: turn the triangles so that they face outward
+            return base + np.outer(v[:, 0], across) + np.outer(v[:, 1], front) + np.outer(v[:, 2], up), f[:, ::-1]
         rings = []
         for j in range(rows + 1):
             t = j / rows
@@ -842,7 +843,7 @@ def build(namespace, cat, label, name, seeds, speeds, views, measures, voxel=0.0
     top = 1.45 * k + 0.25 * cat.hk
     namespace.update({
         "CAT": cat, "NAME": name, "LABEL": label, "PARTS": cat.PARTS, "COAT": "lion_coat", "MOTION": "lion_motion",
-        "SCULPT": True, "BUDGETS": {"near": budget, "mid": 9000, "far": 900, "vfar": 180},
+        "SCULPT": True, "BUDGETS": {"near": budget, "mid": 9000, "far": 1000, "vfar": 180},
         "TARGETS": {"near": budget - 60, "mid": 8900}, "BONES": (30, 45), "SEEDS": seeds, "SPEEDS": speeds,
         "VIEWS": views, "MEASURES": measures, "VOXEL": voxel, "RELAX": 14,
         "BOUNDS": ((-0.38 * k - 0.1, -1.25 * k * cat.ly, -0.02), (0.38 * k + 0.1, 1.05 * k * cat.ly + 0.2 * cat.hk, top)),

@@ -151,14 +151,14 @@ def inner_corner():
 
 
 def ear_inside(e):
-    """0..1 in the cup of an ear."""
+    """0..1 in the cup of an ear, and 0..1 on its back."""
     at, up, front, across, _ = CAT.ear_frame(1)
     rel = np.stack([np.abs(e[:, 0]), e[:, 1], e[:, 2]], 1) - at
     half = 0.160 * CAT.wide * CAT.hk * CAT.ek
     x, y, z = rel @ across / half, rel @ front / half, rel @ up / half
     cup = np.minimum(np.sqrt((x / 0.76) ** 2 + ((y - 0.60) / 0.48) ** 2 + ((z - 0.78) / 0.76) ** 2),
                      np.sqrt((x / 0.46) ** 2 + ((y - 0.40) / 0.18) ** 2 + ((z - 0.30) / 0.50) ** 2))  # what lioness.ear carves out
-    return kit.smooth(1.22, 1.10, cup)
+    return kit.smooth(1.30, 1.14, cup), kit.smooth(0.22, 0.02, y)
 
 
 def paint(p, normal, part, seed):
@@ -217,8 +217,8 @@ def paint(p, normal, part, seed):
         up = (np.stack([np.abs(e[:, 0]), e[:, 1], e[:, 2]], 1) - base_at) @ (np.array(CAT.ear_tip) - base_at)
         up = up / np.sum((np.array(CAT.ear_tip) - base_at) ** 2)
         # inside the cup, found from its shape and not from the way each spot faces
-        inside = ear_inside(e)
-        out = mix(colour[ear], DARK * 1.3, kit.smooth(0.25, 0.55, up) * kit.smooth(1.00, 0.72, up) * 0.82)
+        inside, behind = ear_inside(e)
+        out = mix(colour[ear], DARK * 1.3, behind * kit.smooth(0.25, 0.55, up) * kit.smooth(1.00, 0.72, up) * 0.82)
         hollow = mix(np.tile((base + CREAM) * 0.47, (len(e), 1)), np.array((0.42, 0.31, 0.23)), kit.smooth(0.45, 0.05, up) + 0.25 * kit.noise(e * 160, seed))
         rim = kit.smooth(0.55, 0.82, up + 0.05 * kit.noise(e * 90, seed))
         hollow = mix(hollow, base * 0.96, rim)
@@ -339,7 +339,7 @@ def fur_length(p, normal, part):
         base_at = np.array(CAT.ear_base)
         way = np.array(CAT.ear_tip) - base_at
         up = (np.stack([np.abs(e[:, 0]), e[:, 1], e[:, 2]], 1) - base_at) @ way / (way @ way)
-        inside = ear_inside(e)
+        inside, _ = ear_inside(e)
         long[ear] = np.maximum(0.28 + 0.22 * inside, 0.75 * kit.smooth(0.50, 0.80, up))
     paw = part == names.index("paw")
     long[paw] = 0.20 * kit.smooth(0.008, 0.022, p[paw, 2])  # none on the pads
