@@ -58,7 +58,7 @@ static func dress(model: Node3D, kind: String, coat: int, use: Material = null) 
 		var shape: int = mesh.find_blend_shape_by_name(&"short")
 		if shape >= 0 and not short.is_empty():
 			mesh.set_blend_shape_value(shape, float(short[coat % short.size()]))
-		var level: int = LEVELS.find(String(mesh.name).get_slice("_", 1))
+		var level: int = LEVELS.find(String(mesh.name).rsplit("_", true, 1)[-1])  # "elephant_bull_near" is near too
 		if level >= 0:
 			mesh.visibility_range_begin = 0.0 if level == 0 else RANGES[level - 1]
 			mesh.visibility_range_end = RANGES[level]
