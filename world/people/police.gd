@@ -3,7 +3,8 @@ extends Node3D
 ## The police of a town, on foot. Somebody who saw a blow phones them, and after a while two come from out
 ## of sight; more, and at a run, for whoever goes on. They go to where the player was last seen, look
 ## round, and take whoever stands still. Out of their sight long enough one is forgotten. How badly
-## one is wanted is in `alarm`, which whoever chases by road can read as well.
+## one is wanted is in `alarm`, which whoever chases by road can read as well. For anything serious a
+## pickup brings them, if a road leads there.
 
 signal called ## somebody has phoned
 signal arrived ## they are here and see the player
@@ -13,6 +14,10 @@ signal hits(damage: float, from: Vector3) ## an officer defends themselves
 
 const LOOKS: Array[String] = ["man3", "woman3", "man6", "man4"]
 const COMING: PackedInt32Array = [0, 2, 3, 4, 4, 4] ## how many for each level
+const DRIVES: int = 2 ## the level from which they come by car
+const AFTER: float = 25.0 ## s from one car to the next
+const TOO_FAR: float = 110.0 ## m from the car to where the player is by now, and it drives on
+const DOORS: float = 0.7 ## s from one who gets out to the next
 const PHONES: Vector2 = Vector2(4.0, 7.0) ## s until somebody who saw it has called, and
 const RINGS: float = 2.5 ## s before that, that one sees them phone, and
 const TELLS: float = 14.0 ## s until the one who was hit has, if nobody else saw it
@@ -59,10 +64,16 @@ var town: TownLife
 var ways := TownWays.new()
 var last_seen := Vector3.INF ## where one of them, or whoever phoned, saw the player last
 var armed: bool = false ## the player has a blade in the hand
+var streets: Callable ## () -> Traffic or null: the streets that their car can come by
+var patrol: EmergencyCar
 var active: bool = true ## the player is on foot and can be taken
 var officers: Array[Officer] = []
 
 var _calls: float = -1.0
+var _aboard: int = 0 # who still sits in the car
+var _steps_out: float = 0.0
+var _drives: float = 0.0 # s until they send a car again
+var _goes_home: float = 0.0
 var _worse: int = 0
 var _rings: bool = false
 var _went := Vector3.ZERO # which way the player ran then
@@ -175,6 +186,7 @@ func stand_down() -> void:
 	_rings = false
 	_holds = 0.0
 	_forget()
+	_send_off()
 	for officer: Officer in officers:
 		_dismiss(officer)
 
@@ -191,6 +203,7 @@ func _process(delta: float) -> void:
 		if _calls < 0.0:
 			alarm.raise(0, _worse)
 	var level: int = alarm.level
+	_drive(level, delta)
 	var nobody: bool = level == 0 and _out() == 0
 	if nobody and (town == null or not town.is_robbed()):
 		return
@@ -203,8 +216,9 @@ func _process(delta: float) -> void:
 	_next -= delta
 	if ways.is_ready() and level > 0 and _next <= 0.0:
 		_next = 0.7
-		if _out() < COMING[level]:
-			_send()
+		# While a car is on its way only the two who are near come on foot.
+		if _out() + _aboard < (COMING[1] if _is_coming() else COMING[level]):
+			_send(_spot())
 	_around.begin(delta)
 	if player.visible and not player.swimming:
 		_around.add_walker(player)
@@ -278,6 +292,13 @@ func _go(officer: Officer, delta: float) -> int:
 	one.fright = 0.0
 	if alarm.level == 0:
 		# Back the way they came.
+		if patrol != null and patrol.there:
+			var door: Vector3 = patrol.doors()[officers.find(officer) % 4]
+			if Errand.flat(door, here) < 1.3:
+				_dismiss(officer)
+				return 0
+			one.step(delta, _apart(officer, officer.errand.towards(door, 1.6, delta)), _around)
+			return 0
 		var off: Vector3 = here - player.global_position
 		off.y = 0.0
 		if off.length() > GONE:
@@ -370,9 +391,62 @@ func _dismiss(officer: Officer) -> void:
 	officer.person.set_process(false)
 
 
-## One more comes, from where the player does not look.
-func _send() -> void:
-	var at: Vector3 = _spot()
+## Whether a car is on its way here.
+func _is_coming() -> bool:
+	return patrol != null and not patrol.there
+
+
+## Their car: sent for, there with somebody getting out, waiting for them, or no longer of use.
+func _drive(level: int, delta: float) -> void:
+	_drives -= delta
+	if patrol != null and not is_instance_valid(patrol):
+		patrol = null
+		_aboard = 0
+	if patrol == null:
+		if level >= DRIVES and _drives <= 0.0 and streets.is_valid() and last_seen != Vector3.INF:
+			_drives = AFTER
+			var traffic: Traffic = streets.call()
+			if traffic != null:
+				patrol = EmergencyCar.send(traffic, last_seen, &"police", _random.randi())
+			if patrol != null:
+				_goes_home = 0.0
+				patrol.arrived.connect(_get_out)
+				patrol.failed.connect(_send_off)
+		return
+	if level == 0:
+		_aboard = 0
+		_goes_home += delta
+		if not patrol.there or _out() == 0 or _goes_home > LATE:
+			_send_off()
+		return
+	_goes_home = 0.0
+	if not patrol.there:
+		return
+	if Errand.flat(patrol.vehicle.position, last_seen) > TOO_FAR and _aboard == 0:
+		_send_off()
+		return
+	_steps_out -= delta
+	if _aboard > 0 and _steps_out <= 0.0:
+		_steps_out = DOORS
+		_aboard -= 1
+		_send(patrol.doors()[_aboard % 4])
+
+
+func _get_out(_doors: Array[Vector3]) -> void:
+	_aboard = maxi(COMING[alarm.level] - _out(), 0)
+	_steps_out = DOORS
+
+
+## The car drives off, with or without them.
+func _send_off() -> void:
+	_aboard = 0
+	if patrol != null and is_instance_valid(patrol):
+		patrol.leave()
+	patrol = null
+
+
+## One more comes, from there.
+func _send(at: Vector3) -> void:
 	if at == Vector3.INF:
 		return
 	var officer: Officer = null

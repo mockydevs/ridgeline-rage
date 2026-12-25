@@ -20,6 +20,8 @@ const FADE: float = 0.6 ## s
 const WADES: float = -0.35 ## m; feet lower than this are in the animals' reach
 const ARREST: float = 1.8 ## s that the officers stand with the player before they take them away
 const KNOWN: float = 420.0 ## s that a seller remembers a thief
+const RISKS: Vector2 = Vector2(0.10, 0.25) ## of being robbed, a minute among people: by day and after dark
+const GIVES_UP: float = 0.7 ## of the money, to a robber
 const FINES: int = 400 ## shillings for each level one is wanted at
 const DRAINS: float = 1.5 ## of health a second, from a deep cut that nobody presses on
 const SQUARES: float = 4.0 ## s the fists stay up after a blow
@@ -73,6 +75,7 @@ var hours_text: String = ""
 var vitals := Vitals.new()
 var life: LakeLife
 var folk: Townsfolk
+var roads: Traffic ## what drives in a town the player came to by water; the own bike or car brings its own
 var police: Police ## who comes when somebody has been hit; goes with the map
 var passers: Passers ## who only walks by; goes with the map
 var town: TownLife ## who sells, buys and walks about; goes with the map
@@ -268,6 +271,9 @@ func _sit(person: Person, boat: Boat, seat: int) -> void:
 func _load_place(id: StringName) -> void:
 	if parked != null:
 		parked.away()
+	if roads != null:
+		roads.free()
+		roads = null
 	if map != null:
 		remove_child(map)
 		map.free()
@@ -295,12 +301,16 @@ func _load_place(id: StringName) -> void:
 	map.add_child(police)
 	police.player = walker
 	police.town = town
+	police.streets = streets
 	town.offended.connect(police.report)
 	town.draws.connect(func() -> void: say("They have a panga! Get away, or keep out of its reach."))
 	town.ways = police.ways
 	town.killed.connect(police.report_death)
 	town.killed.connect(func(_at: Vector3, _seen: int) -> void: say("They do not get up any more."))
 	town.told.connect(police.call_in)
+	town.paid_back.connect(func(much: int) -> void:
+		money += much
+		say("You have your %d shillings back." % much))
 	town.shouts.connect(say)
 	police.hits.connect(_hit_back)
 	police.called.connect(say.bind("Somebody is calling the police."))
@@ -362,6 +372,7 @@ func _load_place(id: StringName) -> void:
 	_moor(hire, "hire")
 	_moor(taxi, "taxi")
 	_show_parked()
+	_fill_roads.call_deferred() # the own vehicle may still be on its way here
 	if not aboard:
 		_gather_fares()
 
@@ -396,14 +407,33 @@ func _show_parked() -> void:
 			var nose: Vector3 = (-way - up * -way.dot(up)).normalized()
 			parked.stand(RideMap.new(place, map), Transform3D(Basis(nose.cross(up), up, -nose), at), plays)
 			town.own = parked
+			if roads != null and parked.traffic() != null:
+				roads.free()
+				roads = null
 			_camera.make_current()
 			_meet_traffic(true)
 			return
 
 
+## What drives in the streets here, or null.
+func streets() -> Traffic:
+	if roads != null:
+		return roads
+	return parked.traffic() if parked != null and parked.visible else null
+
+
+## A place the player comes to without a vehicle has its traffic all the same.
+func _fill_roads() -> void:
+	if roads != null or streets() != null or map == null or map.roads().is_empty():
+		return
+	roads = Traffic.for_map(RideMap.new(place, map))
+	add_child(roads)
+	_meet_traffic(mode == Mode.WALK)
+
+
 ## The cars in the streets see somebody on foot, and can knock them down.
 func _meet_traffic(on_foot: bool) -> void:
-	var traffic: Traffic = parked.traffic()
+	var traffic: Traffic = streets()
 	if traffic == null:
 		return
 	# Vehicles are as solid as the ground.
@@ -694,6 +724,8 @@ func offer() -> Array:
 				return [&"drive", "F: take the boat"]
 			if _away(at, taxi) < REACH:
 				return [&"taxi", "F: ask the boatman where he is going"]
+			if town.asking() != null:
+				return [&"pay", "F: hand over your money     Or run, or hit first"]
 			var cut: Wounded = Wounded.of(walker.person)
 			if cut != null and cut.bleeds() and not walker.swimming and not town.is_healing() and town.healer_near(at) >= 0:
 				return [&"heal", "F: ask for help with the wound"]
@@ -803,6 +835,8 @@ func act() -> void:
 				money -= SODA
 				vitals.health = minf(vitals.health + 10.0, Vitals.FULL)
 				say("Cold and sweet. Now the dance floor?")
+		&"pay":
+			_pay_robber()
 		&"heal":
 			_ask_for_help(town.healer_near(walker.global_position))
 		&"panga":
@@ -1503,6 +1537,7 @@ func _physics_process(delta: float) -> void:
 			walker.wish = way if _snatches <= 0.0 else Vector3.ZERO
 			walker.running = wish.run
 			_go_on_boxing(delta)
+			_be_threatened()
 			_visit_beach()
 			if club == null or club == _beach:
 				_mind_the_water(delta)
@@ -1821,7 +1856,10 @@ func _hit_back(damage: float, from: Vector3) -> void:
 	_shake = 0.8
 	_thump.play()
 	if vitals.is_down():
-		if town.is_hunted() and not stolen.is_empty():
+		if town.mugger != null:
+			town.settle()
+			_carried_home("You were robbed and left lying there", "They took %d shillings.", money)
+		elif town.is_hunted() and not stolen.is_empty():
 			_give_back()
 			_carried_home("The seller was stronger. The police only had to pick you up", "You paid a fine of %d shillings.", FINES)
 		else:
@@ -1934,6 +1972,43 @@ func _bleed(delta: float) -> void:
 		_carried_home("You lost too much blood. Somebody carried you to the clinic")
 
 
+## The hands go up while somebody holds a fist or a panga over the player, unless they run or fight.
+func _be_threatened() -> void:
+	var who: Person = town.asking() if town != null else null
+	var scared: bool = who != null and walker.wish.length() < 0.1 and _squares <= 0.0 and walker.gait_now() < 0.6 and Loot.of(walker.person) == null and Snack.of(walker.person) == null
+	if scared:
+		HandsUp.raise(walker.person)
+		walker.person.motion.pastime.pause(2.0)
+		var way: Vector3 = who.global_position - walker.global_position
+		walker.rotation.y = lerp_angle(walker.rotation.y, atan2(-way.x, -way.z), 0.07)
+	elif HandsUp.of(walker.person) != null:
+		HandsUp.of(walker.person).let_go()
+
+
+## The robber gets most of what the player has on them.
+func _pay_robber() -> void:
+	var who: Person = town.asking()
+	var much: int = mini(money, maxi(int(money * GIVES_UP), 50))
+	if who == null or not town.mugger.pay(much):
+		return
+	money -= much
+	var way: Vector3 = who.global_position - walker.global_position
+	walker.rotation.y = atan2(-way.x, -way.z)
+	_snatches = 1.2 # stands while handing it over
+	var meets: Vector3 = Handing.between(walker.person, who)
+	Snack.stop(walker.person)
+	Handing.give(walker.person, &"note", meets)
+	Snack.eat(who, &"note", meets)
+	say("You gave them %d shillings." % much)
+
+
+## How likely it is that somebody comes for the player's money.
+func _danger() -> float:
+	if mode != Mode.WALK or club != null or date != null or walker.swimming or money < 100 or police.alarm.level > 0 or not stolen.is_empty() or Wounded.of(walker.person) != null:
+		return 0.0
+	return RISKS.x if _hour == TimeOfDay.DAY else RISKS.y
+
+
 ## Somebody near ties it up.
 func _ask_for_help(n: int) -> void:
 	var cut: Wounded = Wounded.of(walker.person)
@@ -1960,6 +2035,8 @@ func _pick_up_panga() -> void:
 
 func _process(delta: float) -> void:
 	_looked += delta
+	if town != null:
+		town.risk = _danger()
 	_yaw -= wish.look.x
 	_pitch = clampf(_pitch - wish.look.y, -1.1, 0.35)
 	if wish.look.length() > 0.0005:
