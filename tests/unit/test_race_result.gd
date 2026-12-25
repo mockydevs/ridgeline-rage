@@ -49,7 +49,8 @@ func test_those_home_by_time_then_those_out_on_the_trail_by_distance() -> void:
 	check(race.times[3] < race.times[1] and race.times[1] < race.times[0] and race.times[2] < 0.0, "times %s" % race.times)
 	check(race.timed_out() and race.position_now() == 3, "third")
 	var hud: RaceHud = session.get_node("RaceHud")
-	var rows: PackedStringArray = hud.result_detail.text.split("\n")
+	# Below them stands what one of the rivals says.
+	var rows: PackedStringArray = hud.result_detail.text.get_slice("\n\n", 0).split("\n")
 	check(hud.result_title.text == "Third place" and rows.size() == 4, hud.result_title.text)
 	check(rows[0].begins_with("1.  Kisiki") and rows[2].begins_with("3.  You")
 			and rows[3].begins_with("4.  Radi") and rows[3].contains("did not finish") and rows[3].contains("to go"),

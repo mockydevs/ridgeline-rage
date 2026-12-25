@@ -4,6 +4,7 @@ extends RefCounted
 ## whatever comes at them, looks where a noise was, runs from what frightens them, and catches their
 ## balance when pushed. It moves its Person; call step() once a frame, with where they would like to go.
 
+signal run_down(by: int) ## a vehicle knocked them over: the id it has in the Commotion
 signal took_fright(from: Vector3)
 signal bled ## has lost too much and dies
 signal beaten ## has no strength left and goes down
@@ -535,6 +536,7 @@ func _touch(around: Commotion) -> void:
 			if mover.velocity.length() > BREAKS and hard > BREAKS * 0.6:
 				_break_leg(across.dot(person.global_basis.x) * signf(aside) < 0.0)
 			around.noise(person.global_position, Commotion.KNOCK)
+			run_down.emit(mover.id)
 			return
 		_touched = 0.35
 		_look(mover.at + Vector3.UP * 0.4, 1.8, mover.id)

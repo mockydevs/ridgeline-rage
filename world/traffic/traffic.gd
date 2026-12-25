@@ -78,6 +78,7 @@ var bush: Callable ## (at) -> 0 to 1, how much bush is there; unset where the ma
 var _rng := RandomNumberGenerator.new()
 var _taxi := RandomNumberGenerator.new() ## which arrivals are bodas: apart, so the rest are as they were
 var _bikes: Array[Node3D] = []
+var standing: PackedVector3Array = [] ## where people lie or stand in the road; nobody drives into them
 var _ragdolls: Array[Node3D] = []
 var _was: Dictionary = {} # bike instance id -> where it was last step
 var _occupants: Array[Array] = [] # by lane: the vehicles with any part on it
@@ -640,6 +641,8 @@ func _find_blocks() -> void:
 		# A car is long enough for it to matter which way it stands across a lane.
 		_add_block(bike.global_position, velocity, half.x, half.y, bike.get_instance_id(),
 				-bike.global_basis.z if bike is Car else Vector3.ZERO)
+	for n: int in standing.size():
+		_add_block(standing[n], Vector3.ZERO, 0.6, 0.45, -1 - n)
 	for i: int in range(_ragdolls.size() - 1, -1, -1):
 		if not is_instance_valid(_ragdolls[i]) or not _ragdolls[i].is_inside_tree():
 			_ragdolls.remove_at(i)

@@ -17,6 +17,7 @@ const MATERIAL_RESISTANCE: Dictionary[StringName, float] = {
 	&"brick": 12.0,
 	&"concrete": 18.0,
 	&"stone": 22.0,
+	&"steel": 40.0, # plates made to be shot at
 }
 
 

@@ -90,6 +90,7 @@ func setup(map: CityMap, posts: Array[Dictionary]) -> void:
 		one.height = map.height_at
 		one.free = dry
 		one.bled.connect(func() -> void: killed.emit(person.global_position, _witness(n, person.global_position, person.global_position)))
+		one.run_down.connect(func(by: int) -> void: _ran_down(n, by))
 		reactions.append(one)
 		_returns.append(false)
 		_helps.append(null)
@@ -178,6 +179,12 @@ func _take(n: int, index: int) -> void:
 		Panga.give(person)
 	person.visible = true
 	person.process_mode = Node.PROCESS_MODE_INHERIT
+
+
+## The player's own bike or car has knocked somebody down.
+func _ran_down(n: int, by: int) -> void:
+	if is_instance_valid(own) and own.session != null and own.riding and own.body().get_instance_id() == by:
+		offended.emit(people[n].global_position, _witness(n, people[n].global_position, people[n].global_position), true)
 
 
 static func _heading(way: Vector3) -> float:

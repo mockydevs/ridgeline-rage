@@ -83,6 +83,7 @@ var vitals := Vitals.new()
 var life: LakeLife
 var folk: Townsfolk
 var roads: Traffic ## what drives in a town the player came to by water; the own bike or car brings its own
+var accident: AccidentScene ## who gathers round somebody hurt
 var medics: Medics ## who comes when somebody is badly hurt; goes with the map
 var police: Police ## who comes when somebody has been hit; goes with the map
 var passers: Passers ## who only walks by; goes with the map
@@ -407,6 +408,18 @@ func _load_place(id: StringName) -> void:
 	medics.tells.connect(say)
 	medics.called.connect(say.bind("Somebody has called an ambulance."))
 	medics.arrived.connect(say.bind("The ambulance is here."))
+	accident = AccidentScene.new()
+	accident.town = town
+	accident.passers = passers
+	accident.medics = medics
+	accident.player = walker
+	accident.streets = streets
+	accident.place = map.title() if map.has_method(&"title") else String(place).capitalize()
+	accident.unsafe = func() -> bool: return police.gun_out or accident.is_on() and _is_fighting(accident.at)
+	accident.tells.connect(say)
+	town.offended.connect(func(_at: Vector3, _seen: int, down: bool) -> void: accident.by_vehicle = down and mode != Mode.WALK)
+	passers.offended.connect(func(_at: Vector3, _seen: int, down: bool) -> void: accident.by_vehicle = down and mode != Mode.WALK)
+	map.add_child(accident)
 	_fishers = FishingBoats.new()
 	add_child(_fishers)
 	_fishers.setup(Landings.ALL[id]["fishers"])
@@ -483,6 +496,7 @@ func _show_parked() -> void:
 			var nose: Vector3 = (-way - up * -way.dot(up)).normalized()
 			parked.stand(RideMap.new(place, map), Transform3D(Basis(nose.cross(up), up, -nose), at), plays)
 			town.own = parked
+			passers.own = parked
 			if roads != null and parked.traffic() != null:
 				roads.free()
 				roads = null
