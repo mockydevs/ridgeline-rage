@@ -66,7 +66,7 @@ func test_from_the_escarpment_to_the_lake_and_back() -> void:
 	if game.lake == null:
 		game.free()
 		return
-	var parked: Node3D = game.lake.parked
+	var parked: ParkedRide = game.lake.parked
 	check(parked != null and parked.visible and parked.global_position.y > 0.2, "the bike stands on dry land at %s" % parked.global_position)
 	game.lake.walker.place(parked.global_position + Vector3(1.2, 0.3, 0.0), Vector3.FORWARD)
 	await tree.physics_frame
@@ -114,6 +114,12 @@ func test_by_car_and_over_the_lake() -> void:
 	var views: Array[Node] = game.lake.parked.find_children("*", "CarView", true, false)
 	check(views.size() == 1 and (views[0] as Node3D).global_position.distance_to(game.lake.parked.global_position) < 0.1, "and is drawn where it stands")
 	check(views.size() == 1 and (views[0] as Node3D).is_visible_in_tree(), "to be seen")
+	var parked: ParkedRide = game.lake.parked
+	game.lake.walker.place(parked.global_position + parked.global_basis.z * 3.6 + Vector3.UP * 0.2, Vector3.FORWARD)
+	await tree.physics_frame
+	var offered: Array = game.lake.offer()
+	check(not offered.is_empty(), "something to do behind the pickup")
+	check(parked.reach > 3.6, "it can be reached from behind too")
 	game.travel(&"kisumu_road")
 	await _ready_(game)
 	check(game.drive != null and game.lake == null and game.drive.car_id == &"pickup", "on in the pickup")

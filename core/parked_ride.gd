@@ -3,6 +3,9 @@ extends Node3D
 ## The player's own bike or car, standing somewhere and waiting for them. Only to be looked at and walked round.
 
 
+var reach: float = 2.8 ## m from its middle at which one can get on
+
+
 static func of(profile: PlayerProfile) -> ParkedRide:
 	var parked := ParkedRide.new()
 	parked.name = "Parked"
@@ -29,6 +32,7 @@ func _stand_car(id: StringName) -> void:
 	var car := Car.new()
 	car.setup(CarSpec.of(id))
 	car.freeze = true
+	reach = 4.2
 	add_child(car)
 	var view := CarView.new()
 	car.add_child(view)

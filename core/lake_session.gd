@@ -29,7 +29,6 @@ const CLUB_HIGH: float = 400.0 ## m over the lake, where the club's room is
 const SODA: int = 50 ## shillings
 const PARKED_AT: StringName = &"kisumu" ## the road ends here: from here on it is walking and boats
 const PARKED_WAY: StringName = &"kisumu_road"
-const PARKED_REACH: float = 2.8 ## m
 const HELP: String = "W A S D: walk or steer     Shift: run     Mouse: look round     F: get in, get out, talk     Left mouse or E: hit\n1 to 5: choose     T: skip the taxi ride     C: man or woman     Esc: pause     F1: hide this"
 
 ## What the player asks for in one physics step. Tests fill it themselves with `sampling` off.
@@ -44,7 +43,7 @@ class Wish extends RefCounted:
 	var look := Vector2.ZERO ## rad
 
 var place: StringName = &"kisumu"
-var parked: Node3D ## the bike or car the player came with; null when the lake is played alone
+var parked: ParkedRide ## the bike or car the player came with; null when the lake is played alone
 var map: CityMap
 var mode: Mode = Mode.BUSY
 var walker: Walker
@@ -282,7 +281,7 @@ func _load_place(id: StringName) -> void:
 
 
 ## Leaves the player's bike or car where the pier meets the land. It waits there while they are away over the lake.
-func park(vehicle: Node3D) -> void:
+func park(vehicle: ParkedRide) -> void:
 	parked = vehicle
 	add_child(parked)
 	_show_parked()
@@ -469,7 +468,7 @@ func offer() -> Array:
 				return [&"drive", "F: take the boat"]
 			if _away(at, taxi) < REACH:
 				return [&"taxi", "F: ask the boatman where he is going"]
-			if parked != null and parked.visible and _flat(at, parked.global_position) < PARKED_REACH:
+			if parked != null and parked.visible and _flat(at, parked.global_position) < parked.reach:
 				return [&"ride_on", "F: %s, %d km" % [Journeys.WAYS[PARKED_WAY]["road"], Journeys.WAYS[PARKED_WAY]["km"]]]
 			var someone: int = folk.near(at) if not walker.swimming else -1
 			if someone >= 0:
