@@ -10,6 +10,7 @@ signal menu_requested
 enum Mode { WALK, DRIVE, RIDE, BUSY, TALK, DATE, DANCE, ROAD } ## ROAD: on the own bike or in the own car
 
 const PEOPLE_KG: float = 70.0
+const PASSERS: Dictionary = {TimeOfDay.DAY: 1.0, TimeOfDay.DUSK: 1.0, TimeOfDay.NIGHT: 0.6} ## share of the people on the pavements
 const REACH: float = 4.5 ## m from a boat at which one can get in
 const FROM_WALLS: float = 1.2 ## m that people who stand about keep from a house
 const DOCK: float = 16.0 ## m from a berth at which one can get out onto the pier
@@ -66,6 +67,7 @@ var hours_text: String = ""
 var vitals := Vitals.new()
 var life: LakeLife
 var folk: Townsfolk
+var passers: Passers ## who only walks by; goes with the map
 var town: TownLife ## who sells, buys and walks about; goes with the map
 var memory: String = "" ## the file that keeps `known` when the game is closed; empty, none is kept
 var known: Dictionary = {} ## number -> Acquaintance: whom the player has met
@@ -270,6 +272,12 @@ func _load_place(id: StringName) -> void:
 	town.setup(map, yards.posts)
 	town.player = walker
 	town.gather(Landings.ALL[id]["stand"], true)
+	passers = Passers.new()
+	map.add_child(passers)
+	passers.setup(map, yards)
+	passers.around = town.around
+	passers.share = PASSERS[_hour]
+	passers.gather(Landings.ALL[id]["stand"], true)
 	_fishers = FishingBoats.new()
 	add_child(_fishers)
 	_fishers.setup(Landings.ALL[id]["fishers"])
@@ -1065,6 +1073,8 @@ func _let_time_pass() -> void:
 		walker.place(at, faces)
 	else:
 		TimeOfDay.apply(map, next)
+		if passers != null:
+			passers.share = PASSERS[next]
 		_beach.light_up()
 	mode = Mode.WALK
 	await _fade(0.0)
