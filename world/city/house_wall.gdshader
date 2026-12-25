@@ -2,13 +2,17 @@ shader_type spatial;
 render_mode cull_disabled;
 // The wall of a house, drawn from nothing but its size: plaster that has seen rain, windows with
 // frames and bars, doors, and shops with shutters in the ground floor.
-// UV: metres along the wall and over the floor inside. UV2: length of the wall, height of the wall.
+// Openings are as deep as a wall: what lies behind the plaster is found along the line of sight.
+// UV: metres along the wall and over the floor inside. UV2: length of the wall, height of the wall;
+// a length below 0 is the side with the front door, a height below 0 a round hut.
 // COLOR: the paint, and in its alpha a number that is the house's own, over a half for a side with shops.
 
 uniform float storey = 3.1;
 
 varying flat float own;
 varying flat float shop;
+varying vec3 place;
+varying vec3 facing;
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 
@@ -27,16 +31,34 @@ float box(vec2 at, vec2 middle, vec2 size, vec2 soft) {
 }
 
 void vertex() {
+	place = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	facing = (MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz;
 	float number = round(COLOR.a * 255.0);
 	shop = step(132.5, number);
 	own = (number - 133.0 * shop) / 120.0;
 }
 
+// Paint or the sides of an opening `deep` metres into the wall; w is 1 where one sees its back.
+vec4 niche(vec2 at, vec2 slope, float deep, vec2 middle, vec2 size, vec2 soft, vec3 paint) {
+	vec2 back = at + slope * deep;
+	float seen = box(back, middle, size, soft);
+	float above = step(middle.y + size.y * 0.5, back.y);
+	float below = step(back.y, middle.y - size.y * 0.5);
+	vec3 side = paint * mix(mix(0.52, 0.26, above), 0.92, below);
+	return vec4(side, seen);
+}
+
 void fragment() {
 	vec2 at = UV;
 	vec2 soft = max(fwidth(UV), vec2(0.004));
-	float wall = UV2.x;
-	float tall = UV2.y;
+	float wall = abs(UV2.x);
+	float tall = abs(UV2.y);
+	bool front = UV2.x < 0.0;
+	bool hut = UV2.y < 0.0;
+	// How far along and up one looks for each metre into the wall.
+	vec3 out_of = normalize(facing);
+	vec3 sight = normalize(place - CAMERA_POSITION_WORLD);
+	vec2 slope = clamp(vec2(dot(sight, cross(out_of, vec3(0.0, 1.0, 0.0))), sight.y) / max(abs(dot(sight, out_of)), 0.05), vec2(-6.0), vec2(6.0));
 	vec3 paint = COLOR.rgb;
 	// Rain runs down from the top, and mud splashes up from the ground.
 	float streaks = noise(vec2(at.x * 2.3 + own * 91.0, at.y * 0.22));
@@ -67,49 +89,82 @@ void fragment() {
 		if (bay >= 0.0 && bay < bays && (level + 1.0) * storey <= tall + 0.5) {
 			float what = hash(vec2(bay + own * 77.0, level + 3.0));
 			bool shops = shop > 0.5;
+			float entry = floor(hash(vec2(own, 11.0)) * bays * 0.999);
+			bool door_here = level < 0.5 && front && bay == entry;
+			bool window_here = hut ? (what > 0.45 && what < 0.8) : what > 0.10;
 			vec3 wood = mix(vec3(0.10, 0.20, 0.30), vec3(0.26, 0.12, 0.07), step(0.5, hash(vec2(own, 8.0))));
 			if (level < 0.5 && shops) {
-				// A shutter in its frame, rolled down or half up.
+				// A shutter in its frame, rolled down or half up, and the shop behind it.
+				vec2 middle = vec2(0.0, 1.2);
+				vec2 size = vec2(2.1, 2.4);
 				float frame = box(in_bay, vec2(0.0, 1.25), vec2(2.3, 2.5), soft);
-				float hole = box(in_bay, vec2(0.0, 1.2), vec2(2.1, 2.4), soft);
+				float hole = box(in_bay, middle, size, soft);
 				float down = what > 0.55 ? 0.0 : 1.9;
-				float ribs = 0.80 + 0.20 * sin(in_bay.y * 78.0) * clamp(0.02 / soft.y, 0.0, 1.0);
+				vec4 tin_at = niche(in_bay, slope, 0.12, middle, size, soft, paint);
+				vec2 on_tin = in_bay + slope * 0.12;
+				float ribs = 0.80 + 0.20 * sin(on_tin.y * 78.0) * clamp(0.02 / soft.y, 0.0, 1.0);
 				vec3 tin = mix(vec3(0.20, 0.32, 0.42), vec3(0.40, 0.14, 0.10), step(0.6, hash(vec2(own, bay)))) * ribs;
-				vec3 inside = vec3(0.035, 0.03, 0.028) + vec3(0.10, 0.07, 0.04) * noise(in_bay * vec2(5.0, 7.0) + bay * 9.0) * step(0.6, in_bay.y);
+				// Shelves on the back wall of the shop, with goods in rows.
+				vec4 room = niche(in_bay, slope, 1.6, vec2(0.0, 1.35), vec2(2.7, 2.7), soft * 2.0, vec3(0.26, 0.23, 0.19));
+				vec2 shelf = in_bay + slope * 1.6;
+				vec2 good = vec2(shelf.x / 0.16, shelf.y / 0.42);
+				float tall_good = 0.35 + 0.45 * hash(floor(good) + own * 50.0);
+				vec3 goods = mix(vec3(0.62, 0.55, 0.45), 0.5 + 0.4 * cos(6.28318 * (hash(floor(good) + bay * 7.0) + vec3(0.0, 0.33, 0.67))), 0.45);
+				float there = step(fract(good.y), tall_good) * step(0.10, fract(good.x)) * step(0.4, shelf.y) * step(shelf.y, 2.1);
+				vec3 inside = mix(room.rgb * 0.5, mix(vec3(0.11, 0.09, 0.07), goods * 0.48, there * clamp(0.10 / soft.x, 0.0, 1.0)), room.w);
+				vec3 behind = on_tin.y > down ? tin : inside;
 				colour = mix(colour, paint * 0.62, frame);
-				colour = mix(colour, in_bay.y > down ? tin : inside, hole);
-				rough = mix(rough, 0.6, hole);
-			} else if (level < 0.5 && what > 0.70) {
-				float frame = box(in_bay, vec2(0.0, 1.08), vec2(1.06, 2.16), soft);
-				float door = box(in_bay, vec2(0.0, 1.04), vec2(0.90, 2.06), soft);
-				float panel = box(in_bay, vec2(0.0, 1.5), vec2(0.62, 0.8), soft) + box(in_bay, vec2(0.0, 0.52), vec2(0.62, 0.66), soft);
+				colour = mix(colour, mix(on_tin.y > down ? tin_at.rgb : inside, behind, tin_at.w), hole);
+				rough = mix(rough, on_tin.y > down ? 0.6 : 0.95, hole);
+			} else if (door_here) {
+				vec2 middle = vec2(0.0, 1.04);
+				vec2 size = vec2(0.92, 2.06);
+				float frame = box(in_bay, vec2(0.0, 1.08), vec2(1.08, 2.18), soft);
+				float hole = box(in_bay, middle, size, soft);
+				vec4 leaf = niche(in_bay, slope, 0.13, middle, size, soft, wood * 0.8);
+				vec2 on = in_bay + slope * 0.13;
+				float panel = box(on, vec2(0.0, 1.5), vec2(0.62, 0.8), soft) + box(on, vec2(0.0, 0.52), vec2(0.62, 0.66), soft);
+				float rim = panel - box(on, vec2(0.0, 1.5), vec2(0.54, 0.72), soft) - box(on, vec2(0.0, 0.52), vec2(0.54, 0.58), soft);
+				float boards = hut ? 0.25 * step(0.92, fract(on.x / 0.15)) : 0.16 * panel + 0.22 * rim;
+				float handle = box(on, vec2(0.36, 1.02), vec2(0.035, 0.13), soft);
+				vec3 face = mix(wood * (1.0 - boards), vec3(0.55, 0.52, 0.45), handle);
+				float step_up = box(in_bay, vec2(0.0, 0.0), vec2(1.3, 0.10), soft);
 				colour = mix(colour, wood * 0.55, frame);
-				colour = mix(colour, wood * (1.0 - 0.22 * panel), door);
-				rough = mix(rough, 0.55, door);
-			} else if (what > 0.10) {
-				vec2 size = vec2(1.25, 1.15);
-				vec2 middle = vec2(0.0, 1.62);
+				colour = mix(colour, mix(leaf.rgb, face, leaf.w), hole);
+				colour = mix(colour, vec3(0.45, 0.43, 0.40), step_up);
+				rough = mix(rough, 0.55, hole);
+			} else if (window_here) {
+				vec2 size = hut ? vec2(0.62, 0.62) : vec2(1.25, 1.15);
+				vec2 middle = vec2(0.0, hut ? 1.45 : 1.62);
 				float frame = box(in_bay, middle, size + 0.14, soft);
 				float glass = box(in_bay, middle, size, soft);
-				float sill = box(in_bay, middle - vec2(0.0, 0.67), vec2(1.55, 0.08), soft);
-				float shade = box(in_bay, middle - vec2(0.0, 0.80), vec2(1.5, 0.18), soft + vec2(0.05, 0.12));
+				float sill = box(in_bay, middle - vec2(0.0, size.y * 0.5 + 0.095), vec2(size.x + 0.3, 0.08), soft);
+				float shade = box(in_bay, middle - vec2(0.0, size.y * 0.5 + 0.225), vec2(size.x + 0.25, 0.18), soft + vec2(0.05, 0.12));
+				// Bars 4 cm in, panes 14 cm in, curtains and the room behind them.
+				vec2 on_bars = in_bay + slope * 0.04;
+				vec2 on_pane = in_bay + slope * 0.14;
+				vec2 on_cloth = in_bay + slope * 0.24;
+				vec4 reveal = niche(in_bay, slope, 0.14, middle, size, soft, paint);
 				float bars = 0.0;
 				for (int n = -2; n <= 2; n++) {
-					bars = max(bars, box(in_bay, middle + vec2(float(n) * 0.25, 0.0), vec2(n == 0 ? 0.06 : 0.018, size.y), soft));
+					bars = max(bars, box(on_bars, middle + vec2(float(n) * size.x * 0.2, 0.0), vec2(0.018, size.y + 0.4), soft));
 				}
-				bars = max(bars, box(in_bay, middle + vec2(0.0, 0.2), vec2(size.x, 0.045), soft));
+				bars = max(bars, box(on_bars, middle + vec2(0.0, 0.2 * size.y), vec2(size.x + 0.4, 0.022), soft));
+				float sash = max(box(on_pane, middle, vec2(0.055, size.y), soft), box(on_pane, middle, size, soft) - box(on_pane, middle, size - 0.09, soft));
 				// Curtains behind, and sky in the panes towards the top.
-				float curtain = step(abs(in_bay.x), size.x * 0.5) * step(size.x * (0.16 + 0.3 * what), abs(in_bay.x));
+				float curtain = step(size.x * (0.16 + 0.3 * what), abs(on_cloth.x));
+				float folds = 0.75 + 0.25 * sin(on_cloth.x * 62.0 + own * 9.0) * clamp(0.03 / soft.x, 0.0, 1.0);
 				vec3 cloth = 0.5 + 0.4 * cos(6.28318 * (what * 3.0 + vec3(0.0, 0.3, 0.6)));
-				vec3 pane = mix(vec3(0.030, 0.036, 0.042), cloth * 0.22, curtain * 0.8);
+				vec3 pane = mix(vec3(0.030, 0.036, 0.042), cloth * 0.34 * folds, curtain * 0.9);
 				colour *= 1.0 - 0.30 * shade;
 				colour = mix(colour, vec3(0.62, 0.60, 0.56) * mix(vec3(1.0), wood * 2.0, step(0.5, own)), frame);
 				// The wall is thick: the top of the opening lies in shade.
-				pane *= 0.55 + 0.45 * smoothstep(0.0, 0.16, middle.y + size.y * 0.5 - in_bay.y);
-				colour = mix(colour, pane, glass);
-				colour = mix(colour, vec3(0.16, 0.16, 0.17), bars * glass);
+				pane *= 0.50 + 0.50 * smoothstep(0.0, 0.22, middle.y + size.y * 0.5 - on_pane.y);
+				pane = mix(pane, mix(vec3(0.62, 0.60, 0.56), wood * 1.4, step(0.5, own)) * 0.75, sash);
+				colour = mix(colour, mix(reveal.rgb, pane, reveal.w), glass);
+				colour = mix(colour, vec3(0.13, 0.13, 0.14), bars * glass);
 				colour = mix(colour, paint * 0.80, sill);
-				rough = mix(rough, 0.12, glass * (1.0 - bars));
+				rough = mix(rough, 0.12, glass * reveal.w * (1.0 - bars) * (1.0 - sash));
 			}
 		}
 	}

@@ -47,6 +47,7 @@ var words: String ## what they said last
 var over: bool = false
 var going_out: bool = false ## they come along for a boat ride
 var dancing: bool = false ## they come along to the dance floor
+var just_talk: bool = false ## nightlife is switched off: no number, no going out
 var at_club: bool ## where one asks for a dance, and nobody has a boat
 
 var _topics: Array[StringName] = []
@@ -54,7 +55,8 @@ var _answers: Array[StringName] = []
 var _turns: int = 0
 
 
-func _init(with: Acquaintance, called: String, player: StringName, p_at_club: bool = false) -> void:
+func _init(with: Acquaintance, called: String, player: StringName, p_at_club: bool = false, p_just_talk: bool = false) -> void:
+	just_talk = p_just_talk
 	at_club = p_at_club
 	who = with
 	name = called
@@ -152,6 +154,9 @@ func pick(which: int) -> void:
 
 
 func _offer() -> void:
+	if just_talk:
+		_answers = [_topics[0], _topics[1], &"compliment", &"bye"]
+		return
 	_answers = [_topics[0], _topics[1], &"compliment", _step_closer(), &"bye"]
 	if at_club and not who.sits_out():
 		_answers[1] = &"dance"

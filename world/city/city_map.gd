@@ -659,7 +659,8 @@ func show_blocks() -> void:
 		tool.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for building: Dictionary in _info["buildings"]:
 		index += 1
-		var front: int = front_of(index) if building["kind"] in ["shops", "kiosk"] else -1
+		var front: int = front_of(index)
+		var trades: bool = building["kind"] in ["shops", "kiosk"]
 		var ring: PackedVector2Array = []
 		var low: float = INF
 		var high: float = -INF
@@ -690,9 +691,10 @@ func show_blocks() -> void:
 			var long: float = a.distance_to(b)
 			walls.set_normal(Vector3(b.y - a.y, 0.0, a.x - b.x).normalized())
 			# The house's own number, in the upper half for the side with the shops.
-			paint.a = float(number % 120) / 255.0 + (133.0 / 255.0 if i == front and not hut else 0.0)
+			paint.a = float(number % 120) / 255.0 + (133.0 / 255.0 if i == front and trades and not hut else 0.0)
 			walls.set_color(paint)
-			walls.set_uv2(Vector2(girth if hut else long, FLOOR if hut else roof - inside))
+			# Below 0: the side with the front door, and a round hut.
+			walls.set_uv2(Vector2(-girth, -FLOOR) if hut else Vector2(-long if i == front else long, roof - inside))
 			for corner: Vector3 in [Vector3(b.x, top, b.y), Vector3(a.x, top, a.y), Vector3(a.x, low - 0.3, a.y),
 					Vector3(b.x, top, b.y), Vector3(a.x, low - 0.3, a.y), Vector3(b.x, low - 0.3, b.y)]:
 				walls.set_uv(Vector2(gone + (long if corner.x == b.x and corner.z == b.y else 0.0), corner.y - inside))
@@ -748,6 +750,10 @@ func show_blocks() -> void:
 	yards.name = "Yards"
 	add_child(yards)
 	yards.setup(self)
+	var tufts := TownGrass.new()
+	tufts.name = "Grass"
+	add_child(tufts)
+	tufts.setup(self, yards)
 
 
 ## Painted iron sheets; the paint is the vertex colour.

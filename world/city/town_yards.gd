@@ -238,7 +238,35 @@ func _fence(sheets: SurfaceTool, stone: SurfaceTool, index: int) -> bool:
 		if parts.size() == 2:
 			for at: float in [parts[0].y, parts[1].x]:
 				_post(stone, a + along * at, HIGH + 0.35, 0.17, plaster.darkened(0.15))
+			_gate(sheets, a + along * parts[0].y, a + along * parts[1].x, -CityMap.outward(yard, i), colour.darkened(0.12))
 	return true
+
+
+## Two leaves of iron sheets between the posts a and b. One always stands open to the yard, so that
+## whoever wants can walk in; the other is sometimes shut.
+func _gate(sheets: SurfaceTool, a: Vector2, b: Vector2, inwards: Vector2, colour: Color) -> void:
+	var along: Vector2 = (b - a).normalized()
+	var wide: float = a.distance_to(b) * 0.5 - 0.2
+	var shut: int = _random.randi() % 5 # 0 and 1: that leaf
+	for leaf: int in 2:
+		var way: Vector2 = along if leaf == 0 else -along
+		var hinge: Vector2 = (a if leaf == 0 else b) + way * 0.19
+		var open: float = 0.04 if shut == leaf else _random.randf_range(1.2, 1.75)
+		var tip: Vector2 = hinge + (way * cos(open) + inwards * sin(open)) * wide
+		var foot: float = maxf(_map.ground_at(hinge), _map.ground_at(tip)) + 0.07
+		var side: Vector2 = (tip - hinge).normalized().orthogonal()
+		# The sheet, then its frame of square pipe with a rail across the middle.
+		for bar: Array in [[0.0, 1.0, 0.0, HIGH - 0.1, 0.012, 0.0], [0.0, 1.0, 0.0, 0.06, 0.028, 0.35], [0.0, 1.0, HIGH - 0.16, HIGH - 0.1, 0.028, 0.35],
+				[0.0, 1.0, 0.86, 0.92, 0.028, 0.35], [0.0, 0.04, 0.0, HIGH - 0.1, 0.028, 0.35], [0.96, 1.0, 0.0, HIGH - 0.1, 0.028, 0.35]]:
+			sheets.set_color(colour.darkened(bar[5]))
+			var p: Vector2 = hinge.lerp(tip, bar[0])
+			var q: Vector2 = hinge.lerp(tip, bar[1])
+			var off: Vector2 = side * float(bar[4])
+			var ribs := Vector2(0.0, p.distance_to(q) / 0.6) if bar[5] == 0.0 else Vector2(0.0, 0.01)
+			_face(sheets, p + off, q + off, foot + bar[2], foot + bar[3], ribs)
+			_face(sheets, q - off, p - off, foot + bar[2], foot + bar[3], ribs)
+			_face(sheets, p - off, p + off, foot + bar[2], foot + bar[3], Vector2(0.0, 0.01))
+			_face(sheets, q + off, q - off, foot + bar[2], foot + bar[3], Vector2(0.0, 0.01))
 
 
 func _hedge(a: Vector2, b: Vector2) -> void:
@@ -433,10 +461,10 @@ func _set_stall(at: Vector2, face: Vector2, own: int, landing: bool) -> void:
 		(_yards[cell] as Array).append(ring)
 	var stands := Transform3D(Basis.looking_at(Vector3(face.x, 0.0, face.y)), _at(at, _map.ground_at(at)))
 	stalls.append(stands)
-	posts.append({"at": _feet(stands * MarketStall.SELLER), "face": Vector3(face.x, 0.0, face.y), "talks": true})
+	posts.append({"at": _feet(stands * MarketStall.SELLER), "face": Vector3(face.x, 0.0, face.y), "talks": true, "stall": stalls.size() - 1})
 	if _random.randf() < 0.6:
 		var spot: Vector3 = _feet(stands * MarketStall.BUYER)
-		posts.append({"at": spot, "face": -Vector3(face.x, 0.0, face.y), "talks": true})
+		posts.append({"at": spot, "face": -Vector3(face.x, 0.0, face.y), "talks": true, "buys": stalls.size() - 1})
 
 
 func _feet(at: Vector3) -> Vector3:
@@ -445,7 +473,7 @@ func _feet(at: Vector3) -> Vector3:
 
 func _show_stalls(first: int) -> void:
 	for n: int in range(first, stalls.size()):
-		var stall: StaticBody3D = MarketStall.make((n * 7 + n / 5) % MarketStall.KINDS, (n * 3 + n / 4) % MarketStall.CLOTHS.size())
+		var stall: StaticBody3D = MarketStall.make(MarketStall.sells(n), (n * 3 + n / 4) % MarketStall.CLOTHS.size())
 		add_child(stall)
 		stall.transform = stalls[n]
 

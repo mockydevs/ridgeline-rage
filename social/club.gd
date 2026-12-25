@@ -8,7 +8,7 @@ const ROOM: Vector3 = Vector3(18.0, 4.5, 14.0)
 const FLOOR: Rect2 = Rect2(-3.5, -4.6, 9.0, 7.2) ## the dance floor, x and z
 const DOOR: Vector3 = Vector3(-5.5, 0.0, 6.3) ## where one comes in, facing -z
 const BAR: Vector3 = Vector3(-6.4, 0.0, -1.0) ## where one is served
-const LOOKS: Array[String] = ["woman6", "man3", "woman7", "woman5", "man2_b", "woman3", "woman2_b", "woman4", "man3_b", "woman7_b", "woman6_b", "woman4_b"]
+const LOOKS: Array[String] = ["woman6", "man3", "woman7", "woman5", "man4_b", "woman3", "woman2_b", "woman4", "man6_b", "woman7_b", "woman6_b", "woman4_b"]
 ## x, z of the guests; the first seven dance.
 const SPOTS: Array[Vector2] = [Vector2(0.2, -1.2), Vector2(1.6, -2.4), Vector2(3.3, -0.6), Vector2(-1.8, -2.6), Vector2(2.4, 1.0), Vector2(-0.6, 1.2), Vector2(4.3, -3.0),
 	Vector2(-6.0, -4.1), Vector2(-5.9, 2.4), Vector2(6.6, 1.2), Vector2(8.36, -0.75), Vector2(8.36, 3.0)]
@@ -55,6 +55,60 @@ void fragment() {
 	ROUGHNESS = 0.30 + 0.12 * grain;
 	SPECULAR = 0.4;
 }"
+const BRICKS: String = "
+shader_type spatial;
+// Old bricks, painted dark, with the paint worn off here and there.
+varying vec3 place;
+varying vec3 out_of;
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float noise(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+void vertex() { place = VERTEX; out_of = abs(NORMAL); }
+void fragment() {
+	vec2 at = vec2(out_of.x > 0.5 ? place.z : place.x, place.y) / vec2(0.23, 0.075);
+	float row = floor(at.y);
+	at.x += 0.5 * mod(row, 2.0);
+	vec2 one = floor(at);
+	vec2 inside = fract(at);
+	vec2 edge = min(inside, 1.0 - inside) * vec2(0.23, 0.075);
+	float soft = max(fwidth(at.y) * 0.075, 0.001);
+	float ragged = noise(at * vec2(9.0, 4.0)) * 0.004;
+	float brick = smoothstep(0.004, 0.006 + soft, min(edge.x, edge.y) + ragged - 0.002);
+	float tone = hash(one);
+	float worn = smoothstep(0.55, 0.75, noise(at * vec2(0.13, 0.05) + 3.0) * 0.7 + noise(at * vec2(1.1, 0.9)) * 0.3);
+	vec3 paint = vec3(0.115, 0.075, 0.125) * (0.75 + 0.5 * tone);
+	vec3 bare = mix(vec3(0.26, 0.10, 0.065), vec3(0.17, 0.075, 0.06), tone);
+	ALBEDO = mix(vec3(0.045, 0.036, 0.045), mix(paint, bare, worn), brick) * (0.85 + 0.3 * noise(at * vec2(14.0, 6.0)));
+	ROUGHNESS = mix(0.95, mix(0.55, 0.9, worn), brick);
+	SPECULAR = 0.35;
+}"
+const PLANK: String = "
+shader_type spatial;
+// One upright board: long grain that bends round a knot here and there.
+varying vec3 place;
+varying flat float own;
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float noise(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+void vertex() { place = VERTEX; own = hash(floor(NODE_POSITION_WORLD.xz * 10.0)); }
+void fragment() {
+	vec2 at = vec2(place.x + place.z, place.y) + own * vec2(7.0, 31.0);
+	float bend = noise(at * vec2(5.0, 1.1)) * 0.10;
+	float rings = 0.5 + 0.5 * sin((at.x + bend) * 95.0);
+	float fibre = noise(at * vec2(260.0, 5.0));
+	float tone = 0.35 * rings + 0.40 * fibre + 0.25 * own;
+	ALBEDO = mix(vec3(0.115, 0.052, 0.028), vec3(0.30, 0.165, 0.095), tone);
+	ROUGHNESS = 0.42 + 0.2 * fibre;
+	SPECULAR = 0.4;
+}"
 const PANES: String = "
 shader_type spatial;
 uniform float seed = 0.0;
@@ -78,10 +132,22 @@ shader_type spatial;
 render_mode unshaded, blend_add, cull_disabled, depth_draw_never, shadows_disabled;
 uniform vec3 tone : source_color;
 uniform float power = 1.0;
+varying vec3 world;
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float noise(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+void vertex() { world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 void fragment() {
 	float along = 1.0 - UV.y * 2.0; // the side has the upper half of the picture
 	float face = abs(dot(normalize(NORMAL), normalize(VIEW)));
-	ALBEDO = tone * power * 0.16 * pow(face, 2.0) * smoothstep(0.0, 0.9, along) * smoothstep(0.4, 2.5, -VERTEX.z);
+	// Haze that drifts through the light, and an end that is lost in it.
+	float haze = 0.55 + 0.9 * noise(world.xz * 1.6 + vec2(TIME * 0.17, world.y * 2.2 - TIME * 0.11)) * noise(world.zy * 3.1 - TIME * 0.13);
+	float fades = pow(clamp(along, 0.0, 1.0), 1.7) * smoothstep(0.0, 0.35, along);
+	ALBEDO = tone * power * 0.21 * haze * pow(face, 2.4) * fades * smoothstep(0.4, 2.5, -VERTEX.z);
 }"
 
 var folk: Townsfolk
@@ -221,7 +287,7 @@ static func air() -> Environment:
 # The room.
 
 func _build_room() -> void:
-	var wall: StandardMaterial3D = _paint(Color(0.15, 0.10, 0.16), 0.85)
+	var wall: ShaderMaterial = _shaded(BRICKS)
 	var half: Vector3 = ROOM * 0.5
 	_block(Vector3(0.0, -0.1, 0.0), Vector3(ROOM.x, 0.2, ROOM.z), _shaded(BOARDS))
 	_block(Vector3(0.0, ROOM.y + 0.1, 0.0), Vector3(ROOM.x, 0.2, ROOM.z), _paint(Color(0.02, 0.02, 0.025), 0.95))
@@ -239,7 +305,7 @@ func _build_room() -> void:
 			var joint: MeshInstance3D = _disc(Vector3(-8.0 + ring * 2.0, ROOM.y - 0.42, [-6.2, 5.2][n]), 0.22, 0.05, iron)
 			joint.rotation.z = PI * 0.5
 	# Upright boards along the walls, with light behind every third.
-	var board: StandardMaterial3D = _paint(Color(0.24, 0.13, 0.085), 0.55)
+	var board: ShaderMaterial = _shaded(PLANK)
 	for n: int in 2:
 		_strips.append(_glow(LAMPS[n], 2.0))
 	for side: float in [-1.0, 1.0]:
@@ -247,10 +313,10 @@ func _build_room() -> void:
 			var z: float = -6.6 + n * 0.6
 			if n % 3 == 1:
 				_shape(Vector3(side * (half.x - 0.02), 2.4, z), Vector3(0.03, 3.4, 0.05), _strips[n / 3 % 2])
-			else:
+			elif n / 3 % 2 == 0:
 				_shape(Vector3(side * (half.x - 0.04), 2.2, z), Vector3(0.08, 4.0, 0.34), board)
 	for n: int in 29:
-		if absf(-8.4 + n * 0.6 - DOOR.x) > 1.0:
+		if absf(-8.4 + n * 0.6 - DOOR.x) > 1.0 and n / 4 % 2 == 0:
 			_shape(Vector3(-8.4 + n * 0.6, 2.2, half.z - 0.04), Vector3(0.34, 4.0, 0.08), board)
 	# The dance floor.
 	var tiles := Shader.new()
