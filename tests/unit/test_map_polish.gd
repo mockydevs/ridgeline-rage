@@ -103,3 +103,18 @@ func test_route_clear_turn_skips_short_connector_and_windowed_progress_matches()
 	var p_full: Route.Progress = big.progress(target, Vector3.RIGHT, 20.0, -1.0)
 	var p_win: Route.Progress = big.progress(target, Vector3.RIGHT, 20.0, 635.0)
 	check_near(p_win.route_distance, p_full.route_distance, 0.5, "windowed progress matches full scan")
+
+
+## The heights of a real place: without them its map is one flat colour.
+func test_the_map_of_hells_gate_shows_its_hills() -> void:
+	var img: Image = MapPicture.render_sync({
+		"kind": "region",
+		"half": 2048.0,
+		"info": {"id": "hells_gate"},
+		"data_dir": "res://world/places/hells_gate/map_data",
+	}, 128)
+	var shades: Dictionary = {}
+	for y: int in range(4, 124, 4):
+		for x: int in range(4, 124, 4):
+			shades[img.get_pixel(x, y).to_rgba32()] = true
+	check(shades.size() > 60, "the map of Hell's Gate is flat: %d colours" % shades.size())

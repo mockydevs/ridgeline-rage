@@ -495,10 +495,18 @@ static func _render_region(snapshot: Dictionary, size: int) -> Image:
 	elif not data_dir.is_empty():
 		var raw_b: PackedByteArray = FileAccess.get_file_as_bytes(data_dir.path_join("base.bin"))
 		if not raw_b.is_empty():
-			# RegionMap base.bin is DEFLATE-compressed raw float32 height posts (not PNG).
-			var unpacked: PackedByteArray = raw_b.decompress(base_size * base_size * 4, FileAccess.COMPRESSION_DEFLATE)
-			if unpacked.size() == base_size * base_size * 4:
-				heights = unpacked.to_float32_array()
+			# A place keeps its heights as a PNG whose four colours are the bytes of one number.
+			var posts := Image.new()
+			if raw_b.size() > 8 and raw_b[0] == 0x89 and raw_b[1] == 0x50 and posts.load_png_from_buffer(raw_b) == OK:
+				if posts.get_format() != Image.FORMAT_RGBA8:
+					posts.convert(Image.FORMAT_RGBA8)
+				if posts.get_width() == posts.get_height():
+					base_size = posts.get_width()
+					heights = posts.get_data().to_float32_array()
+			else:
+				var unpacked: PackedByteArray = raw_b.decompress(base_size * base_size * 4, FileAccess.COMPRESSION_DEFLATE)
+				if unpacked.size() == base_size * base_size * 4:
+					heights = unpacked.to_float32_array()
 
 	var has_h: bool = base_size >= 2 and heights.size() == base_size * base_size
 	if has_h:
