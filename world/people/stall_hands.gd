@@ -10,12 +10,13 @@ const AWAY: float = 0.4 ## m from their place at which people keep their hands t
 const EDGE := Vector3(0.25, MarketStall.TOP, 0.465) ## where a hand lies on the seller's side, right hand
 ## Where a hand can be laid on the goods: from the seller's side and from the other one, per kind of goods.
 const GOODS: Array[Array] = [
-	[[Vector3(-0.43, 1.05, 0.18), Vector3(-0.01, 1.05, 0.18), Vector3(0.41, 1.05, 0.18)], [Vector3(0.64, 1.02, -0.25), Vector3(0.92, 1.02, -0.25), Vector3(0.40, 1.02, -0.25)]],
+	[[Vector3(-0.43, 1.05, 0.18), Vector3(-0.01, 1.05, 0.18), Vector3(0.41, 1.05, 0.18)], [Vector3(0.64, 0.96, -0.30), Vector3(0.92, 0.96, -0.30), Vector3(0.46, 0.95, -0.30)]],
 	[[Vector3(-0.08, 1.09, 0.30), Vector3(0.54, 1.09, 0.30), Vector3(-0.60, 1.07, 0.31)], [Vector3(0.66, 1.00, -0.31), Vector3(0.92, 1.00, -0.30)]],
 	[[Vector3(-0.31, 0.945, 0.14), Vector3(0.0, 0.93, 0.13), Vector3(0.27, 0.945, 0.18), Vector3(0.51, 0.945, 0.18)], [Vector3(0.61, 0.95, -0.28), Vector3(0.85, 0.945, -0.28), Vector3(0.52, 0.945, -0.27)]],
-	[[Vector3(-0.35, 0.90, 0.23), Vector3(0.0, 0.90, 0.23), Vector3(0.36, 0.90, 0.23)], [Vector3(0.55, 0.90, -0.19), Vector3(0.75, 0.90, -0.19), Vector3(0.92, 0.90, -0.19)]],
-	[[Vector3(-0.42, 0.995, 0.24), Vector3(0.05, 0.995, 0.24), Vector3(0.42, 0.995, 0.24)], [Vector3(0.50, 0.995, -0.24), Vector3(0.90, 0.995, -0.24)]]]
+	[[Vector3(-0.35, 0.90, 0.23), Vector3(0.0, 0.90, 0.23), Vector3(0.36, 0.90, 0.23)], [Vector3(0.55, 0.89, -0.27), Vector3(0.75, 0.89, -0.27), Vector3(0.92, 0.89, -0.27)]],
+	[[Vector3(-0.42, 0.995, 0.24), Vector3(0.05, 0.995, 0.24), Vector3(0.42, 0.995, 0.24)], [Vector3(0.50, 0.995, -0.30), Vector3(0.88, 0.995, -0.30)]]]
 const RAISED: float = 0.13 ## m a hand is lifted over the edge before it goes on
+const BOWS: Array[float] = [0.50, 0.12] ## rad it takes to the goods at most: first, and then for the rest of the way
 const COMES: float = 0.55 ## s an arm takes to leave the side
 const GOES: float = 0.30 ## s, when something else wants it
 const FLAT := Vector2(0.088, 0.020) ## m from the wrist to where a flat hand lies, and from the palm
@@ -112,6 +113,7 @@ func _process(delta: float) -> void:
 	_incline(STOOPS * smoothstep(0.0, 1.0, _stoop), 0.0)
 	# What the first bow leaves of the way, the second one takes.
 	for n: int in 4:
+		_most = BOWS[n / 2] * 0.5
 		if placed[n % 2] > 0.0 and _works[n % 2] > 0.0:
 			_lean(n % 2, _at[n % 2].value, smoothstep(0.0, 1.0, placed[n % 2]) * smoothstep(0.0, 1.0, _works[n % 2]))
 	if _looks > 0.0:

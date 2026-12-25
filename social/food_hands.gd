@@ -18,6 +18,7 @@ const ARMS: Array[Array] = [["LeftUpperArm", "LeftLowerArm", "LeftHand"], ["Righ
 var what: StringName
 var time: float = 0.0
 
+var _most: float = LEANS ## rad it bends forwards at most, at one time
 var _food: MeshInstance3D
 var _dish: MeshInstance3D
 var _heap: MeshInstance3D
@@ -68,7 +69,7 @@ func _lean(side: int, to: Vector3, k: float) -> void:
 	var arm: float = length(ARMS[side][0], ARMS[side][1]) + length(ARMS[side][1], ARMS[side][2]) + GRIP
 	arm -= 0.03 # no arm is quite straight
 	var gap: float = Vector2(to.x - from.x, to.z - from.z).length() - sqrt(maxf(arm * arm - (to.y - from.y) * (to.y - from.y), 0.0)) * 0.95
-	var by: float = clampf(gap / 0.32, 0.0, LEANS) * k
+	var by: float = clampf(gap / 0.32, 0.0, _most) * k
 	var twist: float = clampf(gap / 0.35, 0.0, 1.0) * TWISTS * k * (side * 2.0 - 1.0)
 	_incline(by, twist)
 
