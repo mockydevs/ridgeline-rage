@@ -3,7 +3,7 @@ extends RideHud
 ## The car's readout, with the look of the bike's: speed, gear, revs, pedals, surface and the dash
 ## lamps. F1 shows the controls.
 
-const CAR_CONTROLS: String = "Controls\nW / right trigger: go\nS / left trigger: brake; again when stopped: reverse\nA D / left stick: steer\nSpace / A: handbrake\nL / right stick: tap to flash, hold for high beam\nZ C / X Y buttons: indicate left / right\nX / left stick: hazard lights\nH / B: horn\nV / RB: change view\nQ E / right stick: look left and right (inside view)\nM / D-pad right: map\nF / LB: get out\nBackspace / Back: back on the road\nF1: hide this list"
+const CAR_CONTROLS: String = "Controls\nW / right trigger: go\nS / left trigger: brake; again when stopped: reverse\nA D / left stick: steer\nSpace / A: handbrake\nL / right stick: tap to flash, hold for high beam\nZ C / X Y buttons: indicate left / right\nX / left stick: hazard lights\nH / B: horn\nV / RB: change view\nQ E / right stick: look left and right (inside view)\nM / D-pad right: map\nF / LB: get out\nBackspace / Back: back on the road\nEsc / Start: pause\nF1: hide this list"
 
 var _redline: float = 6000.0
 var small_label: Label ## speed and gear alone, when the car's own instruments are in sight
@@ -26,9 +26,9 @@ func _ready() -> void:
 	_apply_scale()
 
 
-## The big readout gives way to a very small one.
+## The round instrument gives way to a very small one.
 func set_compact(on: bool) -> void:
-	_panel.visible = not on
+	_instruments.visible = not on
 	small_label.visible = on
 
 
@@ -40,10 +40,11 @@ func set_car(spec: CarSpec) -> void:
 
 func show_car(car: Car, throttle: float, brake: float, lamps: CarLamps) -> void:
 	speed_kmh = car.linear_velocity.length() * 3.6
-	speed_label.text = "%d km/h" % roundi(speed_kmh)
-	gear_label.text = "GEAR %s" % ("R" if car.drivetrain.gear < 0 else str(car.drivetrain.gear))
-	small_label.text = "%s   %s" % [speed_label.text, gear_label.text]
+	speed_label.text = str(roundi(speed_kmh))
+	gear_label.text = ("R" if car.drivetrain.gear < 0 else "N" if car.drivetrain.gear == 0 else str(car.drivetrain.gear))
+	small_label.text = "%s km/h   %s" % [speed_label.text, gear_label.text]
 	rpm_bar.value = car.drivetrain.rpm
+	dial.show_revs(car.drivetrain.rpm / maxf(rpm_bar.max_value, 1.0))
 	rpm_warning = car.drivetrain.rpm >= _redline * RED_ZONE_FRACTION
 	rpm_bar.add_theme_stylebox_override("fill", _fill_red if rpm_warning else _fill_normal)
 	throttle_bar.value = clampf(throttle, 0.0, 1.0) * 100.0

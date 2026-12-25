@@ -202,7 +202,7 @@ func test_lamps_indicators_views_and_readout() -> void:
 			var hud := child as DriveHud
 			readouts += 1
 			check_near(float(hud.speed_label.text.to_int()), drive.car.linear_velocity.length() * 3.6, 1.5, "speed in km/h")
-			check(hud.gear_label.text == "GEAR %d" % drive.car.drivetrain.gear and drive.car.drivetrain.gear >= 1,
+			check(hud.gear_label.text == str(drive.car.drivetrain.gear) and drive.car.drivetrain.gear >= 1,
 					"the gear: %s" % hud.gear_label.text)
 			check(hud.speed_label.text.to_int() > 10, "moving: %s" % hud.speed_label.text)
 	check(readouts == 1, "there is a readout")

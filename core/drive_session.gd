@@ -36,7 +36,7 @@ const MESSAGE_SECONDS: float = 3.0
 const HINT: String = "Backspace to get back on the road"
 const LEAVES: float = 1.0 ## m/s over which nobody gets out
 const REACH: float = 4.0 ## m from the side of the car at which one can get in
-const CONTROLS: String = "L: lights   Z / C: indicate   X: hazards   H: horn   V: view   M / D-pad right: map   F / LB: get out   Backspace / Back: back on the road   Esc / Start: pause"
+const CONTROLS: String = "F1: all controls   V: view   M / D-pad right: map   F / LB: get out   L: lights   H: horn   Esc / Start: pause"
 const FOOT_CONTROLS: String = "W A S D: walk   Shift / A: run   Mouse / right stick: look round   M / D-pad right: map   F / LB: get in   Backspace / Back: back to the car   Esc / Start: pause"
 const EDGE_WARNING_S: float = 6.0 ## s before the map's edge at which it is announced
 const EDGE_HINT: String = "The map ends ahead: turn round"
@@ -851,6 +851,7 @@ func _build_overlay() -> void:
 	controls.offset_left = 16.0
 	controls.offset_bottom = -16.0
 	root.add_child(controls)
+	KeysFade.on(controls)
 
 	_pause_menu = RideSession.PauseMenu.new()
 	_pause_menu.name = "PauseMenu"

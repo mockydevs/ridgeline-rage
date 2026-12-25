@@ -32,7 +32,7 @@ const SODA: int = 50 ## shillings
 const PARKED_AT: StringName = &"kisumu" ## the only one of the places here with a road to the rest of the world
 const SINKS: float = -0.55 ## m; a vehicle lower than this is in the lake
 const COMES: float = 0.7 ## s for the view to come over from the road
-const HELP: String = "W A S D: walk or steer     Shift: run     Mouse: look round     F: get in, get out, talk     Left mouse or E: hit\n1 to 5: choose     T: skip the taxi ride     C: man or woman     Esc: pause     F1: hide this"
+const HELP: String = "W A S D: walk or steer     Shift: run     Mouse: look round     F: get in, get out, talk     Left mouse or E: hit\n1 to 5: choose     T: skip the taxi ride     C: man or woman     Esc: pause     F1: show or hide this"
 
 ## What the player asks for in one physics step. Tests fill it themselves with `sampling` off.
 class Wish extends RefCounted:
@@ -136,6 +136,7 @@ var _message_left: float = 0.0
 var _prompt: Label
 var _status: Label
 var _help: Label
+var _help_fade: KeysFade
 var _black: ColorRect
 var _black_text: Label
 var _pause_menu: RideSession.PauseMenu
@@ -1845,7 +1846,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	var key := event as InputEventKey
 	var pad := event as InputEventJoypadButton
 	if key != null and key.pressed and not key.echo and key.keycode == KEY_F1:
-		_help.visible = not _help.visible
+		_help_fade.toggle()
 	if (key != null and key.pressed and not key.echo and key.keycode == KEY_ESCAPE) \
 			or (pad != null and pad.pressed and pad.button_index == JOY_BUTTON_START):
 		set_paused(true)
@@ -1895,6 +1896,7 @@ func _build_overlay() -> void:
 	_help = _label(root, 18, Control.PRESET_BOTTOM_LEFT, Vector2(20.0, -16.0))
 	_help.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_help.text = HELP
+	_help_fade = KeysFade.on(_help)
 	_red = ColorRect.new()
 	_red.color = Color(0.6, 0.0, 0.0)
 	_red.modulate.a = 0.0

@@ -51,6 +51,7 @@ var swimming: bool = false: ## at the surface; the node is then at the depth Wal
 	set(value):
 		swimming = value
 		_posed = false
+var posed: int = 0 ## how many poses it has had
 var taken: bool = false ## something else moves the bones just now
 var reaching_back: bool = false ## the left hand holds something behind
 
@@ -339,6 +340,7 @@ func pose(delta: float) -> void:
 	if taken:
 		return
 	_posed = true
+	posed += 1
 	if sitting:
 		if _sitter == null:
 			_sitter = Sitter.new()
