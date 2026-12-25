@@ -149,6 +149,12 @@ func bind() -> void:
 		_waiting.append(_band())
 
 
+## Covered with a dressing that others put on, without a cloth round the body.
+func seal() -> void:
+	bound = true
+	bleeds = 0.0
+
+
 ## The cloth that is tied round it, at rest: its middle, the way of the limb, how far the skin may be
 ## from its axis, "cloth".
 func _band() -> Array:
