@@ -70,14 +70,24 @@ func _lean(side: int, to: Vector3, k: float) -> void:
 	var gap: float = Vector2(to.x - from.x, to.z - from.z).length() - sqrt(maxf(arm * arm - (to.y - from.y) * (to.y - from.y), 0.0)) * 0.95
 	var by: float = clampf(gap / 0.32, 0.0, LEANS) * k
 	var twist: float = clampf(gap / 0.35, 0.0, 1.0) * TWISTS * k * (side * 2.0 - 1.0)
+	_incline(by, twist)
+
+
+## The trunk forwards by `by` and round by `twist`, rad; the head stays up.
+func _incline(by: float, twist: float) -> void:
 	if by < 0.005:
 		return
 	for part: Array in [["Spine", 0.4], ["Chest", 0.35], ["UpperChest", 0.25], ["Neck", -0.45], ["Head", -0.25]]:
-		var bone: int = _rest[part[0]][0]
-		var above: Basis = skeleton.get_bone_global_pose(skeleton.get_bone_parent(bone)).basis.orthonormalized()
-		var now: Basis = skeleton.get_bone_global_pose(bone).basis.orthonormalized()
-		skeleton.set_bone_pose_rotation(bone, (above.inverse() * Basis(Vector3.RIGHT, -by * float(part[1])) * Basis(Vector3.UP, twist * float(part[1])) * now).get_rotation_quaternion())
+		_swing(part[0], Basis(Vector3.RIGHT, -by * float(part[1])) * Basis(Vector3.UP, twist * float(part[1])))
 	_read()
+
+
+## Turns one bone, and all that hangs on it, in the person's space.
+func _swing(called: String, by: Basis) -> void:
+	var bone: int = _rest[called][0]
+	var above: Basis = skeleton.get_bone_global_pose(skeleton.get_bone_parent(bone)).basis.orthonormalized()
+	var now: Basis = skeleton.get_bone_global_pose(bone).basis.orthonormalized()
+	skeleton.set_bone_pose_rotation(bone, (above.inverse() * by * now).get_rotation_quaternion())
 
 
 ## One arm so that what it holds is at `to`. up: 0 held low, palm up, to 1 at the mouth.
