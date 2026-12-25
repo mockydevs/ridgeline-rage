@@ -3,6 +3,8 @@ extends RefCounted
 ## Flat-shaded solids for the park's buildings, put into a SurfaceTool that makes triangles. Every
 ## face is turned outwards here, so callers need not mind the winding.
 
+const SQUARE: float = 32.0 ## m, side of the squares of sort_lines()
+
 
 static func triangle(tool: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, out: Vector3, colour: Color,
 		uv_a: Vector2 = Vector2.ZERO, uv_b: Vector2 = Vector2.ZERO, uv_c: Vector2 = Vector2.ZERO) -> void:
@@ -87,6 +89,36 @@ static func to_lines(at: Vector2, lines: Array) -> float:
 			var closest: Vector2 = Geometry2D.get_closest_point_to_segment(at, _flat(points[n - 1]), _flat(points[n]))
 			nearest = minf(nearest, at.distance_to(closest))
 	return nearest
+
+
+## The same lines sorted into squares of the map, for asking many times which places are closer than
+## `reach` metres to one: a whole park has thousands of pieces of road, a square only a few.
+static func sort_lines(lines: Array, reach: float) -> Dictionary:
+	var squares: Dictionary = {}
+	for line: Variant in lines:
+		var points: Variant = line["points"] if line is Dictionary else line
+		for n: int in range(1, points.size()):
+			var a: Vector2 = _flat(points[n - 1])
+			var b: Vector2 = _flat(points[n])
+			var low := Vector2i(((a.min(b) - Vector2.ONE * reach) / SQUARE).floor())
+			var high := Vector2i(((a.max(b) + Vector2.ONE * reach) / SQUARE).floor())
+			for x: int in range(low.x, high.x + 1):
+				for y: int in range(low.y, high.y + 1):
+					var square := Vector2i(x, y)
+					var ends: PackedVector2Array = squares.get(square, PackedVector2Array())
+					ends.append(a)
+					ends.append(b)
+					squares[square] = ends
+	return squares
+
+
+## Is a point closer than `reach` to one of the lines? `squares` is from sort_lines() with that reach or more.
+static func is_near(at: Vector2, squares: Dictionary, reach: float) -> bool:
+	var ends: PackedVector2Array = squares.get(Vector2i((at / SQUARE).floor()), PackedVector2Array())
+	for n: int in range(0, ends.size(), 2):
+		if at.distance_squared_to(Geometry2D.get_closest_point_to_segment(at, ends[n], ends[n + 1])) < reach * reach:
+			return true
+	return false
 
 
 static func _flat(point: Variant) -> Vector2:

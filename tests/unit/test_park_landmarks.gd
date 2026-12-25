@@ -122,3 +122,25 @@ func _hits(gate: ParkGate, size: Vector3, where: Transform3D) -> bool:
 	query.shape = box
 	query.transform = where
 	return not gate.get_world_3d().direct_space_state.intersect_shape(query, 1).is_empty()
+
+
+## The quick way of asking whether a road is near must agree with measuring to every road.
+func test_sorted_lines_answer_as_the_plain_measure() -> void:
+	var random := RandomNumberGenerator.new()
+	random.seed = 7
+	var lines: Array = []
+	for n: int in 12:
+		var points: Array = [[random.randf_range(-400.0, 400.0), random.randf_range(-400.0, 400.0)]]
+		for k: int in 9:
+			points.append([points[k][0] + random.randf_range(-70.0, 70.0), points[k][1] + random.randf_range(-70.0, 70.0)])
+		lines.append({"points": points} if n % 2 == 0 else points)
+	var sorted: Dictionary = ParkMesh.sort_lines(lines, 8.0)
+	var close: int = 0
+	for n: int in 3000:
+		var at := Vector2(random.randf_range(-450.0, 450.0), random.randf_range(-450.0, 450.0))
+		var near: bool = ParkMesh.to_lines(at, lines) < 8.0
+		close += int(near)
+		if ParkMesh.is_near(at, sorted, 8.0) != near:
+			check(false, "at %s the two ways differ" % at)
+			return
+	check_between(close, 100.0, 2900.0, "places near a road among 3000")
