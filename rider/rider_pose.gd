@@ -195,7 +195,7 @@ func solve(intent: Intent, mounts: Mounts) -> void:
 	# On the pegs the body already hangs forward over the bars.
 	var press: float = intent.press * (1.0 - 0.75 * intent.stand)
 	_round = maxf(press, 0.6 * intent.tuck)
-	var saving: float = smoothstep(0.03, 0.4, absf(_save))
+	var saving: float = absf(_save)
 	var feet: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
 	var foot_turn: Array[Basis] = [Basis.IDENTITY, Basis.IDENTITY]
 	var wrists: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
@@ -399,7 +399,7 @@ func _place_hips(intent: Intent, mounts: Mounts, feet: Array[Vector3]) -> Vector
 	# Out over the outside peg in corners.
 	hips.x -= sin(clampf(intent.lean, -0.9, 0.9)) * lerpf(0.03, 0.09, intent.stand)
 	# Hips out to the high side, and up off the seat.
-	var saving: float = smoothstep(0.03, 0.4, absf(_save))
+	var saving: float = absf(_save)
 	hips.x -= 0.09 * saving * signf(_save) * size
 	hips.y += 0.03 * saving * size
 	# Nobody sits crooked with the bars turned far: the inner arm needs the room.
@@ -526,7 +526,7 @@ func _arm(side: int, s: float, wrist: Vector3, intent: Intent) -> void:
 	# Outside elbow high through a fast corner.
 	raise += 0.6 * clampf(-intent.corner * s, 0.0, 1.0)
 	# Elbows out to wrestle the bars through a save, the outside one most.
-	raise += smoothstep(0.03, 0.4, absf(_save)) * (0.5 if _save * s < 0.0 else 0.25)
+	raise += absf(_save) * (0.5 if _save * s < 0.0 else 0.25)
 	var pole: Vector3 = turn[UPPER_CHEST] * Vector3(s * 1.0, lerpf(raise, -0.45, intent.tuck), 0.35 + s * intent.bias * 0.12)
 	# The arm left holding on while the other one strikes keeps its elbow out as the trunk turns away.
 	pole.x = s * maxf(s * pole.x, 0.4 + 0.7 * intent.strike_hand[1 - side])
