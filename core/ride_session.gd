@@ -56,6 +56,8 @@ var catch_up: bool = false ## the rivals' small help to whoever is far behind, o
 var off: OffBike ## the player off the bike, in a free ride
 var map: RideMap
 var tricks: RideTricks
+var jobs: RideJobs ## people with something to be carried; null in a race
+var story := StoryBook.new() ## what has been seen and heard on the way
 var tracker: TrailTracker ## progress down the trail; null on a map without one
 var race: RivalRace ## null in a free ride
 var race_seed: int = RivalRace.SEED ## set before the race is made: the luck of its riders
@@ -117,7 +119,11 @@ class PauseMenu extends CanvasLayer:
 	signal garage_requested
 	signal quit_requested
 	signal menu_requested
+	signal roadbook_requested
+	signal job_requested
 
+	var roadbook_button: Button
+	var job_button: Button ## shown where there are jobs
 	var _resume: Button
 	var menu_button: Button
 	var garage_button: Button
@@ -150,6 +156,12 @@ class PauseMenu extends CanvasLayer:
 		garage_button = _button("Garage")
 		garage_button.pressed.connect(func() -> void: garage_requested.emit())
 		column.add_child(garage_button)
+		job_button = _button("Go to a job")
+		job_button.pressed.connect(func() -> void: job_requested.emit())
+		column.add_child(job_button)
+		roadbook_button = _button("Roadbook")
+		roadbook_button.pressed.connect(func() -> void: roadbook_requested.emit())
+		column.add_child(roadbook_button)
 		quit_button = _button("Quit")
 		quit_button.pressed.connect(func() -> void: quit_requested.emit())
 		column.add_child(quit_button)
@@ -209,6 +221,14 @@ func _ready() -> void:
 	if map.has_trail():
 		_prepare_trail()
 	# Cars and lorries on maps with roads; fewer of them in a race.
+	if profile != null and not profile.path.is_empty():
+		story.open()
+	var page: String = story.arrive(map.info.id)
+	if start_mode != &"race":
+		if not page.is_empty():
+			_flash("New page in your roadbook: “%s”" % page)
+		jobs = RideJobs.new(self, story)
+		add_child(jobs)
 	var traffic: Traffic = Traffic.for_map(map, 0.5 if start_mode == &"race" else 1.0, 1, start_mode == &"race")
 	if traffic != null:
 		add_child(traffic)
@@ -323,6 +343,8 @@ func spawn_bike(p_build: BikeBuild) -> void:
 	_add_extras(build.effective_look())
 	PadRumble.watch(Fighter.attach(bike, _rider as RiderFigure))
 	_place(carry)
+	if jobs != null:
+		jobs.new_bike()
 	if race != null:
 		race.set_player(bike)
 
@@ -431,6 +453,7 @@ func set_paused(value: bool) -> void:
 	if value:
 		_pause_menu.garage_button.visible = not garage_requested.get_connections().is_empty()
 		_pause_menu.menu_button.visible = not menu_requested.get_connections().is_empty()
+		_pause_menu.job_button.visible = jobs != null and not jobs.jobs().is_empty()
 		_pause_menu.open()
 	else:
 		_pause_menu.visible = false
@@ -486,6 +509,8 @@ func _physics_process(delta: float) -> void:
 	var way: Vector2 = _current_input.trick_way
 	tricks.take(_current_input, bike)
 	tricks.step(delta, bike, held, way)
+	if jobs != null:
+		jobs.step(delta)
 	bike.input = _current_input
 	if off.asked(_current_input) and off.step_off():
 		return
@@ -511,6 +536,8 @@ func _process(delta: float) -> void:
 	_update_extras(delta)
 	if bike == null:
 		return
+	if jobs != null:
+		jobs.follow(delta)
 	if _race_hud != null:
 		_race_hud.show_race(race, delta, _hud.help_panel.get_rect().end.y)
 	_hud.show_state(bike.get_state(), _current_input.throttle, _current_input.front_brake, _surface_id())
@@ -856,7 +883,30 @@ func _build_overlay() -> void:
 	_pause_menu.resume_requested.connect(set_paused.bind(false))
 	_pause_menu.garage_requested.connect(func() -> void: garage_requested.emit())
 	_pause_menu.quit_requested.connect(_quit)
+	_pause_menu.roadbook_requested.connect(_open_roadbook)
+	_pause_menu.job_requested.connect(go_to_job)
 	_pause_menu.menu_requested.connect(func() -> void: menu_requested.emit())
+
+
+## The story so far, over the pause menu.
+func _open_roadbook() -> void:
+	var panel := RoadbookPanel.new(story)
+	panel.process_mode = Node.PROCESS_MODE_ALWAYS
+	_pause_menu.visible = false
+	add_child(panel)
+	panel.closed.connect(func() -> void:
+		panel.queue_free()
+		story.keep()
+		_pause_menu.open())
+
+
+## Puts the bike beside whoever waits with the next job.
+func go_to_job() -> void:
+	set_paused(false)
+	var job: MissionDef = jobs.next_start() if jobs != null else null
+	if job == null:
+		return
+	_place(jobs.spot_of(job))
 
 
 func _quit() -> void:

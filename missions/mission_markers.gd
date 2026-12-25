@@ -3,6 +3,8 @@ extends Node3D
 ## Simple placeholder beacon markers for mission starts and active goals in the world.
 ## Proper props and people come later from Claude's agents.
 
+const FADES_AT: Vector2 = Vector2(22.0, 60.0) ## m from the eye: nothing left of it, and all of it
+
 var _goal_marker: Node3D
 var _goal_mesh: MeshInstance3D
 var _goal_radius: float = 0.0
@@ -74,6 +76,10 @@ func _build_beacon(label_text: String, color: Color, radius: float) -> Node3D:
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	# Seen from afar, gone before one is inside it.
+	mat.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA
+	mat.distance_fade_min_distance = FADES_AT.x
+	mat.distance_fade_max_distance = FADES_AT.y
 
 	var cyl := CylinderMesh.new()
 	cyl.top_radius = clampf(radius * 0.22, 0.6, 12.0)
@@ -89,6 +95,7 @@ func _build_beacon(label_text: String, color: Color, radius: float) -> Node3D:
 
 	var tag := Label3D.new()
 	tag.text = label_text
+	tag.visibility_range_begin = FADES_AT.x
 	tag.position = Vector3(0.0, 20.5, 0.0)
 	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	tag.font_size = 44
