@@ -262,3 +262,68 @@ func test_weapon_pickups_crates_shops_and_respawn() -> void:
 	crate.free()
 	already_shop.free()
 
+
+func test_weapon_controller_signals_trigger_modes_and_hud() -> void:
+	var ctrl := WeaponController.new()
+	ctrl.play_audio = false
+	ctrl.play_effects = true
+	ctrl.loadout.add_weapon(&"service_pistol", true, true)
+	ctrl.loadout.add_weapon(&"compact_smg", false, true)
+	ctrl.loadout.add_ammo(&"9mm", 60)
+
+	var fired_count: Array[int] = [0]
+	var dry_count: Array[int] = [0]
+	var changed: Array[StringName] = []
+	var reloaded_ids: Array[StringName] = []
+	ctrl.fired.connect(func(_s: Dictionary) -> void: fired_count[0] += 1)
+	ctrl.dry_fired.connect(func(_id: StringName) -> void: dry_count[0] += 1)
+	ctrl.weapon_changed.connect(func(id: StringName) -> void: changed.append(id))
+	ctrl.reloaded.connect(func(id: StringName, _r: int) -> void: reloaded_ids.append(id))
+
+	check(ctrl.select_weapon(&"service_pistol"), "selects pistol")
+	check(changed.size() == 1 and changed[0] == &"service_pistol", "weapon_changed signal emitted")
+	# Draw delay blocks immediate firing.
+	check(not bool(ctrl.fire(Vector3.ZERO, Vector3.FORWARD, true)["ok"]), "draw delay blocks fire")
+	ctrl.step(0.5)
+	ctrl.set_stance(true, true, 0.0)
+	check(bool(ctrl.fire(Vector3.ZERO, Vector3.FORWARD, true)["ok"]), "semi fires on press")
+	ctrl.step(0.5)
+	check(not bool(ctrl.fire(Vector3.ZERO, Vector3.FORWARD, false)["ok"]), "semi ignores held trigger")
+
+	# Switch to SMG and test BURST queue.
+	ctrl.select_slot(3)
+	ctrl.step(0.6)
+	check(ctrl.cycle_mode() == WeaponDef.Mode.BURST, "SMG switches to burst")
+	check(bool(ctrl.fire(Vector3.ZERO, Vector3.FORWARD, true)["ok"]), "burst shot 1")
+	check(ctrl.wants_burst_shot() == false, "cooldown gates burst shot 2")
+	ctrl.step(0.1)
+	check(ctrl.wants_burst_shot(), "burst follow-up ready after interval")
+	check(bool(ctrl.fire(Vector3.ZERO, Vector3.FORWARD, false)["ok"]), "burst shot 2 fires without re-press")
+	ctrl.step(0.1)
+	check(bool(ctrl.fire(Vector3.ZERO, Vector3.FORWARD, false)["ok"]), "burst shot 3 completes burst")
+	check(fired_count[0] == 4, "4 total shots fired")
+
+	# Empty pistol triggers dry_fired once on press, then reloads cleanly.
+	ctrl.select_weapon(&"service_pistol")
+	ctrl.step(0.5)
+	ctrl.active_state().mag_rounds = 0
+	ctrl.active_state().chambered = false
+	var dry_res: Dictionary = ctrl.fire(Vector3.ZERO, Vector3.FORWARD, true)
+	check(not bool(dry_res["ok"]) and dry_res.get("reason") == &"empty" and dry_count[0] == 1, "dry fire emitted")
+	check(ctrl.reload(), "reload starts")
+	ctrl.step(2.5)
+	check(ctrl.active_state().total_rounds() == 12 and reloaded_ids.size() >= 2, "reload restores mag and emits signal")
+
+	# HUD formatting and widget update.
+	var hud := WeaponHud.new()
+	var snap: Dictionary = ctrl.hud_snapshot()
+	check(WeaponHud.ammo_text({"mag_capacity": 0}) == "∞", "melee ammo shows infinity")
+	check(WeaponHud.ammo_text({"mag_capacity": 12, "loaded": 13, "reserve": 48, "chambered": true}) == "12+1 / 48", "chambered ammo text")
+	check(WeaponHud.mode_label(WeaponDef.Mode.BURST) == "BURST", "mode label")
+	hud.update_from(snap)
+	hud.update_from(snap)
+	check(hud._name_label.text == "Askari 9 Service" and hud._reticle.visible, "HUD shows firearm name and reticle")
+
+	hud.free()
+	ctrl.free()
+

@@ -18,6 +18,8 @@ All names are invented (no real weapon brands or military designations). Core ba
 - `weapon_audio.gd`: zero-asset procedural 3D weapon sound synthesizer (`AudioStreamWAV` cached statically, attenuated to `def.audible_radius_m`, plus dry-fire, reload, bolt, pump, and material impact sounds).
 - `weapon_effects.gd`: pooled muzzle flash, tracer streaks, flare glow, subtle material impact puffs (no gore per `FIGHTING.md`), and spring-damped `CameraKick`.
 - `weapon_pickup.gd`: dropped weapons (`40 s` despawn), story supply crates (`farm_cache`, `market_stall`, `workshop_tool`, `boat_house`, `pier_locker`, `police_roadblock`, `smuggler_drop`, `watchtower`, `armoury`), and buyable shop displays (`is_bought = true`).
+- `weapon_controller.gd`: single drop-in `Node3D` combining `WeaponLoadout`, `WeaponState`, `Ballistics`, `WeaponAudio`, and `WeaponEffects` (signals: `fired`, `hit`, `dry_fired`, `reloaded`, `weapon_changed`, `mode_changed`, `hud_changed`).
+- `weapon_hud.gd`: compact bottom-right dark-glass readout + spread-reactive center reticle driven purely by `hud_snapshot()`.
 
 ## Roster (16 weapons)
 | Slot | ID | Name | Role | Ammo | Damage | Eff. Range | Audible |
