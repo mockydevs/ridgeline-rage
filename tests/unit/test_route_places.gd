@@ -116,3 +116,18 @@ func test_place_stop_minutes_and_detour_cost() -> void:
 	var det_route: Route = det_off["route"]
 	check_near(det_route.stop_minutes, 12.0, 0.001, "route stop_minutes matches Place")
 	check_near(det_route.total_time_with_stops_s(), det_route.time_s + 720.0, 0.01, "total time includes stop")
+
+
+func test_place_from_dict_sanitizes_bad_fields() -> void:
+	var p: Place = Place.from_dict({
+		"id": [1, 2],
+		"name": {},
+		"kind": null,
+		"position": ["bad", NAN, {}],
+		"minutes": NAN,
+		"note": 123,
+		"discovered": "yes",
+	})
+	check(p.position.is_finite() and p.position == Vector3.ZERO, "bad position sanitized")
+	check(is_finite(p.minutes) and p.minutes == 10.0, "NaN minutes sanitized")
+	check(p.id == &"" and p.name == "" and p.note == "" and not p.discovered, "bad non-strings sanitized")

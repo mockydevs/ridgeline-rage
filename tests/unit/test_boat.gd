@@ -105,3 +105,20 @@ func test_cost() -> void:
 	check(best / 10.0 < 250.0, "%.0f usec a step" % (best / 10.0))
 	print("     boat: %.0f usec a step" % (best / 10.0))
 	boat.free()
+
+
+func test_boat_load_and_beast_freed_prey_safe() -> void:
+	var boat := Boat.new()
+	boat.set_load(-9999.0)
+	check(boat.mass == 850.0 and boat.center_of_mass.is_finite(), "negative load clamped")
+	boat.set_load(NAN)
+	check(boat.mass == 850.0 and boat.center_of_mass.is_finite(), "NaN load clamped")
+	boat.free()
+
+	var beast := Beast.new()
+	beast.kind = &"hippo"
+	var dummy := Node3D.new()
+	beast.swimmer = dummy
+	dummy.free()
+	check(beast._prey() == null and beast.swimmer == null, "freed swimmer cleared safely")
+	beast.free()
