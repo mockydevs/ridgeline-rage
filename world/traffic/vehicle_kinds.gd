@@ -159,6 +159,7 @@ class Kind extends RefCounted:
 
 static var _cache: Dictionary = {}
 static var _tallest: float = 0.0
+static var _police: Kind
 
 
 static func of(id: StringName) -> Kind:
@@ -175,6 +176,20 @@ static func tallest() -> float:
 		for kind: Kind in _cache.values():
 			_tallest = maxf(_tallest, kind.height)
 	return _tallest
+
+
+## A pickup of the police: the same model, in more of a hurry. Not one of the kinds that just drive by.
+static func police() -> Kind:
+	if _police == null:
+		_police = from_row(&"pickup_new", TABLE[&"pickup_new"])
+		var like: Kind = of(&"pickup_new")
+		for field: String in ["length", "width", "height", "wheelbase", "track", "wheel_radius", "mass", "gross"]:
+			_police.set(field, like.get(field))
+		_police.pace = 34.0
+		_police.accel = 3.4
+		_police.brake = 8.5
+		_police.sideways = 3.6
+	return _police
 
 
 ## The fraction of a road's vehicles that are motorcycle taxis.

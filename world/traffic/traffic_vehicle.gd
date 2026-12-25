@@ -12,6 +12,9 @@ var size: Vector3 ## width, height, length; the trailer is apart
 var colour: int = 0
 
 var route: PackedInt32Array = PackedInt32Array() ## the lane it is on, then those to come
+var errand: PackedInt32Array = PackedInt32Array() ## the lanes to take after `route`, of one who knows where to go
+var goal: int = -1 ## the lane on which it stops and stays, or -1
+var goal_s: float = 0.0 ## how far along it
 var past: PackedInt32Array = PackedInt32Array() ## lanes its tail is still on, the latest first
 var s: float = 0.0 ## along route[0]
 var speed: float = 0.0
