@@ -13,6 +13,7 @@ var fright: float = 0.0 ## 0 to 1: eyes wide, brows up, mouth open
 var pain: float = 0.0 ## 0 to 1: eyes narrowed, teeth shown
 var _frights: float = 0.0
 var _pains: float = 0.0
+var _aches: float = randf() * 10.0
 
 var _eyes := Vector2.ZERO
 var _dart := Vector2.ZERO
@@ -104,7 +105,10 @@ func _process(delta: float) -> void:
 	_frights = move_toward(_frights, fright, delta * (7.0 if fright > _frights else 0.9))
 	_pains = move_toward(_pains, pain, delta * (5.0 if pain > _pains else 0.7))
 	var wide: float = _frights * (1.0 - _pains)
-	var lids: float = lerpf(-0.36 * wide, 1.0, maxf(_lids, _pains * 0.58))
+	# Pain comes in waves: teeth together and eyes shut, then breath through an open mouth.
+	_aches += delta * (1.7 + _pains)
+	var wave: float = _pains * (0.5 + 0.5 * sin(_aches) * sin(_aches * 0.37 + 1.0))
+	var lids: float = lerpf(-0.36 * wide, 1.0, maxf(_lids, _pains * 0.42 + wave * 0.42))
 	# Eyes jump; they do not glide. Small jumps from one of the other's eyes to the other never stop.
 	_darts -= delta
 	if _darts < 0.0:
@@ -113,8 +117,8 @@ func _process(delta: float) -> void:
 	_eyes = _eyes.move_toward(look + _dart, delta * 7.0)
 	person.face(&"LookLeft", clampf(_eyes.x / 0.35, -1.1, 1.1))
 	person.face(&"LookUp", clampf(_eyes.y / 0.25, -0.9, 0.9))
-	person.face(&"Warm", maxf(warm, maxf(wide * 1.2, _pains * 1.05)))
+	person.face(&"Warm", maxf(warm, maxf(wide * 1.2, _pains * 1.35)))
 	person.face(&"Kiss", kiss)
-	person.face(&"Talk", maxf(_mouth, maxf(wide * 0.6, _pains * 0.3)))
+	person.face(&"Talk", maxf(_mouth, maxf(wide * 0.6, _pains * 0.62 - wave * 0.40)))
 	person.face(&"Blink", lids)
-	person.face(&"Smile", lerpf(_smiles, -0.35, _pains) * (1.0 - wide))
+	person.face(&"Smile", lerpf(_smiles, -0.45 + wave * 0.9, _pains) * (1.0 - wide))

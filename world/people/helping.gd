@@ -14,6 +14,7 @@ const THERE: float = 0.22 ## m from that place at which they go down
 const TAKES: float = 0.55 ## s until both hands have hold
 const ROUND: float = 0.75 ## m further out that they walk round the head or the feet
 const ASKS: float = 0.9 ## s they stand together before the hands let go
+const BINDS: float = 4.0 ## s that they press on a wound and tie it first
 const PATIENCE: float = 14.0 ## s after which whoever has not got there gives up
 const DEEP: float = 0.44 ## m the hips go down at most
 const LOW: Vector2 = Vector2(1.05, 0.35) ## m over the ground of the chest: from here on down one bends, and there as deep as one can
@@ -134,7 +135,13 @@ func _process(delta: float) -> void:
 				helper.sidles = true
 				_take_hold()
 		Stage.TAKES:
-			if _time > TAKES + 0.35:
+			# First the bleeding, then up.
+			var cut: Wounded = Wounded.of(down.person)
+			if cut != null and cut.bleeds():
+				if _time > BINDS:
+					cut.bind()
+					_time = TAKES
+			elif _time > TAKES + 0.35:
 				if down.tumble != null:
 					down.tumble.waits = false
 				_next(Stage.LIFTS)
@@ -205,6 +212,10 @@ func _grips() -> Array[Vector3]:
 	var back: Vector3 = _joint("UpperChest") + _beside * 0.09 + Vector3.UP * 0.05
 	var there: Array[Vector3] = [mine * back, mine * back]
 	there[_hand] = mine * arm
+	var cut: Wounded = Wounded.of(down.person)
+	if stage == Stage.TAKES and cut != null and cut.bleeds():
+		there[_hand] = mine * cut.wound.place()
+		there[1 - _hand] = there[_hand] + Vector3(0.05, 0.03, 0.0)
 	return there
 
 

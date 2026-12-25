@@ -18,6 +18,11 @@ const EDGE: float = 60.0 ## m inside the map's edge at which the open lake begin
 const CRUISE_KMH: float = 32.0 ## over the open lake
 const FADE: float = 0.6 ## s
 const WADES: float = -0.35 ## m; feet lower than this are in the animals' reach
+const ARREST: float = 1.8 ## s that the officers stand with the player before they take them away
+const KNOWN: float = 420.0 ## s that a seller remembers a thief
+const FINES: int = 400 ## shillings for each level one is wanted at
+const DRAINS: float = 1.5 ## of health a second, from a deep cut that nobody presses on
+const SQUARES: float = 4.0 ## s the fists stay up after a blow
 const BITES: Dictionary = {&"hippo": 34.0, &"crocodile": 20.0}
 const BLOWS: int = 4 ## that make an animal let go, one soon after the other
 const WRENCH: float = 0.07 ## of its grip, lost at every pull to the other side
@@ -33,7 +38,7 @@ const SODA: int = 50 ## shillings
 const PARKED_AT: StringName = &"kisumu" ## the only one of the places here with a road to the rest of the world
 const SINKS: float = -0.55 ## m; a vehicle lower than this is in the lake
 const COMES: float = 0.7 ## s for the view to come over from the road
-const HELP: String = "W A S D: walk or steer     Shift: run     Mouse: look round     F: get in, get out, talk     Left mouse or E: hit\n1 to 5: choose     T: skip the taxi ride     C: man or woman     Esc: pause     F1: show or hide this"
+const HELP: String = "W A S D: walk or steer     Shift: run     Mouse: look round     F: get in, get out, talk     Left mouse or E: hit     G: grab without paying\n1 to 5: choose     T: skip the taxi ride     C: man or woman     Esc: pause     F1: show or hide this"
 
 ## What the player asks for in one physics step. Tests fill it themselves with `sampling` off.
 class Wish extends RefCounted:
@@ -43,6 +48,7 @@ class Wish extends RefCounted:
 	var skip: bool = false
 	var hit: bool = false
 	var change: bool = false ## play the other person
+	var grab: bool = false ## take something without paying
 	var pick: int = 0 ## 1 to 9 on the press
 	var look := Vector2.ZERO ## rad
 
@@ -68,6 +74,7 @@ var vitals := Vitals.new()
 var life: LakeLife
 var folk: Townsfolk
 var roads: Traffic ## what drives in a town the player came to by water; the own bike or car brings its own
+var police: Police ## who comes when somebody has been hit; goes with the map
 var passers: Passers ## who only walks by; goes with the map
 var town: TownLife ## who sells, buys and walks about; goes with the map
 var memory: String = "" ## the file that keeps `known` when the game is closed; empty, none is kept
@@ -103,6 +110,17 @@ var _pulled: float = 0.0 ## the side the player last pulled to
 var _bleeds: float = 0.0 ## s until the next blood
 var _wound: float = 0.0 ## s the player still leaves blood in the water
 var _shake: float = 0.0
+var _blows := Melee.new() # of the player, on foot in a town
+var _fists: Fists
+var _told_blood: bool = false
+var _squares: float = 0.0 # s the fists stay up
+var _wanted: Label
+var stolen: Dictionary = {} ## what the player took without paying, and has not used: what, name, health
+var _thief_at: Dictionary = {} # place and stall -> until when they know the player there
+var _thief_looks: String = ""
+var _clock: float = 0.0
+var _snatches: float = 0.0
+var _bruises: float = 0.0 # health lost to fists, which leave no wound
 var _dry: Array[Vector3] = [] ## place and heading where the vehicle last was safe from the lake
 var _in_kit: bool = false ## the walker still wears the riding kit
 var _came_from: Transform3D ## where the view was on the road
@@ -144,6 +162,7 @@ var _black: ColorRect
 var _black_text: Label
 var _pause_menu: RideSession.PauseMenu
 var _night_button: CheckButton
+var _blood_button: CheckButton
 
 
 func _ready() -> void:
@@ -275,12 +294,36 @@ func _load_place(id: StringName) -> void:
 	map.add_child(town)
 	town.setup(map, yards.posts)
 	town.player = walker
+	town.hits_back.connect(_hit_back)
+	police = Police.new()
+	map.add_child(police)
+	police.player = walker
+	police.town = town
+	town.offended.connect(police.report)
+	town.draws.connect(func() -> void: say("They have a panga! Get away, or keep out of its reach."))
+	town.ways = police.ways
+	town.killed.connect(police.report_death)
+	town.killed.connect(func(_at: Vector3, _seen: int) -> void: say("They do not get up any more."))
+	town.told.connect(police.call_in)
+	town.shouts.connect(say)
+	police.hits.connect(_hit_back)
+	police.called.connect(say.bind("Somebody is calling the police."))
+	police.arrived.connect(say.bind("Police! Stand still, or get out of their sight."))
+	police.lost.connect(say.bind("They have lost you."))
+	police.caught.connect(_arrested)
 	town.gather(Landings.ALL[id]["stand"], true)
 	passers = Passers.new()
 	map.add_child(passers)
 	passers.setup(map, yards)
 	passers.around = town.around
 	passers.share = PASSERS[_hour]
+	passers.player = walker
+	passers.hits_back.connect(_hit_back)
+	passers.offended.connect(func(at: Vector3, seen: int, down: bool) -> void: police.report(at, seen + town.witness(at, walker.global_position), down))
+	passers.killed.connect(func(at: Vector3, seen: int) -> void:
+		police.report_death(at, seen + town.witness(at, at))
+		say("They do not get up any more."))
+	town.offended.connect(func(at: Vector3, _seen: int, _down: bool) -> void: passers.witness(at, walker.global_position))
 	passers.gather(Landings.ALL[id]["stand"], true)
 	_fishers = FishingBoats.new()
 	add_child(_fishers)
@@ -626,6 +669,7 @@ func _recall_market() -> void:
 	var kept: Dictionary = SafeFile.read(_market_file())
 	outfit = "_b" if kept.get("outfit") is String and kept["outfit"] == "_b" else ""
 	nightlife = not kept.get("nightlife") is bool or kept["nightlife"]
+	Wound.shown = not kept.get("blood") is bool or kept["blood"]
 	var bought: Variant = kept.get("bought")
 	if bought is Dictionary:
 		for stall: String in bought:
@@ -635,7 +679,7 @@ func _recall_market() -> void:
 func _keep_market() -> void:
 	if memory == "":
 		return
-	SafeFile.write(_market_file(), {"outfit": outfit, "bought": _customer, "nightlife": nightlife})
+	SafeFile.write(_market_file(), {"outfit": outfit, "bought": _customer, "nightlife": nightlife, "blood": Wound.shown})
 
 
 ## Everything the game remembers of the player here. For when it is about to end.
@@ -674,9 +718,16 @@ func offer() -> Array:
 				return [&"drive", "F: take the boat"]
 			if _away(at, taxi) < REACH:
 				return [&"taxi", "F: ask the boatman where he is going"]
+			var cut: Wounded = Wounded.of(walker.person)
+			if cut != null and cut.bleeds() and not walker.swimming and not town.is_healing() and town.healer_near(at) >= 0:
+				return [&"heal", "F: ask for help with the wound"]
+			if not walker.swimming and Panga.of(walker.person) == null and Panga.near(at, get_tree()) != null:
+				return [&"panga", "F: pick up the panga"]
 			var seller: int = town.seller_near(at) if not walker.swimming else -1
 			if seller >= 0:
-				return [&"trade", "F: greet the %s" % Trade.SELLERS[MarketStall.sells(town.stall_of(seller))].to_lower()]
+				return [&"trade", "F: greet the %s     G: grab something and run" % Trade.SELLERS[MarketStall.sells(town.stall_of(seller))].to_lower()]
+			if not stolen.is_empty() and Loot.of(walker.person) == null and Snack.of(walker.person) == null and not walker.swimming:
+				return [&"stolen", "F: put the clothes on" if stolen["what"] == &"clothes" else "F: eat %s" % stolen["name"]]
 			if parked != null and parked.visible and parked.within_reach(at):
 				return [&"ride_on", "F: " + ("get on your motorbike" if parked.called() == "motorbike" else "get into your car")]
 			var someone: int = folk.near(at) if not walker.swimming else -1
@@ -776,6 +827,12 @@ func act() -> void:
 				money -= SODA
 				vitals.health = minf(vitals.health + 10.0, Vitals.FULL)
 				say("Cold and sweet. Now the dance floor?")
+		&"heal":
+			_ask_for_help(town.healer_near(walker.global_position))
+		&"panga":
+			_pick_up_panga()
+		&"stolen":
+			_use_stolen()
 		&"trade":
 			_start_trading(town.seller_near(walker.global_position))
 		&"talk":
@@ -815,6 +872,11 @@ func _stall_key() -> String:
 
 
 func _start_trading(n: int) -> void:
+	if _thief_at.get("%s %d" % [place, town.stall_of(n)], 0.0) > _clock and _thief_looks == plays + outfit:
+		# They know that face.
+		say("You again? Thief!")
+		town.rob(n)
+		return
 	mode = Mode.TALK
 	walker.wish = Vector3.ZERO
 	town.busy = n
@@ -1443,6 +1505,8 @@ func _physics_process(delta: float) -> void:
 	life.watch(walker if in_the_water() and not vitals.is_down() else null, hire if mode == Mode.DRIVE else null)
 	if wish.hit:
 		strike()
+	if wish.grab:
+		snatch()
 	if wish.change and mode == Mode.WALK and holder == null:
 		play_as("woman" if plays == "man" else "man")
 	if walker.swimming or not mode in [Mode.WALK, Mode.TALK]:
@@ -1459,8 +1523,10 @@ func _physics_process(delta: float) -> void:
 			_go_on_dancing()
 		Mode.WALK:
 			var way: Vector3 = Basis(Vector3.UP, _yaw) * Vector3(wish.move.x, 0.0, -wish.move.y)
-			walker.wish = way
+			_snatches -= delta
+			walker.wish = way if _snatches <= 0.0 else Vector3.ZERO
 			walker.running = wish.run
+			_go_on_boxing(delta)
 			_visit_beach()
 			if club == null or club == _beach:
 				_mind_the_water(delta)
@@ -1483,6 +1549,7 @@ func _physics_process(delta: float) -> void:
 	wish.skip = false
 	wish.hit = false
 	wish.change = false
+	wish.grab = false
 	wish.pick = 0
 
 
@@ -1642,11 +1709,168 @@ func _let_go() -> void:
 ## A blow at whatever holds the player.
 func strike() -> void:
 	if holder == null:
+		_punch()
 		return
 	_caught.punch()
 	_thump.play()
 	_shake = 1.0
 	_loosen(1.0 / BLOWS + 0.02)
+
+
+## A blow with the fist, at whoever stands nearest in front.
+func _punch() -> void:
+	if mode != Mode.WALK or walker.swimming or walker.held or club != null or date != null or town == null:
+		return
+	if not is_instance_valid(_fists) or _fists.person != walker.person:
+		var armed: bool = Panga.of(walker.person) != null
+		_blows.weapon = &"panga" if armed else &"fists"
+		_fists = PangaHands.arm(walker.person, _blows) if armed else Fists.give(walker.person, _blows)
+		_blows.folk = _reaches
+	if Loot.of(walker.person) != null:
+		Loot.of(walker.person).tuck()
+	_squares = SQUARES
+	if _fists is PangaHands and not (_fists as PangaHands).is_ready():
+		_fists.guard = true
+		return # it has to be out first
+	var who: Person = _before(2.1, 1.2)
+	if who == null and vitals.health < Vitals.FULL:
+		# Whoever is being hit turns to the one who does it.
+		who = _before(1.5, PI)
+	if not _blows.strike() or who == null:
+		return
+	town.sees_blow(who)
+	passers.sees_blow(who)
+	police.sees_blow(who)
+	# One turns to whom one means, and steps in with the blow.
+	var way: Vector3 = who.global_position - walker.global_position
+	way.y = 0.0
+	walker.rotation.y = atan2(-way.x, -way.z)
+	walker.velocity += way.normalized() * clampf((way.length() - (1.35 if _fists is PangaHands else 1.0)) * 5.0, 0.0, 3.0)
+
+
+## Takes something off the table without paying: a quick hand, and then one had better run.
+func snatch() -> void:
+	if mode != Mode.WALK or walker.swimming or walker.held or club != null or date != null or town == null or Loot.of(walker.person) != null:
+		return
+	var n: int = town.seller_near(walker.global_position)
+	if n < 0:
+		return
+	var stall: int = town.stall_of(n)
+	var stands: Transform3D = (map.get_node("Yards") as TownYards).stalls[stall]
+	var here: Vector3 = stands.affine_inverse() * walker.global_position
+	if here.z > -0.4 or here.z < -1.75 or absf(here.x) > 1.5:
+		say("Go up to the table first.")
+		return
+	var goods: Array = Trade.GOODS[MarketStall.sells(stall)][Trade.SNATCHED[MarketStall.sells(stall)]]
+	stolen = {"what": goods[3], "name": goods[0], "health": goods[2]}
+	_thief_at["%s %d" % [place, stall]] = _clock + KNOWN
+	_thief_looks = plays + outfit
+	Snack.stop(walker.person)
+	var lies: Vector3 = stands * Vector3(clampf(here.x + 0.12, -0.85, 0.85), MarketStall.TOP + 0.08, -0.28)
+	Loot.grab(walker.person, goods[3], lies)
+	var way: Vector3 = lies - walker.global_position
+	way.y = 0.0
+	walker.rotation.y = atan2(-way.x, -way.z)
+	walker.velocity += way.normalized() * clampf((way.length() - 0.55) * 4.0, 0.0, 3.0)
+	_snatches = Loot.HAS
+	police.report(walker.global_position, town.rob(n), false)
+
+
+func _use_stolen() -> void:
+	var what: Dictionary = stolen
+	stolen = {}
+	if what["what"] == &"clothes":
+		outfit = "" if outfit != "" else "_b"
+		_change_clothes()
+		if police.disguise():
+			say("You look like somebody else now. They walk past you.")
+		return
+	vitals.health = minf(vitals.health + float(what["health"]), Vitals.FULL)
+	Snack.eat(walker.person, what["what"])
+
+
+## What was taken goes back.
+func _give_back() -> void:
+	stolen = {}
+	Loot.stop(walker.person)
+	town.settle()
+
+
+func _go_on_boxing(delta: float) -> void:
+	if not is_instance_valid(_fists):
+		return
+	_squares -= delta
+	_fists.guard = _squares > 0.0
+	if _squares < -0.4 and _fists is PangaHands:
+		_fists.let_go() # back into the belt
+		_fists = null
+		return
+	var who: Person = _before(1.4, 1.0)
+	_fists.target = Vector3.INF
+	if who != null:
+		var away: Vector3 = who.global_position - walker.global_position
+		_fists.target = who.global_transform * who.joint("Head") - Vector3(away.x, 0.0, away.z).normalized() * 0.09
+	_blows.step(delta, walker)
+
+
+func _reaches(from: Vector3, ahead: Vector3, reach: float, damage: float) -> bool:
+	var cheek: float = 1.0 if _blows.hand == 0 else -1.0
+	var body: bool = _fists.is_low()
+	var edge: Vector3 = (_fists as PangaHands).panga.cuts() if _fists is PangaHands else Vector3.INF
+	police.armed = edge != Vector3.INF
+	if police.take_blow(from, ahead, reach + 0.12, damage, cheek, body, edge) or town.take_blow(from, ahead, reach + 0.12, damage, cheek, body, edge) \
+			or passers.take_blow(from, ahead, reach + 0.12, damage, cheek, body, edge):
+		_fists.meets()
+		_thump.play()
+		_shake = 0.35
+	return true
+
+
+## Somebody in the town hits the player.
+func _hit_back(damage: float, from: Vector3) -> void:
+	if mode != Mode.WALK or vitals.is_down():
+		return
+	var way: Vector3 = walker.global_position - from
+	way.y = 0.0
+	way = way.normalized()
+	vitals.hit(damage)
+	_bruises += damage
+	walker.velocity += way * 1.4
+	var here: Vector3 = walker.global_basis.orthonormalized().inverse() * way
+	walker.person.motion.life.shoved(Vector2(-here.z, -here.x) * 2.4)
+	walker.person.motion.fight.struck(here, signf(randf() - 0.5), clampf(damage / 12.0, 0.5, 1.6), from.y - walker.global_position.y < 1.3)
+	_blows.stop()
+	_squares = SQUARES
+	_red.modulate.a = 0.30
+	_shake = 0.8
+	_thump.play()
+	if vitals.is_down():
+		if town.is_hunted() and not stolen.is_empty():
+			_give_back()
+			_carried_home("The seller was stronger. The police only had to pick you up", "You paid a fine of %d shillings.", FINES)
+		else:
+			_carried_home("You were beaten. Somebody brought you home")
+
+
+## Whoever stands before the player to be hit: an officer first, or null.
+func _before(reach: float, wide: float) -> Person:
+	var from: Vector3 = walker.global_position + Vector3.UP * Melee.HEIGHT
+	var ahead: Vector3 = -walker.global_basis.z
+	var officer: Person = police.before(from, ahead, reach, wide)
+	if officer != null:
+		return officer
+	var n: int = town.before(from, ahead, reach, wide)
+	return town.people[n] if n >= 0 else passers.before(from, ahead, reach, wide)
+
+
+func _arrested() -> void:
+	if mode == Mode.WALK:
+		mode = Mode.BUSY
+		var fine: int = FINES * maxi(police.alarm.level, 1)
+		say("You are under arrest." if stolen.is_empty() else "You are under arrest. What you took goes back.")
+		_give_back()
+		await get_tree().create_timer(ARREST).timeout
+		_carried_home("The police took you to the station", "You paid a fine of %d shillings.", fine)
 
 
 ## The first charge shakes the boat, every second one throws the driver out.
@@ -1685,21 +1909,75 @@ func _fished_out() -> void:
 	_carried_home("Fishermen pulled you out just in time")
 
 
-func _carried_home(words: String) -> void:
+func _carried_home(words: String, bill: String = "The clinic cost %d shillings.", cost: int = CARE) -> void:
 	mode = Mode.BUSY
 	_let_go()
 	_wound = 0.0
 	life.watch(null, null)
-	var paid: int = mini(CARE, money)
+	Panga.forget(walker.person)
+	if is_instance_valid(_fists):
+		_fists.let_go()
+		_fists = null
+	if police != null:
+		police.stand_down()
+	var paid: int = mini(cost, money)
 	money -= paid
 	_black_text.text = words
 	await _fade(1.0)
 	_moor(hire, "hire")
 	vitals.restore()
+	Wounded.clear(walker.person)
+	walker.pace = 1.0
 	_stand_on_pier()
 	_red.modulate.a = 0.0
 	await _fade(0.0)
-	say("The clinic cost %d shillings." % paid)
+	say(bill % paid)
+
+
+## The player has been cut: weaker by the minute, until somebody ties it up.
+func _bleed(delta: float) -> void:
+	var cut: Wounded = Wounded.of(walker.person)
+	if cut == null:
+		_told_blood = false
+		walker.pace = 1.0
+		vitals.open = false
+		return
+	walker.pace = cut.pace()
+	vitals.open = cut.bleeds()
+	cut.hand_free = _squares <= 0.0 and Loot.of(walker.person) == null and Snack.of(walker.person) == null and trade == null
+	FaceLife.of(walker.person).pain = 0.85 if cut.bleeds() else 0.0
+	if not cut.bleeds():
+		return
+	if not _told_blood and _squares <= 0.0:
+		_told_blood = true
+		say("You are bleeding. Ask somebody to tie it up, or get weaker.")
+	var before: float = vitals.health
+	vitals.health = minf(vitals.health - DRAINS * cut.wound.bleeds * (0.3 if cut.wound.pressed else 1.0) * delta, Vitals.FULL * (1.0 - cut.wound.lost))
+	_bruises += before - vitals.health # the cut shows itself; no bites all over
+	if mode == Mode.WALK and vitals.health <= 0.0:
+		_carried_home("You lost too much blood. Somebody carried you to the clinic")
+
+
+## Somebody near ties it up.
+func _ask_for_help(n: int) -> void:
+	var cut: Wounded = Wounded.of(walker.person)
+	town.heal(n, cut)
+	say("Pole sana! Hold still, I will tie a cloth round it.")
+	var way: Vector3 = town.people[n].global_position - walker.global_position
+	walker.rotation.y = atan2(-way.x, -way.z)
+
+
+func _pick_up_panga() -> void:
+	var fallen: Node3D = Panga.near(walker.global_position, get_tree())
+	if fallen == null:
+		return
+	fallen.remove_from_group(&"pangas")
+	fallen.queue_free()
+	Panga.give(walker.person)
+	if is_instance_valid(_fists):
+		_fists.let_go()
+		_fists = null
+	say("You have a panga now. People will be afraid of you, and the police will not be gentle.")
 
 
 # Seeing and asking.
@@ -1711,6 +1989,10 @@ func _process(delta: float) -> void:
 	if wish.look.length() > 0.0005:
 		_looked = 0.0
 	wish.look = Vector2.ZERO
+	_clock += delta
+	police.active = mode == Mode.WALK and not walker.swimming
+	_wanted.visible = police.alarm.level > 0
+	_wanted.text = "Wanted  " + "★".repeat(police.alarm.level) + "☆".repeat(Alarm.MOST - police.alarm.level)
 	if mode != Mode.ROAD:
 		_place_camera(delta)
 	_open_hulls()
@@ -1722,7 +2004,9 @@ func _process(delta: float) -> void:
 	_bar.size.x = 220.0 * vitals.health / Vitals.FULL
 	_hold.visible = holder != null
 	_hold_bar.size.x = 220.0 * maxf(_grip, 0.0)
-	walker.person.set_hurt(clampf(1.0 - vitals.health / Vitals.FULL, 0.0, 1.0))
+	_bleed(delta)
+	_bruises = minf(_bruises, Vitals.FULL - vitals.health)
+	walker.person.set_hurt(clampf(1.0 - (vitals.health + _bruises) / Vitals.FULL, 0.0, 1.0) if Wound.shown else 0.0)
 	_bar.color = Color(0.75, 0.15, 0.1).lerp(Color(0.25, 0.65, 0.25), vitals.health / Vitals.FULL)
 	(_bar.get_parent() as Control).visible = vitals.health < Vitals.FULL or life.hunting() != &""
 	var words: Array = offer()
@@ -1861,6 +2145,7 @@ func _sample() -> void:
 	wish.act = _pressed(&"act", Input.is_physical_key_pressed(KEY_F) or Input.is_joy_button_pressed(0, JOY_BUTTON_Y))
 	wish.skip = _pressed(&"skip", Input.is_physical_key_pressed(KEY_T) or Input.is_joy_button_pressed(0, JOY_BUTTON_X))
 	wish.change = _pressed(&"change", Input.is_physical_key_pressed(KEY_C) or Input.is_joy_button_pressed(0, JOY_BUTTON_DPAD_UP))
+	wish.grab = _pressed(&"grab", Input.is_physical_key_pressed(KEY_G) or Input.is_joy_button_pressed(0, JOY_BUTTON_LEFT_SHOULDER))
 	wish.hit = _pressed(&"hit", Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) or Input.is_physical_key_pressed(KEY_E) or Input.is_joy_button_pressed(0, JOY_BUTTON_B))
 	wish.pick = 0
 	for n: int in range(1, 6):
@@ -1897,6 +2182,7 @@ func set_paused(value: bool) -> void:
 	if value:
 		_pause_menu.garage_button.visible = false
 		_night_button.set_pressed_no_signal(nightlife)
+		_blood_button.set_pressed_no_signal(Wound.shown)
 		# Not while one is in there or out with somebody.
 		_night_button.disabled = club != null or date != null or mode != Mode.WALK
 		_pause_menu.menu_button.visible = not menu_requested.get_connections().is_empty()
@@ -1944,6 +2230,10 @@ func _build_overlay() -> void:
 	frame.size = Vector2(228.0, 22.0)
 	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	overlay.add_child(frame)
+	_wanted = _label(root, 26, Control.PRESET_TOP_RIGHT, Vector2(-290.0, 24.0))
+	_wanted.modulate = Color(1.0, 0.62, 0.30)
+	_wanted.grow_vertical = Control.GROW_DIRECTION_END
+	_wanted.visible = false
 	_bar = ColorRect.new()
 	_bar.position = Vector2(4.0, 4.0)
 	_bar.size = Vector2(220.0, 14.0)
@@ -1976,6 +2266,13 @@ func _build_overlay() -> void:
 		nightlife = on
 		_keep_market())
 	_pause_menu.menu_button.get_parent().add_child(_night_button)
+	_blood_button = CheckButton.new()
+	_blood_button.text = "Blood"
+	_blood_button.add_theme_font_size_override("font_size", 22)
+	_blood_button.toggled.connect(func(on: bool) -> void:
+		Wound.shown = on
+		_keep_market())
+	_pause_menu.menu_button.get_parent().add_child(_blood_button)
 	_pause_menu.quit_requested.connect(func() -> void:
 		if quit_requested.get_connections().is_empty():
 			get_tree().quit()

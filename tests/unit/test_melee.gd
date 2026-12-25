@@ -51,7 +51,7 @@ func test_finds_the_nearest_in_front() -> void:
 	await tree.physics_frame
 	await tree.physics_frame
 	var melee := Melee.new()
-	check_near(_blow(melee, me), 0.5, 0.03, "two punches a second")
+	check_near(_blow(melee, me), 0.58, 0.03, "a punch is over in a little more than half a second")
 	check(near.vitals.health == 88.0, "the nearest in front takes 12: %s" % near.vitals.health)
 	check(far.vitals.health == 100.0 and behind.vitals.health == 100.0 and me.vitals.health == 100.0, "nobody else")
 	melee.weapon = &"stick"
@@ -91,7 +91,7 @@ func test_one_after_the_other() -> void:
 	for n: int in 40:
 		melee.step(0.01, me)
 	check(melee.strike(), "remembered near the end")
-	for n: int in 15:
+	for n: int in 20:
 		melee.step(0.01, me)
 	check(melee.part != Melee.Part.READY and melee.hand != first, "the other hand follows by itself")
 	melee.stop()

@@ -85,6 +85,19 @@ static func clips() -> Array[Dictionary]:
 		{"name": &"wait_late", "file": "40_11", "from": 15.4, "to": 24.6, "contacts": false},
 		{"name": &"wait_scratch", "file": "40_11", "from": 25.0, "to": 30.4, "contacts": false},
 		{"name": &"wait_stretch", "file": "56_02", "from": 20.1, "to": 22.9, "contacts": false},
+		# Boxers: "hit" is when the fist is out, and that way is then straight ahead. "side": 0 left, 1 right.
+		{"name": &"fight_stand", "file": "13_17", "from": 22.4, "to": 28.0, "loop": Vector2(3.2, 5.0), "hands": &"fist", "turned": 22.0},
+		{"name": &"fight_jab", "file": "13_17", "from": 36.53, "to": 37.78, "hit": 37.03, "side": 0, "hands": &"fist"},
+		{"name": &"fight_jab_b", "file": "13_17", "from": 9.57, "to": 10.82, "hit": 10.07, "side": 0, "hands": &"fist"},
+		{"name": &"fight_cross", "file": "13_17", "from": 1.50, "to": 2.75, "hit": 2.0, "side": 1, "hands": &"fist"},
+		{"name": &"fight_cross_b", "file": "13_17", "from": 21.34, "to": 22.59, "hit": 21.84, "side": 1, "hands": &"fist"},
+		{"name": &"fight_hook_left", "file": "14_01", "from": 19.29, "to": 20.30, "hit": 19.79, "side": 0, "hands": &"fist"},
+		{"name": &"fight_hook", "file": "13_17", "from": 10.48, "to": 11.73, "hit": 10.98, "side": 1, "hands": &"fist"},
+		{"name": &"fight_body_left", "file": "13_17", "from": 19.96, "to": 21.21, "hit": 20.46, "side": 0, "hands": &"fist"},
+		{"name": &"fight_body", "file": "13_17", "from": 19.51, "to": 20.76, "hit": 20.01, "side": 1, "hands": &"fist"},
+		{"name": &"fight_chop", "file": "80_71", "from": 5.58, "to": 6.38, "hit": 6.08, "side": 1, "hands": &"fist"},
+		{"name": &"fight_duck", "file": "13_17", "from": 11.50, "to": 12.60, "still": true, "hands": &"fist", "turned": 22.0},
+		{"name": &"fight_lean", "file": "13_17", "from": 3.85, "to": 4.95, "still": true, "hands": &"fist", "turned": 22.0},
 	]
 
 
@@ -437,12 +450,15 @@ static func build(source: Dictionary, spec: Dictionary, stand: Array[Quaternion]
 		path_z.append(middle.z)
 	var root_x: PackedFloat64Array = _blur(path_x, 6)
 	var root_z: PackedFloat64Array = _blur(path_z, 6)
+	if spec.has("hit") or spec.has("still"):
+		_face_ahead(joints, heading, root_x, root_z, spec, step, total)
 	if loop:
 		# Loops travel dead straight along their mean heading at a steady speed.
 		var mean: float = 0.0
 		for i: int in count:
 			mean += (heading[i] - heading[0]) / count
 		mean += heading[0]
+		var turned: float = mean + deg_to_rad(spec.get("turned", 0.0))
 		var forward: Vector2 = Vector2(-sin(mean), -cos(mean))
 		var advance: float = forward.dot(Vector2(path_x[count] - path_x[0], path_z[count] - path_z[0]))
 		var centre: Vector2 = Vector2.ZERO
@@ -457,7 +473,7 @@ static func build(source: Dictionary, spec: Dictionary, stand: Array[Quaternion]
 			var along: Vector2 = centre + forward * advance * (float(i) / count - 0.5)
 			root_x[i] = along.x
 			root_z[i] = along.y
-			heading[i] = mean
+			heading[i] = turned
 		if absf(advance) / (count / RiderMotion.FPS) < 0.1:
 			# Standing loops stay exactly where they are.
 			for i: int in total:
@@ -520,6 +536,29 @@ static func build(source: Dictionary, spec: Dictionary, stand: Array[Quaternion]
 	motion.rotations = RiderMotion.encode(local)
 	motion.source_hips = (rest[14].y + rest[18].y) * 0.5 - rest[17].y + SOLE
 	return motion
+
+
+## Somebody who boxes stands side on: straight ahead is where the blow goes, all through the clip, and
+## what they move over the ground is spread evenly, so that all else stays in the pose.
+static func _face_ahead(joints: PackedVector3Array, heading: PackedFloat64Array, root_x: PackedFloat64Array,
+		root_z: PackedFloat64Array, spec: Dictionary, step: float, total: int) -> void:
+	var n: int = RiderMotion.BONES.size()
+	var ahead: float = 0.0
+	if spec.has("hit"):
+		var at: int = roundi((float(spec["hit"]) - float(spec["from"])) * SOURCE_FPS / step)
+		var way: Vector3 = joints[at * n + (9 if spec["side"] == 0 else 13)] - joints[at * n + 4]
+		ahead = atan2(-way.x, -way.z)
+	else:
+		for i: int in total:
+			ahead += heading[i] / total
+		ahead += deg_to_rad(spec.get("turned", 0.0))
+	var a := Vector2(root_x[0], root_z[0])
+	var b := Vector2(root_x[total - 1], root_z[total - 1])
+	for i: int in total:
+		var place: Vector2 = a.lerp(b, float(i) / (total - 1))
+		root_x[i] = place.x
+		root_z[i] = place.y
+		heading[i] = ahead
 
 
 ## Lifts frames where the body would sink into the floor (lying down, falling, crawling).

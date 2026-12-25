@@ -15,21 +15,40 @@ const LOOKS: Array[String] = ["woman2", "man5", "woman4_b", "man4", "woman3", "m
 const CALLS: Array[StringName] = [&"karibu_mteja", &"freshi", &"bei", &"karibu", &"karibu_tena"]
 const HELPS: float = 16.0 ## m from which somebody comes to help one who was knocked over
 const STARES: float = 13.0 ## m within which the others turn to them
+const FEARS: float = 6.0 ## m within which a blow frightens those who see it
+const BOLD: float = 0.62 ## temper from which one hits back
+const MEEK: float = 0.34 ## temper up to which one runs at once
+const ARMED: Vector2 = Vector2(0.10, 0.25) ## how many of those who hit back have a panga in the belt, and of the owners under the table
+const HEALS: float = 2.2 ## m from which one can ask somebody for help with a wound
 const QUIET: float = 5.0 ## s at least between two calls anywhere
+
+signal offended(at: Vector3, seen_by: int, down: bool) ## the player has hit somebody
+signal hits_back(damage: float, from: Vector3) ## somebody has hit the player
+signal killed(at: Vector3, seen_by: int) ## somebody the player beat does not get up
+signal told(at: Vector3) ## somebody who was robbed has got through to the police
+signal shouts(words: String)
+signal draws ## somebody has a panga in the hand, and means the player
 
 var people: Array[Person] = []
 var busy: int = -1 ## who is talking to the player
 var customer := Vector3.INF ## where the player stands meanwhile
 var player: Walker ## who walks among them, if anybody
 var own: ParkedRide ## what the player drives, with the traffic in the streets, if any
+var blades: Vector2 = ARMED
 var around := Commotion.new()
 var reactions: Array[Reaction] = []
 var _behind := Commotion.new() # the same for whoever stands behind a table: nobody walks into them
 var _returns: Array[bool] = []
 var _helps: Array[Helping] = [] # who is helping somebody, one place for each
+var _binds: Array[Binding] = [] # who ties up the player's wound, one place for each
+var _brawls: Array[Brawler] = [] # who hits back, one place for each
+var _keepers: Array[Keeper] = [] # who has been robbed, one place for each
+var ways: TownWays ## round the player; whoever has it looks round
 var _stares: PackedFloat32Array = [] # s they go on looking at what happened
 var _stares_at: PackedVector3Array = []
 var _fell: PackedFloat32Array = [] # s since each was knocked over, or -1
+var _feared := Vector3.INF # where the player last hit somebody
+var _angry: float = 0.0 # s since then that they are still minded
 var _map: CityMap
 var _posts: Array[Dictionary] = []
 var _at: PackedInt32Array = [] # the place each has, or -1
@@ -45,6 +64,7 @@ func setup(map: CityMap, posts: Array[Dictionary]) -> void:
 	_map = map
 	_posts = posts
 	Pastime.warm()
+	FightMoves.warm()
 	_behind.noises = around.noises
 	for n: int in mini(MOST, posts.size()):
 		var person := Person.new()
@@ -52,15 +72,20 @@ func setup(map: CityMap, posts: Array[Dictionary]) -> void:
 		person.setup_as(LOOKS[n % LOOKS.size()])
 		person.motion.starts(n * 1.7)
 		person.motion.pastime.allowed = true
+		Wound.warm(person)
 		person.visible = false
 		person.process_mode = Node.PROCESS_MODE_DISABLED
 		people.append(person)
 		var one := Reaction.new(person, n)
 		one.height = map.height_at
-		one.free = _dry
+		one.free = dry
+		one.bled.connect(func() -> void: killed.emit(person.global_position, _witness(n, person.global_position, person.global_position)))
 		reactions.append(one)
 		_returns.append(false)
 		_helps.append(null)
+		_brawls.append(null)
+		_binds.append(null)
+		_keepers.append(null)
 		_fell.append(-1.0)
 		_stares.append(0.0)
 		_stares_at.append(Vector3.ZERO)
@@ -74,7 +99,7 @@ func seller_near(at: Vector3) -> int:
 	var best: int = -1
 	var least: float = REACH
 	for n: int in people.size():
-		if _at[n] < 0 or stall_of(n) < 0 or not reactions[n].is_calm() or _returns[n]:
+		if _at[n] < 0 or stall_of(n) < 0 or not reactions[n].is_calm() or _returns[n] or _keepers[n] != null:
 			continue
 		var way: Vector3 = at - people[n].global_position
 		way.y = 0.0
@@ -92,8 +117,10 @@ func stall_of(n: int) -> int:
 ## Gives the places round here to whoever is free. at_once: also those close by.
 func gather(eye: Vector3, at_once: bool = false) -> void:
 	for n: int in people.size():
-		if _at[n] >= 0 and n != busy and _helps[n] == null and reactions[n].mood != Reaction.Mood.DOWN and people[n].global_position.distance_to(eye) > GONE:
-			_taken.erase(_at[n])
+		if _at[n] >= 0 and n != busy and _helps[n] == null and _brawls[n] == null and _keepers[n] == null and (reactions[n].mood != Reaction.Mood.DOWN or reactions[n].dead) and people[n].global_position.distance_to(eye) > GONE:
+			# A stall whose owner is dead stays without one.
+			if not reactions[n].dead:
+				_taken.erase(_at[n])
 			_at[n] = -1
 			people[n].visible = false
 			people[n].process_mode = Node.PROCESS_MODE_DISABLED
@@ -127,6 +154,7 @@ func _take(n: int, index: int) -> void:
 	person.rotation.y = _heading(post["face"])
 	person.motion.placed()
 	reactions[n].placed()
+	reactions[n].begin_anew()
 	_returns[n] = false
 	if post.has("table"):
 		var kind: int = MarketStall.sells(post.get("stall", post.get("buys", 0)))
@@ -135,6 +163,9 @@ func _take(n: int, index: int) -> void:
 		StallHands.forget(person)
 	if post.has("stall"):
 		reactions[n].steady = 1.4 # they have seen much
+	Panga.forget(person)
+	if not post.has("stall") and reactions[n].temper > BOLD and _has_blade(n, blades.x):
+		Panga.give(person)
 	person.visible = true
 	person.process_mode = Node.PROCESS_MODE_INHERIT
 
@@ -157,6 +188,7 @@ func _process(delta: float) -> void:
 			if _at[n] >= 0:
 				_enliven(n, eye)
 	around.begin(delta)
+	_angry -= delta
 	_add_vehicles(eye)
 	if is_instance_valid(player) and player.is_inside_tree() and player.visible and not player.swimming:
 		around.add_walker(player)
@@ -194,8 +226,11 @@ func _mind_the_fallen(n: int, delta: float) -> void:
 				_stares[other] = randf_range(5.0, 11.0)
 				_stares_at[other] = at
 				reactions[other].minds(at, randf_range(2.5, 5.0))
+	# Nor to where the one who did it still stands.
+	if _feared != Vector3.INF and is_instance_valid(player) and player.global_position.distance_to(at) < 4.0 and _angry > 0.0:
+		return
 	# Nobody runs there before they have understood what happened, nor if somebody is there already.
-	if _fell[n] < 0.8 or before >= 0.0 and int(before * 4.0) == int(_fell[n] * 4.0):
+	if reactions[n].dead or _fell[n] < 0.8 or before >= 0.0 and int(before * 4.0) == int(_fell[n] * 4.0):
 		return
 	for helping: Helping in _helps:
 		if helping != null and helping.down == reactions[n]:
@@ -205,12 +240,180 @@ func _mind_the_fallen(n: int, delta: float) -> void:
 		_helps[who] = Helping.begin(reactions[who], reactions[n], reactions[who].way_to(at))
 
 
+## The nearest in front of a blow, or -1.
+func before(from: Vector3, ahead: Vector3, reach: float, wide: float = 0.75) -> int:
+	var best: int = -1
+	var least: float = reach
+	for n: int in people.size():
+		if _at[n] < 0 or not people[n].visible or reactions[n].mood == Reaction.Mood.DOWN:
+			continue
+		var way: Vector3 = people[n].global_position - from
+		if absf(way.y + Melee.HEIGHT) > 1.2:
+			continue
+		way.y = 0.0
+		if way.length() < least and (way.length() < 0.1 or way.angle_to(ahead) < wide):
+			least = way.length()
+			best = n
+	return best
+
+
+## The player's blow: see Melee.folk. side: which cheek it came to, -1 their left to 1.
+func take_blow(from: Vector3, ahead: Vector3, reach: float, damage: float, side: float, body: bool = false, edge: Vector3 = Vector3.INF) -> bool:
+	var n: int = before(from, ahead, reach)
+	if n < 0 or people[n].motion.fight.is_slipping():
+		return false
+	var at: Vector3 = people[n].global_position
+	var one: Reaction = reactions[n]
+	if _helps[n] != null:
+		_helps[n].give_up()
+	var fell: bool = one.struck(from, damage, side, body, edge)
+	var blade: bool = edge != Vector3.INF
+	_feared = at
+	_angry = 12.0
+	if fell and _keepers[n] != null and randf() < _keepers[n].dies * one.falls:
+		one.die()
+		_keepers[n].stop()
+		_keepers[n] = null
+		killed.emit(at, _witness(n, at, from))
+		return true
+	if _keepers[n] != null:
+		if not fell and blade:
+			_keepers[n].cut()
+		elif not fell:
+			_keepers[n].hurt()
+	elif _brawls[n] != null:
+		_brawls[n].hurt()
+	elif not fell and one.temper > (0.9 if blade else BOLD) and is_instance_valid(player):
+		var brawl := Brawler.begin(one, player, n)
+		brawl.hits.connect(func(much: float, there: Vector3) -> void: hits_back.emit(much, there))
+		brawl.draws.connect(_drawn.bind(n))
+		_brawls[n] = brawl
+	elif not fell:
+		one.frighten(from, 2.4 if blade else (1.6 if one.temper < MEEK else 0.55))
+	offended.emit(at, _witness(n, at, from, 2.4 if blade else 1.0), fell)
+	return true
+
+
+## A blow is on its way to this one, who may see it come.
+func sees_blow(who: Person) -> void:
+	var n: int = people.find(who)
+	if n < 0:
+		return
+	if _brawls[n] != null:
+		_brawls[n].sees_blow()
+	elif _keepers[n] != null and _keepers[n].brawl != null:
+		_keepers[n].brawl.sees_blow()
+
+
+## The player has taken something from the table of this one, who does about it what they are like.
+## How many others saw it.
+func rob(n: int) -> int:
+	if _keepers[n] != null:
+		return 0
+	var at: Vector3 = people[n].global_position
+	var keeper := Keeper.begin(reactions[n], player, _posts[_at[n]]["at"], ways, n + _at[n] * 13)
+	keeper.hits.connect(func(much: float, there: Vector3) -> void: hits_back.emit(much, there))
+	if _has_blade(n, blades.y):
+		Panga.give(people[n], true)
+	keeper.draws.connect(_drawn.bind(n))
+	keeper.reports.connect(func(there: Vector3) -> void: told.emit(there))
+	keeper.shouts.connect(func(words: String) -> void: shouts.emit(words))
+	# Nobody goes on shopping beside a fight.
+	keeper.fights.connect(func() -> void: _witness(n, people[n].global_position, player.global_position, 1.6))
+	_keepers[n] = keeper
+	return _witness(n, at, player.global_position, 0.25)
+
+
+## Always the same ones at the same place.
+func _has_blade(n: int, share: float) -> bool:
+	return reactions[n].temper > 0.5 and float(posmod(hash(Vector2i(n, _at[n])), 1000)) < share * 1000.0
+
+
+## A panga: whoever is near runs from it, and nobody stands round.
+func _drawn(n: int) -> void:
+	var at: Vector3 = people[n].global_position
+	_witness(n, at, at, 2.6)
+	draws.emit()
+
+
+## The nearest who would tie up somebody's wound, or -1.
+func healer_near(at: Vector3) -> int:
+	var best: int = -1
+	var least: float = HEALS
+	for n: int in people.size():
+		if _at[n] < 0 or n == busy or not reactions[n].is_calm() or _keepers[n] != null or _brawls[n] != null or _helps[n] != null or _binds[n] != null or reactions[n].wounded != null:
+			continue
+		var away: float = people[n].global_position.distance_to(at)
+		if away < least:
+			least = away
+			best = n
+	return best
+
+
+func is_healing() -> bool:
+	return _binds.any(func(one: Binding) -> bool: return one != null)
+
+
+func heal(n: int, whom: Wounded) -> Binding:
+	_binds[n] = Binding.begin(reactions[n], whom)
+	return _binds[n]
+
+
+## Whether an owner is after the player now, or fights with them.
+func is_hunted() -> bool:
+	return _keepers.any(func(keeper: Keeper) -> bool: return keeper != null and keeper.is_after())
+
+
+## Whether somebody who was robbed is not back at their place yet.
+func is_robbed() -> bool:
+	return _keepers.any(func(keeper: Keeper) -> bool: return keeper != null)
+
+
+## The thief is taken: everybody goes back to their place.
+func settle() -> void:
+	for n: int in _keepers.size():
+		if _keepers[n] != null:
+			_keepers[n].stop()
+			_keepers[n] = null
+
+
+## Whether one who walks slowly is hard to tell from the others there.
+func hides(at: Vector3) -> bool:
+	var count: int = 0
+	for n: int in people.size():
+		count += int(_at[n] >= 0 and people[n].visible and reactions[n].is_calm() and people[n].global_position.distance_to(at) < 2.8)
+	return count >= 2
+
+
+## The same for something that happens beside them, to somebody who is none of them.
+func witness(at: Vector3, from: Vector3, fear: float = 1.0) -> int:
+	return _witness(-1, at, from, fear)
+
+
+## Those who see it: near ones are frightened, others stop and look. How many they are.
+func _witness(n: int, at: Vector3, from: Vector3, fear: float = 1.0) -> int:
+	var count: int = 0
+	for other: int in people.size():
+		if other == n or _at[other] < 0 or other == busy or not people[other].visible:
+			continue
+		var away: float = people[other].global_position.distance_to(at)
+		if away > STARES or reactions[other].mood == Reaction.Mood.DOWN or _brawls[other] != null:
+			continue
+		count += 1
+		_stares[other] = randf_range(5.0, 11.0)
+		_stares_at[other] = at
+		reactions[other].minds(at, randf_range(2.5, 5.0))
+		if away < FEARS:
+			reactions[other].frighten(from, fear * (1.0 - away / FEARS) * lerpf(1.1, 0.35, reactions[other].temper))
+	return count
+
+
 ## The nearest who is free, calm and not behind a table, or -1.
 func _helper_for(at: Vector3) -> int:
 	var best: int = -1
 	var least: float = HELPS
 	for n: int in people.size():
-		if _at[n] < 0 or n == busy or _helps[n] != null or not reactions[n].is_calm() or _posts[_at[n]].has("stall"):
+		if _at[n] < 0 or n == busy or _helps[n] != null or _brawls[n] != null or not reactions[n].is_calm() or _posts[_at[n]].has("stall"):
 			continue
 		var away: float = people[n].global_position.distance_to(at)
 		if away < least and reactions[n].way_to(at) != Vector3.INF:
@@ -222,7 +425,7 @@ func _helper_for(at: Vector3) -> int:
 ## A face lives only where it can be seen; two at a stall talk now and then.
 func _enliven(n: int, eye: Vector3) -> void:
 	var close: bool = people[n].global_position.distance_to(eye) < 14.0
-	if not close and people[n].get_node_or_null("Life") == null:
+	if reactions[n].dead or not close and people[n].get_node_or_null("Life") == null:
 		return
 	var life: FaceLife = FaceLife.of(people[n])
 	life.name = "Life"
@@ -245,7 +448,7 @@ func _live(n: int, delta: float, eye: Vector3) -> void:
 	var one: Reaction = reactions[n]
 	var hands: StallHands = StallHands.of(people[n])
 	if hands != null:
-		hands.free = n != busy and one.is_calm() and not _returns[n] and _helps[n] == null
+		hands.free = n != busy and one.is_calm() and not _returns[n] and _helps[n] == null and _brawls[n] == null and _keepers[n] == null
 	if _helps[n] != null:
 		if _helps[n].over:
 			_helps[n].queue_free()
@@ -253,6 +456,30 @@ func _live(n: int, delta: float, eye: Vector3) -> void:
 		else:
 			one.step(delta, _helps[n].wish(), _behind, _helps[n].face())
 			return
+	if _binds[n] != null:
+		if _binds[n].over:
+			_binds[n].queue_free()
+			_binds[n] = null
+			_returns[n] = true
+		else:
+			one.step(delta, _binds[n].wish() if stall_of(n) < 0 else Vector3.ZERO, null, _binds[n].face())
+			return
+	if _keepers[n] != null:
+		var keeper: Keeper = _keepers[n]
+		keeper.step(delta)
+		one.step(delta, keeper.wish(), null, keeper.face())
+		if keeper.over:
+			_keepers[n] = null
+			_returns[n] = true
+		return
+	if _brawls[n] != null:
+		var brawl: Brawler = _brawls[n]
+		brawl.step(delta)
+		if not brawl.over:
+			one.step(delta, brawl.wish(), _behind, brawl.face())
+			return
+		brawl.stop()
+		_brawls[n] = null
 	if n == busy:
 		# Whoever serves the player stays with them.
 		one.step(delta, _back(n), null, _heading(post["face"]))
@@ -320,5 +547,10 @@ func hears(at: Vector3, loud: float) -> void:
 
 
 ## Nobody runs into the lake.
-func _dry(at: Vector3) -> bool:
+func height_of(at: Vector3) -> float:
+	return _map.height_at(at)
+
+
+## Whether one can stand there without getting wet.
+func dry(at: Vector3) -> bool:
 	return _map.water_depth(at) <= 0.0
