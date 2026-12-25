@@ -116,7 +116,7 @@ def graze(t):
     """Down on its front wrists, as warthogs do, the rump left standing, rooting with the snout."""
     pull = wave(t, 7)
     body = {"shift": (0.004 * wave(t, 1, 0.2), 0.0, -0.095), "pitch": -0.27,
-            "pelvis": 0.05, "neck1": -0.07 + 0.02 * wave(t, 2), "neck2": -0.06, "head": 0.16 + 0.055 * pull,
+            "pelvis": 0.05, "neck1": -0.045 + 0.02 * wave(t, 2), "neck2": -0.06, "head": 0.16 + 0.055 * pull,
             "jaw": 0.05 * (1 + wave(t, 18)), "look": 0.20 * math.sin(2 * math.pi * t),
             "tail": swishing(t, 0.55, 0.25, 9),
             "ear_L": (0.4 * bump(t, 0.2, 0.08), 0.10), "ear_R": (0.45 * bump(t, 0.66, 0.08), 0.10)}

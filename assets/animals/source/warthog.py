@@ -475,7 +475,7 @@ def weigh(part, at):
         return [(("pastern_" if z > 0.058 or (z > 0.036 and y < (0.17 if front == "f" else -0.41)) else "hoof_") + front + side, 1.0)]
     if part == "tail":
         z1, z2, z3 = TAIL[0][2], TAIL[1][2], TAIL[2][2]
-        a = float(kit.smooth(z1 + 0.01, z1 - 0.04, z))
+        a = float(kit.smooth(-0.475, -0.505, y))  # all that shows is the tail's own, so that it stands up whole
         b = float(kit.smooth(z2 + 0.04, z2 - 0.04, z))
         c = float(kit.smooth(z3 + 0.05, z3 - 0.05, z))
         return [("pelvis", 1 - a), ("tail1", a * (1 - b)), ("tail2", a * b * (1 - c)), ("tail3", a * b * c)]
