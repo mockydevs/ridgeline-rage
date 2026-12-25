@@ -1,0 +1,28 @@
+[gd_resource type="Resource" script_class="TrickDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://tricks/trick_def.gd" id="1_td"]
+
+[resource]
+script = ExtResource("1_td")
+id = &"no_footer"
+display_name = "No-Footer"
+tier = "easy"
+direction = Vector2(0, -1)
+min_air_time = 0.6
+phase_out_s = 0.17
+phase_back_s = 0.18
+base_points = 130.0
+points_per_second = 190.0
+bike_weight_bonus = 0.25
+key_poses = Array[Dictionary]([{
+"bar_turn_deg": 0.0,
+"bike_whip_deg": 0.0,
+"left_foot": Vector3(-0.24, 0.16, 0.44),
+"left_hand": Vector3(0, 0, 0),
+"pelvis_offset": Vector3(0, 0.12, 0.08),
+"phase": "hold",
+"right_foot": Vector3(0.24, 0.16, 0.44),
+"right_hand": Vector3(0, 0, 0),
+"torso_pitch_deg": -12.0,
+"torso_roll_deg": 0.0
+}])

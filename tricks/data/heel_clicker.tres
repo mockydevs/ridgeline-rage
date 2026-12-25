@@ -1,0 +1,28 @@
+[gd_resource type="Resource" script_class="TrickDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://tricks/trick_def.gd" id="1_td"]
+
+[resource]
+script = ExtResource("1_td")
+id = &"heel_clicker"
+display_name = "Heel Clicker"
+tier = "medium"
+direction = Vector2(0.707107, -0.707107)
+min_air_time = 0.9
+phase_out_s = 0.24
+phase_back_s = 0.24
+base_points = 240.0
+points_per_second = 290.0
+bike_weight_bonus = 0.3
+key_poses = Array[Dictionary]([{
+"bar_turn_deg": 0.0,
+"bike_whip_deg": 0.0,
+"left_foot": Vector3(-0.08, 0.56, -0.46),
+"left_hand": Vector3(0, 0, 0),
+"pelvis_offset": Vector3(0, 0.16, 0.04),
+"phase": "hold",
+"right_foot": Vector3(0.08, 0.56, -0.46),
+"right_hand": Vector3(0, 0, 0),
+"torso_pitch_deg": -14.0,
+"torso_roll_deg": 0.0
+}])

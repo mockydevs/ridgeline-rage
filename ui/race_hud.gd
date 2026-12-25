@@ -213,6 +213,9 @@ func show_race(race: RivalRace, delta: float, controls_bottom: float = 0.0) -> v
 		var riders: PackedStringArray = ["On the grid"]
 		for i: int in race.times.size():
 			riders.append(race.full_name_of(i))
+		var said: String = RivalTalk.on_grid(race)
+		if not said.is_empty():
+			riders.append("\n" + said)
 		grid.text = "\n".join(riders)
 		_fit(grid, 30, GRID_WIDTH)
 
@@ -264,6 +267,9 @@ func show_race(race: RivalRace, delta: float, controls_bottom: float = 0.0) -> v
 	result_title.text = "You did not finish" if race.player_time < 0.0 \
 			else (PLACES[place - 1] if place <= PLACES.size() else "Place %d" % place)
 	result_detail.text = "\n".join(result_rows(race))
+	var said: String = RivalTalk.at_end(race)
+	if not said.is_empty():
+		result_detail.text += "\n\n" + said
 	_fit(result_detail, 28, MAX_WIDTH)
 	var before: float = _shown_for
 	_shown_for += delta

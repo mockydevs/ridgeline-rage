@@ -7,6 +7,7 @@ signal crashed(speed_change: float)
 
 enum Assist { ARCADE, STANDARD, SIMULATION }
 
+const CARGO_AT: float = 0.45 ## m behind the middle of the bike
 const SPIN_SUBSTEPS: int = 8
 const AIR_DENSITY: float = 1.2
 const RELAXATION_LONG: float = 0.15 ## m of rolling before tyre force builds
@@ -54,6 +55,7 @@ var air_time: float = 0.0
 var body_contacts: int = 0 ## chassis collisions this step; zero in normal riding
 var last_step_usec: int = 0
 
+var _cargo: float = 0.0 ## kg behind the rider
 var _tick: int = 0
 var _rider: float = 0.0
 var _com_z: float = 0.0
@@ -94,6 +96,16 @@ func setup(p_spec: BikeSpec) -> void:
 	center_of_mass = Vector3(0.0, _com_y(), _com_z)
 	inertia = INERTIA * (mass / REFERENCE_MASS)
 	_build_collision()
+
+
+## Kilograms carried behind the rider: goods or a passenger. The bike gets heavier, sits lower at the
+## back, stops later and lifts its front wheel sooner. 0 takes it off again.
+func set_cargo(kilograms: float) -> void:
+	_cargo = maxf(kilograms, 0.0)
+	mass = spec.total_mass() + _cargo
+	inertia = INERTIA * (mass / REFERENCE_MASS)
+	_com_z = _com_base_z()
+	center_of_mass = Vector3(0.0, _com_y(), _com_z)
 
 
 func reset_to(ground_transform: Transform3D) -> void:
@@ -531,7 +543,7 @@ func _surface(at: Vector3) -> SurfaceSpec:
 
 
 func _static_sag(front: bool) -> float:
-	var share: float = spec.com_to_front / spec.wheelbase
+	var share: float = _com_base_z() / spec.wheelbase + 0.5
 	if front:
 		share = 1.0 - share
 	return mass * Balance.GRAVITY * share / spec.spring_rate
@@ -543,7 +555,8 @@ func _com_y() -> float:
 
 
 func _com_base_z() -> float:
-	return spec.com_to_front - spec.wheelbase * 0.5
+	var own: float = spec.com_to_front - spec.wheelbase * 0.5
+	return own if _cargo <= 0.0 else lerpf(own, maxf(own, CARGO_AT), _cargo / mass)
 
 
 func _set_com(z: float) -> void:

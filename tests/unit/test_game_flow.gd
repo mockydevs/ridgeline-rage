@@ -209,8 +209,9 @@ func test_pause_menu_by_keyboard_and_gamepad() -> void:
 
 	_key(game, KEY_ESCAPE)
 	await tree.process_frame
-	_key(game, KEY_DOWN)
-	_key(game, KEY_DOWN)
+	for down: int in 6:
+		if not game.session._pause_menu.quit_button.has_focus():
+			_key(game, KEY_DOWN)
 	_key(game, KEY_ENTER)
 	check(_quits.size() == 1, "keyboard reaches Quit")
 	await _end(game)

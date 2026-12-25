@@ -4,6 +4,8 @@ extends SceneTree
 
 const OUT: String = "res://assets/audio/"
 const R: int = EngineSynth.RATE
+## Loops low and soft enough for half the samples.
+const LOW: PackedStringArray = ["amb_wind.wav", "amb_road.wav"]
 
 var _filter: String = ""
 var _rng := RandomNumberGenerator.new()
@@ -42,6 +44,11 @@ func _initialize() -> void:
 	_make("eat_soft.wav", _eat.bind(false))
 	for song: StringName in ClubMusic.SONGS:
 		_make(song + ".wav", ClubMusic.new().render.bind(song))
+	_make("amb_wind.wav", _amb_wind)
+	_make("amb_birds.wav", _amb_birds)
+	_make("amb_insects.wav", _amb_insects)
+	_make("amb_road.wav", _amb_road)
+	_make("amb_stream.wav", _amb_stream)
 	for n: int in 3:
 		if _wanted("pop_%d.wav" % n):
 			_rng.seed = 900 + n
@@ -61,7 +68,11 @@ func _make(name: String, source: Callable) -> void:
 
 
 func _save(name: String, samples: PackedFloat32Array) -> void:
-	var error: Error = EngineSynth.save_wav(OUT + name, samples)
+	var rate: int = EngineSynth.RATE
+	if name in LOW:
+		samples = EngineSynth.halved(samples)
+		rate >>= 1
+	var error: Error = EngineSynth.save_wav(OUT + name, samples, rate)
 	print("%s %.2f s %s" % [name, float(samples.size()) / R, error_string(error)])
 
 
@@ -393,3 +404,72 @@ func _hit() -> PackedFloat32Array:
 		out[i] += cloth[i] * scale * (exp(-t / 0.018) * 2.0 + 0.5 * exp(-t / 0.09) * smoothstep(0.02, 0.05, t))
 	_knock(out, int(0.004 * R), 210.0, 0.02, 0.35, 0.25)
 	return _shot(out, 0.8)
+
+
+## Wind over open ground, gusting. The rush of riding fast is wind.wav, on the bike.
+func _amb_wind() -> PackedFloat32Array:
+	var out: PackedFloat32Array = _bed(9.0, [EngineSynth.low_pass(260.0, 0.6), EngineSynth.high_pass(50.0, 0.7)])
+	_mix(out, _bed(9.0, [EngineSynth.band_pass(520.0, 1.6)]), EngineSynth.rms(out) * 0.35)
+	_swell(out, 0.55, 2)
+	return EngineSynth.master(out, -20.0)
+
+
+## Three kinds of bird, each with its own phrase, calling now and then. Long, so that the ear does
+## not catch it coming round again.
+func _amb_birds() -> PackedFloat32Array:
+	var out := _empty(20.0)
+	for n: int in 13:
+		var at: float = (n + _rng.randf_range(0.05, 0.8)) * 20.0 / 13.0
+		var amp: float = _rng.randf_range(0.25, 1.0)
+		match _rng.randi_range(0, 2):
+			0: # two falling whistles
+				_chirp(out, at, 0.16, 3000.0, 2500.0, 0.0, amp)
+				_chirp(out, at + 0.24, 0.22, 2600.0, 2050.0, 0.0, amp)
+			1: # a quick rising twitter
+				for k: int in _rng.randi_range(3, 6):
+					_chirp(out, at + k * 0.095, 0.06, 3300.0 + k * 130.0, 4300.0 + k * 90.0, 0.0, amp * 0.7)
+			2: # one long trill
+				_chirp(out, at, 0.55, 3600.0, 3350.0, 260.0, amp * 0.6)
+	return EngineSynth.master(out, -25.0)
+
+
+func _chirp(into: PackedFloat32Array, at: float, seconds: float, hz: float, hz_end: float,
+		trill: float, amp: float) -> void:
+	var phase: float = 0.0
+	var count: int = int(seconds * R)
+	for i: int in count:
+		var t: float = float(i) / count
+		phase += TAU * (lerpf(hz, hz_end, t) + trill * sin(TAU * 24.0 * i / R)) / R
+		into[posmod(int(at * R) + i, into.size())] += amp * pow(sin(PI * t), 1.5) * (sin(phase) + 0.12 * sin(phase * 2.0))
+
+
+## Crickets: every rate and pitch makes whole turns in the loop, so it closes by itself.
+func _amb_insects() -> PackedFloat32Array:
+	var out := _empty(8.0)
+	for voice: Array in [[4350.0, 2.5, 42.0, 1.0], [4710.0, 1.875, 36.0, 0.6], [5180.0, 3.125, 47.0, 0.45]]:
+		var shift: float = _rng.randf() * TAU
+		for i: int in out.size():
+			var t: float = TAU * i / R
+			var gate: float = maxf(sin(t * float(voice[1]) + shift), 0.0)
+			out[i] += sin(t * float(voice[0])) * gate * (0.5 + 0.5 * sin(t * float(voice[2]))) * float(voice[3])
+	return EngineSynth.master(out, -26.0)
+
+
+## A road some way off: tyres and engines run together into one low rise and fall.
+func _amb_road() -> PackedFloat32Array:
+	var out: PackedFloat32Array = _bed(11.0, [EngineSynth.low_pass(320.0, 0.7), EngineSynth.high_pass(60.0, 0.7)])
+	_swell(out, 0.6, 3)
+	return EngineSynth.master(out, -20.0)
+
+
+## Shallow water over stones: a soft hiss with bubbles in it.
+func _amb_stream() -> PackedFloat32Array:
+	var out: PackedFloat32Array = _bed(7.0, [EngineSynth.band_pass(1100.0, 0.5), EngineSynth.low_pass(3200.0, 0.7)])
+	var bubbles := _empty(7.0)
+	for n: int in 260:
+		var hz: float = _rng.randf_range(380.0, 1500.0)
+		_tone(bubbles, _rng.randi_range(0, bubbles.size() - 1), hz, hz * _rng.randf_range(1.05, 1.4),
+				_rng.randf_range(0.008, 0.03), _rng.randf_range(0.2, 1.0))
+	_mix(out, bubbles, EngineSynth.rms(out) * 0.9)
+	_swell(out, 0.15, 4)
+	return EngineSynth.master(out, -21.0)

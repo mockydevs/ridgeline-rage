@@ -18,6 +18,10 @@ var attack: Attack = Attack.NONE ## set only on the step it was asked for
 var attack_side: int = 0 ## -1 left, +1 right
 var block: bool = false ## held
 
+## Tricks, in the air: held, with the stick saying which. x: right, y: back, as a stick reads.
+var trick: bool = false
+var trick_way: Vector2 = Vector2.ZERO
+
 # Lamps. All true only on the step they were asked for.
 var high_beam: bool = false ## switch between low and high beam
 var flash: bool = false ## flash to pass

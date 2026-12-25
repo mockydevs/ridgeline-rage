@@ -61,6 +61,8 @@ var fighting: bool = false ## set before setup: whether the rivals start fights
 var claims: RivalTemper.Claims = RivalTemper.Claims.new()
 var note: String = "" ## the latest pass, to show
 var note_count: int = 0 ## goes up with each one
+var rough: bool = false ## the player has struck a rival in this race
+var starts: int = 0 ## how often it has been started
 
 var rival: Rival: ## the one beside the player on the grid
 	get:
@@ -159,6 +161,8 @@ func set_player(player: Bike) -> void:
 
 ## Everyone back on the grid, and count down again.
 func restart() -> void:
+	rough = false
+	starts += 1
 	state = State.COUNTDOWN
 	countdown = COUNT_SECONDS
 	clock = 0.0
@@ -368,6 +372,8 @@ func _think(delta: float) -> void:
 		return
 	var started: int = Time.get_ticks_usec()
 	one.temper.join(mine)
+	if mine != null and not mine.landed.is_connected(_got_rough):
+		mine.landed.connect(_got_rough)
 	var scene := RivalTemper.Scene.new()
 	scene.line = one.line
 	scene.progress = maxf(one.driver.progress, 0.0)
@@ -397,6 +403,10 @@ func _think(delta: float) -> void:
 
 
 ## The player's and every rival's, by rider.
+func _got_rough(_target: Fighter, _kind: RiderInput.Attack, _impulse: Vector3) -> void:
+	rough = true
+
+
 func _bikes() -> Array[Bike]:
 	var bikes: Array[Bike] = [_player]
 	for one: Rival in rivals:

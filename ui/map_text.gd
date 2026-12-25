@@ -1,56 +1,75 @@
 class_name MapText
 extends RefCounted
-## Plain English words for the map screen and driving guidance, kept in one table so that Swahili
-## ("sw") can be added beside "en" later without changing UI code.
+## Plain English and Swahili ("sw") words for the map screen and driving guidance, kept in one
+## table without changing UI code.
+
+const KEPT: String = "user://map_language.txt"
 
 static var language: String = "en"
 
 const WORDS: Dictionary = {
-	&"map_title": {"en": "Map"},
-	&"route_title": {"en": "Route"},
-	&"drawing_map": {"en": "Drawing map..."},
-	&"no_route_yet": {"en": "Click a road or press A to set a destination."},
-	&"add_stop_hint": {"en": "Click another road or press A to add a stop on the way."},
-	&"destination": {"en": "Destination"},
-	&"stop_numbered": {"en": "Stop %d"},
-	&"remove": {"en": "Remove"},
-	&"clear_all": {"en": "Clear all"},
-	&"close": {"en": "Close"},
-	&"mode_fastest": {"en": "Fastest"},
-	&"mode_scenic": {"en": "Scenic"},
-	&"mode_tarmac": {"en": "Tarmac only"},
-	&"distance_m": {"en": "%d m"},
-	&"distance_km": {"en": "%.1f km"},
-	&"time_under_min": {"en": "< 1 min"},
-	&"time_min": {"en": "%d min"},
-	&"time_hr_min": {"en": "%d hr %d min"},
-	&"eta_left": {"en": "%s  /  %s"},
-	&"status_off_road": {"en": "No road near that spot."},
-	&"status_no_route": {"en": "No way found with these settings."},
-	&"status_no_tarmac": {"en": "No tarmac-only way found."},
-	&"status_rerouting": {"en": "Finding a new way..."},
-	&"status_arrived": {"en": "Arrived"},
-	&"status_wrong_way": {"en": "Turn round"},
-	&"map_controls_hint": {"en": "Click / A: set destination or stop   Drag / Arrows / Left stick: move   Wheel / Triggers: zoom   Tab: side list   M: close"},
-	&"drive_map_hint": {"en": "M / D-pad: map"},
-	&"compass_north": {"en": "N"},
-	&"turn_depart": {"en": "Head along the road"},
-	&"turn_straight": {"en": "Go straight"},
-	&"turn_slight_left": {"en": "Keep left"},
-	&"turn_left": {"en": "Turn left"},
-	&"turn_sharp_left": {"en": "Sharp left"},
-	&"turn_slight_right": {"en": "Keep right"},
-	&"turn_right": {"en": "Turn right"},
-	&"turn_sharp_right": {"en": "Sharp right"},
-	&"turn_u_turn": {"en": "Turn round"},
-	&"turn_arrive": {"en": "Destination ahead"},
-	&"turn_stop": {"en": "Stop ahead"},
-	&"legend_title": {"en": "Map key"},
-	&"legend_main": {"en": "Main road"},
-	&"legend_side": {"en": "Side street"},
-	&"legend_dirt": {"en": "Dirt track"},
-	&"legend_route": {"en": "Your way"},
+	&"map_title": {"en": "Map", "sw": "Ramani"},
+	&"route_title": {"en": "Route", "sw": "Njia"},
+	&"drawing_map": {"en": "Drawing map...", "sw": "Inachora ramani..."},
+	&"no_route_yet": {"en": "Click a road or press A to set a destination.", "sw": "Bofya barabara au bonyeza A kuweka unakoenda."},
+	&"add_stop_hint": {"en": "Click another road or press A to add a stop on the way.", "sw": "Bofya barabara nyingine au bonyeza A kuongeza kituo njiani."},
+	&"destination": {"en": "Destination", "sw": "Unakoenda"},
+	&"stop_numbered": {"en": "Stop %d", "sw": "Kituo %d"},
+	&"remove": {"en": "Remove", "sw": "Ondoa"},
+	&"clear_all": {"en": "Clear all", "sw": "Futa zote"},
+	&"other_language": {"en": "Kiswahili", "sw": "English"},
+	&"close": {"en": "Close", "sw": "Funga"},
+	&"mode_fastest": {"en": "Fastest", "sw": "Haraka zaidi"},
+	&"mode_scenic": {"en": "Scenic", "sw": "Yenye mandhari"},
+	&"mode_tarmac": {"en": "Tarmac only", "sw": "Lami pekee"},
+	&"distance_m": {"en": "%d m", "sw": "m %d"},
+	&"distance_km": {"en": "%.1f km", "sw": "km %.1f"},
+	&"time_under_min": {"en": "< 1 min", "sw": "< dak 1"},
+	&"time_min": {"en": "%d min", "sw": "dak %d"},
+	&"time_hr_min": {"en": "%d hr %d min", "sw": "saa %d dak %d"},
+	&"eta_left": {"en": "%s  /  %s", "sw": "%s  /  %s"},
+	&"status_off_road": {"en": "No road near that spot.", "sw": "Hakuna barabara karibu na hapo."},
+	&"status_no_route": {"en": "No way found with these settings.", "sw": "Hakuna njia iliyopatikana kwa mipangilio hii."},
+	&"status_no_tarmac": {"en": "No tarmac-only way found.", "sw": "Hakuna njia ya lami pekee iliyopatikana."},
+	&"status_rerouting": {"en": "Finding a new way...", "sw": "Inatafuta njia mpya..."},
+	&"status_arrived": {"en": "Arrived", "sw": "Umefika"},
+	&"status_wrong_way": {"en": "Turn round", "sw": "Geuka nyuma"},
+	&"map_controls_hint": {"en": "Click / A: set destination or stop   Drag / Arrows / Left stick: move   Wheel / Triggers: zoom   Tab: side list   M: close", "sw": "Bofya / A: weka unakoenda au kituo   Buruta / Mishale / Kijiti cha kushoto: sogeza   Gurudumu / Vifyatuzi: kuza   Tab: orodha   M: funga"},
+	&"drive_map_hint": {"en": "M / D-pad right: map", "sw": "M / D-pad kulia: ramani"},
+	&"compass_north": {"en": "N", "sw": "K"},
+	&"turn_depart": {"en": "Head along the road", "sw": "Fuata barabara"},
+	&"turn_straight": {"en": "Go straight", "sw": "Nenda moja kwa moja"},
+	&"turn_slight_left": {"en": "Keep left", "sw": "Kaa kushoto"},
+	&"turn_left": {"en": "Turn left", "sw": "Geuka kushoto"},
+	&"turn_sharp_left": {"en": "Sharp left", "sw": "Geuka kushoto sana"},
+	&"turn_slight_right": {"en": "Keep right", "sw": "Kaa kulia"},
+	&"turn_right": {"en": "Turn right", "sw": "Geuka kulia"},
+	&"turn_sharp_right": {"en": "Sharp right", "sw": "Geuka kulia sana"},
+	&"turn_u_turn": {"en": "Turn round", "sw": "Geuka nyuma"},
+	&"turn_arrive": {"en": "Destination ahead", "sw": "Unakoenda mbele"},
+	&"turn_stop": {"en": "Stop ahead", "sw": "Kituo mbele"},
+	&"legend_title": {"en": "Map key", "sw": "Alama za ramani"},
+	&"legend_main": {"en": "Main road", "sw": "Barabara kuu"},
+	&"legend_side": {"en": "Side street", "sw": "Barabara ya mtaa"},
+	&"legend_dirt": {"en": "Dirt track", "sw": "Njia ya vumbi"},
+	&"legend_route": {"en": "Your way", "sw": "Njia yako"},
 }
+
+
+static func set_language(lang: String) -> void:
+	language = "sw" if lang == "sw" else "en"
+
+
+## The language chosen last time.
+static func recall(path: String = KEPT) -> void:
+	if FileAccess.file_exists(path):
+		set_language(FileAccess.get_file_as_string(path).left(8).strip_edges())
+
+
+static func keep(path: String = KEPT) -> void:
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	if file != null:
+		file.store_string(language)
 
 
 static func t(key: StringName) -> String:

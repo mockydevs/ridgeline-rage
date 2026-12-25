@@ -326,7 +326,7 @@ func _fast_progress(at: Vector3, heading: Vector3, now_s: float) -> Route.Progre
 	var seg_frac: float = clampf((route_d - seg.route_start_dist) / maxf(seg.distance, 0.0001), 0.0, 1.0)
 	out.lane_s = lerpf(seg.s_start, seg.s_end, seg_frac)
 	out.reached_end = out.remaining_distance <= ARRIVE_RADIUS_M and dist <= maxf(OFF_ROUTE_M, ARRIVE_RADIUS_M)
-	out.next_turn = route.next_turn_after(route_d)
+	out.next_turn = route.next_clear_turn_after(route_d)
 	if out.next_turn != null:
 		out.distance_to_next_turn = maxf(out.next_turn.distance - route_d, 0.0)
 	return out

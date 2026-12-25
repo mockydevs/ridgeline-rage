@@ -28,6 +28,15 @@ const JUMPS: Array[Array] = [
 	[20.0, 3.0, 15.0, 12.0, 20.0],
 ]
 
+const TRICK_JUMPS_X: float = -140.0
+const TRICK_JUMPS_HALF_WIDTH: float = 8.0
+## Start Z, height, take-off length, deck length, landing length, side skirt width.
+## Kept under the 35 deg inner-park slope limit while giving big air and flip-ramp launch angles.
+const TRICK_JUMPS: Array[Array] = [
+	[165.0, 4.5, 20.0, 12.0, 24.0, 18.0], ## big jump
+	[65.0, 5.2, 17.5, 3.0, 18.0, 25.0], ## steep flip ramp
+]
+
 const HILL_HEIGHT: float = 25.0
 const HILL_BLEND: float = 8.0
 const HILL_WEST_TOE: float = -232.0 ## steep side
@@ -47,10 +56,13 @@ const _ZONE_CENTERS: Dictionary = {
 	&"flat": Vector2(0.0, 0.0),
 	&"bumps": Vector2(60.0, -90.0),
 	&"jumps": Vector2(JUMPS_X, 72.0),
+	&"big_jump": Vector2(TRICK_JUMPS_X, 225.0), ## the run-up, facing it
+	&"flip_ramp": Vector2(TRICK_JUMPS_X, 104.0),
 	&"hill": Vector2(-176.0, -138.0),
 	&"berm": Vector2(130.0, -217.0),
 	&"surface_strips": Vector2(110.0, 120.0),
 	&"rocks": Vector2(140.0, -80.0),
+	&"range": Vector2(18.0, 214.0), ## beside the table of the shooting range
 }
 
 const _SHADER: String = """
@@ -95,6 +107,7 @@ func _ready() -> void:
 	_paint(FLAT_AREA, &"hardpack")
 	_build_bumps()
 	_build_jumps()
+	_build_trick_jumps()
 	_build_hill()
 	_build_berm()
 	_build_strips()
@@ -242,6 +255,35 @@ func _build_jumps() -> void:
 				var outside: float = absf(x - HALF - JUMPS_X) - JUMPS_HALF_WIDTH
 				_heights[z * POINTS + x] = h * (1.0 - smoothstep(0.0, side, outside))
 		_paint(Rect2(JUMPS_X - JUMPS_HALF_WIDTH, start - length, 2.0 * JUMPS_HALF_WIDTH, length), &"dry_murram")
+
+
+func _build_trick_jumps() -> void:
+	for jump: Array in TRICK_JUMPS:
+		var start: float = jump[0]
+		var height: float = jump[1]
+		var up: float = jump[2]
+		var top: float = jump[3]
+		var down: float = jump[4]
+		var side: float = jump[5]
+		var length: float = up + top + down
+		var area := Rect2(TRICK_JUMPS_X - TRICK_JUMPS_HALF_WIDTH - side, start - length,
+				2.0 * (TRICK_JUMPS_HALF_WIDTH + side), length)
+		var r: Vector4i = _grid_range(area)
+		for z: int in range(r.y, r.w + 1):
+			var s: float = start - (z - HALF)
+			var h: float
+			if s < up:
+				h = height * pow(maxf(s, 0.0) / up, 2.0)
+			elif s < up + top:
+				h = height
+			else:
+				h = height * (1.0 - smoothstep(0.0, down, s - up - top))
+			for x: int in range(r.x, r.z + 1):
+				var outside: float = absf(x - HALF - TRICK_JUMPS_X) - TRICK_JUMPS_HALF_WIDTH
+				var shaped: float = h * (1.0 - smoothstep(0.0, side, outside))
+				_heights[z * POINTS + x] = maxf(_heights[z * POINTS + x], shaped)
+		_paint(Rect2(TRICK_JUMPS_X - TRICK_JUMPS_HALF_WIDTH, start - length,
+				2.0 * TRICK_JUMPS_HALF_WIDTH, length), &"dry_murram")
 
 
 ## Straight slope with rounded toe and crest; `inward` is the distance from the toe.
