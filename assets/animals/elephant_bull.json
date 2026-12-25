@@ -1,0 +1,282 @@
+{
+ "animal": "African bush elephant, bull",
+ "bones": 47,
+ "budgets": {
+  "far": 1000,
+  "mid": 4500,
+  "near": 16000,
+  "vfar": 180
+ },
+ "clips": {
+  "alert": {
+   "frames": 600,
+   "seconds": 5.0,
+   "slide_given": 0.0,
+   "speed": 0.0,
+   "stance": {
+    "LF": [
+     0.0,
+     1.0
+    ],
+    "LH": [
+     0.0,
+     1.0
+    ],
+    "RF": [
+     0.0,
+     1.0
+    ],
+    "RH": [
+     0.0,
+     1.0
+    ]
+   },
+   "stride": 0.0
+  },
+  "charge": {
+   "frames": 360,
+   "seconds": 3.0,
+   "slide_given": 0.0,
+   "speed": 0.0,
+   "stance": {
+    "LF": [
+     0.0,
+     1.0
+    ],
+    "LH": [
+     0.0,
+     1.0
+    ],
+    "RF": [
+     0.0,
+     1.0
+    ],
+    "RH": [
+     0.0,
+     1.0
+    ]
+   },
+   "stride": 0.0
+  },
+  "dust": {
+   "frames": 840,
+   "seconds": 7.0,
+   "slide_given": 0.0,
+   "speed": 0.0,
+   "stance": {
+    "LF": [
+     0.0,
+     1.0
+    ],
+    "LH": [
+     0.0,
+     1.0
+    ],
+    "RF": [
+     0.0,
+     1.0
+    ],
+    "RH": [
+     0.0,
+     1.0
+    ]
+   },
+   "stride": 0.0
+  },
+  "fast": {
+   "frames": 96,
+   "most_up": 2,
+   "seconds": 0.8,
+   "slide_given": 0.113,
+   "speed": 5.0,
+   "stance": {
+    "LF": [
+     0.25,
+     0.5
+    ],
+    "LH": [
+     0.0,
+     0.5
+    ],
+    "RF": [
+     0.75,
+     0.5
+    ],
+    "RH": [
+     0.5,
+     0.5
+    ]
+   },
+   "stride": 4.0
+  },
+  "graze": {
+   "frames": 1080,
+   "seconds": 9.0,
+   "slide_given": 0.0,
+   "speed": 0.0,
+   "stance": {
+    "LF": [
+     0.0,
+     1.0
+    ],
+    "LH": [
+     0.0,
+     1.0
+    ],
+    "RF": [
+     0.0,
+     1.0
+    ],
+    "RH": [
+     0.0,
+     1.0
+    ]
+   },
+   "stride": 0.0
+  },
+  "idle": {
+   "frames": 960,
+   "seconds": 8.0,
+   "slide_given": 0.0,
+   "speed": 0.0,
+   "stance": {
+    "LF": [
+     0.0,
+     1.0
+    ],
+    "LH": [
+     0.0,
+     1.0
+    ],
+    "RF": [
+     0.0,
+     1.0
+    ],
+    "RH": [
+     0.0,
+     1.0
+    ]
+   },
+   "stride": 0.0
+  },
+  "walk": {
+   "frames": 216,
+   "most_up": 2,
+   "seconds": 1.8,
+   "slide_given": 0.107,
+   "speed": 1.4,
+   "stance": {
+    "LF": [
+     0.25,
+     0.66
+    ],
+    "LH": [
+     0.0,
+     0.66
+    ],
+    "RF": [
+     0.75,
+     0.66
+    ],
+    "RH": [
+     0.5,
+     0.66
+    ]
+   },
+   "stride": 2.52
+  }
+ },
+ "coats": [
+  "elephant_bull_coat1.jpg",
+  "elephant_bull_coat2.jpg",
+  "elephant_bull_coat3.jpg"
+ ],
+ "feet": {
+  "LF": "hoof_f_L",
+  "LH": "hoof_h_L",
+  "RF": "hoof_f_R",
+  "RH": "hoof_h_R"
+ },
+ "levels": {
+  "far": 868,
+  "mid": 4450,
+  "near": 15900,
+  "vfar": 180
+ },
+ "painted": "059929d66832bf59a141884a9276d1ac",
+ "sizes": {
+  "belly_height": 1.181,
+  "body_length": 4.501,
+  "head_top": 3.424,
+  "shoulder_height": 3.164
+ },
+ "soles": {
+  "LF": [
+   -0.45599999999999996,
+   0.0,
+   -1.116
+  ],
+  "LH": [
+   -0.45599999999999996,
+   0.0,
+   1.248
+  ],
+  "RF": [
+   0.45599999999999996,
+   0.0,
+   -1.116
+  ],
+  "RH": [
+   0.45599999999999996,
+   0.0,
+   1.248
+  ]
+ },
+ "sources": {
+  "assemble.py": "d547eaeff1a8685d28fd5db77114c170",
+  "build.py": "378cddb1490522f659583b2fd909efa2",
+  "checks.py": "08a5d1ebc25dd7e9818529d230bd344a",
+  "elephant_body.py": "32ce51305cd9e61a3742caffb3f7edf5",
+  "elephant_bull.py": "4b2be85ba1a92f6eaccbb9713ad04bbd",
+  "elephant_coat.py": "ec866a8d90963b5896cb8ebcc40930c8",
+  "elephant_motion.py": "145be3347e7c0ffc2d918cc55989bad2",
+  "far.py": "4d728969c2dfab4c7b56859a1f8c5b46",
+  "kit.py": "ce44c40e5190ae9eded8c33d1705379d",
+  "rig.py": "2d4c5acf11cc717d1140345a32d40d22",
+  "uvlayout.py": "ded911aa8a9d2d32f928522cce7ccd9e"
+ },
+ "views": {
+  "at": [
+   0.0,
+   1.74,
+   -0.42
+  ],
+  "head": [
+   0.0,
+   2.314,
+   -2.328
+  ],
+  "head_scale": 3.37,
+  "headside": [
+   0.0,
+   2.379,
+   -2.134
+  ],
+  "legs": [
+   0.0,
+   0.66,
+   -0.0
+  ],
+  "scale": 2.34,
+  "seam": [
+   0.0,
+   2.28,
+   -0.96
+  ],
+  "sheet": [
+   0.0,
+   1.62,
+   -0.36
+  ]
+ }
+}
