@@ -21,7 +21,7 @@ const STOPS: float = 0.055 ## s the fist stands still where it meets something
 const ARMS: float = 0.62 ## m that a blow goes by itself; what is further the hips bring
 const GOES: float = 0.36 ## m they do so at most
 const SHORT: float = 0.24 ## m they stay behind when the other one is already near
-const DRIVE: float = 0.07 ## m that the legs push up into a hook, which is recorded from a deep duck
+const DRIVE: float = 0.07 ## m that the legs push up into a hook or a cut from the side, recorded from a deep duck
 const BLADE: float = 0.80 ## the same as ARMS for one with a panga
 const RISES: float = 0.24 ## s until they stand like that, and back
 const JOLT: float = 34.0 ## 1/s, how fast the head comes back from a blow
@@ -101,7 +101,7 @@ func goes_in() -> float:
 
 ## m the legs push the body up with the blow.
 func drives() -> float:
-	if _blow == null or _blow.lost or low or _blow.name != &"fight_hook" or _is_armed():
+	if _blow == null or _blow.lost or low or _blow.name != &"fight_hook":
 		return 0.0
 	return DRIVE * smoothstep(HIT - 0.16, HIT, _blow.at) * (1.0 - smoothstep(HIT + 0.05, HIT + 0.30, _blow.at)) * _blow.weight
 
