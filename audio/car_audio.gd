@@ -31,7 +31,7 @@ func setup(car: Car) -> void:
 	_rpm = car.drivetrain.rpm
 	_gear = car.drivetrain.gear
 	_bang = _player(&"Impacts")
-	_bang.stream = load(BikeAudio.DIR + "thump.wav")
+	_bang.stream = BikeAudio._load_stream(BikeAudio.DIR + "thump.wav")
 
 
 func voice_gain(name: StringName) -> float:
@@ -41,6 +41,8 @@ func voice_gain(name: StringName) -> float:
 ## strength 0 to 1.
 func crash(strength: float) -> void:
 	crashes += 1
+	if _bang == null:
+		return
 	_bang.volume_db = linear_to_db(clampf(0.4 + strength * 0.6, 0.0, 1.0))
 	_bang.pitch_scale = 0.62
 	if _bang.is_inside_tree():
@@ -52,7 +54,7 @@ func _process(delta: float) -> void:
 
 
 func update(delta: float) -> void:
-	if _car == null or delta <= 0.0:
+	if _car == null or not is_instance_valid(_car) or delta <= 0.0:
 		return
 	_targets.clear()
 	var speed: float = _car.linear_velocity.length()
@@ -141,7 +143,7 @@ func _loop(name: StringName) -> AudioStreamPlayer:
 		return horn_voice
 	var voice: AudioStreamPlayer = _player(&"Engine" if text.begins_with("engine_")
 			else (&"Wind" if text == "wind" else &"Ground"))
-	var stream := load(BikeAudio.DIR + text + ".wav") as AudioStreamWAV
+	var stream: AudioStreamWAV = BikeAudio._load_stream(BikeAudio.DIR + text + ".wav") as AudioStreamWAV
 	if stream != null and stream.loop_mode != AudioStreamWAV.LOOP_FORWARD:
 		stream.loop_end = roundi(stream.get_length() * stream.mix_rate)
 		stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
