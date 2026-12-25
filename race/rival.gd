@@ -55,6 +55,7 @@ func setup(build: BikeBuild, p_line: RacingLine, skill: float, p_seed: int, show
 	if shown:
 		_visual = BikeVisual.new()
 		_visual.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+		_visual.top_level = true # smoothed by hand, and only once: see RideSession
 		bike.add_child(_visual)
 		_visual.build(spec, build.effective_look())
 		_visual.prepare_details()

@@ -46,7 +46,7 @@ func test_the_handle_goes_out_and_forward_with_the_door() -> void:
 		check_between(shut.x, 0.8, 1.12, "%s: at the right side" % id)
 		check_between(shut.y, 0.7, 1.25, "%s: at hand height" % id)
 		check_between(shut.z, -0.4, 0.5, "%s: at the back of the front door" % id)
-		var hinge: Vector3 = view.transform * (view._model.transform * view._door.position)
+		var hinge: Vector3 = view.door_hinge()
 		view.set_door(1.0)
 		var open: Vector3 = view.door_handle()
 		check(open.x > shut.x + 0.5, "%s: outwards, %s from %s" % [id, open, shut])

@@ -92,3 +92,39 @@ func test_hands_and_feet_can_let_go() -> void:
 	check_between(rig.figure.pose.sole_point(0).distance_to(foot), 0.0, 0.02, "free boot goes where sent")
 	check_between(rig.figure.pose.palm_point(0).distance_to(mounts.grips[0].origin), 0.0, 0.015, "the other hand holds on")
 	rig.free_all()
+
+
+func test_the_chest_comes_forward_with_speed() -> void:
+	for id: StringName in [&"savanna_450", &"tumaini_150"]:
+		var rig: Rig = Rig.new(self, id)
+		_ride(rig, 3.0, 0.0, 0.0, true, true, 0.0, 0.0)
+		var slow: Dictionary = _sample(rig, "%s slow" % id)
+		_ride(rig, 18.0, 0.0, 0.0, true, true, 0.0, 0.0)
+		var fast: Dictionary = _sample(rig, "%s fast" % id)
+		check(fast["trunk"] - slow["trunk"] > (0.1 if id == &"savanna_450" else 0.02),
+				"%s leans into the wind: %.2f, slow %.2f" % [id, fast["trunk"], slow["trunk"]])
+		var shoulder: Vector3 = _spot(rig, "RightUpperArm")
+		check(fast["right_elbow"].y < shoulder.y, "%s elbows are no wings" % id)
+		rig.free_all()
+
+
+## A gear change dips one end and lifts the other; rough ground shakes them together or one alone.
+func test_rocking_is_not_rough_ground() -> void:
+	for rough: bool in [false, true]:
+		var rig: Rig = Rig.new(self, &"savanna_450")
+		_ride(rig, 12.0, 0.0, 0.0, true, true, 0.0, 0.0)
+		var front: float = rig.bike.front_wheel.compression
+		var rear: float = rig.bike.rear_wheel.compression
+		var most: float = 0.0
+		for i: int in 90:
+			var moved: float = 0.02 * sin(i * 0.5)
+			rig.bike.front_wheel.compression = front + moved
+			rig.bike.rear_wheel.compression = rear + (moved if rough else -moved)
+			rig.bike.linear_velocity.y = 0.001 * (i % 2)
+			rig.figure.update_pose(1.0 / 60.0)
+			most = maxf(most, rig.figure.intent.stand)
+		if rough:
+			check(most > 0.5, "stands up for rough ground: %.2f" % most)
+		else:
+			check(most < 0.1, "stays seated as the bike rocks: %.2f" % most)
+		rig.free_all()
