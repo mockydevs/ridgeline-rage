@@ -156,6 +156,29 @@ func next_turn_after(distance: float) -> Turn:
 	return turns[-1] if not turns.is_empty() else null
 
 
+## Skips tiny immediate connector turns (e.g. a 9 m roundabout entry) when a clearer turn follows
+## within min_connector_m metres, keeping stops and arrival untouched.
+func next_clear_turn_after(distance: float, min_connector_m: float = 22.0) -> Turn:
+	var first: Turn = null
+	for turn: Turn in turns:
+		if turn.kind == TurnKind.DEPART:
+			continue
+		if turn.distance < distance - 0.5:
+			continue
+		if first == null:
+			first = turn
+			if turn.kind == TurnKind.ARRIVE or turn.stop_index >= 0:
+				return turn
+			var seg_is_conn: bool = turn.segment_index >= 0 and turn.segment_index < segments.size() and segments[turn.segment_index].is_connector
+			if not seg_is_conn or (turn.distance - distance) > min_connector_m:
+				return turn
+			continue
+		if (turn.distance - first.distance) <= min_connector_m:
+			return turn
+		return first
+	return first if first != null else (turns[-1] if not turns.is_empty() else null)
+
+
 func upcoming_turns(distance: float, count: int = 3) -> Array[Turn]:
 	var result: Array[Turn] = []
 	for turn: Turn in turns:
@@ -207,48 +230,62 @@ func progress(at: Vector3, heading: Vector3 = Vector3.ZERO, off_route_m: float =
 	var hx: float = at.x
 	var hz: float = at.z
 	var seg_count: int = points.size() - 1
-	for i: int in seg_count:
-		var a: Vector3 = points[i]
-		var b: Vector3 = points[i + 1]
-		var abx: float = b.x - a.x
-		var abz: float = b.z - a.z
-		var ab_len_sq: float = abx * abx + abz * abz
-		var t: float = 0.0
-		if ab_len_sq > 0.000001:
-			t = clampf(((hx - a.x) * abx + (hz - a.z) * abz) / ab_len_sq, 0.0, 1.0)
-		var px: float = a.x + abx * t
-		var pz: float = a.z + abz * t
-		var dx: float = hx - px
-		var dz: float = hz - pz
-		var dist_sq: float = dx * dx + dz * dz
-		var dist: float = sqrt(dist_sq)
-		var route_d: float = lerpf(point_distances[i], point_distances[i + 1], t)
+	var lo: int = 0
+	var hi: int = seg_count
+	var used_window: bool = false
+	if hint_distance >= 0.0 and seg_count > 160:
+		var center: int = _find_vertex(clampf(hint_distance, 0.0, length))
+		lo = maxi(center - 80, 0)
+		hi = mini(center + 80, seg_count)
+		used_window = true
+	for pass_idx: int in 2:
+		if pass_idx == 1:
+			if not used_window or best_dist <= off_route_m:
+				break
+			lo = 0
+			hi = seg_count
+		for i: int in range(lo, hi):
+			var a: Vector3 = points[i]
+			var b: Vector3 = points[i + 1]
+			var abx: float = b.x - a.x
+			var abz: float = b.z - a.z
+			var ab_len_sq: float = abx * abx + abz * abz
+			var t: float = 0.0
+			if ab_len_sq > 0.000001:
+				t = clampf(((hx - a.x) * abx + (hz - a.z) * abz) / ab_len_sq, 0.0, 1.0)
+			var px: float = a.x + abx * t
+			var pz: float = a.z + abz * t
+			var dx: float = hx - px
+			var dz: float = hz - pz
+			var dist_sq: float = dx * dx + dz * dz
+			var dist: float = sqrt(dist_sq)
+			var route_d: float = lerpf(point_distances[i], point_distances[i + 1], t)
 
-		var score: float = dist
-		var dir_vec := Vector2.ZERO
-		var dot_val: float = 1.0
-		if has_heading and ab_len_sq > 0.000001:
-			var inv_len: float = 1.0 / sqrt(ab_len_sq)
-			dir_vec = Vector2(abx * inv_len, abz * inv_len)
-			dot_val = dir_vec.dot(flat_heading)
-			# Favour the side of a two-way road travelling in the same direction.
-			if dist <= off_route_m:
-				score += (1.0 - dot_val) * 6.0
-		if hint_distance >= 0.0 and dist <= off_route_m:
-			var delta_d: float = route_d - hint_distance
-			if delta_d < -5.0:
-				score += minf(-delta_d * 0.05, 8.0)
-			elif delta_d > 0.0:
-				score += minf(delta_d * 0.01, 4.0)
+			var score: float = dist
+			var dir_vec := Vector2.ZERO
+			var dot_val: float = 1.0
+			if has_heading and ab_len_sq > 0.000001:
+				var inv_len: float = 1.0 / sqrt(ab_len_sq)
+				dir_vec = Vector2(abx * inv_len, abz * inv_len)
+				dot_val = dir_vec.dot(flat_heading)
+				# Favour the side of a two-way road travelling in the same direction.
+				if dist <= off_route_m:
+					score += (1.0 - dot_val) * 6.0
+			if hint_distance >= 0.0 and dist <= off_route_m:
+				var delta_d: float = route_d - hint_distance
+				if delta_d < -5.0:
+					score += minf(-delta_d * 0.05, 8.0)
+				elif delta_d > 0.0:
+					score += minf(delta_d * 0.01, 4.0)
 
-		if score < best_score:
-			best_score = score
-			best_dist = dist
-			best_route_d = route_d
-			best_seg = point_segments[i + 1]
-			best_point = a.lerp(b, t)
-			best_dir = dir_vec
-			best_dot = dot_val
+			if score < best_score:
+				best_score = score
+				best_dist = dist
+				best_route_d = route_d
+				best_seg = point_segments[i + 1]
+				best_point = a.lerp(b, t)
+				best_dir = dir_vec
+				best_dot = dot_val
 
 	out.off_route_distance = best_dist
 	out.route_distance = clampf(best_route_d, 0.0, length)

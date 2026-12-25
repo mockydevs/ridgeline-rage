@@ -217,37 +217,43 @@ static func _render_city(snapshot: Dictionary, size: int) -> Image:
 	var h_grid_row := PackedFloat32Array()
 	h_grid_row.resize(size + 1)
 
-	for py: int in size:
-		var wz: float = -half + (float(py) + 0.5) * scale_world
-		var fz: int = clampi(int((wz + half) * f_scale), 0, f_max) if has_fields else 0
-		var f_row_off: int = fz * field_size
-		var gz_f: float = clampf((wz + half) * inv_h_step, 0.0, float(columns - 1)) if has_heights else 0.0
-		var gz_i: int = mini(int(gz_f), max_col)
-		var gz_frac: float = gz_f - float(gz_i)
-		var h_row_a: int = gz_i * columns
-		var h_row_b: int = h_row_a + columns
-		var gz_s_f: float = clampf((wz + h_step + half) * inv_h_step, 0.0, float(columns - 1)) if has_heights else 0.0
-		var gz_s_i: int = mini(int(gz_s_f), max_col)
-		var gz_s_frac: float = gz_s_f - float(gz_s_i)
-		var hs_row_a: int = gz_s_i * columns
-		var hs_row_b: int = hs_row_a + columns
-		var row_off: int = py * size * 4
-
-		for px: int in size:
-			var wx: float = -half + (float(px) + 0.5) * scale_world
-			var cr: float = 42.0
-			var cg: float = 50.0
-			var cb: float = 54.0
-			var h: float = 1.0
-			if has_heights:
-				var gx_f: float = clampf((wx + half) * inv_h_step, 0.0, float(columns - 1))
+	var h_cache := PackedFloat32Array()
+	if has_heights:
+		h_cache.resize(size * size)
+		for py: int in size:
+			var wz_c: float = -half + (float(py) + 0.5) * scale_world
+			var gz_f: float = clampf((wz_c + half) * inv_h_step, 0.0, float(columns - 1))
+			var gz_i: int = mini(int(gz_f), max_col)
+			var gz_frac: float = gz_f - float(gz_i)
+			var h_row_a: int = gz_i * columns
+			var h_row_b: int = h_row_a + columns
+			var cache_off: int = py * size
+			for px: int in size:
+				var wx_c: float = -half + (float(px) + 0.5) * scale_world
+				var gx_f: float = clampf((wx_c + half) * inv_h_step, 0.0, float(columns - 1))
 				var gx_i: int = mini(int(gx_f), max_col)
 				var fx_h: float = gx_f - float(gx_i)
 				var h00: float = heights[h_row_a + gx_i]
 				var h10: float = heights[h_row_a + gx_i + 1]
 				var h01: float = heights[h_row_b + gx_i]
 				var h11: float = heights[h_row_b + gx_i + 1]
-				h = (h00 + (h10 - h00) * fx_h) * (1.0 - gz_frac) + (h01 + (h11 - h01) * fx_h) * gz_frac
+				h_cache[cache_off + px] = (h00 + (h10 - h00) * fx_h) * (1.0 - gz_frac) + (h01 + (h11 - h01) * fx_h) * gz_frac
+
+	for py: int in size:
+		var wz: float = -half + (float(py) + 0.5) * scale_world
+		var fz: int = clampi(int((wz + half) * f_scale), 0, f_max) if has_fields else 0
+		var f_row_off: int = fz * field_size
+		var cache_row: int = py * size
+		var cache_south: int = mini(py + 1, size - 1) * size
+		var row_off: int = cache_row * 4
+
+		for px: int in size:
+			var wx: float = -half + (float(px) + 0.5) * scale_world
+			var cr: float = 42.0
+			var cg: float = 50.0
+			var cb: float = 54.0
+			if has_heights:
+				var h: float = h_cache[cache_row + px]
 				if has_lake and h < 0.0:
 					var dt: float = clampf(-h * 0.2222, 0.0, 1.0)
 					cr = 57.0 + (35.0 - 57.0) * dt
@@ -265,17 +271,8 @@ static func _render_city(snapshot: Dictionary, size: int) -> Image:
 							cr = 57.0
 							cg = 62.0
 							cb = 57.0
-					var gx_e: int = mini(gx_i + 1, max_col)
-					var he00: float = heights[h_row_a + gx_e]
-					var he10: float = heights[h_row_a + gx_e + 1]
-					var he01: float = heights[h_row_b + gx_e]
-					var he11: float = heights[h_row_b + gx_e + 1]
-					var h_e: float = (he00 + (he10 - he00) * fx_h) * (1.0 - gz_frac) + (he01 + (he11 - he01) * fx_h) * gz_frac
-					var hs00: float = heights[hs_row_a + gx_i]
-					var hs10: float = heights[hs_row_a + gx_i + 1]
-					var hs01: float = heights[hs_row_b + gx_i]
-					var hs11: float = heights[hs_row_b + gx_i + 1]
-					var h_s: float = (hs00 + (hs10 - hs00) * fx_h) * (1.0 - gz_s_frac) + (hs01 + (hs11 - hs01) * fx_h) * gz_s_frac
+					var h_e: float = h_cache[cache_row + mini(px + 1, size - 1)]
+					var h_s: float = h_cache[cache_south + px]
 					var shade: float = clampf(1.0 + ((h - h_e) * 0.65 + (h - h_s) * 0.55) * shade_k, 0.86, 1.14)
 					cr *= shade
 					cg *= shade
@@ -376,12 +373,24 @@ static func _render_country(snapshot: Dictionary, size: int) -> Image:
 	var inv_span_h: float = 1.0 / h_span
 	var inv_cell_m: float = 1.0 / maxf(cell_m, 0.01)
 	var step_f: float = float(base_size) / float(size)
+	var step_i: int = maxi(int(step_f), 1)
 	var cover_f: float = float(cover_size) / float(size)
+	var hx_lut := PackedInt32Array()
+	var hxe_lut := PackedInt32Array()
+	var cx_lut := PackedInt32Array()
+	hx_lut.resize(size)
+	hxe_lut.resize(size)
+	cx_lut.resize(size)
+	for px: int in size:
+		var hx0: int = mini(int(float(px) * step_f), base_size - 1)
+		hx_lut[px] = hx0
+		hxe_lut[px] = mini(hx0 + step_i, base_size - 1)
+		cx_lut[px] = mini(int(float(px) * cover_f), cover_size - 1) * 4
 
 	for py: int in size:
 		var hy: int = mini(int(float(py) * step_f), base_size - 1)
-		var hy_s: int = mini(hy + maxi(int(step_f), 1), base_size - 1)
-		var cy_off: int = mini(int(float(py) * cover_f), cover_size - 1) * cover_size
+		var hy_s: int = mini(hy + step_i, base_size - 1)
+		var cy_off: int = mini(int(float(py) * cover_f), cover_size - 1) * cover_size * 4
 		var h_row: int = hy * base_size
 		var hs_row: int = hy_s * base_size
 		var row_off: int = py * size * 4
@@ -390,32 +399,31 @@ static func _render_country(snapshot: Dictionary, size: int) -> Image:
 			var cg: float = 75.0
 			var cb: float = 55.0
 			if has_h:
-				var hx: int = mini(int(float(px) * step_f), base_size - 1)
-				var hx_e: int = mini(hx + maxi(int(step_f), 1), base_size - 1)
+				var hx: int = hx_lut[px]
+				var hx_e: int = hxe_lut[px]
 				var h: float = heights[h_row + hx]
 				var h_e: float = heights[h_row + hx_e]
 				var h_s: float = heights[hs_row + hx]
 				var t: float = clampf((h - min_h) * inv_span_h, 0.0, 1.0)
 				if t < 0.5:
 					var u: float = t * 2.0
-					cr = 58.0 + (79.0 - 58.0) * u
-					cg = 66.0 + (75.0 - 66.0) * u
-					cb = 48.0 + (55.0 - 48.0) * u
+					cr = 58.0 + 21.0 * u
+					cg = 66.0 + 9.0 * u
+					cb = 48.0 + 7.0 * u
 				else:
 					var u2: float = (t - 0.5) * 2.0
-					cr = 79.0 + (93.0 - 79.0) * u2
-					cg = 75.0 + (86.0 - 75.0) * u2
-					cb = 55.0 + (73.0 - 55.0) * u2
+					cr = 79.0 + 14.0 * u2
+					cg = 75.0 + 11.0 * u2
+					cb = 55.0 + 18.0 * u2
 				var dx: float = (h_e - h) * inv_cell_m
 				var dz: float = (h_s - h) * inv_cell_m
-				var inv_n: float = 1.0 / sqrt(dx * dx + dz * dz + 1.0)
-				var shade: float = clampf(0.76 + (-dx * 0.55 - dz * 0.45 + 0.70) * inv_n * 0.42, 0.65, 1.18)
+				var d2: float = dx * dx + dz * dz
+				var shade: float = clampf(0.76 + (-dx * 0.55 - dz * 0.45 + 0.70) * (1.0 / sqrt(d2 + 1.0) if d2 > 0.0001 else 1.0) * 0.42, 0.65, 1.18)
 				cr *= shade
 				cg *= shade
 				cb *= shade
 				if has_c:
-					var cx: int = mini(int(float(px) * cover_f), cover_size - 1)
-					var bush_b: int = cover[(cy_off + cx) * 4]
+					var bush_b: int = cover[cy_off + cx_lut[px]]
 					if bush_b > 13:
 						var dim: float = 1.0 - float(bush_b) * 0.000549
 						cr *= dim * 0.96
@@ -424,13 +432,13 @@ static func _render_country(snapshot: Dictionary, size: int) -> Image:
 				var bm: int = int(h * 0.04)
 				if bm != int(h_e * 0.04) or bm != int(h_s * 0.04):
 					if int(h * 0.01) != int(h_e * 0.01) or int(h * 0.01) != int(h_s * 0.01):
-						cr = cr * 0.52 + 31.0 * 0.48
-						cg = cg * 0.52 + 34.0 * 0.48
-						cb = cb * 0.52 + 27.0 * 0.48
+						cr = cr * 0.52 + 14.88
+						cg = cg * 0.52 + 16.32
+						cb = cb * 0.52 + 12.96
 					else:
-						cr = cr * 0.78 + 42.0 * 0.22
-						cg = cg * 0.78 + 44.0 * 0.22
-						cb = cb * 0.78 + 36.0 * 0.22
+						cr = cr * 0.78 + 9.24
+						cg = cg * 0.78 + 9.68
+						cb = cb * 0.78 + 7.92
 			var o: int = row_off + px * 4
 			buf[o] = clampi(int(cr), 0, 255)
 			buf[o + 1] = clampi(int(cg), 0, 255)
@@ -468,53 +476,121 @@ static func _render_country(snapshot: Dictionary, size: int) -> Image:
 
 static func _render_region(snapshot: Dictionary, size: int) -> Image:
 	var data_dir: String = String(snapshot.get("data_dir", ""))
-	var info: Dictionary = {}
-	if not data_dir.is_empty():
+	var info: Dictionary = snapshot.get("info", {})
+	if info.is_empty() and not data_dir.is_empty():
 		var text: String = FileAccess.get_file_as_string(data_dir.path_join("map.json"))
 		if not text.is_empty():
 			var parsed: Variant = JSON.parse_string(text)
 			if parsed is Dictionary:
 				info = parsed
 	var half: float = float(snapshot.get("half", 2048.0))
+	var base_size: int = int(info.get("base_size", snapshot.get("base_size", 2048)))
 	var buf := PackedByteArray()
 	buf.resize(size * size * 4)
-	_fill_bg(buf, size, COUNTRY_MID)
-	if not data_dir.is_empty():
+
+	var heights := PackedFloat32Array()
+	if snapshot.has("heights") and snapshot["heights"] is PackedFloat32Array:
+		heights = snapshot["heights"]
+		base_size = int(snapshot.get("base_size", int(sqrt(float(heights.size())))))
+	elif not data_dir.is_empty():
 		var raw_b: PackedByteArray = FileAccess.get_file_as_bytes(data_dir.path_join("base.bin"))
 		if not raw_b.is_empty():
-			var img := Image.new()
-			if img.load_png_from_buffer(raw_b) == OK:
-				if img.get_format() != Image.FORMAT_RGBA8:
-					img.convert(Image.FORMAT_RGBA8)
-				var rf := Image.create_from_data(img.get_width(), img.get_height(), false, Image.FORMAT_RF, img.get_data())
-				var heights: PackedFloat32Array = rf.get_data().to_float32_array()
-				var w: int = rf.get_width()
-				var h_dim: int = rf.get_height()
-				var min_h: float = INF
-				var max_h: float = -INF
-				for i: int in range(0, heights.size(), 16):
-					min_h = minf(min_h, heights[i])
-					max_h = maxf(max_h, heights[i])
-				var span: float = maxf(max_h - min_h, 1.0)
-				for py: int in size:
-					var gy: int = mini(int(float(py) / float(size) * float(h_dim)), h_dim - 1)
-					var gy_s: int = mini(gy + 1, h_dim - 1)
-					var row_off: int = py * size * 4
-					for px: int in size:
-						var gx: int = mini(int(float(px) / float(size) * float(w)), w - 1)
-						var gx_e: int = mini(gx + 1, w - 1)
-						var hv: float = heights[gy * w + gx]
-						var h_e: float = heights[gy * w + gx_e]
-						var h_s: float = heights[gy_s * w + gx]
-						var t: float = clampf((hv - min_h) / span, 0.0, 1.0)
-						var col: Color = COUNTRY_LOW.lerp(COUNTRY_HIGH, t)
-						var shade: float = clampf(0.95 + ((hv - h_e) + (hv - h_s)) * 0.015, 0.72, 1.18)
-						col = Color(col.r * shade, col.g * shade, col.b * shade, 1.0)
-						var o: int = row_off + px * 4
-						buf[o] = int(clampf(col.r * 255.0, 0.0, 255.0))
-						buf[o + 1] = int(clampf(col.g * 255.0, 0.0, 255.0))
-						buf[o + 2] = int(clampf(col.b * 255.0, 0.0, 255.0))
-						buf[o + 3] = 255
+			# RegionMap base.bin is DEFLATE-compressed raw float32 height posts (not PNG).
+			var unpacked: PackedByteArray = raw_b.decompress(base_size * base_size * 4, FileAccess.COMPRESSION_DEFLATE)
+			if unpacked.size() == base_size * base_size * 4:
+				heights = unpacked.to_float32_array()
+
+	var has_h: bool = base_size >= 2 and heights.size() == base_size * base_size
+	if has_h:
+		var has_water: bool = info.has("water_level") or snapshot.has("water_level")
+		var water_level: float = float(snapshot.get("water_level", info.get("water_level", -99999.0)))
+		var min_h: float = INF
+		var max_h: float = -INF
+		var sample_step: int = maxi(heights.size() / 65536, 1)
+		for i: int in range(0, heights.size(), sample_step):
+			min_h = minf(min_h, heights[i])
+			max_h = maxf(max_h, heights[i])
+		var span: float = maxf(max_h - min_h, 1.0)
+		var inv_span_h: float = 1.0 / span
+		var step_f: float = float(base_size) / float(size)
+		var step_i: int = maxi(int(step_f), 1)
+		var cell_m: float = (half * 2.0) / float(size)
+		var inv_cell_m: float = 1.0 / maxf(cell_m, 0.01)
+		var hx_lut := PackedInt32Array()
+		var hxe_lut := PackedInt32Array()
+		hx_lut.resize(size)
+		hxe_lut.resize(size)
+		for px: int in size:
+			var hx0: int = mini(int(float(px) * step_f), base_size - 1)
+			hx_lut[px] = hx0
+			hxe_lut[px] = mini(hx0 + step_i, base_size - 1)
+		for py: int in size:
+			var hy: int = mini(int(float(py) * step_f), base_size - 1)
+			var hy_s: int = mini(hy + step_i, base_size - 1)
+			var h_row: int = hy * base_size
+			var hs_row: int = hy_s * base_size
+			var row_off: int = py * size * 4
+			for px: int in size:
+				var hx: int = hx_lut[px]
+				var hv: float = heights[h_row + hx]
+				var cr: float
+				var cg: float
+				var cb: float
+				if has_water and hv < water_level:
+					var dt: float = clampf((water_level - hv) * 0.25, 0.0, 1.0)
+					cr = 57.0 + (35.0 - 57.0) * dt
+					cg = 107.0 + (72.0 - 107.0) * dt
+					cb = 140.0 + (98.0 - 140.0) * dt
+				else:
+					var h_e: float = heights[h_row + hxe_lut[px]]
+					var h_s: float = heights[hs_row + hx]
+					var t: float = clampf((hv - min_h) * inv_span_h, 0.0, 1.0)
+					cr = 58.0 + 35.0 * t
+					cg = 66.0 + 20.0 * t
+					cb = 48.0 + 25.0 * t
+					var dx: float = (h_e - hv) * inv_cell_m
+					var dz: float = (h_s - hv) * inv_cell_m
+					var d2: float = dx * dx + dz * dz
+					var shade: float = clampf(0.76 + (-dx * 0.55 - dz * 0.45 + 0.70) * (1.0 / sqrt(d2 + 1.0) if d2 > 0.0001 else 1.0) * 0.42, 0.65, 1.18)
+					cr *= shade
+					cg *= shade
+					cb *= shade
+					var bm: int = int(hv * 0.04)
+					if bm != int(h_e * 0.04) or bm != int(h_s * 0.04):
+						cr = cr * 0.78 + 9.24
+						cg = cg * 0.78 + 9.68
+						cb = cb * 0.78 + 7.92
+				var o: int = row_off + px * 4
+				buf[o] = clampi(int(cr), 0, 255)
+				buf[o + 1] = clampi(int(cg), 0, 255)
+				buf[o + 2] = clampi(int(cb), 0, 255)
+				buf[o + 3] = 255
+	else:
+		_fill_bg(buf, size, COUNTRY_MID)
+
+	# Streams / rivers if provided.
+	for st_raw: Variant in info.get("streams", []):
+		if st_raw is Dictionary:
+			var pts: Array = (st_raw as Dictionary).get("points", [])
+			if pts.size() >= 2:
+				_draw_polyline(buf, size, half, pts, 1.4, WATER_SHORE, false)
+
+	# Quiet building dots.
+	var inv_span: float = float(size) / (half * 2.0)
+	for b_raw: Variant in info.get("buildings", []):
+		if b_raw is Array and (b_raw as Array).size() >= 2:
+			var arr: Array = b_raw
+			_draw_disc(buf, size, int((float(arr[0]) + half) * inv_span), int((float(arr[1]) + half) * inv_span), 1.5, BUILDING_FILL)
+
+	var trail_pts: Array = info.get("trail", [])
+	if trail_pts.size() >= 2:
+		_draw_polyline(buf, size, half, trail_pts, 1.0, TRAIL_COLOR, true)
+	for sc_raw: Variant in info.get("shortcuts", []):
+		if sc_raw is Dictionary:
+			var spts: Array = (sc_raw as Dictionary).get("points", [])
+			if spts.size() >= 2:
+				_draw_polyline(buf, size, half, spts, 0.85, TRAIL_COLOR, true)
+
 	var roads: Array = info.get("roads", [])
 	_draw_roads_layered(buf, size, half, roads, "points", false)
 	return Image.create_from_data(size, size, false, Image.FORMAT_RGBA8, buf)
@@ -726,15 +802,11 @@ static func _sample_grid_bilinear(heights: PackedFloat32Array, cols: int, half: 
 
 
 static func _fill_bg(buf: PackedByteArray, size: int, col: Color) -> void:
-	var r: int = int(clampf(col.r * 255.0, 0.0, 255.0))
-	var g: int = int(clampf(col.g * 255.0, 0.0, 255.0))
-	var b: int = int(clampf(col.b * 255.0, 0.0, 255.0))
-	var total: int = size * size * 4
-	for o: int in range(0, total, 4):
-		buf[o] = r
-		buf[o + 1] = g
-		buf[o + 2] = b
-		buf[o + 3] = 255
+	var fill_img := Image.create_empty(size, size, false, Image.FORMAT_RGBA8)
+	fill_img.fill(col)
+	var raw: PackedByteArray = fill_img.get_data()
+	buf.clear()
+	buf.append_array(raw)
 
 
 static func _set_px(buf: PackedByteArray, size: int, x: int, y: int, col: Color) -> void:
