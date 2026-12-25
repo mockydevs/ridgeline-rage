@@ -151,9 +151,7 @@ func back_on() -> void:
 ## Before another bike or another rider comes.
 func drop() -> void:
 	back_on()
-	if _stand != null:
-		_stand.queue_free()
-		_stand = null
+	_stand = null
 	if foot != null:
 		foot.queue_free()
 		foot = null
@@ -178,11 +176,8 @@ func _prepare() -> void:
 
 
 func _put_stand() -> void:
-	if _stand != null:
-		return
-	_stand = SideStand.new()
-	_ride._visual.add_child(_stand)
-	_stand.build(BikeBoarding.LEANS, -(_ground.affine_inverse() * _upright).origin.y)
+	_stand = _ride._visual.stand
+	_stand.prop(-(_ground.affine_inverse() * _upright).origin.y)
 
 
 func _begin(inwards: bool) -> void:

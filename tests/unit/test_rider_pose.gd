@@ -118,3 +118,39 @@ func test_trials_rider_stands_when_stopped() -> void:
 	print("  knees bent %s" % bends)
 	check(bends[&"mbuzi_300"] < 70.0, "legs fairly straight on the trials bike")
 	check(bends[&"savanna_450"] > 70.0, "but seated where there is a seat")
+
+
+## Bars kicked away from under a trunk that is slower: a shoulder follows first, the body only for the rest.
+func test_kicked_bars_do_not_jerk_the_hips() -> void:
+	var rig: Rig = Rig.new(self, &"savanna_450")
+	rig.figure.temperament = 7
+	rig.figure.on_respawn()
+	rig.bike.air_time = 1.0
+	for i: int in 90:
+		rig.figure.update_pose(1.0 / 60.0)
+	var pose: RiderPose = rig.figure.pose
+	var intent: RiderPose.Intent = rig.figure.intent
+	var mounts: RiderPose.Mounts = rig.figure._mounts
+	var grips: Array[Transform3D] = [mounts.grips[0], mounts.grips[1]]
+	var start := Vector3.ZERO
+	var last := Vector3.ZERO
+	var jerk: float = 0.0
+	var free: float = 0.0 ## m of kick the hips do not notice
+	for step: int in 400:
+		var kick := Vector3(0.0, 0.0, -0.001 * step)
+		for side: int in 2:
+			mounts.grips[side] = Transform3D(grips[side].basis, grips[side].origin + kick)
+			intent.grip_lag[side] = -kick
+		pose.solve(intent, mounts)
+		var hips: Vector3 = pose.joint[RiderPose.HIPS]
+		if step == 0:
+			start = hips
+		else:
+			jerk = maxf(jerk, hips.distance_to(last))
+		last = hips
+		if hips.distance_to(start) < 0.01:
+			free = step * 0.001
+	print("  bars kicked %.0f mm before the hips move 10, then at most %.1f mm for each one" % [free * 1000.0, jerk * 1000.0])
+	check(jerk < 0.004, "no sudden step")
+	check_between(free, 0.225, 0.35, "arms and shoulders give first")
+	rig.free_all()

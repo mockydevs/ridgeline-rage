@@ -37,7 +37,15 @@ func _sample(rig: Rig, label: String) -> Dictionary:
 
 
 func test_postures_differ_the_way_riders_do() -> void:
+	# Everybody rides a little differently: always the same few, or chance decides.
+	for temperament: int in [0, 37, 111, 222]:
+		_postures(temperament)
+
+
+func _postures(temperament: int) -> void:
 	var rig: Rig = Rig.new(self, &"savanna_450")
+	rig.figure.temperament = temperament
+	rig.figure.on_respawn()
 	_ride(rig, 8.0, 0.0, 0.0, true, true, 0.0, 0.0)
 	var cruise: Dictionary = _sample(rig, "cruise")
 	_ride(rig, 8.0, 0.55, 0.0, false, true, 0.0, -0.6)
@@ -258,3 +266,23 @@ func test_a_foot_taken_up_does_not_jolt_the_body() -> void:
 		check(absf(reactions.dab) < 0.1, "side %d: and is up again: %.2f" % [side, reactions.dab])
 		check(knock < 65.0, "side %d: the head jolts: %.0f m/s2" % [side, knock])
 		rig.free_all()
+
+
+## Standing on the pegs, the bike comes up 14 cm under the rider and drops away again, as fast as on
+## Mai Mahiu at 58 km/h. The arms once folded so far that the chest fell onto the bars: 140 m/s2.
+func test_a_standing_rider_floats_over_a_bump() -> void:
+	var rig: Rig = Rig.new(self, &"savanna_450")
+	rig.figure.temperament = 0
+	_ride(rig, 15.0, 0.0, 1.0, true, true, 0.0, 0.0)
+	var intent: RiderPose.Intent = rig.figure.intent
+	intent.stand = 1.0
+	var least: Array[float] = [1.0]
+	var knock: float = _hardest_knock(rig, 30, func(i: int) -> void:
+		intent.absorb = -0.07 * (1.0 - cos(TAU * clampf((i - 5) / 18.0, 0.0, 1.0)))
+		rig.figure.pose.solve(intent, rig.figure._mounts)
+		var joint: Array = rig.figure.pose.joint
+		var arm: float = (joint[RiderPose.L_HAND] as Vector3).distance_to(joint[RiderPose.L_UPPER_ARM])
+		least[0] = minf(least[0], arm / rig.figure.pose.arm_length(0)))
+	check(knock < 55.0, "the chest drops onto the bars: %.0f m/s2" % knock)
+	check(least[0] < 0.62, "the elbows give too: %.2f" % least[0])
+	rig.free_all()

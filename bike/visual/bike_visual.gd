@@ -17,6 +17,8 @@ static var _built: Dictionary[String, Dictionary] = {}
 var lights: BikeLights
 var player_lamps: bool = false ## set before build(): the player's bike throws the better light
 
+var stand: SideStand ## folded unless somebody parks the bike
+
 var _spec: BikeSpec
 var _look: BikeLook
 var _layout: BikeLayout
@@ -68,6 +70,7 @@ func build(spec: BikeSpec, look: BikeLook) -> void:
 	_rest[&"swingarm"] = Transform3D(Basis.IDENTITY, at.pivot)
 	_rest[&"rear_wheel"] = Transform3D(Basis.IDENTITY, at.rear_axle)
 	_rest[&"shock"] = Transform3D(Basis.IDENTITY, at.shock_top)
+	_rest[&"side_stand"] = Transform3D(Basis.IDENTITY, SideStand.hinge(at))
 
 	_add_part(&"chassis", self)
 	_steer = _add_part(&"steering", self)
@@ -77,6 +80,8 @@ func build(spec: BikeSpec, look: BikeLook) -> void:
 	_swing = _add_part(&"swingarm", self)
 	_rear_wheel = _add_part(&"rear_wheel", _swing, &"swingarm")
 	_shock = _add_part(&"shock", self)
+	stand = _add_part(&"side_stand", self) as SideStand
+	stand.prop(0.0)
 	_apply_meshes()
 	_apply_pose()
 	set_dirt(_dirt)
@@ -196,15 +201,15 @@ func seat_transform() -> Transform3D:
 
 
 func _add_part(part: StringName, parent: Node3D, parent_part: StringName = &"chassis") -> Node3D:
-	var node := MeshInstance3D.new()
+	var node: MeshInstance3D = SideStand.new() if part == &"side_stand" else MeshInstance3D.new()
 	node.name = String(part).to_pascal_case()
 	node.transform = _rest[parent_part].affine_inverse() * _rest[part]
 	parent.add_child(node)
 	_parts[part] = node
 	# The garage has a single static bike. Racing multiplies each material by every
 	# moving bike and sun cascade, though only the silhouette changes the shadow.
-	if part in LEVERS:
-		# Too thin for a shadow that anybody could see.
+	if part in LEVERS or node is SideStand:
+		# Too thin for a shadow that anybody could see. The stand throws one when it is down.
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	elif get_parent() is Bike:
 		var caster := MeshInstance3D.new()
@@ -351,6 +356,8 @@ func _build_part(part: StringName, kit: MeshKit) -> void:
 			BikeRunningGear.wheel(kit, _look, at.rear_axle, at.rear_radius, _look.rear_tyre_width, false)
 		&"shock":
 			BikeRunningGear.shock(kit, _look, at)
+		&"side_stand":
+			SideStand.shape(kit, BikeMaterials.dark_metal(), SideStand.hinge(at))
 
 
 func _place_controls() -> void:
