@@ -79,6 +79,7 @@ func test_they_bind_the_wound_and_take_them_away_on_a_stretcher() -> void:
 	var off: float = 0.0
 	var rides: float = 0.0
 	var shut: int = 0
+	var over: Dictionary = {}
 	var climbs: bool = false
 	var through: int = 0
 	var time: float = 0.0
@@ -89,6 +90,8 @@ func test_they_bind_the_wound_and_take_them_away_on_a_stretcher() -> void:
 			hurt.step(1.0 / 120.0, Vector3.ZERO, null)
 		if medics.rescue != null:
 			stages[medics.rescue.stage] = true
+			for name_: String in _under(medics.rescue):
+				over[name_] = int(over.get(name_, 0)) + 1
 			if medics.rescue.stage in [Rescue.Stage.OUT, Rescue.Stage.IN, Rescue.Stage.CLIMBS] and medics.car._opened != [1.0, 1.0]:
 				shut += 1
 			if medics.rescue.stage == Rescue.Stage.CLIMBS and medics.rescue.kneels.person.global_position.y > at.y + 0.5:
@@ -120,6 +123,8 @@ func test_they_bind_the_wound_and_take_them_away_on_a_stretcher() -> void:
 	check(stages.has(Rescue.Stage.LIFTS) and stages.has(Rescue.Stage.IN) and stages.has(Rescue.Stage.CLOSES), "not all of it: %s" % [stages.keys()])
 	check(hurt not in medics.folk and not hurt.person.visible, "still lies in the street")
 	check(off < 0.35 and rides > 3.0, "%.2f m from the stretcher, taken %.1f m" % [off, rides])
+	print("  under the stretcher: %s" % over)
+	check(over.is_empty(), "the stretcher goes over somebody: %s" % over)
 	check(shut == 0, "through shut doors, in %d frames" % shut)
 	check(climbs, "nobody goes with them")
 	check(through == 0, "walks through the ambulance in %d frames" % through)
@@ -164,6 +169,25 @@ func test_they_see_to_the_player_who_asks() -> void:
 	check(medics.car == null, "they do not go home")
 	_end()
 	await physics_steps(2)
+
+
+## Who is where the stretcher is, though nobody lifts them on to it.
+func _under(rescue: Rescue) -> PackedStringArray:
+	var found := PackedStringArray()
+	if not rescue.stretcher.visible or rescue.stage == Rescue.Stage.LIFTS:
+		return found
+	var mine: Transform3D = rescue.stretcher.global_transform.affine_inverse()
+	var all: Dictionary = {"pushes": rescue.pushes.person, "kneels": rescue.kneels.person}
+	if not rescue.aboard:
+		all["patient"] = rescue.patient.person
+	for who: String in all:
+		var person: Person = all[who]
+		for bone: String in ["Head", "UpperChest", "Hips", "LeftFoot", "RightFoot", "LeftLowerLeg", "RightLowerLeg"] + (["LeftHand", "RightHand"] if who == "patient" else []):
+			var here: Vector3 = mine * (person.global_transform * person.joint(bone))
+			var free: float = 0.08 if who == "patient" else 0.0
+			if absf(here.x) < Stretcher.WIDE * 0.5 + free and absf(here.z) < Stretcher.LONG * 0.5 + free:
+				found.append("%s %s %s" % [Rescue.Stage.keys()[rescue.stage], who, bone])
+	return found
 
 
 func test_each_injury_gets_what_it_needs() -> void:

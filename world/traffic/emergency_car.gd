@@ -39,12 +39,19 @@ uniform sampler2D orm : hint_default_white, filter_linear_mipmap_anisotropic;
 uniform vec3 paint : source_color;
 uniform vec3 band : source_color;
 uniform vec2 high = vec2(0.86, 1.17);
+instance uniform float opened = 0.0; // the doors at the back, and one sees the cabin
 uniform bool boxed = false; // a box behind the cab, with shutters over the hoses
 varying vec3 at;
 void vertex() {
 	at = VERTEX;
 }
 void fragment() {
+	if (opened > 0.5) {
+		bool hole = at.z > 2.2 && abs(at.x) < 0.68 && at.y > 0.80 && at.y < 2.16;
+		if (hole || abs(at.x) < 0.80 && at.y > 0.60 && at.y < 2.24 && at.z > -0.74 && at.z < 2.60) {
+			discard;
+		}
+	}
 	vec3 was = texture(own, UV).rgb;
 	float most = max(was.r, max(was.g, was.b));
 	bool box = boxed && at.z > -1.75 && at.y > 1.12;
@@ -75,11 +82,17 @@ void fragment() {
 const FROST: String = "
 shader_type spatial;
 render_mode blend_mix;
+instance uniform float opened = 0.0;
 varying float along;
+varying vec3 at;
 void vertex() {
 	along = VERTEX.z;
+	at = VERTEX;
 }
 void fragment() {
+	if (opened > 0.5 && at.z > 2.2 && abs(at.x) < 0.68 && at.y > 0.80 && at.y < 2.16) {
+		discard;
+	}
 	bool behind = along > -0.95;
 	ALBEDO = behind ? vec3(0.42, 0.47, 0.49) : vec3(0.02);
 	ALPHA = behind ? 1.0 : 0.28;
@@ -90,6 +103,7 @@ const ROOM: float = 5.5 ## m behind an ambulance
 const CLEAR: float = 0.45 ## m between the side of the car and the middle of who walks by
 const REAR: float = 2.675 ## m, the back of the van itself
 const SWINGS: float = 1.95 ## rad that they open
+const SILL: float = 0.80 ## m, the lower edge of those doors
 const OPENS := Vector2(0.68, 1.36) ## m, half the width and the height of the doors at the back
 const OWNER: StringName = &"emergency_car" ## on a view: whose paint it has
 
@@ -414,26 +428,28 @@ func open_back(left: float, right: float) -> void:
 	if not _has_doors():
 		return
 	if _doors.is_empty():
-		var hollow := Node3D.new()
-		add_child(hollow)
-		_doors.append(hollow)
-		var sill: float = 0.80
-		_part(hollow, Vector3(OPENS.x * 2.0, OPENS.y, 0.01), Vector3(0.0, sill + OPENS.y * 0.5, REAR + 0.012), Color(0.10, 0.115, 0.12))
-		_part(hollow, Vector3(OPENS.x * 1.5, 0.05, 0.01), Vector3(0.0, sill + OPENS.y - 0.12, REAR + 0.018), Color(0.9, 0.95, 1.0)).emission_enabled = true
-		_part(hollow, Vector3(OPENS.x * 2.0, 0.05, 0.09), Vector3(0.0, sill - 0.02, REAR + 0.03), Color(0.35, 0.36, 0.37))
+		var cabin := AmbulanceCabin.new()
+		add_child(cabin)
+		_doors.append(cabin)
+		_part(cabin, Vector3(OPENS.x * 2.0 + 0.04, 0.05, 0.09), Vector3(0.0, SILL - 0.025, REAR), Color(0.35, 0.36, 0.37))
 		for side: float in [-1.0, 1.0]:
 			var hinge := Node3D.new()
-			hinge.position = Vector3(side * OPENS.x, sill, REAR + 0.03)
+			hinge.position = Vector3(side * OPENS.x, SILL, REAR + 0.03)
 			hinge.set_meta(&"side", side)
 			add_child(hinge)
 			_doors.append(hinge)
-			_part(hinge, Vector3(OPENS.x - 0.01, OPENS.y, 0.045), Vector3(-side * OPENS.x * 0.5, OPENS.y * 0.5, 0.0), Color(0.90, 0.91, 0.91))
-			_part(hinge, Vector3(OPENS.x - 0.16, 0.44, 0.052), Vector3(-side * OPENS.x * 0.5, OPENS.y - 0.36, 0.0), Color(0.36, 0.41, 0.43))
-			_part(hinge, Vector3(OPENS.x - 0.01, 0.22, 0.050), Vector3(-side * OPENS.x * 0.5, 0.24, 0.0), _row["band"])
+			hinge.add_child(AmbulanceCabin.door(side, OPENS.x, OPENS.y, _row["band"]))
+	_open_body()
 	for door: Node3D in _doors:
 		door.visible = _opened[0] + _opened[1] > 0.0
 		if door.has_meta(&"side"):
 			door.rotation.y = float(door.get_meta(&"side")) * smoothstep(0.0, 1.0, _opened[int(float(door.get_meta(&"side")) > 0.0)]) * SWINGS
+
+
+## Lets one look in where the doors are, instead of at the back of the model.
+func _open_body() -> void:
+	for one: Array in _covered:
+		(one[0] as MeshInstance3D).set_instance_shader_parameter(&"opened", float(_opened[0] + _opened[1] > 0.0))
 
 
 func _part(on: Node3D, size: Vector3, at: Vector3, colour: Color) -> StandardMaterial3D:
@@ -504,6 +520,7 @@ func _cover(view: VehicleView, ours: bool) -> void:
 	if not ours:
 		for one: Array in _covered:
 			(one[0] as MeshInstance3D).set_surface_override_material(one[1], one[2])
+			(one[0] as MeshInstance3D).set_instance_shader_parameter(&"opened", 0.0)
 		return
 	if not _row.has("paint") or view._sprung == null:
 		return
@@ -516,6 +533,8 @@ func _cover(view: VehicleView, ours: bool) -> void:
 			if label in ["art", "paint", "trim"] or label == "glass" and _row["model"] == &"matatu_new":
 				_covered.append([mesh, n, mesh.get_surface_override_material(n)])
 				mesh.set_surface_override_material(n, _livery(own))
+	if _opened[0] + _opened[1] > 0.0:
+		_open_body()
 
 
 func _livery(own: BaseMaterial3D) -> ShaderMaterial:

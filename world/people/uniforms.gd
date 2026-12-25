@@ -14,6 +14,14 @@ static func put_on(person: Person, who: String, service: String) -> void:
 	var key: String = "%s %s" % [service, who]
 	if not _looks.has(key):
 		var look: StandardMaterial3D = clothes.material_override.duplicate()
-		look.albedo_texture = load(Person.DIR + service + ("_woman" if who.begins_with("woman") else "_man") + ".jpg")
+		var picture: String = Person.DIR + service + ("_woman" if who.begins_with("woman") else "_man")
+		look.albedo_texture = load(picture + ".jpg")
+		if ResourceLoader.exists(picture + "_normal.jpg"):
+			look.normal_enabled = true
+			look.normal_texture = load(picture + "_normal.jpg")
+			look.normal_scale = 1.0
+			look.roughness = 0.82
 		_looks[key] = look
 	clothes.material_override = _looks[key]
+	if service == "medic":
+		MedicKit.dress(person, who)

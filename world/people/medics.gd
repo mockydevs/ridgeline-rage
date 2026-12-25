@@ -535,7 +535,6 @@ func _hire() -> void:
 	medic.person.setup_as(who)
 	medic.person.motion.starts(crew.size() * 1.3)
 	Uniforms.put_on(medic.person, who, "medic")
-	_give_bag(medic.person)
 	medic.one = Reaction.new(medic.person, 90 + crew.size())
 	medic.one.steady = 1.4
 	if town != null:
@@ -543,34 +542,3 @@ func _hire() -> void:
 		medic.one.free = town.dry
 	medic.errand = Errand.new(medic.one, ways)
 	crew.append(medic)
-
-
-## What they bring is on the back, so that both hands are free.
-func _give_bag(person: Person) -> void:
-	var back := BoneAttachment3D.new()
-	back.name = "Bag"
-	back.bone_name = "UpperChest"
-	person._skeleton.add_child(back)
-	var rest: Transform3D = person._bones["UpperChest"][2]
-	var bag: Node3D = bag_()
-	bag.transform = rest.affine_inverse() * Transform3D(Basis.IDENTITY, rest.origin + Vector3(0.0, -0.05, 0.185))
-	back.add_child(bag)
-
-
-## A rucksack with the things they need; its back is where -Z is.
-static func bag_() -> Node3D:
-	var bag := Node3D.new()
-	for part: Array in [[Vector3(0.29, 0.38, 0.13), Vector3.ZERO, Color(0.62, 0.09, 0.05), 0.75],
-			[Vector3(0.21, 0.17, 0.05), Vector3(0.0, -0.06, 0.085), Color(0.55, 0.075, 0.04), 0.75],
-			[Vector3(0.296, 0.028, 0.136), Vector3(0.0, 0.105, 0.0), Color(0.82, 0.84, 0.82), 0.3]]:
-		var mesh := BoxMesh.new()
-		mesh.size = part[0]
-		var look := StandardMaterial3D.new()
-		look.albedo_color = part[2]
-		look.roughness = part[3]
-		mesh.material = look
-		var box := MeshInstance3D.new()
-		box.mesh = mesh
-		box.position = part[1]
-		bag.add_child(box)
-	return bag
