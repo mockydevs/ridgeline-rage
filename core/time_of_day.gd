@@ -89,6 +89,11 @@ static func apply(map: Node, id: StringName) -> void:
 		_dusk(env, sun, disc)
 	else:
 		_night(env, sun, disc)
+		if map is CityMap:
+			# A town has its lamps: between them it may be darker than open country.
+			env.ambient_light_energy = 0.2
+			env.ambient_light_color = Color(0.36, 0.40, 0.56)
+			sun.light_energy = 0.14
 
 
 static func _dusk(env: Environment, sun: DirectionalLight3D, disc: DirectionalLight3D) -> void:
