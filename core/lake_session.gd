@@ -166,6 +166,10 @@ var _help_fade: KeysFade
 var _black: ColorRect
 var _black_text: Label
 var _pause_menu: RideSession.PauseMenu
+var weather: RideWeather
+var ambience: WorldAmbience
+var story := StoryBook.new() ## the roadbook
+var _air_left: float = 0.0
 var _night_button: CheckButton
 var _blood_button: CheckButton
 
@@ -202,9 +206,14 @@ func _ready() -> void:
 	_player.setup_as(plays + outfit, true)
 	_sit(_player, hire, 8)
 	_player.visible = false
+	if sampling:
+		story.open()
 	_load_place(place)
 	_stand_on_pier()
 	say("%s. Press F at the blue boat to drive it, or at the green one for a water taxi." % Landings.title(place))
+	var page: String = story.arrive(place)
+	if not page.is_empty():
+		say("New page in your roadbook (Esc): “%s”" % page)
 	if sampling and DisplayServer.get_name() != "headless":
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
@@ -270,6 +279,45 @@ func _sit(person: Person, boat: Boat, seat: int) -> void:
 	person.pose(0.0)
 
 
+## Another time of day, under the same weather.
+func _light(hour: StringName) -> void:
+	if weather != null:
+		weather.let_go()
+	TimeOfDay.apply(map, hour)
+	if weather != null:
+		weather.take_up()
+
+
+## The weather and the sounds of the place. They go with the map.
+func _add_air() -> void:
+	weather = RideWeather.new(map, &"lake", hash([Time.get_date_string_from_system(), place]))
+	map.add_child(weather)
+	ambience = WorldAmbience.new()
+	ambience.name = "Ambience"
+	map.add_child(ambience)
+	var lines: Array = []
+	for road: Dictionary in map.roads():
+		lines.append(road["points"])
+	ambience.setup(lines, [], MapCatalog.info(place).half_extent)
+
+
+## Once a second: whether there is a roof over the player and whether the lake can be heard.
+func _feel_air(delta: float) -> void:
+	_air_left -= delta
+	if _air_left > 0.0 or weather == null:
+		return
+	_air_left = 1.0
+	weather.indoors = club != null
+	ambience.process_mode = Node.PROCESS_MODE_DISABLED if club != null else Node.PROCESS_MODE_INHERIT
+	var near: float = 0.0
+	for ring: float in [12.0, 35.0]:
+		for turn: int in 6:
+			var at: Vector3 = _camera.global_position + Vector3(ring, 0.0, 0.0).rotated(Vector3.UP, turn * TAU / 6.0)
+			if map.water_depth(at) > 0.0:
+				near = maxf(near, 1.0 if ring < 20.0 else 0.45)
+	weather.cycle.lake_near = near if club == null else 0.0
+
+
 ## Puts the world of a landing round the player. The old one goes first: one place at a time.
 func _load_place(id: StringName) -> void:
 	if parked != null:
@@ -288,8 +336,10 @@ func _load_place(id: StringName) -> void:
 	map = CityMap.new(id)
 	add_child(map)
 	map.show_blocks()
+	weather = null
 	if _hour != TimeOfDay.DAY:
-		TimeOfDay.apply(map, _hour)
+		_light(_hour)
+	_add_air()
 	var yards: TownYards = map.get_node("Yards")
 	yards.plants.set_bikes([walker])
 	var way: Vector3 = Landings.ALL[id]["way"]
@@ -1196,7 +1246,7 @@ func _let_time_pass() -> void:
 		_load_place(place)
 		walker.place(at, faces)
 	else:
-		TimeOfDay.apply(map, next)
+		_light(next)
 		if passers != null:
 			passers.share = PASSERS[next]
 		_beach.light_up()
@@ -1287,7 +1337,7 @@ func _sit_together() -> void:
 	_black_text.text = "The sun goes down"
 	await _fade(1.0)
 	if _hour == TimeOfDay.DAY:
-		TimeOfDay.apply(map, TimeOfDay.DUSK)
+		_light(TimeOfDay.DUSK)
 	# The bow to the evening sun.
 	var sun: Vector3 = (map.find_child("Sun", true, false) as Node3D).global_basis.z
 	var face_it: float = atan2(-sun.x, -sun.z)
@@ -2124,6 +2174,7 @@ func _pick_up_panga() -> void:
 
 func _process(delta: float) -> void:
 	_looked += delta
+	_feel_air(delta)
 	if town != null:
 		town.risk = _danger()
 	_yaw -= wish.look.x
@@ -2323,6 +2374,7 @@ func set_paused(value: bool) -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if value or not sampling else Input.MOUSE_MODE_CAPTURED
 	if value:
 		_pause_menu.garage_button.visible = false
+		_pause_menu.job_button.visible = false
 		_night_button.set_pressed_no_signal(nightlife)
 		_blood_button.set_pressed_no_signal(Wound.shown)
 		# Not while one is in there or out with somebody.
@@ -2401,6 +2453,7 @@ func _build_overlay() -> void:
 	_pause_menu = RideSession.PauseMenu.new()
 	add_child(_pause_menu)
 	_pause_menu.resume_requested.connect(set_paused.bind(false))
+	_pause_menu.roadbook_requested.connect(func() -> void: _pause_menu.read(story))
 	_night_button = CheckButton.new()
 	_night_button.text = "Nightlife and dating"
 	_night_button.add_theme_font_size_override("font_size", 22)

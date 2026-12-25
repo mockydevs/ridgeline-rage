@@ -56,6 +56,8 @@ var catch_up: bool = false ## the rivals' small help to whoever is far behind, o
 var off: OffBike ## the player off the bike, in a free ride
 var map: RideMap
 var tricks: RideTricks
+var weather: RideWeather ## null where another session has the world
+var ambience: WorldAmbience
 var jobs: RideJobs ## people with something to be carried; null in a race
 var story := StoryBook.new() ## what has been seen and heard on the way
 var tracker: TrailTracker ## progress down the trail; null on a map without one
@@ -173,6 +175,18 @@ class PauseMenu extends CanvasLayer:
 		visible = true
 		_resume.grab_focus()
 
+	## The story so far, in place of this menu until it is closed.
+	func read(story: StoryBook) -> void:
+		var panel := RoadbookPanel.new(story)
+		panel.process_mode = Node.PROCESS_MODE_ALWAYS
+		visible = false
+		add_sibling(panel)
+		panel.back_button.grab_focus()
+		panel.closed.connect(func() -> void:
+			panel.queue_free()
+			story.keep()
+			open())
+
 	func _unhandled_input(event: InputEvent) -> void:
 		if not visible:
 			return
@@ -223,6 +237,8 @@ func _ready() -> void:
 	# Cars and lorries on maps with roads; fewer of them in a race.
 	if profile != null and not profile.path.is_empty():
 		story.open()
+	if over == null:
+		_add_air()
 	var page: String = story.arrive(map.info.id)
 	if start_mode != &"race":
 		if not page.is_empty():
@@ -235,6 +251,20 @@ func _ready() -> void:
 		_traffic = traffic
 		if race != null:
 			race.traffic = traffic
+
+
+## The weather and the sounds of the place.
+func _add_air() -> void:
+	weather = RideWeather.new(map.node, &"rift", hash([Time.get_date_string_from_system(), map.info.id]))
+	add_child(weather)
+	ambience = WorldAmbience.new()
+	ambience.name = "Ambience"
+	add_child(ambience)
+	var lines: Array = []
+	if map.node.has_method(&"roads"):
+		for road: Dictionary in map.node.call(&"roads"):
+			lines.append(road["points"])
+	ambience.setup(lines, [], map.info.half_extent)
 
 
 func _prepare_trail() -> void:
@@ -883,21 +913,9 @@ func _build_overlay() -> void:
 	_pause_menu.resume_requested.connect(set_paused.bind(false))
 	_pause_menu.garage_requested.connect(func() -> void: garage_requested.emit())
 	_pause_menu.quit_requested.connect(_quit)
-	_pause_menu.roadbook_requested.connect(_open_roadbook)
+	_pause_menu.roadbook_requested.connect(func() -> void: _pause_menu.read(story))
 	_pause_menu.job_requested.connect(go_to_job)
 	_pause_menu.menu_requested.connect(func() -> void: menu_requested.emit())
-
-
-## The story so far, over the pause menu.
-func _open_roadbook() -> void:
-	var panel := RoadbookPanel.new(story)
-	panel.process_mode = Node.PROCESS_MODE_ALWAYS
-	_pause_menu.visible = false
-	add_child(panel)
-	panel.closed.connect(func() -> void:
-		panel.queue_free()
-		story.keep()
-		_pause_menu.open())
 
 
 ## Puts the bike beside whoever waits with the next job.

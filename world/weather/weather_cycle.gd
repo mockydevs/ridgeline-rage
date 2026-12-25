@@ -40,6 +40,7 @@ var _rng := RandomNumberGenerator.new()
 var _left: float = 90.0
 var _sent_rain: float = -1.0
 var _sent_dust: float = -1.0
+var _sent_around: Vector3 = Vector3.INF ## rain, roof and lake as last told to the sounds
 
 
 func _init(p_region: StringName = &"rift", p_seed: int = 1) -> void:
@@ -111,6 +112,9 @@ func _push(force: bool) -> void:
 	if force or absf(rain - _sent_rain) >= EPS:
 		SurfaceWeather.set_rain(rain)
 		_sent_rain = rain
+	var around := Vector3(rain, under_roof, lake_near)
+	if force or around.distance_to(_sent_around) >= EPS:
+		_sent_around = around
 		if weather_audio != null and is_instance_valid(weather_audio):
 			weather_audio.set_conditions(rain, under_roof, lake_near)
 	if force or absf(dust - _sent_dust) >= EPS:
