@@ -163,7 +163,7 @@ var _beams: Array[ShaderMaterial] = []
 var _washes: Array[OmniLight3D] = []
 var _strips: Array[StandardMaterial3D] = []
 var _ball: MeshInstance3D
-var _near_light := OmniLight3D.new() ## by the camera, so that whoever is close can be seen
+var _near_light: OmniLight3D ## by the camera, so that whoever is close can be seen
 
 
 ## known: number -> Acquaintance, as for the people on the pier. songs: whether the music plays.
@@ -516,6 +516,7 @@ func _build_lights() -> void:
 		wash.omni_range = 7.5
 		add_child(wash)
 		_washes.append(wash)
+	_near_light = OmniLight3D.new()
 	_near_light.light_color = Color(1.0, 0.84, 0.74)
 	_near_light.light_energy = 0.55
 	_near_light.light_specular = 0.2

@@ -177,10 +177,10 @@ func to_dict() -> Dictionary:
 
 
 func remember(what: Dictionary) -> void:
-	stage = clampi(int(what.get("stage", 0)), 0, Stage.size() - 1) as Stage
-	liking = clampf(float(what.get("liking", 0.0)), -100.0, 100.0)
-	number_given = bool(what.get("number", false))
-	outings = maxi(int(what.get("outings", 0)), 0)
+	stage = clampi(int(SafeFile.number(what.get("stage"))), 0, Stage.size() - 1) as Stage
+	liking = clampf(SafeFile.number(what.get("liking")), -100.0, 100.0)
+	number_given = what.get("number") is bool and what["number"]
+	outings = maxi(int(SafeFile.number(what.get("outings"))), 0)
 
 
 func _over() -> bool:

@@ -573,11 +573,9 @@ func _take_off_kit() -> void:
 
 ## Whom the player knows, from the last time.
 func _recall() -> void:
-	if memory == "" or not FileAccess.file_exists(memory):
+	if memory == "":
 		return
-	var kept: Variant = JSON.parse_string(FileAccess.get_file_as_string(memory))
-	if not kept is Dictionary:
-		return
+	var kept: Dictionary = SafeFile.read(memory)
 	for number: String in kept:
 		if kept[number] is Dictionary:
 			var who := Acquaintance.new(int(number))
@@ -591,25 +589,27 @@ func _market_file() -> String:
 
 
 func _recall_market() -> void:
-	if memory == "" or not FileAccess.file_exists(_market_file()):
+	if memory == "":
 		return
-	var kept: Variant = JSON.parse_string(FileAccess.get_file_as_string(_market_file()))
-	if not kept is Dictionary:
-		return
-	outfit = "_b" if (kept as Dictionary).get("outfit") == "_b" else ""
-	nightlife = (kept as Dictionary).get("nightlife", true) != false
-	var bought: Variant = (kept as Dictionary).get("bought")
+	var kept: Dictionary = SafeFile.read(_market_file())
+	outfit = "_b" if kept.get("outfit") is String and kept["outfit"] == "_b" else ""
+	nightlife = not kept.get("nightlife") is bool or kept["nightlife"]
+	var bought: Variant = kept.get("bought")
 	if bought is Dictionary:
 		for stall: String in bought:
-			_customer[stall] = int(bought[stall])
+			_customer[stall] = maxi(int(SafeFile.number(bought[stall])), 0)
 
 
 func _keep_market() -> void:
 	if memory == "":
 		return
-	var file := FileAccess.open(_market_file(), FileAccess.WRITE)
-	if file != null:
-		file.store_string(JSON.stringify({"outfit": outfit, "bought": _customer, "nightlife": nightlife}, "\t"))
+	SafeFile.write(_market_file(), {"outfit": outfit, "bought": _customer, "nightlife": nightlife})
+
+
+## Everything the game remembers of the player here. For when it is about to end.
+func keep() -> void:
+	_keep()
+	_keep_market()
 
 
 func _keep() -> void:
@@ -620,9 +620,7 @@ func _keep() -> void:
 		var who: Acquaintance = known[number]
 		if who.stage != Acquaintance.Stage.STRANGER or absf(who.liking) > 0.5:
 			kept[number] = who.to_dict()
-	var file := FileAccess.open(memory, FileAccess.WRITE)
-	if file != null:
-		file.store_string(JSON.stringify(kept, "\t"))
+	SafeFile.write(memory, kept)
 
 
 # What the player can do.
