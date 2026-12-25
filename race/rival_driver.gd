@@ -69,6 +69,7 @@ func reset(at_progress: float) -> void:
 	_input = RiderInput.new()
 	_correction = 0.0
 	_leaning = 0.0
+	_last_pitch = 0.0
 
 
 func sample(bike: Bike, line: RacingLine, dt: float) -> RiderInput:
@@ -89,7 +90,7 @@ func sample(bike: Bike, line: RacingLine, dt: float) -> RiderInput:
 	_make_mistakes(dt)
 
 	var pitch: float = asin(clampf(forward.y, -1.0, 1.0))
-	var pitch_rate: float = (pitch - _last_pitch) / dt
+	var pitch_rate: float = (pitch - _last_pitch) / maxf(dt, 0.0001)
 	_last_pitch = pitch
 	if not bike.front_wheel.contact and not bike.rear_wheel.contact and bike.air_time > 0.06:
 		return _fly(line, pitch, pitch_rate, speed)
@@ -242,9 +243,16 @@ func _make_mistakes(dt: float) -> void:
 
 static func _torque(spec: BikeSpec, rpm: float) -> float:
 	var curve: PackedVector2Array = spec.torque_curve
+	if curve.is_empty():
+		return 0.0
+	if curve.size() == 1 or rpm <= curve[0].x:
+		return curve[0].y
 	for i: int in range(1, curve.size()):
 		if rpm <= curve[i].x:
-			return remap(maxf(rpm, curve[i - 1].x), curve[i - 1].x, curve[i].x, curve[i - 1].y, curve[i].y)
+			var span: float = curve[i].x - curve[i - 1].x
+			if absf(span) < 0.0001:
+				return curve[i].y
+			return remap(rpm, curve[i - 1].x, curve[i].x, curve[i - 1].y, curve[i].y)
 	return curve[curve.size() - 1].y
 
 
