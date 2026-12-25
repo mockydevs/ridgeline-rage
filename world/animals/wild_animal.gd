@@ -181,7 +181,7 @@ func step(delta: float, eye: float) -> void:
 		if level() > 0:
 			_settle(&"idle")
 		else:
-			wanted = -0.7 if _back > 0.15 else 0.0
+			wanted = -float(_speeds[&"walk"]) * 0.8 if _back > 0.15 else 0.0
 			if wanted == 0.0 and speed == 0.0:
 				_back = 0.0
 	elif moving:
@@ -279,7 +279,8 @@ func _look_ahead(away: Vector2, far: float, accel: float) -> void:
 		error = absf(wrapf(error, -PI, PI)) * signf(turning)
 	error = clampf(error, -2.8, 2.8)
 	_aim = wrapf(yaw + error, -PI, PI)
-	_cap = limit
+	# Slower than this the walk looks wrong; whoever is too close is stopped by the step itself.
+	_cap = limit if gait == &"stalk" else maxf(limit, float(_speeds[&"walk"]) * 0.8)
 
 
 func _travel(delta: float) -> void:

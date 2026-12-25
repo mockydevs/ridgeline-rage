@@ -2,7 +2,7 @@ extends TestCase
 ## Every place in world/places passes the same checks. One map of each is shared by all tests.
 
 const BYTES: int = 8_000_000
-const APPROVED: Array[StringName] = [&"hells_gate"] ## judged by its pictures, so on the start screen
+const APPROVED: Array[StringName] = [&"hells_gate", &"nairobi_park"] ## judged by its pictures, so on the start screen
 ## Flat survey posts read straight from the SRTM tile, not through the bake (x, metres above sea level, z).
 const SURVEY: Dictionary = {
 	&"hells_gate": [
@@ -10,8 +10,13 @@ const SURVEY: Dictionary = {
 		Vector3(-1713.0, 1961, -646.6), Vector3(-1929.4, 1970, -431.6), Vector3(1533.9, 2017, -431.6),
 		Vector3(-1496.5, 1958, -1.6), Vector3(-197.8, 1738, 858.4),
 	],
+	&"nairobi_park": [
+		Vector3(-535.2, 1659, -1640.8), Vector3(-1184.5, 1653, -903.4), Vector3(-71.4, 1650, -811.2),
+		Vector3(670.8, 1648, -258.2), Vector3(-1648.4, 1651, 387.0), Vector3(-164.1, 1641, 479.2),
+		Vector3(763.5, 1632, 755.7), Vector3(-999.0, 1638, 1216.6),
+	],
 }
-const CENTRES: Dictionary = {&"hells_gate": Vector2(-0.92307, 36.32011)} ## latitude, longitude
+const CENTRES: Dictionary = {&"hells_gate": Vector2(-0.92307, 36.32011), &"nairobi_park": Vector2(-1.35983, 36.84147)} ## latitude, longitude
 ## Somewhere the ground beside the trail must stand as a cliff: metres of climb within 330 m.
 const WALLS: Dictionary = {&"hells_gate": [[&"narrows", 110.0], [&"red_walls", 140.0]]}
 
@@ -243,3 +248,20 @@ func test_surfaces() -> void:
 			if road["kind"] == "tertiary":
 				var middle: Array = road["points"][road["points"].size() >> 1]
 				check(map.surface_at(Vector3(middle[0], 0.0, middle[1])).id == &"tarmac", "%s: paved road" % id)
+
+
+## Dams hold their water: the ground lies under it inside the shore and over it all round.
+func test_water_stays_in_the_dams() -> void:
+	var map: RegionMap = await _map(&"nairobi_park")
+	check(map.ponds().size() == 3, "three dams")
+	for pond: Dictionary in map.ponds():
+		var ring: PackedVector2Array = pond["ring"]
+		var inner: Array[PackedVector2Array] = Geometry2D.offset_polygon(ring, -5.0)
+		check(not inner.is_empty(), "some of it is deep")
+		for point: Vector2 in inner[0]:
+			check(map.height_at(Vector3(point.x, 0.0, point.y)) < pond["level"], "wet inside the shore")
+		var dry: int = 0
+		var outer: PackedVector2Array = Geometry2D.offset_polygon(ring, 6.0)[0]
+		for point: Vector2 in outer:
+			dry += 1 if map.height_at(Vector3(point.x, 0.0, point.y)) > pond["level"] else 0
+		check(dry >= outer.size() * 0.98, "%d of %d posts round it are dry" % [dry, outer.size()])

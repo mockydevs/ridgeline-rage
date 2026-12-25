@@ -55,6 +55,7 @@ var rival_skill: StringName = &"normal"
 var catch_up: bool = false ## the rivals' small help to whoever is far behind, on in the game
 var off: OffBike ## the player off the bike, in a free ride
 var map: RideMap
+var park: ParkDress ## null outside the national parks
 var tracker: TrailTracker ## progress down the trail; null on a map without one
 var race: RivalRace ## null in a free ride
 var race_seed: int = RivalRace.SEED ## set before the race is made: the luck of its riders
@@ -189,6 +190,10 @@ func _ready() -> void:
 	if over == null:
 		add_child(map.node)
 		TimeOfDay.apply(map.node, start_time)
+		park = ParkDress.put_on(map)
+		if park != null:
+			park.life.watch = _seen_by_animals
+			park.life.strikes.connect(_mauled)
 	player_input = PlayerInput.new()
 	add_child(player_input)
 	_hud = RideHud.new()
@@ -959,3 +964,17 @@ func _label(font_size: int) -> Label:
 ## Where the player is when off the bike, for the rivals to ride round; else null.
 func _player_foot() -> Variant:
 	return _rider.call(&"get_ragdoll_position") if crash_stage != Crash.NONE and _rider != null else null
+
+
+## What the park's animals notice: the bike, and the player when off it.
+func _seen_by_animals() -> Array:
+	var there: Array = [{"at": bike.global_position, "speed": bike.linear_velocity.length(), "on_foot": false}]
+	if off.foot != null and off.foot.active:
+		there.append({"at": off.foot.walker.global_position, "speed": off.foot.walker.velocity.length(), "on_foot": true})
+	return there
+
+
+## A lion has reached the player on foot.
+func _mauled(at: Vector3, from: Vector3) -> void:
+	if off.foot != null and off.foot.active:
+		off.foot.struck(DriveSession.LION, at - from, null)

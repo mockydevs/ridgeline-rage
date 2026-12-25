@@ -70,6 +70,7 @@ class Judge:
 	var steady: int = 0
 	var slid: float = 0.0
 	var turned: float = 0.0
+	var strained: int = 0 ## steady steps with the clip far from the pace it was made at
 	var close: float = 100.0
 	var wet: float = 100.0
 
@@ -82,6 +83,8 @@ class Judge:
 				# Steady: the same speed as a step ago, so the clip has had time to match it.
 				if absf(a.speed) > 0.3 and absf(a.speed - old[2]) < 0.001:
 					steady += 1
+					if a.speed > 0.0 and (a.player.speed_scale < 0.75 or a.player.speed_scale > 1.3):
+						strained += 1
 					slid = maxf(slid, absf(a.player.speed_scale * a.clip_speed() - signf(a.speed) * went) / went)
 				var rate: float = absf(angle_difference(old[1], a.yaw)) / STEP
 				turned = maxf(turned, rate - maxf(a.turn_limit(a.speed), a.turn_limit(old[2])))
@@ -94,6 +97,7 @@ class Judge:
 
 	func verdict(test: TestCase) -> void:
 		test.check(steady > 400, "somebody walked steadily: %d steps" % steady)
+		test.check(strained < steady / 20, "clips near their own pace: %d of %d steps not" % [strained, steady])
 		test.check(slid <= 0.05, "feet hold: worst %.3f of the ground speed" % slid)
 		test.check(turned <= 0.01, "nobody turns faster than it can: %.3f rad/s over" % turned)
 		test.check(close >= 0.6, "nobody in another: closest %.2f widths" % close)

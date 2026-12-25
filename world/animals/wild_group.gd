@@ -59,7 +59,11 @@ func setup(p_map: RideMap, p_def: Dictionary, p_seed: int) -> void:
 		var pose: StringName = _pose() if pride else ([&"graze", &"graze", &"graze", &"idle"] as Array[StringName])[_rng.randi() % 4]
 		if not pride and i == 0:
 			pose = &"alert"
-		_plan.append([kind, _rng.randi() % 3 if i == 0 else i % 3, _rng.randi(), at, _rng.randf() * TAU, pose])
+		# Maned as "mane" says: the third coat is the short mane of the dry country.
+		var coat: int = _rng.randi() % 3 if i == 0 else i % 3
+		if pride and i == 0:
+			coat = int(def.get("mane", coat))
+		_plan.append([kind, coat, _rng.randi(), at, _rng.randf() * TAU, pose])
 	_stroll = _rng.randf_range(30.0, 80.0)
 	_trip = _rng.randf_range(150.0, 330.0)
 	_roar = _rng.randf_range(60.0, 200.0)
@@ -213,7 +217,7 @@ func _think_pride() -> void:
 	_mind_walker(walker)
 	for mind: Mind in minds:
 		_carry_on(mind)
-	if _angry or near_car or minds.is_empty():
+	if _angry or near_car or _calm > 0.0 or minds.is_empty():
 		return
 	_stroll -= THINK
 	_trip -= THINK

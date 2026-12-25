@@ -3,6 +3,8 @@ extends Node3D
 ## What makes the plains Nairobi National Park: the city on the horizon, the railway on its pillars, the
 ## gate on the highway side, and the animals. Told where by "park" in the place's place.json.
 
+const LAIR: float = 7.5 ## m, radius of the ground a pride has pressed flat
+
 var life: ParkLife ## null until setup, and where the place names no animals
 
 
@@ -38,6 +40,12 @@ func setup(map: RideMap) -> void:
 	var at := Vector3(rules["gate"][0], 0.0, rules["gate"][1])
 	at.y = map.height_at(at)
 	gate.build(at, Vector3(rules["gate"][2], 0.0, rules["gate"][3]).normalized(), float(rules["gate"][4]), ground, region.roads())
+	# Where a pride lies all day the grass is pressed flat, and they can be seen.
+	var lairs: PackedVector3Array = []
+	for group: Dictionary in rules["animals"]:
+		if group["kind"] == "pride":
+			lairs.append(Vector3(group["at"][0], group["at"][1], LAIR))
+	region.clear_ground(lairs)
 	life = ParkLife.new()
 	life.name = "Life"
 	add_child(life)

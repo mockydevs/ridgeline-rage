@@ -29,8 +29,9 @@ func setup(p_map: RideMap, p_groups: Array, p_seed: int) -> void:
 	groups.resize(_defs.size())
 
 
-func _physics_process(delta: float) -> void:
-	step(delta)
+## With the picture, not with the 120 physics steps a second: half the work, and as smooth.
+func _process(delta: float) -> void:
+	step(minf(delta, 0.1))
 
 
 func step(delta: float) -> void:

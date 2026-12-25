@@ -10,7 +10,7 @@ func test_every_way_is_a_real_road_and_leads_back() -> void:
 		check(Journeys.WAYS[one["by"]]["by"] == way and Journeys.WAYS[one["by"]]["to"] == one["from"], "%s leads back" % way)
 	for place: StringName in Journeys.TITLES:
 		check(ResourceLoader.exists("res://assets/journeys/%s.jpg" % place), "a picture of %s" % place)
-	for place: StringName in [&"mai_mahiu", &"hells_gate"]:
+	for place: StringName in [&"mai_mahiu", &"hells_gate", &"nairobi_park"]:
 		var map := RideMap.new(place)
 		tree.root.add_child(map.node)
 		await tree.process_frame
