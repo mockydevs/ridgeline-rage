@@ -1,0 +1,76 @@
+{
+  "rivals": {
+    "polepole": {
+      "shown_name": "Polepole",
+      "number": 24,
+      "epithet": "The Steady Line",
+      "backstory": "Former parcel courier who memorized every hairpin between Naivasha and the valley floor while carrying eggs that never cracked.",
+      "contradiction": "Rides like a calm uncle in traffic, yet keeps a faded stopwatch taped inside his tank bag to beat his own dawn climb.",
+      "pre_race": [
+        "No hurry, no heroics. Let the impatient ones decorate the ditch first.",
+        "I checked my tyre pressure twice and ate ugali once. Let us see who reads the road better."
+      ],
+      "player_won_clean": [
+        "Clean line through the dust. My compliments—save me a cup at the chai stall.",
+        "Smooth riding. You did not even kick up gravel on my visor."
+      ],
+      "player_won_rough": [
+        "Fast, yes. Polite, not quite! Next time leave room for the rest of us.",
+        "You won the clock and bent my pride a little. Still—good ride."
+      ],
+      "player_lost": [
+        "Slow is smooth, smooth is fast. Next bend, breathe before you grab the brake.",
+        "Pole! That gravel corner bites everybody the first three times."
+      ],
+      "roadside_tip": "Watch the shadows of the gum trees before noon—they hide the loose stones on the outside."
+    },
+    "radi": {
+      "shown_name": "Radi",
+      "number": 51,
+      "epithet": "Lightning Late-Braker",
+      "backstory": "Mechanic's daughter who rebuilt her first two-stroke before finishing school and races because the road goes quiet only past ninety.",
+      "contradiction": "Laughs into every blind corner without flinching, yet keeps pressed bougainvillea petals tucked inside her tool roll for luck.",
+      "pre_race": [
+        "First one past the ridge buys mandazi! Try not to blink at the split.",
+        "I tuned the jetting for this altitude at five a.m. No excuses today."
+      ],
+      "player_won_clean": [
+        "Haya basi! You actually caught my late line. Rematch before the clouds drop!",
+        "Whoa—clean and fearless. I respect that more than shouting."
+      ],
+      "player_won_rough": [
+        "Oh, elbows out today? Sawa, I remember how to play noisy too!",
+        "Keep it on the dirt next time—my paint cost two weekends!"
+      ],
+      "player_lost": [
+        "See you at the chai tin! Do not look so serious, you nearly had me on the straight.",
+        "You braked early where the ruts end. Hold throttle a breath longer next time."
+      ],
+      "roadside_tip": "When the gorge wind smells cold before rain, back off one click—red clay turns to soap."
+    },
+    "kisiki": {
+      "shown_name": "Kisiki",
+      "number": 8,
+      "epithet": "The Stump",
+      "backstory": "Heavyweight trail rider who refuses to give up an inside line and once towed a stranded matatu mechanic eleven kilometres uphill without asking for fuel money.",
+      "contradiction": "Acts stubborn as an acacia stump on the start grid, yet secretly saves spare inner tubes in his pannier for nervous beginners.",
+      "pre_race": [
+        "Inside line is mine. If you want it, earn it cleanly.",
+        "Dust tastes the same whether you shout or stay quiet. Let us go."
+      ],
+      "player_won_clean": [
+        "Held my line and you still came round cleanly. Sawa. You earned the ridge today.",
+        "Fair pass. Not many riders keep their head when I shut the door."
+      ],
+      "player_won_rough": [
+        "Rubbing tyres wakes everybody up! Ha—just keep both wheels out of the rocks.",
+        "Rough ride. Good nerve, though."
+      ],
+      "player_lost": [
+        "Stayed right where I planted it. Come back stronger after lunch.",
+        "Need a spare tube before you head down? No shame in saying yes."
+      ],
+      "roadside_tip": "Do not chase pride off the shoulder—rims cost more than a proud minute."
+    }
+  }
+}

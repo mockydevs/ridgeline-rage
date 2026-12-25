@@ -1,0 +1,190 @@
+{
+  "places": {
+    "mai_mahiu": [
+      {
+        "id": "mm_escarpment_rail",
+        "title": "The Viewpoint Railing",
+        "kind": "story",
+        "minutes": 8,
+        "note": "Look underneath the metal bar for a dented chai tin full of fog-day notes. One folded in blue ink is dated tomorrow."
+      },
+      {
+        "id": "mm_chai_kettle",
+        "title": "Early-Shift Chai Stall",
+        "kind": "food",
+        "minutes": 10,
+        "note": "Ginger chai hot enough to wake a tired clutch foot. Lorry drivers leave spare spark plugs under the counter."
+      },
+      {
+        "id": "mm_ridge_pullout",
+        "title": "Windy Valley Pull-Out",
+        "kind": "view",
+        "minutes": 6,
+        "note": "When the haze clears before eight, you can trace the whole highway threading down into the floor of the Rift."
+      }
+    ],
+    "hells_gate": [
+      {
+        "id": "hg_steam_vents",
+        "title": "Steam Vent Bend",
+        "kind": "story",
+        "minutes": 12,
+        "note": "Clap once before afternoon clouds arrive. A retired tracker swears the cliff answers back half a second late."
+      },
+      {
+        "id": "hg_gorge_shade",
+        "title": "Acacia Shade Stop",
+        "kind": "animals",
+        "minutes": 10,
+        "note": "Kill the engine and keep quiet for two minutes. Zebras usually walk closer once they stop hearing the exhaust."
+      },
+      {
+        "id": "hg_pump_yard",
+        "title": "Tyre & Fuel Yard",
+        "kind": "fuel",
+        "minutes": 8,
+        "note": "Cold water, patched tubes, and a wall of old rally stickers curling in the sun."
+      }
+    ],
+    "kericho": [
+      {
+        "id": "kr_tea_lane",
+        "title": "Picking Path Overlook",
+        "kind": "view",
+        "minutes": 8,
+        "note": "Morning mist hangs right at knee height between the clipped green rows until the sun clears the eucalyptus line."
+      },
+      {
+        "id": "kr_choir_porch",
+        "title": "The Valley Porch",
+        "kind": "story",
+        "minutes": 14,
+        "note": "Bring fresh ginger from the market. The retired choir teacher still remembers the second verse of the rain song."
+      },
+      {
+        "id": "kr_mandazi_bend",
+        "title": "Warm Mandazi Shed",
+        "kind": "food",
+        "minutes": 9,
+        "note": "Soft enough to forgive a cold ride down the hill, with strong tea poured high into chipped enamel cups."
+      }
+    ],
+    "kisumu": [
+      {
+        "id": "ks_blue_roof",
+        "title": "Blue-Roof Fish Stall",
+        "kind": "food",
+        "minutes": 15,
+        "note": "Tilapia crackling over charcoal with cold kachumbari. Ask for extra lime and do not rush."
+      },
+      {
+        "id": "ks_sunset_jetty",
+        "title": "Brass-Hour Jetty",
+        "kind": "view",
+        "minutes": 10,
+        "note": "By six the lake reflects every lantern and roof. Stay quiet enough to watch for the green boat with no fare shout."
+      },
+      {
+        "id": "ks_old_repair_bay",
+        "title": "Outboard & Bike Bench",
+        "kind": "fuel",
+        "minutes": 8,
+        "note": "A mechanic who insists she dislikes poets, yet keeps pressed flowers neatly inside her spanner roll."
+      }
+    ],
+    "homa_bay": [
+      {
+        "id": "hb_pier_lantern",
+        "title": "Pier End Bench",
+        "kind": "view",
+        "minutes": 9,
+        "note": "Count the island lights across the bay before dusk cloud rolls in—there is always one extra nobody claims."
+      },
+      {
+        "id": "hb_morning_soup",
+        "title": "Shoreline Tea Table",
+        "kind": "food",
+        "minutes": 11,
+        "note": "Good place to hear who won Sunday's match, usually told at three times the real speed."
+      }
+    ],
+    "mbita": [
+      {
+        "id": "mb_letter_dock",
+        "title": "Quiet Ferry Steps",
+        "kind": "story",
+        "minutes": 10,
+        "note": "No stamp, no wax seal—just a folded page handed over with a nod as the reeds rustle behind the boat."
+      },
+      {
+        "id": "mb_reeds_watch",
+        "title": "Evening Reeds Edge",
+        "kind": "animals",
+        "minutes": 8,
+        "note": "Give the hippos plenty of room and listen from the stones as the water settles."
+      }
+    ],
+    "nairobi_park": [
+      {
+        "id": "np_skyline_glade",
+        "title": "Acacias Under the Skyline",
+        "kind": "view",
+        "minutes": 12,
+        "note": "City towers glitter beyond yellow-barked trees while lions doze in warm grass. Few horizons anywhere look like this."
+      },
+      {
+        "id": "np_quiet_loop",
+        "title": "Warm Grass Track",
+        "kind": "animals",
+        "minutes": 15,
+        "note": "Stay on the track, keep voices low, and switch the engine off near a pride. Patience sees twice as much as speed."
+      },
+      {
+        "id": "np_ranger_board",
+        "title": "Gate Chalkboard",
+        "kind": "story",
+        "minutes": 6,
+        "note": "Handwritten sightings by hour and wind direction—plus a small reminder that the park belongs to those who walk it."
+      }
+    ],
+    "tsavo": [
+      {
+        "id": "tv_red_bridge",
+        "title": "Wildlife Passage Bank",
+        "kind": "animals",
+        "minutes": 14,
+        "note": "Elephants red with dust cross quietly underneath the rails. Wait well back if an ear spreads wide."
+      },
+      {
+        "id": "tv_timetable_box",
+        "title": "Station Timetable Notes",
+        "kind": "story",
+        "minutes": 8,
+        "note": "Passengers still tuck pencil notes inside the glass frame whenever they think they spot Mvua's tracks."
+      }
+    ],
+    "mombasa": [
+      {
+        "id": "mba_ferry_steps",
+        "title": "Warm Channel Steps",
+        "kind": "view",
+        "minutes": 12,
+        "note": "Two ferry horns answer each other across the dark water like old uncles greeting from opposite yards."
+      },
+      {
+        "id": "mba_coconut_plate",
+        "title": "Cardamom & Coconut Corner",
+        "kind": "food",
+        "minutes": 16,
+        "note": "You rode five hundred kilometres of hills and red dust—at least sit down properly for this meal."
+      },
+      {
+        "id": "mba_last_page",
+        "title": "The End of the Rails",
+        "kind": "story",
+        "minutes": 10,
+        "note": "Open the blank final page of the roadbook and write who made the long road feel short."
+      }
+    ]
+  }
+}
