@@ -20,10 +20,7 @@ func _stand_bike(build: BikeBuild) -> void:
 	var visual := BikeVisual.new()
 	add_child(visual)
 	visual.build(build.effective_spec(), build.effective_look())
-	var stand := SideStand.new()
-	visual.add_child(stand)
-	stand.build(BikeBoarding.LEANS, 0.0)
-	stand.out = 1.0
+	visual.stand.out = 1.0
 	visual.rotation.z = BikeBoarding.LEANS
 	_block(Vector3(0.7, 1.1, 2.0))
 

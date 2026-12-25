@@ -17,6 +17,9 @@ const FAR_INTERVAL: float = 1.0 / 30.0 ## s between pose updates at detail 2
 const ABSORB_STEP: float = 1.0 / 240.0
 const ABSORB_STIFFNESS: float = 310.0 ## 1/s^2, legs as a spring at about 2.8 Hz
 const ABSORB_DAMPING: float = 19.0 ## 1/s
+const LANDING_DEEP: float = 0.27 ## m the hips go down in the hardest landing
+const LANDING_DAMPING: float = 75.0 ## 1/s, on the way up again
+const LANDING_LASTS: float = 1.1 ## s
 const TRUNK_RATE: float = 6.0 ## 1/s, how fast the trunk follows the turning bars
 const TRUNK_LAG: float = 0.08 ## m, the most the elbows make up for
 const STEP_RATE: float = 15.0 ## 1/s, a leg thrown out to catch a fall is down in about a quarter of a second
@@ -59,6 +62,8 @@ var _compression: Vector2 = Vector2.ZERO
 var _rough: float = 0.0
 var _stand_lag: float = 0.0
 var _absorb_speed: float = 0.0
+var _fell: float = 0.0 ## m/s downwards when last seen in the air
+var _landed: float = 0.0 ## 1 just down from a high jump, 0 long ago
 var _save_speed: float = 0.0
 var _slow_grips: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO] ## the grips as the trunk follows them
 var _pitch: float = 0.0
@@ -443,6 +448,8 @@ func _think(dt: float) -> void:
 		_velocity_age = 0.0
 		_rough = 0.0
 		_absorb_speed = 0.0
+		_fell = 0.0
+		_landed = 0.0
 		_save_speed = 0.0
 		_pitch = pitch
 		_pitch_rate = 0.0
@@ -518,7 +525,14 @@ func _think(dt: float) -> void:
 	# Eyes go to the corner before the bike does.
 	var asked: float = input.steer if input != null else 0.0
 	var look: float = clampf(steer * 0.8 + lean * 0.5 + asked * 0.45, -0.9, 0.9)
-	var absorb: float = clampf((1.0 - load_) * 0.075, -0.17, 0.05)
+	# Down from a real jump: the legs are let sink deep, and stand up again without hurry.
+	if airborne:
+		_fell = maxf(-bike.linear_velocity.y, 0.0) if bike.air_time > 0.2 else _fell
+	elif _fell > 0.0:
+		_landed = maxf(_landed, smoothstep(1.5, 5.0, _fell))
+		_fell = 0.0
+	_landed = move_toward(_landed, 0.0, dt / LANDING_LASTS)
+	var absorb: float = clampf((1.0 - load_) * 0.075, lerpf(-0.17, -LANDING_DEEP, _landed), 0.05)
 
 	if snap:
 		reactions.reset(temperament if temperament >= 0 else int(get_instance_id() % 100003), lean)
@@ -563,8 +577,9 @@ func _think(dt: float) -> void:
 		var steps: int = ceili(dt / ABSORB_STEP)
 		for i: int in steps:
 			var h: float = dt / steps
-			_absorb_speed += (ABSORB_STIFFNESS * (absorb - intent.absorb) - ABSORB_DAMPING * _absorb_speed) * h
-			intent.absorb = clampf(intent.absorb + _absorb_speed * h, -0.19, 0.07)
+			var damping: float = lerpf(ABSORB_DAMPING, LANDING_DAMPING, _landed) if _absorb_speed > 0.0 else ABSORB_DAMPING
+			_absorb_speed += (ABSORB_STIFFNESS * (absorb - intent.absorb) - damping * _absorb_speed) * h
+			intent.absorb = clampf(intent.absorb + _absorb_speed * h, -LANDING_DEEP, 0.07)
 
 	# As far as none of these shows, a body lets the bike rock beneath it. Inertia does not wait: no easing.
 	intent.tilt = clampf(pitch, -0.4, 0.4) * (1.0 - intent.wheelie) * (1.0 - intent.climb) * (1.0 - intent.descent) * moving

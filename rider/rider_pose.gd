@@ -21,6 +21,8 @@ const FOLDED_REACH: float = 0.36 ## share of arm length; closer than this folds 
 const SOFT_SEAT: float = 0.08 ## m
 const DIP_REACH: float = 0.56 ## share of arm length, standing
 const SOFT_GIVE: float = 0.06 ## m
+const SHOULDER_GIVES: float = 0.05 ## m a shoulder goes forward after a hand
+const SOFT_SHOULDER: float = 0.02 ## m, how gently that begins
 const SOFT_LEG: float = 0.06 ## m
 const SOFT_ELBOW: float = 0.05 ## share of arm length
 const PITCH_MIN: float = -0.15
@@ -311,6 +313,8 @@ func solve(intent: Intent, mounts: Mounts) -> void:
 			var collar: int = L_SHOULDER + side
 			turn[collar] = turn[UPPER_CHEST] * up
 			joint[L_UPPER_ARM + side] = joint[collar] + turn[collar] * (rest[L_UPPER_ARM + side] - rest[collar])
+			if intent.strike_hand[side] <= 0.0:
+				_reach_out(side, wrists[side])
 		var short: float = 0.0
 		var pull := Vector3.ZERO
 		for side: int in 2:
@@ -323,7 +327,7 @@ func solve(intent: Intent, mounts: Mounts) -> void:
 				pull = to.normalized()
 		if short <= 0.0:
 			break
-		hips += pull * (short + 0.005)
+		hips += pull * (short + minf(short, 0.005))
 
 	for side: int in 2:
 		var s: float = -1.0 if side == 0 else 1.0
@@ -448,6 +452,18 @@ func _place_hips(intent: Intent, mounts: Mounts, feet: Array[Vector3]) -> Vector
 static func _soft_floor(x: float, floor_: float, soft: float) -> float:
 	var above: float = x - floor_
 	return floor_ + 0.5 * (above + sqrt(above * above + soft * soft))
+
+
+## Bars that are kicked away take the shoulder along before they take the trunk.
+func _reach_out(side: int, wrist: Vector3) -> void:
+	var collar: int = L_SHOULDER + side
+	var to: Vector3 = wrist - joint[L_UPPER_ARM + side]
+	var over: float = _soft_floor(to.length() - arm_length(side) * MAX_REACH, 0.0, SOFT_SHOULDER)
+	var bone: Vector3 = joint[L_UPPER_ARM + side] - joint[collar]
+	var moved: Vector3 = bone + to.normalized() * minf(over, SHOULDER_GIVES * size)
+	var swing := Basis(Quaternion(bone.normalized(), moved.normalized()))
+	turn[collar] = swing * turn[collar]
+	joint[L_UPPER_ARM + side] = joint[collar] + swing * bone
 
 
 ## Nothing below nought, x above it; the first stretch, as long as soft, gathers speed instead of starting at once.
