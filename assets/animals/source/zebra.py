@@ -7,15 +7,17 @@ import numpy as np
 import far
 import kit
 import rig
+import sculpt
 from kit import Cone, Ell
 
 NAME = "zebra"  # the file's name, and the start of every file built from it
 LABEL = "plains zebra"
-SOURCES = ["zebra.py", "zebra_coat.py", "zebra_motion.py"]
+SOURCES = ["sculpt.py", "zebra.py", "zebra_coat.py", "zebra_motion.py"]
 PARTS = ["body", "ear", "eye", "hoof", "mane", "tail", "lid", "rim"]  # the skin first; the coat knows them by number
 # triangles each level may have, and what the near and middle ones aim for
-BUDGETS = {"near": 14000, "mid": 4000, "far": 900, "vfar": 150}
-TARGETS = {"near": 13900, "mid": 3900}
+BUDGETS = {"near": 36000, "mid": 9000, "far": 900, "vfar": 150}
+TARGETS = {"near": 35900, "mid": 8900}
+SCULPT = True  # the shape the triangles are too coarse for goes into the normal map
 BONES = (25, 40)
 SEEDS = (11, 205, 977)  # one coat each
 # 60 keys a second for the slow clips keeps the files under 6 MB; the trot and gallop need all 120
@@ -24,7 +26,7 @@ RELAX = 16  # rounds of smoothing over the skin
 SIDE = (-0.98, -0.02, 1.90)  # the side view in the texture: its back end, its foot, the metres it is tall
 # What a real plains zebra measures; the checks hold the model to these.
 MEASURES = {"shoulder_height": 1.30, "body_length": 2.25, "head_length": 0.52}
-VOXEL = 0.0055
+VOXEL = 0.0046
 BOUNDS = ((-0.42, -0.98, -0.02), (0.42, 1.54, 1.85))
 
 # ---- landmarks: (x, y, z); x is the right-hand side --------------------------------------------
@@ -65,10 +67,10 @@ def head(s, d=0.0, x=0.0):
     return tuple(HEAD_TOP + AXIS * s + FACE * d + np.array((x, 0, 0)))
 
 
-EYE = head(0.155, -0.005, 0.088)
+EYE = head(0.155, -0.005, 0.0800)
 EYE_RADIUS = 0.0245
-MOUTH = [head(0.530, -0.062, 0.0), head(0.492, -0.064, 0.042), head(0.425, -0.068, 0.058)]
-NOSTRIL = np.array(head(0.488, -0.006, 0.047))  # right side
+MOUTH = [head(0.530, -0.074, 0.0), head(0.485, -0.073, 0.034), head(0.418, -0.071, 0.050)]
+NOSTRIL = np.array(head(0.482, -0.006, 0.047))  # right side
 NOSTRIL_LONG = np.array((0.0, 0.995, -0.097))
 ROOTS = []  # where the mane grows, poll to withers as (y, z); filled by mane()
 # where the studio looks, in Godot's axes, and how far off compared with a zebra
@@ -103,7 +105,7 @@ def masses():
     m += [Ell("spine", (0, -0.02, 0.945), (0.310, 0.48, 0.315), k=0.05),
           Ell("spine", (0, -0.10, 0.875), (0.300, 0.36, 0.262), k=0.09),
           Ell("chest", (0, 0.33, 0.965), (0.232, 0.31, 0.295), tilt=0.15, k=0.09),
-          Ell("chest", (0, 0.55, 0.93), (0.150, 0.165, 0.200), k=0.07),  # the breast
+          Ell("chest", (0, 0.535, 0.92), (0.142, 0.150, 0.205), k=0.09),  # the breast
           Cone("chest", (0, 0.40, 1.19), (0, 0.16, 1.175), 0.082, 0.078, 0.75, k=0.12),  # withers
           Cone("spine", (0, 0.18, 1.175), (0, -0.32, 1.19), 0.070, 0.075, 1.3, k=0.10),  # back
           Ell("pelvis", (0, -0.47, 1.047), (0.252, 0.30, 0.235), tilt=-0.20, k=0.09),  # croup
@@ -118,7 +120,9 @@ def masses():
           # ---- hind leg
           Ell("cannon_h", (0.125, -0.668, 0.520), (0.031, 0.050, 0.100), tilt=0.06, k=0.045),  # hock
           Cone("cannon_h", (0.125, -0.700, 0.56), (0.125, -0.668, 0.50), 0.022, 0.028, 0.8, k=0.018),
-          Cone("cannon_h", (0.122, -0.652, 0.50), (0.116, -0.607, 0.185), 0.034, 0.030, 0.80, k=0.040),
+          Cone("cannon_h", (0.122, -0.645, 0.50), (0.116, -0.598, 0.185), 0.029, 0.026, 0.86, k=0.030),
+          Cone("cannon_h", (0.122, -0.684, 0.50), (0.116, -0.632, 0.185), 0.0165, 0.0175, 0.80, k=0.012),  # the tendon behind it
+          Ell("cannon_h", (0.146, -0.660, 0.545), (0.015, 0.026, 0.040), tilt=0.2, k=0.020),  # the hock's knob
           Ell("pastern_h", (0.115, -0.605, 0.168), (0.033, 0.042, 0.056), tilt=0.3, k=0.035),
           Cone("pastern_h", (0.115, -0.600, 0.158), (0.115, -0.560, 0.072), 0.027, 0.033, 0.95, k=0.022),
           # ---- shoulder and fore leg
@@ -128,31 +132,94 @@ def masses():
           Cone("forearm", (0.130, 0.475, 0.77), (0.117, 0.487, 0.50), 0.078, 0.038, 0.85, k=0.045),
           Ell("forearm", (0.125, 0.500, 0.68), (0.052, 0.062, 0.135), tilt=-0.05, k=0.03),
           Ell("cannon_f", (0.115, 0.488, 0.448), (0.036, 0.043, 0.098), k=0.045),  # knee
-          Cone("cannon_f", (0.115, 0.482, 0.44), (0.111, 0.482, 0.19), 0.029, 0.028, 0.85, k=0.040),
+          Cone("cannon_f", (0.115, 0.492, 0.44), (0.111, 0.492, 0.19), 0.025, 0.024, 0.92, k=0.030),
+          Cone("cannon_f", (0.115, 0.455, 0.44), (0.111, 0.456, 0.19), 0.0155, 0.0165, 0.80, k=0.012),  # the tendon behind it
+          Ell("cannon_f", (0.115, 0.446, 0.475), (0.017, 0.018, 0.028), k=0.018),  # the bone behind the knee
           Ell("pastern_f", (0.110, 0.482, 0.168), (0.033, 0.042, 0.056), tilt=0.3, k=0.035),
           Cone("pastern_f", (0.110, 0.490, 0.158), (0.110, 0.530, 0.072), 0.027, 0.034, 0.95, k=0.022),
           # ---- neck: short, deep and thick
-          Cone("neck1", (0, 0.40, 1.035), (0, 0.725, 1.29), 0.250, 0.178, 0.64, k=0.09),
-          Cone("neck2", (0, 0.70, 1.30), (0, 0.945, 1.488), 0.176, 0.122, 0.66, k=0.06),
+          Cone("neck1", (0, 0.40, 1.035), (0, 0.725, 1.29), 0.238, 0.166, 0.60, k=0.09),
+          Cone("neck2", (0, 0.70, 1.30), (0, 0.945, 1.488), 0.164, 0.114, 0.64, k=0.06),
           Cone("neck1", (0, 0.30, 1.150), (0, 0.69, 1.43), 0.085, 0.072, 0.62, k=0.08),  # crest
           Cone("neck2", (0, 0.67, 1.42), (0, 0.945, 1.567), 0.072, 0.058, 0.7, k=0.05)]
-    # ---- head: straight-topped and heavy, deep in the jaw, blunt muzzle
-    m += [Cone("head", head(0.055, -0.035), head(0.22, -0.038), 0.095, 0.090, 0.98, k=0.045),  # skull
-          Cone("head", head(0.12, -0.014), head(0.44, -0.008), 0.066, 0.052, 1.10, k=0.030),  # nasal line
-          Ell("head", head(0.165, -0.100, 0.035), (0.058, 0.118, 0.112), tilt=math.atan2(AXIS[2], AXIS[1]), k=0.040),  # jaw
-          Cone("head", head(0.16, -0.092), head(0.42, -0.063), 0.080, 0.052, 0.80, k=0.035),
-          Ell("head", head(0.462, -0.026), (0.056, 0.080, 0.056), tilt=math.atan2(AXIS[2], AXIS[1]), k=0.038),  # muzzle
-          Ell("head", head(0.486, -0.037), (0.047, 0.040, 0.030), tilt=math.atan2(AXIS[2], AXIS[1]), k=0.018),  # upper lip
-          Ell("head", head(0.470, -0.006, 0.030), (0.025, 0.046, 0.027), tilt=math.atan2(AXIS[2], AXIS[1]) + 0.45, k=0.016),  # nostril's wing
-          Ell("jaw", head(0.440, -0.083), (0.034, 0.050, 0.025), tilt=math.atan2(AXIS[2], AXIS[1]), k=0.022),  # chin
-          Ell("head", head(0.140, 0.008, 0.078), (0.028, 0.048, 0.026), tilt=math.atan2(AXIS[2], AXIS[1]), k=0.022),  # brow
-          Cone("head", head(0.19, -0.050, 0.078), head(0.31, -0.040, 0.050), 0.020, 0.012, k=0.022),  # cheek ridge
+    # ---- head: straight-topped and heavy, deep in the jaw, blunt soft muzzle
+    t = math.atan2(AXIS[2], AXIS[1])
+
+    def on(s, d, x, r, tilt=0.0, k=0.02, sub=False, bone="head"):
+        return Ell(bone, head(s, d, x), r, tilt=t + tilt, k=k, sub=sub)
+
+    m += [Cone("head", head(0.055, -0.035), head(0.22, -0.038), 0.092, 0.086, 0.94, k=0.045),  # skull
+          Cone("head", head(0.10, -0.012), head(0.435, -0.012), 0.066, 0.046, 1.02, k=0.030),  # nasal line
+          on(0.165, -0.100, 0.036, (0.054, 0.112, 0.108), k=0.034),  # the round of the jaw
+          Cone("head", head(0.16, -0.092), head(0.40, -0.062), 0.078, 0.046, 0.78, k=0.035),
+          on(0.448, -0.030, 0.0, (0.053, 0.074, 0.053), k=0.034),  # muzzle
+          on(0.497, -0.032, 0.0, (0.050, 0.034, 0.041), k=0.022),  # its blunt end
+          on(0.478, -0.050, 0.022, (0.034, 0.052, 0.020), tilt=0.10, k=0.014),  # upper lip, a soft pad each side
+          on(0.462, -0.004, 0.031, (0.021, 0.046, 0.024), tilt=0.42, k=0.013),  # nostril's outer wing
+          on(0.492, -0.012, 0.021, (0.015, 0.024, 0.024), tilt=0.30, k=0.010),  # and its inner one
+          on(0.468, -0.090, 0.0, (0.034, 0.043, 0.020), k=0.012, bone="jaw"),  # lower lip
+          on(0.442, -0.102, 0.0, (0.030, 0.033, 0.021), k=0.016, bone="jaw"),  # chin
+          on(0.140, 0.020, 0.070, (0.027, 0.050, 0.019), tilt=-0.10, k=0.018),  # the bone over the eye
+          on(0.160, -0.034, 0.072, (0.020, 0.046, 0.015), tilt=0.06, k=0.018),  # the flesh under it
+          on(0.092, -0.052, 0.074, (0.022, 0.036, 0.024), k=0.024),  # the joint of the jaw
+          Cone("head", head(0.185, -0.040, 0.078), head(0.325, -0.030, 0.049), 0.017, 0.009, k=0.016),  # cheek ridge
           Cone("head", head(0.050, -0.005, 0.046), head(0.008, 0.020, 0.060), 0.032, 0.026, k=0.045),  # ear root
-          # carved: eye socket, nostril, mouth, the hollow behind the jaw
-          Ell("head", (EYE[0] + 0.013, EYE[1], EYE[2]), (0.023, 0.035, 0.025), tilt=math.atan2(AXIS[2], AXIS[1]), k=0.010, sub=True),
-          Ell("head", (NOSTRIL[0] + 0.004, NOSTRIL[1], NOSTRIL[2]), (0.019, 0.030, 0.013), tilt=math.atan2(AXIS[2], AXIS[1]) + 0.55, k=0.007, sub=True),
-          Cone("jaw", head(0.528, -0.062, 0.0), head(0.425, -0.067, 0.060), 0.0095, 0.0062, k=0.006, sub=True)]
+          on(0.078, 0.006, 0.090, (0.018, 0.034, 0.022), k=0.034, sub=True),  # the hollow above and behind the eye
+          on(0.300, -0.050, 0.079, (0.018, 0.090, 0.022), tilt=0.06, k=0.030, sub=True),  # under the ridge
+          on(0.350, 0.016, 0.052, (0.016, 0.070, 0.016), k=0.026, sub=True),  # beside the nose bone
+          # carved: eye socket, nostril, mouth
+          Ell("head", (EYE[0] + 0.012, EYE[1], EYE[2]), (0.022, 0.033, 0.0225), tilt=t, k=0.008, sub=True),
+          on(0.480, -0.006, 0.050, (0.024, 0.030, 0.0120), tilt=0.62, k=0.007, sub=True),
+          Cone("jaw", head(0.530, -0.074, 0.0), head(0.418, -0.071, 0.050), 0.0085, 0.0070, k=0.004, sub=True)]
     return m
+
+
+# ---- what shows through the skin: (y, z) in the side view, how wide, how deep (metres) ------------
+LINES = [
+    ([(0.36, 1.20), (0.45, 1.04), (0.55, 0.90)], 0.060, -0.0055),  # before the shoulder blade
+    ([(0.20, 1.16), (0.27, 1.00), (0.30, 0.86), (0.35, 0.76)], 0.065, -0.0070),  # behind the shoulder
+    ([(0.32, 1.20), (0.42, 1.03), (0.51, 0.93)], 0.036, 0.0036),  # the blade's spine, just behind its edge
+    ([(0.46, 0.96), (0.42, 0.86), (0.44, 0.76)], 0.038, -0.0045),  # over the triceps
+    ([(0.455, 0.72), (0.475, 0.62), (0.485, 0.53)], 0.020, -0.0030),  # down the forearm
+    ([(-0.62, 1.08), (-0.55, 0.90), (-0.53, 0.72)], 0.055, -0.0060),  # between the thigh muscles
+    ([(-0.40, 1.14), (-0.33, 1.00), (-0.27, 0.86)], 0.060, -0.0060),  # the fold of the flank
+    ([(-0.24, 0.82), (-0.30, 0.76), (-0.38, 0.74)], 0.040, -0.0050),  # under the stifle
+    ([(-0.46, 0.76), (-0.56, 0.66), (-0.63, 0.57)], 0.024, -0.0040),  # before the heel tendon
+    ([(0.92, 1.36), (0.76, 1.18), (0.60, 0.99)], 0.040, -0.0060),  # the groove low on the neck
+    ([(0.84, 1.45), (0.70, 1.28), (0.52, 1.12)], 0.050, -0.0032),  # between the neck's muscles
+    ([(0.02, 0.76), (0.14, 0.73), (0.26, 0.74)], 0.012, 0.0022)]  # the vein along the belly
+FACE_LINES = [  # (metres down the face, toward the forehead)
+    ([(0.215, -0.055), (0.270, -0.035), (0.330, 0.000)], 0.0075, 0.0016),  # the vein over the cheek
+    ([(0.250, -0.045), (0.275, -0.090), (0.260, -0.130)], 0.0070, 0.0013),
+    ([(0.195, -0.030), (0.180, -0.034), (0.155, -0.036)], 0.0060, -0.0016),  # the folds under the eye
+    ([(0.205, -0.040), (0.180, -0.047), (0.145, -0.048)], 0.0060, -0.0012),
+    ([(0.120, 0.020), (0.150, 0.027), (0.185, 0.018)], 0.0055, -0.0014),  # and over it
+    ([(0.400, -0.060), (0.412, -0.045), (0.420, -0.022)], 0.0080, -0.0014)]  # behind the lips
+
+
+def relief(p):
+    """(metres) How far the skin at points of the body is pushed out."""
+    q = np.stack([np.abs(p[:, 0]), p[:, 1], p[:, 2]], 1)
+    side = sculpt.crooked(q, 0.022, 411)
+    out = sculpt.lines(side, LINES)
+    slant = side[:, 0] + 0.22 * (side[:, 1] - 0.95)
+    ribs = kit.smooth(-0.26, -0.14, slant) * kit.smooth(0.18, 0.10, slant) * kit.smooth(0.74, 0.84, side[:, 1]) * kit.smooth(1.12, 1.02, side[:, 1])
+    out += np.sin(slant * 2 * np.pi / 0.062) * 0.0004 * ribs * (0.5 + 0.5 * kit.noise(q * 6.0, 413))
+    out *= kit.smooth(0.030, 0.070, q[:, 0])
+    out += kit.noise(q * 9.0, 415) * 0.0020 + kit.noise(q * 22.0, 416) * 0.0007
+    rel = p - HEAD_TOP
+    s, d = rel @ AXIS, rel @ FACE
+    on_head = kit.smooth(0.02, 0.09, s) * kit.smooth(0.90, 0.98, p[:, 1]) * kit.smooth(1.02, 1.12, p[:, 2])
+    face = sculpt.lines(np.stack([s, d], 1), FACE_LINES) * kit.smooth(0.020, 0.034, q[:, 0])
+    face += kit.noise(q * 40.0, 417) * 0.0004
+    # the lips and nose are wrinkled skin
+    face += kit.noise(q * np.array((60.0, 130.0, 130.0)), 418) * 0.0005 * kit.smooth(0.40, 0.46, s)
+    out = out * (1 - on_head) + face * on_head
+    return out * kit.smooth(0.10, 0.20, q[:, 2])
+
+
+def refine(v, faces):
+    return sculpt.push(v, faces, relief)
 
 
 # ---- pieces made on purpose ---------------------------------------------------------------------

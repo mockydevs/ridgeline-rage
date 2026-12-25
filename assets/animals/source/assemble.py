@@ -202,7 +202,7 @@ def textures(animal, coat, uv, attr, only=None):
     tangent = tangent - normal * np.einsum("ij,ij->i", tangent, normal)[:, None]
     tangent /= np.maximum(np.linalg.norm(tangent, axis=1), 1e-9)[:, None]
     bitangent = np.cross(normal, tangent) * np.sign(got[:, 10])[:, None]
-    run_paint = spread if getattr(animal, "STAGED", False) else whole
+    run_paint = spread if getattr(animal, "STAGED", False) or getattr(animal, "SCULPT", False) else whole
     for i, seed in enumerate(animal.SEEDS):
         if only and i + 1 != only:
             continue
