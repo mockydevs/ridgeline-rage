@@ -12,10 +12,13 @@ const FUR_SHADER: Shader = preload("res://assets/animals/fur.gdshader")
 const EYE_SHADER: Shader = preload("res://assets/animals/eye.gdshader")
 ## Per kind with fur: `length`, the longest body hair in metres (the vertex colour's r is a share of
 ## it, from <coat>.py fur_length); `cell`, metres between strands; `lie`, how far a hair bends along
-## the skin, in lengths; `shells`, how many layers draw it (the cost is nearly all here).
+## the skin, in lengths; `shells`, how many layers draw it close up (the cost is nearly all here).
 const FUR: Dictionary = {
 	"lioness": {"length": 0.014, "cell": 0.001, "lie": 0.85, "shells": 10},
 }
+
+## Metres from the camera by which each third of the shells has faded out (the last: all of them).
+const TIERS: Array[float] = [5.0, 6.5, 9.0]
 
 ## Fur and wet eyes on the models dressed from now on; false for weak machines and headless runs.
 static var fur_on: bool = true
@@ -23,6 +26,7 @@ static var fur_on: bool = true
 static var _materials: Dictionary = {}
 static var _furs: Dictionary = {}
 static var _rested: Dictionary = {}
+static var _random: ImageTexture3D
 
 
 static func info(kind: String) -> Dictionary:
@@ -61,9 +65,10 @@ static func cut_out(made: StandardMaterial3D, kind: String) -> void:
 	made.alpha_antialiasing_edge = 0.3
 
 
-## The passes laid over a near level: the wet eyes, then the fur's shells from the root out.
-static func fur(kind: String, coat: int) -> ShaderMaterial:
-	var key: String = "%s%d" % [kind, coat]
+## The passes laid over a near level: the wet eyes, then the fur's shells from the root out. `tier`
+## leaves out the shells that have faded away by that distance (see TIERS).
+static func fur(kind: String, coat: int, tier: int = 0) -> ShaderMaterial:
+	var key: String = "%s%d_%d" % [kind, coat, tier]
 	if not _furs.has(key):
 		var how: Dictionary = FUR[kind]
 		var skin: StandardMaterial3D = material(kind, coat)
@@ -73,16 +78,21 @@ static func fur(kind: String, coat: int) -> ShaderMaterial:
 		var last: ShaderMaterial = first
 		var shells: int = how["shells"]
 		for i: int in shells:
+			# further off fewer shells draw the coat: every other one goes first, then half the rest
+			var goes: int = 0 if i % 2 == 1 else (1 if i % 4 == 2 else 2)
+			if goes < tier:
+				continue
 			var layer := ShaderMaterial.new()
 			layer.resource_name = "%s_fur%d" % [kind, i]
 			layer.shader = FUR_SHADER
 			layer.set_shader_parameter(&"coat_map", skin.albedo_texture)
 			layer.set_shader_parameter(&"normal_map", skin.normal_texture)
+			layer.set_shader_parameter(&"noise_map", _noise())
 			layer.set_shader_parameter(&"shell", (i + 0.6) / shells)
-			layer.set_shader_parameter(&"odd", float(i % 2))
 			layer.set_shader_parameter(&"fur_length", how["length"])
 			layer.set_shader_parameter(&"cell", how["cell"])
 			layer.set_shader_parameter(&"lie", how["lie"])
+			layer.set_shader_parameter(&"fade", Vector2(TIERS[goes] - (1.5 if goes < 2 else 3.0), TIERS[goes]))
 			last.next_pass = layer
 			last = layer
 		_furs[key] = first
@@ -102,6 +112,23 @@ static func flow_at_rest(arrays: Array) -> PackedVector3Array:
 		var other: Vector3 = normals[i].cross(tangent) * tangents[i * 4 + 3]
 		made[i] = tangent * (colours[i].b * 2.0 - 1.0) + other * (colours[i].a * 2.0 - 1.0)
 	return made
+
+
+## A small block of random values, for the tufts.
+static func _noise() -> ImageTexture3D:
+	if _random == null:
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 7
+		var slices: Array[Image] = []
+		for z: int in 32:
+			var values := PackedByteArray()
+			values.resize(32 * 32)
+			for i: int in values.size():
+				values[i] = rng.randi_range(0, 255)
+			slices.append(Image.create_from_data(32, 32, false, Image.FORMAT_L8, values))
+		_random = ImageTexture3D.new()
+		_random.create(Image.FORMAT_L8, 32, 32, 32, false, slices)
+	return _random
 
 
 ## The mesh again with each vertex's resting place in CUSTOM0, for the strands to hold on to, and in
@@ -159,6 +186,12 @@ static func dress(model: Node3D, kind: String, coat: int, use: Material = null) 
 		if level == 0 and fur_on and use == null and FUR.has(kind) and _has_colours(mesh.mesh):
 			mesh.mesh = _with_rest(mesh.mesh as ArrayMesh)
 			mesh.material_overlay = fur(kind, coat)
+			var thinner := FurByDistance.new()
+			thinner.name = "Fur"
+			thinner.mesh = mesh
+			thinner.kind = kind
+			thinner.coat = coat
+			model.add_child(thinner)
 	for node: Node in model.find_children("*", "AnimationPlayer", true, false):
 		var player := node as AnimationPlayer
 		for clip: StringName in player.get_animation_list():
@@ -169,3 +202,24 @@ static func make(kind: String = "zebra", coat: int = 0) -> Node3D:
 	var model: Node3D = (load("%s/%s.glb" % [DIR, kind]) as PackedScene).instantiate() as Node3D
 	dress(model, kind, coat)
 	return model
+
+
+## Lays on a near level only the shells that can still be seen from the camera's distance: a shell
+## faded out in its shader still costs all its vertices, in every shadow map too.
+class FurByDistance extends Node:
+	var mesh: MeshInstance3D
+	var kind: String
+	var coat: int
+	var _tier: int = 0
+
+	func _process(_delta: float) -> void:
+		var camera: Camera3D = get_viewport().get_camera_3d()
+		if camera == null or not mesh.is_inside_tree():
+			return
+		var away: float = camera.global_position.distance_to(mesh.global_position)
+		var tier: int = 0
+		while tier < TIERS.size() and away > TIERS[tier]:
+			tier += 1
+		if tier != _tier:
+			_tier = tier
+			mesh.material_overlay = AnimalModel.fur(kind, coat, tier)

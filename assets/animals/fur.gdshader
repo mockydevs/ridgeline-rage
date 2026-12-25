@@ -7,13 +7,13 @@ render_mode cull_back, depth_draw_opaque;
 
 uniform sampler2D coat_map : source_color, filter_linear_mipmap_anisotropic;
 uniform sampler2D normal_map : hint_normal, filter_linear_mipmap_anisotropic;
+uniform sampler3D noise_map : filter_linear, repeat_enable;  // 32 random values a side
 uniform float shell = 0.5;  // how far out this shell lies, 0 root to 1 tip
-uniform float odd = 0.0;  // 1 on every other shell: those thin out first
 uniform float fur_length = 0.012;  // metres, where the colour says 1
 uniform float cell = 0.001;  // metres between strands
 uniform float lie = 0.8;  // how much of its length a hair lies along the skin at its tip
 uniform float droop = 0.12;  // how far gravity pulls the tips
-uniform vec2 fade = vec2(5.0, 9.0);  // metres: thinner from, gone at
+uniform vec2 fade = vec2(5.0, 9.0);  // metres: this shell thins from, is gone at
 
 varying vec3 rest;
 varying float hair;
@@ -24,8 +24,8 @@ void vertex() {
 	rest = CUSTOM0.xyz;
 	run = CUSTOM1.xyz;
 	float away = length(NODE_POSITION_VIEW);
-	float left = 1.0 - smoothstep(fade.x, fade.y, away);
-	thick = left * (1.0 - odd * smoothstep(fade.x - 2.0, fade.x + 1.0, away));
+	float left = 1.0 - smoothstep(5.0, 9.0, away);  // the whole coat gets shorter
+	thick = 1.0 - smoothstep(fade.x, fade.y, away);
 	hair = COLOR.r;
 	vec3 lies = TANGENT * (COLOR.b * 2.0 - 1.0) + BINORMAL * (COLOR.a * 2.0 - 1.0);
 	vec3 down = normalize(vec3(0.0, -1.0, 0.0) * mat3(MODEL_MATRIX));
@@ -43,14 +43,11 @@ vec3 hash3(vec3 p) {
 	return fract((p.xxy + p.yxx) * p.zyx);
 }
 
-float soft_noise(vec3 p) {
-	vec3 i = floor(p);
-	vec3 f = fract(p);
-	f = f * f * (3.0 - 2.0 * f);
-	return mix(mix(mix(hash3(i).x, hash3(i + vec3(1, 0, 0)).x, f.x),
-			mix(hash3(i + vec3(0, 1, 0)).x, hash3(i + vec3(1, 1, 0)).x, f.x), f.y),
-			mix(mix(hash3(i + vec3(0, 0, 1)).x, hash3(i + vec3(1, 0, 1)).x, f.x),
-			mix(hash3(i + vec3(0, 1, 1)).x, hash3(i + vec3(1, 1, 1)).x, f.x), f.y), f.z);
+// smooth noise, one step to the texture's cell
+float soft_noise(vec3 at) {
+	vec3 i = floor(at);
+	vec3 f = fract(at);
+	return texture(noise_map, (i + f * f * (3.0 - 2.0 * f) + 0.5) / 32.0).r;
 }
 
 void fragment() {
@@ -63,7 +60,7 @@ void fragment() {
 	// strands never much finer than a pixel, or they crawl: coarser ones take over, patch by patch
 	vec3 dx = dFdx(rest);
 	vec3 dy = dFdy(rest);
-	float level = max(0.0, log2(max(length(dx), length(dy)) * 0.9 / cell));
+	float level = max(0.0, log2(max(length(dx), length(dy)) * 1.4 / cell));
 	float size = cell * exp2(floor(level + soft_noise(rest / 0.006)));
 	vec3 face = normalize(cross(dx, dy));
 	vec3 g = rest / size;
@@ -80,12 +77,15 @@ void fragment() {
 		discard;
 	}
 	vec3 base = texture(coat_map, UV).rgb;
-	ALBEDO = base * mix(0.82, 1.17, t) * (0.90 + 0.20 * r.y) * (0.95 + 0.07 * clump + 0.03 * patchy);
+	// where strands are too fine to be told apart, only their average shows: no grain in the distance
+	float fine = 1.0 - smoothstep(0.3, 1.8, level);
+	float tone = mix(0.82, 1.17, t) * (0.90 + 0.20 * r.y) * (0.95 + 0.07 * clump + 0.03 * patchy);
+	ALBEDO = base * mix(1.0, tone, 0.2 + 0.8 * fine);
 	NORMAL_MAP = texture(normal_map, UV).rgb;
 	NORMAL_MAP_DEPTH = 0.6;
 	ROUGHNESS = 0.82;
 	SPECULAR = 0.12;
-	AO = mix(0.72, 1.0, shell);
+	AO = mix(1.0, mix(0.72, 1.0, shell), fine);
 	AO_LIGHT_AFFECT = 0.25;
 	// short hair against the light glows a little at the outline
 	float edge = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);

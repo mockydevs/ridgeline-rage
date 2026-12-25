@@ -94,3 +94,16 @@ func test_the_switch() -> void:
 	for level: String in bare:
 		check((bare[level] as MeshInstance3D).material_overlay == null, "%s: no fur when off" % level)
 	check((_lioness()["near"] as MeshInstance3D).material_overlay != null, "fur when on again")
+
+
+## Further off fewer shells are laid on: all, half, a third, and past the last tier the eyes alone.
+func test_fewer_shells_further_off() -> void:
+	var counts: Array[int] = []
+	for tier: int in AnimalModel.TIERS.size() + 1:
+		var count: int = 0
+		var layer: Material = AnimalModel.fur("lioness", 0, tier)
+		while layer != null:
+			count += 1
+			layer = layer.next_pass
+		counts.append(count - 1)
+	check(counts == [10, 5, 3, 0], "shells by tier: %s" % [counts])
