@@ -968,6 +968,12 @@ def under_the_shirt(points, faces, weights):
         if p[2] > hem - 0.02 and far > reach - near and not hangs_out:
             out[i, :2] = np.array([0.0, middle]) + away * (reach - near)
             moved += 1
+    # A button goes with the cloth it sits on, or the cloth comes through it.
+    on = np.unique(np.concatenate(lower))
+    for part in parts.values():
+        if part is not lower and part is not shirt:
+            for i in np.unique(np.concatenate(part)):
+                held[i] = held[on[np.linalg.norm(points[on] - points[i], axis=1).argmin()]]
     print("  under the shirt", moved)
     return out, held
 
