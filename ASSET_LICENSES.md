@@ -18,6 +18,7 @@ Every third-party asset is listed here before it enters the project.
 | assets/textures/bike/seat_vinyl_*.jpg | https://ambientcg.com/a/Leather026 | ambientCG | CC0 1.0 | Resized to 1024 px; colour, normal (OpenGL) and roughness |
 | assets/textures/bike/seat_stitched_*.jpg | https://ambientcg.com/a/Leather034C | ambientCG | CC0 1.0 | Resized to 1024 px; colour, normal (OpenGL) and roughness |
 | assets/audio/*.wav | `audio/build_sounds.gd`, `audio/club_music.gd` | Made for this project | Project licence | Synthesised in code; no recordings or samples used |
+| assets/people/props/panga.glb | `assets/people/props/source/panga.gd` | Made for this project | Project licence | Built and painted in code; no third-party material |
 
 ## Motion capture (assets/rider/motions)
 
@@ -67,6 +68,9 @@ some clips sped up.
 | wait_road.res, wait_watch.res | 40_10 |
 | wait_late.res, wait_scratch.res | 40_11 |
 | wait_stretch.res | 56_02 |
+| fight_stand.res, fight_jab.res, fight_jab_b.res, fight_cross.res, fight_cross_b.res, fight_hook.res, fight_body.res, fight_body_left.res, fight_duck.res, fight_lean.res | 13_17 |
+| fight_hook_left.res | 14_01 |
+| fight_chop.res | 80_71 |
 
 | addons/terrain_3d/* | https://github.com/TokisanGames/Terrain3D | Cory Petkovsek, Roope Palmroos and contributors | MIT | Terrain add-on, version 1.1.0; its licence is in addons/terrain_3d/LICENSE.txt |
 | world/mai_mahiu/map_data/* (heights) | https://www.usgs.gov/centers/eros (SRTM 1 arc-second) | U.S. Geological Survey / NASA | Public domain | Credit: U.S. Geological Survey. Resampled, detail added, roads and trail cut in |
