@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Usage: GODOT=/path/to/godot tests/run_tests.sh [filter]
 # PARTS=2 shares the test files between two processes that run side by side.
+# ONLY="3 4" runs just those parts of PARTS here, when other machines run the others.
 set -uo pipefail
 cd "$(dirname "$0")/.."
 godot="${GODOT:-godot}"
@@ -20,7 +21,7 @@ run_part() {
 }
 
 running=()
-for part in $(seq "$parts"); do
+for part in ${ONLY:-$(seq "$parts")}; do
 	run_part "$part" "$@" &
 	running+=($!)
 done

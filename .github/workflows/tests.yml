@@ -6,10 +6,14 @@ on:
 permissions:
   contents: read
 jobs:
-  tests:
-    name: tests
+  part:
+    name: part ${{ matrix.only }}
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        only: ["1 2", "3 4", "5 6"]
     steps:
       - uses: actions/checkout@v4
       # Kept between runs, so that each run does not download all the art again.
@@ -28,4 +32,13 @@ jobs:
           echo "df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  /tmp/godot.zip" | sha256sum -c -
           unzip -q /tmp/godot.zip -d /tmp/godot
       - name: Run tests
-        run: PARTS=2 GODOT=/tmp/godot/Godot_v4.8-stable_linux.x86_64 bash tests/run_tests.sh
+        run: PARTS=6 ONLY="${{ matrix.only }}" GODOT=/tmp/godot/Godot_v4.8-stable_linux.x86_64 bash tests/run_tests.sh
+
+  # The one check main asks for: every part above has passed.
+  tests:
+    name: tests
+    runs-on: ubuntu-latest
+    needs: part
+    if: always()
+    steps:
+      - run: test "${{ needs.part.result }}" = success
