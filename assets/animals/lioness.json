@@ -2,7 +2,7 @@
  "animal": "lioness",
  "bones": 38,
  "budgets": {
-  "far": 900,
+  "far": 1000,
   "mid": 9000,
   "near": 36000,
   "vfar": 180
@@ -310,7 +310,7 @@
   "near": 35940,
   "vfar": 142
  },
- "painted": "0c2f7cb26e63ac6b065ff8c800fe385a",
+ "painted": "cba40d6bfc36a78ea1678c9fcfbb0664",
  "sizes": {
   "belly_height": 0.429,
   "body_length": 1.642,
@@ -340,14 +340,14 @@
   ]
  },
  "sources": {
-  "assemble.py": "f81bc0755b53df25a7ae3b3cc13b13c8",
+  "assemble.py": "3746b75e5d0ecde2ff16ed1e58703868",
   "build.py": "eacfc367374f219a4c47ce39c8562923",
-  "checks.py": "c7687a3e5b3c160ed153197c16eb4b35",
+  "checks.py": "f96688418f351ea8e6ab3ffeed28fa41",
   "far.py": "4d728969c2dfab4c7b56859a1f8c5b46",
   "kit.py": "c138464f274468bda96e7abb13db7f71",
-  "lion_coat.py": "351206c1e7b4c162c1ab842fbb9f1b89",
+  "lion_coat.py": "6026d4322885522dad18d9b560f5cbab",
   "lion_motion.py": "81a15335d6399ad79fcc038a3dc881a8",
-  "lioness.py": "0a783d0940800ad47de2e1920ba33c2a",
+  "lioness.py": "7339e66829c9b8981fcb6e5c65602276",
   "rig.py": "2d4c5acf11cc717d1140345a32d40d22",
   "uvlayout.py": "ded911aa8a9d2d32f928522cce7ccd9e"
  },
