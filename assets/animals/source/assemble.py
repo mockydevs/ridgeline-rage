@@ -207,6 +207,13 @@ def textures(animal, coat, uv, attr, only=None):
         if only and i + 1 != only:
             continue
         colour, rough, height = run_paint(coat.paint, (p, normal, part), seed)
+        if getattr(animal, "SCULPT", False):
+            if i == 0 or only:
+                masses, skin = animal.masses(), np.nonzero(part == 0)[0]
+                fine, shade = spread(lambda at, way: (kit.slope(at, masses), kit.hollow(at, way, masses)), (p[skin], normal[skin]))
+                fine = np.where((np.einsum("ij,ij->i", fine, normal[skin]) > 0.25)[:, None], fine, normal[skin])
+                print("PART sculpt at %.0f s" % time.process_time(), flush=True)
+            colour[skin] *= (0.50 + 0.50 * shade)[:, None]
         painted = picture(where, colour)
         cards = hasattr(animal, "card_strips")
         rows = int(SIZE * CARDS)
@@ -219,6 +226,11 @@ def textures(animal, coat, uv, attr, only=None):
             du = (run_paint(coat.hair_height, (p + tangent * e, normal, part)) - height) / e
             dv = (run_paint(coat.hair_height, (p + bitangent * e, normal, part)) - height) / e
             n = np.stack([-du, -dv, np.ones(len(p))], 1)
+            if getattr(animal, "SCULPT", False):
+                # what the triangles are too coarse for: the sculpted skin's own slope against theirs
+                up = np.einsum("ij,ij->i", fine, normal[skin])
+                n[skin, 0] += np.einsum("ij,ij->i", fine, tangent[skin]) / up
+                n[skin, 1] += np.einsum("ij,ij->i", fine, bitangent[skin]) / up
             n /= np.linalg.norm(n, axis=1)[:, None]
             flat = picture(where, n * 0.5 + 0.5)
             flat[flat.sum(2) == 0] = (0.5, 0.5, 1.0)
