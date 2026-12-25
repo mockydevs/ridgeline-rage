@@ -32,6 +32,9 @@ def build(name, cfg):
     modern.car_mirror = lambda m, b, z, y, lod, tag="paint": was[1](held["mirrors"], b, z, y, lod, tag)
     modern.wiper = lambda b, m, *args, **named: was[2](b, held["wipers"], *args, **named)
     modern.Body.emit = emit
+    if "mirror_fn" in cfg:
+        own = cfg["mirror_fn"]
+        cfg = dict(cfg, mirror_fn=lambda m, b, z, y, lod, tag="paint": own(held["mirrors"], b, z, y, lod, tag))
     try:
         whole, b = cars.car(0, cfg)
     finally:

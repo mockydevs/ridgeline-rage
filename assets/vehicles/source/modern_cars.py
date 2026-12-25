@@ -117,12 +117,12 @@ def plates_and_mirrors(m, b, c, lod):
         modern.plate(m, b, False, c["plate_rear"], c["index"])
     if c["mirror"]:
         z, y = c["mirror"]
-        modern.car_mirror(m, b, z, y, lod, c.get("mirror_tag", "paint"))
+        c.get("mirror_fn", modern.car_mirror)(m, b, z, y, lod, c.get("mirror_tag", "paint"))
 
 
 def car(lod, c):
     m = Mesh()
-    b = Body(c, lod)
+    b = c.get("body_class", Body)(c, lod)
     style, cap = car_style(c)
     b.build(m, style, cap)
     if lod == 2:
@@ -139,12 +139,13 @@ def car(lod, c):
         b.cut("back", outline, "glass")
         if lod == 0:
             b.ridge("back", outline + [outline[0]], 0.05, 0.01, "gloss", sides=(1,))
-    arch_band(b, c, c.get("arch_width", 0.075), c.get("arch_tag", "lower"))
+    if c.get("arch_tag", "lower") is not None:
+        arch_band(b, c, c.get("arch_width", 0.075), c.get("arch_tag", "lower"))
     c["front"](m, b)
     c["rear"](m, b)
     plates_and_mirrors(m, b, c, lod)
     if lod == 0:
-        shut_lines(b, c)
+        c.get("shut_lines", shut_lines)(b, c)
         interior(m, b, c)
         for x0, z0, x1, z1 in c.get("wipers", ()):
             modern.wiper(b, m, x0, z0, x1, z1, view="top")

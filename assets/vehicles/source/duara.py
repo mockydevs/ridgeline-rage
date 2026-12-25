@@ -12,6 +12,7 @@ import hero_door
 import kit
 import modern
 import modern_cars as cars
+import saloon
 from kit import V
 from modern import look
 
@@ -105,19 +106,16 @@ def tail(m, b):
 
 
 def make(pickup):
-    cfg = dict(cars.DOUBLE if pickup else cars.SEDAN)
+    if not pickup:
+        return hero_door.build("saloon", dict(saloon.SALOON))
+    cfg = dict(cars.DOUBLE)
     cfg.update(front=lambda m,b: nose(m,b,pickup), end_round=(.074,.064), bow=(.052,.032),
                side_round=.043, top_round=.056, shoulder=.063, crown=.019, end_crease=.85,
                creases={1:.85, 3:.84, 5:.9, 6:.86, 7:.83, 9:.8, 10:.55}, cap_creases=(3,5,6),
                face_front=[(.46,.045), (.57,.0), (.70,.019), (1.1,.018), (1.23,.045)] if pickup else
                           [(.29,.035), (.44,.0), (.54,.016), (.72,.023), (.85,.08)])
-    if pickup:
-        cfg.update(top=[(-2.55,1.145),(-2.38,1.215)] + cfg["top"][2:])
-    else:
-        cfg.update(rear=tail, top=[(-2.37,.775),(-2.20,.821)] + cfg["top"][2:],
-                   width=[(-2.37,.825)] + cfg["width"][1:], belt=[(-2.37,.715)] + cfg["belt"][1:],
-                   face_rear=[(.35,.05),(.52,.0),(.66,.016),(.945,.012),(1.1,.025)])
-    mesh, leaf, hinge, handle, cut = hero_door.build("pickup" if pickup else "saloon", cfg)
+    cfg.update(top=[(-2.55,1.145),(-2.38,1.215)] + cfg["top"][2:])
+    mesh, leaf, hinge, handle, cut = hero_door.build("pickup", cfg)
     if pickup:
         # Box section rear crossmember, step pad and the two end caps under the bed.
         cars.block(mesh,(0,.702,2.602),(1.78,.205,.216),"lower",r=.021)

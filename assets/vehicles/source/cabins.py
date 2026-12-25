@@ -25,6 +25,7 @@ import door  # noqa: E402
 import kit  # noqa: E402
 import modern  # noqa: E402
 import modern_cars  # noqa: E402
+import saloon  # noqa: E402
 import windows  # noqa: E402
 from kit import Mesh, V, table  # noqa: E402
 
@@ -34,7 +35,7 @@ RIM = 0.0165  # the radius of the wheel's rim tube
 # ---------------------------------------------------------------- the tables, one per model
 
 SALOON = dict(
-    body=modern_cars.SEDAN, rough=False,
+    body=dict(saloon.SALOON, density=0.6), rough=False,
     eye=(0.40, 1.17, 0.10), floor=0.30,
     firewall=-0.93, rear=1.30, back_of_glass=1.72,
     cowl=0.08, slim=0.045,
@@ -292,7 +293,7 @@ class Shell:
         self.c = dict(spec["body"])
         self.spec = spec
         c = self.c
-        self.b = b = modern.Body(c, 0)
+        self.b = b = c.get("body_class", modern.Body)(c, 0)
         self.detail = Mesh()
         style, cap = modern_cars.car_style(c)
         b.build(self.detail, style, cap)
@@ -389,8 +390,9 @@ def outer(shell):
 
     extra = Mesh()
     b.mesh = extra
-    modern_cars.arch_band(b, c, c.get("arch_width", 0.075), c.get("arch_tag", "lower"))
-    modern_cars.shut_lines(b, c)
+    if c.get("arch_tag", "lower") is not None:
+        modern_cars.arch_band(b, c, c.get("arch_width", 0.075), c.get("arch_tag", "lower"))
+    c.get("shut_lines", modern_cars.shut_lines)(b, c)
     # at rest along the foot of the screen, lying flat, out of the way of the road
     base = c["screen"][0]
     for x0, _, x1, _ in c.get("wipers", ()):
