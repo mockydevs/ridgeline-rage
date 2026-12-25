@@ -19,6 +19,7 @@ const NAMES: PackedStringArray = ["Hips", "Spine", "Chest", "UpperChest", "Neck"
 const MAX_REACH: float = 0.97 ## share of a limb's length; straighter looks locked and jitters
 const FOLDED_REACH: float = 0.36 ## share of arm length; closer than this folds the elbow too far
 const SOFT_SEAT: float = 0.08 ## m
+const SOFT_LEG: float = 0.06 ## m
 const SOFT_ELBOW: float = 0.05 ## share of arm length
 const PITCH_MIN: float = -0.15
 const PITCH_MAX: float = 1.25
@@ -428,8 +429,11 @@ func _place_hips(intent: Intent, mounts: Mounts, feet: Array[Vector3]) -> Vector
 		var longest: float = leg_length(side) * 0.955
 		if intent.strike_foot[side] > 0.0:
 			continue
-		if length > longest and intent.foot_out * (-1.0 if side == 0 else 1.0) <= 0.0:
-			hips += to * ((length - longest) / length)
+		var s: float = -1.0 if side == 0 else 1.0
+		# A leg on its way to the ground or back takes the hips along and lets go of them by and by.
+		var short: float = _soft_floor(length - longest, 0.0, SOFT_LEG * clampf(maxf(intent.dab * s, _save * s), 0.0, 1.0))
+		if short > 0.0 and intent.foot_out * s <= 0.0:
+			hips += to * (short / length)
 		elif length < leg * 0.55:
 			# Very low seats: sit further up and back so the knees are not folded flat.
 			hips += Vector3(0.0, 0.8, 0.6) * (leg * 0.55 - length)
