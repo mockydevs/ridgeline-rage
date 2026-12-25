@@ -29,6 +29,7 @@ func test_everything_stands_where_it_may() -> void:
 		again.setup(map)
 		check(again.plants.instances(&"banana") == yards.plants.instances(&"banana"), "%s is the same every time" % id)
 		again.free()
+		map.get_parent().remove_child(map) # waits for its threads, or it is locked
 		map.free()
 
 
@@ -111,6 +112,7 @@ func test_stalls_and_people_have_room() -> void:
 			life._live(0, 1.0 / 60.0, start + Vector3(500.0, 0.0, 0.0))
 		check(absf(angle_difference(life.people[0].rotation.y, TownLife._heading(post["face"]))) < 0.2, "and turned to the customers")
 	check(tried == 4, "stalls to try: %d" % tried)
+	map.get_parent().remove_child(map) # waits for its threads, or it is locked
 	map.free()
 
 
@@ -138,4 +140,5 @@ func test_grass_grows_only_on_open_ground() -> void:
 	grass.follow(Vector3(400.0, 0.0, 0.0), true)
 	for cell: Vector2i in grass._shown:
 		check(Vector2(cell - Vector2i(50, 0)).length() < TownGrass.REACH + 2.0, "only near the eye")
+	map.get_parent().remove_child(map) # waits for its threads, or it is locked
 	map.free()

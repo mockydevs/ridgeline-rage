@@ -780,6 +780,7 @@ func _think(v: TrafficVehicle, since: float) -> void:
 	a = minf(a, _junctions(v, wanted, look))
 	a = minf(a, _crossings(v, wanted, since))
 	a = minf(a, _passengers(v, wanted, since))
+	a = minf(a, _to_goal(v, wanted))
 	if v.halt > 0.0:
 		a = -kind.brake
 	v.accel = a
@@ -792,6 +793,22 @@ func _think(v: TrafficVehicle, since: float) -> void:
 		_sound(v, 1.0)
 	if v.blocked > 4.0 and v.halt <= 0.0 and v.passing_left <= 0.0:
 		_start_passing(v, obstacle)
+
+
+## Whoever has somewhere to be draws over to the left there and stays, where others can pass.
+func _to_goal(v: TrafficVehicle, wanted: float) -> float:
+	if v.goal < 0:
+		return INF
+	var room: float = v.goal_s - v.s
+	for lane_id: int in v.route:
+		if lane_id == v.goal:
+			if room < 25.0 and v.passing_left <= 0.0 and not v.swerving:
+				v.lateral_target = -0.7
+			if room < 2.5 and v.speed < 0.6:
+				v.halt = 1.0
+			return TrafficDriver.toward(v.speed, wanted, v.kind.accel, v.kind.brake, maxf(room, 0.0), 0.0, 0.3, 0.5)
+		room += net.lanes[lane_id].length
+	return INF
 
 
 ## A boda rides along the left edge, and draws further over for something faster behind.
@@ -966,6 +983,8 @@ func _think_again(v: TrafficVehicle, k: int) -> bool:
 		return false
 	v.patience = v.standing + PATIENCE
 	var given_up: Array = v.route.slice(k)
+	if v.goal >= 0:
+		return false # there is only the one way to where it is going
 	v.route.resize(k)
 	for lane_id: int in given_up:
 		if not v.route.has(lane_id) and not v.past.has(lane_id) and lane_id != v.twin:
@@ -1272,6 +1291,11 @@ func _extend(v: TrafficVehicle) -> void:
 			if not onward.is_empty() and net.lanes[v.route[-1]].node < 0:
 				next = PackedInt32Array(onward)
 		var pick: int = next[_rng.randi_range(0, next.size() - 1)]
+		if not v.errand.is_empty():
+			pick = v.errand[0]
+			v.errand = v.errand.slice(1)
+		elif v.goal >= 0:
+			return
 		v.route.append(pick)
 		if v.id >= 0 and not _occupants[pick].has(v):
 			_occupants[pick].append(v)

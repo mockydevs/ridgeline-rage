@@ -159,6 +159,7 @@ class Kind extends RefCounted:
 
 static var _cache: Dictionary = {}
 static var _tallest: float = 0.0
+static var _hurried: Dictionary = {}
 
 
 static func of(id: StringName) -> Kind:
@@ -175,6 +176,22 @@ static func tallest() -> float:
 		for kind: Kind in _cache.values():
 			_tallest = maxf(_tallest, kind.height)
 	return _tallest
+
+
+## The same model as a kind of the traffic, in more of a hurry: `faster` times its pace, and harder in
+## bends and on the brakes. Not one of the kinds that just drive by.
+static func hurried(id: StringName, faster: float) -> Kind:
+	if not _hurried.has(id):
+		var one: Kind = from_row(id, TABLE[id])
+		var like: Kind = of(id)
+		for field: String in ["length", "width", "height", "wheelbase", "track", "wheel_radius", "mass", "gross"]:
+			one.set(field, like.get(field))
+		one.pace *= faster
+		one.accel *= 1.0 + (faster - 1.0) * 1.5
+		one.brake *= 1.09
+		one.sideways *= 1.0 + (faster - 1.0) * 0.7
+		_hurried[id] = one
+	return _hurried[id]
 
 
 ## The fraction of a road's vehicles that are motorcycle taxis.

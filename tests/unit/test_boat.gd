@@ -89,6 +89,7 @@ func test_runs_aground_at_kisumu() -> void:
 	check(boat.global_position.y < 3.0 and boat.global_basis.y.y > 0.7, "lies on the beach, %.1f m up" % boat.global_position.y)
 	check(boat.linear_velocity.length() < 1.0, "stuck there: %.1f m/s" % boat.linear_velocity.length())
 	boat.free()
+	map.get_parent().remove_child(map) # waits for its threads, or it is locked
 	map.free()
 
 

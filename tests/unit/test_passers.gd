@@ -43,6 +43,7 @@ func test_they_keep_to_the_pavements_and_come_alive_close_by() -> void:
 	check(furthest < 1.2, "somebody jumps %.2f m" % furthest)
 	check(passers.walkers.size() <= Passers.MOST, "%d people" % passers.walkers.size())
 	camera.free()
+	map.get_parent().remove_child(map) # waits for its threads, or it is locked
 	map.free()
 
 
@@ -156,6 +157,7 @@ func test_whoever_is_hit_runs_or_hits_back_and_a_cut_bleeds() -> void:
 	await tree.process_frame
 	walker.free()
 	camera.free()
+	map.get_parent().remove_child(map) # waits for its threads, or it is locked
 	map.free()
 	for child: Node in tree.root.get_children():
 		if child is BloodMarks:
