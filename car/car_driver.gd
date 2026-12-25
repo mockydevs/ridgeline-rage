@@ -55,8 +55,9 @@ func sit(view: Node3D, car: Car, lamps: CarLamps, body: String) -> void:
 	var place: Dictionary = info["wheel"]
 	_wheel = Transform3D(Basis(Vector3.RIGHT, -float(place["tilt"])), Vector3(place["at"][0], place["at"][1], place["at"][2]))
 	_radius = place["radius"]
-	var made: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(CarCabin.DIR.path_join("hands.json")))
-	var at_: Array = made["wrist"][body]
+	var made: Dictionary = CarCabin.hands_info()
+	var wrists: Variant = made.get("wrist")
+	var at_: Array = wrists.get(body, [0.0, 0.0, 0.0]) if wrists is Dictionary else [0.0, 0.0, 0.0]
 	_wrist = Vector3(at_[0], at_[1], at_[2])
 	_velocity = car.linear_velocity
 	on = true

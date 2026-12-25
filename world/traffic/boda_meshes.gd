@@ -156,7 +156,11 @@ static func settle() -> void:
 
 static func info() -> Dictionary:
 	if _info.is_empty():
-		_info = JSON.parse_string(FileAccess.get_file_as_string(DIR.path_join("boda.json")))
+		var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(DIR.path_join("boda.json")))
+		if parsed is Dictionary:
+			_info = parsed
+		else:
+			push_error("BodaMeshes: failed to parse boda.json")
 	return _info
 
 

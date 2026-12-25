@@ -114,7 +114,11 @@ static func for_map(map: RideMap, share: float = 1.0, seed_value: int = 1, race:
 		return _for_city(map.node as CityMap, share, seed_value)
 	if not map.node is MaiMahiu:
 		return null
-	var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(MaiMahiu.DATA_DIR.path_join("map.json")))
+	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(MaiMahiu.DATA_DIR.path_join("map.json")))
+	if not (parsed is Dictionary):
+		push_error("Traffic: failed to parse Mai Mahiu map.json")
+		return null
+	var data: Dictionary = parsed
 	var traffic := Traffic.new()
 	traffic.name = "Traffic"
 	traffic.amount = share

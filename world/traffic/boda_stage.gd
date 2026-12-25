@@ -135,7 +135,11 @@ static var _shade: ShaderMaterial
 ## stages.json: what the build made.
 static func info() -> Dictionary:
 	if _info.is_empty():
-		_info = JSON.parse_string(FileAccess.get_file_as_string(DIR.path_join("stages.json")))
+		var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(DIR.path_join("stages.json")))
+		if parsed is Dictionary:
+			_info = parsed
+		else:
+			push_error("BodaStage: failed to parse stages.json")
 	return _info
 
 
