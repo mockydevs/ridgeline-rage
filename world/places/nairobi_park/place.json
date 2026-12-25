@@ -28,9 +28,9 @@
 		"gate": [1944.04, -506.78, -0.771, 0.637, 2.8],
 		"animals": [
 			{"kind": "zebra", "at": [1735, -400], "roam": 80, "count": 11},
-			{"kind": "pride", "at": [1152, -220], "roam": 80, "water": [1246, -150], "count": 6, "mane": 0},
+			{"kind": "pride", "at": [1151, -237], "roam": 80, "water": [1246, -150], "count": 6, "mane": 0},
 			{"kind": "zebra", "at": [890, -1375], "roam": 100, "water": [894, -1521], "count": 12},
-			{"kind": "pride", "at": [324, -926], "roam": 80, "count": 5, "mane": 1},
+			{"kind": "pride", "at": [304, -933], "roam": 80, "count": 5, "mane": 1},
 			{"kind": "zebra", "at": [-30, -590], "roam": 120, "count": 14},
 			{"kind": "zebra", "at": [215, 640], "roam": 90, "water": [165, 512], "count": 10}
 		]

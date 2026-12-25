@@ -163,6 +163,12 @@ func clear_ground(circles: PackedVector3Array) -> void:
 		_plants.clear_ground(circles)
 
 
+## Wears the grass down towards the middle of some circles (x, z, radius), as where animals lie.
+func wear_ground(circles: PackedVector3Array) -> void:
+	if _plants != null:
+		_plants.wear_ground(circles)
+
+
 ## The trees, bush, rocks and grass, planted around cameras and bikes. Null where nothing grows.
 func plants() -> PlantStreamer:
 	return _plants

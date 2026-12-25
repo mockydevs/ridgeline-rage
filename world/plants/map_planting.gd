@@ -58,6 +58,9 @@ var _segments: Dictionary = {} # cell -> Array of [Vector2, Vector2, half]
 var _low: Dictionary = {} # cell -> true
 ## Trodden ground where nothing grows: x, z and radius. Set through PlantStreamer.clear_ground.
 var clearings := PackedVector3Array()
+## Ground where animals lie: x, z and radius. Grass is short and thin in the middle and as everywhere at
+## the rim; nothing that hides them grows there. Set through PlantStreamer.wear_ground.
+var worn := PackedVector3Array()
 var _species: FastNoiseLite = FastNoiseLite.new()
 var _patches: FastNoiseLite = FastNoiseLite.new()
 
@@ -326,6 +329,16 @@ class _Tile:
 		for spot: Vector3 in planting.clearings:
 			if Vector2(x - spot.x, z - spot.y).length_squared() < spot.z * spot.z:
 				return
+		for spot: Vector3 in planting.worn:
+			var out: float = Vector2(x - spot.x, z - spot.y).length() / spot.z
+			if out >= 1.0:
+				continue
+			var left: float = smoothstep(0.15, 1.0, out)
+			# From the spot, as the colour is: the same tuft goes on both sides of a tile edge.
+			var roll: float = float(absi(hash(Vector2i(roundi(x * 50.0), roundi(z * 50.0)))) % 1000) / 1000.0
+			if planting._solid[kind] > 0.0 or planting._tall[kind] * size.y * 0.3 > 0.6 or roll > 0.25 + 0.75 * left:
+				return
+			size *= Vector2(lerpf(0.7, 1.0, left), lerpf(0.22, 1.0, left))
 		var basis: Basis = Basis(Vector3.UP, yaw)
 		if align > 0.0:
 			var up: Vector3 = Vector3(planting.height_at(x - 0.5, z) - planting.height_at(x + 0.5, z), 1.0,

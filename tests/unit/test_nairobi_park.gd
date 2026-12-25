@@ -31,7 +31,8 @@ func test_a_car_comes_in_by_the_gate() -> void:
 
 func test_getting_out_among_lions_ends_badly() -> void:
 	var drive: DriveSession = _drive()
-	var lair := Vector3(1152.0, 0.0, -220.0)
+	var home: Array = (drive.map.node as RegionMap).park()["animals"][1]["at"]
+	var lair := Vector3(home[0], 0.0, home[1])
 	drive._place(drive.ground_pose(lair + Vector3(10.0, 0.0, 9.0), Vector3.FORWARD))
 	await physics_steps(480)
 	var pride: WildGroup = drive.park.life.groups[1]
