@@ -55,6 +55,7 @@ var rival_skill: StringName = &"normal"
 var catch_up: bool = false ## the rivals' small help to whoever is far behind, on in the game
 var off: OffBike ## the player off the bike, in a free ride
 var map: RideMap
+var tricks: RideTricks
 var tracker: TrailTracker ## progress down the trail; null on a map without one
 var race: RivalRace ## null in a free ride
 var race_seed: int = RivalRace.SEED ## set before the race is made: the luck of its riders
@@ -194,6 +195,8 @@ func _ready() -> void:
 	_hud = RideHud.new()
 	add_child(_hud)
 	_build_overlay()
+	tricks = RideTricks.new()
+	add_child(tricks)
 	off = OffBike.new(self)
 	add_child(off)
 	_crash_target = Node3D.new()
@@ -447,10 +450,10 @@ func sync_visual() -> void:
 		_visual.global_transform = bike.global_transform
 		return
 	var t: float = Engine.get_physics_interpolation_fraction()
-	_visual.global_transform = bike.get_global_transform_interpolated()
+	_visual.global_transform = tricks.turn(bike.get_global_transform_interpolated())
 	var prev: PackedFloat32Array = _pose_previous
 	var cur: PackedFloat32Array = _pose_current
-	_visual.pose(lerpf(prev[0], cur[0], t), lerpf(prev[1], cur[1], t), lerpf(prev[2], cur[2], t),
+	_visual.pose(lerpf(prev[0], cur[0], t) + tricks.bar_turn(), lerpf(prev[1], cur[1], t), lerpf(prev[2], cur[2], t),
 			lerp_angle(prev[3], cur[3], t), lerp_angle(prev[4], cur[4], t))
 
 
@@ -479,6 +482,10 @@ func _physics_process(delta: float) -> void:
 		stop.steer = _current_input.steer
 		stop.take_lamps(_current_input)
 		_current_input = stop
+	var held: bool = _current_input.trick
+	var way: Vector2 = _current_input.trick_way
+	tricks.take(_current_input, bike)
+	tricks.step(delta, bike, held, way)
 	bike.input = _current_input
 	if off.asked(_current_input) and off.step_off():
 		return
@@ -508,6 +515,7 @@ func _process(delta: float) -> void:
 		_race_hud.show_race(race, delta, _hud.help_panel.get_rect().end.y)
 	_hud.show_state(bike.get_state(), _current_input.throttle, _current_input.front_brake, _surface_id())
 	_hud.show_lamps(_visual.lights)
+	tricks.show(delta)
 	_hint.visible = bike.is_crashed
 	_fade_message(delta)
 	_hint.text = "Backspace / Back to skip" if crash_stage == Crash.RECOVERING else "Backspace / Back to get up"
@@ -873,6 +881,8 @@ func _add_extras(look: BikeLook) -> void:
 	if rider_script != null:
 		_rider = _add_extra(rider_script, "Rider")
 		_rider.call(&"setup", bike, _visual)
+		if "trick" in _rider:
+			_rider.set("trick", tricks.pose)
 		if _rider.has_signal(&"recovered"):
 			_rider.connect(&"recovered", _on_recovered)
 		_dress_rider()

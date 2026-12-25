@@ -107,6 +107,7 @@ func update_from(snap: Dictionary, dt: float = 0.0) -> void:
 	var banked: int = int(snap.get(&"banked_score", 0))
 	var pending: int = int(snap.get(&"pending_score", 0))
 	_score.text = "TRICK SCORE: %d (+%d)" % [banked, pending] if pending > 0 else "TRICK SCORE: %d" % banked
+	_score.visible = banked + pending > 0
 	var active_name: String = String(snap.get(&"trick_name", ""))
 	var live_pts: int = int(snap.get(&"live_points", 0))
 	var combo_mult: float = float(snap.get(&"combo_multiplier", 1.0))
@@ -128,7 +129,7 @@ func update_from(snap: Dictionary, dt: float = 0.0) -> void:
 		_panel.visible = true
 		_title.text = "NOT ENOUGH AIR"
 		_phase_bar.value = 0.0
-		_detail.text = "HOLD LONGER JUMP"
+		_detail.text = "JUMP HIGHER OR LONGER"
 	else:
 		_panel.visible = false
 

@@ -40,6 +40,7 @@ var intent: RiderPose.Intent = RiderPose.Intent.new()
 var reactions: RiderReactions = RiderReactions.new()
 var controls: RiderControls = RiderControls.new()
 var look: RiderLook = RiderLook.new() ## the kit; change it with set_appearance()
+var trick: TrickPose ## what a trick does to the pose; set by the ride
 var overlay: StrikePose ## what fighting does to the pose; set by Fighter.attach()
 
 var _bike: Bike
@@ -129,6 +130,9 @@ func update_pose(delta: float) -> void:
 	var fighting: bool = overlay != null and _detail < 2
 	if fighting:
 		overlay.apply(intent, _mounts, pose, global_transform, clampf(delta, 0.0, 0.1))
+	var tricking: bool = trick != null and (not fighting or overlay.idle())
+	if tricking:
+		trick.apply(intent, _mounts, pose.size, clampf(delta, 0.0, 0.1))
 	pose.solve(intent, _mounts)
 	for side: int in 2:
 		# A slipping hand only half opens, and no faster than fingers can.
@@ -148,6 +152,8 @@ func update_pose(delta: float) -> void:
 			_lever_curl[side] = on_lever
 			_hook[side] = hook
 			pose.set_lever_fingers(on_lever, side, hook)
+	if tricking:
+		trick.restore(intent)
 	if fighting:
 		overlay.restore(intent)
 	_fresh = false

@@ -56,8 +56,8 @@ const _ZONE_CENTERS: Dictionary = {
 	&"flat": Vector2(0.0, 0.0),
 	&"bumps": Vector2(60.0, -90.0),
 	&"jumps": Vector2(JUMPS_X, 72.0),
-	&"big_jump": Vector2(TRICK_JUMPS_X, 139.0),
-	&"flip_ramp": Vector2(TRICK_JUMPS_X, 46.0),
+	&"big_jump": Vector2(TRICK_JUMPS_X, 225.0), ## the run-up, facing it
+	&"flip_ramp": Vector2(TRICK_JUMPS_X, 104.0),
 	&"hill": Vector2(-176.0, -138.0),
 	&"berm": Vector2(130.0, -217.0),
 	&"surface_strips": Vector2(110.0, 120.0),
