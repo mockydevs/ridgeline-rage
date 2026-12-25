@@ -67,6 +67,8 @@ var _skirt: SkirtCloth
 var _bones: Dictionary = {} # bone -> [index, parent's name, rest in the figure's space, its turn, own rest place]
 static var _turn_frame: int = -1 ## the frame _turns_taken counts for
 static var _turns_taken: int = 0
+static var _turns_kept: int = 0 ## of this frame, for those the last one turned away
+static var _turned_away: int = 0
 var _late: float = 0.0
 
 static var _looks: Dictionary = {}
@@ -318,20 +320,27 @@ func _process(delta: float) -> void:
 		wait = 0.3 if away >= 45.0 or not sitting else 0.05
 	elif away > 7.0 and gait < 0.05 and absf(turning) < 0.05 and motion.drift == Vector3.ZERO and not swimming and not sitting:
 		wait = 0.03 # the feet stay where they are: half the poses are enough
-	if _late >= wait and (wait == 0.0 or takes_turn(_late > wait * 2.0)):
+	if _late >= wait and (wait == 0.0 or takes_turn(_late, wait, delta)):
 		pose(_late)
 		_late = 0.0
 
 
-## Whether somebody who need not be posed every frame may be now. Only so many are in one frame, or a
-## crowd that began together would all move in the same one and leave the next ones empty.
-static func takes_turn(overdue: bool) -> bool:
+## Whether somebody who may be posed every `wait` seconds, and last was `late` ago, is posed in this frame.
+## Only so many are, or a crowd that began together would all move in one frame and leave the next ones
+## empty. Whoever was turned away comes before those whose time has only just come.
+static func takes_turn(late: float, wait: float, delta: float) -> bool:
 	var frame: int = Engine.get_process_frames()
 	if frame != _turn_frame:
 		_turn_frame = frame
 		_turns_taken = 0
-	if _turns_taken >= TURNS and not overdue:
+		_turns_kept = mini(_turned_away, TURNS)
+		_turned_away = 0
+	var again: bool = late - delta >= wait
+	if late < wait * 3.0 and _turns_taken >= TURNS - (0 if again else _turns_kept):
+		_turned_away += 1
 		return false
+	if again:
+		_turns_kept = maxi(_turns_kept - 1, 0)
 	_turns_taken += 1
 	return true
 
