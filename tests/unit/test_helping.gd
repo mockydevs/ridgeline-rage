@@ -117,3 +117,88 @@ func test_whoever_takes_fright_lets_go() -> void:
 	check(help.over and not fallen.tumble.waits, "gone, and nobody waits for them any longer")
 	_clear()
 	ground.free()
+
+
+func _town() -> LakeSession:
+	var profile := PlayerProfile.new()
+	profile.vehicle = PlayerProfile.MOTORBIKE
+	var lake := LakeSession.new()
+	lake.sampling = false
+	tree.root.add_child(lake)
+	lake.park(ParkedRide.of(profile))
+	await physics_steps(20)
+	return lake
+
+
+## Somebody of the town who does not sell and has others near.
+func _one_of(town: TownLife) -> int:
+	var best: int = -1
+	var most: int = 0
+	for n: int in town.people.size():
+		if town._at[n] < 0 or town._posts[town._at[n]].has("stall"):
+			continue
+		var near: int = 0
+		for other: int in town.people.size():
+			if other != n and town._at[other] >= 0 and not town._posts[town._at[other]].has("stall") \
+					and town.people[other].global_position.distance_to(town.people[n].global_position) < 14.0:
+				near += 1
+		if near > most:
+			most = near
+			best = n
+	return best
+
+
+func test_the_town_minds_the_players_motorbike() -> void:
+	var lake: LakeSession = await _town()
+	var town: TownLife = lake.town
+	var bike: RigidBody3D = lake.parked.body()
+	var n: int = _one_of(town)
+	check(n >= 0, "people stand together at the shops")
+	var person: Person = town.people[n]
+	var one: Reaction = town.reactions[n]
+	var from: Vector3 = person.global_position
+	var way: Vector3 = -person.global_basis.z
+	lake.parked.arrive(from + way * 11.0, -way)
+	await physics_steps(4)
+	check(town.around.movers.any(func(mover: Commotion.Mover) -> bool: return mover.id == bike.get_instance_id()), "they see the motorbike")
+	check(lake.parked.traffic() == null or town.around.movers.size() > 1 or lake.parked.traffic().vehicles.all(func(v: TrafficVehicle) -> bool: return v.position.distance_to(tree.root.get_camera_3d().global_position) > 60.0), "and the traffic")
+	var least: float = INF
+	var moods: Dictionary = {}
+	for i: int in 260:
+		var speed: Vector3 = -way * 7.0
+		bike.linear_velocity = Vector3(speed.x, bike.linear_velocity.y, speed.z)
+		await tree.physics_frame
+		moods[one.mood] = true
+		if one.mood != Reaction.Mood.DOWN:
+			least = minf(least, Vector2(person.global_position.x - bike.global_position.x, person.global_position.z - bike.global_position.z).length())
+		if (bike.global_position - from).dot(-way) > 4.0:
+			break
+	print("  moods %s, nearest %.2f m" % [moods.keys(), least])
+	check(moods.size() > 1, "somebody at whom one rides does something about it")
+	check(least > 0.35 or moods.has(Reaction.Mood.DOWN), "nobody is ridden through, %.2f m" % least)
+	lake.free()
+	await physics_steps(2)
+
+
+func test_in_the_town_somebody_comes_and_all_go_back() -> void:
+	var lake: LakeSession = await _town()
+	var town: TownLife = lake.town
+	var n: int = _one_of(town)
+	town.reactions[n].knock(Vector3(2.5, 0.6, 0.0), town.people[n].global_position + Vector3.LEFT)
+	var came: bool = false
+	var stared: int = 0
+	var time: float = 0.0
+	while time < 45.0:
+		await tree.process_frame
+		time += STEP
+		for other: int in town.people.size():
+			came = came or town._helps[other] != null and town._helps[other].stage == Helping.Stage.LIFTS
+			stared = maxi(stared, int(town._stares[other] > 0.0) * (other + 1))
+		if came and town._helps.all(func(help: Helping) -> bool: return help == null) and town.reactions[n].is_calm() and not town._returns.has(true):
+			break
+	print("  all of it in %.1f s" % time)
+	check(came, "somebody helps")
+	check(stared > 0, "others look")
+	check(time < 44.0, "and everybody is back at their place")
+	lake.free()
+	await physics_steps(2)

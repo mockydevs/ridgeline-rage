@@ -202,7 +202,7 @@ func _mind_the_fallen(n: int, delta: float) -> void:
 			return
 	var who: int = _helper_for(at)
 	if who >= 0:
-		_helps[who] = Helping.begin(reactions[who], reactions[n])
+		_helps[who] = Helping.begin(reactions[who], reactions[n], reactions[who].way_to(at))
 
 
 ## The nearest who is free, calm and not behind a table, or -1.
@@ -213,7 +213,7 @@ func _helper_for(at: Vector3) -> int:
 		if _at[n] < 0 or n == busy or _helps[n] != null or not reactions[n].is_calm() or _posts[_at[n]].has("stall"):
 			continue
 		var away: float = people[n].global_position.distance_to(at)
-		if away < least and reactions[n].can_get_to(at):
+		if away < least and reactions[n].way_to(at) != Vector3.INF:
 			least = away
 			best = n
 	return best

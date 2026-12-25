@@ -432,11 +432,42 @@ func _move(delta: float, wish: Vector3, face: float) -> void:
 	person.motion.watch = _watch if _watches > 0.0 else Vector3.INF
 
 
-## Whether they see a way straight there.
-func can_get_to(at: Vector3) -> bool:
-	var way: Vector3 = at - person.global_position
+## Where to walk first to get there: that place itself, a corner to go round, or INF if there is no way.
+func way_to(at: Vector3) -> Vector3:
+	var from: Vector3 = person.global_position
+	var way: Vector3 = at - from
 	way.y = 0.0
-	return way.length() < 0.8 or _open(way, way.length() - 0.6)
+	if _clear(from, at, 0.6):
+		return at
+	var across: Vector3 = way.normalized().cross(Vector3.UP)
+	for far: float in [1.8, 3.2]:
+		for part: float in [0.5, 0.1, 0.9]:
+			for side: float in [_side, -_side]:
+				var by: Vector3 = from + way * part + across * side * far
+				if (not free.is_valid() or bool(free.call(by))) and _clear(from, by, 0.0) and _clear(by, at, 0.6):
+					return by
+	return Vector3.INF
+
+
+## Whether somebody can walk straight from one place to the other, but for the last `short` m.
+func _clear(from: Vector3, to: Vector3, short: float) -> bool:
+	if not person.is_inside_tree():
+		return true
+	var way: Vector3 = to - from
+	way.y = 0.0
+	if way.length() <= short + 0.2:
+		return true
+	var ends: Vector3 = from + way.normalized() * (way.length() - short)
+	var aside: Vector3 = way.normalized().cross(Vector3.UP) * 0.25
+	var here: float = person.global_position.y
+	for shift: Vector3 in [aside, -aside]:
+		var a: Vector3 = from + shift
+		var b: Vector3 = ends + shift
+		a.y = (float(height.call(a)) if height.is_valid() else here) + 0.8
+		b.y = (float(height.call(b)) if height.is_valid() else here) + 0.8
+		if not person.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(a, b, 1)).is_empty():
+			return false
+	return true
 
 
 ## Whether nothing solid is in the way.

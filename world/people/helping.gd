@@ -25,6 +25,7 @@ var stage: Stage = Stage.COMES
 var over: bool = false ## done; whoever began it frees it
 
 var _beside := Vector3.ZERO # from the chest to the helper, level, in the world
+var _by := Vector3.INF # where they walk first
 var _time: float = 0.0
 var _hold: float = 0.0 # how far the hands have hold, 0 to 1
 var _deep: float = 0.0
@@ -35,11 +36,14 @@ var _at: Array[Spring] = []
 var _seen: int = -1
 
 
-static func begin(who: Reaction, fallen: Reaction) -> Helping:
+## by: a corner to go round first, or INF.
+static func begin(who: Reaction, fallen: Reaction, by: Vector3 = Vector3.INF) -> Helping:
 	var one := Helping.new()
 	one.name = "Helping"
 	one.helper = who
 	one.down = fallen
+	if by != Vector3.INF and by.distance_to(fallen.person.global_position) > 0.3:
+		one._by = by
 	one.setup(who.person)
 	for side: int in 2:
 		one._at.append(Spring.new(9.0, 1.0))
@@ -79,6 +83,13 @@ func _place() -> Vector3:
 
 ## m/s: there, and then along with them.
 func wish() -> Vector3:
+	if _by != Vector3.INF and stage == Stage.COMES:
+		var round: Vector3 = _by - person.global_position
+		round.y = 0.0
+		if round.length() > 0.5:
+			return round.normalized() * HURRIES
+		_by = Vector3.INF
+		_choose_side()
 	var way: Vector3 = _place() - person.global_position
 	way.y = 0.0
 	if stage == Stage.COMES:
