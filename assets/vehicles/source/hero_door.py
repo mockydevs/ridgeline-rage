@@ -75,6 +75,9 @@ def build(name, cfg):
     frame(stays, panel, out, ring, name, b, outer_edge)
     hinge = door.hinge(name, b)
     card(goes, name, cfg, b)
+    if "leaf_fit" in cfg:
+        # corners of this body's door that would catch on it as it swings
+        goes.verts = [cfg["leaf_fit"](v) for v in goes.verts]
     for idx, mat, uvs in held["mirrors"].faces:
         p = [held["mirrors"].verts[i] for i in idx]
         to = goes if sum(v.x for v in p) > 0 else stays

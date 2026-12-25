@@ -749,4 +749,14 @@ def mirror(m, b, z, y, lod, tag="paint"):
         m.box(head + V(side * 0.012, -0.012, -0.068), (0.11, 0.011, 0.008), mat, tex)
 
 
+def leaf_fit(v):
+    """The door's front corners, drawn clear of the body they swing past."""
+    if v.y > 0.90 and v.z < -0.90 and v.x < 0.745:
+        return V(0.745, v.y, v.z)
+    if v.y < 0.3701 and v.x < 0.885 and v.z < -0.75:
+        return V(v.x, 0.3735, v.z)
+    return v
+
+
+SALOON["leaf_fit"] = leaf_fit
 SALOON.update(front=front, rear=rear, mirror_fn=mirror, plate_fn=plate)
