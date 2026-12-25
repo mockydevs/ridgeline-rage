@@ -67,6 +67,7 @@ var hours_text: String = ""
 var vitals := Vitals.new()
 var life: LakeLife
 var folk: Townsfolk
+var roads: Traffic ## what drives in a town the player came to by water; the own bike or car brings its own
 var passers: Passers ## who only walks by; goes with the map
 var town: TownLife ## who sells, buys and walks about; goes with the map
 var memory: String = "" ## the file that keeps `known` when the game is closed; empty, none is kept
@@ -249,6 +250,9 @@ func _sit(person: Person, boat: Boat, seat: int) -> void:
 func _load_place(id: StringName) -> void:
 	if parked != null:
 		parked.away()
+	if roads != null:
+		roads.free()
+		roads = null
 	if map != null:
 		remove_child(map)
 		map.free()
@@ -319,6 +323,7 @@ func _load_place(id: StringName) -> void:
 	_moor(hire, "hire")
 	_moor(taxi, "taxi")
 	_show_parked()
+	_fill_roads.call_deferred() # the own vehicle may still be on its way here
 	if not aboard:
 		_gather_fares()
 
@@ -353,14 +358,33 @@ func _show_parked() -> void:
 			var nose: Vector3 = (-way - up * -way.dot(up)).normalized()
 			parked.stand(RideMap.new(place, map), Transform3D(Basis(nose.cross(up), up, -nose), at), plays)
 			town.own = parked
+			if roads != null and parked.traffic() != null:
+				roads.free()
+				roads = null
 			_camera.make_current()
 			_meet_traffic(true)
 			return
 
 
+## What drives in the streets here, or null.
+func streets() -> Traffic:
+	if roads != null:
+		return roads
+	return parked.traffic() if parked != null and parked.visible else null
+
+
+## A place the player comes to without a vehicle has its traffic all the same.
+func _fill_roads() -> void:
+	if roads != null or streets() != null or map == null or map.roads().is_empty():
+		return
+	roads = Traffic.for_map(RideMap.new(place, map))
+	add_child(roads)
+	_meet_traffic(mode == Mode.WALK)
+
+
 ## The cars in the streets see somebody on foot, and can knock them down.
 func _meet_traffic(on_foot: bool) -> void:
-	var traffic: Traffic = parked.traffic()
+	var traffic: Traffic = streets()
 	if traffic == null:
 		return
 	# Vehicles are as solid as the ground.
