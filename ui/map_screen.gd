@@ -5,6 +5,7 @@ extends CanvasLayer
 ## picture cached once per map. Matches the slate and burnt-orange menu style.
 
 signal closed
+signal language_changed
 signal picture_ready(texture: ImageTexture)
 
 const PANEL_BG := Color("#12202a")
@@ -59,6 +60,7 @@ var _picture_started: bool = false
 var _root: Control
 var _margin: MarginContainer
 var _layout: HBoxContainer
+var language_button: Button
 var _footer: Label
 var _title_label: Label
 var _route_title: Label
@@ -610,6 +612,10 @@ func _build_ui() -> void:
 	clear_button.pressed.connect(_clear_route)
 	actions.add_child(clear_button)
 
+	language_button = _action_button(MapText.t(&"other_language"), BTN_NORMAL)
+	language_button.pressed.connect(_other_language)
+	actions.add_child(language_button)
+
 	close_button = _action_button(MapText.t(&"close"), BTN_ACTIVE)
 	close_button.pressed.connect(close)
 	actions.add_child(close_button)
@@ -617,6 +623,22 @@ func _build_ui() -> void:
 	_footer = _label(MapText.t(&"map_controls_hint"), 18, MUTED)
 	_footer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	outer.add_child(_footer)
+
+
+## The same screen in the other language, where it was.
+func _other_language() -> void:
+	MapText.set_language("en" if MapText.language == "sw" else "sw")
+	MapText.keep()
+	remove_child(_root)
+	_root.queue_free()
+	_base_fonts.clear()
+	_build_ui()
+	_apply_scale()
+	_refresh_panel()
+	if drawing_label != null:
+		drawing_label.visible = map_texture == null
+	language_button.grab_focus()
+	language_changed.emit()
 
 
 func _add_legend_item(parent: Control, color: Color, caption: String) -> void:
@@ -697,6 +719,9 @@ func _apply_scale() -> void:
 	for btn: Button in mode_buttons.values():
 		btn.custom_minimum_size.y = 46.0 * _scale
 		btn.add_theme_font_size_override("font_size", roundi(17.0 * _scale))
+	if language_button != null:
+		language_button.custom_minimum_size.y = 50.0 * _scale
+		language_button.add_theme_font_size_override("font_size", roundi(21.0 * _scale))
 	if clear_button != null:
 		clear_button.custom_minimum_size.y = 50.0 * _scale
 		clear_button.add_theme_font_size_override("font_size", roundi(21.0 * _scale))

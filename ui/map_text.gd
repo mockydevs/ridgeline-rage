@@ -3,6 +3,8 @@ extends RefCounted
 ## Plain English and Swahili ("sw") words for the map screen and driving guidance, kept in one
 ## table without changing UI code.
 
+const KEPT: String = "user://map_language.txt"
+
 static var language: String = "en"
 
 const WORDS: Dictionary = {
@@ -15,6 +17,7 @@ const WORDS: Dictionary = {
 	&"stop_numbered": {"en": "Stop %d", "sw": "Kituo %d"},
 	&"remove": {"en": "Remove", "sw": "Ondoa"},
 	&"clear_all": {"en": "Clear all", "sw": "Futa zote"},
+	&"other_language": {"en": "Kiswahili", "sw": "English"},
 	&"close": {"en": "Close", "sw": "Funga"},
 	&"mode_fastest": {"en": "Fastest", "sw": "Haraka zaidi"},
 	&"mode_scenic": {"en": "Scenic", "sw": "Yenye mandhari"},
@@ -55,6 +58,18 @@ const WORDS: Dictionary = {
 
 static func set_language(lang: String) -> void:
 	language = "sw" if lang == "sw" else "en"
+
+
+## The language chosen last time.
+static func recall(path: String = KEPT) -> void:
+	if FileAccess.file_exists(path):
+		set_language(FileAccess.get_file_as_string(path).left(8).strip_edges())
+
+
+static func keep(path: String = KEPT) -> void:
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	if file != null:
+		file.store_string(language)
 
 
 static func t(key: StringName) -> String:

@@ -341,6 +341,7 @@ func _setup_navigation() -> void:
 	if traffic == null:
 		return
 	guidance = RouteGuidance.new(traffic.net)
+	MapText.recall()
 	guidance_hud = GuidanceHud.new()
 	guidance_hud.name = "GuidanceHud"
 	guidance_hud.setup(map.info.half_extent, map.node is CityMap, guidance)
@@ -351,6 +352,7 @@ func _setup_navigation() -> void:
 	map_screen.setup(map, guidance)
 	map_screen.picture_ready.connect(guidance_hud.set_map_texture)
 	map_screen.closed.connect(_on_map_closed)
+	map_screen.language_changed.connect(guidance_hud.retell)
 	add_child(map_screen)
 
 

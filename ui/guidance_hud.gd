@@ -237,7 +237,7 @@ func _build() -> void:
 	minimap_box.add_child(_overlay)
 
 	hint_chip = _label(15, Color(1.0, 1.0, 1.0, 0.78))
-	hint_chip.text = MapText.t(&"drive_map_hint")
+	retell()
 	hint_chip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	map_col.add_child(hint_chip)
 
@@ -307,6 +307,11 @@ func _apply_scale() -> void:
 	_holder.offset_bottom = -BASE_BOTTOM_CLEAR * _scale
 	if _overlay != null:
 		_overlay.queue_redraw()
+
+
+## The words again, after another language was chosen.
+func retell() -> void:
+	hint_chip.text = MapText.t(&"drive_map_hint")
 
 
 ## Draws route polyline, stop/goal markers, rotating north badge and player arrow inside the circle.
