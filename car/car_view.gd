@@ -6,6 +6,9 @@ extends Node3D
 const LOD_NEAR: float = 45.0
 const LOD_FAR: float = 130.0
 const DOOR_ANGLE: float = deg_to_rad(62.0) ## how far the driver's door stands open
+## How coarse the ground is under the tyres: 1 a good road.
+const ROUGH: Dictionary = {&"tarmac": 1.0}
+const ROUGH_ELSE: float = 3.0
 ## Where the reversing lamps sit, the right one of the two: the models have none of their own.
 const REVERSE_LAMP: Dictionary = {&"saloon_new": Vector3(0.42, 0.74, 2.365), &"pickup_new": Vector3(0.66, 0.84, 2.665)}
 
@@ -20,7 +23,14 @@ var people: bool = true ## the driver sits in it; a car's passengers are never s
 var driver: CarDriver ## the person at the wheel; the flat one of the model shows without it
 var door_open: float = 0.0 ## the driver's door: 0 shut, 1 open
 
+## The body over the car's own physics: the grain of the road and the tremble of the engine, too fine for the
+## terrain. Dive, roll and every real bump come from the car itself.
+var shake := Transform3D.IDENTITY
+
 var _car: Car
+var _springs: BodySprings
+var _shaken: int = -1 ## the drawn frame that shake is for
+var _driven: float = 0.0 ## m
 var _model: Node3D
 var _rest: Array[Transform3D] = []
 var _lamps: Dictionary = {} # label -> Array of [mesh instance, surface, material when dark]
@@ -33,6 +43,8 @@ var _grip: Vector3 ## its outer handle, in the door's own space
 
 func build(car: Car) -> void:
 	_car = car
+	_springs = BodySprings.new(VehicleKinds.of(car.spec.model), 1)
+	shake = Transform3D.IDENTITY
 	# One render pose for the shell, cabin, door, wheels and driver. The camera uses it too.
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	# Out of the car's own space, or the engine smooths it once more and draws it behind the car.
@@ -98,8 +110,34 @@ func build(car: Car) -> void:
 
 func _process(_delta: float) -> void:
 	if _car != null:
-		global_transform = _car.get_global_transform_interpolated()
+		global_transform = _car.get_global_transform_interpolated() * feel()
 		refresh()
+
+
+## The shake of this drawn frame, whoever asks first.
+func feel() -> Transform3D:
+	var frame: int = Engine.get_process_frames()
+	if frame == _shaken:
+		return shake
+	_shaken = frame
+	# Nothing trembles in a car that stands parked with nobody in it.
+	if _car.freeze or not people:
+		shake = Transform3D.IDENTITY
+		return shake
+	var delta: float = get_process_delta_time()
+	var speed: float = absf(_car.forward_speed())
+	_driven += speed * delta
+	_springs.step(delta, speed, 0.0, 0.0, _driven, _roughness())
+	shake = _springs.place(_car.spec.wheel_radius * 1.5)
+	return shake
+
+
+func _roughness() -> float:
+	var most: float = 0.0
+	for probe: WheelProbe in _car.wheels:
+		if probe.contact:
+			most = maxf(most, ROUGH.get(probe.surface_id, ROUGH_ELSE))
+	return most
 
 
 ## Shows the car as it is now.
@@ -107,13 +145,15 @@ func refresh() -> void:
 	var lag := 0.0
 	if is_inside_tree() and get_tree().physics_interpolation and not Engine.is_in_physics_frame():
 		lag = (1.0 - Engine.get_physics_interpolation_fraction()) / Engine.physics_ticks_per_second
+	var steady: Transform3D = shake.affine_inverse()
 	for i: int in wheels.size():
 		var probe: WheelProbe = _car.wheels[i]
 		var up: float = clampf(probe.compression, 0.0, probe.travel) - _car.static_sag(i)
 		# Positive steer is to the right and forward rolling turns the top of the wheel forwards:
 		# both are negative turns about Godot's axes.
 		var turned := Basis(Vector3.UP, -_car.wheel_angles[i]) * Basis(Vector3.RIGHT, -probe.spin_angle + probe.spin * lag)
-		wheels[i].transform = Transform3D(turned * _rest[i].basis, _rest[i].origin + Vector3.UP * up)
+		# The wheels stay on the road while the body moves over them.
+		wheels[i].transform = steady * Transform3D(turned * _rest[i].basis, _rest[i].origin + Vector3.UP * up)
 	braking = _car.braking
 	_light(&"light_front", 2 if headlamps else 0)
 	_light(&"light_brake", 2 if braking else (1 if headlamps else 0))

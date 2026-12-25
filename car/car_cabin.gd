@@ -19,6 +19,9 @@ const LOOK_MOST: float = 1.7453 ## rad: 100 degrees
 const LOOK_RATE: float = 3.8 ## rad/s
 const HEAD_MOST: float = 0.04 ## m
 const HEAD_TURN_MOST: float = 0.0349 ## rad: 2 degrees
+const BEADS_RATE: float = 8.4 ## rad/s, a string of 14 cm
+const BEADS_DAMPING: float = 0.09
+const BEADS_MOST: float = 0.7 ## rad
 const HEAD_DOWN: float = 0.085 ## rad the eyes rest below the horizon
 const FOV: float = 68.0
 
@@ -64,6 +67,10 @@ var _accel: Vector3 = Vector3.ZERO
 var _heave: float = 0.0
 var _heave_speed: float = 0.0
 var _head_offset: Vector3 = Vector3.ZERO
+var _beads: Node3D ## the string on the mirror, if the car has one
+var _beads_pull: Vector3 = Vector3.ZERO ## m/s^2 of the car, hardly smoothed
+var _hang: Vector2 = Vector2.ZERO ## rad of its lower end to the right, forwards
+var _hang_speed: Vector2 = Vector2.ZERO
 var _head_pitch: float = 0.0
 var _head_roll: float = 0.0
 var _started: bool = false
@@ -109,13 +116,14 @@ func build(car: Car, lamps: CarLamps, skin: Color, body: String = "man") -> void
 	add_child(model)
 	for label: String in ["SteeringWheel", "NeedleSpeed", "NeedleRevs", "StalkLeft", "StalkRight", "GearLever",
 			"Handbrake", "MirrorCentre", "MirrorLeft", "MirrorRight", "Screen", "Cluster", "Cabin", "Fittings", "Outer", "Glass", "DoorCabin", "DoorFittings", "DoorOuter",
-			"ArmUpperL", "ArmUpperR"]:
+			"ArmUpperL", "ArmUpperR", "Beads"]:
 		var part: Node3D = model.find_child(label, true, false) as Node3D
 		_parts[label] = part
 		# as seen from the car, also for what hangs on the door
 		var parent := part.get_parent() as Node3D
 		_rest[label] = parent.transform * part.transform if parent.name == &"Door_FR" else part.transform
 	_leaf = model.find_child("Door_FR", true, false) as Node3D
+	_beads = model.find_child("Beads", true, false) as Node3D
 	_build_hands(body)
 	_paint(skin)
 	_build_instruments()
@@ -355,6 +363,7 @@ func update(delta: float) -> void:
 	_dials()
 	_controls()
 	_move_head(delta)
+	_swing_beads(delta)
 	_show_mirrors()
 
 
@@ -470,6 +479,7 @@ func _move_head(delta: float) -> void:
 	var raw: Vector3 = (_car.linear_velocity - _velocity) / delta
 	_velocity = _car.linear_velocity
 	raw = raw.limit_length(14.0)
+	_beads_pull = _beads_pull.lerp(raw, 1.0 - exp(-25.0 * delta))
 	_accel = _accel.lerp(raw, 1.0 - exp(-5.0 * delta))
 	var side: float = _accel.dot(basis.x) ## positive in a right bend
 	var braking: float = _accel.dot(basis.z) ## positive when slowing
@@ -483,6 +493,26 @@ func _move_head(delta: float) -> void:
 	var turn: Vector2 = Vector2(pitch, roll).limit_length(HEAD_TURN_MOST)
 	_head_pitch = lerpf(_head_pitch, turn.x, 1.0 - exp(-5.0 * delta))
 	_head_roll = lerpf(_head_roll, turn.y, 1.0 - exp(-4.0 * delta))
+
+
+## The string of beads on the mirror hangs the way gravity and the car's own pull have it, and swings on.
+func _swing_beads(delta: float) -> void:
+	if _beads == null:
+		return
+	if delta <= 0.0 or delta > 0.2:
+		_hang = Vector2.ZERO
+		_hang_speed = Vector2.ZERO
+	else:
+		var felt: Vector3 = _car.global_basis.orthonormalized().inverse() * (_beads_pull + Vector3(0.0, 9.81, 0.0))
+		# Where it would come to rest: x sideways, y to and fro, rad.
+		var rest := Vector2(atan2(-felt.x, maxf(felt.y, 3.0)), atan2(felt.z, maxf(felt.y, 3.0)))
+		var parts: int = ceili(delta / 0.01)
+		var h: float = delta / parts
+		for i: int in parts:
+			_hang_speed += ((rest - _hang) * BEADS_RATE * BEADS_RATE - _hang_speed * 2.0 * BEADS_DAMPING * BEADS_RATE) * h
+			_hang += _hang_speed * h
+		_hang = _hang.limit_length(BEADS_MOST)
+	_beads.basis = Basis(Vector3.BACK, _hang.x) * Basis(Vector3.RIGHT, _hang.y)
 
 
 ## One mirror gets a new picture every third frame, in turn.

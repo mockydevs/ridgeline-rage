@@ -20,6 +20,7 @@ const BEND_LOOK: float = 0.25 ## rad of view per rad/s of turning
 const BEND_MOST: float = 0.2 ## rad
 const SWING_S: float = 0.8 ## s for the view to swing round to look back
 const BUMP_RATE: float = 7.0 ## per second: how quickly the view follows the car up and down
+const EYES_SHAKE: float = 0.8 ## share of the body's small shaking that reaches the driver's eyes
 const BUMP_MOST: float = 0.5 ## m it may lag behind
 const EDGE: float = 12.0 ## m inside the map's edge at which the car is brought back
 const FALLEN: float = 6.0 ## m under the ground
@@ -778,6 +779,8 @@ func _pose_bonnet() -> void:
 ## The driver's eye: it moves with the car's body and with the head.
 func _pose_inside() -> void:
 	var body: Transform3D = car.get_global_transform_interpolated()
+	# A neck lets part of the shaking go by: the dashboard trembles a little more than the road ahead.
+	body *= Transform3D.IDENTITY.interpolate_with(view_car.feel(), EYES_SHAKE)
 	var eye: Transform3D = view_car.cabin.eye_transform()
 	_camera.global_transform = Transform3D((body.basis * eye.basis).orthonormalized(), body * eye.origin)
 
