@@ -117,3 +117,4 @@ some clips sped up.
 | assets/market/* (from Poly Haven `rusty_corrugated_iron`, 1k) | https://polyhaven.com/a/rusty_corrugated_iron | Charlotte Baglioni | CC0 1.0 | Resized to 512 px |
 | assets/market/* (from Poly Haven `denim_fabric`, 1k) | https://polyhaven.com/a/denim_fabric | Rob Tuytel | CC0 1.0 | Resized to 256 px |
 | assets/market/* (everything else) | `assets/market/source/paint.gd`, `build.gd` | Made for this project | MIT | Market stall meshes and atlases, painted and modelled by the scripts: fruit, vegetables, fish, printed cloths, price boards; no brands or writing but hand-painted prices |
+| assets/animals/* | `assets/animals/source/build.py` | Made for this project | MIT | Animal models, coats, rigs and movements, all made by the project's own code; no downloads, scans or photo textures |
