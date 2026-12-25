@@ -267,3 +267,19 @@ func test_company_is_taken_up_and_dropped_gently() -> void:
 	check(fastest <= 0.1 / 2.0 + 0.001, "%.3f a second" % fastest)
 	temper.reset()
 	check(temper.company == 0.0, "nothing carried into a new race")
+
+
+func test_null_attacker_and_freed_targets_are_safe() -> void:
+	var claims := RivalTemper.Claims.new()
+	var temp_target := Fighter.new()
+	claims.take(temp_target, RivalTemper.new(_character("raid", 1.0), &"normal", 2, claims))
+	claims.peace[temp_target] = 1.0
+	temp_target.free()
+	claims.pass_time(0.1)
+	check(claims.holder.is_empty() and claims.peace.is_empty(), "freed targets pruned from claims")
+
+	var temper := RivalTemper.new(_character("raid", 1.0), &"normal", 3, claims)
+	temper._on_hit(null, RiderInput.Attack.PUNCH, Vector3.ZERO, false)
+	check(temper.grudges.is_empty(), "null attacker did not record a grudge")
+	temper._watch([null])
+	check(temper._heard.is_empty(), "null fighter skipped by _watch")
