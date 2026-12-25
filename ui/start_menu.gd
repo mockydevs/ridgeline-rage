@@ -159,6 +159,14 @@ func _choose_vehicle(id: StringName) -> void:
 	race_button.visible = bike
 	garage_button.visible = bike
 	free_button.text = "Free ride" if bike else "Drive"
+	# By geometry alone the keys would jump over this row.
+	explore_button.focus_neighbor_bottom = explore_button.get_path_to(vehicle_buttons[id])
+	var row: Array[Button] = []
+	row.assign(vehicle_buttons.values())
+	for n: int in row.size():
+		row[n].focus_neighbor_top = row[n].get_path_to(explore_button)
+		row[n].focus_neighbor_left = row[n].get_path_to(row[maxi(n - 1, 0)])
+		row[n].focus_neighbor_right = row[n].get_path_to(row[mini(n + 1, row.size() - 1)])
 
 
 func _ride(p_mode: StringName) -> void:
