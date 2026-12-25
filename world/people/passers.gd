@@ -35,7 +35,7 @@ const FILMS: float = 0.5 ## how many of them film it
 const ELBOWS: float = 1.5 ## m that two who fight the same one keep between them
 const TURNS: int = 3 ## frames between two steps of those far off
 const LOOKS: Array[String] = ["woman4_c", "man4", "woman2", "man3_c", "woman_b", "man2_b", "woman3_c", "man6", "woman2_b", "man7_b", "woman4", "man_b", "woman5_b", "man5",
-	"woman_c", "man_c", "woman6_b", "man3_b", "woman5", "man2_c", "woman7_b", "man6_b", "woman2_c", "man4_c", "woman3", "man7"]
+	"man_c", "woman6_b", "man3_b", "woman5", "man2_c", "woman7_b", "man6_b", "man4_c", "woman3", "man7"]
 
 ## One of them.
 class Passer:
