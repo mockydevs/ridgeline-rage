@@ -20,6 +20,7 @@ const ARM: Array[String] = ["Shoulder", "UpperArm", "LowerArm", "Hand"]
 
 var allowed: bool = false ## whoever owns the person lets them
 var patience: float = 0.0 ## s more that they stand still first
+var cramped: bool = false ## others stand within an arm's length: no stretching
 var weight: float = 0.0 ## 0 none of it to 1 all of it
 var playing: StringName = &""
 
@@ -89,15 +90,19 @@ func _begin(what: StringName) -> void:
 func _choose() -> StringName:
 	var sum: float = 0.0
 	for name: StringName in ALL:
-		sum += 0.0 if name == _before else float(ALL[name][0])
+		sum += 0.0 if _leaves_out(name) else float(ALL[name][0])
 	var pick: float = _random.randf() * sum
 	for name: StringName in ALL:
-		if name == _before:
+		if _leaves_out(name):
 			continue
 		pick -= float(ALL[name][0])
 		if pick <= 0.0:
 			return name
 	return &"wait_road"
+
+
+func _leaves_out(name: StringName) -> bool:
+	return name == _before or (cramped and name == &"wait_stretch")
 
 
 ## Lays it over the pose of somebody who stands. index: PersonMotion's bones by name.

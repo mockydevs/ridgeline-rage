@@ -8,7 +8,7 @@ const NAMES: Dictionary = {
 	"man": ["Otieno", "Kamau", "Wafula", "Juma", "Kiprop", "Omondi", "Mutua", "Baraka"],
 }
 ## Who stands about: figures of Person.NAMES.
-const LOOKS: Array[String] = ["woman3_b", "man3_b", "woman2", "woman7_b", "woman4_b", "man2_b", "woman6_b", "woman5"]
+const LOOKS: Array[String] = ["woman3_b", "man7", "woman2", "woman7_b", "woman4_b", "man4", "woman6_b", "woman5"]
 const NEAR: float = 2.4 ## m at which one can talk
 
 var looks: Array[String] = LOOKS

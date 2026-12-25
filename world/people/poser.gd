@@ -104,6 +104,25 @@ func hand(side: int, fingers: Vector3, palm: Vector3) -> void:
 	turn(["LeftHand", "RightHand"][side], Basis(f, p, f.cross(p)) * Basis(out, Vector3.DOWN, out.cross(Vector3.DOWN)).transposed())
 
 
+## How far a bone is turned from its rest, in the person's space.
+func turned(bone: String) -> Basis:
+	return (_whole[bone] as Transform3D).basis.orthonormalized() * (_rest[bone][3] as Basis).orthonormalized().inverse()
+
+
+## A hand does not turn in the wrist but with the forearm, and a little from the shoulder. After hand().
+func share_twist(side: int) -> void:
+	var limb: Array = Person.LIMBS[side].slice(4)
+	var hand_: Basis = turned(limb[2])
+	var fore: Basis = turned(limb[1])
+	var upper: Basis = turned(limb[0])
+	var axis: Vector3 = (at(limb[2]) - at(limb[1])).normalized()
+	var between: Quaternion = (hand_ * fore.inverse()).get_rotation_quaternion()
+	var twist: float = wrapf(2.0 * atan2(Vector3(between.x, between.y, between.z).dot(axis), between.w), -PI, PI)
+	turn(limb[0], Basis((at(limb[1]) - at(limb[0])).normalized(), twist * 0.22) * upper)
+	turn(limb[1], Basis(axis, twist * 0.62) * fore)
+	turn(limb[2], hand_)
+
+
 ## Fingers from straight (0) to a fist (1).
 ## `together`: rad by which the outer fingers come in to the middle ones.
 func curl(side: int, amount: float, together: float = 0.0) -> void:

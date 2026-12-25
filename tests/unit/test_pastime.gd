@@ -91,3 +91,26 @@ func test_whoever_talks_keeps_the_hands_down() -> void:
 		person.pose(1.0 / 60.0)
 	check(person.motion.pastime.playing == &"", "and no new one begins")
 	person.free()
+
+
+func test_who_eats_does_not_scratch_the_head() -> void:
+	var person: Person = _person()
+	person.motion.pastime.allowed = true
+	person.motion.pastime._begin(&"wait_scratch")
+	for i: int in 90:
+		person.pose(1.0 / 60.0)
+	var snack: Snack = Snack.eat(person, &"orange")
+	for i: int in 60:
+		person.pose(1.0 / 60.0)
+		snack._process(1.0 / 60.0)
+	check(person.motion.pastime.playing == &"", "the gesture ends for the food")
+	Snack.stop(person)
+	person.free()
+
+
+func test_no_arms_are_thrown_out_in_a_queue() -> void:
+	var one := Pastime.new()
+	one.cramped = true
+	for n: int in 300:
+		one._before = one._choose()
+		check(one._before != &"wait_stretch", "no stretching among others")

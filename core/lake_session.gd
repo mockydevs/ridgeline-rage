@@ -67,7 +67,16 @@ var town: TownLife ## who sells, buys and walks about; goes with the map
 var memory: String = "" ## the file that keeps `known` when the game is closed; empty, none is kept
 var known: Dictionary = {} ## number -> Acquaintance: whom the player has met
 var talk: Conversation ## the one going on, or null
+var trade: Trade ## the same at a stall
+var _beside: float = 0.45 # where the camera stands while the player eats, see _free_side()
+var _counter := Vector3.ZERO # where the player is served
+var _steps_up: float = 0.0 # s left to get there
+var _buying: StringName = &"" # paid for, and still on the table
+var _paid: bool = false # the money has gone over the table
+var outfit: String = "" ## or "_b", the other clothes, bought at a stall
+var _customer: Dictionary = {} # place and stall -> how often the player bought there
 var date: BoatDate ## somebody comes along in the hired boat, or null
+var nightlife: bool = true ## the club is open, and one can ask people out; switched in the pause menu
 var club: Club ## when the player is inside, or null
 var dance: Dance ## the one going on, or null
 var holder: Beast ## has the player in its jaws
@@ -121,12 +130,14 @@ var _help: Label
 var _black: ColorRect
 var _black_text: Label
 var _pause_menu: RideSession.PauseMenu
+var _night_button: CheckButton
 
 
 func _ready() -> void:
 	if sampling and memory == "":
 		memory = "user://people_met.json"
 	_recall()
+	_recall_market()
 	waves.rough = 0.06
 	_camera = Camera3D.new()
 	_camera.far = 14000.0
@@ -137,7 +148,7 @@ func _ready() -> void:
 	_build_overlay()
 	walker = Walker.new()
 	add_child(walker)
-	walker.setup(plays)
+	walker.setup(plays + outfit)
 	hire = _new_boat(0)
 	taxi = _new_boat(2)
 	_boatman = _seat(taxi, 8, 2)
@@ -151,7 +162,7 @@ func _ready() -> void:
 	_churn = Splash.new(320, 0.05, 4.6)
 	add_child(_churn)
 	_player = Person.new()
-	_player.setup_as(plays, true)
+	_player.setup_as(plays + outfit, true)
 	_sit(_player, hire, 8)
 	_player.visible = false
 	_load_place(place)
@@ -242,6 +253,7 @@ func _load_place(id: StringName) -> void:
 	town = TownLife.new()
 	map.add_child(town)
 	town.setup(map, yards.posts)
+	town.player = walker
 	town.gather(Landings.ALL[id]["stand"], true)
 	_fishers = FishingBoats.new()
 	add_child(_fishers)
@@ -262,6 +274,7 @@ func _load_place(id: StringName) -> void:
 		remove_child(folk)
 		folk.free()
 	talk = null
+	trade = null
 	folk = Townsfolk.new()
 	add_child(folk)
 	folk.setup(id, _standing_spots(), Landings.ALL[id]["stand"], known)
@@ -362,11 +375,11 @@ func _moor(boat: Boat, berth: String) -> void:
 
 func play_as(who: String) -> void:
 	plays = who
-	walker.setup(who)
+	walker.setup(who + outfit)
 	var seated: Node = _player.get_parent()
 	_player.free()
 	_player = Person.new()
-	_player.setup_as(who, true)
+	_player.setup_as(who + outfit, true)
 	_sit(_player, hire if seated == _models[hire] else taxi, 8 if seated == _models[hire] else 6)
 	_player.visible = false
 
@@ -396,6 +409,7 @@ func _gather_fares() -> void:
 		person.setup(10 + randi() % 40, true)
 		person.motion.starts(randf() * 90.0)
 		person.motion.pastime.allowed = true
+		person.motion.pastime.cramped = true
 		person.global_position = middle + way * (who - 1) * 0.9
 		person.rotation.y = atan2(-way.x, -way.z) + PI * 0.5 + (who - 1) * 0.5
 		fares.append(person)
@@ -438,6 +452,33 @@ func _recall() -> void:
 			known[int(number)] = who
 
 
+## What was bought where, and what the player wears: in a file of its own beside the other.
+func _market_file() -> String:
+	return memory.get_basename() + "_market.json" if memory != "" else ""
+
+
+func _recall_market() -> void:
+	if memory == "" or not FileAccess.file_exists(_market_file()):
+		return
+	var kept: Variant = JSON.parse_string(FileAccess.get_file_as_string(_market_file()))
+	if not kept is Dictionary:
+		return
+	outfit = "_b" if (kept as Dictionary).get("outfit") == "_b" else ""
+	nightlife = (kept as Dictionary).get("nightlife", true) != false
+	var bought: Variant = (kept as Dictionary).get("bought")
+	if bought is Dictionary:
+		for stall: String in bought:
+			_customer[stall] = int(bought[stall])
+
+
+func _keep_market() -> void:
+	if memory == "":
+		return
+	var file := FileAccess.open(_market_file(), FileAccess.WRITE)
+	if file != null:
+		file.store_string(JSON.stringify({"outfit": outfit, "bought": _customer, "nightlife": nightlife}, "\t"))
+
+
 func _keep() -> void:
 	if memory == "":
 		return
@@ -463,13 +504,16 @@ func offer() -> Array:
 			if club != null:
 				return _offer_inside(at)
 			if _club_front != null and _flat(at, club_door().origin) < 2.6:
-				return [&"enter", "F: go into %s" % Club.TITLE]
+				return [&"enter", "F: go into %s" % Club.TITLE] if nightlife else [&"closed", "The club is closed. Esc: switch nightlife on"]
 			if _away(at, hire) < REACH and _away(at, hire) <= _away(at, taxi):
 				if fares_to != &"" and not aboard and _flat(at, Landings.ALL[place]["hire"]) < 20.0:
 					return [&"drive", "F: take the boat. %d people want to go to %s, %d shillings" % [fares.size(), Landings.title(fares_to), _fares_pay()]]
 				return [&"drive", "F: take the boat"]
 			if _away(at, taxi) < REACH:
 				return [&"taxi", "F: ask the boatman where he is going"]
+			var seller: int = town.seller_near(at) if not walker.swimming else -1
+			if seller >= 0:
+				return [&"trade", "F: greet the %s" % Trade.SELLERS[MarketStall.sells(town.stall_of(seller))].to_lower()]
 			if parked != null and parked.visible and _flat(at, parked.global_position) < parked.reach:
 				return [&"ride_on", "F: %s, %d km" % [Journeys.WAYS[PARKED_WAY]["road"], Journeys.WAYS[PARKED_WAY]["km"]]]
 			var someone: int = folk.near(at) if not walker.swimming else -1
@@ -562,6 +606,8 @@ func act() -> void:
 				money -= SODA
 				vitals.health = minf(vitals.health + 10.0, Vitals.FULL)
 				say("Cold and sweet. Now the dance floor?")
+		&"trade":
+			_start_trading(town.seller_near(walker.global_position))
 		&"talk":
 			_start_talking(folk.near(walker.global_position))
 		&"climb":
@@ -584,7 +630,7 @@ func _start_talking(n: int) -> void:
 	# From over the shoulder, so that both are seen.
 	_yaw = walker.rotation.y + 0.45
 	_pitch = -0.08
-	talk = Conversation.new(_acquaintance(n), folk.name_of(n), StringName(plays), club != null)
+	talk = Conversation.new(_acquaintance(n), folk.name_of(n), StringName(plays), club != null, not nightlife)
 	_talk_ends = 0.0
 	_message.visible = false
 	_message_left = 0.0
@@ -594,7 +640,157 @@ func _start_talking(n: int) -> void:
 	_spoken_to = n
 
 
+func _stall_key() -> String:
+	return "%s %d" % [place, town.stall_of(town.busy)]
+
+
+func _start_trading(n: int) -> void:
+	mode = Mode.TALK
+	walker.wish = Vector3.ZERO
+	town.busy = n
+	var stands: Transform3D = (map.get_node("Yards") as TownYards).stalls[town.stall_of(n)]
+	_counter = stands * MarketStall.COUNTER
+	town.customer = _counter
+	_steps_up = 4.4
+	_buying = &""
+	_paid = false
+	var way: Vector3 = town.people[n].global_position - _counter
+	_yaw = atan2(-way.x, -way.z) + 0.45
+	_pitch = -0.12
+	trade = Trade.new(MarketStall.sells(town.stall_of(n)), _customer.get(_stall_key(), 0))
+	_talk_ends = 0.0
+	_message.visible = false
+	_message_left = 0.0
+	_show_trade()
+
+
+func _show_trade() -> void:
+	_box.aside = true
+	_box.open(trade.name, trade.words, trade.answers() if not trade.over else PackedStringArray())
+	var face: FaceLife = FaceLife.of(town.people[town.busy])
+	face.process_mode = Node.PROCESS_MODE_INHERIT
+	face.say(trade.words, trade.line)
+	face.smile = 0.7 if trade.greeted or trade.bought > 0 else 0.15
+
+
+## From which side the camera has room to see the player eat, as a turn against the player's own;
+## rather from the right, where the food is. With a wall close by, from behind the shoulder.
+func _free_side() -> float:
+	var from: Vector3 = walker.global_position + Vector3.UP * 1.55
+	for turn: float in [1.05, 0.8, -1.05, -0.8]:
+		var to: Vector3 = from + Basis(Vector3.UP, walker.rotation.y + turn).z * 2.1
+		var query := PhysicsRayQueryParameters3D.create(from, to)
+		query.exclude = [walker.get_rid()]
+		if get_world_3d().direct_space_state.intersect_ray(query).is_empty():
+			return turn
+	return 0.45
+
+
+func _change_clothes() -> void:
+	var facing: float = walker.rotation.y
+	play_as(plays)
+	walker.rotation.y = facing
+	if trade != null and not trade.over:
+		trade.words = trade.later
+		trade.line = &"haya"
+		_show_trade()
+
+
+## The player goes to the table and turns to whoever sells. True once there.
+func _step_up(delta: float) -> bool:
+	if _steps_up <= 0.0:
+		return true
+	_steps_up -= delta
+	var left: Vector3 = _counter - walker.global_position
+	left.y = 0.0
+	var seller: Vector3 = town.people[town.busy].global_position - walker.global_position
+	seller.y = 0.0
+	if left.length() > 0.12 and _steps_up > 0.8:
+		walker.wish = (left.normalized() + _round_others(left)).normalized() * clampf(left.length() * 1.6, 0.3, 0.8)
+		return false
+	_steps_up = minf(_steps_up, 0.8)
+	if absf(angle_difference(walker.rotation.y, atan2(-seller.x, -seller.z))) > 0.06 and _steps_up > 0.0:
+		walker.wish = seller.normalized() * 0.08 # just enough to turn on the spot
+		return false
+	walker.wish = Vector3.ZERO
+	_steps_up = 0.0
+	return true
+
+
+## A push to the side past whoever stands between the player and the table.
+func _round_others(way: Vector3) -> Vector3:
+	var push := Vector3.ZERO
+	for n: int in town.people.size():
+		var off: Vector3 = town.people[n].global_position - walker.global_position
+		off.y = 0.0
+		if n == town.busy or not town.people[n].visible or off.length() > 1.4 or off.dot(way) < 0.0:
+			continue
+		# Past their back, for in front of them is the table.
+		var side: Vector3 = way.normalized().cross(Vector3.UP)
+		push += side * (1.0 if side.dot(_counter - town.people[town.busy].global_position) >= 0.0 else -1.0) * clampf((1.4 - off.length()) * 3.6, 0.0, 3.0)
+	return push
+
+
+## Nobody looks at the watch while the other one waits for an answer.
+func _pay_attention(other: Person) -> void:
+	other.motion.pastime.pause(2.0)
+	walker.person.motion.pastime.pause(2.0)
+
+
+func _go_on_trading(delta: float) -> void:
+	_pay_attention(town.people[town.busy])
+	if _step_up(delta) and _buying != &"" and not trade.over and Snack.of(town.people[town.busy]) == null:
+		var meets: Vector3 = Handing.between(walker.person, town.people[town.busy])
+		if not _paid:
+			_paid = true
+			_beside = _free_side()
+			Snack.stop(walker.person)
+			Handing.give(walker.person, &"note", meets)
+			Snack.eat(town.people[town.busy], &"note", meets)
+		else:
+			Handing.stop(walker.person)
+			Handing.give(town.people[town.busy], _buying, meets)
+			var taken: Snack = Snack.eat(walker.person, _buying, meets)
+			if _buying == &"clothes":
+				taken.finished.connect(_change_clothes, CONNECT_DEFERRED)
+			else:
+				trade.words = trade.later
+				trade.line = &"haya"
+				_show_trade()
+			_buying = &""
+	if _paid:
+		# Round to the side, where one sees what is eaten.
+		_yaw = lerp_angle(_yaw, walker.rotation.y + _beside, 1.0 - exp(-3.0 * delta))
+	if trade.over:
+		_talk_ends += delta
+		if _talk_ends > 1.8 or wish.act or wish.pick > 0:
+			trade = null
+			town.busy = -1
+			_box.close()
+			_box.aside = false
+			walker.wish = Vector3.ZERO
+			mode = Mode.WALK
+		return
+	# One thing at a time: what is paid for comes over the table first.
+	var snack: Snack = Snack.of(walker.person)
+	if wish.pick == 0 or _buying != &"" or (snack != null and (snack.time < 0.0 or snack.what in Food.KEPT)):
+		return
+	trade.pick(wish.pick, money)
+	if trade.price > 0:
+		money -= trade.price
+		vitals.health = minf(vitals.health + trade.health, Vitals.FULL)
+		_customer[_stall_key()] = trade.bought
+		if trade.food != &"":
+			_buying = trade.food
+			_paid = false
+		if trade.dresses:
+			outfit = "" if outfit != "" else "_b" # worn once it is in the hand
+		_keep_market()
+	_show_trade()
+
+
 func _go_on_talking(delta: float) -> void:
+	_pay_attention(folk.people[_spoken_to])
 	if talk.over:
 		_talk_ends += delta
 		if _talk_ends > 2.5 or wish.act or wish.pick > 0:
@@ -671,6 +867,8 @@ func _show_lake(on: bool) -> void:
 	for thing: Node3D in [map, _fishers, life, _outside if not on else folk, hire, taxi, _club_front]:
 		thing.visible = on
 	_club_front.process_mode = Node.PROCESS_MODE_INHERIT if on else Node.PROCESS_MODE_DISABLED
+	if on:
+		town.gather(walker.global_position, true)
 
 
 func _start_dancing(n: int) -> void:
@@ -1007,9 +1205,14 @@ func _physics_process(delta: float) -> void:
 		strike()
 	if wish.change and mode == Mode.WALK and holder == null:
 		play_as("woman" if plays == "man" else "man")
+	if walker.swimming or not mode in [Mode.WALK, Mode.TALK]:
+		Snack.stop(walker.person)
 	match mode:
 		Mode.TALK:
-			_go_on_talking(delta)
+			if trade != null:
+				_go_on_trading(delta)
+			else:
+				_go_on_talking(delta)
 		Mode.DATE:
 			_go_on_dating(delta)
 		Mode.DANCE:
@@ -1126,6 +1329,7 @@ func _on_bit(beast: Beast) -> void:
 	walker.held = true
 	_wound = 14.0
 	_shake = 1.0
+	town.hears(walker.global_position, 0.9)
 	vitals.hit(BITES[beast.kind], beast)
 	_red.modulate.a = 0.38
 	_thump.play()
@@ -1436,6 +1640,9 @@ func set_paused(value: bool) -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if value or not sampling else Input.MOUSE_MODE_CAPTURED
 	if value:
 		_pause_menu.garage_button.visible = false
+		_night_button.set_pressed_no_signal(nightlife)
+		# Not while one is in there or out with somebody.
+		_night_button.disabled = club != null or date != null or mode != Mode.WALK
 		_pause_menu.menu_button.visible = not menu_requested.get_connections().is_empty()
 		_pause_menu.open()
 	else:
@@ -1505,6 +1712,13 @@ func _build_overlay() -> void:
 	_pause_menu = RideSession.PauseMenu.new()
 	add_child(_pause_menu)
 	_pause_menu.resume_requested.connect(set_paused.bind(false))
+	_night_button = CheckButton.new()
+	_night_button.text = "Nightlife and dating"
+	_night_button.add_theme_font_size_override("font_size", 22)
+	_night_button.toggled.connect(func(on: bool) -> void:
+		nightlife = on
+		_keep_market())
+	_pause_menu.menu_button.get_parent().add_child(_night_button)
 	_pause_menu.quit_requested.connect(func() -> void:
 		if quit_requested.get_connections().is_empty():
 			get_tree().quit()

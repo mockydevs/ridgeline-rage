@@ -384,7 +384,8 @@ def tuktuk(lod):
     n = 7 if lod == 0 else 4
     steel = sw("black")
     # the rear tub and the nose
-    tub = Shell(-0.28, 1.36, [(-0.28, 0.80), (0.2, 0.86), (1.36, 0.92)], [(-0.28, 0.74), (0.2, 0.80), (1.36, 0.86)],
+    # open above a low floor, so that those on the bench have somewhere for their legs
+    tub = Shell(-0.28, 1.36, [(-0.28, 0.54), (0.2, 0.52), (1.36, 0.54)], [(-0.28, 0.50), (0.2, 0.48), (1.36, 0.50)],
                 0.30, [(-0.28, 0.63), (0.4, 0.675), (1.36, 0.65)], 0.55, arches=((0.975, 0.22, 0.29),), side_round=0.09, end_round=(0.05, 0.14), bow=(0, 0.07))
     nose = Shell(-1.2, -0.62, [(-1.2, 0.80), (-1.0, 0.98), (-0.62, 1.05)], [(-1.2, 0.72), (-1.0, 0.9), (-0.62, 0.97)],
                  [(-1.2, 0.56), (-0.62, 0.34)], [(-1.2, 0.2), (-0.95, 0.38), (-0.62, 0.52)], [(-1.2, 0.12), (-0.62, 0.42)],
@@ -410,6 +411,13 @@ def tuktuk(lod):
         m.tube([(side * 0.60, 0.85, 0.22), (side * 0.60, 1.70, 0.18)], 0.02, n, "trim", steel)
         m.tube([(side * 0.60, 0.89, 1.18), (side * 0.60, 1.68, 1.22)], 0.022, n, "trim", steel)
     m.tube([(-0.5, 1.66, -0.70), (0.5, 1.66, -0.70)], 0.02, n, "trim", steel)
+    # the sides and tail behind the way in, the box under the bench and the one under the driver
+    if lod < 2:
+        for side in (1, -1):
+            m.box((side * 0.615, 0.66, 0.99), (0.05, 0.30, 0.72), "paint", paint, r=0.015 if lod == 0 else 0)
+        m.box((0, 0.66, 1.34), (1.24, 0.30, 0.05), "paint", paint, r=0.015 if lod == 0 else 0)
+        m.box((0, 0.60, 0.98), (1.12, 0.18, 0.62), "trim", sw("under"))
+        m.box((0.02, 0.61, -0.10), (0.34, 0.20, 0.26), "paint", paint, r=0.03 if lod == 0 else 0)
     back = 1.3
     m.box((0, 1.27, back), (1.22, 0.78, 0.035), "trim", sw("canvas"), r=0.012 if lod == 0 else 0)
     m.quad((-0.34, 1.22, back + 0.019), (0.34, 1.22, back + 0.019), (0.34, 1.50, back + 0.019), (-0.34, 1.50, back + 0.019), "trim", sw("window"), out=V(0, 0, 1))
@@ -439,8 +447,6 @@ def tuktuk(lod):
         m.tube([(0, hand - 0.02, -0.62), (0, 0.8, -0.85)], 0.028, 6, "trim", steel)
         parts.person(m, (0.02, 0.72, -0.14), 29, hands=((-0.24, hand + 0.01, -0.55), (0.24, hand + 0.01, -0.55)), lean=0.08)
         parts.seat(m, (0.02, 0.72, -0.14), 0.34, 0.4)
-        for side in (1, -1):
-            m.tube([(side * 0.1, 0.7, -0.18), (side * 0.2, 0.72, -0.5), (side * 0.2, 0.37, -0.6)], [0.07, 0.055, 0.045], 6, "trim", sw("chassis"))
         for x, seed in ((0.3, 44), (-0.3, 58)):
             parts.person(m, (x, 0.82, 0.86), seed)
         m.box((0, 0.75, 0.82), (1.14, 0.14, 0.46), "trim", sw("seat"), r=0.05)

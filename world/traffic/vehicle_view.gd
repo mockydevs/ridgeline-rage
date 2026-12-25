@@ -36,8 +36,16 @@ const WHEELS_END: float = LOD_FAR ## beyond it the far body has its own
 const MOVING_PARTS: float = 70.0 ## m within which wheels turn and the body sways
 const GLOW_END: float = 300.0 ## m: how far off a lit lamp can still be picked out
 const GLOWING: Array[StringName] = [&"light_brake", &"light_turn_L", &"light_turn_R"]
+## The windows of the traffic: so much of the model's tint is left, that who sits inside is seen. The
+## windows of buses and coaches are darker than a car's, all alike: that much of them is left.
+const GLASS_TINT: float = 0.33
+const COACH_GLASS: float = 0.65
 ## Kinds whose models give the unlit lamps a flat colour: they are given a lens's shine.
 const DULL_LAMPS: Array[StringName] = [&"hatch_ev", &"saloon_new"]
+## Bodas change mesh here: the whole one close by, then the middle one, then the far one.
+const BODA_NEAR: float = 20.0
+const BODA_MID: float = 60.0
+const TYRE: float = 0.04 ## m: half the width of a boda's tyre
 const PAINT: Array[Color] = [Color(0.86, 0.86, 0.83), Color(0.70, 0.72, 0.74), Color(0.12, 0.13, 0.15),
 		Color(0.55, 0.07, 0.06), Color(0.08, 0.20, 0.48), Color(0.10, 0.35, 0.22), Color(0.85, 0.62, 0.06),
 		Color(0.80, 0.30, 0.06)]
@@ -51,6 +59,8 @@ static var _glows: Dictionary = {} # body mesh -> {label: ArrayMesh}, the far st
 var pool_key: StringName ## which vehicles this view can be handed on to
 var _paint: Array = [] # [mesh instance, surface, the model's own material]
 var _sprung: Node3D
+var _people: Array[MeshInstance3D] = [] # those inside, one mesh per level of detail
+var _waiting: bool = false # for those inside, still being joined
 var _springs: BodySprings
 var _trailer_sprung: Node3D
 var _trailer_springs: BodySprings
@@ -70,6 +80,7 @@ var _lean: Node3D
 var _boda: Array[MeshInstance3D] = []
 var _lamp_levels := Vector4.ZERO
 var _fallen: Node3D
+var _parked_lean: float = 0.0 ## a boda left standing leans this far on its side stand
 
 
 ## After dark everybody drives with their lamps on.
@@ -106,6 +117,11 @@ func reuse(v: TrafficVehicle) -> void:
 	_rolled = 0.0
 	_curve = 0.0
 	_time = 0.0
+	for node: MeshInstance3D in _people:
+		node.free()
+	_people.clear()
+	if v.kind.group != &"boda":
+		_seat_people(v)
 	_place(v)
 
 
@@ -118,6 +134,7 @@ func build(v: TrafficVehicle) -> void:
 		_build_boda(v)
 	else:
 		_sprung = _model(v.kind, self, v.colour, _wheels)
+		_seat_people(v)
 	if v.trailer != null:
 		_trailer = Node3D.new()
 		_trailer.top_level = true
@@ -146,6 +163,8 @@ func _build_boda(v: TrafficVehicle) -> void:
 	elif v.stage == 2:
 		state = BodaMeshes.State.EMPTY
 	_boda_meshes(_lean, v.colour, state)
+	if v.stage == 2:
+		_stand(v)
 	# The sun is often low and throws a bike's shadow far to one side: this darkens the ground
 	# right under it, where it stands.
 	var patch := MeshInstance3D.new()
@@ -175,20 +194,22 @@ static func _contact_mesh(wheels: Array) -> Mesh:
 	return _contact
 
 
-## The close meshes and the far one of a boda in some state, under a node.
+## The meshes of a boda in some state, under a node: near, middle and far.
 func _boda_meshes(into: Node3D, variant: int, state: BodaMeshes.State) -> void:
 	var look: Dictionary = BodaMeshes.look(variant, state)
 	var body: MeshInstance3D = _piece(into, "Body", look["Body"])
-	_range(body, 0.0, LOD_NEAR, true)
+	_range(body, 0.0, BODA_NEAR, true)
+	var middle: MeshInstance3D = _piece(into, "Mid", look["Mid"])
+	_range(middle, BODA_NEAR, BODA_MID, true)
 	var far: MeshInstance3D = _piece(into, "Far", look["Far"])
-	_range(far, LOD_NEAR, Traffic.GONE, false)
-	_boda.append_array([body, far])
+	_range(far, BODA_MID, Traffic.GONE, false)
+	_boda.append_array([body, middle, far])
 	if look.has("Wheel_F"):
 		var at: Array = look["wheels"]
 		for n: int in 2:
 			var wheel: MeshInstance3D = _piece(into, ["Wheel_F", "Wheel_R"][n], look[["Wheel_F", "Wheel_R"][n]])
 			wheel.position = at[n]
-			_range(wheel, 0.0, LOD_NEAR, true)
+			_range(wheel, 0.0, BODA_NEAR, true)
 			_wheels.append([wheel, wheel.transform, false, (at[n] as Vector3).y])
 
 
@@ -198,6 +219,24 @@ static func _piece(into: Node3D, label: String, mesh: Mesh) -> MeshInstance3D:
 	node.mesh = mesh
 	into.add_child(node)
 	return node
+
+
+## A boda left standing: over on its side stand, the front wheel turned a little to the left and
+## still on the ground, each one a little differently.
+func _stand(v: TrafficVehicle) -> void:
+	_parked_lean = BodaMeshes.STAND_LEAN + deg_to_rad(fposmod(v.id * 0.618, 1.0) * 2.0 - 1.0)
+	_lean.rotation.z = _parked_lean
+	var look: Dictionary = BodaMeshes.look(v.colour, BodaMeshes.State.EMPTY)
+	var turn: Transform3D = look["turn"]
+	var front: Node3D = _lean.get_node(^"Wheel_F")
+	var hub: Vector3 = turn * (look["wheels"][0] as Vector3)
+	var leaned := Basis(Vector3.BACK, _parked_lean)
+	# A tyre is a ring: its lowest point is the ring's, as far as the wheel is off upright, and then
+	# the tyre's own half width.
+	var axle: Vector3 = leaned * turn.basis * Vector3.RIGHT
+	var lowest: float = (leaned * hub).y - (hub.y - TYRE) * sqrt(1.0 - axle.y * axle.y) - TYRE
+	front.transform = Transform3D(turn.basis, hub + leaned.inverse() * Vector3(0.0, -lowest, 0.0))
+	_wheels[0][1] = front.transform
 
 
 ## A boda leans into its bends; knocked over, it lies on its left side and its people sit beside it.
@@ -231,6 +270,8 @@ func _show_boda(v: TrafficVehicle, distance: float, blink: bool, delta: float) -
 	if v.down >= 0.0:
 		# Over in under half a second, ending on the footpeg and bar end.
 		lean = 1.36 * minf(v.down * v.down * 6.0, 1.0)
+	elif v.stage == 2:
+		lean = _parked_lean
 	elif distance <= MOVING_PARTS:
 		var yaw: float = atan2(v.basis.z.x, v.basis.z.z)
 		var rolled: float = v.odometer - _rolled
@@ -251,6 +292,20 @@ func _show_boda(v: TrafficVehicle, distance: float, blink: bool, delta: float) -
 			(wheel[0] as Node3D).transform = Transform3D(Basis(Vector3.RIGHT, fmod(-v.odometer / wheel[3], TAU)), rest.origin + Vector3(0.0, up, 0.0))
 	var now: float = _lean.rotation.z
 	_lean.rotation.z = lean if v.down >= 0.0 else lerpf(now, lean, minf(delta * 5.0, 1.0))
+
+
+## Those inside. A model that still has sitters of its own has them put away.
+func _seat_people(v: TrafficVehicle) -> void:
+	_waiting = not TrafficPeople.seats(v.kind.id).is_empty() and not TrafficPeople.ready(v.kind, v.id)
+	if _waiting:
+		return
+	_people = TrafficPeople.seat_in(_sprung, v.kind, v.id)
+	if _people.is_empty():
+		return
+	for label: String in ["Body_Driver", "Body_Passengers"]:
+		var own := _sprung.get_node_or_null(NodePath(label)) as MeshInstance3D
+		if own != null:
+			own.visible = false
 
 
 ## The models say where the coupling is.
@@ -305,7 +360,11 @@ func _model(kind: VehicleKinds.Kind, into: Node3D, colour: int, wheels: Array) -
 		for i: int in mesh.mesh.get_surface_count():
 			var material: Material = mesh.mesh.surface_get_material(i)
 			var label := StringName(material.resource_name if material != null else "")
-			if label == &"paint":
+			if label == &"glass" and material is BaseMaterial3D:
+				var glass := material as BaseMaterial3D
+				var left: float = COACH_GLASS if kind.group in [&"bus", &"coach"] else glass.albedo_color.a * GLASS_TINT
+				mesh.set_surface_override_material(i, _clearer(glass, left))
+			elif label == &"paint":
 				mesh.set_surface_override_material(i, _painted(material, colour))
 				_paint.append([mesh, i, material])
 			elif _lamps.has(label):
@@ -337,6 +396,18 @@ static func _painted(base: Material, colour: int) -> Material:
 		var material: Material = base.duplicate()
 		if material is BaseMaterial3D:
 			(material as BaseMaterial3D).albedo_color = PAINT[colour % PAINT.size()]
+		_materials[key] = material
+	return _materials[key]
+
+
+## The same glass with `left` of its tint. Premultiplied, so that the sky and the sun still shine in it.
+static func _clearer(base: BaseMaterial3D, left: float) -> Material:
+	var key: String = "glass_%s_%.2f" % [base.resource_path, left]
+	if not _materials.has(key):
+		var material := base.duplicate() as BaseMaterial3D
+		material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		material.blend_mode = BaseMaterial3D.BLEND_MODE_PREMULT_ALPHA
+		material.albedo_color = Color(left, left, left, left)
 		_materials[key] = material
 	return _materials[key]
 
@@ -412,6 +483,8 @@ static func _lamp(label: StringName, level: int) -> StandardMaterial3D:
 func show_vehicle(v: TrafficVehicle, distance: float, shift: Vector3, delta: float) -> void:
 	_time += delta
 	transform = Transform3D(v.basis, v.position + shift)
+	if _waiting:
+		_seat_people(v)
 	if _trailer != null:
 		_trailer.transform = Transform3D(v.trailer_basis, v.trailer_position + shift)
 	var blink: bool = fmod(_time, 0.8) < 0.4
@@ -446,6 +519,10 @@ func show_vehicle(v: TrafficVehicle, distance: float, shift: Vector3, delta: flo
 	if _trailer != null:
 		_trailer_springs.step(delta, v.speed, v.accel, _curve, v.odometer - 7.0, v.rough)
 		_trailer_sprung.transform = _trailer_springs.place(v.trailer.wheel_radius * 1.5)
+	if not _people.is_empty():
+		var swayed: Vector4 = TrafficPeople.sway(_springs)
+		for node: MeshInstance3D in _people:
+			node.set_instance_shader_parameter(&"sway", swayed)
 
 
 func _light(label: StringName, level: int) -> void:

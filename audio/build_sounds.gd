@@ -38,6 +38,8 @@ func _initialize() -> void:
 	_make("beast_thrash.wav", _thrash)
 	_make("beast_growl.wav", _growl)
 	_make("beast_hippo.wav", _hippo)
+	_make("eat_crisp.wav", _eat.bind(true))
+	_make("eat_soft.wav", _eat.bind(false))
 	for song: StringName in ClubMusic.SONGS:
 		_make(song + ".wav", ClubMusic.new().render.bind(song))
 	for n: int in 3:
@@ -200,6 +202,27 @@ func _snap() -> PackedFloat32Array:
 	for i: int in out.size():
 		out[i] += water[i] * 0.9 * exp(-i / (0.08 * R))
 	return _shot(out, 0.9)
+
+
+## A bite and the chewing after it, with the mouth shut: crisp like roasted maize, or soft like fruit.
+func _eat(crisp: bool) -> PackedFloat32Array:
+	var out := _empty(2.1)
+	for n: int in 5:
+		var part := _empty(0.16 if n == 0 else 0.13)
+		if crisp:
+			_grains(part, 34 if n == 0 else 16, 900.0 if n == 0 else 500.0, 5200.0 if n == 0 else 2200.0, 2.2, 0.0025, 1.0)
+		else:
+			_grains(part, 26 if n == 0 else 14, 350.0, 2400.0 if n == 0 else 1300.0, 1.4, 0.006, 0.8)
+		_tone(part, 0, 190.0, 120.0, 0.012, 0.10)
+		var loud: float = 1.0 if n == 0 else 0.42 - 0.05 * n
+		var at: int = int((0.0 if n == 0 else 0.28 + 0.40 * (n - 1) + _rng.randf_range(-0.03, 0.03)) * R)
+		var high: float = 0.0
+		for v: float in part:
+			high = maxf(high, absf(v))
+		for i: int in part.size():
+			var u: float = float(i) / part.size()
+			out[at + i] += part[i] / maxf(high, 1e-6) * loud * smoothstep(0.0, 0.08, u) * (1.0 - smoothstep(0.55, 1.0, u))
+	return _shot(out, 0.7)
 
 
 ## A heavy body beating the water.

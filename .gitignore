@@ -9,3 +9,4 @@ export_credentials.cfg
 *[Vv]ecteezy*
 *.eps
 *.ai
+__pycache__/

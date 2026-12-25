@@ -540,17 +540,19 @@ class Body:
         if not guides:
             self.band(view, upper, lower, kind, 0.010, sides=sides)
 
-    def inner(self, mesh, z0, z1, gap=0.045, step=0.45, ceiling=True, roof_from=None):
-        """The dark inside: floor, walls to the waist, roof lining and both bulkheads."""
+    def inner(self, mesh, z0, z1, gap=0.045, step=0.45, ceiling=True, roof_from=None, plain=None):
+        """The dark inside: floor, walls to the waist, roof lining and both bulkheads. With `plain`
+        (a swatch), the roof lining has that colour and so have walls up beside the windows, seen
+        only from across the cabin, so that nobody looks straight through."""
         n = max(2, int((z1 - z0) / step))
         zs = [z0 + (z1 - z0) * i / n for i in range(n + 1)]
         tex = swatch("interior")
-        low, high = [0, 1, 3, 6], [9, 10, 11, 13]
+        low, high, wall = [0, 1, 3, 6], [9, 10, 11, 13], [6, 9]
         for side in (1, -1):
-            for keys in ([low, high] if ceiling else [low]):
+            for keys in ([low, high] if ceiling else [low]) + ([wall] if plain else []):
                 rows = []
                 zs_now = zs
-                if keys is high and roof_from is not None:
+                if keys is not low and roof_from is not None:
                     # the lining starts where the roof does, never under the bonnet
                     zs_now = [roof_from] + [z for z in zs if z > roof_from + 0.1]
                 for z in zs_now:
@@ -567,13 +569,23 @@ class Body:
                 for a, b in zip(rows, rows[1:]):
                     for j in range(len(keys) - 1):
                         f = [a[j], b[j], b[j + 1], a[j + 1]]
-                        mesh.face(f if side > 0 else f[::-1], "trim", tex)
+                        mesh.face(f if side > 0 else f[::-1], "trim", tex if keys is low else swatch(plain or "interior"))
         for z, facing in ((z0, 1), (z1, -1)):
             pts = self.section(z)
             sill = max(pts[0][1], self.arch(z)) + gap
             belt = pts[6][1] - 0.02
             x = pts[6][0] - gap
             mesh.quad(V(-x, sill, z), V(x, sill, z), V(x, belt, z), V(-x, belt, z), "trim", tex, out=V(0, 0, facing))
+            if plain and facing < 0:
+                # and above it to the top of the lining, seen from the front only
+                up = []
+                for k in (9, 10, 11, 13):
+                    px, py = max(0.0, pts[k][0] * self.kx - gap), pts[k][1]
+                    if py > self.pivot:
+                        py = self.pivot + (py - self.pivot) * self.ky
+                    up.append((px, py - gap))
+                ring = [(x, belt)] + up + [(-px, py) for px, py in reversed(up) if px > 0.01] + [(-x, belt)]
+                mesh.face([mesh.v(V(px, py, z)) for px, py in ring], "trim", swatch(plain), out=V(0, 0, facing))
 
 
 def half(poly, a, b, inside):

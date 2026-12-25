@@ -64,6 +64,9 @@ some clips sped up.
 | bend_pick_up_b.res | 26_09 |
 | moto_sit.res | 85_09 |
 | punch_a.res, kick_a.res | 111_19 |
+| wait_road.res, wait_watch.res | 40_10 |
+| wait_late.res, wait_scratch.res | 40_11 |
+| wait_stretch.res | 56_02 |
 
 | addons/terrain_3d/* | https://github.com/TokisanGames/Terrain3D | Cory Petkovsek, Roope Palmroos and contributors | MIT | Terrain add-on, version 1.1.0; its licence is in addons/terrain_3d/LICENSE.txt |
 | world/mai_mahiu/map_data/* (heights) | https://www.usgs.gov/centers/eros (SRTM 1 arc-second) | U.S. Geological Survey / NASA | Public domain | Credit: U.S. Geological Survey. Resampled, detail added, roads and trail cut in |
@@ -85,10 +88,12 @@ some clips sped up.
 | assets/plants/* | `assets/plants/source/build.py` | Made for this project | MIT | Plant and rock models and textures, painted and modelled by the scripts; no downloads or scans |
 | assets/icon.svg, installer/icon.ico | Drawn for this project | Ridgeline Rage contributors | MIT | Game icon |
 | assets/people/* | https://www.makehumancommunity.org (system assets), built by `assets/people/source/build_people.py` | MakeHuman community | CC0 1.0 | Everyday people: bodies, faces, skins, hair, clothes and shoes shaped, fitted and dyed by the script; the life jacket is made for this project |
-| assets/people/designed_*, sneakers_* and the colours of some clothes and hair | OpenAI ImageGen, laid on the figures by `assets/people/source/likeness.py` and `build_people.py` | Generated for this project | MIT | Faces, skins, trainers and cloth of invented adults; no real people, no brands |
+| assets/people/designed_*, sneakers_* and the colours of some clothes and hair | OpenAI ImageGen, laid on the figures by `assets/people/source/likeness.py` and `build_people.py` | Generated for this project | MIT | Faces, skins, trainers and cloth of invented adults; no real people, no brands. The skins `designed_deep`, `designed_elder`, `designed_shaven`, `designed_bald`, `designed_umber` and `designed_honey` are mixed by `mixing.py` from these and MakeHuman's CC0 skins |
 | assets/signs/shop_signs.png | `world/city/source/make_signs.gd` | Made for this project | MIT | Painted shop boards that name a trade and no business |
 | assets/boats/* | See `assets/boats/LICENSE.md` | See there | CC0 1.0 | Wood and paint surfaces of the boats, resized |
 | assets/vehicles/* | `assets/vehicles/source/build.py` | Made for this project | MIT | Road vehicle models, their shared atlas, artwork and lettering, all made by the scripts; original shapes, invented number plates, no brands, downloads or scans |
+| assets/boda/* | `assets/boda/source/build.py` | Made for this project; riders from assets/people | MIT, riders CC0 1.0 | Motorcycle taxi models, their loads and accessories, atlas and lettering made by the scripts; riders are the CC0 MakeHuman people of assets/people, posed and thinned, with their pictures packed into boda_people.webp and waistcoats and jackets made by the scripts. Original shapes, invented badges and number plates, no brands, downloads or scans |
+| assets/traffic_people/* | `assets/traffic_people/source/build.py` | Made for this project; figures from assets/people | MIT, figures CC0 1.0 | Drivers and passengers of the traffic vehicles: the CC0 MakeHuman people of assets/people, posed, thinned and belted by the script; drawn with the boda riders' pictures |
 | assets/vehicles/cabins/* | `assets/vehicles/source/cabins.py`, `hands.py` | Made for this project; the hands and `skin_*.jpg` are from the MakeHuman community (makehumancommunity.org) | MIT; hands and skin pictures CC0 1.0 | Car cabins made by script; the driver's hands and forearms cut from the game's people (assets/people) and posed by `hands.py`; no downloads |
 | assets/vehicles/surfaces/* | OpenAI ImageGen and Godot material baking | Generated for this project | MIT | Original automotive surface samples, derived tangent normals and roughness, illustrative navigation and instrument backdrops |
 | assets/stages/* | `assets/stages/source/build.py` | Made for this project | MIT | Boda boda stage models, atlas, paving textures and printed boards, all made by the scripts; the raised name is set in Blender's built-in font; no brands, downloads or scans |

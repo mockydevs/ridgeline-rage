@@ -85,3 +85,37 @@ func _press(l: LakeSession, what: Callable) -> void:
 	for n: int in 3:
 		await tree.physics_frame
 	l.wish.pick = 0
+
+
+func test_nobody_holds_the_air() -> void:
+	var two: Array[Person] = []
+	for n: int in 2:
+		var person := Person.new()
+		tree.root.add_child(person)
+		person.setup_as(["woman7", "man4"][n])
+		person.sitting = true
+		person.seat = 0.45
+		person.position.x = 0.5 * n
+		two.append(person)
+	# Seen from the front the first one's right is the other.
+	var pair: Array[Together] = Together.pair(two[0], two[1])
+	for one: Together in pair:
+		one.mood = Together.Mood.KISS
+	for n: int in 900:
+		await tree.process_frame
+	check_between(pair[0].head_in_world().distance_to(pair[1].head_in_world()), 0.17, 0.27, "the faces meet")
+	for one: Together in pair:
+		var free: int = 0 if one.side > 0.0 else 1
+		# The middle of the palm, not the wrist.
+		var hand: Transform3D = one.person.global_transform * Transform3D(one.turned(Person.LIMBS[free][6]), one.at(Person.LIMBS[free][6]))
+		var palm: Vector3 = hand * Vector3((free * 2.0 - 1.0) * 0.085, -0.026, 0.0)
+		if one.side > 0.0:
+			check(palm.distance_to(one.other.head_in_world()) < 0.13, "a hand on the cheek: %.3f m" % palm.distance_to(one.other.head_in_world()))
+		else:
+			var limb: Array = Person.LIMBS[1 - free].slice(4)
+			var elbow: Vector3 = one.other.person.global_transform * one.other.at(limb[1])
+			var wrist: Vector3 = one.other.person.global_transform * one.other.at(limb[2])
+			var off: float = palm.distance_to(Geometry3D.get_closest_point_to_segment(palm, elbow, wrist))
+			check(off < 0.065, "a hand on the other's arm: %.3f m" % off)
+	for person: Person in two:
+		person.free()

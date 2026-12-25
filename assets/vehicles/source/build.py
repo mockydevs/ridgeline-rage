@@ -54,8 +54,15 @@ def overhang_fit(mesh, meta):
     return lambda z: front + (z - front) * k if z < front else (rear + (z - rear) * k if z > rear else z)
 
 
+# The sitters are no longer part of the models: the game seats real people (assets/traffic_people).
+# These two keep theirs until their people are nodes of their own, which the game hides.
+SITTER = parts.person
+KEEP_SITTERS = ("saloon_new", "pickup_new")
+
+
 def build(kind):
     make, meta = VEHICLES[kind]
+    parts.person = SITTER if kind in KEEP_SITTERS else lambda *args, **kwargs: None
     kit.SHARED = make.__module__.startswith("modern_")
     export.clear()
     main = meta.get("main", "paint")
