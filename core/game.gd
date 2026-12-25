@@ -26,9 +26,13 @@ var _from_menu: bool = false ## the garage was opened from the start screen, so 
 ## The ride in progress. Out of the tree while the garage is open from its pause menu.
 var session: RideSession
 var drive: DriveSession ## the drive in progress, when travelling by car instead
+var lake: LakeSession ## the walk and the boats, at the places by the lake
 var busy: bool = false ## true while changing screens
 
 var _shade: ColorRect
+var _picture: TextureRect ## of the place the player travels to, while it loads
+var _sign: Label ## tells of the road ahead
+var _way: StringName = &"" ## of Journeys, the one the player is about to take
 var _loading: Label
 var _build_ms: Dictionary[StringName, float] = {} ## how long each screen took to build last time
 
@@ -46,6 +50,85 @@ func _ready() -> void:
 	if profile.names.fresh and not profile.path.is_empty():
 		profile.save_to(profile.path)
 	_change(&"garage", _open_menu)
+
+
+## Watches for the end of a road that leads to another place.
+func _process(_delta: float) -> void:
+	if lake != null and not busy:
+		profile.place = lake.place
+	_way = &""
+	if profile != null and profile.mode == PlayerProfile.EXPLORE and not busy and garage == null:
+		var ride: RigidBody3D = session.bike if session != null else (drive.car if drive != null else null)
+		var map: RideMap = session.map if session != null else (drive.map if drive != null else null)
+		if ride != null:
+			_way = Journeys.ahead(map.info.id, map.node.to_local(ride.global_position), ride.linear_velocity)
+			if _way != &"" and Journeys.leaves(_way, map.node.to_local(ride.global_position), map.info.half_extent):
+				travel(_way)
+				_way = &""
+	_sign.visible = _way != &""
+	if _way != &"":
+		_sign.text = "%s, %d km\nGo on to travel there, or turn round to stay" % [Journeys.WAYS[_way]["road"], Journeys.WAYS[_way]["km"]]
+
+
+## Takes the player to the place at the other end of a way, on what they ride or drive.
+func travel(way: StringName) -> void:
+	if busy:
+		return
+	var to: StringName = Journeys.WAYS[way]["to"]
+	profile.place = to
+	if not profile.path.is_empty():
+		profile.save_to(profile.path)
+	_change(&"journey", _arrive.bind(Journeys.WAYS[way]["by"]), "%s\n%d km on" % [Journeys.title(to), Journeys.WAYS[way]["km"]])
+
+
+func _arrive(by: StringName) -> void:
+	_leave_world()
+	if garage != null:
+		_close_garage()
+	if Journeys.by_the_lake(profile.place):
+		_start_lake()
+		return
+	var pose: Array[Vector3] = []
+	if profile.vehicle == PlayerProfile.MOTORBIKE:
+		_start_ride(profile.build_for(profile.selected))
+		if by != &"":
+			pose = Journeys.arrival(session.map, by)
+			session._place(session._ground_pose(pose[0], pose[1]))
+	else:
+		_start_drive()
+		if by != &"":
+			pose = Journeys.arrival(drive.map, by)
+			drive._place(drive.ground_pose(pose[0], pose[1]))
+
+
+func _start_lake() -> void:
+	lake = LakeSession.new()
+	lake.name = "Lake"
+	lake.place = profile.place
+	if profile.rider.get("body") is String and profile.rider["body"] == "woman":
+		lake.plays = "woman"
+	lake.menu_requested.connect(_on_menu_requested)
+	lake.quit_requested.connect(quit_game)
+	lake.left_place.connect(travel)
+	add_child(lake)
+	lake.park(ParkedRide.of(profile))
+	if graphics.adaptive or graphics.show_stats:
+		lake.add_child(GraphicsMonitor.new(graphics))
+
+
+## Out into the open world, where the player was last.
+func _on_menu_explore() -> void:
+	if busy:
+		return
+	_keep_choice()
+	if profile.place == &"":
+		profile.place = Journeys.START
+	_change(StringName("explore_" + profile.place), _arrive.bind(&""), Journeys.title(profile.place))
+
+
+## The map to ride or drive on.
+func _ground() -> StringName:
+	return profile.place if profile.mode == PlayerProfile.EXPLORE else profile.map
 
 
 func quit_game() -> void:
@@ -91,6 +174,15 @@ func _on_menu_requested() -> void:
 
 
 func _leave_ride() -> void:
+	_leave_world()
+	_open_menu()
+
+
+func _leave_world() -> void:
+	if lake != null:
+		lake.set_paused(false)
+		lake.free()
+		lake = null
 	if session != null:
 		session.set_paused(false)
 		session.free()
@@ -99,7 +191,6 @@ func _leave_ride() -> void:
 		drive.set_paused(false)
 		drive.free()
 		drive = null
-	_open_menu()
 
 
 func _open_menu() -> void:
@@ -112,10 +203,13 @@ func _show_menu() -> void:
 	garage.can_return = false
 	menu = StartMenu.new()
 	menu.map_id = profile.map if profile.has_ridden_choice else MapCatalog.MAI_MAHIU
-	menu.mode = profile.mode
+	menu.mode = profile.mode if profile.has_ridden_choice else PlayerProfile.EXPLORE
 	menu.skill = profile.rival_skill
 	menu.time = profile.time
 	menu.vehicle = profile.vehicle
+	if profile.place != &"":
+		menu.place = profile.place
+	menu.explore_chosen.connect(_on_menu_explore)
 	menu.ride_chosen.connect(_on_menu_ride)
 	menu.garage_requested.connect(_on_menu_garage)
 	menu.graphics_requested.connect(_show_graphics)
@@ -198,7 +292,8 @@ func start_drive() -> void:
 
 
 func _start_drive() -> void:
-	_close_garage()
+	if garage != null:
+		_close_garage()
 	if session != null:
 		session.free()
 		session = null
@@ -206,7 +301,7 @@ func _start_drive() -> void:
 	drive.name = "Drive"
 	drive.profile = profile
 	drive.car_id = profile.vehicle
-	drive.start_map = profile.map
+	drive.start_map = _ground()
 	drive.start_time = profile.time
 	drive.menu_requested.connect(_on_menu_requested)
 	drive.quit_requested.connect(quit_game)
@@ -234,13 +329,17 @@ func _close_menu() -> void:
 		menu = null
 
 
-## Fades to black, lets `build` swap the screens, and fades back in.
-func _change(screen: StringName, build: Callable) -> void:
+## Fades to black, lets `build` swap the screens, and fades back in. words: shown meanwhile, instead of "Loading".
+func _change(screen: StringName, build: Callable, words: String = "") -> void:
 	busy = true
 	_shade.mouse_filter = Control.MOUSE_FILTER_STOP
 	await _fade_to(1.0)
 	# Building blocks the program, so the label has to be on screen before it starts.
-	_loading.visible = _build_ms.get(screen, INF) > SLOW_BUILD_MS
+	_loading.text = "Loading" if words.is_empty() else words
+	_picture.visible = not words.is_empty()
+	if _picture.visible:
+		_picture.texture = load("res://assets/journeys/%s.jpg" % profile.place)
+	_loading.visible = not words.is_empty() or _build_ms.get(screen, INF) > SLOW_BUILD_MS
 	await get_tree().process_frame
 	await get_tree().process_frame
 	var started: int = Time.get_ticks_msec()
@@ -248,6 +347,8 @@ func _change(screen: StringName, build: Callable) -> void:
 	_build_ms[screen] = Time.get_ticks_msec() - started
 	await _settle()
 	_loading.visible = false
+	_picture.visible = false
+	_picture.texture = null
 	await _fade_to(0.0)
 	_shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	busy = false
@@ -302,14 +403,15 @@ func _close_garage() -> void:
 
 
 func _start_ride(build: BikeBuild) -> void:
-	_close_garage()
+	if garage != null:
+		_close_garage()
 	if session != null:
 		session.free()
 	session = RideSession.new()
 	session.name = "Ride"
 	session.profile = profile
 	session.start_build = build
-	session.start_map = profile.map
+	session.start_map = _ground()
 	session.start_mode = profile.mode
 	session.rival_skill = profile.rival_skill
 	session.start_time = profile.time
@@ -344,7 +446,17 @@ func _build_fade() -> void:
 	_shade.color = Color.BLACK
 	_shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	layer.add_child(_shade)
+	_picture = TextureRect.new()
+	_picture.visible = false
+	_picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	_picture.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_picture.modulate = Color(0.62, 0.62, 0.62)
+	_picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(_picture)
 	_loading = Label.new()
+	_loading.add_theme_color_override("font_outline_color", Color(0.0, 0.0, 0.0, 0.7))
+	_loading.add_theme_constant_override("outline_size", 8)
 	_loading.text = "Loading"
 	_loading.visible = false
 	_loading.add_theme_font_size_override("font_size", 34)
@@ -353,3 +465,12 @@ func _build_fade() -> void:
 	_loading.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_loading.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(_loading)
+	_sign = Label.new()
+	_sign.visible = false
+	_sign.add_theme_font_size_override("font_size", 30)
+	_sign.add_theme_color_override("font_outline_color", Color(0.0, 0.0, 0.0, 0.8))
+	_sign.add_theme_constant_override("outline_size", 8)
+	_sign.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_sign.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE, Control.PRESET_MODE_MINSIZE, 150)
+	_sign.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(_sign)

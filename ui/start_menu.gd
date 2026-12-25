@@ -2,6 +2,7 @@ class_name StartMenu
 extends CanvasLayer
 ## The first screen: where to ride and how. It sits over the garage, whose bike is the backdrop.
 
+signal explore_chosen ## out into the open world, where the player was last
 signal ride_chosen
 signal garage_requested
 signal graphics_requested
@@ -21,6 +22,8 @@ var vehicle_buttons: Dictionary[StringName, Button] = {}
 var map_buttons: Dictionary[StringName, Button] = {}
 var skill_buttons: Dictionary[StringName, Button] = {}
 var time_buttons: Dictionary[StringName, Button] = {}
+var place: StringName = Journeys.START ## of the open world
+var explore_button: Button
 var free_button: Button
 var race_button: Button
 var garage_button: Button
@@ -46,6 +49,10 @@ func _ready() -> void:
 	column.add_theme_constant_override("separation", 14)
 	centre.add_child(column)
 	column.add_child(_heading("Ridgeline Rage", 56))
+	explore_button = _action(column, "Explore Kenya: %s" % Journeys.title(place))
+	explore_button.pressed.connect(func() -> void:
+		mode = PlayerProfile.EXPLORE
+		explore_chosen.emit())
 
 	var vehicles := HBoxContainer.new()
 	vehicles.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -59,7 +66,7 @@ func _ready() -> void:
 		vehicles.add_child(button)
 		vehicle_buttons[id] = button
 
-	column.add_child(_heading("Where and when", 24))
+	column.add_child(_heading("Or a quick ride", 24))
 	var maps := HBoxContainer.new()
 	maps.alignment = BoxContainer.ALIGNMENT_CENTER
 	maps.add_theme_constant_override("separation", 14)
@@ -95,7 +102,7 @@ func _ready() -> void:
 	column.add_child(_heading("", 8))
 	free_button = _action(column, "Free ride")
 	free_button.pressed.connect(func() -> void:
-		_ride(&"free" if vehicle == PlayerProfile.MOTORBIKE else mode))
+		_ride(&"free" if vehicle == PlayerProfile.MOTORBIKE or mode == PlayerProfile.EXPLORE else mode))
 	race_button = _action(column, "Race three rivals")
 	race_button.pressed.connect(_ride.bind(&"race"))
 	garage_button = _action(column, "Garage: choose your bike")
@@ -121,6 +128,9 @@ func _ready() -> void:
 	skill_buttons[skill].set_pressed_no_signal(true)
 	_choose_map(map_id)
 	_choose_vehicle(vehicle)
+	if mode == PlayerProfile.EXPLORE:
+		explore_button.grab_focus()
+		return
 	(race_button if mode == &"race" and not race_button.disabled and race_button.visible else free_button).grab_focus()
 
 
