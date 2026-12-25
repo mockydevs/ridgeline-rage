@@ -636,6 +636,16 @@ def front_posts(m, shell, lip):
         # round the bend with the post into the window's frame
         tube(m,[lower[0]+out*.15,upper[0]+out*.15,upper[0]+out*.15+V(s*.012,.03,.02)],.007,soft("rubber"))
         tube(m,[lower[1]+out*.15]+[b+o*.15 for (_, b), o in zip(bend[::2], outs[::2])],.007,soft("rubber"))
+        # A moulded triangular sail closes the lower corner against the door top.
+        a = lower[1]
+        c = a.lerp(upper[1], .31)
+        p = a + V(.018*s,.004,.125)
+        tri = [a,p,c]
+        m.rings([tri,[v+V(s*.024,0,0) for v in tri]],soft("rubber"),none)
+        # A lip behind the glass, aligned with the mirror plane rather than the pod.
+        pos, yaw = mirror_places(shell)["MirrorRight" if s>0 else "MirrorLeft"]
+        rot = ry(yaw)
+        slab(lip if s>0 else m,pos-rot@V(0,0,.014),.184,.111,.024,.017,soft("rubber"),rot,4)
 
 
 def frames(m, shell, posts, lip):
