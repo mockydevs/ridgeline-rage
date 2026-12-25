@@ -546,15 +546,21 @@ func _care(delta: float) -> void:
 		return
 	if _steps.is_empty():
 		_cared = true
+		kneels.helps.at_head = false
 		kneels.helps.works_at = Vector3.INF
 		return
 	var step_: Dictionary = _steps[0]
-	if _works == 0.0:
-		medics.tell(step_["words"])
-	_works += delta
 	kneels.helps.works_at = _joint(step_["bone"])
 	if step_["do"] == &"splint":
 		kneels.helps.works_at = _joint(step_["bone"]).lerp(_joint(Care.PARTS[step_["bone"]][1]), 0.3)
+	kneels.helps.at_head = step_["bone"] in ["Head", "Neck"]
+	kneels.helps.spread = 0.075
+	kneels.helps.above = 0.05 if kneels.helps.at_head else 0.03
+	if kneels.helps._goes_round():
+		return # there first
+	if _works == 0.0:
+		medics.tell(step_["words"])
+	_works += delta
 	if _works > float(step_["secs"]):
 		Care.put_on(patient, step_["do"])
 		_steps.pop_front()
