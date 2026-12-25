@@ -140,6 +140,7 @@ static func _grille(body: MeshInstance3D, i: int, pickup: bool) -> void:
 	var arrays := body.mesh.surface_get_arrays(i)
 	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 	var uv: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
 	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
 	var tool := SurfaceTool.new()
 	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -159,7 +160,10 @@ static func _grille(body: MeshInstance3D, i: int, pickup: bool) -> void:
 			continue
 		for j in 3:
 			var v := vertices[indices[k+j]]
-			tool.set_uv(Vector2(v.x, -v.y) * (1.25 if pickup else 1.6))
+			# The saloon's pockets have walls and floors too: the mesh lies off each along its normal.
+			tool.set_uv(Vector2(v.x, -v.y if pickup else -v.y - v.z) * (1.25 if pickup else 1.6))
+			if not pickup:
+				v += normals[indices[k+j]] * 0.0015
 			# Recess the center behind the stamped plate, which follows a flatter curve.
 			v.z -= 0.001
 			if pickup and absf(v.x) < 0.26 and absf(v.y - 0.80) < 0.10:
@@ -178,8 +182,11 @@ static func _grille(body: MeshInstance3D, i: int, pickup: bool) -> void:
 	mat.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_RED
 	mat.metallic = 0.45
 	if not pickup:
-		mat.albedo_color = Color(0.4, 0.42, 0.45)
-		mat.metallic_specular = 0.3
+		mat.albedo_color = Color(0.3, 0.32, 0.35)
+		mat.metallic = 0.0
+		mat.metallic_specular = 0.12
+		mat.roughness_texture = null
+		mat.roughness = 0.9
 	_mount(body, tool, mat, "Honeycomb")
 
 
