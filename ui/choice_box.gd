@@ -3,6 +3,19 @@ extends PanelContainer
 ## Who is speaking, what they say, and numbered answers for the player. For talking to people and for
 ## missions. It only shows: whoever owns it reads the keys and calls open() again for the next words.
 
+## In the lower right corner, where it covers nobody who stands in the middle.
+var aside: bool = false:
+	set(value):
+		aside = value
+		set_anchors_preset(Control.PRESET_BOTTOM_RIGHT if aside else Control.PRESET_CENTER_BOTTOM)
+		grow_horizontal = Control.GROW_DIRECTION_BEGIN if aside else Control.GROW_DIRECTION_BOTH
+		offset_left = -40.0 if aside else 0.0
+		offset_right = offset_left
+		offset_top = -90.0 if aside else -70.0
+		offset_bottom = offset_top
+		for label: Label in [_name, _words, _answers]:
+			label.custom_minimum_size.x = 520.0 if aside else 640.0
+
 var _name: Label
 var _words: Label
 var _answers: Label

@@ -26,13 +26,13 @@ def _game():
 
 GAME = _game()
 # Who travels here is Kenyan. Of the pictures of skin of assets/people the deeper ones are worn, most
-# of them taken deeper still: (picture, how much of its red, green and blue is left, in linear
+# of them taken deeper still, one a little lighter: (picture, how much of its red, green and blue is left, in linear
 # light). No face is new. One in nine, woman5, keeps a lighter skin as it was painted.
 SKINS = {
     "man": ("designed_male", (0.31, 0.27, 0.27)),
     "man2": ("designed_brown", (0.43, 0.38, 0.36)),
     "man3": ("designed_bearded", (0.27, 0.19, 0.15)),
-    "woman": ("young_african_female", None),
+    "woman": ("designed_umber", (1.75, 1.6, 1.5)),
     "woman3": ("designed_dark", (0.46, 0.40, 0.36)),
     "woman5": ("designed_female", None),
 }
@@ -203,7 +203,7 @@ def paint():
             if name in HAIR_TINTS:  # the game multiplies in linear light
                 made[..., :3] = np.clip(made[..., :3] * np.array(HAIR_TINTS[name], np.float32) ** (1 / 2.2), 0.0, 1.0)
         if name in SKIN_TONES:
-            made[..., :3] *= np.array(SKIN_TONES[name], np.float32) ** (1 / 2.2)
+            made[..., :3] = np.clip(made[..., :3] * np.array(SKIN_TONES[name], np.float32) ** (1 / 2.2), 0.0, 1.0)
         colour[y:y + s, x:x + s] = made
     for folds, names in bumps.items():
         made = _read(os.path.join(PEOPLE, folds + "_normal.jpg"), 256)[..., :3]

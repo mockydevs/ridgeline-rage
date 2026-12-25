@@ -8,6 +8,7 @@ var closed: bool = false ## eyes shut
 var look := Vector2.ZERO ## rad the eyes are turned against the head, to the left and up
 var warm: float = 0.0 ## brows that show feeling
 var kiss: float = 0.0 ## lips put forward
+var voice: AudioStreamPlayer3D ## once something was said aloud; null while there are no recordings
 var fright: float = 0.0 ## 0 to 1: eyes wide, brows up, mouth open
 var pain: float = 0.0 ## 0 to 1: eyes narrowed, teeth shown
 var _frights: float = 0.0
@@ -19,6 +20,9 @@ var _darts: float = 0.0
 
 var _smiles: float = 0.0
 var _speaks: float = 0.0 ## s left
+var _line: StringName = &"" ## of Spoken, being said
+var _said: float = 0.0 ## s of it
+var _pace: float = 1.0 ## everybody speaks at their own
 var _mouth: float = 0.0
 var _opens: float = 0.0
 var _syllable: float = 0.0
@@ -37,9 +41,32 @@ static func of(who: Person) -> FaceLife:
 	return life
 
 
-## Speaks for as long as the words take.
-func say(words: String) -> void:
+## Speaks for as long as the words take. line: one of Spoken.LINES, whose sounds the mouth then follows.
+## It is heard if there is a recording of it.
+func say(words: String, line: StringName = &"") -> void:
+	_line = line
+	_said = 0.0
 	_speaks = clampf(words.length() * 0.058, 0.6, 7.0)
+	if is_instance_valid(voice):
+		voice.stop()
+	if line == &"":
+		return
+	_pace = 0.92 + 0.16 * float(hash(person.looks_like.trim_suffix("_b")) % 100) / 100.0
+	_speaks = Spoken.seconds(line) / _pace
+	var who: StringName = &"woman" if person.looks_like.begins_with("woman") else &"man"
+	var recording: String = "res://assets/audio/" + Spoken.file_name(line, who)
+	if not ResourceLoader.exists(recording):
+		return
+	if not is_instance_valid(voice):
+		voice = AudioStreamPlayer3D.new()
+		voice.volume_db = -5.0
+		voice.unit_size = 2.5
+		voice.max_distance = 26.0
+		voice.position.y = 1.55
+		voice.pitch_scale = _pace
+		person.add_child(voice)
+	voice.stream = load(recording)
+	voice.play()
 
 
 func is_speaking() -> bool:
@@ -52,6 +79,11 @@ func _process(delta: float) -> void:
 	if _syllable <= 0.0:
 		_syllable = randf_range(0.07, 0.17)
 		_opens = (0.0 if randf() < 0.22 else randf_range(0.25, 0.9)) if _speaks > 0.0 else 0.0
+	if _line != &"":
+		_said += delta * _pace
+		_opens = Spoken.opening(_line, _said + 0.03) # lips are a little ahead of the sound
+		if _speaks <= 0.0:
+			_line = &""
 	_mouth = lerpf(_mouth, _opens, 1.0 - exp(-24.0 * delta))
 	_blink -= delta
 	if _blink < -0.15:
