@@ -1,0 +1,609 @@
+class_name Passers
+extends Node3D
+## The people on a town's pavements: they walk along the streets, alone or in pairs, stop for a chat and
+## go on. There are many, so those further off are only pictures of a walk (see WalkShape), one drawing
+## for all who wear the same. Whoever comes close to the viewer becomes a Person of flesh and blood, who
+## looks, goes out of the way and takes fright, and a picture again further off.
+
+signal hits_back(damage: float, from: Vector3)
+signal offended(at: Vector3, seen_by: int, down: bool)
+signal killed(at: Vector3, seen_by: int)
+
+const MOST: int = 130
+const NEAR: float = 125.0 ## m within which they are
+const GONE: float = 150.0
+const UNSEEN: float = 70.0 ## m nearer than which nobody appears before the viewer's eyes
+const BEHIND: float = 25.0 ## m nearer than which nobody appears at all
+const REAL: float = 13.0 ## m at which somebody becomes a Person
+const UNREAL: float = 18.0 ## and is one no longer
+const PLAIN: float = 42.0 ## m from which they are drawn with a quarter of the corners
+const STEP: float = 2.0 ## m between the points of a way
+const LEAST: float = 16.0 ## m, of a way worth walking
+const APART: float = 0.34 ## m left of the middle of the pavement that everybody keeps
+const CELL: float = 48.0
+const QUIET: float = 0.16 ## how many walk where there is no pavement, against one with
+const LEFT: float = 70.0 ## m from which whoever lies there or bleeds is seen no more
+const SHUNS: float = 9.0 ## m from a fight at which whoever comes towards it turns back
+const SHUNS_FOR: float = 6.0 ## s after the last blow
+const TURNS: int = 3 ## frames between two steps of those far off
+const LOOKS: Array[String] = ["woman4_c", "man4", "woman2", "man3_c", "woman_b", "man2_b", "woman3_c", "man6", "woman2_b", "man7_b", "woman4", "man_b", "woman5_b", "man5"]
+
+## One of them.
+class Passer:
+	var way: int
+	var along: float ## m from its beginning
+	var ahead: float ## 1, or -1 the other way
+	var pace: float ## m/s
+	var aside: float ## m left of the middle
+	var look: int
+	var phase: float
+	var stride: float
+	var tall: float
+	var rests: float = 0.0 ## s they still stand
+	var until: float ## s of walking before they do
+	var real: int = -1 ## the look whose Person they are now
+	var late: float = 0.0
+	var plain: bool = false
+	var off := Vector3.ZERO ## m from where the way has them
+	var face: float = INF
+	var at := Vector3.ZERO
+
+
+var ways: Array[PackedVector3Array] = [] ## the middle of each pavement, with the height of the ground
+var walkers: Array[Passer] = []
+var share: float = 1.0 ## of MOST; fewer at night
+var around: Commotion ## what the real ones mind
+var player: Walker
+var _map: CityMap
+var _trouble := Vector3.INF # where there is a fight, as they see it on their map
+var _troubled: float = 0.0 # s it still keeps them away
+var _brawls: Dictionary = {} # look -> Brawler, of whoever hits back
+var _cells: Dictionary = {} # Vector2i -> Array of [way, point]
+var _busy: PackedFloat32Array = [] # for each way
+var _frame: int = 0
+var _ends: Dictionary = {} # Vector2i -> Array of [way, whether its end]
+var _drawn: Array[Array] = [] # for each look: [MultiMesh close by, its node, MultiMesh far off, its node]
+var _pool: Array[Person] = [] # one for each look, made when it is first wanted
+var _reactions: Array[Reaction] = []
+var _dressed: Array[bool] = []
+var _kept: Dictionary = {} # path -> what was read from there, so that it stays
+var _all_dressed: bool = false
+var _used: Array[int] = [] # the walker who is that Person, or -1
+var _random := RandomNumberGenerator.new()
+var _next: float = 0.0
+
+
+## lots: where kiosks, poles and heaps stand, or null.
+func setup(map: CityMap, yards: TownYards) -> void:
+	_map = map
+	_random.seed = 90210
+	var things: Dictionary = _things(map, yards)
+	for street: Dictionary in map.streets():
+		if not bool(street["bridge"]) and String(street["kind"]) != "trunk":
+			for side: float in [1.0, -1.0]:
+				_walkway(street, side, yards, things)
+	for look: int in LOOKS.size():
+		var pair: Array = []
+		for close: bool in [true, false]:
+			var many := MultiMesh.new()
+			many.transform_format = MultiMesh.TRANSFORM_3D
+			many.use_custom_data = true
+			many.instance_count = MOST
+			many.visible_instance_count = 0
+			var shown := MultiMeshInstance3D.new()
+			shown.multimesh = many
+			shown.visible = false
+			shown.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+			shown.custom_aabb = AABB(Vector3.ONE * -4000.0, Vector3.ONE * 8000.0)
+			if not close:
+				shown.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			add_child(shown)
+			pair.append(many)
+			pair.append(shown)
+		_drawn.append(pair)
+		_pool.append(null)
+		_reactions.append(null)
+		_used.append(-1)
+		_dressed.append(false)
+		for path: String in WalkShape.of(LOOKS[look]).pictures[LOOKS[look]]:
+			ResourceLoader.load_threaded_request(path)
+
+
+## Gives one look its clothes once they are read from the disk. wait: all of them, now.
+func dress(wait: bool = false) -> void:
+	for look: int in LOOKS.size():
+		if _dressed[look]:
+			continue
+		var paths: PackedStringArray = WalkShape.of(LOOKS[look]).pictures[LOOKS[look]]
+		if not wait:
+			for path: String in paths:
+				if not _kept.has(path) and ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+					return
+		for path: String in paths:
+			if not _kept.has(path):
+				_kept[path] = ResourceLoader.load_threaded_get(path)
+		for close: bool in [true, false]:
+			(_drawn[look][0 if close else 2] as MultiMesh).mesh = WalkShape.of(LOOKS[look]).dressed(LOOKS[look], close)
+		_dressed[look] = true
+		if not wait:
+			return
+
+
+## What stands on a pavement: masts and poles, by cells of 8 m.
+static func _things(map: CityMap, yards: TownYards) -> Dictionary:
+	var found: Dictionary = {}
+	var at: PackedVector2Array = []
+	var lights := map.get_node_or_null(^"StreetLights") as StreetLights
+	if lights != null:
+		for place: Transform3D in lights.places:
+			at.append(Vector2(place.origin.x, place.origin.z))
+	var lots := yards.get_node_or_null(^"Lots") as TownLots
+	if lots != null:
+		for foot: Vector3 in lots.poles:
+			at.append(Vector2(foot.x, foot.z))
+	for spot: Vector2 in at:
+		var key := Vector2i((spot / 8.0).floor())
+		if not found.has(key):
+			found[key] = PackedVector2Array()
+		found[key].append(spot)
+	return found
+
+
+## The pavement on one side of a street, or the verge where it has none, in pieces without a gap.
+func _walkway(street: Dictionary, side: float, yards: TownYards, things: Dictionary) -> void:
+	var walk: float = street["walk"]
+	var out: float = float(street["width"]) * 0.5 + (walk * 0.5 if walk > 0.5 else 1.25)
+	var way := PackedVector3Array()
+	for point: Array in TownLots.along(street, STEP, STEP * 0.5):
+		var flat: Vector2 = point[0] + (point[1] as Vector2).orthogonal() * side * out
+		var here := Vector3(flat.x, 0.0, flat.y)
+		var free: bool = _map.road_clearance(here) > 0.45 and _map.ground_at(flat) > 0.4 and not yards._in_yard(flat)
+		if free and _map.water_depth(_map.global_transform * here) > 0.0:
+			free = false
+		if free:
+			for x: int in [-1, 0, 1]:
+				for z: int in [-1, 0, 1]:
+					for thing: Vector2 in things.get(Vector2i((flat / 8.0).floor()) + Vector2i(x, z), PackedVector2Array()):
+						# Whoever comes past goes round a mast; only one in the middle ends the way.
+						free = free and thing.distance_squared_to(flat) > 0.09
+		if free and not yards.is_free(flat, 0.0, -1, true) and _map.street_clearance(here) > 0.0:
+			free = false
+		if free:
+			here.y = _map.to_local(Vector3(0.0, _map.height_at(_map.global_transform * here), 0.0)).y
+			if way.is_empty() or way[-1].distance_to(here) < STEP * 1.8:
+				way.append(here)
+				continue
+		_keep(way, walk > 0.5)
+		way = PackedVector3Array()
+		if free:
+			way.append(here)
+	_keep(way, walk > 0.5)
+
+
+func _keep(way: PackedVector3Array, paved: bool) -> void:
+	if way.size() * STEP < LEAST:
+		return
+	var number: int = ways.size()
+	ways.append(way)
+	_busy.append(1.0 if paved else QUIET)
+	for n: int in way.size():
+		var key := _cell(way[n])
+		if not _cells.has(key):
+			_cells[key] = []
+		(_cells[key] as Array).append([number, n])
+	for last: bool in [false, true]:
+		var key := _cell(way[-1] if last else way[0])
+		if not _ends.has(key):
+			_ends[key] = []
+		(_ends[key] as Array).append([number, last])
+
+
+static func _cell(at: Vector3) -> Vector2i:
+	return Vector2i(floori(at.x / CELL), floori(at.z / CELL))
+
+
+## Fills the streets round here. at_once: also before the viewer's eyes, for whoever has just come.
+func gather(eye: Vector3, at_once: bool = false) -> void:
+	var here: Vector3 = _map.to_local(eye)
+	for n: int in range(walkers.size() - 1, -1, -1):
+		var away: float = walkers[n].at.distance_to(here)
+		if walkers[n].real < 0 and away > GONE or away > LEFT and _is_hurt(walkers[n]):
+			_forget(n)
+	var wanted: int = int(MOST * share)
+	if walkers.size() >= wanted:
+		return
+	var places: Array = []
+	var middle: Vector2i = _cell(here)
+	var reach: int = ceili(NEAR / CELL)
+	for x: int in range(-reach, reach + 1):
+		for z: int in range(-reach, reach + 1):
+			places.append_array(_cells.get(middle + Vector2i(x, z), []))
+	if places.is_empty():
+		return
+	# No more than there is room for: somebody every 9 m at most.
+	wanted = mini(wanted, int(places.size() * STEP / 9.0))
+	var camera: Camera3D = get_viewport().get_camera_3d() if is_inside_tree() else null
+	for attempt: int in 60 if not at_once else 2500:
+		if walkers.size() >= wanted:
+			return
+		var place: Array = places[_random.randi() % places.size()]
+		if _random.randf() > _busy[place[0]]:
+			continue
+		var at: Vector3 = ways[place[0]][place[1]]
+		var away: float = at.distance_to(here)
+		if away > NEAR or not at_once and (away < BEHIND or away < UNSEEN and camera != null and camera.is_position_in_frustum(_map.to_global(at + Vector3.UP))):
+			continue
+		var pace: float = _random.randf_range(1.0, 1.5)
+		var ahead: float = 1.0 if _random.randf() < 0.5 else -1.0
+		_add(place[0], place[1] * STEP, ahead, pace, APART)
+		if _random.randf() < 0.32 and walkers.size() < wanted:
+			_add(place[0], place[1] * STEP + _random.randf_range(-0.15, 0.15), ahead, pace, APART - 0.62)
+
+
+func _add(way: int, along: float, ahead: float, pace: float, aside: float) -> void:
+	var counts: PackedInt32Array = []
+	counts.resize(LOOKS.size())
+	for walker: Passer in walkers:
+		counts[walker.look] += 1
+	# Whoever is seen least, or nearly: no two alike side by side.
+	var look: int = _random.randi() % LOOKS.size()
+	for n: int in 4:
+		var other: int = _random.randi() % LOOKS.size()
+		if counts[other] < counts[look]:
+			look = other
+	var walker := Passer.new()
+	walker.way = way
+	walker.along = clampf(along, 0.0, (ways[way].size() - 1) * STEP)
+	walker.ahead = ahead
+	walker.pace = pace
+	walker.aside = aside
+	walker.look = look
+	walker.phase = _random.randf()
+	walker.until = _random.randf_range(20.0, 90.0)
+	walker.tall = _random.randf_range(0.95, 1.04)
+	walker.stride = WalkShape.of(LOOKS[look]).stride * walker.tall
+	walkers.append(walker)
+	_place(walker, 0.0)
+
+
+func _forget(n: int) -> void:
+	if walkers[n].real >= 0:
+		_let_go(walkers[n])
+	walkers.remove_at(n)
+	for look: int in _used.size():
+		if _used[look] > n:
+			_used[look] -= 1
+
+
+func _process(delta: float) -> void:
+	var camera: Camera3D = get_viewport().get_camera_3d()
+	if camera == null or not is_visible_in_tree():
+		return
+	var eye: Vector3 = _map.to_local(camera.global_position)
+	var sees: Vector3 = _map.global_basis.inverse() * -camera.global_basis.z
+	if not _all_dressed:
+		dress()
+		_all_dressed = not _dressed.has(false)
+	_next -= delta
+	if _next < 0.0:
+		_next = 0.4
+		gather(camera.global_position)
+	_troubled -= delta
+	for look: int in _brawls:
+		_shun(_pool[look].global_position)
+	_frame += 1
+	var counts: Array[PackedInt32Array] = []
+	for look: int in LOOKS.size():
+		counts.append(PackedInt32Array([0, 0]))
+	for n: int in walkers.size():
+		var walker: Passer = walkers[n]
+		if walker.real >= 0:
+			_live(walker, delta, eye)
+			continue
+		walker.late += delta
+		if not walker.plain or (_frame + n) % TURNS == 0:
+			_turn_back(walker)
+			_go(walker, walker.late)
+			_place(walker, walker.late)
+			walker.late = 0.0
+		var at: Vector3 = walker.at
+		var away: float = at.distance_to(eye)
+		var look: int = walker.look
+		if not _dressed[look]:
+			continue
+		if away < REAL and _used[look] < 0:
+			_make_real(walker, n)
+			continue
+		var level: int = int(away > PLAIN)
+		# Behind the viewer only those close by, for their shadows.
+		if away > 8.0 and (at - eye).dot(sees) < away * 0.35:
+			walker.plain = true
+			continue
+		walker.plain = level == 1
+		var many: MultiMesh = _drawn[look][level * 2]
+		var number: int = counts[look][level]
+		counts[look][level] += 1
+		many.set_instance_transform(number, Transform3D(Basis(Vector3.UP, walker.face).scaled(Vector3.ONE * walker.tall), at))
+		many.set_instance_custom_data(number, Color(walker.phase, 1.0 if walker.rests > 0.0 else 0.0, 0.0, 0.0))
+	for look: int in LOOKS.size():
+		for level: int in 2:
+			(_drawn[look][level * 2] as MultiMesh).visible_instance_count = counts[look][level]
+			(_drawn[look][level * 2 + 1] as Node3D).visible = counts[look][level] > 0
+
+
+## Along the way by one frame: a rest now and then, and at its end on to the next one or back.
+func _go(walker: Passer, delta: float) -> void:
+	if walker.rests > 0.0:
+		walker.rests -= delta
+		walker.phase = fposmod(walker.phase + delta / WalkShape.STANDS_FOR, 1.0)
+		return
+	walker.until -= delta
+	if walker.until < 0.0:
+		walker.until = _random.randf_range(30.0, 120.0)
+		walker.rests = _random.randf_range(3.0, 14.0)
+	var step: float = walker.pace * delta
+	walker.phase = fposmod(walker.phase + step / walker.stride, 1.0)
+	walker.along += step * walker.ahead
+	var long: float = (ways[walker.way].size() - 1) * STEP
+	if walker.along >= 0.0 and walker.along <= long:
+		return
+	var last: bool = walker.along > long
+	var at: Vector3 = ways[walker.way][-1 if last else 0]
+	var before: Vector3 = walker.at
+	var next: Array = _onward(walker.way, last, at)
+	if next.is_empty():
+		walker.ahead = -walker.ahead
+		walker.along = clampf(walker.along, 0.0, long)
+	else:
+		walker.way = next[0]
+		walker.ahead = -1.0 if next[1] else 1.0
+		walker.along = (ways[next[0]].size() - 1) * STEP if next[1] else 0.0
+	# From where they are to where the new way has them, a little with each step.
+	walker.off = Vector3.ZERO
+	_place(walker, 0.0)
+	walker.off = before - walker.at
+
+
+## The beginning of another way that can be reached from the end of this one without stepping into the
+## road: [way, whether its end], or nothing.
+func _onward(way: int, last: bool, at: Vector3) -> Array:
+	var found: Array = []
+	var middle: Vector2i = _cell(at)
+	for x: int in [-1, 0, 1]:
+		for z: int in [-1, 0, 1]:
+			for end: Array in _ends.get(middle + Vector2i(x, z), []):
+				if end[0] == way and end[1] == last:
+					continue
+				var there: Vector3 = ways[end[0]][-1 if end[1] else 0]
+				if there.distance_to(at) < 9.0 and _dry_shod(at, there):
+					found.append(end)
+	return found[_random.randi() % found.size()] if not found.is_empty() else []
+
+
+func _dry_shod(from: Vector3, to: Vector3) -> bool:
+	var steps: int = ceili(from.distance_to(to) / 0.6)
+	for n: int in steps:
+		if _map.road_clearance(from.lerp(to, (n + 0.5) / steps)) < 0.2:
+			return false
+	return true
+
+
+## Where somebody is and which way they face, from how far along their way they are.
+func _place(walker: Passer, delta: float) -> void:
+	var way: PackedVector3Array = ways[walker.way]
+	var on: float = walker.along / STEP
+	var n: int = clampi(int(on), 0, way.size() - 2)
+	var run: Vector3 = way[n + 1] - way[n]
+	var forward: Vector3 = Vector3(run.x, 0.0, run.z).normalized() * walker.ahead
+	var off: Vector3 = walker.off
+	if off != Vector3.ZERO:
+		var step: float = walker.pace * delta
+		off = off.move_toward(Vector3.ZERO, step)
+		walker.off = off
+	var left := Vector3(forward.z, 0.0, -forward.x)
+	walker.at = way[n].lerp(way[n + 1], clampf(on - n, 0.0, 1.0)) + left * walker.aside + off
+	if off.length() > 0.3:
+		forward = (forward * 0.4 - off.normalized()).normalized()
+	var heading: float = atan2(-forward.x, -forward.z)
+	walker.face = heading if walker.face == INF else rotate_toward(walker.face, heading, 3.2 * delta)
+
+
+## A picture of somebody becomes somebody, in the middle of a step.
+func _make_real(walker: Passer, n: int) -> void:
+	var look: int = walker.look
+	if _pool[look] == null:
+		var person := Person.new()
+		add_child(person)
+		person.setup_as(LOOKS[look])
+		Wound.warm(person)
+		_pool[look] = person
+		var one := Reaction.new(person, 100 + look)
+		one.height = _map.height_at
+		one.free = func(at: Vector3) -> bool: return _map.water_depth(at) <= 0.0
+		one.bled.connect(func() -> void: killed.emit(person.global_position, witness(person.global_position, person.global_position)))
+		_reactions[look] = one
+	var person: Person = _pool[look]
+	person.position = walker.at
+	person.rotation.y = walker.face
+	person.scale = Vector3.ONE
+	person.visible = true
+	person.process_mode = Node.PROCESS_MODE_INHERIT
+	person.motion.placed()
+	_reactions[look].begin_anew()
+	_reactions[look].placed()
+	var rests: bool = walker.rests > 0.0
+	person.gait = 0.0 if rests else walker.pace
+	_reactions[look]._speed = person.gait
+	if not rests:
+		person.motion._phase = walker.phase
+	person.pose(0.0)
+	walker.real = look
+	_used[look] = n
+
+
+func _let_go(walker: Passer) -> void:
+	var look: int = walker.real
+	_end_brawl(look)
+	_pool[look].visible = false
+	_pool[look].process_mode = Node.PROCESS_MODE_DISABLED
+	_used[look] = -1
+	walker.real = -1
+
+
+## Somebody real goes the same way, as far as what happens round them lets them.
+func _live(walker: Passer, delta: float, eye: Vector3) -> void:
+	var look: int = walker.real
+	var person: Person = _pool[look]
+	var one: Reaction = _reactions[look]
+	var before: Vector3 = person.position
+	var wish := Vector3.ZERO
+	var brawl: Brawler = _brawls.get(look)
+	if brawl != null:
+		brawl.step(delta)
+		if brawl.over:
+			_end_brawl(look)
+			brawl = null
+		else:
+			wish = brawl.wish()
+	elif one.is_calm():
+		_turn_back(walker)
+		var phase: float = walker.phase
+		walker.off = Vector3.ZERO
+		_go(walker, 0.0)
+		if walker.rests > 0.0:
+			walker.rests -= delta
+		else:
+			walker.until -= delta
+			if walker.until < 0.0:
+				_go(walker, 0.0)
+			# To a point a little ahead of where they are on their way.
+			var on: float = walker.along
+			walker.along = on + 1.4 * walker.ahead
+			_go(walker, 0.0)
+			walker.off = Vector3.ZERO
+			_place(walker, 0.0)
+			wish = walker.at - before
+			wish.y = 0.0
+			wish = wish.normalized() * walker.pace
+			if walker.along == on + 1.4 * walker.ahead:
+				walker.along = on
+		walker.phase = phase
+	one.step(delta, wish, around if brawl == null else null, INF if brawl == null else brawl.face())
+	# As far along the way as they have really come.
+	var way: PackedVector3Array = ways[walker.way]
+	var n: int = clampi(int(walker.along / STEP), 0, way.size() - 2)
+	var run: Vector3 = (way[n + 1] - way[n]).normalized()
+	walker.along = clampf(walker.along + (person.position - before).dot(run), -0.1, (way.size() - 1) * STEP + 0.1)
+	var here: Vector3 = person.position
+	if one.is_calm() and brawl == null and not _is_hurt(walker) and here.distance_to(eye) > UNREAL:
+		walker.off = Vector3.ZERO
+		walker.phase = person.motion._phase
+		walker.face = person.rotation.y
+		_let_go(walker)
+		_place(walker, 0.0)
+		walker.face = person.rotation.y
+		walker.off = here - walker.at
+	walker.at = here
+
+
+func _is_hurt(walker: Passer) -> bool:
+	return walker.real >= 0 and (_reactions[walker.real].dead or _reactions[walker.real].wounded != null)
+
+
+## The nearest of them in front of a blow, or null.
+func before(from: Vector3, ahead: Vector3, reach: float, wide: float = 0.75) -> Person:
+	var look: int = _before(from, ahead, reach, wide)
+	return _pool[look] if look >= 0 else null
+
+
+func _before(from: Vector3, ahead: Vector3, reach: float, wide: float) -> int:
+	var best: int = -1
+	var least: float = reach
+	for look: int in _used.size():
+		if _used[look] < 0 or _reactions[look].mood == Reaction.Mood.DOWN:
+			continue
+		var way: Vector3 = _pool[look].global_position - from
+		if absf(way.y + Melee.HEIGHT) > 1.2:
+			continue
+		way.y = 0.0
+		if way.length() < least and (way.length() < 0.1 or way.angle_to(ahead) < wide):
+			least = way.length()
+			best = look
+	return best
+
+
+## The player's blow, if one of them stands there: see TownLife.take_blow.
+func take_blow(from: Vector3, ahead: Vector3, reach: float, damage: float, side: float, body: bool = false, edge: Vector3 = Vector3.INF) -> bool:
+	var look: int = _before(from, ahead, reach, 0.75)
+	if look < 0 or _pool[look].motion.fight.is_slipping():
+		return false
+	var one: Reaction = _reactions[look]
+	var at: Vector3 = _pool[look].global_position
+	var fell: bool = one.struck(from, damage, side, body, edge)
+	var blade: bool = edge != Vector3.INF
+	if _brawls.has(look):
+		_brawls[look].hurt()
+	elif not fell and one.temper > (0.9 if blade else TownLife.BOLD) and is_instance_valid(player):
+		var brawl := Brawler.begin(one, player, 200 + look)
+		brawl.hits.connect(func(much: float, there: Vector3) -> void: hits_back.emit(much, there))
+		_brawls[look] = brawl
+	elif not fell:
+		one.frighten(from, 2.4 if blade else (1.6 if one.temper < TownLife.MEEK else 0.55))
+	offended.emit(at, witness(at, from, 2.4 if blade else 1.0), fell)
+	return true
+
+
+## A blow is on its way to this one, who may see it come.
+func sees_blow(who: Person) -> void:
+	var look: int = _pool.find(who)
+	if look >= 0 and _brawls.has(look):
+		_brawls[look].sees_blow()
+
+
+func _shun(at: Vector3) -> void:
+	_trouble = _map.to_local(at)
+	_troubled = SHUNS_FOR
+
+
+## Nobody walks into a fight: whoever comes towards one goes back where they came from.
+func _turn_back(walker: Passer) -> void:
+	if _troubled <= 0.0:
+		return
+	var way: Vector3 = _trouble - walker.at
+	way.y = 0.0
+	if way.length() > SHUNS:
+		return
+	walker.rests = 0.0
+	walker.until = maxf(walker.until, 8.0)
+	var points: PackedVector3Array = ways[walker.way]
+	var n: int = clampi(int(walker.along / STEP), 0, points.size() - 2)
+	if (points[n + 1] - points[n]).dot(way) * walker.ahead <= 0.0:
+		return
+	var before: Vector3 = walker.at
+	walker.ahead = -walker.ahead
+	walker.off = Vector3.ZERO
+	_place(walker, 0.0)
+	walker.off = before - walker.at
+
+
+## Those who see it: near ones are frightened, others look. How many they are.
+func witness(at: Vector3, from: Vector3, fear: float = 1.0) -> int:
+	var count: int = 0
+	_shun(at)
+	for look: int in _used.size():
+		if _used[look] < 0 or _reactions[look].mood == Reaction.Mood.DOWN or _brawls.has(look):
+			continue
+		var away: float = _pool[look].global_position.distance_to(at)
+		if away < 0.05 or away > TownLife.STARES:
+			continue
+		count += 1
+		_reactions[look].minds(at, _random.randf_range(2.5, 5.0))
+		if away < TownLife.FEARS:
+			_reactions[look].frighten(from, fear * (1.0 - away / TownLife.FEARS) * lerpf(1.1, 0.35, _reactions[look].temper))
+	return count
+
+
+func _end_brawl(look: int) -> void:
+	if _brawls.has(look):
+		_brawls[look].stop()
+		_brawls.erase(look)

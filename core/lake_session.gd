@@ -10,6 +10,7 @@ signal menu_requested
 enum Mode { WALK, DRIVE, RIDE, BUSY, TALK, DATE, DANCE, ROAD } ## ROAD: on the own bike or in the own car
 
 const PEOPLE_KG: float = 70.0
+const PASSERS: Dictionary = {TimeOfDay.DAY: 1.0, TimeOfDay.DUSK: 1.0, TimeOfDay.NIGHT: 0.6} ## share of the people on the pavements
 const REACH: float = 4.5 ## m from a boat at which one can get in
 const FROM_WALLS: float = 1.2 ## m that people who stand about keep from a house
 const DOCK: float = 16.0 ## m from a berth at which one can get out onto the pier
@@ -73,6 +74,7 @@ var vitals := Vitals.new()
 var life: LakeLife
 var folk: Townsfolk
 var police: Police ## who comes when somebody has been hit; goes with the map
+var passers: Passers ## who only walks by; goes with the map
 var town: TownLife ## who sells, buys and walks about; goes with the map
 var memory: String = "" ## the file that keeps `known` when the game is closed; empty, none is kept
 var known: Dictionary = {} ## number -> Acquaintance: whom the player has met
@@ -306,6 +308,19 @@ func _load_place(id: StringName) -> void:
 	police.lost.connect(say.bind("They have lost you."))
 	police.caught.connect(_arrested)
 	town.gather(Landings.ALL[id]["stand"], true)
+	passers = Passers.new()
+	map.add_child(passers)
+	passers.setup(map, yards)
+	passers.around = town.around
+	passers.share = PASSERS[_hour]
+	passers.player = walker
+	passers.hits_back.connect(_hit_back)
+	passers.offended.connect(func(at: Vector3, seen: int, down: bool) -> void: police.report(at, seen + town.witness(at, walker.global_position), down))
+	passers.killed.connect(func(at: Vector3, seen: int) -> void:
+		police.report_death(at, seen + town.witness(at, at))
+		say("They do not get up any more."))
+	town.offended.connect(func(at: Vector3, _seen: int, _down: bool) -> void: passers.witness(at, walker.global_position))
+	passers.gather(Landings.ALL[id]["stand"], true)
 	_fishers = FishingBoats.new()
 	add_child(_fishers)
 	_fishers.setup(Landings.ALL[id]["fishers"])
@@ -1120,6 +1135,8 @@ func _let_time_pass() -> void:
 		walker.place(at, faces)
 	else:
 		TimeOfDay.apply(map, next)
+		if passers != null:
+			passers.share = PASSERS[next]
 		_beach.light_up()
 	mode = Mode.WALK
 	await _fade(0.0)
@@ -1698,6 +1715,7 @@ func _punch() -> void:
 	if not _blows.strike() or who == null:
 		return
 	town.sees_blow(who)
+	passers.sees_blow(who)
 	police.sees_blow(who)
 	# One turns to whom one means, and steps in with the blow.
 	var way: Vector3 = who.global_position - walker.global_position
@@ -1776,7 +1794,8 @@ func _reaches(from: Vector3, ahead: Vector3, reach: float, damage: float) -> boo
 	var body: bool = _fists.is_low()
 	var edge: Vector3 = (_fists as PangaHands).panga.cuts() if _fists is PangaHands else Vector3.INF
 	police.armed = edge != Vector3.INF
-	if police.take_blow(from, ahead, reach + 0.12, damage, cheek, body, edge) or town.take_blow(from, ahead, reach + 0.12, damage, cheek, body, edge):
+	if police.take_blow(from, ahead, reach + 0.12, damage, cheek, body, edge) or town.take_blow(from, ahead, reach + 0.12, damage, cheek, body, edge) \
+			or passers.take_blow(from, ahead, reach + 0.12, damage, cheek, body, edge):
 		_fists.meets()
 		_thump.play()
 		_shake = 0.35
@@ -1817,7 +1836,7 @@ func _before(reach: float, wide: float) -> Person:
 	if officer != null:
 		return officer
 	var n: int = town.before(from, ahead, reach, wide)
-	return town.people[n] if n >= 0 else null
+	return town.people[n] if n >= 0 else passers.before(from, ahead, reach, wide)
 
 
 func _arrested() -> void:

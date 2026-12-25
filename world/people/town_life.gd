@@ -385,6 +385,11 @@ func hides(at: Vector3) -> bool:
 	return count >= 2
 
 
+## The same for something that happens beside them, to somebody who is none of them.
+func witness(at: Vector3, from: Vector3, fear: float = 1.0) -> int:
+	return _witness(-1, at, from, fear)
+
+
 ## Those who see it: near ones are frightened, others stop and look. How many they are.
 func _witness(n: int, at: Vector3, from: Vector3, fear: float = 1.0) -> int:
 	var count: int = 0
