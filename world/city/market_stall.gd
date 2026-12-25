@@ -7,7 +7,7 @@ enum { TOMATOES, FRUIT, GREENS, FISH, CLOTHES }
 const KINDS: int = 5
 const SIZE := Vector2(2.6, 2.0) ## m of ground it takes, along the table and across
 const SELLER := Vector3(0.0, 0.0, 0.76)
-const BUYER := Vector3(0.75, 0.0, -1.10)
+const BUYER := Vector3(0.75, 0.0, -0.93)
 const COUNTER := Vector3(-0.12, 0.0, -0.85) ## where one stands to be served
 const TOP: float = 0.82 ## m, of the table
 const CLOTHS: Array[Array] = [[Color(0.75, 0.16, 0.13), Color(0.90, 0.87, 0.80)], [Color(0.13, 0.33, 0.62), Color(0.90, 0.88, 0.82)],

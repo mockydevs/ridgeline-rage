@@ -461,10 +461,10 @@ func _set_stall(at: Vector2, face: Vector2, own: int, landing: bool) -> void:
 		(_yards[cell] as Array).append(ring)
 	var stands := Transform3D(Basis.looking_at(Vector3(face.x, 0.0, face.y)), _at(at, _map.ground_at(at)))
 	stalls.append(stands)
-	posts.append({"at": _feet(stands * MarketStall.SELLER), "face": Vector3(face.x, 0.0, face.y), "talks": true, "stall": stalls.size() - 1})
+	posts.append({"at": _feet(stands * MarketStall.SELLER), "face": Vector3(face.x, 0.0, face.y), "talks": true, "stall": stalls.size() - 1, "table": stands})
 	if _random.randf() < 0.6:
 		var spot: Vector3 = _feet(stands * MarketStall.BUYER)
-		posts.append({"at": spot, "face": -Vector3(face.x, 0.0, face.y), "talks": true, "buys": stalls.size() - 1})
+		posts.append({"at": spot, "face": -Vector3(face.x, 0.0, face.y), "talks": true, "buys": stalls.size() - 1, "table": stands})
 
 
 func _feet(at: Vector3) -> Vector3:

@@ -587,7 +587,8 @@ static func build_sky(map: Node3D, look: Dictionary) -> void:
 	sky_material.sky_curve = 0.12
 	sky_material.sky_cover = preload("res://world/mai_mahiu/clouds.png")
 	sky_material.ground_horizon_color = _colour(haze["colour"])
-	sky_material.ground_bottom_color = Color(0.36, 0.30, 0.24)
+	# As bright as earth in the sun: all shade gets its light from below out of this.
+	sky_material.ground_bottom_color = Color(0.57, 0.50, 0.42)
 	sky_material.sun_angle_max = 7.0
 	sky_material.sun_curve = 0.12
 	var sky := Sky.new()

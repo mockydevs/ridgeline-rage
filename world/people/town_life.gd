@@ -117,6 +117,11 @@ func _take(n: int, index: int) -> void:
 	person.motion.placed()
 	reactions[n].placed()
 	_returns[n] = false
+	if post.has("table"):
+		var kind: int = MarketStall.sells(post.get("stall", post.get("buys", 0)))
+		StallHands.give_hands(person, post["table"], kind, post.has("stall"), index)
+	else:
+		StallHands.forget(person)
 	if post.has("stall"):
 		reactions[n].steady = 1.4 # they have seen much
 	person.visible = true
@@ -172,6 +177,9 @@ func _enliven(n: int, eye: Vector3) -> void:
 func _live(n: int, delta: float, eye: Vector3) -> void:
 	var post: Dictionary = _posts[_at[n]]
 	var one: Reaction = reactions[n]
+	var hands: StallHands = StallHands.of(people[n])
+	if hands != null:
+		hands.free = n != busy and one.is_calm() and not _returns[n]
 	if n == busy:
 		# Whoever serves the player stays with them.
 		one.step(delta, _back(n), null, _heading(post["face"]))

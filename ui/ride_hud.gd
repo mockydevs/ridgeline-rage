@@ -1,22 +1,24 @@
 class_name RideHud
 extends CanvasLayer
 ## On-screen ride readout, built in code so the scene needs no assets.
-## Bottom right: speed, gear, revs, pedals, lean, suspension and surface.
-## F1 shows the controls list for a few seconds.
+## Bottom right a round instrument with speed, revs and gear, and the warning lamps under it.
+## F1 shows the controls for a while, and with them what only a tuner wants to know: pedals, lean,
+## suspension and surface.
 
-const HELP_SECONDS: float = 8.0
+const HELP_SECONDS: float = 14.0
 const REFERENCE_HEIGHT: float = 1080.0 ## layout is designed at 1080p and scales with the window
 const MIN_SCALE: float = 0.6
 const MAX_SCALE: float = 2.5
 const REV_BAR_HEADROOM: float = 1.05 ## rev bar runs to 5% past the redline
 const RED_ZONE_FRACTION: float = 0.95 ## rev bar turns red over the last 5% before the redline
-const BASE_SPEED_FONT: int = 96
+const BASE_DIAL: float = 230.0
 const BASE_TEXT_FONT: int = 22
 const BASE_PANEL_WIDTH: float = 340.0
 const BASE_MARGIN: float = 16.0
 const BASE_BAR_HEIGHT: float = 14.0
-const CONTROLS_TEXT: String = "Controls\nW / right trigger: throttle\nS / left trigger: front brake, plus part of the rear\nSpace / A: rear brake\nA D / left stick: steer\nUp Down / left stick: weight\nShift Ctrl / D-pad: gear up / down\nQ E / LB RB: punch left / right, hold to kick\nSteer into a close rider and attack: shove\nF / B: block\nBackspace / Back: reset bike\nL / right stick: tap to flash, hold for high beam\nZ C / X Y buttons: indicate left / right\nX / left stick: hazard lights\nF1: hide this list"
+const CONTROLS_TEXT: String = "Controls\nW / right trigger: throttle\nS / left trigger: front brake, plus part of the rear\nSpace / A: rear brake\nA D / left stick: steer\nUp Down / left stick: weight\nShift Ctrl / D-pad: gear up / down\nQ E / LB RB: punch left / right, hold to kick\nSteer into a close rider and attack: shove\nF / B: block\nBackspace / Back: reset bike\nL / right stick: tap to flash, hold for high beam\nZ C / X Y buttons: indicate left / right\nX / left stick: hazard lights\nN P: next / previous bike\nT: assist level\n1-9, 0: zones\nEsc / Start: pause\nF1: hide this list"
 
+var dial: SpeedDial
 var speed_label: Label
 var gear_label: Label
 var rpm_bar: ProgressBar
@@ -36,6 +38,7 @@ var rpm_warning: bool = false
 var _spec: BikeSpec = BikeSpec.new()
 var _panel: PanelContainer
 var _column: VBoxContainer
+var _instruments: VBoxContainer
 var _base_font: Dictionary = {} ## Label -> base font size
 var _bars: Array[ProgressBar] = []
 var _fill_normal: StyleBoxFlat
@@ -51,8 +54,6 @@ func _ready() -> void:
 	_apply_spec()
 	get_viewport().size_changed.connect(_apply_scale)
 	_apply_scale()
-	help_panel.visible = true ## shown for the first few seconds, then F1 toggles it
-	_help_time_left = HELP_SECONDS
 
 
 ## Sets the bike whose limits the HUD shows: redline, suspension travel and gear count.
@@ -76,10 +77,11 @@ static func scale_for_height(height: float) -> float:
 ## Updates every readout from one physics step of the bike.
 func show_state(state: BikeState, throttle: float, brake: float, surface_id: StringName) -> void:
 	speed_kmh = state.linear_velocity.length() * 3.6
-	speed_label.text = "%d km/h" % roundi(speed_kmh)
-	gear_label.text = "GEAR %d" % state.gear
+	speed_label.text = str(roundi(speed_kmh))
+	gear_label.text = "N" if state.gear == 0 else str(state.gear)
 
 	rpm_bar.value = state.rpm
+	dial.show_revs(state.rpm / maxf(rpm_bar.max_value, 1.0))
 	rpm_warning = state.rpm >= _red_rpm
 	rpm_bar.add_theme_stylebox_override("fill", _fill_red if rpm_warning else _fill_normal)
 
@@ -105,10 +107,12 @@ func show_lamps(lights: BikeLights) -> void:
 
 
 func toggle_help() -> void:
-	if help_panel.visible:
-		help_panel.visible = false
-		return
-	help_panel.visible = true
+	_show_help(not help_panel.visible)
+
+
+func _show_help(on: bool) -> void:
+	help_panel.visible = on
+	_panel.visible = on
 	_help_time_left = HELP_SECONDS
 
 
@@ -117,7 +121,7 @@ func _process(delta: float) -> void:
 		return
 	_help_time_left -= delta
 	if _help_time_left <= 0.0:
-		help_panel.visible = false
+		_show_help(false)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -153,12 +157,19 @@ func _build() -> void:
 	_column.add_theme_constant_override("separation", 6)
 	_panel.add_child(_column)
 
-	speed_label = _label(BASE_SPEED_FONT)
-	speed_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_column.add_child(speed_label)
+	_panel.visible = false
 
-	gear_label = _label(BASE_TEXT_FONT)
-	_column.add_child(gear_label)
+	_instruments = VBoxContainer.new()
+	_instruments.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	_instruments.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_instruments.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_instruments.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(_instruments)
+	dial = SpeedDial.new()
+	dial.red_from = RED_ZONE_FRACTION / REV_BAR_HEADROOM
+	_instruments.add_child(dial)
+	speed_label = dial.speed
+	gear_label = dial.gear
 
 	rpm_bar = _bar(_spec.redline_rpm * REV_BAR_HEADROOM)
 	rpm_bar.show_percentage = false
@@ -183,12 +194,12 @@ func _build() -> void:
 	_column.add_child(surface_label)
 
 	tell_tales = TellTales.new()
-	_column.add_child(tell_tales)
+	_instruments.add_child(tell_tales)
 
 	help_panel = PanelContainer.new()
 	help_panel.add_theme_stylebox_override("panel", _box(Color(0.0, 0.0, 0.0, 0.7), 10))
 	help_panel.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	help_panel.visible = false ## _ready turns it on for the first few seconds
+	help_panel.visible = false
 	root.add_child(help_panel)
 	var help_text: Label = _label(BASE_TEXT_FONT)
 	help_text.text = CONTROLS_TEXT
@@ -247,9 +258,12 @@ func _apply_scale() -> void:
 	_column.custom_minimum_size = Vector2(BASE_PANEL_WIDTH * _scale, 0.0)
 	for bar: ProgressBar in _bars:
 		bar.custom_minimum_size = Vector2(0.0, BASE_BAR_HEIGHT * _scale)
-	tell_tales.custom_minimum_size = Vector2(0.0, 30.0 * _scale)
+	dial.set_width(BASE_DIAL * _scale)
+	tell_tales.custom_minimum_size = Vector2(0.0, 26.0 * _scale)
+	_instruments.offset_right = -BASE_MARGIN * 1.5 * _scale
+	_instruments.offset_bottom = -BASE_MARGIN * _scale
 	_panel.offset_right = -BASE_MARGIN * _scale
-	_panel.offset_bottom = -BASE_MARGIN * _scale
+	_panel.offset_bottom = -(BASE_MARGIN * 3.0 + BASE_DIAL + 30.0) * _scale
 	help_panel.offset_left = BASE_MARGIN * _scale
 	help_panel.offset_top = BASE_MARGIN * _scale
 
