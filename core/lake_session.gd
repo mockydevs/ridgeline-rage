@@ -12,6 +12,7 @@ enum Mode { WALK, DRIVE, RIDE, BUSY, TALK, DATE, DANCE }
 
 const PEOPLE_KG: float = 70.0
 const REACH: float = 4.5 ## m from a boat at which one can get in
+const FROM_WALLS: float = 1.2 ## m that people who stand about keep from a house
 const DOCK: float = 16.0 ## m from a berth at which one can get out onto the pier
 const EDGE: float = 60.0 ## m inside the map's edge at which the open lake begins
 const CRUISE_KMH: float = 32.0 ## over the open lake
@@ -358,8 +359,12 @@ func _open_ground(at: Vector3) -> bool:
 		var shape: PackedVector2Array = []
 		for corner: Array in building["shape"]:
 			shape.append(Vector2(corner[0], corner[1]))
-		if Geometry2D.is_point_in_polygon(Vector2(at.x, at.z), shape):
+		var here := Vector2(at.x, at.z)
+		if Geometry2D.is_point_in_polygon(here, shape):
 			return false
+		for n: int in shape.size():
+			if Geometry2D.get_closest_point_to_segment(here, shape[n], shape[(n + 1) % shape.size()]).distance_to(here) < FROM_WALLS:
+				return false
 	return true
 
 

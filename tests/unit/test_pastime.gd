@@ -114,3 +114,24 @@ func test_no_arms_are_thrown_out_in_a_queue() -> void:
 	for n: int in 300:
 		one._before = one._choose()
 		check(one._before != &"wait_stretch", "no stretching among others")
+
+
+func test_nobody_stands_in_a_wall() -> void:
+	var town := LakeSession.new()
+	town.sampling = false
+	town.place = &"homa_bay"
+	tree.root.add_child(town)
+	await physics_steps(4)
+	check(town.folk.people.size() >= 4, "people are about")
+	var least: float = INF
+	for person: Person in town.folk.people:
+		var at := Vector2(person.global_position.x, person.global_position.z)
+		for building: Dictionary in town.map.buildings():
+			var ring: Array = building["shape"]
+			for n: int in ring.size():
+				var a := Vector2(ring[n][0], ring[n][1])
+				var b := Vector2(ring[(n + 1) % ring.size()][0], ring[(n + 1) % ring.size()][1])
+				least = minf(least, Geometry2D.get_closest_point_to_segment(at, a, b).distance_to(at))
+	print("  nearest wall %.1f m" % least)
+	check(least > 1.1, "with room for the arms")
+	town.free()
