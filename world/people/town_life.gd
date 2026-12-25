@@ -20,6 +20,9 @@ const BOLD: float = 0.62 ## temper from which one hits back
 const MEEK: float = 0.34 ## temper up to which one runs at once
 const ARMED: Vector2 = Vector2(0.10, 0.25) ## how many of those who hit back have a panga in the belt, and of the owners under the table
 const HEALS: float = 2.2 ## m from which one can ask somebody for help with a wound
+const TEMPTED: float = 0.55 ## temper from which somebody would rob
+const CARRIES: float = 0.45 ## how many of them have a panga
+const PEACE: float = 420.0 ## s after one until the next may come
 const QUIET: float = 5.0 ## s at least between two calls anywhere
 
 signal offended(at: Vector3, seen_by: int, down: bool) ## the player has hit somebody
@@ -27,6 +30,7 @@ signal hits_back(damage: float, from: Vector3) ## somebody has hit the player
 signal killed(at: Vector3, seen_by: int) ## somebody the player beat does not get up
 signal told(at: Vector3) ## somebody who was robbed has got through to the police
 signal shouts(words: String)
+signal paid_back(much: int) ## a robber was beaten down with the player's money on them
 signal draws ## somebody has a panga in the hand, and means the player
 
 var people: Array[Person] = []
@@ -43,6 +47,10 @@ var _helps: Array[Helping] = [] # who is helping somebody, one place for each
 var _binds: Array[Binding] = [] # who ties up the player's wound, one place for each
 var _brawls: Array[Brawler] = [] # who hits back, one place for each
 var _keepers: Array[Keeper] = [] # who has been robbed, one place for each
+var mugger: Mugger ## who is after the player's money, if anybody
+var risk: float = 0.0 ## how likely a robber begins, a minute; 0 while the player is busy or has nothing
+var _robs: int = -1 # who that is
+var _calm_for: float = 90.0 # s until one may begin
 var ways: TownWays ## round the player; whoever has it looks round
 var _stares: PackedFloat32Array = [] # s they go on looking at what happened
 var _stares_at: PackedVector3Array = []
@@ -117,7 +125,7 @@ func stall_of(n: int) -> int:
 ## Gives the places round here to whoever is free. at_once: also those close by.
 func gather(eye: Vector3, at_once: bool = false) -> void:
 	for n: int in people.size():
-		if _at[n] >= 0 and n != busy and _helps[n] == null and _brawls[n] == null and _keepers[n] == null and (reactions[n].mood != Reaction.Mood.DOWN or reactions[n].dead) and people[n].global_position.distance_to(eye) > GONE:
+		if _at[n] >= 0 and n != busy and n != _robs and _helps[n] == null and _brawls[n] == null and _keepers[n] == null and (reactions[n].mood != Reaction.Mood.DOWN or reactions[n].dead) and people[n].global_position.distance_to(eye) > GONE:
 			# A stall whose owner is dead stays without one.
 			if not reactions[n].dead:
 				_taken.erase(_at[n])
@@ -187,6 +195,7 @@ func _process(delta: float) -> void:
 		for n: int in people.size():
 			if _at[n] >= 0:
 				_enliven(n, eye)
+	_tempt(delta)
 	around.begin(delta)
 	_angry -= delta
 	_add_vehicles(eye)
@@ -276,7 +285,16 @@ func take_blow(from: Vector3, ahead: Vector3, reach: float, damage: float, side:
 		_keepers[n] = null
 		killed.emit(at, _witness(n, at, from))
 		return true
-	if _keepers[n] != null:
+	if n == _robs:
+		var himself: bool = mugger.is_caught_at_it()
+		if not fell and blade:
+			mugger.cut()
+		elif not fell:
+			mugger.hurt()
+		if himself:
+			_witness(n, at, from, 0.5)
+			return true # nobody blames whoever defends themselves
+	elif _keepers[n] != null:
 		if not fell and blade:
 			_keepers[n].cut()
 		elif not fell:
@@ -299,10 +317,59 @@ func sees_blow(who: Person) -> void:
 	var n: int = people.find(who)
 	if n < 0:
 		return
-	if _brawls[n] != null:
+	if n == _robs and mugger.brawl != null:
+		mugger.brawl.sees_blow()
+	elif _brawls[n] != null:
 		_brawls[n].sees_blow()
 	elif _keepers[n] != null and _keepers[n].brawl != null:
 		_keepers[n].brawl.sees_blow()
+
+
+## Now and then somebody bold is after the player's money.
+func _tempt(delta: float) -> void:
+	if _robs >= 0 or risk <= 0.0:
+		return
+	_calm_for -= delta
+	if _calm_for > 0.0:
+		return
+	_calm_for = 6.0
+	if randf() < risk * _calm_for / 60.0:
+		var best: int = -1
+		for n: int in people.size():
+			if _at[n] >= 0 and n != busy and stall_of(n) < 0 and reactions[n].temper > TEMPTED and reactions[n].is_calm() and _helps[n] == null and _brawls[n] == null and _binds[n] == null and reactions[n].wounded == null \
+					and people[n].global_position.distance_to(player.global_position) < 28.0 and (best < 0 or reactions[n].temper > reactions[best].temper):
+				best = n
+		if best >= 0:
+			mug(best)
+
+
+## This one is after the player's money from now on.
+func mug(n: int) -> void:
+	_robs = n
+	if _has_blade(n, CARRIES):
+		Panga.give(people[n], true)
+	mugger = Mugger.begin(reactions[n], player, ways, n + _at[n] * 17)
+	mugger.hits.connect(func(much: float, there: Vector3) -> void: hits_back.emit(much, there))
+	mugger.draws.connect(_drawn.bind(n))
+	mugger.shouts.connect(func(words: String) -> void:
+		FaceLife.of(people[n]).say(words)
+		shouts.emit(words))
+	mugger.gives_back.connect(func(much: int) -> void: paid_back.emit(much))
+
+
+## Who is asking for the player's money just now, or null.
+func asking() -> Person:
+	return people[_robs] if _robs >= 0 and mugger.is_asking() else null
+
+
+func _done_robbing() -> void:
+	var n: int = _robs
+	mugger.stop()
+	mugger = null
+	_robs = -1
+	_calm_for = PEACE
+	Panga.forget(people[n])
+	_returns[n] = true
 
 
 ## The player has taken something from the table of this one, who does about it what they are like.
@@ -341,7 +408,7 @@ func healer_near(at: Vector3) -> int:
 	var best: int = -1
 	var least: float = HEALS
 	for n: int in people.size():
-		if _at[n] < 0 or n == busy or not reactions[n].is_calm() or _keepers[n] != null or _brawls[n] != null or _helps[n] != null or _binds[n] != null or reactions[n].wounded != null:
+		if _at[n] < 0 or n == busy or n == _robs or not reactions[n].is_calm() or _keepers[n] != null or _brawls[n] != null or _helps[n] != null or _binds[n] != null or reactions[n].wounded != null:
 			continue
 		var away: float = people[n].global_position.distance_to(at)
 		if away < least:
@@ -371,6 +438,8 @@ func is_robbed() -> bool:
 
 ## The thief is taken: everybody goes back to their place.
 func settle() -> void:
+	if _robs >= 0:
+		_done_robbing()
 	for n: int in _keepers.size():
 		if _keepers[n] != null:
 			_keepers[n].stop()
@@ -413,7 +482,7 @@ func _helper_for(at: Vector3) -> int:
 	var best: int = -1
 	var least: float = HELPS
 	for n: int in people.size():
-		if _at[n] < 0 or n == busy or _helps[n] != null or _brawls[n] != null or not reactions[n].is_calm() or _posts[_at[n]].has("stall"):
+		if _at[n] < 0 or n == busy or n == _robs or _helps[n] != null or _brawls[n] != null or not reactions[n].is_calm() or _posts[_at[n]].has("stall"):
 			continue
 		var away: float = people[n].global_position.distance_to(at)
 		if away < least and reactions[n].way_to(at) != Vector3.INF:
@@ -464,6 +533,14 @@ func _live(n: int, delta: float, eye: Vector3) -> void:
 		else:
 			one.step(delta, _binds[n].wish() if stall_of(n) < 0 else Vector3.ZERO, null, _binds[n].face())
 			return
+	if n == _robs:
+		if mugger.does == Mugger.Does.FOLLOWS and risk <= 0.0:
+			mugger.stop() # the player is busy now, or has nothing
+		mugger.step(delta)
+		one.step(delta, mugger.wish(), null, mugger.face())
+		if mugger.over:
+			_done_robbing()
+		return
 	if _keepers[n] != null:
 		var keeper: Keeper = _keepers[n]
 		keeper.step(delta)

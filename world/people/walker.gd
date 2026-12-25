@@ -74,6 +74,11 @@ func place(at: Vector3, face: Vector3) -> void:
 	reset_physics_interpolation()
 
 
+## m/s over the ground.
+func gait_now() -> float:
+	return Vector2(velocity.x, velocity.z).length()
+
+
 func _physics_process(delta: float) -> void:
 	var deep: float = float(depth_at.call(global_position)) if depth_at.is_valid() else 0.0
 	swimming = deep > -FLOAT + 0.05 and global_position.y < FLOAT + 0.15
