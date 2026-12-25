@@ -114,7 +114,7 @@ func _ready() -> void:
 	quit_button = _action(column, "Quit")
 	quit_button.pressed.connect(func() -> void: quit_requested.emit())
 
-	if MapCatalog.info(map_id) == null:
+	if not map_buttons.has(map_id):
 		map_id = MapCatalog.MAI_MAHIU
 	if not skill_buttons.has(skill):
 		skill = &"normal"

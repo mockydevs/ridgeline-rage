@@ -143,3 +143,14 @@ func test_open_cancel_apply_and_ride() -> void:
 	check(Engine.max_fps == original, "previous frame cap restored")
 	await tree.process_frame
 	await tree.physics_frame
+
+
+func test_panel_clamps_out_of_range_options() -> void:
+	var bad := GraphicsSettings.new()
+	bad.preset = 99
+	bad.limit = 777
+	var panel := GraphicsPanel.new(bad, "")
+	tree.root.add_child(panel)
+	check(panel.quality[panel.quality.size() - 1].button_pressed, "out-of-range preset clamped")
+	check(panel.caps[0].button_pressed, "unknown frame limit falls back to first cap")
+	panel.free()
