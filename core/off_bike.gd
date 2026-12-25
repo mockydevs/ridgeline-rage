@@ -116,6 +116,8 @@ func _put_by(stand: Transform3D) -> void:
 ## One physics step while off the bike.
 func step(delta: float) -> void:
 	foot.step(delta)
+	if _ride.shooting != null:
+		_ride.shooting.step(delta, foot if boarding == null and walk == null else null)
 	if boarding != null:
 		if boarding.step(delta) or foot.input.act:
 			_finish()
@@ -143,6 +145,8 @@ func follow(delta: float) -> void:
 	if boarding != null:
 		_ride._rider.call(&"update_pose", delta)
 	foot.follow(delta)
+	if _ride.shooting != null:
+		_ride.shooting.follow(delta)
 
 
 ## Leans the bike and its parts as they are now.

@@ -50,6 +50,11 @@ func reset() -> void:
 	_has_aim = false
 
 
+## Whether no blow has a hand or foot off the bike just now.
+func idle() -> bool:
+	return _saved.is_empty()
+
+
 ## Changes intent for this solve. Call restore() after it.
 func apply(intent: RiderPose.Intent, mounts: RiderPose.Mounts, pose: RiderPose, figure_at: Transform3D,
 		delta: float) -> void:

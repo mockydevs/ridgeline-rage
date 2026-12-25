@@ -55,6 +55,12 @@ var rival_skill: StringName = &"normal"
 var catch_up: bool = false ## the rivals' small help to whoever is far behind, on in the game
 var off: OffBike ## the player off the bike, in a free ride
 var map: RideMap
+var tricks: RideTricks
+var shooting: ShootingRange ## in the test park
+var weather: RideWeather ## null where another session has the world
+var ambience: WorldAmbience
+var jobs: RideJobs ## people with something to be carried; null in a race
+var story := StoryBook.new() ## what has been seen and heard on the way
 var park: ParkDress ## null outside the national parks
 var tracker: TrailTracker ## progress down the trail; null on a map without one
 var race: RivalRace ## null in a free ride
@@ -117,7 +123,11 @@ class PauseMenu extends CanvasLayer:
 	signal garage_requested
 	signal quit_requested
 	signal menu_requested
+	signal roadbook_requested
+	signal job_requested
 
+	var roadbook_button: Button
+	var job_button: Button ## shown where there are jobs
 	var _resume: Button
 	var menu_button: Button
 	var garage_button: Button
@@ -150,6 +160,12 @@ class PauseMenu extends CanvasLayer:
 		garage_button = _button("Garage")
 		garage_button.pressed.connect(func() -> void: garage_requested.emit())
 		column.add_child(garage_button)
+		job_button = _button("Go to a job")
+		job_button.pressed.connect(func() -> void: job_requested.emit())
+		column.add_child(job_button)
+		roadbook_button = _button("Roadbook")
+		roadbook_button.pressed.connect(func() -> void: roadbook_requested.emit())
+		column.add_child(roadbook_button)
 		quit_button = _button("Quit")
 		quit_button.pressed.connect(func() -> void: quit_requested.emit())
 		column.add_child(quit_button)
@@ -160,6 +176,18 @@ class PauseMenu extends CanvasLayer:
 	func open() -> void:
 		visible = true
 		_resume.grab_focus()
+
+	## The story so far, in place of this menu until it is closed.
+	func read(story: StoryBook) -> void:
+		var panel := RoadbookPanel.new(story)
+		panel.process_mode = Node.PROCESS_MODE_ALWAYS
+		visible = false
+		add_sibling(panel)
+		panel.back_button.grab_focus()
+		panel.closed.connect(func() -> void:
+			panel.queue_free()
+			story.keep()
+			open())
 
 	func _unhandled_input(event: InputEvent) -> void:
 		if not visible:
@@ -199,6 +227,8 @@ func _ready() -> void:
 	_hud = RideHud.new()
 	add_child(_hud)
 	_build_overlay()
+	tricks = RideTricks.new()
+	add_child(tricks)
 	off = OffBike.new(self)
 	add_child(off)
 	_crash_target = Node3D.new()
@@ -211,12 +241,39 @@ func _ready() -> void:
 	if map.has_trail():
 		_prepare_trail()
 	# Cars and lorries on maps with roads; fewer of them in a race.
+	if profile != null and not profile.path.is_empty():
+		story.open()
+	if over == null:
+		_add_air()
+	if map.info.id == MapCatalog.TEST_PARK and start_mode != &"race":
+		shooting = ShootingRange.new(self)
+		add_child(shooting)
+	var page: String = story.arrive(map.info.id)
+	if start_mode != &"race":
+		if not page.is_empty():
+			_flash("New page in your roadbook: “%s”" % page)
+		jobs = RideJobs.new(self, story)
+		add_child(jobs)
 	var traffic: Traffic = Traffic.for_map(map, 0.5 if start_mode == &"race" else 1.0, 1, start_mode == &"race")
 	if traffic != null:
 		add_child(traffic)
 		_traffic = traffic
 		if race != null:
 			race.traffic = traffic
+
+
+## The weather and the sounds of the place.
+func _add_air() -> void:
+	weather = RideWeather.new(map.node, &"rift", hash([Time.get_date_string_from_system(), map.info.id]))
+	add_child(weather)
+	ambience = WorldAmbience.new()
+	ambience.name = "Ambience"
+	add_child(ambience)
+	var lines: Array = []
+	if map.node.has_method(&"roads"):
+		for road: Dictionary in map.node.call(&"roads"):
+			lines.append(road["points"])
+	ambience.setup(lines, [], map.info.half_extent)
 
 
 func _prepare_trail() -> void:
@@ -325,6 +382,8 @@ func spawn_bike(p_build: BikeBuild) -> void:
 	_add_extras(build.effective_look())
 	PadRumble.watch(Fighter.attach(bike, _rider as RiderFigure))
 	_place(carry)
+	if jobs != null:
+		jobs.new_bike()
 	if race != null:
 		race.set_player(bike)
 
@@ -433,6 +492,7 @@ func set_paused(value: bool) -> void:
 	if value:
 		_pause_menu.garage_button.visible = not garage_requested.get_connections().is_empty()
 		_pause_menu.menu_button.visible = not menu_requested.get_connections().is_empty()
+		_pause_menu.job_button.visible = jobs != null and not jobs.jobs().is_empty()
 		_pause_menu.open()
 	else:
 		_pause_menu.visible = false
@@ -452,10 +512,10 @@ func sync_visual() -> void:
 		_visual.global_transform = bike.global_transform
 		return
 	var t: float = Engine.get_physics_interpolation_fraction()
-	_visual.global_transform = bike.get_global_transform_interpolated()
+	_visual.global_transform = tricks.turn(bike.get_global_transform_interpolated())
 	var prev: PackedFloat32Array = _pose_previous
 	var cur: PackedFloat32Array = _pose_current
-	_visual.pose(lerpf(prev[0], cur[0], t), lerpf(prev[1], cur[1], t), lerpf(prev[2], cur[2], t),
+	_visual.pose(lerpf(prev[0], cur[0], t) + tricks.bar_turn(), lerpf(prev[1], cur[1], t), lerpf(prev[2], cur[2], t),
 			lerp_angle(prev[3], cur[3], t), lerp_angle(prev[4], cur[4], t))
 
 
@@ -468,6 +528,8 @@ func _physics_process(delta: float) -> void:
 		bike.input = _current_input
 		off.step(delta)
 		return
+	if shooting != null and shooting.armed():
+		shooting.give_back()
 	_pose_previous = _pose_current
 	_pose_current = _pose_now()
 	# Sampled once, before this step's integration reads it.
@@ -484,6 +546,12 @@ func _physics_process(delta: float) -> void:
 		stop.steer = _current_input.steer
 		stop.take_lamps(_current_input)
 		_current_input = stop
+	var held: bool = _current_input.trick
+	var way: Vector2 = _current_input.trick_way
+	tricks.take(_current_input, bike)
+	tricks.step(delta, bike, held, way)
+	if jobs != null:
+		jobs.step(delta)
 	bike.input = _current_input
 	if off.asked(_current_input) and off.step_off():
 		return
@@ -509,10 +577,13 @@ func _process(delta: float) -> void:
 	_update_extras(delta)
 	if bike == null:
 		return
+	if jobs != null:
+		jobs.follow(delta)
 	if _race_hud != null:
 		_race_hud.show_race(race, delta, _hud.help_panel.get_rect().end.y)
 	_hud.show_state(bike.get_state(), _current_input.throttle, _current_input.front_brake, _surface_id())
 	_hud.show_lamps(_visual.lights)
+	tricks.show(delta)
 	_hint.visible = bike.is_crashed
 	_fade_message(delta)
 	_hint.text = "Backspace / Back to skip" if crash_stage == Crash.RECOVERING else "Backspace / Back to get up"
@@ -853,7 +924,18 @@ func _build_overlay() -> void:
 	_pause_menu.resume_requested.connect(set_paused.bind(false))
 	_pause_menu.garage_requested.connect(func() -> void: garage_requested.emit())
 	_pause_menu.quit_requested.connect(_quit)
+	_pause_menu.roadbook_requested.connect(func() -> void: _pause_menu.read(story))
+	_pause_menu.job_requested.connect(go_to_job)
 	_pause_menu.menu_requested.connect(func() -> void: menu_requested.emit())
+
+
+## Puts the bike beside whoever waits with the next job.
+func go_to_job() -> void:
+	set_paused(false)
+	var job: MissionDef = jobs.next_start() if jobs != null else null
+	if job == null:
+		return
+	_place(jobs.spot_of(job))
 
 
 func _quit() -> void:
@@ -878,6 +960,8 @@ func _add_extras(look: BikeLook) -> void:
 	if rider_script != null:
 		_rider = _add_extra(rider_script, "Rider")
 		_rider.call(&"setup", bike, _visual)
+		if "trick" in _rider:
+			_rider.set("trick", tricks.pose)
 		if _rider.has_signal(&"recovered"):
 			_rider.connect(&"recovered", _on_recovered)
 		_dress_rider()

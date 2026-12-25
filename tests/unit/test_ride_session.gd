@@ -128,7 +128,6 @@ func test_reset_after_crash_gives_upright_bike_near_safe_spot() -> void:
 func test_switching_all_bikes_works_and_leaks_no_nodes() -> void:
 	var session: RideSession = await _load_session()
 	await tree.physics_frame
-	var baseline: int = int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT))
 	var models: Array[BikeModel] = BikeCatalog.bikes()
 	check(models.size() == 12, "expected 12 bikes, found %d" % models.size())
 	for model: BikeModel in models:
@@ -138,13 +137,14 @@ func test_switching_all_bikes_works_and_leaks_no_nodes() -> void:
 		check(session.bike.get_node_or_null("Visual") is BikeVisual, "%s has no visual" % model.id)
 		check(session.bike.front_wheel.contact or session.bike.rear_wheel.contact,
 			"%s not on the ground after switching" % model.id)
-	# Cycle twice more to catch leaks that only show up on the second pass.
+	# Counted from here: the first pass may still make things that are kept, such as a sound player.
+	var baseline: int = int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT))
 	for model: BikeModel in models:
 		session.spawn_bike(BikeBuild.for_model(model))
 		await tree.physics_frame
 		await tree.physics_frame
 	var after: int = int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT))
-	print("  nodes: %d before, %d after 24 switches" % [baseline, after])
+	print("  nodes: %d before, %d after 12 more switches" % [baseline, after])
 	check(after == baseline, "node count went from %d to %d" % [baseline, after])
 	await _end(session)
 
@@ -182,7 +182,7 @@ func test_zones_place_bike_on_the_ground() -> void:
 	var session: RideSession = await _load_session()
 	_script(session)
 	var count: int = _park_of(session).zones().size()
-	check(count == 7, "expected 7 zones, found %d" % count)
+	check(count == 10, "expected 10 zones, found %d" % count)
 	for index: int in count:
 		session.teleport_zone(index)
 		for i: int in 60:

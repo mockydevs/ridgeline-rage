@@ -45,6 +45,7 @@ static func _register_actions() -> void:
 	_add_action(&"ride_attack_left", [_key(KEY_Q), _button(JOY_BUTTON_LEFT_SHOULDER)])
 	_add_action(&"ride_attack_right", [_key(KEY_E), _button(JOY_BUTTON_RIGHT_SHOULDER)])
 	_add_action(&"ride_block", [_key(KEY_F), _button(JOY_BUTTON_B)])
+	_add_action(&"ride_trick", [_key(KEY_G), _button(JOY_BUTTON_Y)])
 	_add_action(&"ride_lamp", [_key(KEY_L), _button(JOY_BUTTON_RIGHT_STICK)])
 	_add_action(&"ride_indicate_left", [_key(KEY_Z), _button(JOY_BUTTON_X)])
 	_add_action(&"ride_indicate_right", [_key(KEY_C), _button(JOY_BUTTON_Y)])
@@ -77,6 +78,8 @@ func sample(dt: float) -> RiderInput:
 	out.weight = clampf(weight_stick, -1.0, 1.0) if weight_stick != 0.0 else _weight_ramp
 	_weight_ramp = out.weight
 
+	out.trick = Input.is_action_pressed(&"ride_trick")
+	out.trick_way = Vector2(out.steer, -out.weight)
 	out.gear_up = _one_shot(&"ride_gear_up")
 	out.gear_down = _one_shot(&"ride_gear_down")
 	out.reset = _one_shot(&"ride_reset")

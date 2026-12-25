@@ -1,0 +1,28 @@
+[gd_resource type="Resource" script_class="TrickDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://tricks/trick_def.gd" id="1_td"]
+
+[resource]
+script = ExtResource("1_td")
+id = &"can_can"
+display_name = "Can-Can"
+tier = "medium"
+direction = Vector2(-0.707107, -0.707107)
+min_air_time = 0.9
+phase_out_s = 0.22
+phase_back_s = 0.22
+base_points = 220.0
+points_per_second = 270.0
+bike_weight_bonus = 0.3
+key_poses = Array[Dictionary]([{
+"bar_turn_deg": 8.0,
+"bike_whip_deg": -8.0,
+"left_foot": Vector3(0, 0, 0),
+"left_hand": Vector3(0, 0, 0),
+"pelvis_offset": Vector3(-0.14, 0.14, 0.06),
+"phase": "hold",
+"right_foot": Vector3(-0.46, 0.18, 0.12),
+"right_hand": Vector3(0, 0, 0),
+"torso_pitch_deg": -10.0,
+"torso_roll_deg": -14.0
+}])
