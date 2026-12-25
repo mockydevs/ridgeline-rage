@@ -627,6 +627,11 @@ static func _far_lines(half: float, low: float) -> PackedFloat32Array:
 	return lines
 
 
+## The light in the shade: this much of it comes from the sky, the rest from the sunny ground about.
+const SKY_SHARE: float = 0.6
+const SUNNY_GROUND := Color(1.0, 0.86, 0.64)
+
+
 ## TimeOfDay finds these by name: Sky, Sun and SunDisc.
 static func build_sky(map: Node3D, look: Dictionary) -> void:
 	var haze: Dictionary = look["haze"]
@@ -647,6 +652,9 @@ static func build_sky(map: Node3D, look: Dictionary) -> void:
 	environment.sky = sky
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	environment.ambient_light_energy = 0.95
+	# Grass and leaves in the shade are lit by the sunny ground round them too, not by the sky alone.
+	environment.ambient_light_color = SUNNY_GROUND
+	environment.ambient_light_sky_contribution = SKY_SHARE
 	environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	environment.tonemap_white = 6.0
 	# Soft shade where things meet, and a little glow round whatever is brighter than the picture can show.
