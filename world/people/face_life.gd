@@ -54,7 +54,7 @@ func say(words: String, line: StringName = &"") -> void:
 		voice.stop()
 	if line == &"":
 		return
-	_pace = 0.92 + 0.16 * float(hash(person.looks_like.trim_suffix("_b")) % 100) / 100.0
+	_pace = 0.92 + 0.16 * float(hash(Person.figure(person.looks_like)) % 100) / 100.0
 	_speaks = Spoken.seconds(line) / _pace
 	var who: StringName = &"woman" if person.looks_like.begins_with("woman") else &"man"
 	var recording: String = "res://assets/audio/" + Spoken.file_name(line, who)

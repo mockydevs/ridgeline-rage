@@ -70,7 +70,7 @@ func test_soda_dance_and_evening() -> void:
 	await _frames(5)
 	check(not lake.offer().is_empty() and lake.offer()[0] == &"soda", "at the bar: %s" % [lake.offer()])
 	var had: int = lake.money
-	var guest: Vector3 = lake.folk.people[BeachClub.PLACES.size() - 1].global_position
+	var guest: Vector3 = lake.folk.people[BeachClub.guests() - 1].global_position
 	await _press(lake)
 	check(lake.money == had - LakeSession.SODA, "a soda")
 	# Whoever sits there can still be talked to, from close by.
@@ -106,7 +106,7 @@ func test_guests_stand_free() -> void:
 	var space: PhysicsDirectSpaceState3D = lake.get_world_3d().direct_space_state
 	await _frames(2)
 	var folk: Townsfolk = lake._beach.folk
-	for n: int in BeachClub.PLACES.size() - BeachClub.SITS:
+	for n: int in BeachClub.guests() - BeachClub.SITS:
 		var query := PhysicsShapeQueryParameters3D.new()
 		var body := CapsuleShape3D.new()
 		body.radius = 0.2
@@ -115,8 +115,8 @@ func test_guests_stand_free() -> void:
 		query.transform = Transform3D(Basis.IDENTITY, folk.people[n].global_position + Vector3.UP * 0.95)
 		check(space.intersect_shape(query, 1).is_empty(), "guest %d stands in something" % n)
 	# Only who stands about has something to do with the hands.
-	for n: int in BeachClub.PLACES.size():
-		var stands: bool = n >= BeachClub.DANCERS and n < BeachClub.PLACES.size() - BeachClub.SITS
+	for n: int in BeachClub.guests():
+		var stands: bool = n >= BeachClub.DANCERS and n < BeachClub.guests() - BeachClub.SITS
 		check(folk.people[n].motion.pastime.allowed == stands, "gestures of guest %d" % n)
 	var asked: int = BeachClub.DANCERS
 	var dancer: Dancer = Dancer.of(folk.people[asked], lake._beach.beat, asked)
