@@ -92,6 +92,8 @@ func reset(seed_: int, lean: float) -> void:
 
 ## A blow at `point` with `impulse` in N s, both in bike space, the trunk hinged at `hips`.
 func hit(point: Vector3, impulse: Vector3, hips: Vector3, speed: float) -> void:
+	if not point.is_finite() or not impulse.is_finite() or not hips.is_finite() or not is_finite(speed):
+		return
 	# A blow level with the hips still throws the trunk about.
 	var arm: Vector3 = point - hips
 	arm.y = maxf(arm.y, 0.3)
@@ -119,6 +121,7 @@ func nudge(way: float) -> void:
 ## `jolt` is a sudden change of the bike's own velocity in bike space; `load_` the g felt upwards.
 func update(dt: float, lean: float, speed: float, jolt: Vector3, load_: float, rough: float,
 		grounded: bool, hips: Vector3) -> void:
+	dt = maxf(dt, 0.0)
 	_clock += dt
 	# The bike is knocked one way and the body carries on the other.
 	var sideways := Vector3(jolt.x, 0.0, jolt.z)
