@@ -301,6 +301,7 @@ func _load_place(id: StringName) -> void:
 	map.add_child(police)
 	police.player = walker
 	police.town = town
+	police.streets = streets
 	town.offended.connect(police.report)
 	town.draws.connect(func() -> void: say("They have a panga! Get away, or keep out of its reach."))
 	town.ways = police.ways
