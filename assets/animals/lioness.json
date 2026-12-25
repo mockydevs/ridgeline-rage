@@ -340,12 +340,12 @@
   ]
  },
  "sources": {
-  "assemble.py": "d547eaeff1a8685d28fd5db77114c170",
+  "assemble.py": "96c8c300b1d1bb4681be9a49948e9a36",
   "build.py": "378cddb1490522f659583b2fd909efa2",
   "checks.py": "08a5d1ebc25dd7e9818529d230bd344a",
   "far.py": "4d728969c2dfab4c7b56859a1f8c5b46",
   "kit.py": "ce44c40e5190ae9eded8c33d1705379d",
-  "lion_coat.py": "466f8c497dcdc07ca3c50268a75660f2",
+  "lion_coat.py": "ae7bd651224649b2da43e1fe2c2f44ea",
   "lion_motion.py": "81a15335d6399ad79fcc038a3dc881a8",
   "lioness.py": "a46ecef4a303d33899bf82c4ac27ecc7",
   "rig.py": "2d4c5acf11cc717d1140345a32d40d22",

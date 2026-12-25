@@ -433,6 +433,62 @@ def join(animal, pieces):
     return np.concatenate(verts), np.concatenate(faces), np.concatenate(part)
 
 
+def fur_colours(animal, coat, obj, part):
+    """What the game's fur and eyes need, on the near level alone (see fur.gdshader). COLOR: r how long
+    the hair is (coat.fur_length, 0 to 1), g 1 on the eyeballs, b and a which way the hair lies in the
+    corner's own tangent space, as x * 0.5 + 0.5. A second set of places (UV2) holds, on the eyeballs,
+    each corner against its eye (coat.eye_frame: toward the outer corner and up, in eyeball radii)."""
+    uv, attr = loop_data(obj, part)
+    corners = np.array([list(f.loop_indices) for f in obj.data.polygons]).ravel()
+    flat = np.zeros((len(corners), attr.shape[2]))
+    at = np.zeros((len(corners), 2))
+    flat[corners] = attr.reshape(-1, attr.shape[2])
+    at[corners] = uv.reshape(-1, 2)
+    p, normal, tangent, sign = flat[:, 0:3], flat[:, 3:6], flat[:, 7:10], flat[:, 10]
+    piece = np.round(flat[:, 6]).astype(int)
+    eye = piece == animal.PARTS.index("eye") if "eye" in animal.PARTS else np.zeros(len(p), bool)
+
+    long = np.zeros(len(p))
+    if hasattr(coat, "fur_length"):
+        long = np.clip(coat.fur_length(p, normal, piece), 0, 1)
+        long[eye] = 0
+        if hasattr(animal, "card_strips"):
+            long[at[:, 1] >= 1 - CARDS] = 0  # the hair cards
+    if hasattr(coat, "fur_flow"):
+        lies = coat.fur_flow(p, normal)
+    elif hasattr(coat, "flow"):
+        lies = coat.flow(p, normal, piece)
+    else:
+        lies = np.tile((0.0, -0.9, -0.45), (len(p), 1))
+    lies = lies - normal * np.einsum("ij,ij->i", lies, normal)[:, None]
+    lies = lies / np.maximum(np.linalg.norm(lies, axis=1), 1e-9)[:, None]
+    other = np.cross(normal, tangent) * np.sign(sign)[:, None]
+
+    if eye.any() and hasattr(coat, "eye_frame"):
+        # on the eyes b and a hold instead the way to the outer corner (the ball's normal holds the rest)
+        u, v, _ = coat.eye_frame(p)
+        outward = np.stack([coat.eye_frame(p + e)[0] - u for e in np.eye(3) * 0.001], 1)
+        lies[eye] = outward[eye] / np.linalg.norm(outward[eye], axis=1)[:, None]
+
+    colour = np.zeros((len(p), 4), np.float32)
+    colour[:, 0] = long
+    colour[:, 1] = eye
+    colour[:, 2] = np.einsum("ij,ij->i", lies, tangent) * 0.5 + 0.5
+    colour[:, 3] = np.einsum("ij,ij->i", lies, other) * 0.5 + 0.5
+    made = obj.data.color_attributes.new("Col", "FLOAT_COLOR", "CORNER")
+    made.data.foreach_set("color", colour.ravel())
+    obj.data.color_attributes.active_color = made
+
+    if eye.any() and hasattr(coat, "eye_frame"):
+        places = np.zeros((len(p), 2), np.float32)
+        places[eye, 0] = u[eye]
+        places[eye, 1] = v[eye]
+        places[:, 1] = 1.0 - places[:, 1]  # the file counts from the top
+        layer = obj.data.uv_layers.new(name="UVMap2")
+        layer.data.foreach_set("uv", places.ravel())
+        obj.data.uv_layers.active_index = 0
+
+
 def run(animal, everything):
     start = time.time()
     coat = importlib.import_module(getattr(animal, "COAT", animal.NAME + "_coat"))
@@ -478,6 +534,7 @@ def run(animal, everything):
         add_cards(animal, mid, "mid")
         verts, faces = build.arrays(near)
         part = np.concatenate([part, np.full(len(verts) - len(part), animal.PARTS.index("mane"))])
+    fur_colours(animal, coat, near, part)
 
     bones = animal.skeleton()
     armature = rig.make_armature(bones)
@@ -545,7 +602,8 @@ def finish(animal, motion, state, start):
                               export_animations=True, export_animation_mode="NLA_TRACKS", export_force_sampling=True,
                               export_optimize_animation_size=True, export_tangents=True, export_normals=True,
                               export_texcoords=True, export_apply=False, export_skins=True, export_all_influences=False,
-                              export_def_bones=False, export_anim_slide_to_zero=True)
+                              export_def_bones=False, export_anim_slide_to_zero=True,
+                              export_vertex_color="ACTIVE", export_all_vertex_colors=False)
     if hasattr(animal, "cards"):
         bend(path, animal)
     if every:
