@@ -96,9 +96,17 @@ func test_the_figure_puts_a_foot_down() -> void:
 		rig.bike.balance.set(&"saving", 1.0)
 		rig.bike.balance.set(&"saving_side", float(side))
 		# The figure has to pass the save on from the bike to the pose.
-		rig.figure.update_pose(1.0 / 60.0)
-		solve_alone.call()
 		var down: int = 0 if side < 0 else 1
+		var last: Vector3 = riding[down]
+		var fastest: float = 0.0
+		for i: int in 18:
+			rig.figure.update_pose(1.0 / 60.0)
+			solve_alone.call()
+			var now: Vector3 = rig.figure.pose.sole_point(down)
+			fastest = maxf(fastest, now.distance_to(last) * 60.0)
+			last = now
+		# Quick, but a leg that swings: all the way in one frame would be 9 m/s and more.
+		check(fastest > 1.5 and fastest < 7.0, "side %d: the foot goes down at %.1f m/s" % [side, fastest])
 		var sole: Vector3 = rig.figure.global_transform * rig.figure.pose.sole_point(down)
 		var height: float = sole.y - rig.bike.global_position.y
 		check(height < 0.25, "side %d: the boot is %.2f m up" % [side, height])

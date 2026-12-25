@@ -17,6 +17,9 @@ const FAR_INTERVAL: float = 1.0 / 30.0 ## s between pose updates at detail 2
 const ABSORB_STEP: float = 1.0 / 240.0
 const ABSORB_STIFFNESS: float = 310.0 ## 1/s^2, legs as a spring at about 2.8 Hz
 const ABSORB_DAMPING: float = 19.0 ## 1/s
+const TRUNK_RATE: float = 6.0 ## 1/s, how fast the trunk follows the turning bars
+const TRUNK_LAG: float = 0.08 ## m, the most the elbows make up for
+const STEP_RATE: float = 15.0 ## 1/s, a leg thrown out to catch a fall is down in about a quarter of a second
 const GRAVITY: float = 9.8
 ## How closed the two fingers are that lie on a lever, let out and pulled in.
 const LEVER_OPEN: float = 0.52
@@ -56,6 +59,8 @@ var _compression: Vector2 = Vector2.ZERO
 var _rough: float = 0.0
 var _stand_lag: float = 0.0
 var _absorb_speed: float = 0.0
+var _save_speed: float = 0.0
+var _slow_grips: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO] ## the grips as the trunk follows them
 var _pitch: float = 0.0
 var _pitch_rate: float = 0.0
 var _front_up: float = 0.0 ## s the front wheel has been off the ground with the rear one on it
@@ -438,6 +443,7 @@ func _think(dt: float) -> void:
 		_velocity_age = 0.0
 		_rough = 0.0
 		_absorb_speed = 0.0
+		_save_speed = 0.0
 		_pitch = pitch
 		_pitch_rate = 0.0
 
@@ -562,8 +568,20 @@ func _think(dt: float) -> void:
 
 	# As far as none of these shows, a body lets the bike rock beneath it. Inertia does not wait: no easing.
 	intent.tilt = clampf(pitch, -0.4, 0.4) * (1.0 - intent.wheelie) * (1.0 - intent.climb) * (1.0 - intent.descent) * moving
-	# Already eased by the bike, and nothing while it flies or lies.
-	intent.save = bike.balance.saving * bike.balance.saving_side
+	for hand: int in 2:
+		var grip: Vector3 = _mounts.grips[hand].origin
+		_slow_grips[hand] = grip if snap else grip + ((_slow_grips[hand] - grip) * exp(-TRUNK_RATE * dt)).limit_length(TRUNK_LAG)
+		intent.grip_lag[hand] = _slow_grips[hand] - grip
+	# Nothing while the bike flies or lies. The bike is caught at once, but a leg has weight: it starts and stops softly.
+	var save: float = smoothstep(0.03, 0.4, bike.balance.saving) * bike.balance.saving_side
+	if snap:
+		intent.save = save
+	else:
+		var swings: int = ceili(dt / ABSORB_STEP)
+		for i: int in swings:
+			var h: float = dt / swings
+			_save_speed += (STEP_RATE * STEP_RATE * (save - intent.save) - 2.0 * STEP_RATE * _save_speed) * h
+			intent.save = clampf(intent.save + _save_speed * h, -1.0, 1.0)
 	intent.upright = _upright * (1.0 - intent.stand)
 	intent.world_up = basis_.transposed() * Vector3.UP
 	_react(dt, lean, speed, load_, airborne)
