@@ -14,6 +14,7 @@ const GOODS: Array[Array] = [
 	[["a paper of fried omena", 30, 12.0, &"omena"], ["a whole fried tilapia", 150, 45.0, &"tilapia"]],
 	[["a fresh set of clothes", 150, 0.0, &"clothes"]],
 ]
+const SNATCHED: PackedInt32Array = [0, 1, 0, 1, 0] ## what a thief takes from each kind of stall
 const PRAISE: Array[String] = ["Picked this morning.", "Sweet as sugar, you will see.", "From my own shamba.", "Out of the lake at dawn.", "It looks as if made for you."]
 
 var kind: int
