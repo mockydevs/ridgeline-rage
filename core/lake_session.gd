@@ -262,6 +262,14 @@ func _new_boat(paint: int) -> Boat:
 	return boat
 
 
+## For good: a boat of the police that nobody needs any more.
+func _end_boat(boat: Boat) -> void:
+	(_wakes[boat] as Node).queue_free()
+	for of_boat: Dictionary in [_models, _wakes, _sounds, _bows]:
+		of_boat.erase(boat)
+	boat.queue_free()
+
+
 func _water(at: Vector3) -> float:
 	if map == null or map.water_depth(at) <= 0.0:
 		return -INF
@@ -333,6 +341,9 @@ func _load_place(id: StringName) -> void:
 	if roads != null:
 		roads.free()
 		roads = null
+	var hunted: bool = police != null and is_instance_valid(police) and police.hunted
+	if police != null and is_instance_valid(police):
+		police.pursuit.end()
 	if map != null:
 		remove_child(map)
 		map.free()
@@ -365,6 +376,10 @@ func _load_place(id: StringName) -> void:
 	police.player = walker
 	police.town = town
 	police.streets = streets
+	police.hunted = hunted # their face is known all round the lake
+	police.pursuit.new_boat = _new_boat.bind(BoatModel.POLICE)
+	police.pursuit.end_boat = _end_boat
+	police.pursuit.depth = map.water_depth
 	town.offended.connect(police.report)
 	town.draws.connect(func() -> void: say("They have a panga! Get away, or keep out of its reach."))
 	town.ways = police.ways
@@ -2008,11 +2023,13 @@ func _before(reach: float, wide: float) -> Person:
 
 
 func _arrested() -> void:
-	if mode == Mode.WALK:
+	if mode == Mode.WALK or mode == Mode.DRIVE:
 		mode = Mode.BUSY
 		var fine: int = FINES * maxi(police.alarm.level, 1)
 		say("You are under arrest." if stolen.is_empty() else "You are under arrest. What you took goes back.")
 		_give_back()
+		hire.throttle = 0.0
+		hire.steer = 0.0
 		await get_tree().create_timer(ARREST).timeout
 		_carried_home("The police took you to the station", "You paid a fine of %d shillings.", fine)
 
@@ -2105,6 +2122,8 @@ func _see_doctor() -> void:
 
 
 func _carried_home(words: String, bill: String = "The clinic cost %d shillings.", cost: int = CARE) -> void:
+	var from: Vector3 = police.at() if police != null else walker.global_position
+	var rode: bool = mode == Mode.ROAD
 	mode = Mode.BUSY
 	_let_go()
 	_wound = 0.0
@@ -2123,12 +2142,15 @@ func _carried_home(words: String, bill: String = "The clinic cost %d shillings."
 	money -= paid
 	# Whoever is hurt wakes up at the nearest public hospital, where the town has one.
 	var services := map.get_node_or_null(^"Services") as TownServices
-	var ward: Dictionary = services.nearest("hospital", map.to_local(walker.global_position), "public") if services != null and bill.begins_with("The clinic") else {}
+	var ward: Dictionary = services.nearest("hospital", map.to_local(from), "public") if services != null and bill.begins_with("The clinic") else {}
 	if not ward.is_empty():
 		words += ".\n%s" % ward["title"]
 		bill = "The hospital cost %d shillings."
 	_black_text.text = words
 	await _fade(1.0)
+	if rode:
+		# Their bike or car was brought back to where it always stands.
+		_show_parked()
 	_moor(hire, "hire")
 	vitals.restore()
 	Wounded.clear(walker.person)
@@ -2247,7 +2269,7 @@ func _take_gun() -> void:
 			police.hears_shot(walker.global_position)
 	var which: StringName = police.take_gun(officer)
 	gun.take(which, 24 if which == &"service_pistol" else 60)
-	say("You have a police gun. A special unit is coming, and they will shoot. Run, swim, or find a boat.")
+	say("You have a police gun. A special unit is coming, and they will shoot. Run, swim, ride, or find a boat.")
 
 
 ## The gun in the hand, once a physics step. Whether there is one.
@@ -2292,12 +2314,18 @@ func _bullet_meets(who: Person, from: Vector3, way: Vector3, damage: float) -> v
 
 ## A bullet of the special unit.
 func _shot_at(damage: float, from: Vector3) -> void:
-	if mode != Mode.WALK or vitals.is_down():
+	if not mode in [Mode.WALK, Mode.DRIVE, Mode.ROAD] or vitals.is_down():
 		return
+	if mode == Mode.ROAD and parked.called() == "car":
+		damage *= 0.45 # most of it stays in the doors
 	vitals.hit(damage)
 	_bruises += damage * 0.5
 	_red.modulate.a = 0.34
 	_shake = 0.6
+	if mode != Mode.WALK:
+		if vitals.is_down():
+			_carried_home("You were shot. They took the gun, and brought you to a doctor", "The clinic cost %d shillings.", CARE)
+		return
 	var way: Vector3 = walker.global_position - from
 	way.y = 0.0
 	var here: Vector3 = walker.global_basis.orthonormalized().inverse() * way.normalized()
@@ -2333,6 +2361,7 @@ func _process(delta: float) -> void:
 	wish.look = Vector2.ZERO
 	_clock += delta
 	police.active = mode == Mode.WALK and not walker.swimming
+	police.ride = hire if mode == Mode.DRIVE else (parked.body() if mode == Mode.ROAD and parked.riding else null)
 	_wanted.visible = police.alarm.level > 0
 	_wanted.text = "Wanted  " + "★".repeat(police.alarm.level) + "☆".repeat(Alarm.MOST - police.alarm.level)
 	if mode != Mode.ROAD:
