@@ -9,6 +9,7 @@ import math
 
 from mathutils.bvhtree import BVHTree
 
+import atlas
 import modern
 import modern_cars as cars
 from kit import Mesh, V, table
@@ -256,8 +257,11 @@ class Saloon(modern.Body):
             return V(-p.x, p.y, p.z)
 
         for a, b in zip(cols, cols[1:]):
+            in_arch = self.arch_of((a[0].z + b[0].z) / 2) is not None
             for j in range(len(a) - 1):
                 tag = "gloss" if j < 3 else "paint"
+                if j < 4 and in_arch:  # the wheel wells and their lips: matt, so they never glint
+                    tag = "liner"
                 quad = [a[j], a[j + 1], b[j + 1], b[j]]
                 face(quad, tag)
                 face([mirrored(p) for p in quad[::-1]], tag)
@@ -296,6 +300,22 @@ class Saloon(modern.Body):
         self.mesh = mesh
         self.refresh()
         glazing(self)
+
+    def emit(self):
+        """As Body's, then the wheel wells are read from a matt swatch, high up where no dust is."""
+        liner = [t for t in self.T if t[1] == "liner"]
+        for t in liner:
+            t[1] = "gloss"
+        first, base = len(self.mesh.faces), len(self.mesh.verts)
+        super().emit()
+        mine = {frozenset(base + i for i in ids) for ids, _ in liner}
+        x, y, w, _ = atlas.swatch_box("charcoal")
+        for k in range(first, len(self.mesh.faces)):
+            ids, mat, uvs = self.mesh.faces[k]
+            if frozenset(ids) in mine:
+                self.mesh.faces[k] = (ids, mat, [(x + w * 0.5, y + 2.0)] * len(ids))
+        for t in liner:
+            t[1] = "liner"
 
     def refresh(self):
         self.tree = BVHTree.FromPolygons(self.V, [t[0] for t in self.T])
