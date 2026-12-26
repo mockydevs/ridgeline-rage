@@ -19,8 +19,7 @@ static func for_map(map: RideMap, traffic: Traffic) -> RoadNet:
 	var roads: Array = map.node.call(&"roads")
 	var trails: Array[Curve3D] = []
 	if map.has_trail():
-		trails.append(map.trail())
-		trails.append_array(map.shortcuts())
+		trails.append(map.trail()) # not the shortcuts, which go over cliffs
 	var net := NavNet.new()
 	net.lead(roads, trails, map.height_at)
 	return net if not net.lanes.is_empty() else null
@@ -28,6 +27,7 @@ static func for_map(map: RideMap, traffic: Traffic) -> RoadNet:
 
 func lead(roads: Array, trails: Array[Curve3D], height: Callable) -> void:
 	_height = height
+	sharpest = -0.97 # a car or a bike turns where no lorry would
 	var lines: Array = []
 	for road: Dictionary in roads:
 		var kind := StringName(road["kind"])

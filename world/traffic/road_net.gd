@@ -85,6 +85,7 @@ var node_positions: PackedVector3Array = PackedVector3Array()
 var node_degrees: PackedInt32Array = PackedInt32Array()
 ## Every road piece between junctions as it is driven: {kind, points (the smoothed middle, uncut), ends}.
 var pieces: Array[Dictionary] = []
+var sharpest: float = -0.5 ## cosine of the sharpest turn at a fork that is made at all
 var town: bool = false ## streets of a town rather than roads of the country
 var _height: Callable
 var _cells: Dictionary = {} # Vector2i -> PackedInt32Array of lane id << 16 | point
@@ -299,7 +300,7 @@ func _make_lanes(lines: Array) -> void:
 				if back and node_degrees[node] > 1:
 					continue
 				# Nobody swings a lorry back round the point of a fork: there is another way.
-				if not back and node_degrees[node] > 2 and from.heading(from.length - look).dot(to.heading(look)) < -0.5:
+				if not back and node_degrees[node] > 2 and from.heading(from.length - look).dot(to.heading(look)) < sharpest:
 					continue
 				var link: Lane = _connector(from, to, back)
 				link.node = node

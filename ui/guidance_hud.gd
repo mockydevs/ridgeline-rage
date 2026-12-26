@@ -68,6 +68,9 @@ var turn_arrow: TurnArrow
 var turn_distance_label: Label
 var turn_text_label: Label
 var eta_label: Label
+var beyond_label: Label ## the end of a journey that leads on from here
+var beyond: String = "" ## its name; empty when the destination is in this place
+var beyond_km: int = 0
 var hint_chip: Label
 
 var _root: Control
@@ -157,6 +160,9 @@ func update_view(p_car_pos: Vector3, p_car_forward: Vector3, p_guidance: RouteGu
 		return
 
 	turn_card.visible = true
+	beyond_label.visible = not beyond.is_empty()
+	if beyond_label.visible:
+		beyond_label.text = MapText.fmt(&"country_left", [beyond, beyond_km])
 	var prog: Route.Progress = guidance.progress
 	if guidance.status == &"rerouting":
 		turn_arrow.set_turn(Route.TurnKind.U_TURN, true)
@@ -184,6 +190,8 @@ func update_view(p_car_pos: Vector3, p_car_forward: Vector3, p_guidance: RouteGu
 	turn_arrow.set_turn(next_turn.kind if next_turn != null else Route.TurnKind.STRAIGHT, is_stop)
 	turn_distance_label.text = MapText.distance(dist_to_turn)
 	turn_text_label.text = MapText.turn_label(next_turn)
+	if not beyond.is_empty() and next_turn != null and next_turn.kind == Route.TurnKind.ARRIVE and not is_stop:
+		turn_text_label.text = MapText.fmt(&"country_on_to", [beyond])
 	var rem_d: float = prog.remaining_distance if prog != null else guidance.route.length
 	var rem_t: float = prog.remaining_time_s if prog != null else guidance.route.time_s
 	eta_label.text = MapText.fmt(&"eta_left", [MapText.distance(rem_d), MapText.duration(rem_t)])
@@ -277,6 +285,10 @@ func _build() -> void:
 
 	eta_label = _label(20, Color(0.92, 0.94, 0.96))
 	card_col.add_child(eta_label)
+
+	beyond_label = _label(18, Color("#b4c5ce"))
+	beyond_label.visible = false
+	card_col.add_child(beyond_label)
 
 	_circle_poly.clear()
 	for i: int in 24:

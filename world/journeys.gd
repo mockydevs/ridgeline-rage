@@ -33,7 +33,7 @@ const WAYS: Dictionary = {
 	# One comes in short of the gate, so that it stands ahead.
 	&"nairobi_park_gate": {"from": &"nairobi_park", "end": Vector2(2047.0, -596.0), "inward": 70.0, "to": &"mai_mahiu", "by": &"mai_mahiu_east",
 		"road": "The highway to Limuru and Mai Mahiu", "km": 65},
-	&"hells_gate_east": {"from": &"hells_gate", "end": Vector2(2047.0, -809.0), "to": &"mai_mahiu", "by": &"mai_mahiu_north",
+	&"hells_gate_east": {"from": &"hells_gate", "end": Vector2(2047.0, -809.0), "inward": 80.0, "to": &"mai_mahiu", "by": &"mai_mahiu_north",
 		"road": "The road to Naivasha and the escarpment", "km": 50},
 	# A dual carriageway: one comes in on the other side of it, from the first point of "in" towards the second.
 	&"kisumu_road": {"from": &"kisumu", "end": Vector2(1024.0, 371.0), "in": [Vector2(947.5, 293.0), Vector2(924.4, 265.0)], "to": &"mai_mahiu", "by": &"mai_mahiu_west",

@@ -182,3 +182,18 @@ func _ready_(game: Game) -> void:
 		if not game.busy:
 			return
 	check(false, "the screen never came")
+
+
+func test_the_line_waits_for_somebody_beside_the_road() -> void:
+	var map := RideMap.new(&"mai_mahiu")
+	tree.root.add_child(map.node)
+	var guidance := RouteGuidance.new(NavNet.for_map(map, null))
+	guidance.mode = Route.Mode.OFF_ROAD
+	var start: Transform3D = map.spawn_transform()
+	check(guidance.set_destination_at(Vector3(-736.0, 0.0, 2047.0), start.origin, -start.basis.z, 0.0), "led down the trail")
+	var line: PackedVector3Array = guidance.route.points.duplicate()
+	# Fallen into the bush 40 m from the trail, turning about.
+	for n: int in 40:
+		guidance.update(Vector3(1358.0, 664.0, -1156.0), Vector3.FORWARD.rotated(Vector3.UP, n), 1.0 + n * 0.25)
+	check(guidance.reroute_count == 0 and guidance.route.points == line, "the line stays, %d reroutes" % guidance.reroute_count)
+	map.node.free()

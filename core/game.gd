@@ -218,11 +218,15 @@ func _lead(rides: Node3D, guidance: RouteGuidance) -> void:
 	var to: StringName = Journeys.HARBOUR if Journeys.by_boat(profile.trip_to) else profile.trip_to
 	var at: Vector3 = map.spawn_transform().origin
 	_next = &""
+	var hud: GuidanceHud = rides.get(&"guidance_hud")
+	hud.beyond = ""
 	if profile.place != to:
 		var ways: Array[StringName] = Journeys.plan(profile.place, to, Journeys.side_of(profile.place, rides.call(&"_player_at")), profile.trip_mode)
 		if ways.is_empty():
 			return
 		_next = ways[0]
+		hud.beyond = Journeys.title(profile.trip_to)
+		hud.beyond_km = Journeys.km_of(ways)
 		var end: Vector2 = Journeys.WAYS[_next]["end"]
 		at = map.node.to_global(Vector3(end.x, 0.0, end.y))
 	elif to != profile.trip_to:

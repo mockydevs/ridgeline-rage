@@ -9,6 +9,7 @@ signal route_changed
 const PICK_SNAP_REACH: float = 100.0 ## m: forgiving click radius on the map screen
 const START_SNAP_REACH: float = 120.0 ## m: when the player starts off-road
 const OFF_ROUTE_M: float = 22.0 ## m sideways from the route line before counting as off-route
+const LOST_M: float = 150.0 ## m from the line up to which somebody in the open is led back to it rather than another way
 const OFF_ROUTE_REROUTE_S: float = 0.6 ## s off route before triggering a new search (< 2 s total)
 const WRONG_WAY_REROUTE_S: float = 0.9 ## s going the wrong way before triggering a new search
 const MIN_REROUTE_INTERVAL_S: float = 1.0 ## never more than one automatic search a second
@@ -232,6 +233,11 @@ func update(pos: Vector3, heading: Vector3, now_s: float) -> void:
 	var wrong_long: bool = _wrong_way_since >= 0.0 and (now_s - _wrong_way_since) >= WRONG_WAY_REROUTE_S
 	var cooldown_ok: bool = (now_s - _last_search_s) >= MIN_REROUTE_INTERVAL_S
 
+	# Beside every road, after a fall for one: the line stays where it is, to be found again.
+	if off_long and cooldown_ok and prog.off_route_distance < LOST_M \
+			and finder.snap(pos, Vector3.ZERO, mode, OFF_ROUTE_M).is_empty():
+		off_long = false
+		wrong_long = false
 	if (off_long or wrong_long) and cooldown_ok:
 		status = &"rerouting"
 		reroute_count += 1

@@ -39,6 +39,8 @@ const WORDS: Dictionary = {
 	&"country_controls": {"en": "Click a place or choose it in the list   Drag: move   Wheel: zoom   M: map of this place   Tab: close", "sw": "Bofya mahali au chagua kwenye orodha   Buruta: sogeza   Gurudumu: kuza   M: ramani ya hapa   Tab: funga"},
 	&"country_set": {"en": "Destination: %s. Follow the line on the small map.", "sw": "Unakoenda: %s. Fuata mstari kwenye ramani ndogo."},
 	&"country_take_boat": {"en": "For %s, take a boat from the pier.", "sw": "Kwenda %s, panda mashua gatini."},
+	&"country_on_to": {"en": "On to %s", "sw": "Endelea hadi %s"},
+	&"country_left": {"en": "%s: %d km", "sw": "%s: km %d"},
 	&"country_arrived": {"en": "You have arrived: %s", "sw": "Umefika: %s"},
 	&"distance_m": {"en": "%d m", "sw": "m %d"},
 	&"distance_km": {"en": "%.1f km", "sw": "km %.1f"},
