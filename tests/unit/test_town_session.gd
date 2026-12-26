@@ -234,3 +234,42 @@ func test_who_is_invited_comes_along() -> void:
 	lake.wish.act = true
 	await physics_steps(2)
 	check(lake.date != null and lake.date.number == 0, "the one who was asked")
+
+
+func test_a_blow_ends_a_talk_and_a_trade() -> void:
+	var lake: LakeSession = await _lake()
+	lake._start_talking(0)
+	lake._hit_back(10.0, lake.walker.global_position + Vector3.RIGHT)
+	check(lake.mode == LakeSession.Mode.WALK and lake.talk == null and lake.vitals.health < Vitals.FULL, "the talk is over, and it hurts")
+	lake._start_trading(_seller(lake))
+	lake._shot_at(10.0, lake.walker.global_position + Vector3.RIGHT)
+	check(lake.mode == LakeSession.Mode.WALK and lake.trade == null and lake.town.busy == -1, "so is the trade")
+
+
+func test_nothing_begins_under_attack() -> void:
+	var lake: LakeSession = await _lake()
+	var n: int = _somebody(lake)
+	_beside(lake, lake.town.people[n])
+	lake.town._brawls[n] = Brawler.begin(lake.town.reactions[n], lake.walker, n)
+	lake._start_talking(0)
+	check(lake.talk == null and lake.mode == LakeSession.Mode.WALK, "no talk")
+	lake._start_trading(_seller(lake))
+	check(lake.trade == null and lake.mode == LakeSession.Mode.WALK, "no trade")
+
+
+func test_bleeding_ends_a_dance_and_a_talk() -> void:
+	var lake: LakeSession = await _lake()
+	lake.walker.place(BeachClub.at() * Vector3(0.0, 0.1, -5.0), BeachClub.at().basis * Vector3.FORWARD)
+	await _until(func() -> bool: return lake.club != null, 120)
+	lake._start_dancing(0)
+	_cut(lake)
+	lake.vitals.health = 0.001
+	await physics_steps(3)
+	check(lake.mode != LakeSession.Mode.DANCE and lake.dance == null and not lake.walker.held, "the dance is over")
+	await _home(lake)
+	lake._start_talking(0)
+	_cut(lake)
+	lake.vitals.health = 0.001
+	await physics_steps(3)
+	check(lake.talk == null, "and the talk")
+	await _home(lake)

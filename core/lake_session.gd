@@ -566,6 +566,8 @@ func _meet_traffic(on_foot: bool) -> void:
 
 
 func _run_into(_who: CharacterBody3D, speed: float, way: Vector3) -> void:
+	if speed >= FootMode.HURTS:
+		_say_goodbye()
 	if mode != Mode.WALK or speed < FootMode.HURTS:
 		return
 	walker.velocity += way.normalized() * minf(speed, 6.0) + Vector3.UP * 1.5
@@ -1119,6 +1121,9 @@ func _acquaintance(n: int) -> Acquaintance:
 
 
 func _start_talking(n: int) -> void:
+	if _attacked():
+		say("Not now!")
+		return
 	mode = Mode.TALK
 	walker.wish = Vector3.ZERO
 	if club != null and n < club.dancing():
@@ -1144,6 +1149,9 @@ func _stall_key() -> String:
 
 
 func _start_trading(n: int) -> void:
+	if _attacked():
+		say("Not now!")
+		return
 	if _thief_at.get("%s %d" % [place, town.stall_of(n)], 0.0) > _clock and _thief_looks == plays + outfit:
 		# They know that face.
 		say("You again? Thief!")
@@ -1451,6 +1459,10 @@ func _let_time_pass() -> void:
 
 
 func _start_dancing(n: int) -> void:
+	if _attacked():
+		if n < club.dancing():
+			club.dancers[n].on = true
+		return
 	mode = Mode.DANCE
 	var partner: Person = folk.people[n]
 	# On the dance floor, opposite each other.
@@ -1813,6 +1825,8 @@ func _physics_process(delta: float) -> void:
 			say(_busy_hands())
 	if walker.swimming or not mode in [Mode.WALK, Mode.TALK]:
 		Snack.stop(walker.person)
+	if mode in [Mode.TALK, Mode.DANCE] and _attacked():
+		_say_goodbye()
 	match mode:
 		Mode.TALK:
 			if trade != null:
@@ -2134,8 +2148,36 @@ func _reaches(from: Vector3, ahead: Vector3, reach: float, damage: float) -> boo
 	return true
 
 
+## In Taa Nane, over the lake: the town outside rests, and nothing of it reaches the player.
+func _inside() -> bool:
+	return club != null and club != _beach
+
+
+## Whether somebody is at the player with fists, a blade or a gun.
+func _attacked() -> bool:
+	if town == null or _inside():
+		return false
+	if town.mugger != null and town.mugger.does in [Mugger.Does.DEMANDS, Mugger.Does.FIGHTS]:
+		return true
+	if town._keepers.any(func(one: Keeper) -> bool: return one != null and one.is_after() and _flat(one.one.person.global_position, walker.global_position) < 6.0):
+		return true
+	if town._brawls.any(func(one: Brawler) -> bool: return one != null and not one.over) or not passers._brawls.is_empty():
+		return true
+	if police.officers.any(func(officer: Police.Officer) -> bool: return officer.brawl != null):
+		return true
+	return police.hunted and police.alarm.level > 0 and (police.pursuit.sees or police.officers.any(func(officer: Police.Officer) -> bool: return officer.out and officer.sees))
+
+
+## A talk, a trade or a dance ends at once: back to walking, where one can be hit and hit back.
+func _say_goodbye() -> void:
+	if mode in [Mode.TALK, Mode.DANCE]:
+		_break_off()
+		mode = Mode.WALK
+
+
 ## Somebody in the town hits the player.
 func _hit_back(damage: float, from: Vector3) -> void:
+	_say_goodbye()
 	if mode != Mode.WALK or vitals.is_down():
 		return
 	var way: Vector3 = walker.global_position - from
@@ -2398,7 +2440,7 @@ func _bleed(delta: float) -> void:
 	var before: float = vitals.health
 	vitals.health = minf(vitals.health - DRAINS * cut.wound.bleeds * (0.3 if cut.wound.pressed else 1.0) * delta, Vitals.FULL * (1.0 - cut.wound.lost))
 	_bruises += before - vitals.health # the cut shows itself; no bites all over
-	if mode == Mode.WALK and vitals.health <= 0.0:
+	if mode in [Mode.WALK, Mode.TALK, Mode.DANCE] and vitals.health <= 0.0:
 		_carried_home("You lost too much blood. Somebody carried you to the clinic")
 
 
@@ -2529,6 +2571,7 @@ func _bullet_meets(who: Person, from: Vector3, way: Vector3, damage: float) -> v
 
 ## A bullet of the special unit.
 func _shot_at(damage: float, from: Vector3) -> void:
+	_say_goodbye()
 	if not mode in [Mode.WALK, Mode.DRIVE, Mode.ROAD] or vitals.is_down():
 		return
 	if mode == Mode.ROAD and parked.called() == "car":
