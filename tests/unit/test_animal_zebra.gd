@@ -186,15 +186,19 @@ func test_clips_are_there_and_close() -> void:
 			var length: float = player.get_animation(clip).length
 			check_near(length, float(clips[clip]["seconds"]), 0.002, "%s: %s length" % [kind, clip])
 			var poses: Array = []
-			for seconds: float in [0.0, length]:
+			# A clip that plays once ends in the first pose of the clip that follows it.
+			var once: bool = bool(clips[clip].get("once", false))
+			check((player.get_animation(clip).loop_mode == Animation.LOOP_NONE) == once, "%s: %s loops or not" % [kind, clip])
+			var next: String = clips[clip]["into"] if once else clip
+			for moment: Array in [[next, 0.0], [clip, length]]:
 				# not through play(): a looping clip wraps its end onto its start
-				player.get_animation(clip).loop_mode = Animation.LOOP_NONE
-				_pose_at(kind, clip, seconds)
+				player.get_animation(moment[0]).loop_mode = Animation.LOOP_NONE
+				_pose_at(kind, moment[0], moment[1])
 				var list: Array[Transform3D] = []
 				for bone: int in skeleton.get_bone_count():
 					list.append(skeleton.get_bone_global_pose(bone))
 				poses.append(list)
-			player.get_animation(clip).loop_mode = Animation.LOOP_LINEAR
+			player.get_animation(next).loop_mode = Animation.LOOP_LINEAR
 			var worst: float = 0.0
 			for bone: int in skeleton.get_bone_count():
 				worst = maxf(worst, poses[0][bone].origin.distance_to(poses[1][bone].origin))

@@ -43,6 +43,7 @@ const HAIRDOS: Dictionary = {"afro": "dense_curls", "puffs": "dense_curls", "box
 ## Hair as it grows is nearly black; these have theirs lighter.
 const TINTS: Dictionary = {"woman": Color(1.7, 1.55, 1.5), "woman3": Color(1.15, 1.05, 1.0), "woman5": Color(2.3, 1.4, 0.95), "woman6": Color(1.9, 1.55, 1.35), "woman7": Color(1.45, 1.2, 1.1), "man3": Color(1.25, 1.1, 1.0), "man5": Color(2.3, 2.15, 2.0),
 	"woman_c": Color(0.8, 0.77, 0.77), "woman3_c": Color(2.3, 1.35, 0.85), "woman5_c": Color(3.2, 0.8, 0.7)}
+const SMALL: Dictionary = {&"Teeth": 9.0, &"Lashes": 9.0, &"Eyes": 30.0} ## part -> m to which it is drawn
 const TURNS: int = 8 ## poses a frame, of people who are not close by
 const LIMBS: Array[Array] = [["LeftUpperLeg", "LeftLowerLeg", "LeftFoot", "LeftToes", "LeftUpperArm", "LeftLowerArm", "LeftHand"],
 	["RightUpperLeg", "RightLowerLeg", "RightFoot", "RightToes", "RightUpperArm", "RightLowerArm", "RightHand"]]
@@ -151,6 +152,11 @@ func setup_as(called: String, jacket: bool = false) -> void:
 			part.material_override = _hair_look(called)
 			HairSwing.new().setup(part, _skeleton, hair)
 		part.visible = jacket or part.name != &"Jacket"
+		if SMALL.has(part.name):
+			# Too small for a shadow, and from further off nobody can tell whether they are there.
+			part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			part.visibility_range_end = SMALL[part.name]
+		part.lod_bias = 0.6 # a head is 62,000 triangles: more than a person at arm's length needs
 		if part.name == &"Crop":
 			# Nobody sees single curls from further away; the skin is painted black there.
 			part.visibility_range_end = 12.0
@@ -369,6 +375,8 @@ func _process(delta: float) -> void:
 		wait = 0.3 if away >= 45.0 or not sitting else 0.05
 	elif away > 7.0 and gait < 0.05 and absf(turning) < 0.05 and motion.drift == Vector3.ZERO and not swimming and not sitting:
 		wait = 0.03 # the feet stay where they are: half the poses are enough
+	elif away > 10.0 and wait == 0.0 and gait < 2.0 and not swimming:
+		wait = 0.03
 	if _late >= wait and (wait == 0.0 or takes_turn(_late, wait, delta)):
 		pose(_late)
 		_late = 0.0

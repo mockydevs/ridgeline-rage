@@ -209,21 +209,25 @@ func _move_hands(pose: Array[Transform3D], delta: float) -> void:
 ## Pose on dry land, and which feet are on the ground (bit 0 left, bit 1 right).
 func _on_land(delta: float) -> Array:
 	_idle += delta
-	var stand: Array[Transform3D] = _player.sample(RiderMotionPlayer.load_motion(&"stand_idle"), _idle, _skeleton)
-	_hang_arms(stand, 1.3)
-	pastime.step(delta, close and _stands and _strides < 0.05 and watch == Vector3.INF and alert < 0.05
-			and drift == Vector3.ZERO and absf(turning) < 0.3 and _water <= 0.0)
-	if pastime.weight > 0.0:
-		pastime.lay(stand, _player, _skeleton, _index)
-	life.led = pastime.weight
-	var boxing: Array[Transform3D] = []
+	# Slower than the slowest walk the steps get shorter, by mixing in standing still.
+	var whole: float = 0.0 if _stands else smoothstep(0.0, 1.0, clampf(_speed / (_pace[0] * 0.8), 0.0, 1.0))
+	var strode: float = maxf(whole, _strides - SETTLE * delta) if delta > 0.0 else whole
 	var boxes: float = smoothstep(0.0, 1.0, fight.weight) if _water <= 0.0 else 0.0
+	pastime.step(delta, close and _stands and _strides < 0.05 and alert < 0.05
+			and drift == Vector3.ZERO and absf(turning) < 0.3 and _water <= 0.0, watch != Vector3.INF)
+	# In full stride nothing of it is seen.
+	var stand: Array[Transform3D] = []
+	if strode < 0.99 or boxes > 0.0:
+		stand = _player.sample(RiderMotionPlayer.load_motion(&"stand_idle"), _idle, _skeleton)
+		_hang_arms(stand, 1.3)
+	if pastime.weight > 0.0 and not stand.is_empty():
+		pastime.lay(stand, _player, _skeleton, _index)
+	life.led = 0.0 if pastime.is_talk() else pastime.weight # who talks looks where they like
+	var boxing: Array[Transform3D] = []
 	if boxes > 0.0:
 		boxing = fight.pose(_player, _skeleton, _mix)
 		stand = _mix(stand, boxing, boxes) if boxes < 1.0 else boxing
-	# Slower than the slowest walk the steps get shorter, by mixing in standing still.
-	var whole: float = 0.0 if _stands else smoothstep(0.0, 1.0, clampf(_speed / (_pace[0] * 0.8), 0.0, 1.0))
-	_strides = maxf(whole, _strides - SETTLE * delta) if delta > 0.0 else whole
+	_strides = strode
 	if _strides < 0.01:
 		return [stand, fight.planted() if _boxes() else 3]
 	var first: int = 0

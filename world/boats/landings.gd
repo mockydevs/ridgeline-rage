@@ -9,6 +9,8 @@ const ALL: Dictionary = {
 		"hire": Vector3(-840.4, 0.0, 468.4), "taxi": Vector3(-862.4, 0.0, 461.1),
 		"route": [Vector3(-896, 0, 449), Vector3(-935, 0, 420), Vector3(-950, 0, 320)],
 		"waiting": Vector3(-846.0, 1.1, 456.0),
+		"clear": [Vector3(-790.4, 467.5, 2.5), Vector3(-788.8, 467.6, 2.0), Vector3(-858.0, 456.0, 3.0), Vector3(-848.0, 452.0, 2.0)], # x, z, m
+		"lane": [Vector2(-790.4, 467.5), Vector2(-858.0, 456.0)], # carried along in "The Green Letter Boat"
 		"fishers": [Vector3(-900, 0, -260), Vector3(-880, 0, 760), Vector3(-760, 0, -600)]},
 	&"homa_bay": {"title": "Homa Bay", "at": Vector2(-31.8, 47.0),
 		"stand": Vector3(9.5, 1.1, -283.0), "way": Vector3(-0.419, 0.0, -0.908),
@@ -43,6 +45,22 @@ static func distance(from: StringName, to: StringName) -> float:
 
 static func fare(from: StringName, to: StringName) -> int:
 	return roundi(distance(from, to) * FARE_KM / 50.0) * 50
+
+
+## Whether people may stand about there: not where a story, a seller or a boat needs the room. at: on the map.
+static func may_stand(id: StringName, at: Vector3, margin: float) -> bool:
+	if not ALL.has(id):
+		return true
+	var flat := Vector2(at.x, at.z)
+	var here: Dictionary = ALL[id]
+	for place: Vector3 in here.get("clear", []):
+		if flat.distance_to(Vector2(place.x, place.y)) < place.z + margin:
+			return false
+	for called: String in ["stand", "waiting"]:
+		if flat.distance_to(Vector2(here[called].x, here[called].z)) < 2.5 + margin:
+			return false
+	var lane: Array = here.get("lane", [])
+	return lane.is_empty() or Geometry2D.get_closest_point_to_segment(flat, lane[0], lane[1]).distance_to(flat) > 1.0 + margin
 
 
 static func berth(id: StringName, which: String) -> Transform3D:

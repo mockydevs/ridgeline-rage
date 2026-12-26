@@ -203,7 +203,7 @@
   "near": 39800,
   "vfar": 180
  },
- "painted": "235514694d160c806720bf07ec77a212",
+ "painted": "d7534b38f731fbfb269c1f0b69861ee0",
  "sizes": {
   "belly_height": 1.181,
   "body_length": 4.496,
@@ -233,16 +233,16 @@
   ]
  },
  "sources": {
-  "assemble.py": "3746b75e5d0ecde2ff16ed1e58703868",
+  "assemble.py": "00e2e265ff7b54ebd6bdf9a1aaeb1aa3",
   "build.py": "eacfc367374f219a4c47ce39c8562923",
-  "checks.py": "f96688418f351ea8e6ab3ffeed28fa41",
+  "checks.py": "e8f2e423cf295d7dd9440aaaa65c68fd",
   "elephant_body.py": "67b768cea9f914bcf22e368eb7492b52",
   "elephant_bull.py": "4b2be85ba1a92f6eaccbb9713ad04bbd",
   "elephant_coat.py": "ec866a8d90963b5896cb8ebcc40930c8",
   "elephant_motion.py": "145be3347e7c0ffc2d918cc55989bad2",
   "far.py": "4d728969c2dfab4c7b56859a1f8c5b46",
   "kit.py": "c138464f274468bda96e7abb13db7f71",
-  "rig.py": "2d4c5acf11cc717d1140345a32d40d22",
+  "rig.py": "50d29cee5fc45be9adc3e1dbd6d00b92",
   "uvlayout.py": "ded911aa8a9d2d32f928522cce7ccd9e"
  },
  "views": {

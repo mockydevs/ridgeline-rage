@@ -65,6 +65,11 @@ func shoved(way: Vector2) -> void:
 	_lean_speed += way
 
 
+## The head goes down once and comes up again; rad/s.
+func nods(much: float) -> void:
+	_glance_speed.y += much
+
+
 ## The head follows something: to the left, down; rad from straight ahead.
 func watches(something: bool, way: Vector2) -> void:
 	_follows = something

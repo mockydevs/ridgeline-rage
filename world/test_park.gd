@@ -84,7 +84,7 @@ float grid_line(vec2 p, float spacing, float width) {
 }
 
 void fragment() {
-	vec3 base = pow(COLOR.rgb, vec3(2.2));
+	vec3 base = pow(max(COLOR.rgb, vec3(0.0)), vec3(2.2));
 	float shade = max(grid_line(world_position.xz, 1.0, 0.0) * 0.12,
 			grid_line(world_position.xz, 10.0, 0.5) * 0.3);
 	ALBEDO = base * (1.0 - shade);

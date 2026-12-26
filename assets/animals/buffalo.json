@@ -173,7 +173,7 @@
   "near": 35900,
   "vfar": 150
  },
- "painted": "afa960c061cd37830c5693bfc89fc664",
+ "painted": "52c47091aa6e8573026f578703577afa",
  "sizes": {
   "belly_height": 0.651,
   "body_length": 2.728,
@@ -203,15 +203,15 @@
   ]
  },
  "sources": {
-  "assemble.py": "3746b75e5d0ecde2ff16ed1e58703868",
+  "assemble.py": "00e2e265ff7b54ebd6bdf9a1aaeb1aa3",
   "buffalo.py": "6aa2d6a71affd2d9b06c3656e665be5d",
   "buffalo_coat.py": "257ce3dc7665353dd0e16c0195e01081",
   "buffalo_motion.py": "93156a1453eb5ea2eceb702d6446dbdf",
   "build.py": "eacfc367374f219a4c47ce39c8562923",
-  "checks.py": "f96688418f351ea8e6ab3ffeed28fa41",
+  "checks.py": "e8f2e423cf295d7dd9440aaaa65c68fd",
   "far.py": "4d728969c2dfab4c7b56859a1f8c5b46",
   "kit.py": "c138464f274468bda96e7abb13db7f71",
-  "rig.py": "2d4c5acf11cc717d1140345a32d40d22",
+  "rig.py": "50d29cee5fc45be9adc3e1dbd6d00b92",
   "sculpt.py": "07c2643c69887ad271d6f8096f862869",
   "uvlayout.py": "ded911aa8a9d2d32f928522cce7ccd9e"
  },
