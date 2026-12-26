@@ -555,10 +555,15 @@ func _show_stalls(first: int) -> void:
 		stall.transform = stalls[n]
 
 
-## One block of dark stone for every leg that would stand over the ground.
+## One block of rough stone for every leg that would stand over the ground.
 func _show_stones() -> void:
 	var stone := StandardMaterial3D.new()
-	stone.albedo_color = Color(0.17, 0.16, 0.15)
+	stone.albedo_texture = load("res://assets/plants/tex_rock.png")
+	stone.normal_enabled = true
+	stone.normal_texture = load("res://assets/plants/tex_rock_normal.png")
+	stone.uv1_triplanar = true
+	stone.uv1_world_triplanar = true
+	stone.uv1_scale = Vector3.ONE * 1.3
 	stone.roughness = 0.95
 	var block := BoxMesh.new()
 	block.material = stone
