@@ -73,7 +73,7 @@ static func will(temper: float, might: float) -> Does:
 
 ## Hit by the thief. Whoever only stood there now fights, or runs.
 func hurt() -> void:
-	if does == Does.FIGHTS:
+	if does == Does.FIGHTS and brawl != null:
 		brawl.hurt()
 	elif _will == Does.CHASES or one.temper > 0.45:
 		_fight()
@@ -121,9 +121,11 @@ func step(delta: float) -> void:
 		if brawl != null:
 			brawl.stop()
 			brawl = null
-		does = Does.FETCHES if does != Does.STARTS else does
+		# Only reset _time when switching to FETCHES; STARTS counts _time down to zero.
+		if does != Does.STARTS:
+			does = Does.FETCHES
+			_time = 0.0
 		_goal = Vector3.INF
-		_time = 0.0
 		return
 	var here: Vector3 = one.person.global_position
 	_looks -= delta
