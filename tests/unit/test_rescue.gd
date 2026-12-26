@@ -164,3 +164,29 @@ func test_patient_stays_in_street_when_rescue_stops_before_ambulance() -> void:
 	check(hurt in medics.gone_called, "patient removed once in ambulance")
 	car.free()
 	root.free()
+
+
+func test_push_to_queries_everybody_once() -> void:
+	var root := Node3D.new()
+	tree.root.add_child(root)
+	var medics := SpyMedics.new()
+	root.add_child(medics)
+	medics.set_process(false)
+	medics._hire()
+	medics._hire()
+	var car := StubCar.new()
+	car.there = false
+	medics.car = car
+	var person := Person.new()
+	root.add_child(person)
+	person.setup(1)
+	var hurt := Reaction.new(person, 1)
+	var r := Rescue.new()
+	root.add_child(r)
+	r.begin(medics, hurt, medics.crew[0], medics.crew[1])
+	r._held = true
+	medics.everybody_calls = 0
+	r._push_to(Vector3(10.0, 0.0, 0.0), Rescue.RUNS, 0.3, 0.016)
+	check(medics.everybody_calls == 1, "expected 1 _everybody() call per _push_to, got %d" % medics.everybody_calls)
+	car.free()
+	root.free()

@@ -416,12 +416,13 @@ func _push_to(to: Vector3, pace: float, near: float, delta: float) -> bool:
 	if Errand.flat(to, here) < near:
 		one.step(delta, -pushes.person.global_basis.z * 0.3, null)
 		return true
-	if _is_blocked() and _waited < PATIENT:
+	var others: PackedVector3Array = _others()
+	if _is_blocked(others) and _waited < PATIENT:
 		_waited += delta
 		one.step(delta, Vector3.ZERO, null)
 		return false
 	_waited = maxf(_waited - delta * 0.5, 0.0)
-	to = _round(here, to)
+	to = _round(here, to, others)
 	if not aboard and Errand.flat(stretcher.global_position, _middle if _middle != Vector3.ZERO else patient.person.global_position) < 2.6:
 		pace = minf(pace, GENTLE)
 	var wish: Vector3 = medics.towards(pushes, to, pace, delta, 1.0)
@@ -449,7 +450,7 @@ func _others() -> PackedVector3Array:
 
 ## The way there, or first to a place on the bow round whoever is in between. Who lies there and who
 ## kneels beside them count as one.
-func _round(here: Vector3, to: Vector3) -> Vector3:
+func _round(here: Vector3, to: Vector3, others: PackedVector3Array) -> Vector3:
 	var best: Vector3 = to
 	var first: float = INF
 	if not aboard:
@@ -457,7 +458,7 @@ func _round(here: Vector3, to: Vector3) -> Vector3:
 		best = _bow(middle, KEEPS + 0.55, here, to)
 		if best != to:
 			first = Errand.flat(middle, here) - 0.5
-	for at: Vector3 in _others():
+	for at: Vector3 in others:
 		var far: float = Errand.flat(at, here)
 		var by: Vector3 = _bow(at, KEEPS, here, to)
 		if by != to and far < first:
@@ -478,11 +479,11 @@ static func _bow(at: Vector3, wide: float, here: Vector3, to: Vector3) -> Vector
 
 
 ## Whether somebody stands right before the stretcher, or before whoever pushes it.
-func _is_blocked() -> bool:
+func _is_blocked(others: PackedVector3Array) -> bool:
 	if not _held:
 		return false
 	var mine: Transform3D = stretcher.global_transform.affine_inverse()
-	for at: Vector3 in _others():
+	for at: Vector3 in others:
 		var here: Vector3 = mine * at
 		if absf(here.x) < Stretcher.WIDE * 0.5 + 0.22 and here.z < 0.0 and here.z > -Stretcher.LONG * 0.5 - BUMPS:
 			return true
