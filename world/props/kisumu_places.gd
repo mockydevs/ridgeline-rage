@@ -468,7 +468,7 @@ func _build_club_front(root: Node3D, map: CityMap) -> void:
 	var m_basis := Basis(Vector3.UP, -0.35)
 	_add_box(tools, Vector3(mx, my + 0.56, mz), Vector3(0.98, 1.12, 0.08), mat_wood, m_basis)
 	_add_board_face(root, Vector3(mx, my + 0.57, mz) + m_basis * Vector3(0.0, 0.0, 0.044), -0.35, Vector2(0.90, 1.00),
-			"ZIWA MOTO", "TILAPIA • CHAI\nLIVE 6 PM",
+			"ZIWA MOTO", "TILAPIA\nCHAI\nLIVE 6 PM",
 			Color(0.09, 0.12, 0.11), Color(0.96, 0.92, 0.78), Color(0.96, 0.55, 0.18), 28)
 	_stop(root, Vector3(mx, my + 0.56, mz), Vector3(1.00, 1.14, 0.45))
 
