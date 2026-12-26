@@ -11,9 +11,33 @@ const NAMES: Dictionary = {
 const LOOKS: Array[String] = ["woman3_b", "man7", "woman2", "woman7_b", "woman4_b", "man4", "woman6_b", "woman5"]
 const NEAR: float = 2.4 ## m at which one can talk
 
+## Where one of them is, and why.
+class Spot:
+	var at: Vector3
+	var face: float ## rad
+	var group: int ## those of one number talk; -1: alone
+	var does: int = -1 ## a StandHands.Way they keep to, or -1
+	var seat: float = 0.0 ## m that they sit up, or 0
+
+	func _init(where: Vector3, faces: float, with: int) -> void:
+		at = where
+		face = faces
+		group = with
+
+
+const NOTICES: float = 4.0 ## m from which they look at somebody who comes
+const GREETS: float = 3.5 ## s that they look, unless they are spoken to
+const CLOSE: float = 2.2 ## m within which they go on looking
+
 var looks: Array[String] = LOOKS
 var people: Array[Person] = []
 var _numbers: Array[int] = []
+var _spots: Array[Spot] = []
+var _eyes: Array[Gazer] = []
+var _arms: Array[StandHands] = []
+var _chats: Dictionary = {} # group -> Chat
+var _greeted: PackedFloat32Array = [] # s they have looked at the newcomer, 0 while there is none
+var _newcomer: Node3D
 var _hiding: Dictionary = {} # number of the person -> [TakeCover or null, s until they go down, s they stay there]
 
 
@@ -34,6 +58,52 @@ func setup(place: StringName, spots: PackedVector3Array, middle: Vector3, known:
 			known[number] = Acquaintance.new(number)
 
 
+## Gives everybody a reason to be there. newcomer: whom they notice when they come near.
+func arrange(spots: Array[Spot], newcomer: Node3D) -> void:
+	_spots = spots
+	_newcomer = newcomer
+	for n: int in people.size():
+		var eyes := Gazer.new()
+		eyes.person = people[n]
+		_eyes.append(eyes)
+		_greeted.append(0.0)
+		people[n].rotation.y = spots[n].face
+		people[n].motion.pastime.cramped = spots[n].group >= 0
+		_arms.append(StandHands.give(people[n], _numbers[n]))
+		if spots[n].does >= 0:
+			_arms[n].only(spots[n].does as StandHands.Way)
+		if spots[n].seat > 0.0:
+			people[n].seat = spots[n].seat
+			people[n].sitting = true
+		if spots[n].group >= 0 and not _chats.has(spots[n].group):
+			_chats[spots[n].group] = Chat.new(_numbers[n])
+
+
+func _live(delta: float) -> void:
+	for n: int in _spots.size():
+		var person: Person = people[n]
+		var busy: bool = _hiding.has(n) or not person.visible or not person.is_processing()
+		var away: float = _newcomer.global_position.distance_to(person.global_position) if is_instance_valid(_newcomer) and _newcomer.is_inside_tree() else INF
+		_greeted[n] = _greeted[n] + delta if away < NOTICES else 0.0
+		var greets: bool = away < CLOSE or _greeted[n] > 0.0 and _greeted[n] < GREETS
+		_arms[n].stands = not busy and not person.sitting and not person.motion.pastime.is_busy()
+		if busy:
+			continue
+		if greets:
+			_eyes[n].sees(_newcomer.global_position + Vector3.UP * 1.6, 0.4)
+		elif _spots[n].group >= 0:
+			(_chats[_spots[n].group] as Chat).joins(_eyes[n])
+		if away > NOTICES and not person.sitting:
+			var back: float = angle_difference(person.rotation.y, _spots[n].face)
+			person.turning = clampf(back * 2.0, -1.6, 1.6) if absf(back) > 0.02 else 0.0
+			person.rotation.y += person.turning * delta
+		else:
+			person.turning = 0.0
+		_eyes[n].gaze(delta)
+	for group: int in _chats:
+		(_chats[group] as Chat).step(delta)
+
+
 ## The nearest one within reach, or -1.
 func near(at: Vector3) -> int:
 	var best: int = -1
@@ -49,6 +119,11 @@ func near(at: Vector3) -> int:
 ## Shots: they go down where they are, and get up again when it has been quiet.
 func gunfire(at: Vector3) -> void:
 	for n: int in people.size():
+		if people[n].sitting and n < _spots.size() and people[n].global_position.distance_to(at) < Reaction.SHOTS.y:
+			# Off the sacks, and down like the others.
+			people[n].sitting = false
+			people[n].global_position -= people[n].global_basis.z * 0.55
+			people[n].motion.placed()
 		if not people[n].visible or people[n].sitting or people[n].global_position.distance_to(at) > Reaction.SHOTS.y:
 			continue
 		if _hiding.has(n):
@@ -58,6 +133,7 @@ func gunfire(at: Vector3) -> void:
 
 
 func _process(delta: float) -> void:
+	_live(delta)
 	for n: int in _hiding.keys():
 		var one: Array = _hiding[n]
 		if one[0] == null:

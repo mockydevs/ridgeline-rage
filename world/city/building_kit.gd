@@ -418,7 +418,7 @@ func _tower(map: CityMap, index: int, info: Dictionary, fitted: bool) -> void:
 	var accent: Color = jade if levels%2==0 else clay
 	var vertical: bool = levels>=7 or levels==3
 	var named: bool = not fitted
-	var front: int = map.front_of(index)
+	var front: int = map.shop_side(index) if fitted else map.front_of(index)
 	_landmark = true
 	for edge in ring.size():
 		var a: Vector2 = ring[edge]

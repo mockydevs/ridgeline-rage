@@ -310,3 +310,28 @@ func test_cost_of_two_groups() -> void:
 	print("     park life, 20 animals: %.0f us a frame at rest, %.0f us while the herd runs" % [quickest, moving])
 	check(quickest < 900.0 * slower(yard_), "at rest %.0f us" % quickest)
 	_end()
+
+
+func test_herds_side_by_side_still_see_each_other_when_a_third_leaves() -> void:
+	var defs: Array = []
+	for x: float in [0.0, 25.0, 420.0]:
+		defs.append({"kind": "zebra", "at": [x, 0.0], "roam": 10.0, "count": 4})
+	_seen = Vector3(150.0, 2.0, 0.0)
+	_make(defs)
+	_run(1.2)
+	check(_park.groups[2] != null, "the third is there")
+	var both: int = _park.groups[0].animals.size() + _park.groups[1].animals.size()
+	check(both > _park.groups[0].animals.size() and _park.groups[0].everyone.size() == both, "two herds know each other: %d of %d" % [_park.groups[0].everyone.size(), both])
+	_park._free_group(_park.groups[2])
+	_park.groups[2] = null
+	check(_park.groups[0].everyone.size() == both, "and still do: %d of %d" % [_park.groups[0].everyone.size(), both])
+	_end()
+
+
+func test_a_car_right_on_top_of_them_still_drives_them_off() -> void:
+	_make(_herd())
+	_visitors = _car(_park.groups[0].centre(), 12.0)
+	_run(3.0)
+	var moving: int = _animals().filter(func(a: WildAnimal) -> bool: return a.speed > 1.0).size()
+	check(moving >= 5, "%d of 10 make off" % moving)
+	_end()

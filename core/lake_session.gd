@@ -459,7 +459,12 @@ func _load_place(id: StringName) -> void:
 	trade = null
 	folk = Townsfolk.new()
 	add_child(folk)
-	folk.setup(id, _standing_spots(), Landings.ALL[id]["stand"], known)
+	var company: Array[Townsfolk.Spot] = _standing_spots()
+	var at := PackedVector3Array()
+	for spot: Townsfolk.Spot in company:
+		at.append(spot.at)
+	folk.setup(id, at, Landings.ALL[id]["stand"], known)
+	folk.arrange(company, walker)
 	walker.depth_at = map.water_depth
 	if _club_front != null:
 		_club_front.free()
@@ -638,24 +643,89 @@ static func club_door() -> Transform3D:
 
 
 ## Dry places for people, about where the pier meets the land.
-func _standing_spots() -> PackedVector3Array:
-	var spots: PackedVector3Array = []
+func _standing_spots() -> Array[Townsfolk.Spot]:
+	var spots: Array[Townsfolk.Spot] = []
 	var stand: Vector3 = Landings.ALL[place]["stand"]
 	var way: Vector3 = Landings.ALL[place]["way"]
 	var side: Vector3 = way.cross(Vector3.UP)
+	var random := RandomNumberGenerator.new()
+	random.seed = hash(place)
+	# Three who talk, one on the telephone, two, one who looks over the water, two more, one who reads messages.
+	var company: Array[int] = [3, 1, 2, 1, 2, 1]
+	var left: Array[int] = [0, 1, 2, 3, 4, 5] # of company, who has no place yet
+	var middles := PackedVector3Array()
 	for back: float in [5.0, 9.0, 14.0, 19.0, 25.0, 32.0, 40.0, 50.0, 60.0]:
-		for aside: float in [1.6, -1.8, 6.0, -6.5, 12.0, -12.0, 20.0, -20.0]:
-			var at: Vector3 = stand - way * (back + absf(aside) * 0.2) + side * aside
-			var high: float = map.height_at(at)
-			if map.water_depth(at) > 0.0 or high < 0.25 or high > 7.0 or spots.size() >= 11:
+		for aside: float in [2.4, -2.8, 6.0, -6.5, 12.0, -12.0, 20.0, -20.0]:
+			if left.is_empty():
+				break
+			var middle: Vector3 = stand - way * (back + absf(aside) * 0.2 + random.randf_range(-1.2, 1.2)) + side * (aside + random.randf_range(-0.6, 0.6))
+			var clear: bool = Landings.may_stand(place, middle, 0.8)
+			for other: Vector3 in middles:
+				clear = clear and other.distance_to(middle) > 5.5
+			if not clear:
 				continue
-			at.y = high
-			var clear: bool = true
-			for other: Vector3 in spots:
-				clear = clear and other.distance_to(at) > 3.2
-			if clear and _open_ground(at):
-				spots.append(at)
+			var first: float = random.randf() * TAU
+			# Whoever is next, or the first of the others who fits in here.
+			var found: Array[Townsfolk.Spot] = []
+			var number: int = -1
+			for one: int in left:
+				for turn: int in 6 if company[one] > 1 else 1:
+					found = _stand_together(middle, company[one], first + turn * PI / 6.0, one, random)
+					if not found.is_empty():
+						break
+				if not found.is_empty():
+					number = one
+					break
+			if number < 0:
+				continue
+			left.erase(number)
+			if number == 1:
+				found[0].does = StandHands.Way.CALLS
+			elif number == 3:
+				_to_the_edge(found[0], side * signf(aside))
+			elif number == 5:
+				found[0].does = StandHands.Way.READS
+			middles.append(middle)
+			spots.append_array(found)
+	if is_instance_valid(_goods):
+		for n: int in _goods.seats.size():
+			var seat: Transform3D = _goods.seats[n]
+			if spots.size() < 11 and seat.origin.distance_to(stand) < 45.0 and Landings.may_stand(place, seat.origin, 0.3) \
+					and map.water_depth(seat.origin - seat.basis.z * 1.0) <= 0.0:
+				var sits := Townsfolk.Spot.new(seat.origin, seat.basis.get_euler().y, -1)
+				sits.seat = _goods.seat_heights[n]
+				spots.append(sits)
 	return spots
+
+
+## So many round a middle on level, open ground, or nobody.
+func _stand_together(middle: Vector3, many: int, first: float, group: int, random: RandomNumberGenerator) -> Array[Townsfolk.Spot]:
+	var found: Array[Townsfolk.Spot] = []
+	for n: int in many:
+		var from: Vector3 = Vector3.BACK.rotated(Vector3.UP, first + TAU * n / many + random.randf_range(-0.25, 0.25))
+		var at: Vector3 = middle + (from * 0.74 * random.randf_range(0.95, 1.2) if many > 1 else Vector3.ZERO)
+		at.y = map.height_at(at)
+		if map.water_depth(at) > 0.0 or at.y < 0.25 or at.y > 7.0:
+			return []
+		if not found.is_empty() and absf(at.y - found[0].at.y) > 0.22:
+			return [] # nobody talks from one step to another
+		if not _open_ground(at):
+			return []
+		found.append(Townsfolk.Spot.new(at, atan2(from.x, from.z), group if many > 1 else -1))
+	return found
+
+
+## As near to the water as is safe, looking out over it.
+func _to_the_edge(spot: Townsfolk.Spot, out: Vector3) -> void:
+	spot.face = atan2(-out.x, -out.z)
+	for n: int in 24:
+		var next: Vector3 = spot.at + out * 0.5
+		if map.water_depth(next + out * 0.8) > 0.0 or not _open_ground(next) or not Landings.may_stand(place, next, 0.5):
+			return
+		next.y = map.height_at(next)
+		if absf(next.y - spot.at.y) > 0.3:
+			return
+		spot.at = next
 
 
 ## Cargo stands on the pier, but not where boats lie, people wait or somebody sells.

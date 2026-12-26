@@ -403,7 +403,7 @@ func _strike(hunter: Mind, at: Vector3) -> void:
 	_angry = false
 	_calm = 60.0
 	var from: Vector2 = _flat(at)
-	var away: Vector2 = (centre() - from).normalized()
+	var away: Vector2 = _away_from(from, centre())
 	home = _clear_way(from, away, 66.0)
 	var taken: Array[Vector2] = []
 	for mind: Mind in minds:
@@ -438,7 +438,7 @@ func _think_herd() -> void:
 			for mind: Mind in minds:
 				var own: float = mind.animal.spot.distance_to(at)
 				if own < float(herd["near"]) and mind.task in [&"", &"step", &"lookback", &"watch"] and mind.delay < 0.0:
-					var out: Vector2 = (mind.animal.spot - at).normalized()
+					var out: Vector2 = _away_from(at, mind.animal.spot)
 					var gait: StringName = &"trot" if own < float(herd["close"]) else &"walk"
 					_send(mind, &"aside", _clear_way(mind.animal.spot, out, _rng.randf_range(8.0, 12.0)), gait, 1.0)
 	if fright != Vector2.INF and _calm <= 0.0:
@@ -448,11 +448,17 @@ func _think_herd() -> void:
 	_keep_watch()
 
 
+## The way from one point past another; any way when they are the same.
+func _away_from(from: Vector2, past: Vector2) -> Vector2:
+	var way: Vector2 = past - from
+	return way.normalized() if way.length_squared() > 0.0001 else Vector2.from_angle(_rng.randf() * TAU)
+
+
 ## The alarm runs from the nearest outwards, and all make off the same way.
 func _scatter(from: Vector2, gait: StringName) -> void:
 	_calm = 5.0
 	var first: Mind = _nearest(from)
-	var away: Vector2 = (centre() - from).normalized()
+	var away: Vector2 = _away_from(from, centre())
 	var distance: float = _rng.randf_range(herd["far"][0], herd["far"][1])
 	var middle: Vector2 = centre()
 	var there: Vector2 = _clear_way(middle, away, distance)
