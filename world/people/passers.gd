@@ -11,6 +11,7 @@ signal killed(at: Vector3, seen_by: int)
 
 const MOST: int = 300
 const ROOM: float = 4.0 ## m of pavement for each of them, at least
+const CROWD: float = 2.2 ## m of one pavement for each on it, at least
 const NEAR: float = 115.0 ## m within which they are
 const GONE: float = 140.0
 const UNSEEN: float = 70.0 ## m nearer than which nobody appears before the viewer's eyes
@@ -32,6 +33,9 @@ const SHUNS_FOR: float = 6.0 ## s after the last blow
 const AGAIN: float = 0.5 ## s after which a fight that goes on frightens those beside it again
 const TALKS: float = 0.13 ## how many who come are a few who stand and talk
 const TALKS_FOR := Vector2(25.0, 140.0) ## s
+const PIER_TALKS: float = 0.5 ## the same on a pier, where people wait
+const PORTERS: float = 0.45 ## how many of those who walk on a pier carry something
+const LANES: Array[float] = [-6.2, -3.3, 3.3, 6.2] ## m from the middle of a pier: where they walk along it
 const HUDDLE: float = 0.74 ## m from their middle
 const COMES_FROM: float = 45.0 ## m from which people come to look at an accident
 const FILMS: float = 0.5 ## how many of them film it
@@ -65,6 +69,8 @@ class Passer:
 	var looks: bool = false ## at an accident
 	var films: bool = false
 	var chat: Chat ## with whom they stand there
+	var kind: StringName = &"" ## what they carry: CarryHands.SACK or BASIN
+	var carries: Node3D
 
 
 var ways: Array[PackedVector3Array] = [] ## the middle of each pavement, with the height of the ground
@@ -75,6 +81,9 @@ var player: Walker
 var own: ParkedRide ## the player's bike or car, as TownLife.own
 var _map: CityMap
 var _yards: TownYards
+var _pier_from: int = 0 # the ways from here on are on a pier
+var _goods: PierGoods
+var _hands: Dictionary = {} # slot -> CarryHands
 var _films: Dictionary = {} # look -> FilmHands
 var _trouble := Vector3.INF # where there is a fight, as they see it on their map
 var _troubled: float = 0.0 # s it still keeps them away
@@ -106,6 +115,10 @@ func setup(map: CityMap, yards: TownYards) -> void:
 		if not bool(street["bridge"]) and String(street["kind"]) != "trunk":
 			for side: float in [1.0, -1.0]:
 				_walkway(street, side, yards, things)
+	_pier_from = ways.size()
+	_goods = map.get_node_or_null(^"PierGoods") as PierGoods
+	for ring: PackedVector2Array in map._piers:
+		_along_pier(ring)
 	for slot: int in LOOKS.size() * 2:
 		_pool.append(null)
 		_reactions.append(null)
@@ -205,6 +218,56 @@ func _walkway(street: Dictionary, side: float, yards: TownYards, things: Diction
 	_keep(way, walk > 0.5)
 
 
+## Lanes along a pier, round what stands there.
+func _along_pier(ring: PackedVector2Array) -> void:
+	var along := Vector2.ZERO
+	for n: int in ring.size():
+		var edge: Vector2 = ring[(n + 1) % ring.size()] - ring[n]
+		if edge.length() > along.length():
+			along = edge
+	along = along.normalized()
+	var middle := Vector2.ZERO
+	for corner: Vector2 in ring:
+		middle += corner / ring.size()
+	var half: float = 0.0
+	for corner: Vector2 in ring:
+		half = maxf(half, absf((corner - middle).dot(along)))
+	for lane: float in LANES:
+		var way := PackedVector3Array()
+		var aside_now: float = 0.0
+		for n: int in int(half * 2.0 / STEP):
+			var here := Vector3.INF
+			# Round what stands in the way, but never far aside in one step.
+			for aside: float in [aside_now, aside_now - 0.7, aside_now + 0.7, aside_now - 1.3, aside_now + 1.3]:
+				var flat: Vector2 = middle + along * (n * STEP - half + 1.0) + along.orthogonal() * (lane + aside)
+				if absf(aside) < 2.4 and _pier_room(Vector3(flat.x, 0.0, flat.y), 0.4):
+					here = Vector3(flat.x, 0.0, flat.y)
+					aside_now = move_toward(aside, 0.0, 0.35)
+					break
+			if here != Vector3.INF:
+				here.y = _map.to_local(Vector3(0.0, _map.height_at(_map.to_global(here)), 0.0)).y
+				way.append(here)
+				continue
+			_keep(way, true)
+			way = PackedVector3Array()
+		_keep(way, true)
+
+
+## Dry on every side, and nothing stands there.
+func _pier_room(at: Vector3, margin: float) -> bool:
+	for step: Vector3 in [Vector3.LEFT, Vector3.RIGHT, Vector3.FORWARD, Vector3.BACK]:
+		if _map.water_depth(_map.to_global(at + step * (margin + 0.6))) > 0.0:
+			return false
+	if _goods != null and not _goods.is_free(at, margin):
+		return false
+	if not _map._on_pier(at):
+		return _yards._is_open(Vector2(at.x, at.z), margin * 0.5, true)
+	for stall: Transform3D in _yards.stalls:
+		if Vector2(stall.origin.x - at.x, stall.origin.z - at.z).length() < 1.9 + margin:
+			return false
+	return true
+
+
 func _keep(way: PackedVector3Array, paved: bool) -> void:
 	if way.size() * STEP < LEAST:
 		return
@@ -246,22 +309,32 @@ func gather(eye: Vector3, at_once: bool = false) -> void:
 	if places.is_empty():
 		return
 	wanted = mini(wanted, int(places.size() * STEP / ROOM))
+	var on: PackedInt32Array = []
+	on.resize(ways.size())
+	for walker: Passer in walkers:
+		on[walker.way] += 1
 	var camera: Camera3D = get_viewport().get_camera_3d() if is_inside_tree() else null
 	for attempt: int in 60 if not at_once else 2500:
 		if walkers.size() >= wanted:
 			return
 		var place: Array = places[_random.randi() % places.size()]
-		if _random.randf() > _busy[place[0]]:
+		# No more on one pavement than have room there, though all others round here are empty.
+		if _random.randf() > _busy[place[0]] or on[place[0]] * CROWD > ways[place[0]].size() * STEP:
 			continue
 		var at: Vector3 = ways[place[0]][place[1]]
 		var away: float = at.distance_to(here)
 		if away > NEAR or not at_once and (away < BEHIND or away < UNSEEN and camera != null and camera.is_position_in_frustum(_map.to_global(at + Vector3.UP))):
 			continue
-		if _random.randf() < TALKS and _huddle(place[0], place[1], wanted - walkers.size()):
+		var pier: bool = place[0] >= _pier_from
+		on[place[0]] += 1
+		if _random.randf() < (PIER_TALKS if pier else TALKS) and _huddle(place[0], place[1], wanted - walkers.size()):
 			continue
 		var pace: float = _random.randf_range(1.0, 1.5)
 		var ahead: float = 1.0 if _random.randf() < 0.5 else -1.0
 		_add(place[0], place[1] * STEP, ahead, pace, APART)
+		if pier and _random.randf() < PORTERS:
+			_load_up(walkers[-1])
+			continue
 		if _random.randf() < 0.32 and walkers.size() < wanted:
 			_add(place[0], place[1] * STEP + _random.randf_range(-0.15, 0.15), ahead, pace, APART - 0.62)
 
@@ -279,7 +352,12 @@ func _huddle(way: int, point: int, most: int) -> bool:
 	for other: Passer in walkers:
 		if other.stands != Vector3.INF and other.at.distance_squared_to(middle) < 16.0:
 			return false
-	if _map.road_clearance(middle) < 1.1 or not _yards._is_open(Vector2(middle.x, middle.z), 0.15, true):
+	if way >= _pier_from:
+		if _random.randf() < 0.5:
+			middle = line[point] - out * 1.35
+		if not _pier_room(middle, 1.1) or not Landings.may_stand(_map.id, middle, HUDDLE + 0.4):
+			return false
+	elif _map.road_clearance(middle) < 1.1 or not _yards._is_open(Vector2(middle.x, middle.z), 0.15, true):
 		return false
 	middle.y = _map.to_local(Vector3(0.0, _map.height_at(_map.to_global(middle)), 0.0)).y
 	var count: int = mini(_random.randi_range(2, 4), most)
@@ -326,9 +404,39 @@ func _add(way: int, along: float, ahead: float, pace: float, aside: float) -> vo
 	_place(walker, 0.0)
 
 
+## A sack on a man's shoulder, a basin on a woman's head: they walk without a rest.
+func _load_up(walker: Passer) -> void:
+	walker.kind = CarryHands.BASIN if LOOKS[walker.look].begins_with("woman") else CarryHands.SACK
+	walker.carries = CarryHands.thing(walker.kind, _random.randi() % 1000)
+	walker.until = INF
+	walker.pace = _random.randf_range(0.95, 1.2)
+	add_child(walker.carries)
+	_balance(walker)
+
+
+func _balance(walker: Passer) -> void:
+	walker.carries.transform = Transform3D(Basis(Vector3.UP, walker.face), walker.at + Basis(Vector3.UP, walker.face) * (CarryHands.HOLDS[walker.kind] * walker.tall))
+
+
+## Whoever is frightened lets it fall. It lies there for a while.
+func _drop(walker: Passer) -> void:
+	var fallen: Node3D = walker.carries
+	(_hands[walker.real] as CarryHands).load_ = null
+	walker.carries = null
+	walker.until = _random.randf_range(20.0, 90.0)
+	var there: Vector3 = fallen.position + _pool[walker.real].basis * Vector3(0.35, 0.0, 0.0)
+	there.y = _map.to_local(Vector3(0.0, _map.height_at(_map.to_global(there)), 0.0)).y + (0.11 if walker.kind == CarryHands.SACK else 0.0)
+	var falls: Tween = fallen.create_tween()
+	falls.tween_property(fallen, "position", there, 0.5).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	falls.tween_interval(60.0)
+	falls.tween_callback(fallen.queue_free)
+
+
 func _forget(n: int) -> void:
 	if walkers[n].real >= 0:
 		_let_go(walkers[n])
+	if walkers[n].carries != null:
+		walkers[n].carries.queue_free()
 	walkers.remove_at(n)
 	for look: int in _used.size():
 		if _used[look] > n:
@@ -383,6 +491,8 @@ func _process(delta: float) -> void:
 		_go(walker, walker.late + delta)
 		_place(walker, walker.late + delta)
 		walker.late = 0.0
+		if walker.carries != null:
+			_balance(walker)
 		var at: Vector3 = walker.at
 		var away: float = at.distance_to(eye)
 		if not _dressed[look]:
@@ -568,10 +678,17 @@ func _make_real(walker: Passer, n: int, slot: int) -> void:
 	person.pose(0.0)
 	walker.real = look
 	_used[look] = n
+	if walker.carries != null:
+		if not _hands.has(look):
+			_hands[look] = CarryHands.give(person)
+		(_hands[look] as CarryHands).kind = walker.kind
+		(_hands[look] as CarryHands).load_ = walker.carries
 
 
 func _let_go(walker: Passer) -> void:
 	var look: int = walker.real
+	if _hands.has(look):
+		(_hands[look] as CarryHands).load_ = null
 	if walker.chat != null:
 		walker.chat.leaves(_reactions[look])
 	_end_brawl(look)
@@ -625,6 +742,8 @@ func _live(walker: Passer, delta: float, eye: Vector3) -> void:
 			if walker.along == on + 1.4 * walker.ahead:
 				walker.along = on
 		walker.phase = phase
+	if walker.carries != null and (brawl != null or not one.is_calm()):
+		_drop(walker)
 	var idles: bool = walker.rests > 0.0 and not walker.goes and brawl == null and one.is_calm()
 	person.motion.pastime.allowed = idles
 	person.motion.pastime.cramped = walker.chat != null
