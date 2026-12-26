@@ -18,6 +18,8 @@ const PLANKS: Array[Color] = [Color(0.45, 0.33, 0.20), Color(0.38, 0.27, 0.16), 
 
 var spots: PackedVector3Array = [] ## the middle of each heap, and in `wide` how far it reaches
 var wide: PackedFloat32Array = []
+var seats: Array[Transform3D] = [] ## on the edge of a low pile of sacks: on the ground under it, looking away from it
+var seat_heights: PackedFloat32Array = []
 
 var _random := RandomNumberGenerator.new()
 var _kit := KitShapes.new()
@@ -80,6 +82,9 @@ func _heap(kind: StringName, at: Vector3, heading: float) -> void:
 			size = _fish(place)
 		&"sacks":
 			size = _sacks(place)
+			if size.y < 0.9:
+				seats.append(place * Transform3D(Basis(Vector3.UP, PI), Vector3(0.0, 0.0, size.z * 0.5 - 0.14)))
+				seat_heights.append(size.y)
 		&"drums":
 			size = _drums(place)
 		&"cargo":

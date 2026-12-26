@@ -282,6 +282,10 @@ func _hang_arms(pose: Array[Transform3D], weight: float) -> void:
 			var arm: int = _index(side + "UpperArm")
 			var out: float = -0.13 if side == "Left" else 0.13
 			_turn(pose, arm, Quaternion.IDENTITY.slerp(Quaternion(above, Vector3(out, -1.0, 0.0).normalized()), 0.6))
+		else:
+			# Walking, it swings as recorded, but close by the hips.
+			var near: float = lerpf(above.x, -0.10 if side == "Left" else 0.10, 0.6 * weight)
+			_turn(pose, _index(side + "UpperArm"), Quaternion(above, Vector3(near, above.y, above.z).normalized()))
 
 
 ## Treading water, breaststroke and front crawl. The body is laid along the surface, which stands
