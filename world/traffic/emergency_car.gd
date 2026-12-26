@@ -12,9 +12,11 @@ const FROM: Vector2 = Vector2(110.0, 320.0) ## m from the place it is called to
 const OPEN: float = 180.0 ## m from which it may come into being in plain sight, as all traffic does
 const LONGEST: float = 600.0 ## m of road
 const REACH: PackedFloat32Array = [26.0, 60.0, 130.0] ## m from the place to a road; further only if there is none
+const CHASES: float = 2.0 ## times as fast as they come to a place, behind somebody who flees
 const LATE: float = 60.0 ## s after which they get out wherever they are
 const FAR: float = 140.0 ## m from the place at which that is still any use
 const TRIES: int = 40
+const LOOKS_AT: int = 10 ## ways compared for a chase
 const BLINK: float = 0.42 ## s for both sides to have flashed
 const RED := Color(1.0, 0.08, 0.05)
 const BLUE := Color(0.12, 0.25, 1.0)
@@ -130,21 +132,21 @@ var _covered: Array = [] # [mesh, surface, what was there]
 
 
 ## One on its way there, or null if no road leads there from out of sight.
-static func send(traffic: Traffic, to: Vector3, for_: StringName = &"police", seed_value: int = 0) -> EmergencyCar:
+static func send(traffic: Traffic, to: Vector3, for_: StringName = &"police", seed_value: int = 0, most: float = FROM.y) -> EmergencyCar:
 	var car := EmergencyCar.new()
 	car.service = for_
 	car._row = SERVICES[for_]
 	car._kind = VehicleKinds.hurried(car._row["model"], car._row["faster"])
 	car._traffic = traffic
 	car._to = to
-	if not car._set_out(seed_value):
+	if not car._set_out(seed_value, most):
 		car.free()
 		return null
 	traffic.add_child(car)
 	return car
 
 
-func _set_out(seed_value: int) -> bool:
+func _set_out(seed_value: int, most: float) -> bool:
 	var net: RoadNet = _traffic.net
 	_to.y = _traffic._height.call(_to)
 	var goals: Array[Dictionary] = []
@@ -158,13 +160,16 @@ func _set_out(seed_value: int) -> bool:
 	goals.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["distance"] < b["distance"])
 	var starts: Array = _traffic._places.filter(func(place: Dictionary) -> bool:
 		var far: float = (place["at"] as Vector3).distance_to(_to)
-		return far > FROM.x and far < FROM.y)
+		return far > FROM.x and far < most)
 	var random := RandomNumberGenerator.new()
 	random.seed = seed_value + 77
 	var finder := RouteFinder.new(net)
+	var hurries: bool = most < FROM.y
+	var best: Array = [] # start, lanes, goal lane, where to stop, m of way
+	var looked: int = 0
 	for attempt: int in TRIES:
-		if starts.is_empty():
-			return false
+		if starts.is_empty() or looked >= LOOKS_AT:
+			break
 		var start: Dictionary = starts.pop_at(random.randi() % starts.size())
 		if (start["at"] as Vector3).distance_to(_to) < OPEN and _traffic._in_view(start["at"], _kind.height):
 			continue
@@ -182,12 +187,24 @@ func _set_out(seed_value: int) -> bool:
 					lanes.append(piece.lane_id)
 			if turns or lanes.is_empty() or lanes[0] != start["lane"] or lanes[-1] != goal["lane"]:
 				continue
+			if hurries:
+				# Behind somebody who flees the one with the shortest way comes, not just any.
+				looked += 1
+				if best.is_empty() or route.length < best[4]:
+					best = [start, lanes, goal["lane"], stop, route.length]
+				break
 			var v: TrafficVehicle = _traffic.spawn(_kind.id, start["lane"], start["s"], 9.0)
 			if v == null:
 				break
 			_take(v, lanes, goal["lane"], stop)
 			return true
-	return false
+	if best.is_empty():
+		return false
+	var one: TrafficVehicle = _traffic.spawn(_kind.id, best[0]["lane"], best[0]["s"], 13.0)
+	if one == null:
+		return false
+	_take(one, best[1], best[2], best[3])
+	return true
 
 
 func _take(v: TrafficVehicle, lanes: PackedInt32Array, goal: int, stop: float) -> void:
@@ -196,6 +213,7 @@ func _take(v: TrafficVehicle, lanes: PackedInt32Array, goal: int, stop: float) -
 	v.colour = 0
 	v.eagerness = 1.15
 	v.headway = 0.9
+	_traffic.set_siren(v, true)
 	for lane_id: int in v.route.slice(1):
 		_traffic._occupants[lane_id].erase(v)
 	v.route = lanes.slice(0, 1)
@@ -333,6 +351,7 @@ func _physics_process(delta: float) -> void:
 
 func _stop() -> void:
 	there = true
+	_traffic.set_siren(vehicle, false)
 	_sound.stop()
 	arrived.emit(doors())
 
@@ -462,8 +481,63 @@ func _part(on: Node3D, size: Vector3, at: Vector3, colour: Color) -> StandardMat
 
 
 ## Off again, like anybody else.
+## Goes on to where that is by now, by the best way from the end of what it has already chosen.
+func follow(to: Vector3) -> bool:
+	to.y = _traffic._height.call(to)
+	var net: RoadNet = _traffic.net
+	if not _on or not _traffic.vehicles.has(vehicle) or vehicle.route.is_empty():
+		return false
+	# What it is already committed to: this lane, and through the junction if it stands before one.
+	var kept: int = 1
+	while kept < vehicle.route.size() and (net.lanes[vehicle.route[kept - 1]].node >= 0 or net.lanes[vehicle.route[kept - 1]].length - (vehicle.s if kept == 1 else 0.0) < 32.0):
+		kept += 1
+	var last: int = vehicle.route[kept - 1]
+	var from: float = vehicle.s + 6.0 if kept == 1 else 1.0
+	var goals: Array[Dictionary] = net.near(to, REACH[1]).filter(func(one: Dictionary) -> bool:
+		var lane: RoadNet.Lane = net.lanes[one["lane"]]
+		return lane.node < 0 and not lane.closed and lane.length > 14.0)
+	goals.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["distance"] < b["distance"])
+	var finder := RouteFinder.new(net)
+	for goal: Dictionary in goals.slice(0, 3):
+		var stop: float = clampf(goal["s"], 8.0, net.lanes[goal["lane"]].length - 6.0)
+		if goal["lane"] == last and stop < from:
+			continue # behind it already: another lane, or round the block
+		var way: Route = finder.find_route_lanes(last, from, goal["lane"], stop)
+		if not way.valid or way.length > LONGEST * 1.5:
+			continue
+		var lanes := PackedInt32Array()
+		var turns: bool = false
+		for piece: Route.Segment in way.segments:
+			turns = turns or piece.is_mid_u_turn
+			if lanes.is_empty() or lanes[-1] != piece.lane_id:
+				lanes.append(piece.lane_id)
+		if turns or lanes.is_empty() or lanes[0] != last or lanes[-1] != goal["lane"]:
+			continue
+		for lane_id: int in vehicle.route.slice(kept):
+			_traffic._occupants[lane_id].erase(vehicle)
+			_traffic._release(vehicle, lane_id)
+		_traffic._leave_queues(vehicle)
+		vehicle.route = vehicle.route.slice(0, kept)
+		vehicle.errand = lanes.slice(1)
+		vehicle.goal = goal["lane"]
+		vehicle.goal_s = stop
+		_to = to
+		_driven = 0.0
+		vehicle.eagerness = CHASES
+		vehicle.headway = 0.6
+		_traffic.set_siren(vehicle, true)
+		if there:
+			there = false
+			vehicle.halt = 0.0
+			_sound.play()
+		_traffic._extend(vehicle)
+		return true
+	return false
+
+
 func leave() -> void:
 	_on = false
+	_traffic.set_siren(vehicle, false)
 	if _has_doors():
 		vehicle.back = _kind.length * 0.5
 		open_back(0.0, 0.0)
