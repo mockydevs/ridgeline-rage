@@ -9,7 +9,7 @@ const CANCEL_STRAIGHT: float = 0.02
 const FLASH_SECONDS: float = 0.35
 const ENERGY: float = 1.3 ## of the bike's headlamp, for two lamps
 ## Per model: where the headlamps and the tail are, in the car's space.
-const NOSE: Dictionary = {&"saloon_new": Vector3(0.0, 0.69, -2.36), &"pickup_new": Vector3(0.0, 1.04, -2.66)}
+const NOSE: Dictionary = {&"saloon_new": Vector3(0.0, 0.69, -2.4), &"pickup_new": Vector3(0.0, 1.04, -2.66)}
 const TAIL: Dictionary = {&"saloon_new": Vector3(0.0, 0.92, 2.5), &"pickup_new": Vector3(0.0, 0.95, 2.9)}
 
 var indicator: int = 0 ## -1 left, +1 right
