@@ -70,9 +70,9 @@ func test_eat_first_won_paying_at_once() -> void:
 	check(goals.size() == 1 and goals[0] == runner.goal and goals[0] != "", "first goal line")
 	var took: float = _play(runner, _at_pier(), {"plate": 0})
 	check(runner.state == ChapterRunner.State.WON, "won, at %s" % runner.step_id)
-	check(_heard == PackedStringArray(["took crate", "handed crate", "won 50"]), "heard %s" % _heard)
+	check(_heard == PackedStringArray(["took crate", "handed crate", "won 300"]), "heard %s" % _heard)
 	check(save.is_won("eat_first") and save.memory["paid_mama"] == true, "remembered")
-	check(save.given == 300 and save.taken == 250, "money %d %d" % [save.given, save.taken])
+	check(save.given == 300 and save.taken == 150, "money %d %d" % [save.given, save.taken])
 	check_between(took, 90.0, 300.0, "seconds of walking and talking")
 	check(not runner.start("eat_first"), "not twice")
 
@@ -89,7 +89,7 @@ func test_eat_first_won_paying_later() -> void:
 	check(runner.offer() == [ChapterRunner.OFFER, "F: talk to Mama Akinyi"], "offer %s" % [runner.offer()])
 	runner.act()
 	runner.act() # over the one line
-	check(runner.answers().size() == 2 and runner.answers()[0].contains("250"), "only what is owed: %s" % runner.answers())
+	check(runner.answers().size() == 2 and runner.answers()[0].contains("150"), "only what is owed: %s" % runner.answers())
 	runner.answer(1)
 	_play(runner, world, {})
 	check(runner.state == ChapterRunner.State.WON, "won")
@@ -107,11 +107,11 @@ func test_lost_by_time_and_tried_again_from_the_save_step() -> void:
 		runner.step(DT, world)
 	check(runner.state == ChapterRunner.State.LOST, "lost, at %s" % runner.step_id)
 	check(_heard == PackedStringArray(["lost time"]), "heard %s" % _heard)
-	check(not save.is_won("eat_first") and save.taken == 0, "nothing settled yet")
+	check(not save.is_won("eat_first") and save.taken == 150, "settled at the save step")
 	check(runner.try_again(), "again")
-	check(runner.step_id == "carry" and runner.taken == 250 and runner.memory["paid_mama"] == true, "from the save step")
+	check(runner.step_id == "carry" and runner.taken == 0 and runner.memory["paid_mama"] == true, "from the save step")
 	_play(runner, world, {})
-	check(runner.state == ChapterRunner.State.WON and save.taken == 250, "won, charged once: %d" % save.taken)
+	check(runner.state == ChapterRunner.State.WON and save.taken == 150, "won, charged once: %d" % save.taken)
 
 
 func test_carrying_is_dropped_and_picked_up_again() -> void:
@@ -156,7 +156,7 @@ func test_saving_and_loading_keeps_what_is_remembered() -> void:
 	var after: ChapterSave = ChapterSave.new(PATH)
 	check(after.load_from_disk() == OK, "read again")
 	check(after.won == ["eat_first"] and after.memory["paid_mama"] == true, "won and remembered: %s" % after.memory)
-	check(after.given == 300 and after.taken == 250 and after.checkpoint.is_empty(), "money kept")
+	check(after.given == 300 and after.taken == 150 and after.checkpoint.is_empty(), "money kept")
 	_fresh()
 
 
@@ -305,3 +305,43 @@ func test_a_measured_ride() -> void:
 		world.position.x = 50.0
 		_run(runner, world, 0.2)
 		check(runner.state == (ChapterRunner.State.LOST if rough else ChapterRunner.State.WON), "rough %s: %.2f" % [rough, runner.comfort])
+
+
+func test_a_passenger_starts_unshaken() -> void:
+	var runner: ChapterRunner = _one({"kind": "ride_with", "who": "p", "at": "b", "least": 0.5})
+	runner.comfort = 0.1
+	runner._enter("s")
+	check(runner.comfort == 1.0, "an earlier rough ride is not this one's")
+
+
+func test_the_clock_stands_while_one_talks() -> void:
+	var runner: ChapterRunner = _talk([{"say": "Go.", "next": "won"}], [["p", "A long line."], ["p", "Another one."]])
+	runner.current()["limit_s"] = 1.0
+	var world := ChapterWorld.new()
+	_run(runner, world, 0.5)
+	runner.act()
+	_run(runner, world, 20.0)
+	check(runner.state == ChapterRunner.State.ACTIVE and runner.step_id == "s", "no time runs out mid talk")
+	check(not runner.can_pay(5) and not runner.can_pay(-1), "no answer, nothing to pay")
+	check(runner.answer(0), "answered")
+
+
+func test_f_hurries_the_last_words_and_an_end_without_words() -> void:
+	var runner: ChapterRunner = _one({"kind": "wait", "seconds": 0.1})
+	var end: Dictionary = runner.data.missions["m"]["steps"]["won"]
+	end["lines"] = [["p", "One."], ["p", "Two."]]
+	var world := ChapterWorld.new()
+	_run(runner, world, 0.2)
+	check(runner.offer().size() == 2 and runner.act() and runner.words == "Two.", "the next line")
+	check(runner.act(), "and past it")
+	_run(runner, world, DT)
+	check(runner.state == ChapterRunner.State.WON, "over")
+	runner = _one({"kind": "wait", "seconds": 0.1})
+	_run(runner, world, 0.2)
+	check(runner.state == ChapterRunner.State.WON, "an end without lines ends at once")
+
+
+func test_a_save_never_counts_below_nothing() -> void:
+	var save := ChapterSave.new("")
+	save.win("m", {}, -50, -5)
+	check(save.given == 0 and save.taken == 0, "given %d, taken %d" % [save.given, save.taken])

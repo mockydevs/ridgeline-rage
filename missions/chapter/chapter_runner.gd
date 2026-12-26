@@ -15,7 +15,8 @@ signal answers_offered(answers: PackedStringArray)
 signal item_taken(what: String) ## a thing picked up, or the person who got on to ride along
 signal item_handed(what: String) ## brought to where it was to go
 signal item_put(what: String, at: Vector3) ## dropped there, to be picked up again
-signal mission_won(money: int) ## what the purse gains on the whole: pay and what was given or taken
+signal money_settled(money: int) ## at a "save" step: what was given less what was taken up to here
+signal mission_won(money: int) ## what the purse gains now: pay, and what was given or taken since then
 signal mission_lost(reason: StringName)
 
 enum State { IDLE, ACTIVE, WON, LOST }
@@ -38,7 +39,7 @@ var data: ChapterData
 var save: ChapterSave
 var mission_id: String = ""
 var step_id: String = ""
-var step_time: float = 0.0 ## s in this step, against its limit_s
+var step_time: float = 0.0 ## s in this step, against its limit_s; stands still while one talks
 var goal: String = "" ## the one line on the screen
 var memory: Dictionary = {} ## the chapter's, with what this run has added
 var given: int = 0 ## money this run will bring
@@ -121,6 +122,9 @@ func offer() -> Array:
 		return []
 	var on_foot: bool = _world.mode == &"foot" and not _world.down
 	match _step["kind"]:
+		"end":
+			if _line_left > 0.0:
+				return [OFFER, "F: go on"]
 		"talk":
 			if on_foot and _flat(_world.position, _where(_step["who"])) <= TALK_REACH:
 				return [OFFER, "F: talk to %s" % name_of(_step["who"])]
@@ -146,6 +150,8 @@ func act() -> bool:
 	if offer().is_empty():
 		return false
 	match _step["kind"]:
+		"end":
+			return _hurry()
 		"talk":
 			talking = true
 			_speak()
@@ -187,6 +193,8 @@ func pick(which: int) -> bool:
 
 ## Whether the answer's money is there: what the player has, with what this run has moved so far.
 func can_pay(index: int) -> bool:
+	if index < 0 or index >= _offered.size():
+		return false
 	var money: int = int(_offered[index].get("money", 0))
 	return money >= 0 or purse + given - taken + money >= 0
 
@@ -210,7 +218,8 @@ func step(delta: float, world: ChapterWorld) -> void:
 	if state != State.ACTIVE:
 		return
 	_world = world
-	step_time += delta
+	if not talking:
+		step_time += delta
 	var kind: String = _step["kind"]
 	if _line_left > 0.0:
 		_line_left -= delta
@@ -266,6 +275,13 @@ func _enter(id: String) -> void:
 	_lines = (_step.get("lines", []) as Array).filter(func(line: Array) -> bool: return line.size() < 3 or _is_met(line[2]))
 	_line_left = 0.0
 	if _step.get("save", false):
+		# Money settles here, so that a retry finds the purse as it was left.
+		if given != 0 or taken != 0:
+			var net: int = given - taken
+			save.pay(given, taken)
+			given = 0
+			taken = 0
+			money_settled.emit(net)
 		save.checkpoint = {"mission": mission_id, "step": id, "memory": memory.duplicate(), "given": given,
 				"taken": taken, "comfort": comfort}
 		save.keep()
@@ -279,7 +295,8 @@ func _enter(id: String) -> void:
 				return
 		_enter(_step["next"])
 		return
-	if _step["kind"] == "go" and _step.has("gentle"):
+	# A measured ride and a passenger start unshaken, whatever came before.
+	if _step["kind"] == "ride_with" or _step["kind"] == "go" and _step.has("gentle"):
 		comfort = 1.0
 		_fall_cd = 0.0
 		_landing_cd = 0.0
@@ -308,7 +325,7 @@ func _hurry() -> bool:
 	if not _offered.is_empty():
 		return false
 	_speak()
-	if _line_left <= 0.0:
+	if _line_left <= 0.0 and _step["kind"] == "talk":
 		_after_talk()
 	return true
 

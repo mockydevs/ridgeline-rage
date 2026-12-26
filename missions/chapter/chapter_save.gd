@@ -30,9 +30,13 @@ func win(mission: String, remembered: Dictionary, p_given: int, p_taken: int) ->
 	if not won.has(mission):
 		won.append(mission)
 	memory.merge(remembered, true)
-	given = mini(given + p_given, MAX_MONEY)
-	taken = mini(taken + p_taken, MAX_MONEY)
+	pay(p_given, p_taken)
 	checkpoint = {}
+
+
+func pay(p_given: int, p_taken: int) -> void:
+	given = clampi(given + p_given, 0, MAX_MONEY)
+	taken = clampi(taken + p_taken, 0, MAX_MONEY)
 
 
 func keep() -> void:
@@ -73,8 +77,8 @@ func load_from_disk() -> Error:
 
 func _keep_bad_file() -> void:
 	var bad: String = path + ".bad"
-	if not FileAccess.file_exists(bad):
-		DirAccess.copy_absolute(path, bad)
+	if not FileAccess.file_exists(bad) and DirAccess.copy_absolute(path, bad) != OK:
+		push_warning("The unreadable chapter save could not be kept aside")
 
 
 static func _money(value: Variant) -> int:

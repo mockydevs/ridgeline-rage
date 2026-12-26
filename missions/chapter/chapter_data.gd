@@ -243,7 +243,11 @@ func _check_branch(here: String, step: Dictionary, steps: Dictionary) -> void:
 		if not (way is Dictionary and (way as Dictionary).size() == 2 and way.has("needs") and way.has("next")):
 			errors.append("%s: a way is {needs, next}" % here)
 			continue
-		_check_needs(here, way["needs"])
+		# Nothing asked would always be met, and the ways after it never taken.
+		if way["needs"] is Dictionary and (way["needs"] as Dictionary).is_empty():
+			errors.append("%s: a way needs something" % here)
+		else:
+			_check_needs(here, way["needs"])
 		if not (way["next"] is String and steps.has(way["next"])):
 			errors.append("%s: a way names unknown step %s" % [here, str(way["next"])])
 

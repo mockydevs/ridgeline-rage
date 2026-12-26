@@ -54,6 +54,20 @@ func test_a_mission_not_written_is_a_note() -> void:
 	check(data.missions.has("one"), "the written one is there")
 
 
+func test_a_branch_a_ride_and_a_talk_that_cannot_work() -> void:
+	_mistake("a way needs something", func(f: Dictionary) -> void:
+		f["one"]["steps"]["b"] = {"kind": "branch", "ways": [{"needs": {}, "next": "z"}], "next": "z"})
+	var go: Callable = func(f: Dictionary, gentle: Dictionary) -> void:
+		f["one"]["steps"]["b"]["gentle"] = gentle
+	_mistake("'else' names", func(f: Dictionary) -> void: go.call(f, {"least": 0.5}))
+	_mistake("least", func(f: Dictionary) -> void: go.call(f, {"least": 1.5, "else": "z"}))
+	_mistake("'near' must be a number below 'far'", func(f: Dictionary) -> void:
+		f["one"]["steps"]["b"] = {"kind": "follow", "who": "mama", "near": 20, "far": 20, "route": ["here", "there"],
+				"lost_s": 3, "next": "z"})
+	_mistake("leads nowhere", func(f: Dictionary) -> void:
+		f["one"]["steps"]["a"]["answers"] = [{"say": "Yes.", "next": "b", "needs": "seen"}])
+
+
 func test_each_kind_of_mistake_is_named() -> void:
 	_mistake("unknown place nowhere", func(f: Dictionary) -> void: f["one"]["steps"]["b"]["at"] = "nowhere")
 	_mistake("unknown person who", func(f: Dictionary) -> void: f["one"]["steps"]["a"]["who"] = "who")
