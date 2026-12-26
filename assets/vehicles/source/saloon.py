@@ -120,9 +120,9 @@ class Saloon(modern.Body):
         for az in AXLES:
             # the wings swell out round the wheel openings
             d = math.hypot(z - az, y - WHEEL_Y) - ARCH
-            if d < 0.20 and abs(z - az) < ARCH + 0.20:
-                k = 1.0 - smoothstep(max(0.0, d) / 0.20)
-                dx = mix(dx, max(dx, -0.002), k)
+            if d < 0.34:
+                k = 1.0 - smoothstep(max(0.0, d) / 0.34)
+                dx = mix(dx, max(dx, -0.014), k)
         return WIDTH(z) + dx
 
     def profile(self, z, inside=True):
@@ -203,9 +203,9 @@ class Saloon(modern.Body):
             out += [a + (z - a) * i / n for i in range(1, n + 1)]
         return out
 
-    def ring(self, z):
+    def ring(self, z, arches=True):
         """The finished half section at a station, rounded off towards the two ends."""
-        pts = [V(x, y, z) for x, y in self.profile(z)]
+        pts = [V(x, y, z) for x, y in self.profile(z, arches)]
         d0, d1 = z - Z0, Z1 - z
         d, rr = (d0, 0.105) if d0 < d1 else (d1, 0.075)
         if d < rr:
@@ -461,6 +461,52 @@ class Saloon(modern.Body):
                 row.append((p, normal))
             rows.append(row)
         return rows
+
+
+def shader():
+    """(point, normal) -> normal. The skin's columns step where the arches are cut into them, and the
+    light shows every step; the same surface lofted whole has none, so the skin takes its normals."""
+    b = Saloon(dict(SALOON), 0)
+    cols = [b.ring(z, False) for z in b.stations()]
+    n_rows = len(cols[0])
+    verts = [b.shaped(V(p.x * side, p.y, p.z)) for side in (1, -1) for col in cols for p in col]
+    faces = []
+    for s, side in enumerate((1, -1)):
+        first = s * len(cols) * n_rows
+        for i in range(len(cols) - 1):
+            for j in range(3, n_rows - 1):
+                k = first + i * n_rows + j
+                quad = [k, k + 1, k + n_rows + 1, k + n_rows]
+                faces.append(quad[::-1] if side < 0 else quad)
+    normals = [V(0, 0, 0) for _ in verts]
+    for f in faces:
+        for a, b_, c in ((f[0], f[1], f[2]), (f[0], f[2], f[3])):
+            n = (verts[b_] - verts[a]).cross(verts[c] - verts[a])
+            for i in (a, b_, c):
+                normals[i] += n
+    normals = [n.normalized() for n in normals]
+    tree = BVHTree.FromPolygons(verts, faces)
+
+    def shade(p, own):
+        at, _, index, far = tree.find_nearest(p)
+        if at is None or far > 0.008:
+            return own
+        f = faces[index]
+        total, share = V(0, 0, 0), 0.0
+        for i in f:
+            w = 1.0 / max((verts[i] - at).length, 1e-5) ** 2
+            total += normals[i] * w
+            share += w
+        better = (total / share).normalized()
+        if better.dot(own) < 0.0:
+            better = -better
+        # edges, recesses and the ends (closed by caps the loft has not) keep their own
+        # (slivers where the arch is cut in give wild normals of their own: only walls are left alone)
+        like = max(0.0, min(1.0, (better.dot(own) - 0.35) / 0.25))
+        inner = max(0.0, min(1.0, (min(p.z - Z0, Z1 - p.z) - 0.14) / 0.24))
+        return own.lerp(better, like * inner).normalized()
+
+    return shade
 
 
 def off_ring(ring, p):

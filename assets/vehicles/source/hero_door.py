@@ -292,7 +292,7 @@ def normals(obj):
     return [Vector(n.vector) for n in obj.data.corner_normals]
 
 
-def objects(body, leaf, hinge, handle, cut):
+def objects(body, leaf, hinge, handle, cut, shade=None):
     """The two Blender objects, shaded as if the body had never been cut."""
     together = Mesh()
     index = {}
@@ -309,6 +309,12 @@ def objects(body, leaf, hinge, handle, cut):
     whole = export.to_object("Whole", together)
     smooth = normals(whole)
     bpy.data.objects.remove(whole)
+    if shade is not None:
+        # a body that knows its own surface says which way each point of the skin faces
+        points = [together.verts[i] for idx, _, _ in together.faces for i in idx]
+        for k, (p, n) in enumerate(zip(points, smooth)):
+            better = shade(p, V(n.x, n.z, -n.y))
+            smooth[k] = Vector((better.x, -better.z, better.y))
     made = [export.to_object("Body", body), export.to_object("Door_FR", leaf, offset=tuple(hinge))]
     start = 0
     for obj, mesh, count in ((made[0], body, cut[0]), (made[1], leaf, cut[1])):

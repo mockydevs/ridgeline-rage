@@ -115,7 +115,7 @@ if __name__ == "__main__":
     for name in ["saloon", "pickup"]:
         export.clear()
         mesh, leaf, hinge, handle, cut = make(name=="pickup")
-        hero_door.objects(mesh, leaf, hinge, handle, cut)
+        hero_door.objects(mesh, leaf, hinge, handle, cut, saloon.shader() if name == "saloon" else None)
         if name == "saloon":
             # the lamps' clear covers, a node of their own: the game gives them their glass
             export.to_object("Covers", saloon.covers_mesh(kit.Mesh))
