@@ -109,7 +109,7 @@ static func collect_world(map: CityMap, yards: TownYards, services: TownServices
 			low = minf(low, g)
 			high = maxf(high, g)
 		var floors: float = float(b["floors"])
-		var inside: float = high + CityMap.PLINTH
+		var inside: float = map.floor_of(index)
 		var roof: float = inside + (2.5 if floors < 2.0 and CityMap.is_round(ring) else CityMap.FLOOR * floors)
 		buildings.append({
 			"id": "house_%d" % index,
@@ -248,6 +248,7 @@ static func collect_world(map: CityMap, yards: TownYards, services: TownServices
 				})
 
 	var tanks: Array[Dictionary] = []
+	var has_stands: bool = map.get_node_or_null(^"TankStands") != null
 	# Headless dummy renderer returns IDENTITY from MultiMesh.get_instance_transform(),
 	# so reconstruct tank transforms using CityMap.show_blocks()'s exact rule.
 	for index: int in building_list.size():
@@ -266,11 +267,15 @@ static func collect_world(map: CityMap, yards: TownYards, services: TownServices
 		if Geometry2D.is_point_in_polygon(middle, ring):
 			var roof_y: float = float(hb["roof_y"])
 			var pos := Vector3(middle.x, roof_y + 1.35, middle.y)
+			# Stand legs span local y = -1.35 to -0.81 with planks up to -0.75 where the tank rests.
+			var base_y: float = pos.y - 1.35 if has_stands else pos.y - 0.75
 			tanks.append({
 				"id": "tank_%d" % tanks.size(),
 				"pos": pos,
 				"radius": 0.75,
-				"min_y": pos.y - 0.75,
+				"min_y": base_y,
+				"tank_bottom_y": pos.y - 0.75,
+				"has_stand": has_stands,
 				"max_y": pos.y + 0.75,
 				"building_index": index,
 			})
@@ -316,6 +321,7 @@ static func collect_world(map: CityMap, yards: TownYards, services: TownServices
 			"wall": wall2,
 			"out": out2,
 			"reach": 0.0,
+			"step_count": int(p.get("step_count", 0)),
 			"floor_y": map.floor_of(b_idx),
 			"building_index": b_idx,
 		})
@@ -335,6 +341,7 @@ static func collect_world(map: CityMap, yards: TownYards, services: TownServices
 			"wall": middle,
 			"out": out2,
 			"reach": reach,
+			"step_count": int(yards.door_steps.get(b_idx, 0)),
 			"floor_y": floor_y,
 			"building_index": b_idx,
 			"span": a.distance_to(b),
@@ -975,15 +982,15 @@ static func check_doors(world: Dictionary) -> Array[Dictionary]:
 		var entry: Vector2 = wall + out * reach
 		var out_sample: Vector2 = entry + out * 0.6
 		var g_out: float = height_at.call(Vector3(out_sample.x, 0.0, out_sample.y))
-		# Veranda shops already build up to 12 steps dropping 0.18 m each over 0.3 m treads.
+		# Measure real built steps (0.18 m rise, 0.30 m tread) instead of guessing from veranda reach.
 		var raw_step: float = floor_y - g_out
 		var step: float = raw_step
-		if reach > 0.0 and raw_step > STEP_MAX:
-			var step_count: int = mini(12, maxi(ceili((raw_step - 0.18) / 0.18), 0))
-			var far_pt: Vector2 = entry + out * (0.3 * step_count + 0.3)
+		var built: int = int(d.get("step_count", 0))
+		if built > 0 and raw_step > STEP_MAX:
+			var far_pt: Vector2 = entry + out * (0.3 * built + 0.3)
 			var g_far: float = height_at.call(Vector3(far_pt.x, 0.0, far_pt.y))
-			var leftover: float = (floor_y - 0.18 * step_count) - g_far
-			step = maxf(leftover, 0.18 if step_count > 0 else raw_step)
+			var leftover: float = (floor_y - 0.18 * built) - g_far
+			step = maxf(leftover, 0.18)
 		if absf(step) > STEP_MAX:
 			faults.append(_fault("d_doors", "%s_step" % d["id"], entry.x, entry.y, absf(step) - STEP_MAX, {
 				"door": d["name"], "door_kind": d["kind"], "issue": "step",
