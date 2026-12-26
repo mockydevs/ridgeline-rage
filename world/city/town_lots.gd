@@ -52,6 +52,39 @@ func setup(map: CityMap, yards: TownYards) -> void:
 	_crops = [LotParts.crop(true), LotParts.crop(false)]
 
 
+## Removes any plot whose footprint comes within `radius` metres of `center` (for story landmarks).
+func clear_near(center: Vector2, radius: float) -> int:
+	var kept: Array[Dictionary] = []
+	var removed: int = 0
+	for plot: Dictionary in plots:
+		if _plot_distance(plot, center) < radius:
+			removed += 1
+		else:
+			kept.append(plot)
+	if removed == 0:
+		return 0
+	plots = kept
+	for key: Vector2i in _pieces:
+		var bucket: Array = _pieces[key]
+		bucket[0] = (bucket[0] as Array).filter(func(plot: Dictionary) -> bool: return _plot_distance(plot, center) >= radius)
+	for key: Vector2i in _shown.keys():
+		if _away(key, Vector3(center.x, 0.0, center.y)) < radius:
+			(_shown[key] as Node3D).queue_free()
+			_shown.erase(key)
+	return removed
+
+
+static func _plot_distance(plot: Dictionary, point: Vector2) -> float:
+	var rel: Vector2 = point - (plot["at"] as Vector2)
+	var way: Vector2 = (plot["way"] as Vector2).normalized()
+	var across: Vector2 = way.orthogonal()
+	var hw: float = float(plot["wide"]) * 0.5
+	var hd: float = float(plot["deep"]) * 0.5
+	var dx: float = maxf(absf(rel.dot(way)) - hw, 0.0)
+	var dz: float = maxf(absf(rel.dot(across)) - hd, 0.0)
+	return Vector2(dx, dz).length()
+
+
 func _process(_delta: float) -> void:
 	var camera: Camera3D = get_viewport().get_camera_3d()
 	if camera != null and is_visible_in_tree():

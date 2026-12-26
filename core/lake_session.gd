@@ -475,6 +475,7 @@ func _load_place(id: StringName) -> void:
 		add_child(_beach)
 		_beach.transform = BeachClub.at()
 		_beach.setup(known, sampling)
+		KisumuPlaces.put_on(map, map.get_node_or_null(^"Yards") as TownYards)
 	_moor(hire, "hire")
 	_moor(taxi, "taxi")
 	_show_parked()
