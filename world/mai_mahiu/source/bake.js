@@ -158,7 +158,7 @@ for (const rank of [...new Set(roadLines.map(r => r.spec.half))].sort((a, b) => 
 			const y = lerp(a.y, b.y, t);
 			// The highway has a broad, gentle shoulder; a wheel must be able to run off it and back.
 			const trunk = line.kind === 'trunk';
-			const benched = bench(height[i], y, d, half + (trunk ? 1.4 : 0.6), trunk ? 0.55 : 1.1, trunk ? 0.45 : 0.8);
+			const benched = bench(height[i], y, d, half + (trunk ? 1.4 : line.spec.surface === TARMAC ? 1.5 : 0.6), trunk ? 0.55 : 1.1, trunk ? 0.45 : 0.8);
 			if (Number.isNaN(onRoad[i]) || d <= half + 0.6) height[i] = benched;
 			// Where a track runs beside a wider road the two earthworks fade into each other.
 			else height[i] = lerp(height[i], benched, 1 - smooth(half + 2, half + 7, d));

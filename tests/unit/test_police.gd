@@ -147,3 +147,25 @@ func test_the_arrest_costs_a_fine_and_ends_the_search() -> void:
 	check(lake.money == maxi(money - LakeSession.FINES, 0), "paid %d of %d" % [money - lake.money, money])
 	check(lake.police.alarm.level == 0, "nobody looks for them")
 	lake.free()
+
+
+func test_standing_down_on_officer_hit_does_not_crash() -> void:
+	var town: Array = await _town()
+	var police: Police = town[0]
+	var player: Walker = town[1]
+	var stood_down: Array[bool] = []
+	police.active = false
+	police.alarm.raise(1)
+	police.last_seen = player.global_position
+	police.send(player.global_position + Vector3(0.0, 0.0, -1.2))
+	var officer: Police.Officer = police.officers[0]
+	officer.sees = true
+	police.hits.connect(func(_damage: float, _from: Vector3) -> void:
+		stood_down.append(true)
+		police.stand_down())
+	check(police.take_blow(player.global_position, Vector3.FORWARD, 1.8, 10.0, 1.0), "the blow lands")
+	check(officer.brawl != null, "brawl started")
+	await _run(police, 14.0, func() -> bool: return not stood_down.is_empty())
+	check(not stood_down.is_empty(), "officer hit triggered stand_down")
+	check(officer.brawl == null and not officer.out, "officer dismissed cleanly")
+	_free(town)

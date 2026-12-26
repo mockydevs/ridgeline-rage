@@ -20,9 +20,38 @@ func test_who_greets_pays_less() -> void:
 	check(polite.price == 25 and polite.health == 14.0, "a mango for 25: %d" % polite.price)
 	var rude := Trade.new(MarketStall.FRUIT)
 	rude.pick(_which(rude, "Ask"), 200)
+	check(not rude.cheaper and rude.line == &"bei", "haggling rejected before greeting")
 	rude.pick(_which(rude, "Buy a big mango"), 200)
 	check(rude.price == 30, "and for 30 without a greeting: %d" % rude.price)
 	check(_which(rude, "Ask") == 0, "one asks once")
+
+
+func test_invalid_kind_and_index_are_guarded() -> void:
+	var low := Trade.new(-1, -5)
+	check(low.kind == 0 and low.bought == 0, "low kind and bought clamped")
+	check(not low.answers().is_empty(), "low kind still offers answers")
+	check(low.cost(-1) == 0 and low.cost(99) == 0, "invalid item cost is 0")
+	low._sell(-1, 500)
+	low._sell(99, 500)
+	check(low.price == 0 and low.bought == 0, "invalid item sell is ignored")
+	var high := Trade.new(99)
+	check(high.kind == Trade.SELLERS.size() - 1, "high kind clamped")
+	check(not high.answers().is_empty(), "high kind still offers answers")
+
+
+func test_nyongeza_threshold() -> void:
+	var almost := Trade.new(MarketStall.TOMATOES, Trade.REGULAR - 1)
+	almost.pick(_which(almost, "Buy a ripe"), 100)
+	check(almost.bought == Trade.REGULAR, "reaches regular count")
+	check(is_equal_approx(almost.health, 5.0), "no nyongeza yet at regular count: %.1f" % almost.health)
+	check(not almost.later.contains("nyongeza"), "no nyongeza line yet")
+	almost.pick(_which(almost, "Buy a ripe"), 100)
+	check(almost.bought == Trade.REGULAR + 1, "passes regular count")
+	check(is_equal_approx(almost.health, 7.5), "nyongeza adds half on top: %.1f" % almost.health)
+	check(almost.later.contains("nyongeza"), "nyongeza line spoken")
+	var clothes := Trade.new(MarketStall.CLOTHES, Trade.REGULAR + 2)
+	clothes.pick(_which(clothes, "Buy a fresh"), 300)
+	check(clothes.dresses and is_equal_approx(clothes.health, 0.0), "clothes never get nyongeza")
 
 
 func test_no_money_nothing_bought() -> void:
