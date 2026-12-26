@@ -9,17 +9,17 @@ func _kind(id: StringName, weight: float, modern: bool) -> VehicleKinds.Kind:
 			"size": [4.0, 1.7, 1.5, 2.5, 1.5, 0.3], "mass": 1000})
 
 
-func test_modern_rows_take_seven_in_ten_of_the_highway() -> void:
+func test_modern_rows_take_the_highway() -> void:
 	var old: Array = [_kind(&"a", 30, false), _kind(&"b", 10, false)]
 	var alone: Dictionary = VehicleKinds.mix(&"trunk", old)
 	check_near(alone[&"a"], 0.75, 0.001, "old kinds by weight")
 	var mixed: Dictionary = VehicleKinds.mix(&"trunk", old + [_kind(&"c", 1, true), _kind(&"d", 1, true)])
-	check_near(mixed[&"c"] + mixed[&"d"], 0.7, 0.001, "modern share")
-	check_near(mixed[&"a"] / mixed[&"b"], 3.0, 0.001, "old kinds keep their proportion")
+	check_near(mixed[&"c"] + mixed[&"d"], 1.0, 0.001, "modern share")
+	check_near(mixed[&"a"] + mixed[&"b"], 0.0, 0.001, "old kinds stay at home")
 
 
-func test_the_real_table_brings_modern_traffic_to_the_highway_more_than_to_the_murram() -> void:
-	for expected: Array in [[&"trunk", 0.7], [&"unclassified", 0.35]]:
+func test_the_real_table_brings_modern_traffic_to_every_road() -> void:
+	for expected: Array in [[&"trunk", 1.0], [&"unclassified", 1.0], [&"high_street", 1.0]]:
 		var shares: Dictionary = VehicleKinds.mix(expected[0])
 		var modern: float = 0.0
 		var total: float = 0.0

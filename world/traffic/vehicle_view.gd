@@ -38,7 +38,7 @@ const GLOW_END: float = 300.0 ## m: how far off a lit lamp can still be picked o
 const GLOWING: Array[StringName] = [&"light_brake", &"light_turn_L", &"light_turn_R"]
 ## The windows of the traffic: so much of the model's tint is left, that who sits inside is seen. The
 ## windows of buses and coaches are darker than a car's, all alike: that much of them is left.
-const GLASS_TINT: float = 0.33
+const GLASS_TINT: float = 0.45
 const COACH_GLASS: float = 0.65
 ## Kinds whose models give the unlit lamps a flat colour: they are given a lens's shine.
 const DULL_LAMPS: Array[StringName] = [&"hatch_ev", &"saloon_new"]
@@ -49,6 +49,7 @@ const TYRE: float = 0.04 ## m: half the width of a boda's tyre
 const PAINT: Array[Color] = [Color(0.86, 0.86, 0.83), Color(0.70, 0.72, 0.74), Color(0.12, 0.13, 0.15),
 		Color(0.55, 0.07, 0.06), Color(0.08, 0.20, 0.48), Color(0.10, 0.35, 0.22), Color(0.85, 0.62, 0.06),
 		Color(0.80, 0.30, 0.06)]
+const DUSTY: Array[float] = [0.22, 0.12, 0.3, 0.1, 0.18, 0.4, 0.25, 0.35] ## of the murram in each: some are washed
 
 static var _materials: Dictionary = {}
 ## Held on to: loading a model again while driving would stall a frame.
@@ -334,6 +335,11 @@ func _model(kind: VehicleKinds.Kind, into: Node3D, colour: int, wheels: Array) -
 	else:
 		root = _stand_in(kind)
 	into.add_child(root)
+	var shade: MeshInstance3D = CarPaint.shade(kind.width, kind.length)
+	if kind.group == &"trailer":
+		shade.position.z = _middle(root)
+	_range(shade, 0.0, LOD_FAR, false)
+	into.add_child(shade)
 	var sprung := Node3D.new()
 	sprung.name = "Sprung"
 	root.add_child(sprung)
@@ -375,6 +381,12 @@ func _model(kind: VehicleKinds.Kind, into: Node3D, colour: int, wheels: Array) -
 	return sprung
 
 
+## Where the middle of a model's length is: a trailer is built round its axles.
+static func _middle(root: Node3D) -> float:
+	var body := root.find_child("Body", true, false) as MeshInstance3D
+	return 0.0 if body == null else (body.transform * body.get_aabb()).get_center().z
+
+
 static func _meshes(node: Node) -> Array[MeshInstance3D]:
 	var result: Array[MeshInstance3D] = []
 	if node is MeshInstance3D:
@@ -395,8 +407,11 @@ static func _painted(base: Material, colour: int) -> Material:
 	var key: String = "paint_%s_%d" % [base.resource_path, colour]
 	if not _materials.has(key):
 		var material: Material = base.duplicate()
-		if material is BaseMaterial3D:
-			(material as BaseMaterial3D).albedo_color = PAINT[colour % PAINT.size()]
+		var which: int = colour % PAINT.size()
+		if base is BaseMaterial3D and (base as BaseMaterial3D).albedo_texture != null:
+			material = CarPaint.paint(base, PAINT[which], CarPaint.METALLIC[which], DUSTY[which])
+		elif material is BaseMaterial3D:
+			(material as BaseMaterial3D).albedo_color = PAINT[which]
 		_materials[key] = material
 	return _materials[key]
 

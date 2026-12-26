@@ -56,6 +56,9 @@ const KNOCK: float = 2.5 ## m/s of difference at which a bike knocks a boda over
 const LEVELS: Dictionary = {&"quiet": 0.45, &"normal": 1.0, &"busy": 3.6}
 const LIMIT: int = 24 ## vehicles at once at the usual amount
 const LIMIT_BUSY: int = 56
+const FIRST_TRIES: int = 24 ## places looked at in the first filling, times the amount
+const SIDE_ROADS_MOST: float = 1.5 ## a busy highway does not fill the tracks beside it as well
+const PASSED: float = 220.0 ## m behind everybody at which a busy road lets go of what was passed
 
 ## 1 is the usual; at 0 there is nothing on the roads and nothing is done.
 var amount: float = 1.0
@@ -388,7 +391,7 @@ func _nearest_eye(at: Vector3) -> float:
 
 func _populate() -> void:
 	for i: int in range(vehicles.size() - 1, -1, -1):
-		if _nearest_eye(vehicles[i].position) > gone:
+		if _nearest_eye(vehicles[i].position) > gone or _passed(vehicles[i]):
 			remove(vehicles[i])
 	# People close together share one neighbourhood.
 	var centres: PackedVector3Array = []
@@ -406,7 +409,7 @@ func _populate() -> void:
 		var here: Dictionary = _places_round(centre)
 		wanted.append(here)
 		for road: StringName in here:
-			total += here[road]["weight"] * amount
+			total += here[road]["weight"] * _fullness(road)
 	var share: float = minf(1.0, limit / maxf(total, 0.001))
 	var before: int = _looks
 	for c: int in centres.size():
@@ -417,9 +420,9 @@ func _populate() -> void:
 				count[road] = int(count.get(road, 0)) + 1
 		for road: StringName in wanted[c]:
 			var here: Dictionary = wanted[c][road]
-			var target: int = roundi(here["weight"] * amount * share)
+			var target: int = roundi(here["weight"] * _fullness(road) * share)
 			var missing: int = target - int(count.get(road, 0))
-			var tries: int = mini(missing * 12, 24) if not _primed else missing * 6
+			var tries: int = mini(missing * 12, FIRST_TRIES * ceili(maxf(amount, 1.0))) if not _primed else missing * 6
 			var made: int = 0
 			while tries > 0 and made < missing and vehicles.size() < limit and (made < 2 or not _primed) \
 					and (_looks - before < LOOKS_PER_FILL or not _primed):
@@ -431,6 +434,8 @@ func _populate() -> void:
 				# Far off, only those coming this way: the others would leave without being met.
 				if _primed and lane.heading(place["s"]).dot(centres[c] - at) < 0.0 and _rng.randf() < 0.85:
 					continue
+				if _primed and _left_behind(at):
+					continue
 				if not _may_appear(at):
 					continue
 				var what: StringName = VehicleKinds.pick(lane.kind, _rng).id
@@ -441,6 +446,26 @@ func _populate() -> void:
 	if not _primed:
 		_make_spares()
 	_primed = true
+
+
+## How many times its usual traffic a road has.
+func _fullness(road: StringName) -> float:
+	return amount if road == &"trunk" else minf(amount, SIDE_ROADS_MOST)
+
+
+## On a busy highway what lies well behind everybody driving on is let go, so that there are more ahead to meet.
+func _passed(v: TrafficVehicle) -> bool:
+	return _left_behind(v.position)
+
+
+func _left_behind(at: Vector3) -> bool:
+	if amount <= SIDE_ROADS_MOST or _bikes.is_empty() or _nearest_eye(at) < PASSED:
+		return false
+	for bike: Node3D in _bikes:
+		var going: Vector3 = _bike_velocity(bike)
+		if going.length() < 10.0 or going.dot(at - bike.global_position) > -PASSED * going.length() * 0.8:
+			return false
+	return true
 
 
 ## The starting places within reach of a neighbourhood, by kind of road.
