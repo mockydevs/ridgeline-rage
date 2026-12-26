@@ -157,6 +157,7 @@ func _ready() -> void:
 	if profile != null:
 		view = profile.car_view as View
 	_set_view(view)
+	_warm_inside()
 	if guidance_hud != null:
 		guidance_hud.update_view(car.global_position, _car_forward(), guidance, _drive_time)
 
@@ -742,12 +743,30 @@ static func rear_gap(pose: Transform3D, half: Vector2, car_half: Vector2) -> flo
 	return maxf(0.0, nearest - car_half.y) if farthest >= car_half.y else INF
 
 
+func _show_inside(on: bool) -> void:
+	view_car.set_inside(on, lamps, _skin(),
+			str(profile.rider.get("body", "man")) if profile != null else "man")
+
+
+## Builds the cabin and lets the graphics card see it while the screen is still dark, so that the
+## first look inside does not stall the drive.
+func _warm_inside() -> void:
+	if view == View.INSIDE or DisplayServer.get_name() == "headless":
+		return
+	_show_inside(true)
+	for i: int in 3:
+		await get_tree().process_frame
+		if not is_inside_tree():
+			return
+	if view != View.INSIDE or foot.active:
+		view_car.set_inside(false)
+
+
 func _set_view(to: View) -> void:
 	view = to
 	if profile != null:
 		profile.car_view = view
-	view_car.set_inside(view == View.INSIDE, lamps, _skin(),
-			str(profile.rider.get("body", "man")) if profile != null else "man")
+	_show_inside(view == View.INSIDE)
 	_hud.set_compact(view == View.INSIDE)
 	if "inside" in audio:
 		audio.set("inside", 1.0 if view == View.INSIDE else 0.0)

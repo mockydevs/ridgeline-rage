@@ -157,6 +157,20 @@ func build(car: Car, lamps: CarLamps, skin: Color, body: String = "man") -> void
 	update(0.0)
 
 
+## Back in the car after a while outside: nothing of what happened then moves the head or the beads.
+func wake() -> void:
+	_velocity = _car.linear_velocity
+	_accel = Vector3.ZERO
+	_beads_pull = Vector3.ZERO
+	_heave = 0.0
+	_heave_speed = 0.0
+	_head_offset = Vector3.ZERO
+	_head_pitch = 0.0
+	_head_roll = 0.0
+	look = 0.0
+	update(0.0)
+
+
 ## The cabin's own side of the driver's door goes with the door: 0 shut to 1 open.
 func set_door(open: float) -> void:
 	if _leaf != null:
@@ -191,10 +205,13 @@ func _paint(skin: Color) -> void:
 	var painted := StandardMaterial3D.new()
 	painted.resource_name = "paint"
 	painted.albedo_color = _car.spec.paint
-	painted.roughness = 0.3
-	painted.metallic = 0.3
+	# As in CarExterior, but with less gloss: seen this flat, a full coat mirrors only pale sky.
+	painted.roughness = 0.54
+	painted.metallic = 0.31
+	painted.metallic_specular = 0.3
 	painted.clearcoat_enabled = true
-	painted.clearcoat_roughness = 0.1
+	painted.clearcoat = 0.35
+	painted.clearcoat_roughness = 0.135
 	# The people's own skin picture, leant towards the tone the player chose.
 	var flesh := StandardMaterial3D.new()
 	flesh.resource_name = "skin"
