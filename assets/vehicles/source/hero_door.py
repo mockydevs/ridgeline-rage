@@ -32,6 +32,9 @@ def build(name, cfg):
     modern.car_mirror = lambda m, b, z, y, lod, tag="paint": was[1](held["mirrors"], b, z, y, lod, tag)
     modern.wiper = lambda b, m, *args, **named: was[2](b, held["wipers"], *args, **named)
     modern.Body.emit = emit
+    if "mirror_fn" in cfg:
+        own = cfg["mirror_fn"]
+        cfg = dict(cfg, mirror_fn=lambda m, b, z, y, lod, tag="paint": own(held["mirrors"], b, z, y, lod, tag))
     try:
         whole, b = cars.car(0, cfg)
     finally:
@@ -61,10 +64,20 @@ def build(name, cfg):
             out[i] += n
     out = [n.normalized() for n in out]
 
-    lining(goes, panel, out, cfg)
-    frame(stays, panel, out, ring, name, b)
+    # A body with gaps and recesses cut into it has edges inside the door too: only those along the
+    # door's own outline get walls and jambs.
+    near = cfg.get("door_edge")
+
+    def outer_edge(p, q):
+        return near is None or all(off_ring(ring, v) < near for v in (p, q))
+
+    lining(goes, panel, out, cfg, outer_edge)
+    frame(stays, panel, out, ring, name, b, outer_edge)
     hinge = door.hinge(name, b)
     card(goes, name, cfg, b)
+    if "leaf_fit" in cfg:
+        # corners of this body's door that would catch on it as it swings
+        goes.verts = [cfg["leaf_fit"](v) for v in goes.verts]
     for idx, mat, uvs in held["mirrors"].faces:
         p = [held["mirrors"].verts[i] for i in idx]
         to = goes if sum(v.x for v in p) > 0 else stays
@@ -77,7 +90,17 @@ def build(name, cfg):
     return stays, goes, hinge, handle, cut
 
 
-def lining(into, panel, out, cfg):
+def off_ring(ring, v):
+    """How far a point is from the door's outline, seen from the side."""
+    best = 9.0
+    for a, b in zip(ring, ring[1:] + ring[:1]):
+        dz, dy = b[0] - a[0], b[1] - a[1]
+        t = max(0.0, min(1.0, ((v.z - a[0]) * dz + (v.y - a[1]) * dy) / (dz * dz + dy * dy or 1.0)))
+        best = min(best, math.hypot(v.z - a[0] - dz * t, v.y - a[1] - dy * t))
+    return best
+
+
+def lining(into, panel, out, cfg, outer_edge):
     """The inner side of the door's skin and glass, and the walls that make a solid of it."""
     glass, firm = [], []
     for face in panel.faces:
@@ -95,6 +118,10 @@ def lining(into, panel, out, cfg):
     outline = {(min(a, b), max(a, b)) for a, b in door.edges_once(panel, panel.faces)}
     for a, b in door.edges_once(panel, firm):
         p, q = panel.verts[a], panel.verts[b]
+        # the foot of a window in the door is an edge too, between glass and skin
+        glazed = any(a in f[0] and b in f[0] for f in glass)
+        if not glazed and not outer_edge(p, q):
+            continue
         away = (q - p).cross(out[a] + out[b])
         mat, tex = PAINT if (min(a, b), max(a, b)) in outline else RUBBER
         into.quad(p, q, q - out[b] * 0.028, p - out[a] * 0.028, mat, tex, out=away)
@@ -117,12 +144,13 @@ def loop_of(edges):
     return best
 
 
-def frame(into, panel, out, ring, name, b):
+def frame(into, panel, out, ring, name, b, outer_edge):
     """The opening in the body: jambs and sill in the body's paint, the rubber seal, a step plate."""
     edges = door.edges_once(panel, panel.faces)
     middle = V(0, sum(p[1] for p in ring) / len(ring), sum(p[0] for p in ring) / len(ring))
     # the jambs run straight in towards the cabin: following the skin's curve they fold over
     deep = V(-0.075, 0, 0)
+    edges = [(a, c) for a, c in edges if outer_edge(panel.verts[a], panel.verts[c])]
     for a, c in edges:
         p, q = panel.verts[a], panel.verts[c]
         away = middle - (p + q) / 2
@@ -211,26 +239,28 @@ def cabin(into, b, cfg, ring, name):
     """What one sees through the opening: floor and lining, seats, dash, wheel and tunnel."""
     z0, z1 = cfg["cabin"]
     inside = Mesh()
-    b.inner(inside, z0, z1, gap=0.06, step=0.22, roof_from=cfg["screen"][1] + 0.12 if cfg["screen"] else None)
+    b.inner(inside, z0, z1, gap=0.06, step=cfg.get("lining_step", 0.22), roof_from=cfg["screen"][1] + 0.12 if cfg["screen"] else None)
     stays, _ = door.split(inside, ring, lambda pts: sum(p.x for p in pts) / len(pts) > 0.3)
     into.add(stays)
     wheel_x, hips, sit = cfg["people"][0][:3]
     leather, dark, plastic = swatch("seat"), swatch("black"), swatch("interior")
 
+    fine = cfg.get("seat_seg", 3)
+
     def seat(x, y, z, width, headrests):
-        into.box((x, y - 0.075, z - 0.03), (width * 0.74, 0.12, 0.47), "trim", leather, r=0.05, seg=3)
+        into.box((x, y - 0.075, z - 0.03), (width * 0.74, 0.12, 0.47), "trim", leather, r=0.05, seg=fine)
         for side in (-1, 1):
-            into.box((x + side * width * 0.42, y - 0.055, z - 0.03), (width * 0.17, 0.13, 0.48), "trim", leather, r=0.045, seg=3)
+            into.box((x + side * width * 0.42, y - 0.055, z - 0.03), (width * 0.17, 0.13, 0.48), "trim", leather, r=0.045, seg=fine)
         into.box((x, y - 0.17, z - 0.02), (width * 0.82, 0.09, 0.40), "trim", dark, r=0.02)
-        into.box((x, y + 0.24, z + 0.20), (width * 0.70, 0.56, 0.11), "trim", leather, r=0.05, seg=3, pitch=0.2)
+        into.box((x, y + 0.24, z + 0.20), (width * 0.70, 0.56, 0.11), "trim", leather, r=0.05, seg=fine, pitch=0.2)
         for side in (-1, 1):
             into.box((x + side * width * 0.41, y + 0.22, z + 0.185), (width * 0.16, 0.50, 0.14), "trim", leather, r=0.05,
-                     seg=3, pitch=0.2)
+                     seg=fine, pitch=0.2)
         for h in headrests:
             for side in (-1, 1):
                 into.tube([V(x + h + side * 0.05, y + 0.50, z + 0.255), V(x + h + side * 0.05, y + 0.60, z + 0.275)],
                           0.008, 6, "trim", flat("alloy"), caps=False)
-            into.box((x + h, y + 0.65, z + 0.285), (0.23, 0.15, 0.09), "trim", leather, r=0.042, seg=3, pitch=0.12)
+            into.box((x + h, y + 0.65, z + 0.285), (0.23, 0.15, 0.09), "trim", leather, r=0.042, seg=fine, pitch=0.12)
 
     for x in (wheel_x, -wheel_x):
         seat(x, hips, sit, 0.50, (0.0,))
@@ -262,7 +292,7 @@ def normals(obj):
     return [Vector(n.vector) for n in obj.data.corner_normals]
 
 
-def objects(body, leaf, hinge, handle, cut):
+def objects(body, leaf, hinge, handle, cut, shade=None):
     """The two Blender objects, shaded as if the body had never been cut."""
     together = Mesh()
     index = {}
@@ -279,6 +309,12 @@ def objects(body, leaf, hinge, handle, cut):
     whole = export.to_object("Whole", together)
     smooth = normals(whole)
     bpy.data.objects.remove(whole)
+    if shade is not None:
+        # a body that knows its own surface says which way each point of the skin faces
+        points = [together.verts[i] for idx, _, _ in together.faces for i in idx]
+        for k, (p, n) in enumerate(zip(points, smooth)):
+            better = shade(p, V(n.x, n.z, -n.y))
+            smooth[k] = Vector((better.x, -better.z, better.y))
     made = [export.to_object("Body", body), export.to_object("Door_FR", leaf, offset=tuple(hinge))]
     start = 0
     for obj, mesh, count in ((made[0], body, cut[0]), (made[1], leaf, cut[1])):
