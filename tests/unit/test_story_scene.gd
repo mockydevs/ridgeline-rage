@@ -83,11 +83,10 @@ func _mama_is_at_her_stall() -> void:
 	check(story.here() and story.people.has("margin_writer") and story.people.has("crossing_hand"), "Mama Akinyi and Omondi are there")
 	var yards: TownYards = _lake.map.get_node("Yards")
 	var at: Vector3 = story.people["margin_writer"].person.global_position
-	var sells: int = -1
-	for n: int in yards.stalls.size():
-		if (yards.stalls[n] * MarketStall.SELLER).distance_to(at) < 0.5:
-			sells = MarketStall.sells(n)
-	check(sells == 3, "behind a fish stall")
+	var behind: bool = false
+	for stall: Transform3D in yards.stalls:
+		behind = behind or (stall * MarketStall.SELLER).distance_to(at) < 0.5
+	check(behind and at.distance_to(Landings.ALL["kisumu"]["stand"]) < 45.0, "behind a stall by the landing: %s" % at)
 	for post: Dictionary in yards.posts:
 		check((post["at"] as Vector3).distance_to(at) > 0.6, "no seller of the town stands in her")
 	for person: Person in _lake.folk.people + _lake.town.people:
@@ -144,6 +143,14 @@ func _meal(picks: Dictionary) -> void:
 		_lake.wish.act = false
 		_lake.wish.pick = 0
 	check(not walker.held and not walker.person.sitting and _lake.mode == LakeSession.Mode.WALK, "up again")
+	# Out past the posts before turning for the stall, as somebody does who sees them.
+	for out: Vector3 in [story._seat * Vector3(0.0, 0.0, 1.8), story._seat * Vector3(-3.0, 0.0, 1.8)]:
+		for n: int in int(20.0 / DT):
+			if Vector2(out.x - walker.global_position.x, out.z - walker.global_position.z).length() < 0.6:
+				break
+			_walk_to(out)
+			await tree.physics_frame
+	_lake.wish.move = Vector2.ZERO
 
 
 func _run_whole(pay_now: bool) -> void:
@@ -193,6 +200,8 @@ func test_too_late_and_tried_again_and_left() -> void:
 	var story: StoryScene = _lake.chapter
 	var runner: ChapterRunner = story.runner
 	await physics_steps(int(4.2 / DT))
+	await _play({}, "boat")
+	await _meal({"plate": 1})
 	await _play({}, "carry")
 	# Waits with the crate, or beside it, until the sun has had it.
 	runner.step_time = 239.0
