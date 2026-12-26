@@ -11,8 +11,6 @@
 			"within": 4.0,
 			"by": "any",
 			"goal": "Meet the waiting passenger at the boda stage",
-			"limit_s": 180,
-			"lose": "lost_rough",
 			"next": "greet_auma"
 		},
 		"greet_auma": {
@@ -31,10 +29,10 @@
 			"kind": "ride_with",
 			"save": true,
 			"who": "expectant_mother",
-			"at": "hospital_gate",
+			"at": "county_hospital",
 			"within": 5.0,
 			"least": 0.35,
-			"goal": "Ride smoothly to the hospital gate",
+			"goal": "Ride smoothly to the county hospital",
 			"limit_s": 360,
 			"lose": "lost_rough",
 			"lines": [

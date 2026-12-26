@@ -10,19 +10,20 @@
 			"at": "boda_stage",
 			"within": 5.0,
 			"by": "any",
-			"goal": "Return to the stage beside the yellow bag",
+			"goal": "Meet Nyanya Beatrice at the boda stage",
 			"next": "snatch"
 		},
 		"snatch": {
 			"kind": "talk",
 			"who": "grandmother",
 			"lines": [
-				["grandmother", "Wait—my bag! The yellow one! Only the ticket matters!"],
+				["grandmother", "I came up to catch my sister's bus—my yellow bag!"],
+				["grandmother", "Only the train ticket inside matters!"],
 				["margin_writer", "That way! Behind the blue kiosk near the alley!"]
 			],
 			"answers": [
-				{"say": "I will chase them down the alley.", "next": "chase_thief"},
-				{"say": "Call the police to cut the corner.", "next": "call_police"}
+				{"say": "I will chase them down the alley.", "next": "chase_thief", "remember": {"called_police": false}},
+				{"say": "Call the police to cut the corner.", "next": "call_police", "remember": {"called_police": true}}
 			]
 		},
 		"chase_thief": {
@@ -42,7 +43,7 @@
 			"within": 5.0,
 			"by": "any",
 			"goal": "Flag the officer at the police post",
-			"limit_s": 90,
+			"limit_s": 120,
 			"lose": "lost_escaped",
 			"next": "police_help"
 		},
@@ -73,8 +74,21 @@
 			],
 			"answers": [
 				{"say": "Keep the ticket. Let them go.", "next": "go_return", "remember": {"thief_freed": true}},
-				{"say": "Hand them over to the police.", "next": "hand_over_line", "remember": {"thief_freed": false}}
+				{"say": "Hand them over to the police.", "next": "hand_over_branch", "remember": {"thief_freed": false}}
 			]
+		},
+		"hand_over_branch": {
+			"kind": "branch",
+			"ways": [
+				{"needs": {"called_police": true}, "next": "hand_over_line"}
+			],
+			"next": "walk_to_post"
+		},
+		"walk_to_post": {
+			"kind": "wait",
+			"seconds": 3,
+			"goal": "You walk him over to the post",
+			"next": "hand_over_line"
 		},
 		"hand_over_line": {
 			"kind": "talk",
@@ -87,10 +101,10 @@
 		},
 		"go_return": {
 			"kind": "go",
-			"at": "pier_head",
-			"within": 4.0,
+			"at": "boda_stage",
+			"within": 5.0,
 			"by": "any",
-			"goal": "Return the train ticket to Nyanya Beatrice",
+			"goal": "Return the train ticket to Beatrice at the stage",
 			"next": "done"
 		},
 		"done": {

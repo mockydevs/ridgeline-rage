@@ -34,6 +34,15 @@
 			"lines": [
 				["songkeeper", "Haya basi! Your knees remember more than you pretend."]
 			],
+			"next": "dance_ring"
+		},
+		"dance_ring": {
+			"kind": "wait",
+			"seconds": 15,
+			"goal": "Dance to the six o'clock song",
+			"lines": [
+				["songkeeper", "Feel the drum before your feet move."]
+			],
 			"next": "wait_dusk"
 		},
 		"listened": {
@@ -48,7 +57,7 @@
 			"kind": "wait",
 			"save": true,
 			"hour": "dusk",
-			"goal": "Stay until the lake turns toward dusk",
+			"goal": "Rest by the water until dusk",
 			"next": "pick_companion"
 		},
 		"pick_companion": {

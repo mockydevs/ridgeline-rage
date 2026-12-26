@@ -16,7 +16,7 @@
 		"wait_brass": {
 			"kind": "wait",
 			"hour": "dusk",
-			"goal": "Wait for the evening light on the water",
+			"goal": "Rest until the evening light turns brass",
 			"next": "pier_open"
 		},
 		"pier_open": {
@@ -34,7 +34,7 @@
 				{"needs": {"paid_mama": true}, "next": "cb_mama_paid"},
 				{"needs": {"paid_mama": false}, "next": "cb_mama_owed"}
 			],
-			"next": "branch_tuner"
+			"next": "step_down_pier"
 		},
 		"cb_mama_paid": {
 			"kind": "talk",
@@ -42,7 +42,7 @@
 			"lines": [
 				["margin_writer", "Paid clean and carried clean. Take extra lime tonight."]
 			],
-			"next": "branch_tuner"
+			"next": "step_down_pier"
 		},
 		"cb_mama_owed": {
 			"kind": "talk",
@@ -50,6 +50,12 @@
 			"lines": [
 				["margin_writer", "Still owe me for the plate, eh? Still—good crossing."]
 			],
+			"next": "step_down_pier"
+		},
+		"step_down_pier": {
+			"kind": "wait",
+			"seconds": 2,
+			"goal": "Walk along the pier to the berth",
 			"next": "branch_tuner"
 		},
 		"branch_tuner": {
@@ -97,7 +103,7 @@
 				{"needs": {"thief_freed": true}, "next": "cb_thief_free"},
 				{"needs": {"thief_freed": false}, "next": "cb_officer"}
 			],
-			"next": "launch_talk"
+			"next": "untie_line"
 		},
 		"cb_thief_free": {
 			"kind": "talk",
@@ -105,7 +111,7 @@
 			"lines": [
 				["thief", "Paid my sister's card hauling sacks. Not running anymore."]
 			],
-			"next": "launch_talk"
+			"next": "untie_line"
 		},
 		"cb_officer": {
 			"kind": "talk",
@@ -113,6 +119,12 @@
 			"lines": [
 				["officer", "Quiet evening at the pier. Good work on that bag."]
 			],
+			"next": "untie_line"
+		},
+		"untie_line": {
+			"kind": "wait",
+			"seconds": 2,
+			"goal": "Untie the bow line and step aboard",
 			"next": "launch_talk"
 		},
 		"launch_talk": {
@@ -121,7 +133,9 @@
 			"lines": [
 				["crossing_hand", "Three slow taps on the hull. There she comes—no fare shout."],
 				["crossing_hand", "Stay two boat lengths back. Keep our wake gentle."],
-				["songkeeper", "Heard the brass note carry all the way from the jetty.", {"companion": "songkeeper"}]
+				["songkeeper", "Heard the brass note carry all the way from the jetty.", {"companion": "songkeeper"}],
+				["tuner", "That outboard purrs right. No wrench needed tonight.", {"companion": "tuner"}],
+				["margin_writer", "Closed the stall early for this. Bring that letter dry.", {"companion": "margin_writer"}]
 			],
 			"next": "follow_boat"
 		},
@@ -141,6 +155,7 @@
 		"handoff": {
 			"kind": "talk",
 			"who": "crossing_hand",
+			"save": true,
 			"lines": [
 				["crossing_hand", "No stamp, no wax. Just paper passed when nobody rushes."],
 				["crossing_hand", "Turn home easy. Beatrice has waited long enough."]
@@ -153,8 +168,6 @@
 			"within": 4.0,
 			"by": "boat",
 			"goal": "Bring the recipe back to the pier",
-			"limit_s": 300,
-			"lose": "lost_boat",
 			"next": "read_recipe"
 		},
 		"read_recipe": {
@@ -167,7 +180,9 @@
 			],
 			"answers": [
 				{"say": "Write: All of Kisumu by the pier.", "next": "done_town", "remember": {"last_page": "town"}},
-				{"say": "Write the name of who came along.", "next": "done_friend", "remember": {"last_page": "companion"}},
+				{"say": "Write: Desta stayed on the lake.", "next": "done_friend", "needs": {"companion": "songkeeper"}, "remember": {"last_page": "companion"}},
+				{"say": "Write: Njoroge stayed on the lake.", "next": "done_friend", "needs": {"companion": "tuner"}, "remember": {"last_page": "companion"}},
+				{"say": "Write: Mama Akinyi stayed on the lake.", "next": "done_friend", "needs": {"companion": "margin_writer"}, "remember": {"last_page": "companion"}},
 				{"say": "Write: My grandmother, still ahead.", "next": "done_shosh", "remember": {"last_page": "shosh"}}
 			]
 		},

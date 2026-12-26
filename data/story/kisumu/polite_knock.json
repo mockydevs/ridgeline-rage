@@ -10,7 +10,7 @@
 			"at": "mechanic_yard",
 			"within": 4.0,
 			"by": "any",
-			"goal": "Bring the coughing boda to the mechanic's yard",
+			"goal": "Take the waiting boda to the mechanic's yard",
 			"next": "meet_tuner"
 		},
 		"meet_tuner": {
@@ -19,7 +19,7 @@
 			"lines": [
 				["tuner", "Hear that tick? That is not a bolt. That is an engine begging."],
 				["tuner", "I do not do poetry. I name stubborn nuts after my uncles."],
-				["tuner", "Take her round the clock tower. Listen before grabbing throttle."]
+				["tuner", "Take her to the clock tower and back. Listen to the knock."]
 			],
 			"answers": [
 				{"say": "I will listen for the knock.", "next": "loop_tower"},
@@ -41,7 +41,7 @@
 			"at": "clock_tower",
 			"within": 10.0,
 			"by": "bike",
-			"goal": "Ride the boda round the clock tower",
+			"goal": "Ride to the clock tower and back",
 			"limit_s": 180,
 			"lose": "lost_late",
 			"next": "return_yard"
