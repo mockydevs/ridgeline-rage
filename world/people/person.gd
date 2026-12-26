@@ -45,6 +45,7 @@ const TINTS: Dictionary = {"woman": Color(1.7, 1.55, 1.5), "woman3": Color(1.15,
 	"woman_c": Color(0.8, 0.77, 0.77), "woman3_c": Color(2.3, 1.35, 0.85), "woman5_c": Color(3.2, 0.8, 0.7)}
 const SMALL: Dictionary = {&"Teeth": 9.0, &"Lashes": 9.0, &"Eyes": 30.0, &"Brows": 30.0} ## part -> m to which it is drawn
 const NEAR: float = 10.0 ## m within which fingers, eyes and hair have a life of their own
+const SHADES: Dictionary = {&"Shoes": 14.0, &"Hair": 26.0} ## part -> m to which it has a shadow of its own; the body's hides it
 const ROUND: float = 1.6 ## m round the middle of somebody that must be out of the picture
 const TURNS: int = 8 ## poses a frame, of people who are not close by
 const LIMBS: Array[Array] = [["LeftUpperLeg", "LeftLowerLeg", "LeftFoot", "LeftToes", "LeftUpperArm", "LeftLowerArm", "LeftHand"],
@@ -80,6 +81,7 @@ var _skeleton: Skeleton3D
 var _posed: bool = false
 var _wet: float = 0.0
 var _sitter: Sitter ## how they sit, once they have
+var _shade: int = 0 # how many of the parts have lost their shadow
 var _shows: Dictionary = {} # move -> how much of it the face shows
 var _face: Dictionary = {} # move -> [[part, its key], ...]
 var _hurt: float = 0.0
@@ -385,6 +387,7 @@ func _process(delta: float) -> void:
 	var away: float = camera.global_position.distance_to(here)
 	motion.close = away < 18.0
 	motion.near = away < NEAR
+	shade(away)
 	var fights: bool = motion.fight.weight > 0.0
 	var seen: bool = fights or Sight.covers(camera, here + Vector3.UP * 0.9, ROUND)
 	if seen and not _seen:
@@ -434,6 +437,19 @@ static func takes_turn(late: float, wait: float, delta: float) -> bool:
 		_turns_kept = maxi(_turns_kept - 1, 0)
 	_turns_taken += 1
 	return true
+
+
+## Parts whose shadow nobody can tell from the body's own at that distance have none; far: m, INF for no shadow at all.
+func shade(far: float) -> void:
+	var level: int = 3 if far == INF else int(far > SHADES[&"Shoes"]) + int(far > SHADES[&"Hair"])
+	if level == _shade or _skeleton == null:
+		return
+	_shade = level
+	for part: Node in _skeleton.get_children():
+		if not part is MeshInstance3D or SMALL.has(part.name) or part.name == &"Crop":
+			continue
+		var has: bool = far != INF and far <= float(SHADES.get(part.name, INF))
+		(part as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if has else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
 func pose(delta: float) -> void:

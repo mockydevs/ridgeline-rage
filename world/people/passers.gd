@@ -494,7 +494,7 @@ func _process(delta: float) -> void:
 		if walker.plain and not turn:
 			walker.late += delta
 			continue
-		if walker.hidden and walker.late < 0.12:
+		if walker.hidden and walker.late < 0.25:
 			# Nobody sees them, unless whoever looks has just turned round.
 			var there: Vector3 = walker.at - eye
 			if there.dot(sees) < 0.0 and there.length_squared() > 400.0:
