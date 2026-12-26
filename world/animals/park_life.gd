@@ -93,7 +93,8 @@ func _free_group(group: WildGroup) -> void:
 		_unbody(animal)
 	for other: WildGroup in groups:
 		if other != null:
-			other.everyone.assign(other.animals)
+			# Only those who leave are forgotten; the herds nearby still see each other.
+			other.everyone = other.everyone.filter(func(animal: WildAnimal) -> bool: return animal not in group.animals)
 	group.everyone.clear()
 	group.animals.clear()
 	group.minds.clear()
