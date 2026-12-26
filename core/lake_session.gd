@@ -609,7 +609,7 @@ func _onto_the_road() -> void:
 ## The player has got off and stands there.
 func _off_the_road(at: Vector3, face: Vector3, view: Transform3D) -> void:
 	if parked.kit() != null:
-		walker.setup(plays, parked.kit())
+		_dress(plays, parked.kit())
 		_in_kit = true
 	_start_walking()
 	walker.place(at, face)
@@ -785,7 +785,7 @@ func _moor(boat: Boat, berth: String) -> void:
 
 func play_as(who: String) -> void:
 	plays = who
-	walker.setup(who + outfit)
+	_dress(who + outfit)
 	_in_kit = false
 	var seated: Node = _player.get_parent()
 	_player.free()
@@ -793,6 +793,47 @@ func play_as(who: String) -> void:
 	_player.setup_as(who + outfit, true)
 	_sit(_player, hire if seated == _models[hire] else taxi, 8 if seated == _models[hire] else 6)
 	_player.visible = false
+
+
+## The figure is made anew; the panga, the wound and its bandage are the player's and stay.
+func _dress(look: String, kit: RiderLook = null) -> void:
+	if gun != null:
+		gun.hide_it()
+	var armed: bool = Panga.of(walker.person) != null
+	var cut: Wounded = Wounded.of(walker.person)
+	var old: Wound = cut.wound if cut != null else null
+	var limb: String = old.limb if old != null else ""
+	var local: Vector3 = old._local if old != null else Vector3.ZERO
+	var lost: float = old.lost if old != null else 0.0
+	var bleeds: float = old.bleeds if old != null else 0.0
+	var bound: bool = old != null and old.bound
+	var cuts: int = old.cuts if old != null else 0
+	walker.setup(look, kit)
+	if armed:
+		Panga.give(walker.person)
+	if limb == "":
+		return
+	var skeleton: Skeleton3D = walker.person._skeleton
+	var at: Vector3 = skeleton.global_transform * skeleton.get_bone_global_pose(skeleton.find_bone(limb)).orthonormalized() * local
+	var inward: Vector3 = Vector3(walker.global_position.x, at.y, walker.global_position.z) - at
+	var again: Wounded = Wounded.cut(walker.person, at, inward, 30.0)
+	again.wound.limb = limb
+	again.wound._local = local
+	again.wound.cuts = cuts
+	again.wound.lost = lost
+	again.wound.bleeds = bleeds
+	if bound:
+		again.bind()
+		again._bound = Wounded.KEEPS # the hand has long let go
+
+
+## Why the player cannot be somebody else just now, or nothing.
+func _busy_hands() -> String:
+	if town.is_healing() or medics.crew.any(func(medic: Medics.Medic) -> bool: return medic.binds != null):
+		return "Not while somebody is tying up your wound."
+	if not stolen.is_empty() or Loot.of(walker.person) != null or Snack.of(walker.person) != null or HandsUp.of(walker.person) != null or gun != null and gun.is_out():
+		return "Not with your hands full."
+	return ""
 
 
 func _people_in(boat: Boat) -> int:
@@ -853,7 +894,7 @@ func _stop_walking() -> void:
 ## Out of the riding kit.
 func _take_off_kit() -> void:
 	if _in_kit:
-		walker.setup(plays + outfit)
+		_dress(plays + outfit)
 		_in_kit = false
 
 
@@ -1766,7 +1807,10 @@ func _physics_process(delta: float) -> void:
 	if wish.grab:
 		snatch()
 	if wish.change and mode == Mode.WALK and holder == null:
-		play_as("woman" if plays == "man" else "man")
+		if _busy_hands() == "":
+			play_as("woman" if plays == "man" else "man")
+		else:
+			say(_busy_hands())
 	if walker.swimming or not mode in [Mode.WALK, Mode.TALK]:
 		Snack.stop(walker.person)
 	match mode:

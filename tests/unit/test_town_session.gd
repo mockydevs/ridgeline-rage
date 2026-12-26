@@ -175,9 +175,51 @@ func _cut(lake: LakeSession) -> Wounded:
 	return Wounded.cut(who, at, -who.global_basis.x, 30.0)
 
 
+func test_new_clothes_heal_nothing() -> void:
+	var lake: LakeSession = await _lake()
+	Panga.give(lake.walker.person)
+	var cut: Wounded = _cut(lake)
+	cut.wound.lost = 0.2
+	var limb: String = cut.wound.limb
+	var bleeds: float = cut.wound.bleeds
+	lake.play_as("woman")
+	var now: Wounded = Wounded.of(lake.walker.person)
+	check(Panga.of(lake.walker.person) != null, "the panga stays")
+	check(now != null and now.wound.limb == limb and absf(now.wound.bleeds - bleeds) < 0.01 and absf(now.wound.lost - 0.2) < 0.01, "the wound stays")
+	now.bind()
+	lake._change_clothes()
+	now = Wounded.of(lake.walker.person)
+	check(now != null and now.wound.bound and not now.bleeds() and now.wound.lost > 0.15, "and its bandage")
+	lake._in_kit = true
+	lake._take_off_kit()
+	check(Panga.of(lake.walker.person) != null and Wounded.of(lake.walker.person) != null, "also out of the riding kit")
+
+
 func _refused(lake: LakeSession, why: String) -> void:
 	var was: String = lake.plays
 	lake._message.text = ""
 	lake.wish.change = true
 	await physics_steps(2)
 	check(lake.plays == was and lake._message.text != "", "no other person " + why)
+
+
+func test_no_other_person_with_full_hands() -> void:
+	var lake: LakeSession = await _lake()
+	lake.stolen = {"what": &"tomato", "name": "a tomato", "health": 5}
+	await _refused(lake, "with goods")
+	lake.stolen = {}
+	Snack.eat(lake.walker.person, &"tomato")
+	await _refused(lake, "with food")
+	Snack.stop(lake.walker.person)
+	HandsUp.raise(lake.walker.person)
+	await _refused(lake, "with the hands up")
+	if HandsUp.of(lake.walker.person) != null:
+		lake.walker.person.remove_child(HandsUp.of(lake.walker.person))
+	lake.gun = TownGun.new(lake.walker, lake._camera)
+	lake.add_child(lake.gun)
+	lake.gun.take(&"service_pistol", 6)
+	await _refused(lake, "with a drawn gun")
+	lake.gun.hide_it()
+	var cut: Wounded = _cut(lake)
+	lake.town.heal(_somebody(lake), cut)
+	await _refused(lake, "while being bound up")
