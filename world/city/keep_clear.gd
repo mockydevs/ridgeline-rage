@@ -145,13 +145,17 @@ func settle(trees: Dictionary, fences: Array[PackedVector2Array], stalls: Array[
 						out = out or apart < foot + float(other[3]) or (of[0] == "tree" and apart < 2.0)
 						if other[0] == kind and apart < SAME_NEAR:
 							alike.append(other[2])
+			if out:
+				continue
+			var off_street: bool = _map.street_clearance(stands.origin) > foot * 1.5
 			var low: float = INF
 			var high: float = -INF
 			for corner: Vector2 in [Vector2(-foot, -foot), Vector2(foot, -foot), Vector2(foot, foot), Vector2(-foot, foot)]:
-				var ground: float = _map.height_at(Vector3(at.x + corner.x, 0.0, at.y + corner.y))
+				# Away from the streets the bare land is the ground, and is quicker to ask.
+				var ground: float = _map.ground_at(at + corner) if off_street else _map.height_at(Vector3(at.x + corner.x, 0.0, at.y + corner.y))
 				low = minf(low, ground)
 				high = maxf(high, ground)
-			if out or high - low > UNEVEN * 2.0:
+			if high - low > UNEVEN * 2.0:
 				continue
 			stands.origin.y = maxf(low, high - UNEVEN) - 0.05
 			for turned: int in 12:
@@ -197,8 +201,8 @@ func stall_places(long: float, reach: float, part: float) -> Array[Vector2]:
 		for off: float in [0.0, 1.8, -1.8, 3.2, -3.2]:
 			places.append(Vector2(long * 0.5 + off, reach + 2.65))
 		return places
-	for far: float in [2.07, 2.5]:
-		for u: float in [long * 0.17, 1.35, long * 0.3, 0.7, 0.0]:
+	for far: float in [2.07, 2.45]:
+		for u: float in [long * 0.17, 1.35, long * 0.3, 0.7]:
 			places.append(Vector2(u if part < 0.5 else long - u, reach + far))
 	return places
 
@@ -261,8 +265,8 @@ func on_island(at: Vector2) -> bool:
 	for i: int in 8:
 		var way: Vector2 = Vector2.from_angle(TAU * i / 8.0)
 		var road: bool = false
-		for n: int in range(1, 17):
-			var spot: Vector2 = at + way * n
+		for n: int in range(1, 9):
+			var spot: Vector2 = at + way * n * 2.0
 			if _map.road_clearance(Vector3(spot.x, 0.0, spot.y)) < 0.0:
 				road = true
 				break
