@@ -18,7 +18,8 @@ const BEAM: float = 0.9 ## m from the road of a bridge down to its underside
 const GAUGE: float = 1.0 ## m between the rails
 const FLOOR: float = 3.2 ## m, of the plain boxes
 const STRIP: int = 16 ## rows of the land that are worked out together
-const PLINTH: float = 0.4 ## m the ground floor stands over the highest corner, at least a step
+const PLINTH: float = 0.4 ## m the ground floor stands over the highest point of the front side, at least a step
+const MAX_BURY: float = 2.2 ## m the back corner may sit above the ground floor so a wall stays visible behind
 ## Channels of the fields picture: signed distance to the edge, below zero inside.
 enum Field { ROAD, GREEN, YARD, WALK }
 
@@ -38,6 +39,9 @@ var _material: ShaderMaterial
 var _ground: Node3D
 var _piers: Array[PackedVector2Array] = []
 var _decks: Array[Deck] = []
+var _b_grid: Dictionary = {} # Vector2i (16 m) -> Array[int], built lazily for shop_side()
+var _b_rings: Array[PackedVector2Array] = []
+var _b_boxes: Array[Rect2] = []
 
 
 ## A bridge: its middle line with the height of the road, and half its widths in metres.
@@ -732,19 +736,17 @@ func show_blocks() -> void:
 		index += 1
 		var front: int = front_of(index)
 		var trades: bool = building["kind"] in ["shops", "kiosk"] and not named.has(index)
+		var door: int = shop_side(index) if trades else front
 		var ring: PackedVector2Array = []
 		var low: float = INF
-		var high: float = -INF
 		for corner: Array in building["shape"]:
 			ring.append(Vector2(corner[0], corner[1]))
-			var ground: float = _land(corner[0], corner[1])
-			low = minf(low, ground)
-			high = maxf(high, ground)
+			low = minf(low, _land(corner[0], corner[1]))
 		var number: int = int(building["seed"])
 		var floors: float = float(building["floors"])
-		var inside: float = high + PLINTH
+		var inside: float = floor_of(index)
 		var roof: float = inside + FLOOR * floors
-		var fitted: bool = id == &"kisumu" and trades and ShopKit.serves(building,ring[front],ring[(front+1)%ring.size()])
+		var fitted: bool = id == &"kisumu" and trades and door >= 0 and ShopKit.serves(building, ring[door], ring[(door + 1) % ring.size()])
 		if fitted:
 			inside = floor_of(index)
 			roof = inside + ShopKit.GROUND + FLOOR * (floors - 1.0)
@@ -768,14 +770,14 @@ func show_blocks() -> void:
 			var long: float = a.distance_to(b)
 			walls.set_normal(Vector3(b.y - a.y, 0.0, a.x - b.x).normalized())
 			# The house's own number, in the upper half for the side with the shops.
-			paint.a = float(number % 120) / 255.0 + (133.0 / 255.0 if i == front and trades and not hut else 0.0)
+			paint.a = float(number % 120) / 255.0 + (133.0 / 255.0 if i == door and trades and not hut else 0.0)
 			walls.set_color(paint)
 			# Below 0: the side with the front door, and a round hut.
-			walls.set_uv2(Vector2(-girth, -FLOOR) if hut else Vector2(-long if i == front else long, roof - inside))
+			walls.set_uv2(Vector2(-girth, -FLOOR) if hut else Vector2(-long if i == door else long, roof - inside))
 			for corner: Vector3 in [Vector3(b.x, top, b.y), Vector3(a.x, top, a.y), Vector3(a.x, low - 0.3, a.y),
 					Vector3(b.x, top, b.y), Vector3(a.x, low - 0.3, a.y), Vector3(b.x, low - 0.3, b.y)]:
 				walls.set_uv(Vector2(gone + (long if corner.x == b.x and corner.z == b.y else 0.0), corner.y - inside))
-				if fitted and i == front:
+				if fitted and i == door:
 					shop_planes.append(corner)
 					distant.set_normal(Vector3(b.y-a.y,0,a.x-b.x).normalized())
 					distant.set_color(ShopKit.distant_colour(number))
@@ -899,12 +901,107 @@ func ground_at(at: Vector2) -> float:
 	return _land(at.x, at.y)
 
 
-## Height of a building's ground floor.
+## Height of a building's ground floor: follows the front side so doors do not hang,
+## while staying within MAX_BURY of the highest corner so a wall remains visible behind.
 func floor_of(index: int) -> float:
-	var high: float = -INF
-	for corner: Array in _info["buildings"][index]["shape"]:
-		high = maxf(high, _land(corner[0], corner[1]))
-	return high + PLINTH
+	var shape: Array = _info["buildings"][index]["shape"]
+	var corner_high: float = -INF
+	for corner: Array in shape:
+		corner_high = maxf(corner_high, _land(corner[0], corner[1]))
+	var front: int = front_of(index)
+	var a := Vector2(shape[front][0], shape[front][1])
+	var b := Vector2(shape[(front + 1) % shape.size()][0], shape[(front + 1) % shape.size()][1])
+	var steps: int = maxi(ceili(a.distance_to(b) / 2.0), 1)
+	var front_high: float = -INF
+	for s: int in steps + 1:
+		var pt: Vector2 = a.lerp(b, float(s) / steps)
+		front_high = maxf(front_high, _land(pt.x, pt.y))
+	return maxf(front_high + PLINTH, corner_high - MAX_BURY)
+
+
+## Best side for a shop door: front_of() if its step fits within [-0.35, 1.2] m and steps have room,
+## otherwise another side with bays that fits; -1 if no side fits.
+func shop_side(index: int) -> int:
+	if _b_grid.is_empty():
+		_index_buildings()
+	var ring: PackedVector2Array = _b_rings[index]
+	var inside: float = floor_of(index)
+	var front: int = front_of(index)
+	var best: int = -1
+	var best_score: float = -INF
+	for i: int in ring.size():
+		var a: Vector2 = ring[i]
+		var b: Vector2 = ring[(i + 1) % ring.size()]
+		var long: float = a.distance_to(b)
+		if bays(long) == 0:
+			continue
+		var out: Vector2 = outward(ring, i)
+		var mid: Vector2 = (a + b) * 0.5
+		var sample: Vector2 = mid + out * 0.6
+		if _house_at_other(sample, index) >= 0:
+			continue
+		var ground: float = _surface_y(sample)
+		var step: float = inside - ground
+		if step > 1.2 or step < -0.35:
+			continue
+		if step > 0.35 and not _steps_fit(mid, out, 0.0, inside, index):
+			continue
+		if i == front:
+			return i
+		var score: float = minf(long, 14.0) * 0.12 - street_clearance(Vector3(sample.x + out.x * 3.4, 0.0, sample.y + out.y * 3.4)) - maxf(step - 0.35, 0.0) * 0.5
+		if score > best_score:
+			best_score = score
+			best = i
+	return best
+
+
+func _surface_y(at: Vector2) -> float:
+	return _land(at.x, at.y) + (KERB if _on_pavement(Vector3(at.x, 0.0, at.y)) else 0.0)
+
+
+func _steps_fit(middle: Vector2, out: Vector2, reach: float, inside: float, own: int) -> bool:
+	var built: int = 0
+	for n: int in range(1, 13):
+		var far: float = reach + 0.3 * n
+		var top: float = inside - 0.18 * n
+		var ahead: Vector2 = middle + out * far
+		var ground: float = _surface_y(ahead)
+		if top <= ground + 0.02:
+			break
+		if absf(ahead.x) > _half - 4.0 or absf(ahead.y) > _half - 4.0 or _land(ahead.x, ahead.y) < 0.35:
+			break
+		if road_clearance(Vector3(ahead.x, 0.0, ahead.y)) < 0.45 or _house_at_other(ahead, own) >= 0:
+			break
+		built = n
+	var end_pt: Vector2 = middle + out * (reach + 0.3 * built + 0.3)
+	return (inside - 0.18 * built) - _surface_y(end_pt) <= 0.35
+
+
+func _index_buildings() -> void:
+	_b_grid.clear()
+	_b_rings.clear()
+	_b_boxes.clear()
+	var list: Array = _info["buildings"]
+	for i: int in list.size():
+		var ring: PackedVector2Array = []
+		var box: Rect2
+		for corner: Array in list[i]["shape"]:
+			var pt := Vector2(corner[0], corner[1])
+			ring.append(pt)
+			box = Rect2(pt, Vector2.ZERO) if ring.size() == 1 else box.expand(pt)
+		_b_rings.append(ring)
+		_b_boxes.append(box)
+		for cx: int in range(floori(box.position.x / 16.0), floori(box.end.x / 16.0) + 1):
+			for cz: int in range(floori(box.position.y / 16.0), floori(box.end.y / 16.0) + 1):
+				_b_grid.get_or_add(Vector2i(cx, cz), []).append(i)
+
+
+func _house_at_other(at: Vector2, own: int) -> int:
+	var cell := Vector2i(floori(at.x / 16.0), floori(at.y / 16.0))
+	for i: int in _b_grid.get(cell, []):
+		if i != own and _b_boxes[i].has_point(at) and Geometry2D.is_point_in_polygon(at, _b_rings[i]):
+			return i
+	return -1
 
 
 ## The side of a building that looks at the street: its number in the ring.
@@ -1064,7 +1161,7 @@ static func _ribs() -> ImageTexture:
 	return ImageTexture.create_from_image(picture)
 
 
-## Black water tanks on the flat roofs.
+## Black water tanks on the flat roofs, each on a simple stand of four legs and two planks.
 func _show_tanks(places: Array[Transform3D]) -> void:
 	var tank := CylinderMesh.new()
 	tank.top_radius = 0.62
@@ -1086,3 +1183,30 @@ func _show_tanks(places: Array[Transform3D]) -> void:
 	shown.name = "Tanks"
 	shown.multimesh = many
 	add_child(shown)
+	# Tank origin is roof + 1.35 m and tank bottom is at local y = -0.75 m, so legs span -1.35 to -0.81 m.
+	var stand_tool := SurfaceTool.new()
+	stand_tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var leg := BoxMesh.new()
+	leg.size = Vector3(0.08, 0.56, 0.08)
+	for lx: float in [-0.48, 0.48]:
+		for lz: float in [-0.42, 0.42]:
+			stand_tool.append_from(leg, 0, Transform3D(Basis.IDENTITY, Vector3(lx, -1.09, lz)))
+	var plank := BoxMesh.new()
+	plank.size = Vector3(1.36, 0.06, 0.22)
+	for lz: float in [-0.42, 0.42]:
+		stand_tool.append_from(plank, 0, Transform3D(Basis.IDENTITY, Vector3(0.0, -0.78, lz)))
+	var stand_mesh: ArrayMesh = stand_tool.commit()
+	var timber := StandardMaterial3D.new()
+	timber.albedo_color = Color(0.16, 0.12, 0.09)
+	timber.roughness = 0.85
+	stand_mesh.surface_set_material(0, timber)
+	var stands_mm := MultiMesh.new()
+	stands_mm.transform_format = MultiMesh.TRANSFORM_3D
+	stands_mm.mesh = stand_mesh
+	stands_mm.instance_count = places.size()
+	for i: int in places.size():
+		stands_mm.set_instance_transform(i, places[i])
+	var stands := MultiMeshInstance3D.new()
+	stands.name = "TankStands"
+	stands.multimesh = stands_mm
+	add_child(stands)
