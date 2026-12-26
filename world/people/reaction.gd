@@ -339,6 +339,13 @@ func minds(at: Vector3, seconds: float) -> void:
 	_look(at, seconds)
 
 
+## The eyes go exactly there, in the world, without anything to be startled by.
+func sees(eyes: Vector3, seconds: float) -> void:
+	_watch = eyes
+	_watches = seconds
+	_follows = -1
+
+
 ## Something frightful there, going that way in m/s: 0 to 1 and more.
 func frighten(from: Vector3, much: float, going: Vector3 = Vector3.ZERO) -> void:
 	fright += much / steady

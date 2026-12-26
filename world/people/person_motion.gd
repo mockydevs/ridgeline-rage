@@ -211,11 +211,11 @@ func _on_land(delta: float) -> Array:
 	_idle += delta
 	var stand: Array[Transform3D] = _player.sample(RiderMotionPlayer.load_motion(&"stand_idle"), _idle, _skeleton)
 	_hang_arms(stand, 1.3)
-	pastime.step(delta, close and _stands and _strides < 0.05 and watch == Vector3.INF and alert < 0.05
-			and drift == Vector3.ZERO and absf(turning) < 0.3 and _water <= 0.0)
+	pastime.step(delta, close and _stands and _strides < 0.05 and alert < 0.05
+			and drift == Vector3.ZERO and absf(turning) < 0.3 and _water <= 0.0, watch != Vector3.INF)
 	if pastime.weight > 0.0:
 		pastime.lay(stand, _player, _skeleton, _index)
-	life.led = pastime.weight
+	life.led = 0.0 if pastime.is_talk() else pastime.weight # who talks looks where they like
 	var boxing: Array[Transform3D] = []
 	var boxes: float = smoothstep(0.0, 1.0, fight.weight) if _water <= 0.0 else 0.0
 	if boxes > 0.0:
