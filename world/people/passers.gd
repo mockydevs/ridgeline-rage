@@ -16,7 +16,9 @@ const GONE: float = 140.0
 const UNSEEN: float = 70.0 ## m nearer than which nobody appears before the viewer's eyes
 const BEHIND: float = 25.0 ## m nearer than which nobody appears at all
 const REAL: float = 13.0 ## m at which somebody becomes a Person
-const UNREAL: float = 18.0 ## and is one no longer
+const UNREAL: float = 5.0 ## m further off at which they are one no longer
+const ENOUGH: int = 18 ## Persons at a time, or in a crowd only those nearer by become one
+const NEARBY: float = 5.5 ## m within which everybody does, however many
 const CLOSE: float = 8.0 ## m at which the second one in the same clothes does too
 const PLAIN: float = 42.0 ## m from which they are drawn with a quarter of the corners
 const STEP: float = 2.0 ## m between the points of a way
@@ -81,6 +83,7 @@ var _brawls: Dictionary = {} # look -> Brawler, of whoever hits back
 var _cells: Dictionary = {} # Vector2i -> Array of [way, point]
 var _busy: PackedFloat32Array = [] # for each way
 var _frame: int = 0
+var _reach: float = REAL # m at which somebody becomes a Person just now
 var _ends: Dictionary = {} # Vector2i -> Array of [way, whether its end]
 var _drawn: Array[Array] = [] # for each look: [MultiMesh close by, its node, MultiMesh far off, its node]
 var _pool: Array[Person] = [] # one for each look, then a second one for each; made when first wanted
@@ -354,6 +357,10 @@ func _process(delta: float) -> void:
 	if _again <= 0.0:
 		_again = AGAIN
 	_frame += 1
+	var persons: int = _used.size() - _used.count(-1)
+	if persons != ENOUGH:
+		_reach = move_toward(_reach, NEARBY if persons > ENOUGH else REAL, 5.0 * delta)
+	var now: int = _frame % TURNS
 	var counts: Array[PackedInt32Array] = []
 	for look: int in LOOKS.size():
 		counts.append(PackedInt32Array([0, 0]))
@@ -365,28 +372,34 @@ func _process(delta: float) -> void:
 			if walker.chat != null and not chats.has(walker.chat):
 				chats.append(walker.chat)
 			continue
-		walker.late += delta
-		if not walker.plain or (_frame + n) % TURNS == 0:
+		# Those far off or behind the viewer have their turn with everybody who looks like them.
+		var look: int = walker.look
+		var turn: bool = look % TURNS == now
+		if walker.plain and not turn:
+			walker.late += delta
+			continue
+		if _troubled > 0.0:
 			_turn_back(walker)
-			_go(walker, walker.late)
-			_place(walker, walker.late)
-			walker.late = 0.0
+		_go(walker, walker.late + delta)
+		_place(walker, walker.late + delta)
+		walker.late = 0.0
 		var at: Vector3 = walker.at
 		var away: float = at.distance_to(eye)
-		var look: int = walker.look
 		if not _dressed[look]:
 			continue
-		if away < REAL:
+		if away < _reach:
 			var slot: int = _slot(walker, away, eye)
 			if slot >= 0:
 				_make_real(walker, n, slot)
 				continue
-		var level: int = int(away > PLAIN)
-		# Behind the viewer only those close by, for their shadows.
-		if away > 8.0 and (at - eye).dot(sees) < away * 0.35:
-			walker.plain = true
-			continue
-		walker.plain = level == 1
+		var level: int = 0
+		if turn:
+			level = int(away > PLAIN)
+			# Behind the viewer only those close by, for their shadows.
+			if away > 8.0 and (at - eye).dot(sees) < away * 0.35:
+				walker.plain = true
+				continue
+			walker.plain = level == 1
 		var many: MultiMesh = _drawn[look][level * 2]
 		var number: int = counts[look][level]
 		counts[look][level] += 1
@@ -395,7 +408,7 @@ func _process(delta: float) -> void:
 	for chat: Chat in chats:
 		chat.step(delta)
 	for look: int in LOOKS.size():
-		for level: int in 2:
+		for level: int in 2 if look % TURNS == now else 1:
 			(_drawn[look][level * 2] as MultiMesh).visible_instance_count = counts[look][level]
 			(_drawn[look][level * 2 + 1] as Node3D).visible = counts[look][level] > 0
 
@@ -625,7 +638,7 @@ func _live(walker: Passer, delta: float, eye: Vector3) -> void:
 	var run: Vector3 = (way[n + 1] - way[n]).normalized()
 	walker.along = clampf(walker.along + (person.position - before).dot(run), -0.1, (way.size() - 1) * STEP + 0.1)
 	var here: Vector3 = person.position
-	if one.is_calm() and brawl == null and not _is_hurt(walker) and here.distance_to(eye) > UNREAL:
+	if one.is_calm() and brawl == null and not _is_hurt(walker) and here.distance_to(eye) > _reach + UNREAL:
 		_step_back(walker)
 	walker.at = here
 
