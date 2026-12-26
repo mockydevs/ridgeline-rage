@@ -91,7 +91,7 @@ COLOURS = {
     "white": (0.88, 0.88, 0.86), "tint": (0.02, 0.10, 0.09), "glare": (0.55, 0.57, 0.62), "grille": (0.16, 0.165, 0.175), "perf": (0.42, 0.245, 0.155), "black": (0.03, 0.03, 0.03), "yellow": (0.92, 0.68, 0.08),
     "skin": (1.0, 1.0, 1.0), "nail": (1.0, 0.94, 0.92), "sleeve": (0.16, 0.27, 0.42), "cuff": (0.20, 0.33, 0.50), "trouser": (0.40, 0.345, 0.27), "shoe": (0.13, 0.13, 0.14), "sole": (0.80, 0.78, 0.74),
     "pk_dash": (0.205, 0.20, 0.19), "pk_seat": (0.25, 0.23, 0.19), "pk_cloth": (0.34, 0.31, 0.25),
-    "water": (0.30, 0.43, 0.49), "ambient": (0.6, 0.6, 0.6), "lit": (0.88, 0.88, 0.86), "dust": (0.55, 0.36, 0.23), "bead_black": (0.035, 0.035, 0.04), "bead_white": (0.93, 0.92, 0.88), "bead_red": (0.733, 0.02, 0.02), "bead_green": (0.0, 0.42, 0.20), "dust_soil": (0.34, 0.235, 0.165), "ext_dark": (0.06, 0.062, 0.07),
+    "water": (0.30, 0.43, 0.49), "ambient": (0.6, 0.6, 0.6), "lit": (0.88, 0.88, 0.86), "dust": (0.55, 0.36, 0.23), "bead_black": (0.035, 0.035, 0.04), "bead_white": (0.93, 0.92, 0.88), "bead_red": (0.733, 0.02, 0.02), "bead_green": (0.0, 0.42, 0.20), "quilt": (0.235, 0.235, 0.24), "dust_soil": (0.34, 0.235, 0.165), "ext_dark": (0.06, 0.062, 0.07),
     "ext_grey": (0.20, 0.21, 0.22), "ext_red": (0.55, 0.03, 0.03), "ext_amber": (0.85, 0.45, 0.02),
     "paint": (1.0, 1.0, 1.0), "glass": (1.0, 1.0, 1.0),
 }
@@ -1017,9 +1017,12 @@ def console(m, shell):
         slab(m, tuple(hit + up * 0.0094), 0.069, 0.145, 0.0012, 0.009, gloss("piano"), turn, 4)
     if not rough:
         cx, cy, cz = 0.048, ly - 0.016, lz + 0.17
-        rod(m, [(cx, cy, cz), (cx, cy + 0.095, cz)], [0.0265, 0.0345], soft("white"), 24)
-        rod(m, [(cx, cy + 0.030, cz), (cx, cy + 0.070, cz)], [0.0302, 0.0334], soft("leather"), 24)
-        rod(m, [(cx, cy + 0.094, cz), (cx, cy + 0.101, cz), (cx, cy + 0.110, cz)], [0.0370, 0.0365, 0.0310], soft("ext_dark"), 24)
+        tube(m, [(cx, cy, cz), (cx, cy + 0.095, cz)], [0.0265, 0.0345], soft("white"), 28)
+        tube(m, [(cx, cy + 0.030, cz), (cx, cy + 0.070, cz)], [0.0302, 0.0334], soft("leather"), 28)
+        flat = rx(-math.pi / 2)
+        slab(m, (cx, cy + 0.0965, cz), 0.074, 0.074, 0.007, 0.0369, soft("ext_dark"), flat, 8)
+        slab(m, (cx, cy + 0.1035, cz), 0.064, 0.064, 0.009, 0.0319, soft("ext_dark"), flat, 8)
+        slab(m, (cx, cy + 0.1082, cz + 0.022), 0.012, 0.004, 0.001, 0.0019, soft("black"), flat)
     # the handbrake's gate
     hx, hy, hz = spec["handbrake"]
     pillow(m, (hx, hy - 0.012, hz + 0.02), (0.028, 0.018, 0.065), soft("rubber"), 0.5, 12, 6)
@@ -1027,6 +1030,32 @@ def console(m, shell):
 
 PEDAL_LEAN = 0.92  # how far the pads lie back
 PEDAL_HANG = 0.17  # from a pedal's hinge down to its pad
+
+
+def bulkhead(m, shell):
+    """What is found under a dash: the quilted mat on the bulkhead, the heater's box with its two outlets, a
+    loom of cables clipped along, and the plate the left foot rests on."""
+    spec = shell.spec
+    floor, z, d = spec["floor"], spec["firewall"], spec["dash"]
+    top = d["foot"][1] + 0.02
+    for side in (1, -1):
+        x0, x1 = side * 0.17, side * (shell.half_width(floor + 0.2, z + 0.01, 0.045))
+        across, up = 6, 3
+        for i in range(across):
+            for j in range(up):
+                w, h = abs(x1 - x0) / across, (top - floor - 0.03) / up
+                pillow(m, (x0 + (x1 - x0) * (i + 0.5) / across, floor + 0.03 + h * (j + 0.5), z + 0.008), (w * 0.49, h * 0.49, 0.012), soft("quilt"), 0.35, 14, 6)
+        # an outlet of the heater at the side of the middle box, blowing at the feet
+        slab(m, (side * 0.150, floor + (top - floor) * 0.62, z + 0.20), 0.085, 0.055, 0.012, 0.010, soft("rubber"), ry(side * math.pi / 2))
+        for k in range(3):
+            y = floor + (top - floor) * 0.62 + (k - 1) * 0.014
+            tube(m, [(side * 0.158, y, z + 0.168), (side * 0.158, y, z + 0.232)], 0.0022, gloss("gun"), 5)
+    pillow(m, (0, (floor + top) / 2 + 0.03, z + 0.17), (0.150, (top - floor) / 2 + 0.03, 0.15), soft("dash_low"), 0.25, 20, 10)
+    for k, thick in enumerate((0.0065, 0.0045)):
+        y = top - 0.035 - 0.018 * k
+        tube(m, [(-0.64 + 1.28 * i / 24, y - 0.006 * abs(math.sin(math.pi * i / 4)), z + 0.028 + 0.004 * k) for i in range(25)], thick, soft("black"), 7)
+    for i in range(7):
+        slab(m, (-0.64 + 1.28 * i / 6, top - 0.044, z + 0.036), 0.014, 0.046, 0.012, 0.004, soft("ext_grey"))
 
 
 def mats(m, shell):
@@ -1549,6 +1578,13 @@ def doors(m, shell):
             pz = (pocket[0] + pocket[1]) / 2
             for k, (dz, tall, colour) in enumerate(((-0.05, 0.050, "white"), (-0.035, 0.038, "yellow" if side > 0 else "white"))):
                 slab(m, tuple(near(pz + dz, lip + 0.010 + tall * 0.2, 0.006 + 0.007 * k)), 0.150, tall + 0.05, 0.003, 0.002, soft(colour), ry(-side * math.pi / 2) @ rx(-0.10) @ rz(0.05 - 0.09 * k))
+                # what is printed on them, too small to read: a heading and lines
+                sheet, turn = Part(), ry(-side * math.pi / 2) @ rx(-0.10) @ rz(0.05 - 0.09 * k)
+                high = (tall + 0.05) / 2
+                slab(sheet, (-0.030, high - 0.011, 0.0017), 0.060, 0.007, 0.0008, 0.001, soft("bead_red" if k else "bead_green"))
+                for row in range(4):
+                    slab(sheet, (-0.008 - 0.007 * (row % 2), high - 0.021 - 0.0065 * row, 0.0017), 0.112 - 0.014 * (row % 2), 0.0022, 0.0008, 0.0008, soft("ext_grey"))
+                m.put(sheet, near(pz + dz, lip + 0.010 + tall * 0.2, 0.006 + 0.007 * k), turn)
             # the window switches on a gloss plate in the arm rest
             sz = rest0 + 0.20
             top_of = arm + 0.020
@@ -1779,6 +1815,7 @@ def furniture(shell):
     console(m, shell)
     pedals(m, shell)
     mats(m, shell)
+    bulkhead(m, shell)
     for side in (1, -1):
         seat(m, shell, side)
     rear_seat(m, shell)
@@ -2050,7 +2087,7 @@ SURFACES = {
     "piano": "GlossBlack", "water": "GlossBlack", "alloy": "Metal", "gun": "Metal", "steel": "Metal",
     "leather": "Leather", "hide": "Leather", "leather_dark": "Leather", "wheel": "Leather", "perf": "Perforated",
     "seat": "Cloth", "cloth": "Cloth", "pk_seat": "Cloth", "pk_cloth": "Cloth", "sleeve": "Cloth", "cuff": "Cloth", "trouser": "Cloth", "shoe": "Leather", "sole": "SoftPlastic",
-    "head": "Headlining", "pillar": "Headlining", "carpet": "Carpet", "grille": "Grille",
+    "head": "Headlining", "pillar": "Headlining", "carpet": "Carpet", "quilt": "Cloth", "grille": "Grille",
     "tint": "Tint", "glare": "Tint", "ambient": "Ambient", "lit": "Backlight",
 }
 

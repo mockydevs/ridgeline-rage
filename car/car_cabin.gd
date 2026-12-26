@@ -439,13 +439,16 @@ func _build_light() -> void:
 	var eye: Vector3 = eye_at()
 	lamp.position = eye + Vector3(-0.25, 0.02, -0.35)
 	add_child(lamp)
-	if not TimeOfDay.is_dark():
-		return
-	# What the strips throw on their surroundings: into both footwells and along the dash.
-	for at: Vector3 in [Vector3(0.0, -0.52, -0.62), Vector3(-eye.x * 2.0, -0.52, -0.62), Vector3(-eye.x, -0.22, -0.42)]:
+	# What the strips throw on their surroundings: into both footwells and along the dash. By day the two in
+	# the footwells stand for the sky's light that comes back off seats and floor.
+	var dark: bool = TimeOfDay.is_dark()
+	var wells: Array[Vector3] = [Vector3(0.0, -0.52, -0.62), Vector3(-eye.x * 2.0, -0.52, -0.62)]
+	if dark:
+		wells.append(Vector3(-eye.x, -0.22, -0.42))
+	for at: Vector3 in wells:
 		var well := OmniLight3D.new()
-		well.light_color = ambient()
-		well.light_energy = 0.10 if _car.spec.model.begins_with("pickup") else 0.16
+		well.light_color = ambient() if dark else Color(1.0, 0.95, 0.88)
+		well.light_energy = (0.10 if _car.spec.model.begins_with("pickup") else 0.16) if dark else 0.30
 		well.light_specular = 0.2
 		well.omni_range = 0.75
 		well.position = eye + at

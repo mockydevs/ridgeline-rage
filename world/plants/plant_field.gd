@@ -11,6 +11,8 @@ const COLLISION_KEEP: float = 40.0
 const HASH_CELL: float = 16.0
 const PUSH_RADIUS: float = 1.3
 const COLLISION_INTERVAL: float = 0.2
+const SHOWS_WIDE: float = 1.5 ## m round the line of sight in which leaves give way
+const SHOWS_HIGH: float = 0.9 ## m above the origin of the one followed that the line goes to
 ## Godot treats a margin as hysteresis and draws nothing at all for a chunk first seen inside it, so
 ## a camera that cuts or a rider who spawns there would find holes in the bush. Keep it at zero.
 const LEVEL_MARGIN: float = 0.0
@@ -20,6 +22,9 @@ const SMALL_LAYER: int = 1 << 1 ## the visual layer of grass and other low growt
 @export var detail_scale: float = 1.0
 ## Turn off on a headless server or for a purely decorative backdrop.
 @export var collision_enabled: bool = true
+
+## Whom the camera follows, as plant_clear.gdshaderinc has it; w is 0 for nobody.
+static var shows := Vector4.ZERO
 
 var _bikes: Array[Node3D] = []
 var _nodes: Dictionary = {} # kind -> Array[MultiMeshInstance3D]
@@ -288,6 +293,7 @@ func _physics_process(delta: float) -> void:
 
 func _process(_delta: float) -> void:
 	var camera: Camera3D = get_viewport().get_camera_3d()
+	_show_followed(camera as ChaseCamera)
 	if camera == null:
 		return
 	var bikes: Array[Node3D] = _tracked()
@@ -302,6 +308,21 @@ func _process(_delta: float) -> void:
 		var at: Vector3 = bikes[i].global_position
 		pushers.append(Vector4(at.x, at.y, at.z, PUSH_RADIUS))
 	PlantLibrary.set_pushers(pushers)
+
+
+## A camera that is steered by others for the moment, from a seat or on foot, follows nobody.
+func _show_followed(camera: ChaseCamera) -> void:
+	var now := Vector4.ZERO
+	if camera != null and camera.is_processing() and is_instance_valid(camera.target):
+		var at: Vector3 = camera.target.global_position
+		now = Vector4(at.x, at.y + SHOWS_HIGH, at.z, SHOWS_WIDE)
+	if now != shows:
+		shows = now
+		RenderingServer.global_shader_parameter_set(&"plants_show", now)
+
+
+func _exit_tree() -> void:
+	_show_followed(null)
 
 
 func _tracked() -> Array[Node3D]:

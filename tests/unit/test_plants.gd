@@ -289,3 +289,32 @@ func test_no_level_switch_leaves_a_hole() -> void:
 		check(level.visibility_range_begin_margin == 0.0 and level.visibility_range_end_margin == 0.0,
 				"%s switches without a gap" % level.name)
 	field.free()
+
+
+## Leaves give way before the one a camera follows; for a camera that others steer, and once the field is
+## gone, every leaf stays.
+func test_leaves_give_way_to_the_one_followed() -> void:
+	var field := PlantField.new()
+	tree.root.add_child(field)
+	var rider := Node3D.new()
+	tree.root.add_child(rider)
+	rider.position = Vector3(3.0, 2.0, -5.0)
+	var camera := ChaseCamera.new()
+	tree.root.add_child(camera)
+	camera.target = rider
+	camera.make_current()
+	await tree.process_frame
+	await tree.process_frame
+	check(PlantField.shows.w > 0.0, "a followed rider is shown")
+	check(Vector3(PlantField.shows.x, PlantField.shows.y, PlantField.shows.z).distance_to(rider.position) < 1.5, "where the rider is: %s" % PlantField.shows)
+	camera.set_process(false)
+	await tree.process_frame
+	await tree.process_frame
+	check(PlantField.shows == Vector4.ZERO, "nobody while others steer the camera")
+	camera.set_process(true)
+	await tree.process_frame
+	await tree.process_frame
+	field.free()
+	check(PlantField.shows == Vector4.ZERO, "nobody once the plants are gone")
+	camera.free()
+	rider.free()
