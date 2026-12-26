@@ -28,14 +28,6 @@ static func paint() -> StandardMaterial3D:
 	return MarketAtlas.goods_material()
 
 
-## The same for what is cooked: a dry crust does not mirror the sky as wet fish do.
-static func cooked() -> StandardMaterial3D:
-	if _cooked == null:
-		_cooked = paint().duplicate()
-		_cooked.metallic_specular = 0.28
-	return _cooked
-
-
 static func is_long(what: StringName) -> bool:
 	return what == &"maize"
 
@@ -303,156 +295,44 @@ static func _turned(tool: SurfaceTool, line: Array[Vector2], colour: Color) -> v
 				tool.add_vertex(Vector3(at.x, at.y, 0.0).rotated(Vector3.UP, TAU * (part + step.y) / 24.0))
 
 
-## A fried tilapia on its side, its foot at the origin and its head to -X. The flesh is taken off the
-## bones from behind the head to the tail; taken: how much of it is gone, 0 to 1.
-static func fried_fish(taken: float) -> ArrayMesh:
-	var size: Vector3 = WHOLE[&"tilapia"]["size"]
-	var picture: Rect2 = MarketAtlas.goods(&"fried")
-	var white: Vector2 = MarketAtlas.goods(&"white").get_center()
-	var tool := SurfaceTool.new()
-	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var rings: int = 72
-	var parts: int = 44
-	var points: Array = []
-	for ring: int in rings + 1:
-		for part: int in parts + 1:
-			points.append(_flesh(float(ring) / rings, TAU * float(part % parts) / parts, taken, size, picture, white))
-	for ring: int in rings:
-		for part: int in parts:
-			for step: Vector2i in [Vector2i(0, 0), Vector2i(1, 1), Vector2i(1, 0), Vector2i(0, 0), Vector2i(0, 1), Vector2i(1, 1)]:
-				var point: Array = points[(ring + step.x) * (parts + 1) + part + step.y]
-				tool.set_color(point[1])
-				tool.set_uv(point[2])
-				tool.add_vertex(point[0])
-	var fins: Array[float] = [-1.0]
-	if taken <= 0.0:
-		fins.append(1.0)
-	_fins(tool, size, picture, 12, fins)
-	tool.generate_normals()
-	tool.generate_tangents()
-	# Up is what was its side.
-	var flat := SurfaceTool.new()
-	flat.append_from(tool.commit(), 0, Transform3D(Basis(Vector3.RIGHT, -PI / 2.0), Vector3(0.0, size.z * 0.92, 0.0)))
-	return flat.commit()
-
-
-## One point of it: [place, colour, place in the picture].
-static func _flesh(along: float, turn: float, taken: float, size: Vector3, picture: Rect2, white: Vector2) -> Array:
-	var x: float = lerpf(-1.0, 0.68, along)
-	var tall: float = MarketAtlas.fish_half(x) if along < 0.999 else 0.0
-	var deep: float = tall * (1.0 - 0.62 * smoothstep(-0.1, 0.68, x))
-	var y: float = cos(turn) * tall
-	var z: float = sin(turn) * deep
-	for cut: float in MarketAtlas.CUTS:
-		var off: float = absf(x - cut - y * 0.13)
-		if off < 0.05 and absf(y) < tall * 0.78:
-			z -= signf(z) * 0.22 * (1.0 - off / 0.05)
-	var at := Vector3(x, y, z) * size
-	var place: Vector2 = picture.position + _side(at, size) * picture.size
-	# A ragged edge, and ribs where the flesh is gone.
-	var edge: float = -0.40 + 1.04 * taken + 0.05 * sin(y * 11.0) + 0.03 * sin(y * 27.0 + 1.0)
-	if taken <= 0.0 or z <= 0.0 or x < -0.42 or x > edge:
-		return [at, Color.WHITE, place]
-	var grain: float = absf(sin(x * 61.0 + y * 17.0) * sin(y * 43.0 - x * 9.0))
-	var spine: float = 1.0 - smoothstep(0.05, 0.10, absf(y))
-	var rib: float = smoothstep(0.62, 0.95, sin((x - absf(y) * 0.32) * 58.0)) * float(absf(y) < tall * 0.8)
-	var colour: Color = Color(0.80, 0.70, 0.54).lerp(Color(0.93, 0.87, 0.75), grain).lerp(Color(0.74, 0.62, 0.46), maxf(spine, rib * 0.7))
-	var low: float = -0.10 + 0.16 * grain * (1.0 - spine) + 0.30 * spine + 0.12 * rib
-	at.z = minf(at.z, low * size.z)
-	return [at, colour, white]
-
-
 const MOUTHFULS: int = 4 ## for which a plate at a table has its own look, and one when it is empty
+## The middle of the two plates of a meal, which the origin lies between; whoever eats sits at +Z.
+const FISH_PLATE := Vector3(0.118, 0.0, 0.0)
+const UGALI_PLATE := Vector3(-0.170, 0.0, 0.01)
+const MEALS: String = "res://assets/meal/meal" ## made by assets/market/source/meal.py
+
+static var _meals: Dictionary = {} # name -> its mesh
 
 
-## Two plates of enamel on a table, one before the other hand: the fish, and ugali with greens. The
-## origin lies between them on the table; whoever eats sits at +Z. gone: 0 to MOUTHFULS.
-static func table_meal(what: StringName, gone: int) -> ArrayMesh:
-	var left: float = 1.0 - float(gone) / MOUTHFULS
-	var chance := RandomNumberGenerator.new()
-	chance.seed = 31
-	var tool := SurfaceTool.new()
-	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for plate: Vector3 in [FISH_PLATE, UGALI_PLATE]:
-		var wide: float = 0.150 if plate == FISH_PLATE else 0.118
-		_enamel(tool, plate, wide)
-	# Ugali: turned out of the pot, firm, eaten away from the right.
-	var ugali: Vector3 = UGALI_PLATE + Vector3(-0.034, 0.006, 0.004)
-	_ugali(tool, ugali, left)
-	# Greens beside it, cut fine and wet from the pan.
-	for n: int in roundi(170.0 * lerpf(0.08, 1.0, left)):
-		var ring: float = sqrt(chance.randf())
-		var turn: float = chance.randf() * TAU
-		_shred(tool, UGALI_PLATE + Vector3(0.050 + cos(turn) * ring * 0.040, 0.007 + 0.024 * (1.0 - ring * ring) * left * chance.randf_range(0.6, 1.0), sin(turn) * ring * 0.062),
-			chance.randf_range(0.010, 0.019), chance.randf_range(0.003, 0.006), Color(0.05, 0.20, 0.02).lerp(Color(0.16, 0.36, 0.06), pow(chance.randf(), 2.0)), chance)
-	# Tomato and onion beside the fish.
-	for n: int in roundi(34.0 * left):
-		var ring: float = sqrt(chance.randf())
-		var turn: float = chance.randf() * TAU
-		_lump(tool, FISH_PLATE + Vector3(0.050 + cos(turn) * ring * 0.040, 0.010 + 0.008 * (1.0 - ring), 0.078 + sin(turn) * ring * 0.022), Vector3(0.007, 0.004, 0.006),
-			[Color(0.66, 0.09, 0.04), Color(0.72, 0.16, 0.07), Color(0.70, 0.50, 0.62), Color(0.16, 0.36, 0.08)][n % 4], turn)
-	if what == &"omena":
-		for n: int in roundi(90.0 * left):
-			var ring: float = sqrt(chance.randf())
-			var turn: float = chance.randf() * TAU
-			_lump(tool, FISH_PLATE + Vector3(cos(turn) * ring * 0.080, 0.010 + 0.024 * (1.0 - ring * ring), -0.010 + sin(turn) * ring * 0.060), Vector3(0.024, 0.0035, 0.0045),
-				Color(0.50, 0.32, 0.13).darkened(chance.randf() * 0.4), chance.randf() * TAU)
-	tool.generate_normals()
-	var both := SurfaceTool.new()
-	both.begin(Mesh.PRIMITIVE_TRIANGLES)
-	both.append_from(tool.commit(), 0, Transform3D.IDENTITY)
-	if what != &"omena":
-		both.append_from(fried_fish(1.0 - left), 0, Transform3D(Basis(Vector3.UP, 0.12), FISH_PLATE + Vector3(0.004, 0.007, -0.014)))
-	return both.commit()
+## A fried tilapia on its side, its foot at the origin and its head to -X.
+static func fried_fish() -> Mesh:
+	return served(&"fish")
 
 
-const FISH_PLATE := Vector3(0.115, 0.0, 0.0)
-const UGALI_PLATE := Vector3(-0.165, 0.0, 0.01)
+## Two plates of enamel on a table: the fish with tomato, onion and lime, and ugali with greens.
+## gone: 0 to MOUTHFULS.
+static func table_meal(what: StringName, gone: int) -> Mesh:
+	return served("%s_%d" % [&"omena" if what == &"omena" else &"tilapia", gone])
 
 
-## White enamel with a blue rim, chipped by nobody yet.
-static func _enamel(tool: SurfaceTool, at: Vector3, wide: float) -> void:
-	var line: Array[Vector2] = [Vector2(0.0, 0.005), Vector2(wide * 0.70, 0.005), Vector2(wide * 0.80, 0.011), Vector2(wide * 0.97, 0.020), Vector2(wide, 0.0205), Vector2(wide * 0.98, 0.017), Vector2(wide * 0.70, 0.0)]
-	for n: int in line.size() - 1:
-		tool.set_color(Color(0.10, 0.18, 0.42) if n in [3, 4] else Color(0.86, 0.87, 0.85))
-		for part: int in 40:
-			for step: Vector2i in [Vector2i(0, 0), Vector2i(1, 1), Vector2i(1, 0), Vector2i(0, 0), Vector2i(0, 1), Vector2i(1, 1)]:
-				var point: Vector2 = line[n + step.x]
-				tool.add_vertex(at + Vector3(point.x, point.y, 0.0).rotated(Vector3.UP, TAU * (part + step.y) / 40.0))
+static func served(called: StringName) -> Mesh:
+	if _meals.is_empty():
+		var all: Node = (MarketAtlas.fetch(MEALS + ".glb") as PackedScene).instantiate()
+		for part: MeshInstance3D in all.find_children("*", "MeshInstance3D", true, false):
+			_meals[part.name] = part.mesh
+		all.free()
+	return _meals[called]
 
 
-## A strip of a leaf, bent and lying anyhow; seen from both sides.
-static func _shred(tool: SurfaceTool, at: Vector3, half: float, wide: float, colour: Color, chance: RandomNumberGenerator) -> void:
-	var by: Basis = Basis(Vector3.UP, chance.randf() * TAU) * Basis(Vector3.RIGHT, chance.randf_range(-0.7, 0.7))
-	var bent: float = chance.randf_range(-0.005, 0.007)
-	tool.set_color(colour)
-	for n: int in 3:
-		for step: Array in [[0, -1.0], [1, 1.0], [1, -1.0], [0, -1.0], [0, 1.0], [1, 1.0], [0, -1.0], [1, -1.0], [1, 1.0], [0, -1.0], [1, 1.0], [0, 1.0]]:
-			var s: float = (n + int(step[0])) / 1.5 - 1.0
-			tool.add_vertex(at + by * Vector3(s * half, bent * (1.0 - s * s) + 0.002 * float(step[1]) * s, float(step[1]) * wide * (1.0 - 0.45 * s * s)))
-
-
-static func _ugali(tool: SurfaceTool, at: Vector3, left: float) -> void:
-	if left <= 0.0:
-		return
-	var point: Callable = func(ring: int, part: int) -> Vector3:
-		var up: float = ring / 8.0
-		var turn: float = TAU * (part % 28) / 28.0
-		# Up the side, over a round shoulder and across a nearly flat top.
-		var wide: float = 0.056
-		var high: float = 0.040 * up / 0.5
-		if up > 0.5:
-			var over: float = (up - 0.5) / 0.5
-			wide = 0.056 * (1.0 - over * over)
-			high = 0.040 + 0.010 * sin(minf(over * 1.6, 1.0) * PI / 2.0)
-		var to := Vector3(cos(turn) * wide, high, sin(turn) * wide)
-		to.x *= 1.0 + 0.03 * sin(turn * 2.0 + 0.7)
-		to.y += 0.0012 * sin(to.x * 120.0) * sin(to.z * 95.0 + 1.0) * float(up > 0.3)
-		# What is gone was pinched off on the right.
-		to.x = minf(to.x, lerpf(-0.030, 0.060, left) + 0.004 * sin(to.z * 260.0 + to.y * 190.0))
-		return at + to
-	for ring: int in 8:
-		for part: int in 28:
-			for step: Vector2i in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(1, 1), Vector2i(0, 0), Vector2i(1, 1), Vector2i(0, 1)]:
-				tool.set_color(Color(0.90, 0.88, 0.80))
-				tool.add_vertex(point.call(ring + step.x, part + step.y))
+## The one picture of all that is on the plates.
+static func cooked() -> StandardMaterial3D:
+	if _cooked == null:
+		_cooked = StandardMaterial3D.new()
+		_cooked.albedo_texture = MarketAtlas.fetch(MEALS + "_colour.webp")
+		_cooked.normal_enabled = true
+		_cooked.normal_texture = MarketAtlas.fetch(MEALS + "_normal.webp")
+		_cooked.roughness_texture = MarketAtlas.fetch(MEALS + "_rough.webp")
+		_cooked.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_RED
+		_cooked.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+		_cooked.cull_mode = BaseMaterial3D.CULL_DISABLED
+	return _cooked

@@ -8,7 +8,7 @@ signal emptied
 
 const TABLE: float = 0.74 ## m the table is high
 const PLATES := Vector3(0.0, TABLE, -0.47) ## between the two plates, from the ground under the seat
-const REST := Vector3(-0.235, TABLE + 0.012, -0.335) ## of the left wrist
+const REST := Vector3(-0.275, TABLE + 0.022, -0.300) ## of the left wrist
 const STOOPS: float = 0.16 ## rad forwards over the plate
 const TAKES: float = 0.7 ## s until the hands are on the table
 const CLOSE: float = 9.0 ## m from which the plates are worth a new mesh for each mouthful
@@ -21,8 +21,6 @@ const UP: float = 0.63
 const EATEN: float = 0.70
 const DOWN: float = 0.88
 
-static var _meals: Dictionary = {} # food -> its looks
-
 var pace: float = 2.75 ## s a mouthful takes
 var mouthfuls: int = Food.MOUTHFULS ## in one plate
 var eaten: int = 0
@@ -30,6 +28,7 @@ var empty: bool = false
 
 var _life: FaceLife
 var _plates: MeshInstance3D
+var _steam: Steam ## over a fresh plate
 var _mouth := Vector3.ZERO
 var gap: float = INF ## m from the food in the fingers to the mouth, for tests
 var _led: int = -1 # which of the person's poses was led last: each only once
@@ -53,25 +52,18 @@ static func give(who: Person, food: StringName, slow: float = 2.75, many: int = 
 	return diner
 
 
-## The plates for a kind of food, one look for each step until they are empty.
-static func meal(food: StringName, gone: int) -> ArrayMesh:
-	var key: String = "%s %d" % [food, gone]
-	if not _meals.has(key):
-		_meals[key] = Food.table_meal(food, gone)
-	return _meals[key]
-
-
 func _begin() -> void:
 	_life = FaceLife.of(person)
 	_luck = fposmod(person.get_instance_id() * 0.618, 1.0)
 	for part: Node in person.find_children("Teeth", "MeshInstance3D", true, false):
 		var box: AABB = (part as MeshInstance3D).get_aabb()
 		_mouth = Vector3(0.0, box.get_center().y, box.position.z) - (_rest["Head"][2] as Transform3D).origin
-	_plates = _show(meal(what, 0))
+	_plates = _show(Food.table_meal(what, 0))
 	_plates.position = PLATES
 	_plates.material_override = Food.cooked()
 	_plates.visible = true
 	_plates.visibility_range_end = 45.0
+	_steam = Steam.over(_plates, Food.FISH_PLATE + Vector3(-0.02, 0.03, -0.02), Vector2(0.17, 0.24), 0.55)
 	_food = _show(Food.morsel(&"ugali"))
 	_picks = true
 
@@ -93,11 +85,12 @@ func refill() -> void:
 	_ends = -1.0
 	_beat = 0.0
 	time = 0.0
-	_plates.mesh = meal(what, 0)
+	_plates.mesh = Food.table_meal(what, 0)
 
 
 func _process(delta: float) -> void:
 	time += delta
+	_steam.much = 1.0 - clampf((eaten + _beat) * pace / 9.0, 0.0, 1.0)
 	if _ends >= 0.0:
 		_ends += delta
 	else:
@@ -126,7 +119,7 @@ func _process(delta: float) -> void:
 	_whole["Head"] = skeleton.get_bone_global_pose(_rest["Head"][0]).orthonormalized()
 	var head: Transform3D = _whole["Head"]
 	var mouth: Vector3 = head.origin + head.basis * (_rest["Head"][3] as Basis).inverse() * _mouth
-	_arm(0, REST, Vector3(0.62, -0.10, -0.78), Vector3(0.05, -1.0, -0.10), Vector3(-0.9, -0.55, 0.35), 0.30, weight)
+	_arm(0, REST, Vector3(0.97, -0.10, -0.10), Vector3(0.05, -1.0, -0.10), Vector3(-0.9, -0.55, 0.35), 0.30, weight)
 	_right(mouth, up, weight)
 	_chew(up)
 
@@ -175,8 +168,7 @@ func _arm(side: int, wrist: Vector3, fingers: Vector3, palm: Vector3, bends: Vec
 func _swallow() -> void:
 	eaten += 1
 	var gone: int = ceili(float(eaten) * Food.MOUTHFULS / mouthfuls)
-	if meal(what, gone) != _plates.mesh:
-		_plates.mesh = meal(what, gone)
+	_plates.mesh = Food.table_meal(what, gone)
 
 
 func _chew(up: float) -> void:
