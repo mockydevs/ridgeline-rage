@@ -1,0 +1,23 @@
+shader_type spatial;
+render_mode cull_disabled;
+varying vec3 pos;
+varying float height;
+varying vec3 paint;
+void vertex(){
+ pos=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
+ height=(VERTEX.y+.5)*length(MODEL_MATRIX[1].xyz);
+ paint=COLOR.rgb;
+}
+float hash(vec2 p){return fract(52.982*fract(dot(p,vec2(.06711,.005837))));}
+float grain(vec2 p){
+ vec2 i=floor(p), f=smoothstep(vec2(0.),vec2(1.),fract(p));
+ return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1)),f.x),f.y);
+}
+void fragment(){
+ vec2 p=vec2(pos.x+pos.z,pos.y);
+ float damp=grain(p*vec2(6.,1.4))*.44+grain(p*2.)*.5;
+ float foot=1.-smoothstep(.02,.12+damp*.59,height);
+ float grit=grain(p*80.);
+ ALBEDO=paint*(.89+.12*grit+.08*damp)*(1.-foot*.48);
+ ROUGHNESS=.92;
+}

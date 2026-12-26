@@ -714,6 +714,7 @@ func _build_dashes() -> void:
 
 ## Houses with the real footprints and heights, their walls drawn by a shader, until the building kits stand there.
 func show_blocks() -> void:
+	const ShopKit = preload("res://world/city/building_kit.gd")
 	var walls := SurfaceTool.new()
 	var decks := SurfaceTool.new()
 	var iron := SurfaceTool.new()
@@ -739,6 +740,9 @@ func show_blocks() -> void:
 		var floors: float = float(building["floors"])
 		var inside: float = high + PLINTH
 		var roof: float = inside + FLOOR * floors
+		if id == &"kisumu" and trades and building["kind"] == "shops" and floors <= 3.0:
+			if ShopKit.selected(ring[front], ring[(front + 1) % ring.size()]):
+				roof += 0.6
 		var paint: Color = PAINTS[number % PAINTS.size()]
 		paint = paint.darkened(float(number / 7 % 10) * 0.022)
 		# Small houses have a roof of iron sheets, the others a flat one behind a low wall.
@@ -819,6 +823,11 @@ func show_blocks() -> void:
 	yards.name = "Yards"
 	add_child(yards)
 	yards.setup(self)
+	if id == &"kisumu":
+		var street := ShopKit.new()
+		street.name = "ShopFronts"
+		add_child(street)
+		street.setup(self, yards)
 	var services := TownServices.new()
 	services.name = "Services"
 	add_child(services)
