@@ -562,7 +562,6 @@ func _show_stones() -> void:
 	var shown := MultiMeshInstance3D.new()
 	shown.name = "StallStones"
 	shown.multimesh = many
-	shown.visibility_range_end = MarketStall.SEEN
 	add_child(shown)
 
 
