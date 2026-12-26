@@ -1,13 +1,14 @@
 shader_type spatial;
 render_mode cull_disabled, diffuse_burley;
 // Birds and hippos of a shore, many to a MultiMesh. UV.x says which part a vertex belongs to (0 body,
-// 1 neck and head, 2 legs, 3 wings), UV.y how far along that part it is.
+// 1 neck and head, 2 legs, 3 wings), UV.y how far along that part it is; UV2 the middle of the part there (y, z).
 // INSTANCE_CUSTOM: own moment 0..1, how much it flies, how much it feeds, how fast it beats its wings.
 
 uniform vec3 neck_at = vec3(0.0, 0.6, -0.15);
 uniform vec3 leg_at = vec3(0.0, 0.5, 0.0);
 uniform float neck_down = 2.5; // rad, how far the neck bends down to feed
 uniform float neck_out = 1.2; // rad, how far it is stretched in flight
+uniform float straight = 0.0; // m, how long the neck is when it is stretched out in flight; 0: it keeps its curve
 uniform float drying = 0.0; // wings held out while it stands, as cormorants do
 uniform float gloss = 0.75;
 uniform float dive = 0.0; // m, how far it goes under now and then
@@ -25,9 +26,11 @@ void vertex() {
 		// Down for some seconds, up to look round for a few.
 		float down = feed * smoothstep(-0.35, 0.05, sin(t * 0.33) + 0.35 * sin(t * 0.71 + own * 9.0));
 		float sweep = down * 0.12 * sin(t * 2.1);
-		float bend = -mix(down * neck_down + sweep, neck_out, fly) * smoothstep(0.0, 0.75, along);
+		vec3 stretched = VERTEX - vec3(0.0, UV2.x, UV2.y) + neck_at + vec3(0.0, 0.0, -straight * along);
+		float bend = -mix(down * neck_down + sweep, straight > 0.0 ? 0.0 : neck_out, fly) * smoothstep(0.0, 0.75, along);
 		VERTEX = turned(VERTEX, neck_at, bend);
 		NORMAL = turned(NORMAL, vec3(0.0), bend);
+		VERTEX = straight > 0.0 ? mix(VERTEX, stretched, fly) : VERTEX;
 		VERTEX.x += (1.0 - fly) * (1.0 - down) * along * 0.03 * sin(t * 0.9);
 	} else if (UV.x > 1.5 && UV.x < 2.5) {
 		float step_ = (1.0 - fly) * feed * 0.16 * sin(t * 1.7 + (VERTEX.x > 0.0 ? 3.14 : 0.0));

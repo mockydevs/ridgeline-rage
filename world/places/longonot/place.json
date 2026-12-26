@@ -93,7 +93,7 @@
 			"dry": [["grass_red_oat", "grass_oat_pale", "grass_straw"], ["grass_straw", "grass_oat_pale", "grass_dry"], ["grass_grey", "grass_dry", "grass_tuft"]],
 			"verge": ["grass_straw", "grass_red_oat", "grass_oat_pale"],
 			"green_tint": [0.92, 0.96, 0.72],
-			"dry_tint": [0.86, 0.98, 0.7],
+			"dry_tint": [0.8, 0.88, 0.8],
 			"verge_tint": [1.03, 1.0, 0.86]
 		}
 	},

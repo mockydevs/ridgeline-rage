@@ -17,9 +17,9 @@ const YELLOW := Color(0.86, 0.6, 0.14)
 
 ## neck: where it leaves the body; leg: the hip; down and out: how it bends, see the shader.
 const KINDS: Dictionary = {
-	&"flamingo": {"neck": Vector3(0, 0.62, -0.17), "leg": Vector3(0, 0.55, 0.02), "down": 2.55, "out": 1.35, "beat": 15.0, "speed": 13.0},
+	&"flamingo": {"neck": Vector3(0, 0.62, -0.17), "leg": Vector3(0, 0.55, 0.02), "down": 2.55, "out": 1.35, "straight": 0.55, "beat": 15.0, "speed": 13.0},
 	&"pelican": {"neck": Vector3(0, 0.3, -0.36), "leg": Vector3(0, 0.12, 0.1), "down": 0.5, "out": 0.15, "beat": 7.0, "speed": 12.0},
-	&"cormorant": {"neck": Vector3(0, 0.36, -0.1), "leg": Vector3(0, 0.12, 0.02), "down": 0.3, "out": 1.2, "beat": 19.0, "speed": 14.0, "drying": 1.0},
+	&"cormorant": {"neck": Vector3(0, 0.36, -0.1), "leg": Vector3(0, 0.12, 0.02), "down": 0.3, "out": 1.2, "straight": 0.33, "beat": 19.0, "speed": 14.0, "drying": 1.0},
 	&"fish_eagle": {"neck": Vector3(0, 0.46, -0.1), "leg": Vector3(0, 0.14, 0.02), "down": 0.25, "out": 0.9, "beat": 9.0, "speed": 11.0},
 	&"egret": {"neck": Vector3(0, 0.42, -0.13), "leg": Vector3(0, 0.34, 0.02), "down": 1.9, "out": 0.5, "beat": 12.0, "speed": 9.0},
 }
@@ -48,6 +48,7 @@ static func _material(rules: Dictionary) -> ShaderMaterial:
 	material.set_shader_parameter(&"leg_at", rules["leg"])
 	material.set_shader_parameter(&"neck_down", rules["down"])
 	material.set_shader_parameter(&"neck_out", rules["out"])
+	material.set_shader_parameter(&"straight", rules.get("straight", 0.0))
 	material.set_shader_parameter(&"drying", rules.get("drying", 0.0))
 	return material
 
@@ -83,6 +84,7 @@ static func _loft(st: SurfaceTool, part: int, rows: Array, sides: int = 8) -> vo
 				var point: Array = rings[corner[0]][corner[1]]
 				st.set_color((point[1] as Color).srgb_to_linear())
 				st.set_uv(Vector2(part, corner[0] / last))
+				st.set_uv2(Vector2(rows[corner[0]][0].y, rows[corner[0]][0].z))
 				st.add_vertex(point[0])
 
 
@@ -99,6 +101,7 @@ static func _wings(st: SurfaceTool, rows: Array, front: Color, edge: Color, shar
 				for k: int in ([0, 1, 2, 0, 2, 3] if side > 0.0 else [0, 2, 1, 0, 3, 2]):
 					st.set_color((edge if band == 1 or n >= rows.size() - 2 else front).srgb_to_linear())
 					st.set_uv(Vector2(WING, corners[k][1]))
+					st.set_uv2(Vector2.ZERO)
 					st.add_vertex(corners[k][0])
 
 
