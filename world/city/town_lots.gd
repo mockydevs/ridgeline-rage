@@ -29,12 +29,17 @@ var _steps: Array[Callable] = [] # what is left to do of the last piece, one a f
 var _materials: Array[Material] = [] # all but iron, iron, wires, leaves
 var _crops: Array[ArrayMesh] = []
 var _random := RandomNumberGenerator.new()
+var _tables: Dictionary = {} # Vector2i (4 m) -> true where a stall stands near
 
 
 ## Before the trees of the open ground are planted, which then keep off the plots.
 func setup(map: CityMap, yards: TownYards) -> void:
 	_map = map
 	_yards = yards
+	for stall: Transform3D in yards.stalls:
+		for x: int in [-1, 0, 1]:
+			for z: int in [-1, 0, 1]:
+				_tables[Vector2i(floori(stall.origin.x / 4.0) + x, floori(stall.origin.z / 4.0) + z)] = true
 	name = "Lots"
 	var streets: Array = map.streets()
 	for index: int in streets.size():
@@ -50,6 +55,39 @@ func setup(map: CityMap, yards: TownYards) -> void:
 		_line_trees(streets[index])
 	_materials = [_plain(), CityMap.sheet_material(), _black(), _leaf()]
 	_crops = [LotParts.crop(true), LotParts.crop(false)]
+
+
+## Removes any plot whose footprint comes within `radius` metres of `center` (for story landmarks).
+func clear_near(center: Vector2, radius: float) -> int:
+	var kept: Array[Dictionary] = []
+	var removed: int = 0
+	for plot: Dictionary in plots:
+		if _plot_distance(plot, center) < radius:
+			removed += 1
+		else:
+			kept.append(plot)
+	if removed == 0:
+		return 0
+	plots = kept
+	for key: Vector2i in _pieces:
+		var bucket: Array = _pieces[key]
+		bucket[0] = (bucket[0] as Array).filter(func(plot: Dictionary) -> bool: return _plot_distance(plot, center) >= radius)
+	for key: Vector2i in _shown.keys():
+		if _away(key, Vector3(center.x, 0.0, center.y)) < radius:
+			(_shown[key] as Node3D).queue_free()
+			_shown.erase(key)
+	return removed
+
+
+static func _plot_distance(plot: Dictionary, point: Vector2) -> float:
+	var rel: Vector2 = point - (plot["at"] as Vector2)
+	var way: Vector2 = (plot["way"] as Vector2).normalized()
+	var across: Vector2 = way.orthogonal()
+	var hw: float = float(plot["wide"]) * 0.5
+	var hd: float = float(plot["deep"]) * 0.5
+	var dx: float = maxf(absf(rel.dot(way)) - hw, 0.0)
+	var dz: float = maxf(absf(rel.dot(across)) - hd, 0.0)
+	return Vector2(dx, dz).length()
 
 
 func _process(_delta: float) -> void:
@@ -190,7 +228,20 @@ func _line_poles(street: Dictionary) -> void:
 	for point: Array in along(street, POLES, POLES * 0.25):
 		var out: Vector2 = (point[1] as Vector2).orthogonal() * side
 		var at: Vector2 = point[0] + out * (_edge(street) + 0.55)
-		if not _yards.is_free(at, 0.35) or at.distance_to(_yards._landing) < LANDING * 0.5 or _map.is_levelled(at):
+		# A pole before a door, on the tower or on a traffic island moves: along the street, and off an
+		# island to the pavement on the other side.
+		var fits: bool = false
+		for turn: float in [1.0, -1.0]:
+			if turn < 0.0 and (fits or not _map.keep_clear().on_island(at)):
+				break
+			for shift: float in [0.0, 3.0, -3.0, 6.0, -6.0]:
+				var across: Vector2 = (point[1] as Vector2).orthogonal() * side * turn
+				var spot: Vector2 = point[0] + across * (_edge(street) + 0.55) + (point[1] as Vector2) * shift
+				if not fits and _pole_fits(spot):
+					fits = true
+					at = spot
+					out = across
+		if not fits:
 			last = Vector3.INF
 			continue
 		var foot := Vector3(at.x, _map.ground_at(at), at.y)
@@ -203,6 +254,14 @@ func _line_poles(street: Dictionary) -> void:
 		poles.append(foot)
 		last = foot
 		before = arm
+
+
+func _pole_fits(at: Vector2) -> bool:
+	if not _yards.is_free(at, 0.35) or at.distance_to(_yards._landing) < LANDING * 0.5 or _map.is_levelled(at) or _map.keep_clear().in_the_way(at, 0.2) or _map.keep_clear().on_island(at):
+		return false
+	if not _tables.has(Vector2i(floori(at.x / 4.0), floori(at.y / 4.0))):
+		return true
+	return not _yards.stalls.any(func(stall: Transform3D) -> bool: return Vector2(stall.origin.x, stall.origin.z).distance_squared_to(at) < 3.6)
 
 
 func _line_trees(street: Dictionary) -> void:

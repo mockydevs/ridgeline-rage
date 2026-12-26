@@ -11,7 +11,6 @@ const SELLER := Vector3(0.0, 0.0, 0.76)
 const BUYER := Vector3(0.75, 0.0, -0.93)
 const COUNTER := Vector3(-0.12, 0.0, -0.85) ## where one stands to be served
 const TOP: float = 0.82 ## m, of the table
-const POLES := Vector2(1.15, 0.6) ## where its four poles stand, along the table and across
 const CLOTHS: Array[Array] = [[Color(0.75, 0.16, 0.13), Color(0.90, 0.87, 0.80)], [Color(0.13, 0.33, 0.62), Color(0.90, 0.88, 0.82)],
 	[Color(0.10, 0.45, 0.30), Color(0.88, 0.80, 0.40)], [Color(0.90, 0.58, 0.14), Color(0.85, 0.82, 0.75)]]
 const SEEN: float = 220.0

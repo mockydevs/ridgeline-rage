@@ -379,6 +379,7 @@ static func collect_world(map: CityMap, yards: TownYards, services: TownServices
 		"fences": fences,
 		"stands": stands,
 		"doors": doors,
+		"stones": yards.stall_stones,
 		"ways": passers.ways,
 		"people": people,
 		"streets": map.streets(),
@@ -534,6 +535,14 @@ static func check_float_or_sink(world: Dictionary) -> Array[Dictionary]:
 			if leg_min_y > g + FLOAT_LIMIT:
 				legs_hover = true
 			var gap: float = seat_y - g
+			# A leg on a stone: to the top of the stone, and the stone itself must reach the ground.
+			for stone: Transform3D in world.get("stones", []):
+				if Vector2(stone.origin.x, stone.origin.z).distance_to(c) < 0.45:
+					var half: float = stone.basis.y.length() * 0.5
+					var below: float = height_at.call(Vector3(stone.origin.x, 0.0, stone.origin.z))
+					var hangs: float = maxf(stone.origin.y - half - below, 0.0)
+					var short: float = seat_y - (stone.origin.y + half)
+					gap = short if absf(short) > hangs else hangs
 			if absf(gap) > absf(worst_gap):
 				worst_gap = gap
 				worst_g = g
