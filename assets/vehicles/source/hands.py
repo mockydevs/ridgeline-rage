@@ -206,10 +206,11 @@ def hand_and_arm(path):
     far = [p for p in fore.verts if -0.10 < p.z < -0.07]
     radius = max(math.hypot(p.x - 0.0, p.y) for p in far) + 0.009
     mid = V(sum(p.x for p in far) / len(far), sum(p.y for p in far) / len(far), 0)
-    cabins.tube(fore, [tuple(mid + V(0, 0, z)) for z in (0.0, -0.04, -0.085)], [radius + 0.006, radius + 0.003, radius],
-                cabins.soft("sleeve"), 16)
-    for z, r, thick in ((-0.070, radius, 0.0065), (-0.086, radius - 0.001, 0.0055)):
-        cabins.ring(fore, tuple(mid + V(0, 0, z)), r, thick, cabins.soft("cuff"), around=18, sides=7)
+    print("BUILT sleeve radius %.4f" % radius)
+    cabins.cloth(fore, mid, 0.012, -0.085, lambda t: radius + 0.002 - 0.001 * t, "sleeve", lambda t: 0.0026 * (1 - 0.6 * t), rows=20)
+    # turned up twice, the edge of each turn rolled
+    for z, r, thick in ((-0.060, radius + 0.0015, 0.0052), (-0.071, radius + 0.0022, 0.0062), (-0.083, radius + 0.0016, 0.0056)):
+        cabins.ring(fore, tuple(mid + V(0, 0, z)), r, thick, cabins.soft("cuff"), around=36, sides=10)
     # a band where hand and forearm meet: a watch on one wrist, beads on the other
     # up the arm from the joint, clear of where the hand overlaps it, and lying on the skin itself
     z = -FORE + 0.040

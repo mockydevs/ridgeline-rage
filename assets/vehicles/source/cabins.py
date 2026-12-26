@@ -1456,36 +1456,83 @@ def furniture(shell):
 
 # ---------------------------------------------------------------- the moving parts, each about its own origin
 
+def rim_at(a, r):
+    """A point of the rim's middle: a circle, flattened at six o'clock to clear the knees."""
+    x, y = math.cos(a) * r, math.sin(a) * r
+    low = -0.88 * r
+    if y < low + 0.012:
+        over = min((low + 0.012 - y) / 0.024, 1.0)
+        y = low + 0.012 - 0.012 * (1 - (1 - over) ** 2)
+    return V(x, y, 0)
+
+
+def spoke(m, stations, mat):
+    """A flat arm with rounded edges through stations of (middle, across, half width, half thickness)."""
+    loops = []
+    for at, across, wide, thick in stations:
+        across = V(*across).normalized()
+        ring_ = []
+        for k in range(16):
+            b = 2 * math.pi * k / 16
+            c, d = math.cos(b), math.sin(b)
+            ring_.append(V(*at) + across * (wide * math.copysign(abs(c) ** 0.55, c))
+                         + V(0, 0, thick * math.copysign(abs(d) ** 0.55, d)))
+        loops.append(ring_)
+    m.rings(loops, mat, none, caps=True)
+
+
 def steering_wheel(spec):
     """In the plane XY, its column along +Z; +Y is twelve o'clock."""
     r = spec["wheel"]["radius"]
     rough = spec["rough"]
     m = Part()
-    around = 64
+    around, sides = 96, 16
     loops = []
     for i in range(around):
         a = 2 * math.pi * i / around
-        out = V(math.cos(a), math.sin(a), 0)
-        loops.append([out * (r + RIM * math.cos(b)) + V(0, 0, RIM * math.sin(b)) for b in (2 * math.pi * k / 12 for k in range(12))])
+        middle = rim_at(a, r)
+        out = middle.normalized()
+        # swellings for the thumbs above the side spokes, where the hands do not lie
+        swell = 1.0 + 0.16 * sum(math.exp(-((a - at) / 0.13) ** 2) for at in (math.radians(47), math.radians(133)))
+        loops.append([middle + out * (RIM * swell * math.cos(b)) + V(0, 0, RIM * swell * math.sin(b))
+                      for b in (2 * math.pi * k / sides for k in range(sides))])
     m.rings(loops + [loops[0]], soft("wheel"), none, caps=False)
+    # where two lengths of the leather meet
+    for a in (math.radians(68), math.radians(112), math.radians(-38), math.radians(218)):
+        middle = rim_at(a, r)
+        ring(m, middle, RIM + 0.0002, 0.0011, soft("black"), rz(a) @ rx(math.pi / 2), 18, 4)
     # the seam that sews the leather on, along the inside of the rim
-    for i in range(96):
-        a = 2 * math.pi * i / 96
+    for i in range(110):
+        a = 2 * math.pi * i / 110
         ends = []
-        for turn, lift in ((-0.014, 0.0045), (0.014, -0.0045)):
-            rr = r - RIM * math.cos(lift / RIM) - 0.0002
-            ends.append((math.cos(a + turn) * rr, math.sin(a + turn) * rr, RIM * math.sin(lift / RIM)))
-        tube(m, ends, 0.00125, soft("stitch" if not rough else "black"), 3)
-    for a in (math.radians(-8), math.radians(188), math.radians(270)):
-        d = V(math.cos(a), math.sin(a), 0)
-        pts = [d * 0.05 + V(0, 0, -0.012), d * r * 0.62 + V(0, 0, -0.006), d * (r - 0.01)]
-        tube(m, pts, [0.02, 0.015, 0.019], soft("wheel"), 8)
-        tube(m, [p + V(0, 0, 0.014) for p in pts[:2]], 0.006, gloss("gun"), 6)
-    pillow(m, (0, -0.008, -0.004), (0.072, 0.056, 0.03), soft("rubber" if rough else "dash"), 0.45, 24, 10)
-    ring(m, (0, -0.008, 0.026), 0.016, 0.0028, gloss("alloy"), around=20, sides=5)
+        for turn, lift in ((-0.012, 0.0045), (0.012, -0.0045)):
+            middle = rim_at(a + turn, r)
+            ends.append(middle - middle.normalized() * (RIM * math.cos(lift / RIM) + 0.0002) + V(0, 0, RIM * math.sin(lift / RIM)))
+        tube(m, ends, 0.0011, soft("stitch" if not rough else "black"), 3)
+    metal = gloss("gun" if rough else "alloy")
     for side in (-1, 1):
-        for k in range(2):
-            pillow(m, (side * (0.082 + k * 0.022), -0.022, -0.002), (0.010, 0.012, 0.008), gloss("piano"), 0.7, 10, 6)
+        # the side arms: a dark one that carries, a bright blade over its lower edge
+        spoke(m, [((side * 0.045, -0.004, -0.010), (0, 1, 0), 0.030, 0.010), ((side * 0.085, -0.004, -0.011), (0, 1, 0), 0.024, 0.009),
+                  ((side * (r - 0.030), 0.002, -0.006), (0, 1, 0), 0.021, 0.008), ((side * (r - 0.006), 0.006, 0), (0, 1, 0), 0.026, 0.010)],
+              soft("wheel"))
+        spoke(m, [((side * 0.058, -0.031, 0.002), (0, 1, 0), 0.0050, 0.0035), ((side * 0.095, -0.029, 0.000), (0, 1, 0), 0.0045, 0.0035),
+                  ((side * (r - 0.024), -0.021, 0.002), (0, 1, 0), 0.0035, 0.0030)], metal)
+        # switches on a pad of their own
+        slab(m, (side * 0.098, 0.001, 0.0005), 0.046, 0.034, 0.007, 0.011, gloss("piano"))
+        for dy in (-0.0085, 0.0085):
+            slab(m, (side * 0.092, 0.001 + dy, 0.0045), 0.026, 0.0105, 0.0042, 0.004, soft("rubber"))
+            tube(m, [(side * 0.092 - 0.0028, 0.001 + dy, 0.0060), (side * 0.092 + 0.0028, 0.001 + dy, 0.0060)], 0.0007, soft("white"), 6)
+        rod(m, [(side * 0.1135, 0.001, 0.002), (side * 0.1135, 0.001, 0.0065)], 0.0048, metal, 14)
+        # the lower arm, in two
+        spoke(m, [((side * 0.022, -0.045, -0.008), (1, 0, 0), 0.011, 0.007), ((side * 0.026, -0.095, -0.006), (1, 0, 0), 0.0085, 0.006),
+                  ((side * 0.032, -0.88 * r + 0.004, 0), (1, 0, 0), 0.012, 0.008)], metal)
+    # the cover over the air bag: a shield, a groove round it, the lid
+    pillow(m, (0, -0.004, -0.010), (0.070, 0.060, 0.028), soft("rubber" if rough else "dash"), 0.42, 40, 16)
+    pillow(m, (0, -0.002, 0.0095), (0.0585, 0.0475, 0.0125), soft("black"), 0.42, 40, 10)
+    pillow(m, (0, -0.002, 0.0095), (0.0565, 0.0455, 0.0145), soft("pk_dash" if rough else "wheel"), 0.42, 40, 14)
+    rod(m, [(0, 0.004, 0.0215), (0, 0.004, 0.0250)], 0.0135, gloss("piano"), 28)
+    ring(m, (0, 0.004, 0.0248), 0.0130, 0.0020, gloss("alloy"), around=32, sides=8)
+    ring(m, (0, 0.004, 0.0250), 0.0062, 0.0014, gloss("alloy"), around=24, sides=6)
     return m
 
 
@@ -1549,19 +1596,32 @@ def rounded_glass(w, h, mat, corner, mirrored=False):
     return m
 
 
-def limb(length, r0, r1, colour, cuff=False):
-    """Along -Z from the origin, rounded at both ends."""
+def cloth(m, middle, z0, z1, radius, colour, creases, around=30, rows=26, close=(True, False)):
+    """A length of sleeve along Z. radius(t) and creases(t), its depth of folds in m, run from 0 at z0 to 1."""
+    loops = []
+    for i in range(rows + 1):
+        t = i / rows
+        z = z0 + (z1 - z0) * t
+        loop_ = []
+        for k in range(around):
+            a = 2 * math.pi * k / around
+            # folds that run round the arm at a slant and die out on its far side
+            fold = math.sin(z * 190 + 1.6 * math.sin(a + 0.6)) * (0.55 + 0.45 * math.cos(a - 1.1)) \
+                + 0.6 * math.sin(z * 97 - 2.0 * math.cos(a + 2.0))
+            r = radius(t) + creases(t) * fold
+            loop_.append(V(middle.x + math.cos(a) * r, middle.y + math.sin(a) * r, z))
+        loops.append(loop_)
+    m.rings(loops, soft(colour), none, caps=False)
+    for at, z, shut in ((0.0, z0, close[0]), (1.0, z1, close[1])):
+        if shut:
+            m.ball(V(middle.x, middle.y, z), (radius(at) * 0.995,) * 3, around, 12, soft(colour), none)
+
+
+def limb(length, r0, r1, colour):
+    """An upper arm in its sleeve, along -Z from the shoulder, rounded at both ends."""
     m = Part()
-    n = 6
-    pts = [(0, 0, -length * i / n) for i in range(n + 1)]
-    swell = lambda t: r0 + (r1 - r0) * t + 0.006 * math.sin(math.pi * min(t * 1.6, 1.0))
-    radii = [swell(i / n) + (0.0016 if i % 2 else 0.0) * (1 if i < n - 1 else 0) for i in range(n + 1)]
-    tube(m, pts, radii, soft(colour), 10)
-    m.ball(V(0, 0, 0), (radii[0],) * 3, 10, 4, soft(colour), none)
-    m.ball(V(0, 0, -length), (radii[-1],) * 3, 10, 4, soft(colour), none)
-    if cuff:
-        tube(m, [(0, 0, -length + 0.035), (0, 0, -length + 0.002)], r1 + 0.0035, soft("cuff"), 10)
-        ring(m, (0, 0, -length + 0.035), r1 + 0.002, 0.003, soft("cuff"), around=10, sides=4)
+    cloth(m, V(0, 0, 0), 0.0, -length, lambda t: r0 + (r1 - r0) * t + 0.005 * math.sin(math.pi * min(t * 1.5, 1.0)), colour,
+          lambda t: 0.0008 + 0.0024 * t * t, close=(True, True))
     return m
 
 
@@ -1596,7 +1656,7 @@ def moving(shell):
     out["Beads"] = (string, tuple(top), (0.0, 0.0))
     up = spec["arm"][0]
     for name in ("R", "L"):
-        out["ArmUpper" + name] = (limb(up, 0.050, 0.038, "sleeve"), (0, 0, 0), (0.0, 0.0))
+        out["ArmUpper" + name] = (limb(up, 0.056, 0.0575, "sleeve"), (0, 0, 0), (0.0, 0.0))
     return out
 
 
