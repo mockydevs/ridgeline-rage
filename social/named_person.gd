@@ -5,11 +5,16 @@ extends Node3D
 ## accidents leave them alone.
 
 const TURN: float = 2.6 ## rad/s
+const PACE: float = 1.2 ## m/s
 
 var person: Person
 var home_heading: float = 0.0
 var watched := Vector3.INF ## who is looked at, in the world; INF, nobody
 var speaking: bool = false ## the hands may help to say something
+
+var _way: Array[Vector3] = [] ## still to be walked, in the world
+var _ends: float = 0.0 # rad, how they stand at the end of it
+var _ground := Callable() # a place -> the height of the ground there
 
 
 ## dress: see MarketDress; empty, as the figure comes.
@@ -39,7 +44,43 @@ func setup(look: String, at: Vector3, heading: float, seat: float = -1.0, dress:
 		person.motion.pastime.allowed = true
 
 
+## Along the points, on the ground, and then standing there turned to `heading`.
+func walk(way: Array[Vector3], heading: float, ground: Callable) -> void:
+	_way = way.duplicate()
+	_ends = heading
+	_ground = ground
+
+
+func walking() -> bool:
+	return not _way.is_empty()
+
+
+func _step(delta: float) -> void:
+	var at: Vector3 = person.global_position
+	var to: Vector3 = _way[0] - at
+	to.y = 0.0
+	var off: float = angle_difference(person.rotation.y, atan2(-to.x, -to.z))
+	var turn: float = clampf(off * 6.0, -TURN * 2.0, TURN * 2.0)
+	person.rotation.y += turn * delta
+	person.turning = turn
+	person.gait = PACE * clampf(cos(off), 0.0, 1.0)
+	at += to.limit_length(person.gait * delta)
+	at.y = _ground.call(at)
+	person.global_position = at
+	if to.length() > 0.12:
+		return
+	_way.pop_front()
+	if _way.is_empty():
+		person.gait = 0.0
+		person.turning = 0.0
+		home_heading = _ends
+
+
 func _process(delta: float) -> void:
+	if walking():
+		person.motion.watch = Vector3.INF
+		_step(delta)
+		return
 	var near: bool = watched != Vector3.INF
 	person.motion.watch = watched
 	# Standing about for its own sake waits, but not the hands of who speaks.

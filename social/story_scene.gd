@@ -10,7 +10,8 @@ const CALLS: float = 15.0 ## m at which Mama sees somebody coming, waves and cal
 const KEYS: String = "W A S D  walk     Shift  run     Mouse  look     F  talk and take     Esc  pause"
 const SELLS_AT := Vector3(0.0, 0.0, 0.62) ## against the stall: nearer than MarketStall.SELLER
 const BESIDE := Vector3(0.6, 0.0, -0.15) ## of Omondi: where the crate is set down
-const SEEKS: float = 14.0 ## s of walking to a seat, at most
+const SITS_DOWN: float = 1.3 ## m from the seat at which F sits down
+const SITTING: float = 1.0 ## s until the camera is behind the shoulder of who sits
 const BEGINS: float = 4.0 ## s ashore before the first one begins
 const FISH: int = 3 ## the MarketStall kind of a fish seller
 const COUNTER_REACH: float = 0.3 ## m from the counter at which a talk at the stall is held
@@ -40,12 +41,14 @@ var _lift: float = 0.0 # 0 the crate lies, 1 it is carried
 var _lies := Transform3D.IDENTITY # where the crate lies, in the world
 var _dry := Vector3.ZERO # where the player last stood on firm ground
 var _panel: bool = false # the session stands in Mode.TALK for the story
-var _dining: bool = false # on the way to a seat, or on it
+var _dining: bool = false # a seat at Mama's tables is meant for the player
 var _sat: bool = false
 var _eaten: bool = false
-var _walked: float = 0.0 # s on the way to the seat
+var _sits_for: float = 0.0
 var _seat := Transform3D.IDENTITY
-var _tables: Node3D # the EatingPlace in use
+var _tables: EatingPlace
+var _served: bool = false # Mama is at the table, or on her way
+var _from := Transform3D.IDENTITY # the camera as they sat down
 var _asked: bool = false # act() was this very step
 var _talked: float = 0.0 # s since this talk was opened
 var _last_talk: String = ""
@@ -110,6 +113,8 @@ func enter(map: CityMap, place: StringName, yards: TownYards) -> void:
 	crate = null
 	_panel = false
 	_dining = false
+	_sat = false
+	_served = false
 	_town = null
 	_map = null
 	_lift = 0.0
@@ -219,6 +224,8 @@ func _in_the_way(at: Vector3) -> bool:
 func offer() -> Array:
 	if not here() or session.mode != LakeSession.Mode.WALK or session.club != null or session.walker.swimming:
 		return []
+	if _dining:
+		return [ChapterRunner.OFFER, "F: sit down"] if _flat_from_player(_seat.origin) < SITS_DOWN else []
 	var asked: Array = runner.offer()
 	if not asked.is_empty() and runner.current().get("kind") == "carry" and runner.holding == "" \
 			and Vector2(_lies.origin.x - session.walker.global_position.x, _lies.origin.z - session.walker.global_position.z).length() > PICKS:
@@ -255,15 +262,22 @@ func carrying() -> bool:
 
 
 func act() -> void:
-	if runner.current().get("kind") == "talk":
+	if _dining and not _sat:
+		_sit()
+	elif runner.current().get("kind") == "talk":
 		_begin_talk()
 	else:
 		runner.act()
 
 
-## Whether the session's talk is the story's; so is the way to the table.
+## Whether the session's talk is the story's; so is sitting at the table.
 func talking() -> bool:
-	return _panel or _dining
+	return _panel or _sat
+
+
+## Nothing else is done from a bench.
+func sits() -> bool:
+	return _sat
 
 
 func _begin_talk() -> void:
@@ -293,13 +307,13 @@ func _show_talk() -> void:
 ## Mode.TALK while the story's person speaks: F goes on, a number answers.
 func go_on_talking(delta: float) -> void:
 	_talked += delta
-	if _dining:
-		_dine(delta)
-		return
+	if not _panel:
+		return # eating
 	var who: String = runner.current().get("who", "")
 	_last_talk = who
 	_since_talk = 0.0
-	_face_speaker(who)
+	if not _sat:
+		_face_speaker(who)
 	if _asked:
 		_asked = false
 	elif session.wish.pick > 0:
@@ -316,6 +330,7 @@ func _end_talk() -> void:
 	session._box.aside = false
 	session.walker.wish = Vector3.ZERO
 	session.mode = LakeSession.Mode.WALK
+	_get_up()
 
 
 ## The player turns to who speaks; at the stall they also step up to the counter.
@@ -358,7 +373,7 @@ func _busy(delta: float) -> void:
 	if hands == null:
 		hands = StallHands.give_hands(mama, _stall, FISH, true, 5)
 		mama.motion.pastime.allowed = false # the stall is what she does while she stands
-	hands.free = speaking != "margin_writer" and Snack.of(mama) == null and mama.get_node_or_null(^"Waving") == null \
+	hands.free = not _served and speaking != "margin_writer" and Snack.of(mama) == null and mama.get_node_or_null(^"Waving") == null \
 			and mama.get_node_or_null(^"Handing") == null
 	# Never idle: whenever her hands would hang, one leans on the table or puts the fish straight.
 	if hands.free and hands.playing == StallHands.HANGS_DOWN:
@@ -394,8 +409,7 @@ func _physics_process(delta: float) -> void:
 	var walker: Walker = session.walker
 	_fill_world(walker)
 	runner.purse = session.money
-	if _dining:
-		runner.step_time = minf(runner.step_time, 0.0) # the meal takes as long as it takes
+	_dine()
 	var was: bool = runner.talking
 	var before: String = runner.step_id
 	runner.step(delta, _world)
@@ -433,7 +447,7 @@ func _after_start() -> void:
 func _fill_world(walker: Walker) -> void:
 	_world.position = walker.global_position
 	_world.speed = walker.gait_now()
-	_world.down = walker.swimming or walker.held or session.holder != null or session.vitals.is_down()
+	_world.down = walker.swimming or (walker.held and not _sat) or session.holder != null or session.vitals.is_down()
 	_world.hour = TimeOfDay.current
 	match session.mode:
 		LakeSession.Mode.WALK, LakeSession.Mode.TALK:
@@ -461,71 +475,125 @@ func _play_step() -> void:
 	var walker: Person = session.walker.person
 	var mama: Person = (people["margin_writer"] as NamedPerson).person
 	if act_ == &"eat":
-		_eat(walker, mama)
+		_eat()
 		return
 	var meets: Vector3 = Handing.between(walker, mama)
 	Handing.give(walker, &"note", meets)
 	Snack.eat(mama, &"note", meets)
 
 
-## All of the eating is here: at a seat of Mama's tables, if the map has an EatingPlace with one
-## free. Without one, a STAND-IN THAT MUST NEVER BE PUBLISHED: a fish taken standing.
-func _eat(walker: Person, mama: Person) -> void:
-	var tables := _map.get_node_or_null(^"EatingPlace") as Node3D
-	if tables != null and tables.call(&"has_seat"):
-		_tables = tables
-		if not tables.is_connected(&"plate_empty", _on_plate_empty):
-			tables.connect(&"plate_empty", _on_plate_empty)
-		_seat = tables.call(&"seat")
-		_dining = true
-		_sat = false
-		_eaten = false
-		_walked = 0.0
-		session.mode = LakeSession.Mode.TALK # the session leaves the walking to the story
+# The meal at Mama's tables.
+
+## A seat is meant for the player; they walk to it themselves.
+func _eat() -> void:
+	var tables := _map.get_node_or_null(^"EatingPlace") as EatingPlace
+	if tables == null or not tables.has_seat():
+		push_warning("Story: no seat to eat at")
 		return
-	var meets: Vector3 = Handing.between(walker, mama)
-	Handing.give(mama, &"tilapia", meets)
-	Snack.eat(walker, &"tilapia", meets)
+	_tables = tables
+	if not tables.plate_empty.is_connected(_on_plate_empty):
+		tables.plate_empty.connect(_on_plate_empty)
+	_seat = tables.seat()
+	_dining = true
+	_eaten = false
 
 
-## To the seat, down, and up again when the plate is empty or F says so.
-func _dine(delta: float) -> void:
+func _sit() -> void:
 	var walker: Walker = session.walker
-	if _sat:
-		if _eaten or session.wish.act:
-			_get_up()
-			runner.step_time = INF # the waiting is over
-		return
-	_walked += delta
-	var way: Vector3 = _seat.origin - walker.global_position
-	way.y = 0.0
-	# Whoever cannot find the way round is seated all the same: sit_down puts them there.
-	if way.length() > 0.35 and _walked < SEEKS:
-		walker.wish = way.normalized() * clampf(way.length() * 1.6, 0.3, 1.0)
-		session._yaw = lerp_angle(session._yaw, atan2(-way.x, -way.z), 1.0 - exp(-2.0 * delta))
-		return
-	walker.wish = Vector3.ZERO
-	walker.velocity = Vector3.ZERO
+	_from = session.get_viewport().get_camera_3d().global_transform
+	walker.place(_seat.origin, -_seat.basis.z)
+	_tables.sit_down(walker.person, &"tilapia")
 	walker.held = true
-	_tables.call(&"sit_down", walker.person, &"tilapia")
+	session.mode = LakeSession.Mode.TALK
+	session._message.visible = false
+	session._message_left = 0.0
 	_sat = true
+	_sits_for = 0.0
+	_serve()
+
+
+## While the meal lasts the step stands still; when the plate is empty and Mama is there, she talks.
+func _dine() -> void:
+	if _served and not _dining and runner.step_id not in ["plate", "paid", "owed"]:
+		_go_home()
+	if not _dining:
+		return
+	var mama: NamedPerson = people["margin_writer"]
+	if runner.step_id in ["boat", "onions"]:
+		runner.step_time = INF if _sat and _eaten and not mama.walking() else minf(runner.step_time, 0.0)
+	elif _sat and runner.step_id == "plate" and not _panel and not runner.talking:
+		_begin_talk()
 
 
 func _get_up() -> void:
-	if not _dining:
-		return
 	if _sat:
-		_tables.call(&"get_up", session.walker.person)
+		var camera: Camera3D = session.get_viewport().get_camera_3d()
+		session._came_from = camera.global_transform
+		session._comes = 0.0
+		_tables.get_up(session.walker.person)
 		session.walker.held = false
+		session._yaw = session.walker.rotation.y
+		session.mode = LakeSession.Mode.WALK
 	_dining = false
 	_sat = false
-	session.walker.wish = Vector3.ZERO
-	session.mode = LakeSession.Mode.WALK
 
 
 func _on_plate_empty(person: Person) -> void:
 	if person == session.walker.person:
 		_eaten = true
+
+
+## Between the two tables, a step from the player.
+func _beside_seat() -> Vector3:
+	var local: Vector3 = _tables.to_local(_seat.origin)
+	return _tables.to_global(Vector3(0.0, 0.0, 0.05 * signf(local.z)))
+
+
+## The way from behind her stall to her tables: round the nearer end of the one, in between the others.
+func _way_to_table() -> Array[Vector3]:
+	var end: Vector3 = _stall * Vector3(1.7, 0.0, 0.62)
+	var other: Vector3 = _stall * Vector3(-1.7, 0.0, 0.62)
+	if other.distance_to(_tables.global_position) < end.distance_to(_tables.global_position):
+		end = other
+	return [end, _tables.to_global(Vector3(0.18, 0.0, -2.0)), _beside_seat()]
+
+
+func _serve() -> void:
+	var to: Vector3 = _seat.origin - _beside_seat()
+	_served = true
+	(people["margin_writer"] as NamedPerson).walk(_way_to_table(), atan2(-to.x, -to.z), _height)
+
+
+func _go_home() -> void:
+	_served = false
+	if not people.has("margin_writer"):
+		return
+	var way: Array[Vector3] = _way_to_table()
+	way.reverse()
+	way.pop_front()
+	way.append(_stall * SELLS_AT)
+	var faces: Vector3 = _stall * MarketStall.COUNTER - _stall * SELLS_AT
+	(people["margin_writer"] as NamedPerson).walk(way, atan2(-faces.x, -faces.z), _height)
+
+
+func _height(at: Vector3) -> float:
+	return _map.height_at(at)
+
+
+## Over the shoulder of who sits, with the plate and Mama in view, drifting slowly. It stays under the
+## cloth. False when the session's own camera is wanted.
+func frames(camera: Camera3D, delta: float) -> bool:
+	if not _sat:
+		return false
+	_sits_for += delta
+	var side: float = signf((_seat.affine_inverse() * _beside_seat()).x)
+	var drift: float = sin(_sits_for * 0.23) * 0.16
+	var eye: Vector3 = _seat * Vector3(-side * (0.6 + drift), 1.6 + drift * 0.2, 0.98)
+	var at: Vector3 = _seat * Vector3(side * 0.28, 0.92, -0.62)
+	var to := Transform3D(Basis.looking_at(at - eye), eye)
+	camera.fov = 60.0
+	camera.global_transform = _from.interpolate_with(to, smoothstep(0.0, SITTING, _sits_for))
+	return true
 
 
 ## Somebody who has only just been speaking goes on without being asked again.
@@ -576,6 +644,8 @@ func _process(delta: float) -> void:
 ## Where the step wants the player, in the world, or INF.
 func _target() -> Vector3:
 	var step: Dictionary = runner.current()
+	if _dining and not _sat:
+		return _seat.origin
 	if step.is_empty():
 		return Vector3.INF
 	if step["kind"] == "talk":
@@ -604,7 +674,7 @@ func _watch() -> void:
 		one.watched = head if one.speaking or near and id != "margin_writer" else Vector3.INF
 	if runner.talking and people.has(runner.speaker):
 		session.walker.person.motion.watch = (people[runner.speaker] as NamedPerson).person.global_position + Vector3.UP * 1.55
-	elif session.mode == LakeSession.Mode.WALK:
+	elif session.mode == LakeSession.Mode.WALK or _sat:
 		session.walker.person.motion.watch = Vector3.INF
 
 
@@ -613,7 +683,10 @@ func _point_out() -> void:
 	var step: Dictionary = runner.current()
 	var who: String = step.get("who", "") if step.get("kind") == "talk" else ("margin_writer" if runner.step_id == "arrive" else "")
 	_mark.visible = people.has(who) and not runner.talking and hud.visible
-	if _mark.visible:
+	if _dining:
+		_mark.visible = not _sat and hud.visible
+		_mark.global_position = _seat.origin + Vector3.UP * 1.5
+	elif _mark.visible:
 		_mark.global_position = (people[who] as NamedPerson).person.global_position + Vector3.UP * 2.15
 
 

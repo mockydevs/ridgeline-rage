@@ -1734,7 +1734,7 @@ func _physics_process(delta: float) -> void:
 	life.watch(walker if in_the_water() and not vitals.is_down() else null, hire if mode == Mode.DRIVE else null)
 	if _go_on_shooting(delta):
 		wish.hit = false
-	if wish.hit:
+	if wish.hit and not chapter.sits():
 		strike()
 	if wish.grab:
 		snatch()
@@ -2481,6 +2481,8 @@ func _process(delta: float) -> void:
 
 
 func _place_camera(delta: float) -> void:
+	if chapter.frames(_camera, delta):
+		return
 	var on: Vector3
 	var back: float = 3.4
 	var lens: float = 68.0

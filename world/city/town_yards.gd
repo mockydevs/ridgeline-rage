@@ -482,6 +482,12 @@ func _set_stall(at: Vector2, face: Vector2, own: int, landing: bool) -> void:
 			_yards[cell] = []
 		(_yards[cell] as Array).append(ring)
 	var stands := Transform3D(Basis.looking_at(Vector3(face.x, 0.0, face.y)), _at(at, _map.ground_at(at)))
+	# On a slope it stands level with its highest pole, so that no table goes under the earth; the poles
+	# reach well below and make up the difference on the low side.
+	for x: float in [-MarketStall.POLES.x, MarketStall.POLES.x]:
+		for z: float in [-MarketStall.POLES.y, MarketStall.POLES.y]:
+			var foot: Vector3 = stands * Vector3(x, 0.0, z)
+			stands.origin.y = maxf(stands.origin.y, _on_ground(Vector2(foot.x, foot.z)).y)
 	stalls.append(stands)
 	posts.append({"at": _feet(stands * MarketStall.SELLER), "face": Vector3(face.x, 0.0, face.y), "talks": true, "stall": stalls.size() - 1, "table": stands})
 	if _random.randf() < 0.6:

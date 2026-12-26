@@ -11,26 +11,6 @@ var _side: float = 1.0
 var _from := Vector3.ZERO
 
 
-## The tables as the story needs them, until the real ones are in the game.
-class Tables extends Node3D:
-	signal plate_empty(person: Person)
-	var at := Transform3D.IDENTITY
-	var seated: Person
-	var food: StringName
-	var kept: int = 0
-	func has_seat() -> bool:
-		return true
-	func seat() -> Transform3D:
-		return at
-	func sit_down(person: Person, what: StringName) -> void:
-		seated = person
-		food = what
-	func get_up(_person: Person) -> void:
-		seated = null
-	func keep_free(count: int) -> void:
-		kept = count
-
-
 class Spot:
 	var at: Vector3
 	var group: int
@@ -114,6 +94,51 @@ func _mama_is_at_her_stall() -> void:
 		check(not person.visible or person.global_position.distance_to(at) > 0.5, "nobody in her")
 
 
+## Walks to the seat, sits down, eats and hears her there.
+func _meal(picks: Dictionary) -> void:
+	var story: StoryScene = _lake.chapter
+	var walker: Walker = _lake.walker
+	var mama: NamedPerson = story.people["margin_writer"]
+	var tables := _lake.map.get_node("EatingPlace") as EatingPlace
+	check(tables.has_seat(), "a seat is kept for the player")
+	check(story.hud.line.text.begins_with("Sit down and eat"), "told to sit down: %s" % story.hud.line.text)
+	for n: int in int(40.0 / DT):
+		if story.sits():
+			break
+		var offered: Array = _lake.offer()
+		if not offered.is_empty() and offered[0] == ChapterRunner.OFFER:
+			check(offered[1] == "F: sit down", "offered: %s" % offered[1])
+			_lake.wish.move = Vector2.ZERO
+			_lake.wish.act = true
+		else:
+			_walk_to(story._target())
+		await tree.physics_frame
+	_lake.wish.move = Vector2.ZERO
+	await physics_steps(30)
+	check(story.sits() and walker.person.sitting and walker.held and Diner.of(walker.person) != null, "sat down to a plate")
+	var at: Vector3 = walker.global_position
+	_lake.wish.move = Vector2(0.0, 1.0)
+	_lake.wish.hit = true
+	await physics_steps(240)
+	_lake.wish.move = Vector2.ZERO
+	check(walker.global_position.distance_to(at) < 0.05 and story.runner.step_id == "boat", "stays on the bench while eating")
+	await _play(picks, "plate")
+	check(story.sits() and not mama.walking() and mama.person.global_position.distance_to(at) < 1.8,
+			"Mama has come to the table: %.1f m" % mama.person.global_position.distance_to(at))
+	for n: int in int(30.0 / DT):
+		if not story.sits():
+			break
+		if n % 120 == 60 and story.runner.talking:
+			if story.runner.answers().is_empty():
+				_lake.wish.act = true
+			else:
+				_lake.wish.pick = int(picks.get(story.runner.step_id, 1))
+		await tree.physics_frame
+		_lake.wish.act = false
+		_lake.wish.pick = 0
+	check(not walker.held and not walker.person.sitting and _lake.mode == LakeSession.Mode.WALK, "up again")
+
+
 func _run_whole(pay_now: bool) -> void:
 	await _ashore()
 	var story: StoryScene = _lake.chapter
@@ -127,8 +152,7 @@ func _run_whole(pay_now: bool) -> void:
 	var picks: Dictionary = {"greet": 1, "plate": 1 if pay_now else 2, "report": 1}
 	await _play(picks, "boat")
 	check(runner.step_id == "boat" and _lake.mode == LakeSession.Mode.WALK, "talked to her: %s" % runner.step_id)
-	await physics_steps(120)
-	check(Snack.of(_lake.walker.person) != null, "eating")
+	await _meal(picks)
 	await _play(picks, "carry")
 	check(_lake.money == money - (150 if pay_now else 0), "purse after the plate: %d" % _lake.money)
 	await _play(picks, "handover")
@@ -142,6 +166,9 @@ func _run_whole(pay_now: bool) -> void:
 	check(_lake.money == money + 150, "purse at the end: %d" % _lake.money)
 	check(story.save.memory["paid_mama"] == true, "remembered")
 	check(story.hud.line.text.contains("done"), "told: %s" % story.hud.line.text)
+	var mama: NamedPerson = story.people["margin_writer"]
+	var home: Vector2 = story.data.spot("fish_seller")
+	check(not mama.walking() and Vector2(mama.person.global_position.x, mama.person.global_position.z).distance_to(home) < 0.3, "back behind her stall")
 	check(story.crate.global_position.distance_to(left_at) < 0.05, "the crate stays")
 	_leave_shore()
 
@@ -181,33 +208,6 @@ func test_too_late_and_tried_again_and_left() -> void:
 	story._leave_button.pressed.emit()
 	await physics_steps(int(5.0 / DT))
 	check(story.runner.state == ChapterRunner.State.LOST and story.hud.line.text == "", "left alone")
-	_leave_shore()
-
-
-func test_at_a_table_when_there_is_one() -> void:
-	await _ashore()
-	var story: StoryScene = _lake.chapter
-	var runner: ChapterRunner = story.runner
-	var tables := Tables.new()
-	tables.name = "EatingPlace"
-	_lake.map.add_child(tables)
-	var counter: Vector3 = story.people["margin_writer"].person.global_position
-	tables.at = Transform3D(Basis.IDENTITY, counter + Vector3(-5.0, 0.0, 1.0))
-	await physics_steps(int(4.2 / DT))
-	check(tables.kept == 1, "a seat is kept free")
-	await _play({}, "boat")
-	for n: int in int(20.0 / DT):
-		if tables.seated != null:
-			break
-		await tree.physics_frame
-	check(tables.seated == _lake.walker.person and tables.food == &"tilapia", "sat down to tilapia")
-	check(Snack.of(_lake.walker.person) == null and _lake.walker.held, "nothing in the hand, and stays")
-	await physics_steps(int(15.0 / DT))
-	check(runner.step_id == "boat", "the meal takes as long as it takes: %s" % runner.step_id)
-	tables.plate_empty.emit(_lake.walker.person)
-	await physics_steps(30)
-	check(tables.seated == null and not _lake.walker.held and _lake.mode == LakeSession.Mode.WALK, "up again")
-	check(runner.step_id == "plate", "and on: %s" % runner.step_id)
 	_leave_shore()
 
 
