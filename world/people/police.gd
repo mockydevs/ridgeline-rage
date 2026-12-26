@@ -417,7 +417,7 @@ func _process(delta: float) -> void:
 			seen = seen or officer.sees
 	if seen:
 		last_seen = at()
-		_went = _velocity().limit_length(1.0)
+		_went = velocity().limit_length(1.0)
 		_there = true
 		_late = 0.0
 		if not _met and level > 0:
@@ -447,12 +447,12 @@ func at() -> Vector3:
 	return ride.global_position if ride != null else player.global_position
 
 
-func _velocity() -> Vector3:
+func velocity() -> Vector3:
 	return ride.linear_velocity if ride != null else player.velocity
 
 
 func pace() -> float:
-	return _velocity().length()
+	return velocity().length()
 
 
 func out() -> int:
@@ -562,7 +562,7 @@ func _go(officer: Officer, delta: float) -> int:
 		one.minds(at() + Vector3.UP * 0.4, 0.4)
 		var flees: bool = pace() > 2.4
 		if to.length() < (HAS if flees else TAKES):
-			one.step(delta, _velocity() if flees else Vector3.ZERO, null, atan2(-to.x, -to.z))
+			one.step(delta, velocity() if flees else Vector3.ZERO, null, atan2(-to.x, -to.z))
 			return int(one.is_calm()) * (2 if flees else 1)
 		var pace: float = PACE.y
 		if alarm.level >= 2 or flees:

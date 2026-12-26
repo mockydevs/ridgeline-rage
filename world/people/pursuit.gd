@@ -7,6 +7,7 @@ extends Node3D
 const CARS: PackedInt32Array = [0, 0, 1, 1, 2, 3] ## for each level
 const BOATS: PackedInt32Array = [0, 0, 1, 1, 1, 2]
 const EVERY: Vector2 = Vector2(4.0, 8.0) ## s from one car or boat to the next
+const AHEAD: float = 3.5 ## s of the way of whoever flees that they think ahead
 const NEAR: float = 210.0 ## m at most from which a car comes, if there is one
 const ANEW: float = 2.0 ## s after which a car looks where the hunted one is now
 const SEES: float = 75.0 ## m, on the road or the open water
@@ -142,7 +143,10 @@ func _drive(car: EmergencyCar, delta: float) -> void:
 	if _anew[car] <= 0.0:
 		_anew[car] = ANEW
 		if police.ride != null and not (car.there and police.pace() < SLOW and far < 30.0):
-			car.follow(police.last_seen)
+			# Once they see them, to where they will be.
+			var to: Vector3 = police.last_seen
+			if not (far > 40.0 and sees and car.follow(to + police.velocity() * AHEAD)):
+				car.follow(to)
 	if clear and police.hunted and far < SHOOTS and not car.there:
 		var side: float = signf(((at - here) * car.vehicle.basis).x)
 		_fire(car, here + car.vehicle.basis * Vector3(1.05 * (side if side != 0.0 else -1.0), 1.25, -0.5), far, delta)

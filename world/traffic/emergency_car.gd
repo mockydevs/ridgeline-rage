@@ -16,6 +16,7 @@ const CHASES: float = 2.0 ## times as fast as they come to a place, behind someb
 const LATE: float = 60.0 ## s after which they get out wherever they are
 const FAR: float = 140.0 ## m from the place at which that is still any use
 const TRIES: int = 40
+const LOOKS_AT: int = 10 ## ways compared for a chase
 const BLINK: float = 0.42 ## s for both sides to have flashed
 const RED := Color(1.0, 0.08, 0.05)
 const BLUE := Color(0.12, 0.25, 1.0)
@@ -163,9 +164,12 @@ func _set_out(seed_value: int, most: float) -> bool:
 	var random := RandomNumberGenerator.new()
 	random.seed = seed_value + 77
 	var finder := RouteFinder.new(net)
+	var hurries: bool = most < FROM.y
+	var best: Array = [] # start, lanes, goal lane, where to stop, m of way
+	var looked: int = 0
 	for attempt: int in TRIES:
-		if starts.is_empty():
-			return false
+		if starts.is_empty() or looked >= LOOKS_AT:
+			break
 		var start: Dictionary = starts.pop_at(random.randi() % starts.size())
 		if (start["at"] as Vector3).distance_to(_to) < OPEN and _traffic._in_view(start["at"], _kind.height):
 			continue
@@ -183,12 +187,24 @@ func _set_out(seed_value: int, most: float) -> bool:
 					lanes.append(piece.lane_id)
 			if turns or lanes.is_empty() or lanes[0] != start["lane"] or lanes[-1] != goal["lane"]:
 				continue
+			if hurries:
+				# Behind somebody who flees the one with the shortest way comes, not just any.
+				looked += 1
+				if best.is_empty() or route.length < best[4]:
+					best = [start, lanes, goal["lane"], stop, route.length]
+				break
 			var v: TrafficVehicle = _traffic.spawn(_kind.id, start["lane"], start["s"], 9.0)
 			if v == null:
 				break
 			_take(v, lanes, goal["lane"], stop)
 			return true
-	return false
+	if best.is_empty():
+		return false
+	var one: TrafficVehicle = _traffic.spawn(_kind.id, best[0]["lane"], best[0]["s"], 13.0)
+	if one == null:
+		return false
+	_take(one, best[1], best[2], best[3])
+	return true
 
 
 func _take(v: TrafficVehicle, lanes: PackedInt32Array, goal: int, stop: float) -> void:

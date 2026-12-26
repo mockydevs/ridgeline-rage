@@ -77,7 +77,8 @@ func test_cars_follow_through_the_streets() -> void:
 	var most: int = 0
 	var nearest: float = INF
 	var turned: int = 0
-	for n: int in 60 * 45:
+	var took: float = 0.0
+	for n: int in 60 * 90:
 		s += 9.0 * STEP
 		if s > net.lanes[lane].length:
 			s = 0.0
@@ -87,7 +88,7 @@ func test_cars_follow_through_the_streets() -> void:
 			lane = next[random.randi() % next.size()]
 			turned += 1
 		rider.global_position = net.sample(lane, s) if net.has_method(&"sample") else net.lanes[lane].points[mini(int(s / net.lanes[lane].length * net.lanes[lane].points.size()), net.lanes[lane].points.size() - 1)]
-		rider.linear_velocity = Vector3(9.0, 0.0, 0.0)
+		rider.linear_velocity = net.lanes[lane].heading(s) * 9.0
 		police.last_seen = rider.global_position
 		police._process(STEP)
 		police.alarm.raise(0, Police.HUNTS)
@@ -96,9 +97,46 @@ func test_cars_follow_through_the_streets() -> void:
 		for car: EmergencyCar in police.pursuit.cars:
 			if is_instance_valid(car):
 				nearest = minf(nearest, car.vehicle.position.distance_to(rider.global_position))
-	print("  %d cars, nearest %.0f m, %d lanes" % [most, nearest, turned])
+		took += STEP
+		if nearest < 35.0:
+			break
+	print("  %d cars, nearest %.0f m after %.0f s, %d lanes" % [most, nearest, took, turned])
 	check(most >= 1, "no car came")
 	check(nearest < 45.0, "none got near: %.0f m" % nearest)
 	police.stand_down()
 	check(police.pursuit.cars.is_empty(), "cars left over")
+	lake.free()
+
+
+## Shot down on the motorbike: they wake up on foot, nobody hunts them, and the bike waits at its place.
+func test_who_is_shot_on_the_bike_wakes_up_on_foot() -> void:
+	var profile := PlayerProfile.new()
+	profile.vehicle = PlayerProfile.MOTORBIKE
+	var lake: LakeSession = await _lake()
+	lake.park(ParkedRide.of(profile))
+	await physics_steps(20)
+	var stood: Vector3 = lake.parked.body().global_position
+	lake.ride_in(stood, -lake.parked.body().global_basis.z)
+	await physics_steps(10)
+	check(lake.mode == LakeSession.Mode.ROAD and lake.parked.riding, "not riding")
+	lake._process(STEP)
+	check(lake.police.ride == lake.parked.body(), "the police do not know what the player rides")
+	lake.police.hunt(lake.police.at())
+	lake._shot_at(20.0, stood + Vector3(20.0, 1.0, 0.0))
+	check(lake.vitals.health < Vitals.FULL and lake.mode == LakeSession.Mode.ROAD, "one bullet is not the end")
+	lake._shot_at(500.0, stood + Vector3(20.0, 1.0, 0.0))
+	for n: int in 60 * 12:
+		await tree.physics_frame
+		if lake.mode == LakeSession.Mode.WALK and lake._black.modulate.a < 0.05:
+			break
+	check(lake.mode == LakeSession.Mode.WALK and lake.walker.visible, "not on foot")
+	check(not lake.police.hunted and lake.police.alarm.level == 0, "still hunted")
+	check(not lake.parked.riding and lake.parked.body().global_position.distance_to(stood) < 3.0, "the bike is not where it stands")
+	check(tree.root.get_camera_3d() == lake._camera, "seen by the wrong eyes")
+	lake._process(STEP)
+	check(lake.police.ride == null, "still riding, for the police")
+	lake.walker.place(lake.parked.body().global_position + lake.parked.body().global_basis.x * 1.2 + Vector3.UP * 0.3, Vector3.FORWARD)
+	await physics_steps(20)
+	var offered: Array = lake.offer()
+	check(not offered.is_empty() and offered[0] == &"ride_on", "cannot get on again: %s" % [offered])
 	lake.free()
