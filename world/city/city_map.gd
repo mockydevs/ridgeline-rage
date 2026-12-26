@@ -931,8 +931,15 @@ func keep_clear() -> RefCounted:
 ## Best side for a shop door: front_of() if its step fits within [-0.35, 1.2] m and steps have room,
 ## otherwise another side with bays that fits; -1 if no side fits. No house may stand close before it.
 func shop_side(index: int) -> int:
-	if _shop_sides.has(index):
-		return _shop_sides[index]
+	if not _shop_sides.has(index):
+		var side: int = _best_side(index, 3.0)
+		# Rather a tighter street than a shop with no front at all.
+		_shop_sides[index] = side if side >= 0 else _best_side(index, 2.0)
+	return _shop_sides[index]
+
+
+## shop_side() with no other house nearer than `room` before the wall.
+func _best_side(index: int, room: float) -> int:
 	if _b_grid.is_empty():
 		_index_buildings()
 	var ring: PackedVector2Array = _b_rings[index]
@@ -949,7 +956,7 @@ func shop_side(index: int) -> int:
 		var out: Vector2 = outward(ring, i)
 		var mid: Vector2 = (a + b) * 0.5
 		var sample: Vector2 = mid + out * 0.6
-		if crowded(a, b, out, 3.0, index):
+		if crowded(a, b, out, room, index):
 			continue
 		if _house_at_other(sample, index) >= 0:
 			continue
@@ -960,13 +967,11 @@ func shop_side(index: int) -> int:
 		if step > 0.35 and not _steps_fit(mid, out, 0.0, inside, index):
 			continue
 		if i == front:
-			_shop_sides[index] = i
 			return i
 		var score: float = minf(long, 14.0) * 0.12 - street_clearance(Vector3(sample.x + out.x * 3.4, 0.0, sample.y + out.y * 3.4)) - maxf(step - 0.35, 0.0) * 0.5
 		if score > best_score:
 			best_score = score
 			best = i
-	_shop_sides[index] = best
 	return best
 
 

@@ -13,11 +13,13 @@ const OPEN_STEP: float = 26.0 ## m between the places where a tree may stand on 
 const LANDING_CLEAR: float = 38.0 ## m round the landing where nothing is put
 const HIGH: float = 1.9 ## m, of a fence
 const MARKET: int = 7 ## stalls at a landing
+const STALL_LUCK: float = 0.32 ## that a stall wants to stand at one place of a shop front
 const GATE: float = 1.6 ## m, half of it
 const BOARDS: String = "res://assets/signs/shop_signs.png"
 
 var plants: PlantField
 var stalls: Array[Transform3D] = []
+var stall_stones: Array[Transform3D] = [] ## under the downhill legs
 var posts: Array[Dictionary] = [] ## places for people, see TownLife
 var door_steps: Dictionary = {} ## house index -> number of built steps
 var _fronts: Array[Array] = [] # of shops: a, b, out, reach, floor, house
@@ -71,13 +73,15 @@ func setup(map: CityMap) -> void:
 			_shop(sheets, stone, boards, index)
 		elif kind in YARD_KINDS:
 			_yard(sheets, stone, index)
+	_keep.set_fronts(_fronts, door_steps)
 	for front: Array in _fronts:
 		_trade(front)
+	_show_stones()
 	var lots := TownLots.new()
 	lots.setup(_map, self)
 	add_child(lots)
 	_open_ground()
-	_keep.settle(_trees, _fences)
+	_keep.settle(_trees, _fences, stalls)
 	plants = PlantField.new()
 	plants.name = "Plants"
 	add_child(plants)
@@ -428,20 +432,23 @@ func _trade(front: Array) -> void:
 	_random.seed = own * 104729 + 11
 	var long: float = a.distance_to(b)
 	if long > 6.5:
+		var ends: Array[float] = []
 		for part: float in [0.17, 0.83]:
-			if _random.randf() < 0.5:
-				# Out of the doorway, and where that spot will not do, a little further along.
-				var had: int = stalls.size()
-				for shift: float in [0.0, 0.14, -0.14, 0.28]:
-					if stalls.size() == had:
-						_set_stall(a.lerp(b, part + shift) + out * (_keep.depth(own) + 1.2), out, own, false)
+			if _random.randf() < STALL_LUCK:
+				ends.append(part)
+		if long > 10.0 and _random.randf() < STALL_LUCK:
+			ends.append(0.5)
+		for part: float in ends:
+			var had: int = stalls.size()
+			for place: Vector2 in _keep.stall_places(long, reach, part):
+				if stalls.size() == had:
+					_set_stall(a + (b - a) / long * place.x + out * place.y, out, own, false)
 	if reach > 0.0 and _random.randf() < 0.45:
 		var at: Vector2 = a.lerp(b, _random.randf_range(0.3, 0.7)) + out * reach * 0.45
 		posts.append({"at": _at(at, front[4]), "face": Vector3(out.x, 0.0, out.y).rotated(Vector3.UP, _random.randf_range(-0.6, 0.6))})
 	if _random.randf() < 0.30:
-		var walk: float = maxf(reach + 4.4, _keep.depth(own) + 2.9)
-		var from: Vector2 = a + out * walk - (b - a).normalized() * 2.0
-		var to: Vector2 = b + out * walk + (b - a).normalized() * 2.0
+		var from: Vector2 = a + out * (reach + 4.4) - (b - a).normalized() * 2.0
+		var to: Vector2 = b + out * (reach + 4.4) + (b - a).normalized() * 2.0
 		for n: int in ceili(from.distance_to(to) / 1.0) + 1:
 			if not _is_open(from.lerp(to, minf(n / from.distance_to(to), 1.0)), 0.5, false):
 				return
@@ -492,19 +499,22 @@ func _is_open(at: Vector2, margin: float, landing: bool, own: int = -1) -> bool:
 
 ## A stall that looks to `face`, if there is room for it and for those who buy.
 func _set_stall(at: Vector2, face: Vector2, own: int, landing: bool) -> void:
+	if not landing:
+		face = _keep.unlike(at, face, stalls)
 	var along: Vector2 = face.orthogonal() * MarketStall.SIZE.x * 0.5
 	var deep: Vector2 = face * MarketStall.SIZE.y * 0.5
 	var ring := PackedVector2Array([at - along - deep, at + along - deep, at + along + deep, at - along + deep])
 	var low: float = INF
 	var high: float = -INF
 	for corner: Vector2 in [ring[0], ring[1], ring[2], ring[3], at]:
-		if not _is_open(corner, 0.35, landing, own):
+		if not _is_open(corner, 0.35 if landing else 0.15, landing, own):
 			return
 		low = minf(low, _map.ground_at(corner))
 		high = maxf(high, _map.ground_at(corner))
 	if high - low > 0.75:
 		return
-	var seat: float = _map.ground_at(at) if landing else _keep.stall_seat(PackedVector2Array([ring[0], ring[1], ring[2], ring[3], at]), face, stalls)
+	var stones: Array[Transform3D] = []
+	var seat: float = _map.ground_at(at) if landing else _keep.stall_seat(ring, at, face, stones)
 	if is_nan(seat):
 		return
 	for cell: Vector2i in _cells_of(ring, 0.0):
@@ -513,6 +523,7 @@ func _set_stall(at: Vector2, face: Vector2, own: int, landing: bool) -> void:
 		(_yards[cell] as Array).append(ring)
 	var stands := Transform3D(Basis.looking_at(Vector3(face.x, 0.0, face.y)), _at(at, seat))
 	stalls.append(stands)
+	stall_stones.append_array(stones)
 	posts.append({"at": _feet(stands * MarketStall.SELLER), "face": Vector3(face.x, 0.0, face.y), "talks": true, "stall": stalls.size() - 1, "table": stands})
 	if _random.randf() < 0.6:
 		var spot: Vector3 = _feet(stands * MarketStall.BUYER)
@@ -528,6 +539,26 @@ func _show_stalls(first: int) -> void:
 		var stall: StaticBody3D = MarketStall.make(MarketStall.sells(n), (n * 3 + n / 4) % MarketStall.CLOTHS.size())
 		add_child(stall)
 		stall.transform = stalls[n]
+
+
+## One block of dark stone for every leg that would stand over the ground.
+func _show_stones() -> void:
+	var stone := StandardMaterial3D.new()
+	stone.albedo_color = Color(0.17, 0.16, 0.15)
+	stone.roughness = 0.95
+	var block := BoxMesh.new()
+	block.material = stone
+	var many := MultiMesh.new()
+	many.transform_format = MultiMesh.TRANSFORM_3D
+	many.mesh = block
+	many.instance_count = stall_stones.size()
+	for n: int in stall_stones.size():
+		many.set_instance_transform(n, stall_stones[n])
+	var shown := MultiMeshInstance3D.new()
+	shown.name = "StallStones"
+	shown.multimesh = many
+	shown.visibility_range_end = MarketStall.SEEN
+	add_child(shown)
 
 
 ## The floor of the veranda, or one step of it: a solid from the ground up to `top`.

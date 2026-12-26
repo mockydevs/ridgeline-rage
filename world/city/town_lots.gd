@@ -190,12 +190,20 @@ func _line_poles(street: Dictionary) -> void:
 	for point: Array in along(street, POLES, POLES * 0.25):
 		var out: Vector2 = (point[1] as Vector2).orthogonal() * side
 		var at: Vector2 = point[0] + out * (_edge(street) + 0.55)
-		# A pole before a door or on the tower moves along the street.
-		for shift: float in [3.0, -3.0, 6.0, -6.0]:
-			if _pole_fits(at):
-				break
-			at = point[0] + out * (_edge(street) + 0.55) + (point[1] as Vector2) * shift
-		if not _pole_fits(at):
+		# A pole before a door, on the tower or on a traffic island moves: along the street, and off an
+		# island to the pavement on the other side.
+		var sides: PackedFloat32Array = [1.0, -1.0] if _map.keep_clear().on_island(at) else [1.0]
+		var fits: bool = false
+		for turn: float in sides:
+			for shift: float in [0.0, 3.0, -3.0, 6.0, -6.0]:
+				if not fits:
+					var across: Vector2 = (point[1] as Vector2).orthogonal() * side * turn
+					var spot: Vector2 = point[0] + across * (_edge(street) + 0.55) + (point[1] as Vector2) * shift
+					if _pole_fits(spot):
+						fits = true
+						at = spot
+						out = across
+		if not fits:
 			last = Vector3.INF
 			continue
 		var foot := Vector3(at.x, _map.ground_at(at), at.y)
@@ -211,7 +219,7 @@ func _line_poles(street: Dictionary) -> void:
 
 
 func _pole_fits(at: Vector2) -> bool:
-	if not _yards.is_free(at, 0.35) or at.distance_to(_yards._landing) < LANDING * 0.5 or _map.is_levelled(at) or _map.keep_clear().in_the_way(at, 0.2):
+	if not _yards.is_free(at, 0.35) or at.distance_to(_yards._landing) < LANDING * 0.5 or _map.is_levelled(at) or _map.keep_clear().in_the_way(at, 0.2) or _map.keep_clear().on_island(at):
 		return false
 	return not _yards.stalls.any(func(stall: Transform3D) -> bool: return Vector2(stall.origin.x, stall.origin.z).distance_squared_to(at) < 3.6)
 

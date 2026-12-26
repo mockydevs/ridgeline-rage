@@ -13,12 +13,15 @@ const TOWER := Vector2(-45.3, -23.3) ## Kisumu's clock, see building_kit.gd
 const SEEN_FROM: Array[Vector2] = [Vector2(-0.8, 35.2), Vector2(-4.5, -84.4), Vector2(-78.0, -89.0), Vector2(-118.8, -22.7)]
 const SAME_TURN: float = 0.2 ## rad
 const SAME_NEAR: float = 12.0 ## m between two of a kind that must not look alike
-const UNEVEN: float = 0.11 ## m a plant may float or sink
+const UNEVEN: float = 0.11 ## m a plant or a stall may float or sink
+const STONE: float = 0.30 ## m of fall under a stall that stones make up
+const LEG := Vector2(1.15, 0.62) ## m from a stall's middle to its legs, see market_stall.gd
 
 var _map: CityMap
 var _doors: Array[Array] = [] # a, along, out, long, deep
 var _grid: Dictionary = {} # Vector2i -> Array of those
 var _kinds: Dictionary = {} # kind -> [category, foot radius, crown radius]
+var _used: Dictionary = {} # Vector2i -> rooms before shops that no stall may take
 
 
 func _init(map: CityMap) -> void:
@@ -49,14 +52,6 @@ func _init(map: CityMap) -> void:
 		for x: int in range(floori(box.position.x / CELL), floori(box.end.x / CELL) + 1):
 			for z: int in range(floori(box.position.y / CELL), floori(box.end.y / CELL) + 1):
 				_grid.get_or_add(Vector2i(x, z), []).append(door)
-
-
-## Metres from the wall that stay clear before this house's shops.
-func depth(index: int) -> float:
-	for door: Array in _doors:
-		if door[5] == index:
-			return door[4]
-	return DOOR + VERANDA
 
 
 ## Whether a thing of radius r here stands before a shop door.
@@ -109,8 +104,15 @@ func plant_in_the_way(kind: StringName, at: Vector2, size: float) -> bool:
 
 
 ## When all is planted: trees out of the fences and out of each other, no two alike side by side,
-## and every foot on its slope. trees: kind -> Array[Transform3D]; fences: pairs of ends.
-func settle(trees: Dictionary, fences: Array[PackedVector2Array]) -> void:
+## and every foot on its slope. trees: kind -> Array[Transform3D]; fences: pairs of ends. No tree stays in
+## a stall either.
+func settle(trees: Dictionary, fences: Array[PackedVector2Array], stalls: Array[Transform3D]) -> void:
+	var tables: Dictionary = {} # Vector2i -> Array of stalls
+	for stall: Transform3D in stalls:
+		var here := Vector2(stall.origin.x, stall.origin.z)
+		for x: int in range(floori((here.x - 2.5) / CELL), floori((here.x + 2.5) / CELL) + 1):
+			for z: int in range(floori((here.y - 2.5) / CELL), floori((here.y + 2.5) / CELL) + 1):
+				tables.get_or_add(Vector2i(x, z), []).append(stall)
 	var walls: Dictionary = {} # Vector2i -> Array of fences
 	for fence: PackedVector2Array in fences:
 		var box := Rect2(fence[0], Vector2.ZERO).expand(fence[1]).grow(1.5)
@@ -131,6 +133,9 @@ func settle(trees: Dictionary, fences: Array[PackedVector2Array]) -> void:
 			var out: bool = false
 			for fence: PackedVector2Array in walls.get(Vector2i(floori(at.x / CELL), floori(at.y / CELL)), []):
 				out = out or Geometry2D.get_closest_point_to_segment(at, fence[0], fence[1]).distance_to(at) < foot + 0.3
+			for stall: Transform3D in tables.get(Vector2i(floori(at.x / CELL), floori(at.y / CELL)), []):
+				var local: Vector3 = stall.affine_inverse() * Vector3(at.x, stall.origin.y, at.y)
+				out = out or (absf(local.x) < MarketStall.SIZE.x * 0.5 + foot - 0.1 and absf(local.z) < MarketStall.SIZE.y * 0.5 + foot - 0.1)
 			var cell := Vector2i(floori(at.x / SAME_NEAR), floori(at.y / SAME_NEAR))
 			var alike: Array[float] = []
 			for x: int in [-1, 0, 1]:
@@ -159,26 +164,109 @@ func settle(trees: Dictionary, fences: Array[PackedVector2Array]) -> void:
 		trees[kind] = kept
 
 
-## The height a street stall stands at, level with the middle of its ground; NAN where it would float
-## or sink, stand before a door, or look like its neighbour. ring: its corners and middle.
-func stall_seat(ring: PackedVector2Array, face: Vector2, stalls: Array[Transform3D]) -> float:
-	var low: float = INF
-	var high: float = -INF
-	var middle := Vector2.ZERO
-	for corner: Vector2 in ring:
-		if at_door(corner, 0.1):
-			return NAN
-		middle += corner / ring.size()
-		var ground: float = _map.height_at(Vector3(corner.x, 0.0, corner.y))
-		low = minf(low, ground)
-		high = maxf(high, ground)
-	if high - low > UNEVEN * 2.0:
-		return NAN
+## Street stalls. Only what people use stays clear before a shop: a metre before the wall or the
+## veranda, the steps, and the way in at the middle. fronts and steps: see TownYards.
+func set_fronts(fronts: Array[Array], door_steps: Dictionary) -> void:
+	_used.clear()
+	for front: Array in fronts:
+		var a: Vector2 = front[0]
+		var long: float = a.distance_to(front[1])
+		var along: Vector2 = ((front[1] as Vector2) - a) / long
+		var out: Vector2 = front[2]
+		var reach: float = front[3]
+		var built: int = door_steps.get(front[5], 0)
+		var rooms: Array[Array] = [[0.4, long - 0.4, reach + 1.0], [long * 0.5 - 0.6, long * 0.5 + 0.6, reach + 1.55]]
+		if built > 0:
+			var half: float = minf(long * 0.4, 1.3) + 0.3
+			rooms.append([long * 0.5 - half, long * 0.5 + half, reach + 0.3 * built + 0.3])
+		for room: Array in rooms:
+			var p: Vector2 = a + along * float(room[0])
+			var q: Vector2 = a + along * float(room[1])
+			var ring := PackedVector2Array([p, q, q + out * float(room[2]), p + out * float(room[2])])
+			var box := Rect2(ring[0], Vector2.ZERO).expand(ring[1]).expand(ring[2]).expand(ring[3])
+			for x: int in range(floori(box.position.x / CELL), floori(box.end.x / CELL) + 1):
+				for z: int in range(floori(box.position.y / CELL), floori(box.end.y / CELL) + 1):
+					_used.get_or_add(Vector2i(x, z), []).append(ring)
+
+
+## Where along a front a stall may be tried: metres from a and metres before the wall. The end that
+## `part` names (below 0.5 the one at a), or the middle of a long front for 0.5.
+func stall_places(long: float, reach: float, part: float) -> Array[Vector2]:
+	var places: Array[Vector2] = []
+	if part == 0.5:
+		for off: float in [0.0, 1.8, -1.8, 3.2, -3.2]:
+			places.append(Vector2(long * 0.5 + off, reach + 2.65))
+		return places
+	for far: float in [2.07, 2.5]:
+		for u: float in [long * 0.17, 1.35, long * 0.3, 0.7, 0.0]:
+			places.append(Vector2(u if part < 0.5 else long - u, reach + far))
+	return places
+
+
+## The same way to face, turned a little if a stall close by would look the same.
+func unlike(at: Vector2, face: Vector2, stalls: Array[Transform3D]) -> Vector2:
 	var n: int = stalls.size()
-	var yaw: float = Basis.looking_at(Vector3(face.x, 0.0, face.y)).get_euler().y
-	for m: int in n:
-		if middle.distance_to(Vector2(stalls[m].origin.x, stalls[m].origin.z)) < 10.0 and MarketStall.sells(m) == MarketStall.sells(n) \
-				and (m * 3 + m / 4) % MarketStall.CLOTHS.size() == (n * 3 + n / 4) % MarketStall.CLOTHS.size() \
-				and absf(angle_difference(yaw, stalls[m].basis.get_euler().y)) < SAME_TURN:
-			return NAN
-	return (low + high) * 0.5
+	for turn: float in [0.0, 0.24, -0.24, 0.48, -0.48]:
+		var turned: Vector2 = face.rotated(turn)
+		var yaw: float = Basis.looking_at(Vector3(turned.x, 0.0, turned.y)).get_euler().y
+		var alike: bool = false
+		for m: int in n:
+			alike = alike or (at.distance_to(Vector2(stalls[m].origin.x, stalls[m].origin.z)) < 10.5 and MarketStall.sells(m) == MarketStall.sells(n) \
+					and (m * 3 + m / 4) % MarketStall.CLOTHS.size() == (n * 3 + n / 4) % MarketStall.CLOTHS.size() \
+					and absf(angle_difference(yaw, stalls[m].basis.get_euler().y)) < SAME_TURN)
+		if not alike:
+			return turned
+	return face
+
+
+## The height a street stall stands at: that of its highest leg. NAN if it is in somebody's way or the
+## ground falls more than a stone can make up. stones gets a flat one under every leg that needs it.
+func stall_seat(ring: PackedVector2Array, at: Vector2, face: Vector2, stones: Array[Transform3D]) -> float:
+	var seen: Dictionary = {}
+	for corner: Vector2 in [ring[0], ring[1], ring[2], ring[3], at]:
+		for room: PackedVector2Array in _used.get(Vector2i(floori(corner.x / CELL), floori(corner.y / CELL)), []):
+			if not seen.has(room):
+				seen[room] = true
+				if not Geometry2D.intersect_polygons(ring, room).is_empty():
+					return NAN
+	var side: Vector2 = face.orthogonal()
+	var legs: Array[Vector2] = []
+	var grounds: Array[float] = []
+	var lows: Array[float] = []
+	var seat: float = -INF
+	var low: float = INF
+	for corner: Vector2 in ring:
+		var rel: Vector2 = corner - at
+		var leg: Vector2 = at + side * LEG.x * signf(rel.dot(side)) + face * LEG.y * signf(rel.dot(face))
+		var under: float = _map.height_at(Vector3(leg.x, 0.0, leg.y))
+		var beyond: float = _map.height_at(Vector3(corner.x, 0.0, corner.y))
+		legs.append(leg)
+		grounds.append(under)
+		lows.append(minf(under, beyond))
+		seat = maxf(seat, maxf(under, beyond - UNEVEN))
+		low = minf(low, lows[-1])
+	if seat - low > STONE:
+		return NAN
+	for i: int in legs.size():
+		if seat - lows[i] > UNEVEN * 0.9:
+			var high: float = seat - grounds[i] + 0.03
+			var turned := Basis(Vector3.UP, atan2(side.x, side.y) + 0.3 * (i - 1.5))
+			stones.append(Transform3D(turned * Basis.from_scale(Vector3(0.3, high, 0.26)), Vector3(legs[i].x, seat - high * 0.5, legs[i].y)))
+	return seat
+
+
+## Whether a spot has the road on nearly every side of it: a traffic island.
+func on_island(at: Vector2) -> bool:
+	var open: int = 0
+	for i: int in 8:
+		var way: Vector2 = Vector2.from_angle(TAU * i / 8.0)
+		var road: bool = false
+		for n: int in range(1, 33):
+			var spot: Vector2 = at + way * n * 0.5
+			if _map.road_clearance(Vector3(spot.x, 0.0, spot.y)) < 0.0:
+				road = true
+				break
+		open += 0 if road else 1
+		if open > 1:
+			return false
+	return true
