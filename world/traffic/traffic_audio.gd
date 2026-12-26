@@ -6,6 +6,7 @@ extends Node3D
 const VOICES: int = 6
 const RATE: int = 16000
 const HEARD: float = 160.0 ## m
+const SOUNDS: Array[StringName] = [&"petrol", &"small_petrol", &"diesel", &"big_diesel", &"electric", &"tyre", &"horn"]
 
 static var _streams: Dictionary = {}
 
@@ -106,6 +107,12 @@ func _choose(vehicles: Array, eye: Vector3) -> void:
 		_engines[i].play(randf() * 0.5)
 		_tyres[i].stream = _stream(&"tyre")
 		_tyres[i].play(randf() * 0.5)
+
+
+## Works every sound out, behind the loading screen: each takes longer than a frame has.
+static func warm() -> void:
+	for label: StringName in SOUNDS:
+		_stream(label)
 
 
 static func _stream(label: StringName) -> AudioStreamWAV:

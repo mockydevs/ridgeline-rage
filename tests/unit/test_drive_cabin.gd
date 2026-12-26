@@ -313,10 +313,10 @@ func test_the_wheel_and_the_hands_follow_the_steering() -> void:
 					nearest = minf(nearest, (rel - flat.normalized() * radius).length())
 				check(nearest < 0.02, "%s: %s hand %.3f m from the rim at %d" % [id, side, nearest, turned])
 				check(absf(hand.global_position.distance_to(centre) - radius) < 0.02, "%s: %s grip off the rim" % [id, side])
-				# The forearm ends at the wrist, on the hand.
+				# The forearm ends at the wrist, on the hand: at the joint itself, 11 cm from the rim.
 				var fore := cabin.part("ArmFore" + side) as Node3D
 				var end: Vector3 = fore.global_transform * Vector3(0, 0, -float(cabin.info["arm"][1]))
-				check(end.distance_to(hand.global_position) < 0.11, "%s: %s arm off its hand" % [id, side])
+				check(end.distance_to(hand.global_position) < 0.12, "%s: %s arm off its hand" % [id, side])
 		await _done(drive)
 
 
@@ -422,3 +422,62 @@ func test_the_cabin_is_built_once_and_goes_with_the_car() -> void:
 	await _done(drive)
 	check(not is_instance_valid(first), "the waiting cabin goes with the car")
 	check(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT) <= orphans, "nothing is left behind")
+
+
+## The strips and the marks on the switches shine after dark and are plain trim by day.
+func test_the_cabin_lights_up_after_dark_only() -> void:
+	for id: StringName in CARS:
+		for time: StringName in [TimeOfDay.DAY, TimeOfDay.NIGHT]:
+			var drive := DriveSession.new()
+			drive.car_id = id
+			drive.start_map = MapCatalog.TEST_PARK
+			drive.start_time = time
+			tree.root.add_child(drive)
+			await physics_steps(3)
+			await _to(drive, DriveSession.View.INSIDE)
+			var found: Dictionary = {}
+			for node: Node in drive.view_car.cabin.find_children("*", "MeshInstance3D", true, false):
+				var mesh := node as MeshInstance3D
+				for i: int in mesh.mesh.get_surface_count():
+					var label: String = mesh.mesh.surface_get_material(i).resource_name
+					if label in ["Ambient", "Backlight"]:
+						found[label] = (mesh.get_surface_override_material(i) as StandardMaterial3D).emission_enabled
+			check(found.size() == 2, "%s: only %s" % [id, found.keys()])
+			for label: String in found:
+				check(found[label] == (time == TimeOfDay.NIGHT), "%s, %s: %s" % [id, time, label])
+			await _done(drive)
+
+
+## Hand and forearm are one skin that bends: at every turn of the wheel its far end lies in the sleeve,
+## the hand's own points stay where the hand is, and no edge at the wrist is torn long.
+func test_the_wrists_bend_without_a_seam() -> void:
+	var drive: DriveSession = await _drive(&"saloon")
+	await _to(drive, DriveSession.View.INSIDE)
+	var cabin: CarCabin = drive.view_car.cabin
+	for turned: float in [-1.0, -0.4, 0.0, 0.4, 1.0]:
+		drive.car.steer_angle = deg_to_rad(drive.car.spec.steer_lock_deg) * turned
+		cabin.update(0.0)
+		for side: String in ["L", "R"]:
+			var hand := cabin.part("Hand" + side) as MeshInstance3D
+			var skeleton := hand.get_node(hand.skeleton) as Skeleton3D
+			check(skeleton != null and hand.skin != null and skeleton.get_bone_count() == 2, "%s hangs on two bones" % side)
+			var arrays: Array = hand.mesh.surface_get_arrays(0)
+			var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+			var weights: PackedFloat32Array = arrays[Mesh.ARRAY_WEIGHTS]
+			var fore: Transform3D = skeleton.get_bone_global_pose(1) * hand.skin.get_bind_pose(1)
+			var to_sleeve: Transform3D = cabin.part("ArmFore" + side).transform.affine_inverse() * hand.transform
+			var bent := PackedVector3Array()
+			var far: float = -INF
+			for i: int in points.size():
+				bent.append((points[i] * weights[i * 4]) + (fore * points[i]) * weights[i * 4 + 1])
+				far = maxf(far, (to_sleeve * bent[i]).z)
+			check_between(far, -0.06, 0.0, "%s at %.1f: where the skin ends in the sleeve" % [side, turned])
+			var longest: float = 0.0
+			var corners: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+			for i: int in range(0, corners.size(), 3):
+				var a: int = corners[i]
+				var b: int = corners[i + 1]
+				if absf(weights[a * 4] - 0.5) < 0.49:
+					longest = maxf(longest, bent[a].distance_to(bent[b]))
+			check_between(longest, 0.002, 0.03, "%s at %.1f: longest edge at the wrist" % [side, turned])
+	await _done(drive)

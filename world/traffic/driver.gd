@@ -4,6 +4,7 @@ extends RefCounted
 
 const COMFORT: float = 2.0 ## m/s^2 of braking a driver is happy with
 const LATE: float = 1.0 ## m kept in hand when braking hard
+const AT_THE_WHEELS: float = 0.85 ## of the engine's power
 
 
 ## Intelligent driver model, hardened: with `room` m clear ahead, something there doing `their`
@@ -26,7 +27,7 @@ static func wanted(kind: VehicleKinds.Kind, road: StringName, radius: float, gra
 	var v: float = kind.pace * float(VehicleKinds.PACE.get(road, 0.5))
 	if grade > 0.0:
 		# No faster up the hill than the engine can lift the weight, rolling included.
-		v = minf(v, kind.power / (kind.gross * 9.81 * (grade + 0.012)))
+		v = minf(v, kind.power * AT_THE_WHEELS / (kind.gross * 9.81 * (grade + 0.012)))
 	else:
 		# This escarpment is taken carefully on the way down, most of all with a load behind.
 		v *= 1.0 - minf(-grade * (1.0 + 3.0 * kind.descent), 0.4)

@@ -231,6 +231,7 @@ func _show_menu() -> void:
 	menu.skill = profile.rival_skill
 	menu.time = profile.time
 	menu.vehicle = profile.vehicle
+	menu.traffic = profile.traffic
 	if profile.place != &"":
 		menu.place = profile.place
 	menu.explore_chosen.connect(_on_menu_explore)
@@ -295,6 +296,7 @@ func _keep_choice() -> void:
 	profile.rival_skill = menu.skill
 	profile.time = menu.time
 	profile.vehicle = menu.vehicle
+	profile.traffic = menu.traffic
 	profile.has_ridden_choice = true
 	if not profile.path.is_empty():
 		profile.save_to(profile.path)
@@ -327,6 +329,7 @@ func _start_drive() -> void:
 	drive.car_id = profile.vehicle
 	drive.start_map = _ground()
 	drive.start_time = profile.time
+	drive.traffic_share = Traffic.LEVELS[profile.traffic]
 	drive.menu_requested.connect(_on_menu_requested)
 	drive.quit_requested.connect(quit_game)
 	add_child(drive)
@@ -460,6 +463,7 @@ func _start_ride(build: BikeBuild) -> void:
 	session.start_mode = profile.mode
 	session.rival_skill = profile.rival_skill
 	session.start_time = profile.time
+	session.traffic_share = Traffic.LEVELS[profile.traffic]
 	session.catch_up = true
 	session.menu_requested.connect(_on_menu_requested)
 	session.garage_requested.connect(_on_garage_requested)

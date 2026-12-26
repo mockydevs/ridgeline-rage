@@ -58,6 +58,7 @@ var mirrors: Array[SubViewport] = [] ## centre, outer right
 var _car: Car
 var _lamps: CarLamps
 var _wrist: Vector3
+var _wrists: Dictionary[String, Skeleton3D] = {} ## the two bones each hand's skin hangs on
 var _hand_picture: Texture2D
 var _parts: Dictionary = {} # name -> Node3D
 var _rest: Dictionary = {} # name -> Transform3D
@@ -195,10 +196,52 @@ func _build_hands(body: String) -> void:
 			_rest[pair[0] + side] = Transform3D.IDENTITY
 	all.free()
 	var made: Dictionary = CarCabin.hands_info()
-	var wrists: Variant = made.get("wrist")
+	var wrists: Variant = made.get("joint")
 	var at: Array = wrists.get(kind.to_lower(), [0.0, 0.0, 0.0]) if wrists is Dictionary else [0.0, 0.0, 0.0]
 	_wrist = Vector3(at[0], at[1], at[2])
 	_hand_picture = load(DIR.path_join("skin_%s.jpg" % kind.to_lower()))
+	var rows: Array = made["bind"][kind.to_lower()]
+	var bind := Transform3D(Basis(_vector(rows[0]), _vector(rows[1]), _vector(rows[2])), _vector(rows[3]))
+	var mirror := Transform3D(Basis.from_scale(Vector3(-1.0, 1.0, 1.0)), Vector3.ZERO)
+	for side: String in ["L", "R"]:
+		_join(side, bind if side == "R" else mirror * bind * mirror)
+
+
+static func _vector(of: Array) -> Vector3:
+	return Vector3(of[0], of[1], of[2])
+
+
+## Hangs the skin of a hand and its forearm on two bones, so that it bends at the wrist without a seam.
+func _join(side: String, bind: Transform3D) -> void:
+	var hand := _parts["Hand" + side] as MeshInstance3D
+	var arrays: Array = hand.mesh.surface_get_arrays(0)
+	var share: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV2]
+	var bones := PackedInt32Array()
+	var weights := PackedFloat32Array()
+	bones.resize(share.size() * 4)
+	weights.resize(share.size() * 4)
+	for i: int in share.size():
+		bones[i * 4 + 1] = 1
+		weights[i * 4] = share[i].x
+		weights[i * 4 + 1] = 1.0 - share[i].x
+	arrays[Mesh.ARRAY_BONES] = bones
+	arrays[Mesh.ARRAY_WEIGHTS] = weights
+	arrays[Mesh.ARRAY_TEX_UV2] = null
+	var joined := ArrayMesh.new()
+	joined.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	joined.surface_set_material(0, hand.mesh.surface_get_material(0))
+	hand.mesh = joined
+	var skeleton := Skeleton3D.new()
+	skeleton.name = "Wrist"
+	skeleton.add_bone("hand")
+	skeleton.add_bone("forearm")
+	hand.add_child(skeleton)
+	var skin := Skin.new()
+	skin.add_bind(0, Transform3D.IDENTITY)
+	skin.add_bind(1, bind)
+	hand.skin = skin
+	hand.skeleton = hand.get_path_to(skeleton)
+	_wrists[side] = skeleton
 
 
 func _paint(skin: Color) -> void:
@@ -231,7 +274,7 @@ func _paint(skin: Color) -> void:
 	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	glass.cull_mode = BaseMaterial3D.CULL_DISABLED
 	glass.albedo_color = Color(0.4, 0.4, 0.4) if TimeOfDay.is_dark() else Color.WHITE
-	var made: Dictionary = {"paint": painted, "skin": flesh, "Tint": glass}
+	var made: Dictionary = {"paint": painted, "skin": flesh, "Tint": glass, "Ambient": _strip(ambient(), 1.5), "Backlight": _strip(Color(0.9, 0.93, 1.0), 0.8)}
 	for node: Node in model.find_children("*", "MeshInstance3D", true, false):
 		var mesh := node as MeshInstance3D
 		for i: int in mesh.mesh.get_surface_count():
@@ -241,6 +284,24 @@ func _paint(skin: Color) -> void:
 	# What the driver cannot see from outside the car has no business in its shadow.
 	for label: String in ["Glass", "HandL", "HandR", "ThighL", "ThighR", "ShinL", "ShinR", "ShoeL", "ShoeR", "Cluster", "Screen", "MirrorCentre", "MirrorLeft", "MirrorRight"]:
 		(_parts[label] as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+## The colour of this car's light strips and footwells.
+func ambient() -> Color:
+	return Color(1.0, 0.62, 0.30) if _car.spec.model.begins_with("pickup") else Color(0.22, 0.62, 1.0)
+
+
+## A strip or mark that is lit from behind after dark and a plain pale one by day.
+func _strip(colour: Color, energy: float) -> StandardMaterial3D:
+	var material := StandardMaterial3D.new()
+	material.albedo_color = Color(0.42, 0.43, 0.45)
+	material.roughness = 0.4
+	if TimeOfDay.is_dark():
+		material.albedo_color = colour.darkened(0.6)
+		material.emission_enabled = true
+		material.emission = colour
+		material.emission_energy_multiplier = energy * (1.0 if TimeOfDay.current == TimeOfDay.NIGHT else 0.7)
+	return material
 
 
 func _viewport(size: Vector2i) -> SubViewport:
@@ -378,6 +439,20 @@ func _build_light() -> void:
 	var eye: Vector3 = eye_at()
 	lamp.position = eye + Vector3(-0.25, 0.02, -0.35)
 	add_child(lamp)
+	# What the strips throw on their surroundings: into both footwells and along the dash. By day the two in
+	# the footwells stand for the sky's light that comes back off seats and floor.
+	var dark: bool = TimeOfDay.is_dark()
+	var wells: Array[Vector3] = [Vector3(0.0, -0.52, -0.62), Vector3(-eye.x * 2.0, -0.52, -0.62)]
+	if dark:
+		wells.append(Vector3(-eye.x, -0.22, -0.42))
+	for at: Vector3 in wells:
+		var well := OmniLight3D.new()
+		well.light_color = ambient() if dark else Color(1.0, 0.95, 0.88)
+		well.light_energy = (0.10 if _car.spec.model.begins_with("pickup") else 0.16) if dark else 0.30
+		well.light_specular = 0.2
+		well.omni_range = 0.75
+		well.position = eye + at
+		add_child(well)
 
 
 func eye_at() -> Vector3:
@@ -445,6 +520,7 @@ func _arm(label: String, side: int, hand: Transform3D) -> void:
 	_bone("ArmUpper" + label, shoulder, elbow, upper)
 	# Rolled so that the back of the forearm runs on into the back of the hand.
 	_bone("ArmFore" + label, elbow, wrist, fore, hand.basis * Vector3(0.766 * side, 0.0, 0.643))
+	_wrists[label].set_bone_global_pose(1, hand.affine_inverse() * (_parts["ArmFore" + label] as Node3D).transform)
 
 
 ## Where two bones from one point to another meet, bent towards `pole`; both stretch if they must.

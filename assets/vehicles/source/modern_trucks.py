@@ -422,11 +422,88 @@ def flatbed(lod):
     return m
 
 
+def covered(lod):
+    """A flat deck stacked with sacks under one canvas, roped down to the rails as it is done on the A104."""
+    m = Mesh()
+    deck, crown = 1.40, 3.78
+    mid = (T_FRONT + T_REAR) / 2
+    z0, z1 = T_FRONT + 0.14, T_REAR - 0.14
+    ropes = 12
+    pitch = (z1 - z0) / ropes
+    canvas, sisal = ("cargo", sw("canvas")), ("cargo", sw("sisal"))
+
+    def ring_at(z, around):
+        """The canvas across the load at z: from the left rail over the top to the right one."""
+        between = abs(math.sin(math.pi * (z - z0) / pitch))
+        end = max(0.0, 1.0 - min(z - z0, z1 - z) / 0.55)
+        # the stack is highest behind the cab and settles towards the tail
+        top = crown - 0.10 - 0.16 * modern_ease((z - z0) / (z1 - z0)) + 0.05 * math.sin(z * 2.3) - 0.34 * end * end
+        pts = []
+        for k in range(around + 1):
+            a = math.pi * k / around
+            c, s = math.cos(a), math.sin(a)
+            x = math.copysign(abs(c) ** 0.34, c) * 1.165
+            y = deck - 0.02 + (top - deck) * abs(s) ** 0.36
+            # sacks show as bulges, and every rope draws the cloth in
+            sack = 0.022 * math.sin(z * 9.7 + k * 1.9) * math.sin(k * 2.1 + z * 3.1)
+            swell = 0.052 * between + sack
+            low = min(1.0, max(0.0, (y - deck) / 0.5))
+            pts.append(V(x + math.copysign(swell * low, c) * (abs(c) > 0.2), y + swell * 0.8 * s * low, z))
+        return pts
+
+    if lod == 2:
+        rows = [ring_at(z, 6) for z in (z0, z0 + 0.6, mid, z1 - 0.6, z1)]
+        m.rings(rows, *canvas)
+        m.box((0, 1.25, mid), (2.5, 0.22, T_REAR - T_FRONT), "cargo", sw("black"))
+        return m
+    trailer_gear(m, lod, 7)
+    block(m, (0, deck - 0.03, mid), (2.36, 0.05, T_REAR - T_FRONT - 0.04), "gunmetal")
+    for side in (1, -1):
+        block(m, (side * 1.20, deck - 0.09, mid), (0.1, 0.17, T_REAR - T_FRONT), "gloss", r=0.02, lod=lod)
+    for z in (T_FRONT + 0.05, T_REAR - 0.05):
+        block(m, (0, deck - 0.09, z), (2.4, 0.17, 0.1), "gloss")
+    around = 26 if lod == 0 else 10
+    per = 5 if lod == 0 else 2
+    m.rings([ring_at(z0 + pitch * i / per, around) for i in range(ropes * per + 1)], *canvas)
+    if lod == 0:
+        for i in range(1, ropes):
+            # over the top, and at each end down to a hook under the rail
+            z = z0 + pitch * i
+            line = [p + V(math.copysign(0.012, p.x) if abs(p.x) > 1.0 else 0.0, 0.012, 0) for p in ring_at(z, 26)]
+            line = [V(1.262, deck - 0.12, z), V(1.262, deck + 0.02, z)] + line[2:-2] + [V(-1.262, deck + 0.02, z), V(-1.262, deck - 0.12, z)]
+            m.tube(line, 0.011, 5, *sisal)
+        for side in (1, -1):
+            # the second rope, laced to and fro between the hem's eyelets and the rail
+            row = []
+            for i in range(ropes * 2 + 1):
+                z = z0 + pitch * i / 2
+                at = ring_at(z, 26)
+                p = at[3] if side > 0 else at[-4]
+                row.append(V(p.x + side * 0.016, p.y, z) if i % 2 else V(side * 1.262, deck - 0.10, z))
+            m.tube(row, 0.009, 4, *sisal)
+            for i in range(ropes + 1):
+                block(m, (side * 1.262, deck - 0.12, z0 + pitch * i), (0.03, 0.05, 0.04), "alloy")
+        # the end of the canvas, folded over like a parcel and tied across the tail
+        tail = ring_at(z1, 26)
+        for y in (deck + 0.45, deck + 1.15):
+            m.tube([V(-1.14, y, z1 + 0.012), V(-0.4, y - 0.05, z1 + 0.03), V(0.4, y - 0.05, z1 + 0.03), V(1.14, y, z1 + 0.012)], 0.011, 5, *sisal)
+        high = max(p.y for p in tail)
+        for side in (1, -1):
+            m.quad((side * 1.12, deck + 0.05, z1 + 0.008), (side * 0.10, deck + 0.05, z1 + 0.020), (side * 0.62, high - 0.25, z1 + 0.020), (side * 1.08, high - 0.25, z1 + 0.008), *canvas, out=V(0, 0, 1))
+    return m
+
+
+def modern_ease(t):
+    t = max(0.0, min(1.0, t))
+    return t * t * (3.0 - 2.0 * t)
+
+
 VEHICLES = {
     "tractor_kifaru": (kifaru, tractor_meta(KIFARU, 3.90, "truck", 8900)),
     "tractor_nyati": (nyati, tractor_meta(NYATI, 3.82, "truck", 8600)),
     "trailer_curtain": (curtain, trailer_meta(19000, 3.90)),
     "trailer_flat": (flatbed, trailer_meta(22000, 3.90)),
+    "trailer_covered": (covered, trailer_meta(23000, 3.80)),
 }
 
 

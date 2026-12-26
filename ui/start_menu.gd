@@ -10,6 +10,7 @@ signal names_requested
 signal quit_requested
 
 const SKILL_TITLES: Dictionary = {&"easy": "Easy", &"normal": "Normal", &"hard": "Hard"}
+const TRAFFIC_TITLES: Dictionary = {&"quiet": "Quiet", &"normal": "Normal", &"busy": "Busy"}
 const VEHICLE_TITLES: Dictionary = {PlayerProfile.MOTORBIKE: "Motorbike", &"saloon": "Saloon car", &"pickup": "Pickup"}
 
 var map_id: StringName = MapCatalog.MAI_MAHIU
@@ -17,8 +18,10 @@ var mode: StringName = &"free"
 var skill: StringName = &"normal"
 var time: StringName = TimeOfDay.DAY
 var vehicle: StringName = PlayerProfile.MOTORBIKE
+var traffic: StringName = &"busy" ## one of Traffic.LEVELS
 
 var vehicle_buttons: Dictionary[StringName, Button] = {}
+var traffic_buttons: Dictionary[StringName, Button] = {}
 var map_buttons: Dictionary[StringName, Button] = {}
 var skill_buttons: Dictionary[StringName, Button] = {}
 var time_buttons: Dictionary[StringName, Button] = {}
@@ -85,6 +88,18 @@ func _ready() -> void:
 		maps.add_child(button)
 		time_buttons[id] = button
 
+	var roads := HBoxContainer.new()
+	roads.alignment = BoxContainer.ALIGNMENT_CENTER
+	roads.add_theme_constant_override("separation", 14)
+	column.add_child(roads)
+	roads.add_child(_heading("Traffic", 24))
+	var fullness := ButtonGroup.new()
+	for id: StringName in TRAFFIC_TITLES:
+		var button: Button = _toggle(TRAFFIC_TITLES[id], fullness, 170.0)
+		button.pressed.connect(func() -> void: traffic = id)
+		roads.add_child(button)
+		traffic_buttons[id] = button
+
 	var rivals: Label = _heading("Rivals", 24)
 	column.add_child(rivals)
 	var skills := HBoxContainer.new()
@@ -120,6 +135,9 @@ func _ready() -> void:
 		skill = &"normal"
 	if not time_buttons.has(time):
 		time = TimeOfDay.DAY
+	if not traffic_buttons.has(traffic):
+		traffic = &"busy"
+	traffic_buttons[traffic].set_pressed_no_signal(true)
 	if not vehicle_buttons.has(vehicle):
 		vehicle = PlayerProfile.MOTORBIKE
 	vehicle_buttons[vehicle].set_pressed_no_signal(true)

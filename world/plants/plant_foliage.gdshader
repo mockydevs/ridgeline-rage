@@ -4,6 +4,7 @@ render_mode cull_disabled, depth_draw_opaque, diffuse_burley;
 
 #include "res://world/plants/plant_wind.gdshaderinc"
 #include "res://world/plants/plant_level.gdshaderinc"
+#include "res://world/plants/plant_clear.gdshaderinc"
 
 uniform sampler2D albedo_texture : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform float translucency = 0.55;
@@ -18,6 +19,8 @@ uniform float soil_height = 0.0; // metres; 0 = no blending
 uniform vec2 shrink_range = vec2(0.0, 0.0);
 
 varying float occlusion;
+varying vec3 plant_at;
+varying flat float plant_ours;
 
 void vertex() {
 	occlusion = COLOR.a;
@@ -31,9 +34,15 @@ void vertex() {
 	if (plant_out_of_level(MODEL_MATRIX[3].xyz, MAIN_CAM_INV_VIEW_MATRIX[3].xyz)) {
 		VERTEX = vec3(0.0);
 	}
+	plant_at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	plant_ours = distance(CAMERA_POSITION_WORLD, MAIN_CAM_INV_VIEW_MATRIX[3].xyz) < 0.01 ? 1.0 : 0.0;
 }
 
 void fragment() {
+	// Grass stays: it is low and hides nobody.
+	if (shrink_range.y <= 0.0 && plant_gone(plant_kept(plant_at, CAMERA_POSITION_WORLD, plant_ours), FRAGCOORD.xy)) {
+		discard;
+	}
 	// The painted atlas is shaded, not lit: flip the bent normal back on rear faces.
 	if (!FRONT_FACING) {
 		NORMAL = -NORMAL;
