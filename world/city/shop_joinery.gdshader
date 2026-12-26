@@ -2,10 +2,14 @@ shader_type spatial;
 render_mode cull_disabled;
 uniform bool glazed = false;
 varying vec3 local;
+#include "res://world/city/shop_distance.gdshaderinc"
 void vertex(){
+ street_eye=CAMERA_POSITION_WORLD;
+ shop_position=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
  local=VERTEX;
 }
 void fragment(){
+ if(beyond_shop(FRAGCOORD.xy)) discard;
  vec3 tint=COLOR.rgb;
  // Blue panes take a sharp reflection, painted steel and timber stay matte.
  float pane=glazed && abs(local.z-.085)<.005 && tint.b>tint.r*1.65 ? 1. : 0.;

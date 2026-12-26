@@ -206,6 +206,39 @@ box(-.16,.85,0,.012,.13,.012,'b6bdbd')
 part('Sewing')
 
 
+# A low kerb, planting and two seats inside the clock island.
+vessel(0,-.45,0,3.48,.62,'a9997d')
+vessel(0,.17,0,3.28,.05,'bea887')
+vessel(0,.22,0,2.33,.28,'ecdfbe')
+vessel(0,.50,0,2.26,.04,'664734')
+for i in range(48):
+    a=tau*i/48
+    x,z=1.97*cos(a),1.97*sin(a)
+    h=.22+.11*cos(i*17)
+    vessel(x,.54,z,.24,h,['467137','698438','386338'][i%3],.77)
+    for j in range(3):
+        vessel(x+.09*cos(j*2),.54+h,z+.1*sin(j*2),.049,.052,'e79a32' if i%3 else 'cc4c29')
+for side in (-1,1):
+    for leg in (-.67,.67):
+        box(leg,.43,side*2.87,.11,.46,.48,'283c33')
+        box(leg,.86,side*2.65,.073,.78,.09,'283c33')
+    for j in range(4):
+        box(0,.68,side*(2.67+j*.134),1.89,.06,.115,'885234')
+    for j in range(3):
+        box(0,.86+j*.15,side*2.69,1.89,.114,.064,'955737')
+part('Island')
+# Washing hung on the inside of projecting balcony rails.
+box(0,1.45,.76,2.57,.015,.015,steel)
+for j in range(4):
+    x=(j-1.5)*.57
+    box(x,1.17,.76,.39,.56,.025,palette[j])
+    if j%2:
+        box(x,1.34,.76,.55,.19,.025,palette[j])
+    else:
+        box(x,1.02,.78,.39,.061,.012,trim)
+    for side in [-1,1]:
+        box(x+.13*side,1.45,.78,.031,.084,.022,stone)
+part('Laundry')
 for i,name in [(12,'K I S U M U')]:
     font=bpy.data.curves.new('Letters','FONT')
     font.body=name
