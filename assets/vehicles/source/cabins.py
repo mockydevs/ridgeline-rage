@@ -25,6 +25,7 @@ import door  # noqa: E402
 import kit  # noqa: E402
 import modern  # noqa: E402
 import modern_cars  # noqa: E402
+import pickup  # noqa: E402
 import saloon  # noqa: E402
 import windows  # noqa: E402
 from kit import Mesh, V, table  # noqa: E402
@@ -57,20 +58,22 @@ SALOON = dict(
 )
 
 PICKUP = dict(
-    body=modern_cars.DOUBLE, rough=True,
-    eye=(0.42, 1.55, -0.24), floor=0.66,
-    firewall=-1.09, rear=0.70, back_of_glass=0.80,
+    body=dict(pickup.PICKUP, density=0.6, extra=lambda m, b: pickup.roll_bar(m, 1)), rough=True,
+    eye=(0.42, 1.54, -0.24), floor=0.66,
+    firewall=-1.10, rear=0.86, back_of_glass=0.97,
     cowl=0.0, slim=0.0,
-    dash=dict(front=(-1.16, 1.295), crest=(-1.02, 1.325), lip=(-0.99, 1.295), knee=(-0.99, 1.04), foot=(-1.07, 0.90), half=0.78),
-    wheel=dict(at=(0.42, 1.17, -0.73), radius=0.186, tilt=0.50),
-    cluster=dict(at=(0.42, 1.304, -0.945), tilt=0.34, width=0.34, height=0.125, speed=(-0.088, -0.004), revs=(0.088, -0.004), dial=0.054),
-    screen=dict(at=(0.01, 1.255, -0.933), size=(0.23, 0.13), yaw=0.22, tilt=0.14),
-    mirror=dict(at=(0.035, 1.695, -0.67), size=(0.19, 0.060), yaw=0.58, tilt=0.14),
+    # the foot and head of the screen's posts, between this body's screen and side glass
+    posts=(((0.766, 1.262, -1.135), (0.838, 1.222, -0.965)), ((0.622, 1.700, -0.585), (0.690, 1.700, -0.540))),
+    dash=dict(front=(-1.13, 1.270), crest=(-1.00, 1.305), lip=(-0.975, 1.280), knee=(-0.975, 1.03), foot=(-1.05, 0.89), half=0.78),
+    wheel=dict(at=(0.42, 1.16, -0.72), radius=0.186, tilt=0.50),
+    cluster=dict(at=(0.42, 1.290, -0.930), tilt=0.34, width=0.34, height=0.125, speed=(-0.088, -0.004), revs=(0.088, -0.004), dial=0.054),
+    screen=dict(at=(0.01, 1.240, -0.918), size=(0.23, 0.13), yaw=0.22, tilt=0.14),
+    mirror=dict(at=(0.035, 1.645, -0.55), size=(0.19, 0.060), yaw=0.58, tilt=0.14),
     door_mirror=(0.03, 0.0, 0.15),
-    stalks=dict(at=(0.42, 1.17, -0.815)),
+    stalks=dict(at=(0.42, 1.16, -0.805)),
     lever=(0.0, 1.00, -0.62), handbrake=(0.08, 0.99, -0.34), console=0.99,
-    seat=(0.41, 0.87, -0.17), rear_seat=(0.28, 0.58),
-    visor=(1.765, -0.48), shoulders=(0.19, 1.345, -0.16), arm=(0.31, 0.31),
+    seat=(0.41, 0.87, -0.17), rear_seat=(0.36, 0.66),
+    visor=(1.718, -0.43), shoulders=(0.19, 1.345, -0.16), arm=(0.31, 0.31),
     speed_max=200, revs_max=6, redline=4.6,
 )
 

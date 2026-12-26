@@ -5,7 +5,7 @@ const CARS: Array[StringName] = [&"saloon", &"pickup"]
 ## The near bodies' bounds before the door was cut out of them.
 const OUTLINE := {
 	&"saloon": [Vector3(-1.0296, 0.2, -2.302), Vector3(1.0299, 1.45, 2.4194)],
-	&"pickup": [Vector3(-1.098, 0.3782, -2.6058), Vector3(1.0995, 1.8997, 2.8)],
+	&"pickup": [Vector3(-1.0871, 0.24, -2.5718), Vector3(1.0872, 1.8414, 2.801)],
 }
 
 
