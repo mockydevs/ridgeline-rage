@@ -3,6 +3,7 @@ extends Resource
 ## Everything that makes one car drive differently from another. SI units. Data only.
 
 const DIR: String = "res://data/cars"
+const TRUCKS: Array[StringName] = [&"city_180", &"beba_240", &"rift_320"]
 const IDS: Array[StringName] = [&"saloon", &"pickup"]
 
 @export var id: StringName = &"saloon"

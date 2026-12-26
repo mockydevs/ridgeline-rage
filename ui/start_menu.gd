@@ -10,7 +10,8 @@ signal names_requested
 signal quit_requested
 
 const SKILL_TITLES: Dictionary = {&"easy": "Easy", &"normal": "Normal", &"hard": "Hard"}
-const VEHICLE_TITLES: Dictionary = {PlayerProfile.MOTORBIKE: "Motorbike", &"saloon": "Saloon car", &"pickup": "Pickup"}
+const VEHICLE_TITLES: Dictionary = {PlayerProfile.MOTORBIKE: "Motorbike", &"saloon": "Saloon car", &"pickup": "Pickup",
+	&"city_180": "City 180", &"beba_240": "Beba 240", &"rift_320": "Rift 320"}
 
 var map_id: StringName = MapCatalog.MAI_MAHIU
 var mode: StringName = &"free"
@@ -61,7 +62,10 @@ func _ready() -> void:
 	vehicles.add_child(_heading("Travel by", 24))
 	var ways := ButtonGroup.new()
 	for id: StringName in VEHICLE_TITLES:
-		var button: Button = _toggle(VEHICLE_TITLES[id], ways, 170.0)
+		var button: Button = _toggle(VEHICLE_TITLES[id], ways, 128.0)
+		if id in CarSpec.TRUCKS:
+			var spec := CarSpec.of(id)
+			button.tooltip_text = "9 t diesel truck · %d Nm · %d speeds" % [roundi(spec.torque_curve[1].y), spec.gears.size()]
 		button.pressed.connect(_choose_vehicle.bind(id))
 		vehicles.add_child(button)
 		vehicle_buttons[id] = button

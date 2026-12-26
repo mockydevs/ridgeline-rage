@@ -751,7 +751,7 @@ func _show_inside(on: bool) -> void:
 ## Builds the cabin and lets the graphics card see it while the screen is still dark, so that the
 ## first look inside does not stall the drive.
 func _warm_inside() -> void:
-	if view == View.INSIDE or DisplayServer.get_name() == "headless":
+	if not CarCabin.has(car.spec.model) or view == View.INSIDE or DisplayServer.get_name() == "headless":
 		return
 	_show_inside(true)
 	for i: int in 3:
@@ -763,7 +763,7 @@ func _warm_inside() -> void:
 
 
 func _set_view(to: View) -> void:
-	view = to
+	view = View.CHASE if to == View.INSIDE and not CarCabin.has(car.spec.model) else to
 	if profile != null:
 		profile.car_view = view
 	_show_inside(view == View.INSIDE)
@@ -818,7 +818,9 @@ func _pose_focus(delta: float) -> void:
 func _pose_bonnet() -> void:
 	var xform: Transform3D = car.get_global_transform_interpolated()
 	var back: bool = _swing > PI * 0.5
-	var eye: Vector3 = BOOT[car.spec.model] if back else BONNET[car.spec.model]
+	var offset: float = car.spec.length * 0.5 + 0.12
+	var eye: Vector3 = BOOT.get(car.spec.model, Vector3(0.0, 2.6, offset)) if back else (
+			BONNET.get(car.spec.model, Vector3(0.0, 2.32, -offset)))
 	var basis: Basis = xform.basis * Basis(Vector3.UP, PI if back else 0.0) * Basis(Vector3.RIGHT, -0.07)
 	_camera.global_transform = Transform3D(basis.orthonormalized(), xform * eye)
 

@@ -128,7 +128,7 @@ func _apply(data: Dictionary) -> void:
 	if hour is String and hour.length() <= MAX_TEXT and TimeOfDay.known(StringName(hour)):
 		time = StringName(hour)
 	var travel: Variant = data.get("vehicle")
-	if travel is String and travel.length() <= MAX_TEXT and CarSpec.IDS.has(StringName(travel)):
+	if travel is String and travel.length() <= MAX_TEXT and (CarSpec.IDS.has(StringName(travel)) or CarSpec.TRUCKS.has(StringName(travel))):
 		vehicle = StringName(travel)
 	var seen: Variant = data.get("car_view")
 	if (seen is float or seen is int) and seen >= 0 and seen < DriveSession.View.size() and seen == floorf(seen):
