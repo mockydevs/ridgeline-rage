@@ -20,9 +20,20 @@ const SERVED: Array[StringName] = [&"kachumbari", &"ugali", &"omena", &"tilapia"
 const SKINS: Dictionary = {&"tomato": &"tomato", &"orange": &"orange", &"mango": &"mango", &"maize": &"roast", &"tilapia": &"fried"}
 
 
+static var _cooked: StandardMaterial3D
+
+
 ## One material for all food: what has no places in the picture looks at its white corner.
 static func paint() -> StandardMaterial3D:
 	return MarketAtlas.goods_material()
+
+
+## The same for what is cooked: a dry crust does not mirror the sky as wet fish do.
+static func cooked() -> StandardMaterial3D:
+	if _cooked == null:
+		_cooked = paint().duplicate()
+		_cooked.metallic_specular = 0.28
+	return _cooked
 
 
 static func is_long(what: StringName) -> bool:

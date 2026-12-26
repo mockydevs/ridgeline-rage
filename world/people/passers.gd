@@ -260,7 +260,7 @@ func _pier_room(at: Vector3, margin: float) -> bool:
 	for step: Vector3 in [Vector3.LEFT, Vector3.RIGHT, Vector3.FORWARD, Vector3.BACK]:
 		if _map.water_depth(_map.to_global(at + step * (margin + 0.6))) > 0.0:
 			return false
-	if _goods != null and not _goods.is_free(at, margin):
+	if _goods != null and not _goods.is_free(at, margin) or EatingPlace.takes(_map.id, _map.to_global(at), margin):
 		return false
 	if not _map._on_pier(at):
 		return _yards._is_open(Vector2(at.x, at.z), margin * 0.5, true)

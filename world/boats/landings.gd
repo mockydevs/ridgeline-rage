@@ -51,6 +51,8 @@ static func fare(from: StringName, to: StringName) -> int:
 static func may_stand(id: StringName, at: Vector3, margin: float) -> bool:
 	if not ALL.has(id):
 		return true
+	if EatingPlace.takes(id, at, margin):
+		return false
 	var flat := Vector2(at.x, at.z)
 	var here: Dictionary = ALL[id]
 	for place: Vector3 in here.get("clear", []):

@@ -31,6 +31,7 @@ var empty: bool = false
 var _life: FaceLife
 var _plates: MeshInstance3D
 var _mouth := Vector3.ZERO
+var gap: float = INF ## m from the food in the fingers to the mouth, for tests
 var _led: int = -1 # which of the person's poses was led last: each only once
 var _beat: float = 0.0
 var _ends: float = -1.0
@@ -68,6 +69,7 @@ func _begin() -> void:
 		_mouth = Vector3(0.0, box.get_center().y, box.position.z) - (_rest["Head"][2] as Transform3D).origin
 	_plates = _show(meal(what, 0))
 	_plates.position = PLATES
+	_plates.material_override = Food.cooked()
 	_plates.visible = true
 	_plates.visibility_range_end = 45.0
 	_food = _show(Food.morsel(&"ugali"))
@@ -151,6 +153,7 @@ func _right(mouth: Vector3, up: float, weight: float) -> void:
 	_arm(1, tips - fingers * 0.135 - palm * 0.030, fingers, palm, Vector3(0.95, -0.75, 0.30), pinch, weight)
 	var wrist: Transform3D = skeleton.get_bone_global_pose(_rest["RightHand"][0]).orthonormalized()
 	_food.position = wrist.origin + fingers * 0.135 + palm * 0.030
+	gap = _food.position.distance_to(mouth)
 	_food.visible = weight > 0.9 and _beat > AT_UGALI and _beat < EATEN
 
 
