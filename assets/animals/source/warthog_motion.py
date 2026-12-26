@@ -156,7 +156,8 @@ def hit(t):
 DEAD_ROLL, DEAD_DROP = -1.50, 0.298
 DEAD_FEET = {"LF": (0.300, 0.050, -0.35, -0.45, 0.30), "RF": (0.235, 0.070, -0.55, -0.60, 0.55),
              "LH": (-0.440, 0.050, -0.30, -0.35, 0.20), "RH": (-0.375, 0.065, -0.45, -0.50, 0.40)}
-DEAD_SPLAY = {"LF": 0.02, "LH": 0.02, "RF": -0.20, "RH": -0.18}
+DEAD_SPLAY = {"LF": 0.035, "LH": 0.035, "RF": -0.45, "RH": -0.47}
+DEAD_TAIL = 0.135  # how far the limp tail bends toward the ground, each bone
 
 
 def fall(t):
@@ -184,7 +185,7 @@ def fall(t):
     to("head", 0.02, lie)
     body["neck1"] += 0.04 * nose
     to("look", 0.0, give)
-    body["look"] = -0.16 * lie + 0.10 * thud
+    body["look"] = 0.03 * lie - 0.10 * thud  # the head lies on the ground; it bounces once
     body["jaw"] = 0.14 * lie
     ear = tuple(a * (1 - lie) + b * lie for a, b in zip((-0.20, -0.45), (-0.10, -0.20)))
     body["ear_L"] = body["ear_R"] = ear
@@ -212,7 +213,7 @@ def fall(t):
         back = turn.T
         body["tail_world"] = [back @ m for m in laid]
         fallen = smooth(0.35, 0.80, t)
-        body["tail_world"] = [m @ rig.rot_y(-0.30 * fallen * (i + 1)) for i, m in enumerate(body["tail_world"])]
+        body["tail_world"] = [m @ rig.rot_y(DEAD_TAIL * fallen * (i + 1)) for i, m in enumerate(body["tail_world"])]
     else:
         body["tail_world"] = tail_up(0.03 * wave(0.0, 1, 0.3))
     lids(body, smooth(0.55, 0.95, t))

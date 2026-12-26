@@ -19,8 +19,8 @@ IVORY = np.array((0.800, 0.745, 0.610))
 STAIN = np.array((0.470, 0.350, 0.200))
 HOOF = np.array((0.170, 0.145, 0.125))
 BRISTLE = np.array((0.560, 0.490, 0.400))
-MANE = np.array((0.190, 0.145, 0.112))
-MANE_TIP = np.array((0.380, 0.270, 0.170))
+MANE = np.array((0.150, 0.120, 0.100))
+MANE_TIP = np.array((0.300, 0.240, 0.180))
 
 # one look for each seed: how light, how much red dust, how much mud
 LOOKS = {11: ((1.00, 1.00, 1.00), 0.85, 0.75),
@@ -159,6 +159,7 @@ def paint(p, normal, part, seed):
     whisker = part == 9
     colour[whisker] = np.array((0.780, 0.730, 0.640)) * (1.0 + 0.12 * kit.noise(p[whisker] * 200.0, seed + 35))[:, None]
 
+    colour[part == 10] = MANE * (1.0 + 0.5 * kit.noise(p[part == 10] * 300.0, seed + 36))[:, None]
     tail = part == 5
     if tail.any():
         q = p[tail]
@@ -221,7 +222,7 @@ def paint(p, normal, part, seed):
     rough[lids] = 0.55
     rough[tusks] = 0.32
     rough[hooves] = 0.50
-    rough[mane | whisker] = 0.62
+    rough[mane | whisker | (part == 10)] = 0.62
 
     height = hair_height(p, normal, part)
     return np.clip(colour, 0, 1), np.clip(rough, 0.05, 1), height
@@ -236,7 +237,7 @@ def flow(p, normal, part):
     along = along + (down - along) * legs
     head = on_head(p)[:, None]
     along = along + (warthog.AXIS - along) * head
-    along[(part == 5) | (part == 8)] = down
+    along[(part == 5) | (part == 8) | (part == 10)] = down
     along -= normal * np.einsum("ij,ij->i", along, normal)[:, None]
     return along / np.maximum(np.linalg.norm(along, axis=1), 1e-6)[:, None]
 
@@ -261,8 +262,7 @@ def fur_length(p, normal, part):
         face *= kit.smooth(0.006, 0.014, kit.polyline(q, warthog.MOUTH)[0])
         long[head] = face
     long[part == 1] = 0.30
-    long[part == 8] = 0.8
-    long[part == 9] = 0
+    long[(part == 8) | (part == 9) | (part == 10)] = 0  # locks of their own: no fur shells on them
     tail = part == 5
     long[tail] = 0.12 + 0.85 * kit.smooth(0.31, 0.26, z[tail])
     for bare in (2, 3, 4, 6, 7):
@@ -286,7 +286,7 @@ def hair_height(p, normal, part):
     h = h * (1 - nose)
     h += (kit.noise(p * 220.0, 99) * 0.0003 - cracks(p, 170.0, 305, 0.18) * 0.0006) * nose
     h += warthog.relief(p) * (part == 0)
-    h[(part == 2) | (part == 6) | (part == 7) | (part == 9)] = 0
+    h[(part == 2) | (part == 6) | (part == 7) | (part == 9) | (part == 10)] = 0
     hooves = part == 3
     h[hooves] = kit.noise(p[hooves] * np.array((380, 380, 60)), 93) * 0.0003
     tusks = part == 4

@@ -13,8 +13,8 @@ from kit import Cone, Ell
 NAME = "warthog"
 LABEL = "common warthog"
 SOURCES = ["sculpt.py", "warthog.py", "warthog_coat.py", "warthog_motion.py"]
-PARTS = ["body", "ear", "eye", "hoof", "tusk", "tail", "lid", "rim", "mane", "whisker"]  # the skin first
-MID_DROPS = ("whisker",)
+PARTS = ["body", "ear", "eye", "hoof", "tusk", "tail", "lid", "rim", "mane", "whisker", "brush"]  # the skin first
+MID_DROPS = ("whisker", "brush")
 MID_WHOLE = {"mane": 3}  # one lock in three stays further off
 BUDGETS = {"near": 36000, "mid": 9000, "far": 900, "vfar": 150}
 TARGETS = {"near": 35900, "mid": 8900}
@@ -288,7 +288,7 @@ def mane(top):
         side = 1.0 if x > 0 else -1.0
         lay = rng.random()
         way = (side * (0.15 + 0.75 * lay * lay), -0.45 - 0.5 * rng.random(), 0.95 - 0.55 * lay)
-        out.append(lock(np.array((x, y, z - 0.008)), way, long, 0.0036, long * (0.20 + 0.55 * lay)))
+        out.append(lock(np.array((x, y, z - 0.008)), way, long, 0.0030, long * (0.20 + 0.55 * lay)))
     return out
 
 
@@ -469,7 +469,7 @@ def parts(mid, top):
         out += [("whisker",) + f for f in whiskers(side)]
     out += [("mane",) + f for f in mane(top)]
     out.append(("tail",) + tail(30, 12))
-    out += [("tail",) + f for f in brush()]
+    out += [("brush",) + f for f in brush()]
     return out
 
 
@@ -486,7 +486,7 @@ def weigh(part, at):
     if part == "hoof":
         front = "f" if y > -0.08 else "h"
         return [(("pastern_" if z > 0.058 or (z > 0.036 and y < (0.17 if front == "f" else -0.41)) else "hoof_") + front + side, 1.0)]
-    if part == "tail":
+    if part in ("tail", "brush"):
         z1, z2, z3 = TAIL[0][2], TAIL[1][2], TAIL[2][2]
         a = float(kit.smooth(-0.475, -0.505, y))  # all that shows is the tail's own, so that it stands up whole
         b = float(kit.smooth(z2 + 0.04, z2 - 0.04, z))
@@ -515,6 +515,7 @@ def dense_places(verts):
 
 def measure(v, no_tail):
     trunk = v[(v[:, 1] > 0.02) & (v[:, 1] < 0.22) & (np.abs(v[:, 0]) > 0.03) & (np.abs(v[:, 0]) < 0.06)]  # beside the mane
+    trunk = trunk[np.abs(kit.distance(trunk, masses())) < 0.012]  # the skin, not the locks over it
     nose = v[(v[:, 1] > 0.62) & (np.abs(v[:, 0]) < 0.04)]
     return {"shoulder_height": float(trunk[:, 2].max()) + 0.012,
             "body_length": float(no_tail[:, 1].max() - no_tail[:, 1].min()),
