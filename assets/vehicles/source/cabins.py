@@ -40,7 +40,8 @@ SALOON = dict(
     firewall=-0.93, rear=1.30, back_of_glass=1.72,
     cowl=0.08, slim=0.045, headlining_from=-0.10, trim_inside=0.016,
     # the foot and head of the screen's posts, inside this body's glass
-    posts=(((.722, .905, -.89), (.757, .905, -.699)), ((.532, 1.355, -.119), (.578, 1.358, -.083))),
+    posts=(((.722, .905, -.93), (.757, .905, -.87)), ((.532, 1.355, -.24), (.580, 1.358, -.19))),
+    slim_top=0.37,
     # the dashboard: (z, y) of its top from the screen back to the driver, then down the face
     dash=dict(front=(-1.07, 0.905), crest=(-0.74, 0.945), lip=(-0.655, 0.915), knee=(-0.66, 0.68), foot=(-0.80, 0.55), half=0.80),
     wheel=dict(at=(0.40, 0.795, -0.42), radius=0.178, tilt=0.38),
@@ -306,7 +307,7 @@ class Shell:
             low_front, high_front = c["windows"][0][:2]
             y0, y1 = b.section(low_front)[7][1], b.section(high_front)[9][1]
             b.cut("side", [(low_front - spec["slim"], y0 + 0.02), (low_front + 0.02, y0 + 0.02), (high_front + 0.02, y1 - 0.01),
-                           (high_front - spec["slim"], y1 - 0.01)], "glass", sides=(1, -1))
+                           (high_front - spec.get("slim_top", spec["slim"]), y1 - 0.01)], "glass", sides=(1, -1))
         if spec["cowl"] > 0.0:
             # the foot of the screen a little further forward, so that the cowl hides less road
             foot = c["screen"][0]

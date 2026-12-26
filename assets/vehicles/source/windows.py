@@ -22,7 +22,8 @@ class Side:
         (lf, hf, hr, lr), (lf2, hf2, hr2, lr2) = self.c["windows"]
         slim = self.spec["slim"]
         # each opening: its bottom front, top front, top rear and bottom rear corners' z
-        self.front = (lf - slim, hf - slim, hr, lr)
+        # the head of the screen's post may stand further forward than its foot, seen from inside
+        self.front = (lf - slim, hf - self.spec.get("slim_top", slim), hr, lr)
         self.rear = (lf2, hf2, hr2, lr2)
         # where the trim of the rear pillar ends, at the roof and at the sill
         screen = self.c.get("rear_screen")
