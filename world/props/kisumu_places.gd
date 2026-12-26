@@ -463,7 +463,7 @@ func _build_club_front(root: Node3D, map: CityMap) -> void:
 
 	# Menu board: half as many words, twice the size, bold and readable from across the street.
 	var mx: float = 3.55
-	var mz: float = 15.1
+	var mz: float = 14.1
 	var my: float = local_ground.call(mx, mz)
 	var m_basis := Basis(Vector3.UP, -0.35)
 	_add_box(tools, Vector3(mx, my + 0.56, mz), Vector3(0.98, 1.12, 0.08), mat_wood, m_basis)
@@ -477,10 +477,11 @@ func _build_club_front(root: Node3D, map: CityMap) -> void:
 			"6 PM LIVE", "DRUMS",
 			Color(0.86, 0.34, 0.12), Color(0.98, 0.95, 0.84), Color(0.10, 0.18, 0.24), 26)
 
-	# Two daytime patio tables with umbrellas and legged chairs flanking the swept path.
+	# Two daytime patio tables with umbrellas and legged chairs on both sides of the gate.
 	for i: int in 2:
-		var tx: float = -4.6 if i == 0 else 5.2
-		var tz: float = 16.4
+		# Between the palms at the wall: cars arrive along the road, whose edge is at z = 14.8.
+		var tx: float = -9.8 if i == 0 else 9.8
+		var tz: float = 13.1
 		var ty: float = local_ground.call(tx, tz)
 		_add_cyl(tools, Vector3(tx, ty - 0.15, tz), Vector3(tx, ty + 0.74, tz), 0.045, mat_dark)
 		_add_cyl(tools, Vector3(tx, ty + 0.72, tz), Vector3(tx, ty + 0.76, tz), 0.62, mat_wood, 14)

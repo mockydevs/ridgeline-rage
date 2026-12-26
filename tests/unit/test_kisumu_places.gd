@@ -112,3 +112,25 @@ func test_not_built_outside_kisumu() -> void:
 	await physics_steps(2)
 	check(l.map.get_node_or_null(^"KisumuPlaces") == null, "KisumuPlaces absent on mbita")
 	l.free()
+
+
+func test_nothing_solid_stands_in_the_road() -> void:
+	var l: LakeSession = _make_kisumu()
+	await physics_steps(4)
+	var places: Node = l.map.get_node_or_null(^"KisumuPlaces")
+	check(places != null, "places in Kisumu")
+	var shapes: Array[Node] = places.find_children("*", "CollisionShape3D", true, false) if places != null else []
+	check(shapes.size() > 10, "places with solid things, %d" % shapes.size())
+	for node: Node in shapes:
+		var shape: CollisionShape3D = node
+		var half: Vector3 = (shape.shape as BoxShape3D).size * 0.5
+		# Round its foot, every quarter of a side.
+		for n: int in 16:
+			var along: float = (n % 4) * 0.5 - 1.0
+			var foot: Vector2 = [Vector2(along, -1.0), Vector2(1.0, along), Vector2(-along, 1.0), Vector2(-1.0, -along)][n / 4]
+			var at: Vector3 = shape.global_transform * Vector3(foot.x * half.x, 0.0, foot.y * half.z)
+			var room: float = l.map.road_clearance(at)
+			if room <= 0.0:
+				check(false, "%s of %s stands %.2f m in the road" % [half * 2.0, shape.global_position, -room])
+				break
+	l.free()
