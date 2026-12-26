@@ -23,6 +23,7 @@ sys.path.insert(0, HERE)
 sys.dont_write_bytecode = True
 
 import cabins  # noqa: E402
+import kit  # noqa: E402
 from cabins import Part, RIM, V  # noqa: E402
 
 PEOPLE = sys.argv[sys.argv.index("--") + 1] if "--" in sys.argv else os.path.join(HERE, "..", "..", "people")
@@ -100,12 +101,12 @@ def swung(p, back=False):
 
 
 def lay_thumb(bones, centre):
-    """The thumb along the near side of the rim, pointing up it."""
+    """The thumb hooked round the near side of the rim, its tip over the inner edge."""
     names = ["Right" + n for n in THUMB]
     head = bones[names[0]][0]
-    a = math.radians(128)
+    a = math.radians(158)
     goal = centre + swung(V(math.cos(a) * (CLOSED + 0.002), 0.0, math.sin(a) * (CLOSED + 0.002)), True)
-    goal.y = head.y + 0.055
+    goal.y = head.y + 0.024
     rng = random.Random(4)
 
     def turns(q):
@@ -118,16 +119,24 @@ def lay_thumb(bones, centre):
         total = (pts[3] - goal).length_squared * 4.0
         for p in (pts[2], (pts[2] + pts[3]) / 2):
             total += (off_axis(p, centre) - CLOSED - 0.003) ** 2
-        return total + sum(v * v for v in q) * 0.00004
+        # neither joint rises over the tip: the thumb goes round the rim, it does not point up
+        for p in pts[1:3]:
+            total += max(0.0, p.y - goal.y) ** 2 * 3.0
+        return total + sum(v * v for v in q) * 0.00002
 
     best = [0.0] * 7
     score = miss(best)
     for step in range(6000):
         size = 0.5 * (1.0 - step / 6000) + 0.02
-        trial = [max(-1.0, min(1.0, v + rng.gauss(0.0, size) * (rng.random() < 0.4))) for v in best]
+        trial = [max(-m, min(m, v + rng.gauss(0.0, size) * (rng.random() < 0.4))) for v, m in zip(best, (0.95,) * 3 + (1.25,) * 4)]
         s = miss(trial)
         if s < score:
             best, score = trial, s
+    for p in joints(bones, names, chain(bones, names, turns(best))):
+        q = swung(p - centre)
+        print("BUILT thumb x %.3f y %.3f z %.3f off %.3f" % (q.x, q.y, q.z, off_axis(p, centre)))
+    q = swung(goal - centre)
+    print("BUILT thumb goal %.3f %.3f %.3f turns %s" % (q.x, q.y, q.z, [round(v, 2) for v in best]))
     return chain(bones, names, turns(best))
 
 
@@ -136,10 +145,11 @@ def dominant(weight):
 
 
 def cut(faces, keep, verts, weights, place, mat="skin:skin"):
-    """The faces whose corners all pass `keep`, their points moved by `place(index)`."""
+    """The faces of which a corner passes `keep`, their points moved by `place(index)`, which also draws
+    those beyond the cut back onto it, so that the edge is even."""
     out, index = Part(), {}
     for ids, uvs in faces:
-        if not all(keep(i) for i in ids):
+        if not any(keep(i) for i in ids):
             continue
         for i in ids:
             if i not in index:
@@ -176,24 +186,35 @@ def hand_and_arm(path):
         moves.update(close_finger(bones, finger, centre))
     moves.update(lay_thumb(bones, centre))
 
+    def drawn_in(p, t, most):
+        """Nearer to the bone by up to `most` as t goes to 1: one end slips into the other."""
+        f = 1.0 - most * cabins.ease(t)
+        return V(p.x, wrist.y + (p.y - wrist.y) * f, wrist.z + (p.z - wrist.z) * f)
+
+    back = wrist.x - 0.014  # where the hand's skin ends, inside the forearm
+
     def posed(i):
-        p = verts[i]
+        p = verts[i].copy()
+        p.x = max(p.x, back)
+        p = drawn_in(p, (wrist.x + 0.006 - p.x) / 0.020, 0.30)
         q = V(0, 0, 0)
         for bone, w in weights[i].items():
             q += (moves[bone] @ p if bone in moves else p) * w
+        # the skin of the wrist stays where it is, however far the thumb goes
+        q = p.lerp(q, cabins.ease((p.x - wrist.x) / 0.034))
         return swung(q - centre)
 
     def of_hand(i):
-        d = dominant(weights[i])
-        return d.startswith("Right") and (any(k in d for k in ("Hand", "Index", "Middle", "Ring", "Little", "Thumb"))
-                                          or d == "RightLowerArm" and verts[i].x > wrist.x - 0.032)
+        return dominant(weights[i]).startswith("Right") and verts[i].x > back
 
     hand = cut(faces, of_hand, verts, weights, posed)
     # the forearm: along -Z from the elbow, its end a little inside the hand
     stretch = FORE / (wrist.x - elbow.x)
 
     def along(i):
-        p = verts[i] - elbow
+        p = verts[i].copy()
+        p.x = min(max(p.x, elbow.x + 0.015), wrist.x + PAST)
+        p = drawn_in(p, (p.x - wrist.x - 0.002) / (PAST - 0.002), 0.25) - elbow
         return V(-p.y, p.z, -p.x * stretch)
 
     def of_arm(i):
@@ -206,10 +227,11 @@ def hand_and_arm(path):
     far = [p for p in fore.verts if -0.10 < p.z < -0.07]
     radius = max(math.hypot(p.x - 0.0, p.y) for p in far) + 0.009
     mid = V(sum(p.x for p in far) / len(far), sum(p.y for p in far) / len(far), 0)
-    cabins.tube(fore, [tuple(mid + V(0, 0, z)) for z in (0.0, -0.04, -0.085)], [radius + 0.006, radius + 0.003, radius],
-                cabins.soft("sleeve"), 16)
-    for z, r, thick in ((-0.070, radius, 0.0065), (-0.086, radius - 0.001, 0.0055)):
-        cabins.ring(fore, tuple(mid + V(0, 0, z)), r, thick, cabins.soft("cuff"), around=18, sides=7)
+    print("BUILT sleeve radius %.4f" % radius)
+    cabins.cloth(fore, mid, 0.012, -0.085, lambda t: radius + 0.002 - 0.001 * t, "sleeve", lambda t: 0.0026 * (1 - 0.6 * t), rows=20)
+    # turned up twice, the edge of each turn rolled
+    for z, r, thick in ((-0.060, radius + 0.0015, 0.0052), (-0.071, radius + 0.0022, 0.0062), (-0.083, radius + 0.0016, 0.0056)):
+        cabins.ring(fore, tuple(mid + V(0, 0, z)), r, thick, cabins.soft("cuff"), around=36, sides=10)
     # a band where hand and forearm meet: a watch on one wrist, beads on the other
     # up the arm from the joint, clear of where the hand overlaps it, and lying on the skin itself
     z = -FORE + 0.040
@@ -261,6 +283,7 @@ def hand_and_arm(path):
 
 
 def main():
+    kit.TINY = 1e-10
     path = os.path.join(cabins.OUT, "hands.glb")
     made, wrists = [], {}
     for body in BODIES:

@@ -21,6 +21,8 @@ var right: bool = false
 var braking: bool = false ## as shown
 var reversing: bool = false ## as shown
 var cabin: CarCabin ## while the view is from inside, else null
+var _kept: CarCabin ## the same, waiting outside the tree for the next look inside
+var _kept_for: Array = [] ## the lamps, skin and body it was built with
 var people: bool = true ## the driver sits in it; a car's passengers are never shown
 var driver: CarDriver ## the person at the wheel; the flat one of the model shows without it
 var door_open: float = 0.0 ## the driver's door: 0 shut, 1 open
@@ -57,9 +59,6 @@ func build(car: Car) -> void:
 	var model: Node3D = (load(path) as PackedScene).instantiate()
 	add_child(model)
 	_model = model
-	# Loaded with the car: the first look inside must not stall the drive.
-	if CarCabin.has(car.spec.model):
-		CarCabin.scene_of(car.spec.model)
 	wheels.clear()
 	_rest.clear()
 	_lamps = {&"light_front": [], &"light_brake": [], &"light_turn_L": [], &"light_turn_R": []}
@@ -300,8 +299,20 @@ static func swing(t: float, shutting: bool = false) -> float:
 	return 1.0 - 0.07 * sin(PI * (t - 0.75) / 0.25)
 
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE:
+		_let_go()
+
+
+func _let_go() -> void:
+	if is_instance_valid(_kept):
+		_kept.free()
+	_kept = null
+
+
 ## The body as seen from outside gives way to the cabin, which brings its own shell, or comes back.
-## The wheels stay.
+## The wheels stay. The cabin is built once and then kept: building it anew at each look would stall
+## the drive.
 func set_inside(on: bool, lamps: CarLamps = null, skin: Color = Color(0.3, 0.2, 0.15),
 		body: String = "man") -> void:
 	on = on and CarCabin.has(_car.spec.model)
@@ -311,12 +322,20 @@ func set_inside(on: bool, lamps: CarLamps = null, skin: Color = Color(0.3, 0.2, 
 		if node.name == &"Body" or node == _door or String(node.name).begins_with("Body_LOD"):
 			(node as MeshInstance3D).visible = not on
 	if on:
-		cabin = CarCabin.new()
-		add_child(cabin)
-		cabin.build(_car, lamps, skin, body)
+		if _kept != null and _kept_for == [lamps, skin, body]:
+			cabin = _kept
+			_kept = null
+			add_child(cabin)
+			cabin.wake()
+		else:
+			_let_go()
+			cabin = CarCabin.new()
+			add_child(cabin)
+			cabin.build(_car, lamps, skin, body)
+			_kept_for = [lamps, skin, body]
 		cabin.set_door(door_open)
 	else:
 		remove_child(cabin)
-		cabin.queue_free()
+		_kept = cabin
 		cabin = null
 	set_people(people)
