@@ -499,6 +499,9 @@ func _is_open(at: Vector2, margin: float, landing: bool, own: int = -1) -> bool:
 
 ## A stall that looks to `face`, if there is room for it and for those who buy.
 func _set_stall(at: Vector2, face: Vector2, own: int, landing: bool) -> void:
+	# Most places that will not do are found out here, before the dearer looking.
+	if not _is_open(at, 0.15, landing, own):
+		return
 	if not landing:
 		face = _keep.unlike(at, face, stalls)
 	var along: Vector2 = face.orthogonal() * MarketStall.SIZE.x * 0.5

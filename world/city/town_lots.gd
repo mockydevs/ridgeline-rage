@@ -29,12 +29,17 @@ var _steps: Array[Callable] = [] # what is left to do of the last piece, one a f
 var _materials: Array[Material] = [] # all but iron, iron, wires, leaves
 var _crops: Array[ArrayMesh] = []
 var _random := RandomNumberGenerator.new()
+var _tables: Dictionary = {} # Vector2i (4 m) -> true where a stall stands near
 
 
 ## Before the trees of the open ground are planted, which then keep off the plots.
 func setup(map: CityMap, yards: TownYards) -> void:
 	_map = map
 	_yards = yards
+	for stall: Transform3D in yards.stalls:
+		for x: int in [-1, 0, 1]:
+			for z: int in [-1, 0, 1]:
+				_tables[Vector2i(floori(stall.origin.x / 4.0) + x, floori(stall.origin.z / 4.0) + z)] = true
 	name = "Lots"
 	var streets: Array = map.streets()
 	for index: int in streets.size():
@@ -221,6 +226,8 @@ func _line_poles(street: Dictionary) -> void:
 func _pole_fits(at: Vector2) -> bool:
 	if not _yards.is_free(at, 0.35) or at.distance_to(_yards._landing) < LANDING * 0.5 or _map.is_levelled(at) or _map.keep_clear().in_the_way(at, 0.2) or _map.keep_clear().on_island(at):
 		return false
+	if not _tables.has(Vector2i(floori(at.x / 4.0), floori(at.y / 4.0))):
+		return true
 	return not _yards.stalls.any(func(stall: Transform3D) -> bool: return Vector2(stall.origin.x, stall.origin.z).distance_squared_to(at) < 3.6)
 
 
