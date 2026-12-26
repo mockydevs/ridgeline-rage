@@ -12,6 +12,7 @@ signal killed(at: Vector3, seen_by: int)
 const MOST: int = 300
 const ROOM: float = 4.0 ## m of pavement for each of them, at least
 const CROWD: float = 2.2 ## m of one pavement for each on it, at least
+const PIER_ROOM: float = 7.5 ## m, the same on a pier
 const NEAR: float = 115.0 ## m within which they are
 const GONE: float = 140.0
 const UNSEEN: float = 70.0 ## m nearer than which nobody appears before the viewer's eyes
@@ -319,7 +320,7 @@ func gather(eye: Vector3, at_once: bool = false) -> void:
 			return
 		var place: Array = places[_random.randi() % places.size()]
 		# No more on one pavement than have room there, though all others round here are empty.
-		if _random.randf() > _busy[place[0]] or on[place[0]] * CROWD > ways[place[0]].size() * STEP:
+		if _random.randf() > _busy[place[0]] or on[place[0]] * (CROWD if place[0] < _pier_from else PIER_ROOM) > ways[place[0]].size() * STEP:
 			continue
 		var at: Vector3 = ways[place[0]][place[1]]
 		var away: float = at.distance_to(here)
@@ -382,10 +383,11 @@ func _add(way: int, along: float, ahead: float, pace: float, aside: float) -> vo
 	counts.resize(LOOKS.size())
 	var here: Vector3 = ways[way][clampi(int(along / STEP), 0, ways[way].size() - 1)]
 	for walker: Passer in walkers:
-		counts[walker.look] += 1 if walker.at.distance_squared_to(here) > 400.0 else 12
+		var gap: float = walker.at.distance_squared_to(here)
+		counts[walker.look] += 1 if gap > 400.0 else (12 if gap > 80.0 else 60)
 	# Whoever is seen least, or nearly: no two alike side by side.
 	var look: int = _random.randi() % LOOKS.size()
-	for n: int in 4:
+	for n: int in 9:
 		var other: int = _random.randi() % LOOKS.size()
 		if counts[other] < counts[look]:
 			look = other
