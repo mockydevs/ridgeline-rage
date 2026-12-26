@@ -73,6 +73,10 @@ static func _inside(at: Rect2i) -> Rect2:
 	return Rect2((Vector2(at.position) + Vector2(3, 3)) / SIDE, (Vector2(at.size) - Vector2(6, 6)) / SIDE)
 
 
+## Where a fried tilapia was slashed before it went into the oil, along u.
+const CUTS: Array[float] = [-0.26, -0.03, 0.20, 0.43]
+
+
 ## Half the height of a tilapia at u, which is -1 at the snout and 1 where the tail ends, as a part
 ## of half its greatest height. The tail fin is not in it beyond the narrow part before it.
 static func fish_half(u: float) -> float:

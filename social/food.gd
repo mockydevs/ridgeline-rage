@@ -20,6 +20,9 @@ const SERVED: Array[StringName] = [&"kachumbari", &"ugali", &"omena", &"tilapia"
 const SKINS: Dictionary = {&"tomato": &"tomato", &"orange": &"orange", &"mango": &"mango", &"maize": &"roast", &"tilapia": &"fried"}
 
 
+static var _cooked: StandardMaterial3D
+
+
 ## One material for all food: what has no places in the picture looks at its white corner.
 static func paint() -> StandardMaterial3D:
 	return MarketAtlas.goods_material()
@@ -38,9 +41,9 @@ static func sounds(what: StringName) -> String:
 	return "crisp" if what in [&"maize", &"omena", &"kachumbari"] else "soft"
 
 
-## How what is on a dish lies in it: a fish on its side.
-static func lies(what: StringName) -> Transform3D:
-	return Transform3D(Basis(Vector3.RIGHT, -PI / 2.0).scaled(Vector3.ONE * 0.88), Vector3(0.0, 0.026, 0.0)) if what == &"tilapia" else Transform3D.IDENTITY
+## How what is on a dish lies in it.
+static func lies(_what: StringName) -> Transform3D:
+	return Transform3D.IDENTITY
 
 
 ## Where along X the n-th bite goes in.
@@ -131,7 +134,7 @@ static func _side(at: Vector3, size: Vector3) -> Vector2:
 
 
 ## Back fin, belly fin, tail and the two at the sides: flat, with ragged edges.
-static func _fins(tool: SurfaceTool, size: Vector3, picture: Rect2, fine: int) -> void:
+static func _fins(tool: SurfaceTool, size: Vector3, picture: Rect2, fine: int, sides: Array[float] = [-1.0, 1.0]) -> void:
 	var sheet: Callable = func(columns: int, rows: int, shape: Callable) -> void:
 		for column: int in columns:
 			for row: int in rows:
@@ -150,7 +153,7 @@ static func _fins(tool: SurfaceTool, size: Vector3, picture: Rect2, fine: int) -
 	sheet.call(2, 4, func(s: float, v: float, _n: int) -> Vector3:
 		var w: float = v * 2.0 - 1.0
 		return Vector3(lerpf(0.62, 1.0 - 0.12 * (1.0 - absf(w)), s), w * lerpf(0.20, 0.98, s), 0.0))
-	for way: float in [-1.0, 1.0]:
+	for way: float in sides:
 		sheet.call(2, 1, func(s: float, v: float, _n: int) -> Vector3:
 			return Vector3(lerpf(-0.42, -0.08, s), lerpf(-0.18, -0.55, s) - v * 0.28 * sin(PI * clampf(s, 0.1, 0.9)), way * (1.02 + 0.45 * s)))
 
@@ -205,6 +208,9 @@ static func dish(what: StringName) -> ArrayMesh:
 			_turned(tool, [Vector2(0.0, 0.0), Vector2(0.030, 0.0), Vector2(0.040, 0.085)], Color(0.90, 0.91, 0.92))
 		&"omena":
 			_turned(tool, [Vector2(0.004, -0.03), Vector2(0.045, 0.075), Vector2(0.050, 0.085)], Color(0.80, 0.77, 0.68))
+		&"tilapia":
+			# Brown paper, folded up at its edges.
+			_turned(tool, [Vector2(0.0, 0.004), Vector2(0.062, 0.005), Vector2(0.092, 0.024), Vector2(0.100, 0.021)], Color(0.60, 0.46, 0.30))
 		_:
 			_turned(tool, [Vector2(0.0, 0.004), Vector2(0.07, 0.004), Vector2(0.105, 0.020), Vector2(0.108, 0.018)], Color(0.30, 0.47, 0.62))
 	tool.generate_normals()
@@ -213,8 +219,6 @@ static func dish(what: StringName) -> ArrayMesh:
 
 ## What lies on it, as a mesh whose foot is at the origin; `eaten`: bites of it.
 static func heap(what: StringName, eaten: int) -> ArrayMesh:
-	if what == &"tilapia":
-		return whole(what, eaten)
 	if what == &"clothes":
 		eaten = BITES # nothing lies on them
 	var left: float = 1.0 - float(eaten) / BITES
@@ -230,6 +234,12 @@ static func heap(what: StringName, eaten: int) -> ArrayMesh:
 			&"kachumbari":
 				_lump(tool, Vector3(cos(turn) * ring * 0.030, 0.068 + 0.016 * (1.0 - ring), sin(turn) * ring * 0.030), Vector3(0.007, 0.005, 0.006),
 					[Color(0.78, 0.14, 0.08), Color(0.78, 0.14, 0.08), Color(0.72, 0.45, 0.62), Color(0.22, 0.48, 0.14)][n % 4], turn)
+			&"tilapia":
+				# To take away it is broken into pieces: crust above, white flesh where it broke.
+				if n % 5 == 0:
+					var piece := Vector3(cos(turn) * ring * 0.050, 0.016 + 0.012 * (1.0 - ring), sin(turn) * ring * 0.040)
+					_lump(tool, piece, Vector3(0.023, 0.008, 0.015), Color(0.90, 0.83, 0.70), turn)
+					_lump(tool, piece + Vector3(0.0, 0.004, 0.0), Vector3(0.0235, 0.0075, 0.0155), Color(0.42, 0.20, 0.05).lightened(chance.randf() * 0.12), turn + 0.1)
 			&"omena":
 				_lump(tool, Vector3(cos(turn) * ring * 0.032, 0.078 + 0.018 * (1.0 - ring), sin(turn) * ring * 0.032), Vector3(0.022, 0.0035, 0.004),
 					Color(0.62, 0.48, 0.28).darkened(chance.randf() * 0.35), turn)
@@ -283,3 +293,46 @@ static func _turned(tool: SurfaceTool, line: Array[Vector2], colour: Color) -> v
 			for step: Vector2i in [Vector2i(0, 0), Vector2i(1, 1), Vector2i(1, 0), Vector2i(0, 0), Vector2i(0, 1), Vector2i(1, 1)]:
 				var at: Vector2 = line[n + step.x]
 				tool.add_vertex(Vector3(at.x, at.y, 0.0).rotated(Vector3.UP, TAU * (part + step.y) / 24.0))
+
+
+const MOUTHFULS: int = 4 ## for which a plate at a table has its own look, and one when it is empty
+## The middle of the two plates of a meal, which the origin lies between; whoever eats sits at +Z.
+const FISH_PLATE := Vector3(0.118, 0.0, 0.0)
+const UGALI_PLATE := Vector3(-0.170, 0.0, 0.01)
+const MEALS: String = "res://assets/meal/meal" ## made by assets/market/source/meal.py
+
+static var _meals: Dictionary = {} # name -> its mesh
+
+
+## A fried tilapia on its side, its foot at the origin and its head to -X.
+static func fried_fish() -> Mesh:
+	return served(&"fish")
+
+
+## Two plates of enamel on a table: the fish with tomato, onion and lime, and ugali with greens.
+## gone: 0 to MOUTHFULS.
+static func table_meal(what: StringName, gone: int) -> Mesh:
+	return served("%s_%d" % [&"omena" if what == &"omena" else &"tilapia", gone])
+
+
+static func served(called: StringName) -> Mesh:
+	if _meals.is_empty():
+		var all: Node = (MarketAtlas.fetch(MEALS + ".glb") as PackedScene).instantiate()
+		for part: MeshInstance3D in all.find_children("*", "MeshInstance3D", true, false):
+			_meals[part.name] = part.mesh
+		all.free()
+	return _meals[called]
+
+
+## The one picture of all that is on the plates.
+static func cooked() -> StandardMaterial3D:
+	if _cooked == null:
+		_cooked = StandardMaterial3D.new()
+		_cooked.albedo_texture = MarketAtlas.fetch(MEALS + "_colour.webp")
+		_cooked.normal_enabled = true
+		_cooked.normal_texture = MarketAtlas.fetch(MEALS + "_normal.webp")
+		_cooked.roughness_texture = MarketAtlas.fetch(MEALS + "_rough.webp")
+		_cooked.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_RED
+		_cooked.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+		_cooked.cull_mode = BaseMaterial3D.CULL_DISABLED
+	return _cooked

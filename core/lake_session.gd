@@ -458,6 +458,7 @@ func _load_place(id: StringName) -> void:
 	talk = null
 	trade = null
 	folk = Townsfolk.new()
+	EatingPlace.put_on(map, id)
 	add_child(folk)
 	var company: Array[Townsfolk.Spot] = _standing_spots()
 	var at := PackedVector3Array()
