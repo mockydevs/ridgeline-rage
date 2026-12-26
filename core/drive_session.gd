@@ -112,7 +112,11 @@ func _ready() -> void:
 
 	car = Car.new()
 	car.name = "Car"
-	car.setup(CarSpec.of(car_id))
+	var selected := CarSpec.of(car_id)
+	if profile != null and profile.fleet.has(car_id):
+		selected = selected.duplicate() as CarSpec
+		selected.cab_finish = profile.fleet[car_id]
+	car.setup(selected)
 	car.ground = map
 	car.input = player_input.car_input
 	# Traffic and the plants know a bike by this: they see, brake for and make room for the car too.

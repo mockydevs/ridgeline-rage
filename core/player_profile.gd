@@ -26,6 +26,10 @@ var rival_skill: StringName = &"normal"
 var time: StringName = TimeOfDay.DAY
 ## What to travel in: MOTORBIKE, or the id of a car.
 var vehicle: StringName = MOTORBIKE
+# The truck budget is independent of bike builds. A trade returns the full
+# price, so derive the available balance from ownership instead of saving it twice.
+const TRUCK_BUDGET := 7500000
+var fleet: Dictionary[StringName, int] = {} # owned truck -> interior finish
 var car_view: int = 0 ## DriveSession.View last chosen
 var place: StringName = &"" ## where in the open world the player was last; empty before the first journey
 var has_ridden_choice: bool = false ## false until a map has been chosen: a menu then offers its own
@@ -77,12 +81,38 @@ func save_to(p_path: String = DEFAULT_PATH) -> bool:
 	return DirAccess.rename_absolute(temp, p_path) == OK
 
 
+func truck_balance() -> int:
+	var balance := TRUCK_BUDGET
+	for id in fleet:
+		balance -= CarSpec.PRICES[id]
+	return balance
+
+
+func change_truck(id: StringName, finish: int) -> bool:
+	if id not in CarSpec.TRUCKS or finish < -1 or finish >= CarSpec.FINISHES.size():
+		return false
+	var old := fleet.duplicate()
+	if finish == -1:
+		if not fleet.erase(id):
+			return false
+	else:
+		if not fleet.has(id) and truck_balance() < CarSpec.PRICES[id]:
+			return false
+		fleet[id] = finish
+	if not path.is_empty() and not save_to(path):
+		fleet = old
+		return false
+	return true
+
+
 func _to_data() -> Dictionary:
 	var saved: Dictionary = {}
 	for id: StringName in builds:
 		saved[String(id)] = builds[id].to_dict()
 	var data: Dictionary = {"version": VERSION, "selected": String(selected), "assist": assist,
 			"rider": _clean(rider, 0), "builds": saved, "names": names.to_dict()}
+	if not fleet.is_empty():
+		data["fleet"] = fleet.duplicate()
 	if place != &"":
 		data["place"] = String(place)
 	if has_ridden_choice:
@@ -96,6 +126,13 @@ func _to_data() -> Dictionary:
 
 
 func _apply(data: Dictionary) -> void:
+	var trucks: Variant = data.get("fleet")
+	if trucks is Dictionary:
+		for id in CarSpec.TRUCKS:
+			var finish: Variant = trucks.get(String(id))
+			if (finish is int or finish is float) and finish >= 0 and finish < CarSpec.FINISHES.size() \
+					and finish == int(finish) and truck_balance() >= CarSpec.PRICES[id]:
+				fleet[id] = int(finish)
 	var saved: Variant = data.get("builds")
 	if saved is Dictionary:
 		# Looked up by catalog id, so junk keys cost nothing.

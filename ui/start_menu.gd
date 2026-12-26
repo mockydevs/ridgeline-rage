@@ -17,6 +17,7 @@ var map_id: StringName = MapCatalog.MAI_MAHIU
 var mode: StringName = &"free"
 var skill: StringName = &"normal"
 var time: StringName = TimeOfDay.DAY
+var profile: PlayerProfile
 var vehicle: StringName = PlayerProfile.MOTORBIKE
 
 var vehicle_buttons: Dictionary[StringName, Button] = {}
@@ -110,7 +111,7 @@ func _ready() -> void:
 	race_button = _action(column, "Race three rivals")
 	race_button.pressed.connect(_ride.bind(&"race"))
 	garage_button = _action(column, "Garage: choose your bike")
-	garage_button.pressed.connect(func() -> void: garage_requested.emit())
+	garage_button.pressed.connect(_open_garage)
 	names_button = _action(column, "Rider and names")
 	names_button.pressed.connect(func() -> void: names_requested.emit())
 	graphics_button = _action(column, "Graphics")
@@ -161,8 +162,11 @@ func _choose_vehicle(id: StringName) -> void:
 	for node: Control in _rivals:
 		node.visible = bike
 	race_button.visible = bike
-	garage_button.visible = bike
+	garage_button.visible = bike or id in CarSpec.TRUCKS
+	garage_button.text = "Garage: choose your bike" if bike else "Truck shop & garage"
 	free_button.text = "Free ride" if bike else "Drive"
+	if id in CarSpec.TRUCKS and profile != null and not profile.fleet.has(id):
+		free_button.text = "Test drive"
 	# By geometry alone the keys would jump over this row.
 	explore_button.focus_neighbor_bottom = explore_button.get_path_to(vehicle_buttons[id])
 	var row: Array[Button] = []
@@ -205,3 +209,18 @@ func _action(column: VBoxContainer, text: String) -> Button:
 	button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	column.add_child(button)
 	return button
+
+
+func _open_garage() -> void:
+	if vehicle == PlayerProfile.MOTORBIKE:
+		garage_requested.emit()
+		return
+	if profile == null:
+		return
+	var shop := preload("res://ui/garage/truck_shop.gd").new()
+	add_child(shop)
+	shop.chosen.connect(func(id: StringName) -> void:
+		vehicle_buttons[id].set_pressed_no_signal(true)
+		_choose_vehicle(id)
+		free_button.grab_focus())
+	shop.open_for(profile, vehicle)

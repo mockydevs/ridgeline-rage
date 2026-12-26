@@ -80,3 +80,21 @@ func test_all_truck_instruments() -> void:
 		check(cab.mirrors[0].size == CarCabin.MIRROR_LARGE, "enlarged reversing camera")
 		view.set_inside(false)
 		rig.close()
+
+
+func test_fleet_budget_and_persistence() -> void:
+	var path := "user://test_truck_trade.json"
+	var owner := PlayerProfile.new()
+	owner.path = path
+	check(owner.change_truck(&"city_180", 0), "purchase city")
+	check(owner.change_truck(&"beba_240", 2), "purchase touring truck")
+	check(not owner.change_truck(&"rift_320", 0), "no overdraft")
+	check(owner.truck_balance() == 1250000, "remaining budget")
+	var saved := PlayerProfile.load_from(path)
+	check(saved.fleet.get(&"beba_240") == 2, "saved upholstery")
+	check(saved.change_truck(&"beba_240", -1), "trade in touring truck")
+	check(not saved.change_truck(&"beba_240", -1), "cannot trade the same truck twice")
+	check(saved.change_truck(&"city_180", -1), "return city")
+	check(saved.truck_balance() == PlayerProfile.TRUCK_BUDGET, "full refund")
+	check(saved.change_truck(&"rift_320", 1), "exchange for executive truck")
+	check(PlayerProfile.load_from(path).truck_balance() == 1600000, "trade persisted")

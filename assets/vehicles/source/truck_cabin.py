@@ -46,8 +46,16 @@ def build():
     mi = spec["mirror"]
     slab(m, (.167, 2.485, -3.083), .295, .14, .042, .019, dark, ry(mi["yaw"]) @ rx(-mi["tilt"]))
     mirrors = {}
+    upholstery = Part()
+    luxury = SimpleNamespace(spec=dict(spec, rough=False))
+    # Matching stitched fascia and door pads. The shader's grain and colour
+    # change with trim, while the mounting points are common to every cab.
+    slab(upholstery, (-.495, 1.82, -3.151), .755, .097, .027, .018, soft("perf"))
+    for y in (1.786, 1.794):
+        c.stitches(upholstery, (-.855, y, -3.136), (-.135, y, -3.136), soft("stitch"))
+    slab(upholstery, (-.492, 1.763, -3.149), .755, .009, .018, .004, satin)
     for side, label in [(1, "MirrorRight"), (-1, "MirrorLeft")]:
-        c.seat(m, shell, side)
+        c.seat(upholstery, luxury, side)
         slab(trim, (side*.596, 2.633, -2.91), .75, .193, .043, .022, soft("pk_cloth"), rx(-.11))
         slab(trim, (side*1.096, 2.19, -3.237), .128, .969, .195, .032, dark, rx(.224))
         rod(trim, [(side*1.022, 1.85, -3.411), (side*1.022, 2.58, -3.24)], .019, seal)
@@ -55,7 +63,9 @@ def build():
         slab(trim, (side*1.114, 2.167, -1.898), .178, 1.27, .462, .032, dark)
         slab(trim, (side*1.103, 1.511, -2.56), .123, .579, 1.54, .04, dark)
         slab(trim, (side*1.098, 1.805, -2.56), .11, .025, 1.54, .01, seal)
-        slab(trim, (side*1.015, 1.635, -2.53), .115, .098, .741, .027, soft("pk_cloth"))
+        slab(upholstery, (side*1.015, 1.635, -2.53), .115, .098, .741, .027, soft("perf"))
+        c.stitches(upholstery, (side*.956, 1.659, -2.863), (side*.956, 1.659, -2.202), soft("stitch"))
+        slab(upholstery, (side*1.036, 1.504, -2.575), .045, .147, .746, .034, soft("hide"))
         rod(m, [(side*1.047, 1.755, -2.93), (side*1.017, 1.72, -2.87),
                 (side*1.017, 1.72, -2.711), (side*1.047, 1.755, -2.68)], .014, satin)
         rod(m, [(side*1.049, 2.41, -3.139), (side*.997, 2.37, -3.107),
@@ -87,7 +97,8 @@ def build():
     moving = c.moving(shell, mirrors)
     for name, (at, yaw) in mirrors.items():
         moving[name] = (c.rounded_glass(.24, .422, gloss("glass"), .028, True), tuple(at), (0., yaw))
-    tree = c.tree_of([trim, m, outer])
+    tree = c.tree_of([trim, m, outer, upholstery])
+    c.to_object("Upholstery", upholstery, tree, spec)
     for label, part in (("Cabin", trim), ("Fittings", m), ("Outer", outer)):
         c.to_object(label, part, tree, spec)
     for label, (part, at, rot) in moving.items():

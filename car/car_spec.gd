@@ -4,6 +4,12 @@ extends Resource
 
 const DIR: String = "res://data/cars"
 const TRUCKS: Array[StringName] = [&"city_180", &"beba_240", &"rift_320"]
+# Fictional showroom prices in Kenyan shillings. Each trim uses the same cab mounts.
+const PRICES := {&"city_180": 2400000, &"beba_240": 3850000, &"rift_320": 5900000}
+const TRIMS := {&"city_180": "Work • woven cloth", &"beba_240": "Touring • graphite leather",
+	&"rift_320": "Executive • perforated saddle leather"}
+const FINISHES := ["Factory", "Ocean", "Merlot"]
+var cab_finish: int = 0
 const IDS: Array[StringName] = [&"saloon", &"pickup"]
 
 @export var id: StringName = &"saloon"
@@ -74,3 +80,13 @@ const IDS: Array[StringName] = [&"saloon", &"pickup"]
 
 static func of(car_id: StringName) -> CarSpec:
 	return load(DIR.path_join("%s.tres" % car_id)) as CarSpec
+
+
+static func trim_colour(truck: StringName, finish: int) -> Color:
+	if finish == 1:
+		return Color("176574")
+	if finish == 2:
+		return Color("872f40")
+	if truck == &"city_180":
+		return Color("556575")
+	return Color("414953") if truck == &"beba_240" else Color("bc6337")

@@ -57,6 +57,8 @@ var pressed: Vector2 = Vector2.ZERO ## how far down accelerator and brake are, 0
 var mirrors: Array[SubViewport] = [] ## centre, outer right
 
 var _truck := false
+var _audio: AudioStreamPlayer
+var _track := ""
 var _car: Car
 var _lamps: CarLamps
 var _wrist: Vector3
@@ -245,12 +247,66 @@ func _paint(skin: Color) -> void:
 		for i: int in mesh.mesh.get_surface_count():
 			var label: String = mesh.mesh.surface_get_material(i).resource_name
 			var material: StandardMaterial3D = made[label] if made.has(label) else CabinSurfaces.material(label)
+			if mesh.name == &"Upholstery" and label in ["Perforated", "Leather"]:
+				material = _trim_material(label)
 			mesh.set_surface_override_material(i, material)
 	# What the driver cannot see from outside the car has no business in its shadow.
 	for label: String in ["Glass", "HandL", "HandR", "ThighL", "ThighR", "ShinL", "ShinR", "ShoeL", "ShoeR", "Cluster", "Screen", "MirrorCentre", "MirrorLeft", "MirrorRight"]:
 		if _truck and label == "Glass":
 			continue
 		(_parts[label] as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+func _trim_material(label: String) -> StandardMaterial3D:
+	var surface := label
+	var tint := CarSpec.trim_colour(_car.spec.id, _car.spec.cab_finish)
+	if _car.spec.id == &"city_180":
+		surface = "Cloth"
+	elif _car.spec.id == &"beba_240":
+		surface = "Leather"
+	var mat := CabinSurfaces.material(surface).duplicate() as StandardMaterial3D
+	mat.vertex_color_use_as_albedo = false
+	mat.albedo_color *= tint if label == "Perforated" else tint.darkened(.45)
+	return mat
+
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	if _audio == null or not event is InputEventKey:
+		return
+	var key := event as InputEventKey
+	if key.keycode == KEY_K and key.pressed and not key.echo:
+		get_viewport().set_input_as_handled()
+		_music(key.shift_pressed)
+
+
+func _music(next: bool) -> void:
+	if not next and _audio.stream != null and (_audio.playing or _audio.stream_paused):
+		_audio.stream_paused = not _audio.stream_paused
+		_screen_face.media = "Paused" if _audio.stream_paused else _track.get_basename()
+	else:
+		var folder := DirAccess.open("user://TruckRadio")
+		var tracks := PackedStringArray()
+		if folder != null:
+			for file in folder.get_files():
+				if file.get_extension().to_lower() in ["mp3", "ogg"]:
+					tracks.append(file)
+		_screen_face.media = "Add music in garage"
+		if not tracks.is_empty():
+			tracks.sort()
+			_track = tracks[(tracks.find(_track) + 1) % tracks.size()]
+			var path := "user://TruckRadio".path_join(_track)
+			var song: AudioStream
+			if _track.get_extension().to_lower() == "mp3":
+				song = AudioStreamMP3.load_from_file(path)
+			else:
+				song = AudioStreamOggVorbis.load_from_file(path)
+			_audio.stream = song
+			_audio.stream_paused = false
+			_screen_face.media = "Cannot play file"
+			if song != null:
+				_audio.play()
+				_screen_face.media = _track.get_basename()
+	_redraw(_screen, _screen_face)
 
 
 func _viewport(size: Vector2i) -> SubViewport:
@@ -284,6 +340,15 @@ func _build_instruments() -> void:
 	(_parts["Cluster"] as MeshInstance3D).material_override = _glowing(_cluster.get_texture())
 	_screen = _viewport(Vector2i(384, 208))
 	_screen_face = ScreenFace.new()
+	if _truck:
+		_screen_face.title = _car.spec.display_name.to_upper()
+		if _car.spec.id != &"city_180":
+			_audio = AudioStreamPlayer.new()
+			_audio.volume_db = -12.0
+			_audio.finished.connect(_music.bind(true))
+			add_child(_audio)
+			_screen_face.media = "K   Play music"
+			_screen_face.accent = Color("#e6a056") if _car.spec.id == &"rift_320" else Color("#63bfd1")
 	_screen_face.size = Vector2(384, 208)
 	_screen.add_child(_screen_face)
 	(_parts["Screen"] as MeshInstance3D).material_override = _glowing(_screen.get_texture())
@@ -732,6 +797,9 @@ class ClusterFace extends Control:
 
 ## The centre screen: a compass that turns with the car.
 class ScreenFace extends Control:
+	var title := "NJIA"
+	var media := ""
+	var accent := Color.WHITE
 	var heading: float = 0.0 ## degrees from north, clockwise
 	var bucket: int = -1
 	var map: Texture2D
@@ -747,9 +815,15 @@ class ScreenFace extends Control:
 				Rect2((map.get_width() - wide) * 0.5, 0.0, wide, map.get_height()), Color(0.8, 0.8, 0.8))
 		draw_rect(Rect2(0, 0, size.x, 34), Color(0.05, 0.11, 0.17))
 		var font: Font = ThemeDB.fallback_font
-		draw_string(font, Vector2(14, 24), "NJIA", HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color(0.75, 0.85, 0.95))
+		draw_string(font, Vector2(14, 24), title, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color(0.75, 0.85, 0.95))
 		draw_string(font, Vector2(size.x - 90, 24), TimeOfDay.TITLES[TimeOfDay.current], HORIZONTAL_ALIGNMENT_RIGHT, 76, 20,
 				Color(0.75, 0.85, 0.95))
+		if not media.is_empty():
+			draw_rect(Rect2(0, 34, 195, 3), accent)
+			draw_rect(Rect2(0, 118, 191, 90), Color(0.025, 0.05, 0.07, .96))
+			draw_string(font, Vector2(12, 144), "AUDIO", HORIZONTAL_ALIGNMENT_LEFT, 166, 17, accent)
+			draw_string(font, Vector2(12, 172), media.left(17), HORIZONTAL_ALIGNMENT_LEFT, 170, 18, Color.WHITE)
+			draw_string(font, Vector2(12, 197), "Shift+K   Next", HORIZONTAL_ALIGNMENT_LEFT, 170, 15, accent)
 		var centre := Vector2(size.x * 0.74, size.y * 0.58)
 		draw_circle(centre, 92.0, Color(0.02, 0.05, 0.08, 0.85))
 		draw_arc(centre, 66.0, 0.0, TAU, 64, Color(0.2, 0.55, 0.65), 3.0, true)
