@@ -22,7 +22,7 @@ void fragment() {
 	float c = texture(lumps, local.zx * 2.1 + vec2(seed * 2.3)).r;
 	// Rough, broken faces rather than flat facets.
 	NORMAL = normalize(NORMAL + (vec3(a, b, c) - 0.5) * 1.6);
-	vec3 tint = pow(COLOR.rgb, vec3(2.2));
+	vec3 tint = pow(max(COLOR.rgb, vec3(0.0)), vec3(2.2));
 	ALBEDO = tint * (0.55 + seed * 0.45 + c * 0.5);
 	ROUGHNESS = mix(0.95, 0.38, wet);
 	SPECULAR = 0.15 + wet * 0.25;

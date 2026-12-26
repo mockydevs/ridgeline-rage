@@ -4,11 +4,12 @@ extends RefCounted
 ## whatever comes at them, looks where a noise was, runs from what frightens them, and catches their
 ## balance when pushed. It moves its Person; call step() once a frame, with where they would like to go.
 
+signal run_down(by: int) ## a vehicle knocked them over: the id it has in the Commotion
 signal took_fright(from: Vector3)
 signal bled ## has lost too much and dies
 signal beaten ## has no strength left and goes down
 
-enum Mood { CALM, ASIDE, STUMBLES, FLEES, SPENT, DOWN }
+enum Mood { CALM, ASIDE, STUMBLES, FLEES, SPENT, DOWN, HIDES }
 
 const THINKS: float = 0.08 ## s between two looks round
 const SEES: Vector2 = Vector2(2.3, 1.25) ## s before it is there that a vehicle is minded, from the front and from behind
@@ -23,6 +24,7 @@ const BREAKS: float = 7.5 ## m/s at which it breaks a leg
 const COPES: float = 200.0 ## s after which one with a broken leg gets away somehow, if nobody comes
 const TURNS: float = 4.6 ## rad/s
 const CALMS: float = 0.07 ## of fright, per second
+const SHOTS: Vector2 = Vector2(45.0, 85.0) ## m at which shots still make one run, and look
 const LIMIT: float = 1.0 ## fright at which one runs
 const REELS: float = 0.013 ## m/s that one goes back for each point of a blow, times ten
 
@@ -43,6 +45,12 @@ var vitals := Vitals.new()
 var temper: float = 0.5 ## 0 gives way to 1 hits back
 var might: float = 1.0 ## 0.6 weak to 1.6 strong
 var dead: bool = false
+var cover: TakeCover ## while they hide from shots
+var _hides: float = 0.0 # s that they stay down
+var _drops: float = -1.0 # s until they do
+var _lies_down: bool = false
+var _shots: bool = false # they run from shots
+var _stuck: float = 0.0 # s that they have got nowhere
 var broken: String = "" ## the bone of a leg that a vehicle broke: they stay down until somebody takes them away
 var _lies: float = 0.0 # s with it
 var falls: int = 0 ## how often they were beaten down
@@ -94,6 +102,8 @@ func _init(who: Person, number: int = 0) -> void:
 func placed() -> void:
 	if tumble != null:
 		tumble.stop()
+	_leave_cover()
+	_drops = -1.0
 	mood = Mood.CALM
 	fright = 0.0
 	pain = 0.0
@@ -139,6 +149,8 @@ func step(delta: float, wish: Vector3, around: Commotion, face: float = INF) -> 
 				broken = ""
 		return
 	delta = minf(delta, 0.05)
+	if _hide(delta):
+		return
 	_thinks -= delta
 	_touched -= delta
 	fright = maxf(fright - CALMS * delta, 0.0)
@@ -336,6 +348,79 @@ func frighten(from: Vector3, much: float, going: Vector3 = Vector3.ZERO) -> void
 		_flee(from, going)
 
 
+## Shots fall there. Some run, some lie down flat, some go down on their heels behind their hands; far
+## away they only look. Whoever is down stays there until it has been quiet for a while.
+func gunfire(from: Vector3) -> void:
+	if dead or mood == Mood.DOWN or not person.visible or person.sitting:
+		return
+	_source = from
+	var far: float = Vector2(from.x - person.global_position.x, from.z - person.global_position.z).length()
+	if mood == Mood.HIDES or _drops >= 0.0:
+		_hides = maxf(_hides, _random.randf_range(4.0, 9.0))
+		return
+	if far > SHOTS.y:
+		_look(from, _random.randf_range(2.0, 5.0))
+		return
+	fright = maxf(fright, 1.5)
+	_scared_to = 1.0
+	if mood == Mood.FLEES:
+		_flees = maxf(_flees, _random.randf_range(5.0, 9.0))
+		return
+	# The nearer it is, the more throw themselves down at once.
+	var runs: float = lerpf(0.42, 0.70, clampf(far / SHOTS.x, 0.0, 1.0))
+	var what: float = _random.randf()
+	if what < runs:
+		_flee(from, Vector3.ZERO)
+		_flees = _random.randf_range(8.0, 14.0)
+		_shots = true
+		_stuck = 0.0
+		return
+	_lies_down = what < runs + (1.0 - runs) * 0.62
+	_drops = _late * _random.randf_range(0.5, 2.2)
+	_hides = _random.randf_range(6.0, 12.0)
+
+
+func _hide(delta: float) -> bool:
+	if _shots:
+		# Whoever cannot get away, on a pier or before a wall, lies down after all.
+		if mood != Mood.FLEES:
+			_shots = false
+		else:
+			_stuck = _stuck + delta if velocity.length() < 1.2 else 0.0
+			if _stuck > 0.9:
+				_shots = false
+				_lies_down = _random.randf() < 0.7
+				_drops = 0.0
+				_hides = _random.randf_range(6.0, 12.0)
+	if _drops >= 0.0:
+		_drops -= delta
+		if _drops < 0.0 and mood != Mood.STUMBLES:
+			mood = Mood.HIDES
+			_waits = -1.0
+			cover = TakeCover.begin(person, _lies_down)
+	if mood != Mood.HIDES:
+		_leave_cover()
+		return false
+	velocity = Vector3.ZERO
+	_speed = 0.0
+	person.gait = 0.0
+	_hides -= delta
+	if cover == null or cover.over:
+		# Up again, and away from here.
+		cover = null
+		mood = Mood.CALM
+		_flee(_source, Vector3.ZERO)
+	elif _hides <= 0.0:
+		cover.let_go()
+	return true
+
+
+func _leave_cover() -> void:
+	if cover != null and is_instance_valid(cover):
+		cover.stop()
+	cover = null
+
+
 func _flee(from: Vector3, going: Vector3) -> void:
 	mood = Mood.FLEES
 	_source = from
@@ -451,6 +536,7 @@ func _touch(around: Commotion) -> void:
 			if mover.velocity.length() > BREAKS and hard > BREAKS * 0.6:
 				_break_leg(across.dot(person.global_basis.x) * signf(aside) < 0.0)
 			around.noise(person.global_position, Commotion.KNOCK)
+			run_down.emit(mover.id)
 			return
 		_touched = 0.35
 		_look(mover.at + Vector3.UP * 0.4, 1.8, mover.id)

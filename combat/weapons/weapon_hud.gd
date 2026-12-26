@@ -24,7 +24,7 @@ var _last_sig: String = ""
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	set_anchors_preset(Control.PRESET_FULL_RECT)
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_build_ui()
 
 
@@ -33,7 +33,7 @@ func _build_ui() -> void:
 		return
 	_reticle = ReticleView.new()
 	_reticle.name = "Reticle"
-	_reticle.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_reticle.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_reticle.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_reticle.visible = show_reticle
 	add_child(_reticle)
@@ -49,6 +49,8 @@ func _build_ui() -> void:
 	_panel.offset_right = -22.0
 	_panel.offset_top = -108.0
 	_panel.offset_bottom = -20.0
+	_panel.pivot_offset = Vector2(230.0, 88.0)
+	_panel.scale = Vector2.ONE * 1.45
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color(0.06, 0.07, 0.08, 0.72)
 	style.border_color = Color(1.0, 1.0, 1.0, 0.14)
@@ -139,6 +141,12 @@ static func ammo_text(snapshot: Dictionary) -> String:
 	return "%d / %d" % [loaded, reserve]
 
 
+## Moves the readout up by so much.
+func raise_card(by: float) -> void:
+	_panel.offset_top -= by
+	_panel.offset_bottom -= by
+
+
 func update_from(snapshot: Dictionary) -> void:
 	if _panel == null:
 		_build_ui()
@@ -209,13 +217,16 @@ class ReticleView extends Control:
 			_spread_deg = clamped
 			queue_redraw()
 
+	func _ready() -> void:
+		resized.connect(queue_redraw)
+
 	func _draw() -> void:
 		var c: Vector2 = size * 0.5
 		var gap: float = 5.0 + _spread_deg * 4.2
-		var len_: float = 7.0
+		var len_: float = 12.0
 		var col := Color(0.95, 0.95, 0.92, 0.85)
-		draw_line(c + Vector2(-gap - len_, 0.0), c + Vector2(-gap, 0.0), col, 1.5)
-		draw_line(c + Vector2(gap, 0.0), c + Vector2(gap + len_, 0.0), col, 1.5)
-		draw_line(c + Vector2(0.0, -gap - len_), c + Vector2(0.0, -gap), col, 1.5)
-		draw_line(c + Vector2(0.0, gap), c + Vector2(0.0, gap + len_), col, 1.5)
-		draw_circle(c, 1.5, col)
+		for way: Vector2 in [Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN]:
+			draw_line(c + way * (gap - 1.0), c + way * (gap + len_ + 1.0), Color(0.0, 0.0, 0.0, 0.55), 5.0)
+			draw_line(c + way * gap, c + way * (gap + len_), col, 2.5)
+		draw_circle(c, 3.0, Color(0.0, 0.0, 0.0, 0.5))
+		draw_circle(c, 2.0, col)
