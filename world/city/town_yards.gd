@@ -32,10 +32,13 @@ var _cells: Dictionary = {} # Vector2i -> PackedInt32Array of houses
 var _yards: Dictionary = {} # Vector2i -> Array of PackedVector2Array
 var _trees: Dictionary = {} # kind -> Array[Transform3D]
 var _random := RandomNumberGenerator.new()
+var _keep: RefCounted # keep_clear.gd
+var _fences: Array[PackedVector2Array] = []
 
 
 func setup(map: CityMap) -> void:
 	_map = map
+	_keep = map.keep_clear()
 	_houses = map.buildings()
 	_half = map.extent().x * 0.5
 	if Landings.ALL.has(map.id):
@@ -74,6 +77,7 @@ func setup(map: CityMap) -> void:
 	lots.setup(_map, self)
 	add_child(lots)
 	_open_ground()
+	_keep.settle(_trees, _fences)
 	plants = PlantField.new()
 	plants.name = "Plants"
 	add_child(plants)
@@ -152,13 +156,15 @@ func is_free(at: Vector2, margin: float, own: int = -1, landing: bool = false) -
 
 
 func _plant(kind: StringName, at: Vector2, size: float) -> void:
+	var turned := Basis(Vector3.UP, _random.randf() * TAU).scaled(Vector3.ONE * size)
+	if _keep.plant_in_the_way(kind, at, size):
+		return
 	var cell := Vector2i(floori(at.x / CELL), floori(at.y / CELL))
 	if not _trunks.has(cell):
 		_trunks[cell] = PackedVector2Array()
 	_trunks[cell].append(at)
 	if not _trees.has(kind):
 		_trees[kind] = []
-	var turned := Basis(Vector3.UP, _random.randf() * TAU).scaled(Vector3.ONE * size)
 	(_trees[kind] as Array).append(Transform3D(turned, Vector3(at.x, _map.ground_at(at) - 0.05, at.y)))
 
 
@@ -213,7 +219,8 @@ func _fence(sheets: SurfaceTool, stone: SurfaceTool, index: int) -> bool:
 	for i: int in 4:
 		var long: float = yard[i].distance_to(yard[(i + 1) % 4])
 		for n: int in ceili(long / 2.0):
-			if not is_free(yard[i].lerp(yard[(i + 1) % 4], n / ceilf(long / 2.0)), 0.7, index):
+			var spot: Vector2 = yard[i].lerp(yard[(i + 1) % 4], n / ceilf(long / 2.0))
+			if not is_free(spot, 0.7, index) or _keep.at_door(spot, 1.0):
 				return false
 	var cells: Array[Vector2i] = _cells_of(yard, 0.0)
 	for cell: Vector2i in cells:
@@ -244,6 +251,7 @@ func _fence(sheets: SurfaceTool, stone: SurfaceTool, index: int) -> bool:
 			parts = [Vector2(0.0, long * 0.5 - GATE), Vector2(long * 0.5 + GATE, long)]
 		var along: Vector2 = (b - a) / long
 		for part: Vector2 in parts:
+			_fences.append(PackedVector2Array([a + along * part.x, a + along * part.y]))
 			if style < 0.36:
 				_hedge(a + along * part.x, a + along * part.y)
 			elif style < 0.70:
@@ -372,7 +380,7 @@ func _shop(sheets: SurfaceTool, stone: SurfaceTool, boards: SurfaceTool, index: 
 	var reach: float = 1.7
 	var roofed: bool = _random.randf() < 0.55
 	for n: int in ceili(long / 2.0) + 1:
-		if roofed and not is_free(a.lerp(b, n / ceilf(long / 2.0)) + out * (reach + 0.1), 0.15, index):
+		if roofed and (_map.crowded(a, b, out, reach + 1.6, index) or not is_free(a.lerp(b, n / ceilf(long / 2.0)) + out * (reach + 0.1), 0.15, index)):
 			roofed = false
 	var built_steps: int = 0
 	if roofed:
@@ -422,13 +430,18 @@ func _trade(front: Array) -> void:
 	if long > 6.5:
 		for part: float in [0.17, 0.83]:
 			if _random.randf() < 0.5:
-				_set_stall(a.lerp(b, part) + out * (reach + 2.0), out, own, false)
+				# Out of the doorway, and where that spot will not do, a little further along.
+				var had: int = stalls.size()
+				for shift: float in [0.0, 0.14, -0.14, 0.28]:
+					if stalls.size() == had:
+						_set_stall(a.lerp(b, part + shift) + out * (_keep.depth(own) + 1.2), out, own, false)
 	if reach > 0.0 and _random.randf() < 0.45:
 		var at: Vector2 = a.lerp(b, _random.randf_range(0.3, 0.7)) + out * reach * 0.45
 		posts.append({"at": _at(at, front[4]), "face": Vector3(out.x, 0.0, out.y).rotated(Vector3.UP, _random.randf_range(-0.6, 0.6))})
 	if _random.randf() < 0.30:
-		var from: Vector2 = a + out * (reach + 4.4) - (b - a).normalized() * 2.0
-		var to: Vector2 = b + out * (reach + 4.4) + (b - a).normalized() * 2.0
+		var walk: float = maxf(reach + 4.4, _keep.depth(own) + 2.9)
+		var from: Vector2 = a + out * walk - (b - a).normalized() * 2.0
+		var to: Vector2 = b + out * walk + (b - a).normalized() * 2.0
 		for n: int in ceili(from.distance_to(to) / 1.0) + 1:
 			if not _is_open(from.lerp(to, minf(n / from.distance_to(to), 1.0)), 0.5, false):
 				return
@@ -491,11 +504,14 @@ func _set_stall(at: Vector2, face: Vector2, own: int, landing: bool) -> void:
 		high = maxf(high, _map.ground_at(corner))
 	if high - low > 0.75:
 		return
+	var seat: float = _map.ground_at(at) if landing else _keep.stall_seat(PackedVector2Array([ring[0], ring[1], ring[2], ring[3], at]), face, stalls)
+	if is_nan(seat):
+		return
 	for cell: Vector2i in _cells_of(ring, 0.0):
 		if not _yards.has(cell):
 			_yards[cell] = []
 		(_yards[cell] as Array).append(ring)
-	var stands := Transform3D(Basis.looking_at(Vector3(face.x, 0.0, face.y)), _at(at, _map.ground_at(at)))
+	var stands := Transform3D(Basis.looking_at(Vector3(face.x, 0.0, face.y)), _at(at, seat))
 	stalls.append(stands)
 	posts.append({"at": _feet(stands * MarketStall.SELLER), "face": Vector3(face.x, 0.0, face.y), "talks": true, "stall": stalls.size() - 1, "table": stands})
 	if _random.randf() < 0.6:

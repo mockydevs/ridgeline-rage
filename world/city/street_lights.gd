@@ -245,6 +245,8 @@ func _free(map: CityMap, at: Vector2, across: Vector2, taken: Dictionary, min_ap
 	var spot := Vector3(at.x, 0.0, at.y)
 	if map.road_clearance(spot) < 0.15 or map.water_depth(map.global_transform * spot) > 0.0:
 		return false
+	if map.keep_clear().in_the_way(at, MAST_RADIUS):
+		return false
 	if _in_building(at, MAST_RADIUS + 0.08):
 		return false
 	if not _pavement_ok(map, at, across):
