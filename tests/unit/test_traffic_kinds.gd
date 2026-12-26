@@ -116,6 +116,12 @@ func test_lorries_and_trailers_carry_their_marks() -> void:
 			check(marks.mesh.get_aabb().size.x <= kind.width + 0.06, "%s: they stick out" % id)
 			marks.free()
 	check(SafetyMarks.of(&"saloon_new") == null, "a car has none")
+	var band: MeshInstance3D = SafetyMarks.of(&"matatu_new")
+	check(band != null, "a matatu has its yellow band")
+	if band != null:
+		check_near(SafetyMarks.BAND, 0.15, 0.001, "of the width the law asks for")
+		check(band.mesh.get_aabb().size.x <= VehicleKinds.of(&"matatu_new").width + 0.06, "that does not stick out")
+		band.free()
 
 
 ## Everything modern on four wheels or more has two headlights, low in its nose and one on each side.

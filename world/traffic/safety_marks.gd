@@ -2,7 +2,7 @@ class_name SafetyMarks
 extends RefCounted
 ## The red and yellow boards at the back of lorries and trailers and the tape along their sides, as
 ## Kenya asks of them. They throw a headlight back to where it comes from, as the real ones do, and
-## do not glow by themselves. One mesh for each kind, laid over its model.
+## do not glow by themselves. A matatu has the broken yellow band of public transport. One mesh for each kind, laid over its model.
 
 const RED := Color(0.62, 0.012, 0.012) ## linear
 const YELLOW := Color(0.85, 0.48, 0.015)
@@ -10,6 +10,7 @@ const WHITE := Color(0.75, 0.75, 0.72)
 const STRIPE: float = 0.16 ## m, along the board
 const TAPE: float = 0.055 ## m high
 const DASH: float = 0.45 ## m of tape, and half as much bare
+const BAND: float = 0.15 ## m: a matatu's yellow band, by law
 const SEEN_TO: float = 220.0 ## m
 
 ## kind -> back: [z, middle height, height, half width], side: [x, height, from z, to z] or nothing.
@@ -23,6 +24,12 @@ const TABLE: Dictionary = {
 	&"box_truck_beba": {"back": [3.61, 1.36, 0.16, 1.12], "side": [1.255, 1.20, -0.8, 3.5]},
 	&"box_truck_rift": {"back": [3.61, 1.36, 0.16, 1.12], "side": [1.255, 1.20, -0.8, 3.5]},
 	&"tipper": {"back": [4.56, 1.52, 0.18, 0.95], "side": [1.215, 1.50, -0.6, 4.2]},
+}
+## A matatu's band: the middle height on the sides, between the wheels under the lettering, the side as [z, x] from front to back, and the
+## pieces at the back as [from x, to x, z], between the number plate and the lamps.
+const BANDS: Dictionary = {
+	&"matatu_new": {"height": 0.64, "side": [[-1.32, 0.985], [-0.57, 0.985], [0.51, 0.982], [1.36, 0.978]],
+			"back_height": 1.03, "back": [[0.33, 0.57, 2.66]]},
 }
 const SHADER: String = "
 shader_type spatial;
@@ -46,10 +53,10 @@ static var _material: ShaderMaterial
 
 ## The marks of a kind, or null for one that carries none.
 static func of(id: StringName) -> MeshInstance3D:
-	if not TABLE.has(id):
+	if not TABLE.has(id) and not BANDS.has(id):
 		return null
 	if not _meshes.has(id):
-		_meshes[id] = _build(TABLE[id])
+		_meshes[id] = _build(TABLE[id]) if TABLE.has(id) else _band(BANDS[id])
 	var node := MeshInstance3D.new()
 	node.name = "Marks"
 	node.mesh = _meshes[id]
@@ -58,11 +65,40 @@ static func of(id: StringName) -> MeshInstance3D:
 	return node
 
 
-static func _build(row: Dictionary) -> ArrayMesh:
+static func _look() -> ShaderMaterial:
 	if _material == null:
 		_material = ShaderMaterial.new()
 		_material.shader = Shader.new()
 		_material.shader.code = SHADER
+	return _material
+
+
+static func _band(row: Dictionary) -> ArrayMesh:
+	var into := SurfaceTool.new()
+	into.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var line := Curve2D.new() # z along x, how far out along y
+	for point: Array in row["side"]:
+		line.add_point(Vector2(point[0], point[1]))
+	var low: float = row["height"] - BAND * 0.5
+	for side: float in [-1.0, 1.0]:
+		var s: float = 0.1
+		while s + DASH <= line.get_baked_length() - 0.1:
+			# In short pieces, so that it lies along the curve of the side.
+			for k: int in 3:
+				var a: Vector2 = line.sample_baked(s + DASH * k / 3.0)
+				var b: Vector2 = line.sample_baked(s + DASH * (k + 1) / 3.0)
+				_fan(into, PackedVector3Array([Vector3(a.y * side, low, a.x), Vector3(b.y * side, low, b.x),
+						Vector3(b.y * side, low + BAND, b.x), Vector3(a.y * side, low + BAND, a.x)]), Vector3.RIGHT * side, YELLOW)
+			s += DASH * 1.5
+		var foot: float = row["back_height"] - BAND * 0.5
+		for piece: Array in row["back"]:
+			_fan(into, PackedVector3Array([Vector3(piece[0] * side, foot, piece[2]), Vector3(piece[1] * side, foot, piece[2]),
+					Vector3(piece[1] * side, foot + BAND, piece[2]), Vector3(piece[0] * side, foot + BAND, piece[2])]), Vector3.BACK, YELLOW)
+	into.set_material(_look())
+	return into.commit()
+
+
+static func _build(row: Dictionary) -> ArrayMesh:
 	var into := SurfaceTool.new()
 	into.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var back: Array = row["back"]
@@ -88,7 +124,7 @@ static func _build(row: Dictionary) -> ArrayMesh:
 					corners.append(Vector3(tape[0] * side, tape[1] - TAPE * 0.5 + p.y, p.x))
 				_fan(into, corners, Vector3.RIGHT * side, WHITE)
 				z += DASH * 1.5
-	into.set_material(_material)
+	into.set_material(_look())
 	return into.commit()
 
 
