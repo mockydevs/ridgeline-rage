@@ -1,11 +1,22 @@
 class_name WildGroup
 extends Node3D
-## A pride of lions or a herd of zebra: where they rest and graze, and what they do about cars and
+## A pride of lions or a herd of zebra, giraffe or buffalo: where they rest and graze, and what they do about cars and
 ## people. Animals only get orders here; how they move is WildAnimal's business.
 
 signal strikes(at: Vector3, from: Vector3) ## a lion has reached somebody on foot
 
 const THINK: float = 0.1
+## Per kind of herd: `count` fewest, most and usual number; `apart` metres between them at least and
+## when they are first set down; `foot` metres at which somebody on foot drives them off, at a trot and
+## at a gallop; `fast` metres at which a fast car does; `near` and `close` metres at which one makes
+## way for a slow car, at a walk and at a trot; `far` how far they run, at least and at most.
+const HERDS: Dictionary = {
+	"zebra": {"count": [7, 14, 10], "apart": [2.5, 3.5, 6.5], "foot": [30.0, 18.0], "fast": 45.0, "near": 18.0, "close": 7.0, "far": [72.0, 98.0]},
+	# Loosely together, curious, and off at a slow-looking gallop when it gets too close.
+	"giraffe": {"count": [2, 8, 5], "apart": [5.0, 8.0, 15.0], "foot": [38.0, 20.0], "fast": 40.0, "near": 13.0, "close": 6.0, "far": [80.0, 120.0]},
+	# Close together, and hard to move: they stand and stare.
+	"buffalo": {"count": [6, 16, 12], "apart": [2.6, 3.2, 5.5], "foot": [20.0, 11.0], "fast": 26.0, "near": 11.0, "close": 5.0, "far": [45.0, 70.0]},
+}
 
 ## What the group keeps in mind about one of its animals.
 class Mind extends RefCounted:
@@ -21,6 +32,7 @@ class Mind extends RefCounted:
 var map: RideMap
 var def: Dictionary
 var pride: bool
+var herd: Dictionary = {} ## the row of HERDS, empty for a pride
 var home := Vector2.ZERO
 var water := Vector3.ZERO ## (x, z, radius), radius 0 without water
 var minds: Array[Mind] = []
@@ -45,15 +57,18 @@ func setup(p_map: RideMap, p_def: Dictionary, p_seed: int) -> void:
 	def = p_def
 	_rng.seed = p_seed
 	pride = def["kind"] == "pride"
+	if not pride:
+		herd = HERDS[def["kind"]]
 	home = Vector2(def["at"][0], def["at"][1])
 	if def.has("water"):
 		water = Vector3(def["water"][0], def["water"][1], float(def.get("water_radius", 8.0)))
 	var spots: Array[Vector2] = []
-	var count: int = clampi(int(def.get("count", 5)), 4, 6) if pride else clampi(int(def.get("count", 10)), 7, 14)
+	var count: int = clampi(int(def.get("count", 5)), 4, 6) if pride \
+			else clampi(int(def.get("count", herd["count"][2])), herd["count"][0], herd["count"][1])
 	for i: int in count:
-		var at: Vector2 = _spot_near(home, spots, 2.0 if pride else 3.5, 5.0 if pride else 6.5)
+		var at: Vector2 = _spot_near(home, spots, 2.0 if pride else float(herd["apart"][1]), 5.0 if pride else float(herd["apart"][2]))
 		spots.append(at)
-		var kind: String = "zebra"
+		var kind: String = def["kind"]
 		if pride:
 			kind = "lion" if i == 0 else "lioness"
 		var pose: StringName = _pose() if pride else ([&"graze", &"graze", &"graze", &"idle"] as Array[StringName])[_rng.randi() % 4]
@@ -403,7 +418,7 @@ func _strike(hunter: Mind, at: Vector3) -> void:
 			_send(mind, &"retreat", spot, &"trot", 1.0)
 
 
-# ----- zebra -----
+# ----- herds -----
 
 func _think_herd() -> void:
 	var fright: Vector2 = Vector2.INF
@@ -414,17 +429,17 @@ func _think_herd() -> void:
 		if first == null:
 			return
 		var d: float = first.animal.spot.distance_to(at)
-		if visitor["on_foot"] and d < 30.0:
+		if visitor["on_foot"] and d < float(herd["foot"][0]):
 			fright = at
-			fright_gait = &"gallop" if d < 18.0 or float(visitor["speed"]) > 2.5 else &"trot"
-		elif not visitor["on_foot"] and d < 45.0 and float(visitor["speed"]) > 9.0:
+			fright_gait = &"gallop" if d < float(herd["foot"][1]) or float(visitor["speed"]) > 2.5 else &"trot"
+		elif not visitor["on_foot"] and d < float(herd["fast"]) and float(visitor["speed"]) > 9.0:
 			fright = at
-		elif not visitor["on_foot"] and d < 18.0:
+		elif not visitor["on_foot"] and d < float(herd["near"]):
 			for mind: Mind in minds:
 				var own: float = mind.animal.spot.distance_to(at)
-				if own < 18.0 and mind.task in [&"", &"step", &"lookback", &"watch"] and mind.delay < 0.0:
+				if own < float(herd["near"]) and mind.task in [&"", &"step", &"lookback", &"watch"] and mind.delay < 0.0:
 					var out: Vector2 = (mind.animal.spot - at).normalized()
-					var gait: StringName = &"trot" if own < 7.0 else &"walk"
+					var gait: StringName = &"trot" if own < float(herd["close"]) else &"walk"
 					_send(mind, &"aside", _clear_way(mind.animal.spot, out, _rng.randf_range(8.0, 12.0)), gait, 1.0)
 	if fright != Vector2.INF and _calm <= 0.0:
 		_scatter(fright, fright_gait)
@@ -438,7 +453,7 @@ func _scatter(from: Vector2, gait: StringName) -> void:
 	_calm = 5.0
 	var first: Mind = _nearest(from)
 	var away: Vector2 = (centre() - from).normalized()
-	var distance: float = _rng.randf_range(72.0, 98.0)
+	var distance: float = _rng.randf_range(herd["far"][0], herd["far"][1])
 	var middle: Vector2 = centre()
 	var there: Vector2 = _clear_way(middle, away, distance)
 	var widest: float = 1.0
@@ -498,7 +513,7 @@ func _graze(mind: Mind) -> void:
 
 func _free(at: Vector2, asking: Mind) -> bool:
 	for mind: Mind in minds:
-		if mind != asking and (mind.goal if mind.animal.moving else mind.animal.spot).distance_to(at) < 2.5:
+		if mind != asking and (mind.goal if mind.animal.moving else mind.animal.spot).distance_to(at) < float(herd["apart"][0]):
 			return false
 	return true
 

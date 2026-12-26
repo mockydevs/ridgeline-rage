@@ -59,22 +59,22 @@ SKULL = [
     (0.056, 0.0572, (0.008, 0.0583), (0.0195, 0.0595), (0.033, 0.048), (0.066, 0.006), (0.066, -0.034), (0.052, -0.074), -0.079),
     (0.068, 0.0526, (0.008, 0.0536), (0.0190, 0.055), (0.030, 0.042), (0.052, 0.006), (0.060, -0.030), (0.050, -0.055), -0.057),
     (0.095, 0.0430, (0.008, 0.0440), (0.0205, 0.0445), (0.031, 0.032), (0.048, 0.004), (0.054, -0.026), (0.044, -0.046), -0.047),
-    (0.126, 0.0350, (0.008, 0.0360), (0.0235, 0.0365), (0.035, 0.025), (0.049, 0.002), (0.055, -0.024), (0.044, -0.044), -0.045),
-    (0.146, 0.030, (0.008, 0.032), (0.022, 0.032), (0.033, 0.021), (0.047, 0.000), (0.052, -0.023), (0.041, -0.042), -0.043),
-    (0.160, 0.026, (0.008, 0.028), (0.020, 0.028), (0.030, 0.018), (0.043, -0.002), (0.047, -0.022), (0.036, -0.038), -0.039),
-    (0.176, 0.022, (0.008, 0.024), (0.019, 0.024), (0.029, 0.015), (0.041, -0.003), (0.045, -0.022), (0.034, -0.037), -0.038)]
+    (0.126, 0.0350, (0.008, 0.0360), (0.0235, 0.0365), (0.035, 0.025), (0.045, 0.002), (0.049, -0.022), (0.039, -0.042), -0.043),
+    (0.146, 0.030, (0.008, 0.032), (0.022, 0.032), (0.033, 0.021), (0.042, 0.000), (0.044, -0.021), (0.034, -0.038), -0.039),
+    (0.160, 0.026, (0.008, 0.028), (0.020, 0.028), (0.030, 0.018), (0.036, -0.003), (0.037, -0.020), (0.028, -0.034), -0.035),
+    (0.176, 0.022, (0.008, 0.024), (0.019, 0.024), (0.029, 0.015), (0.033, -0.003), (0.034, -0.020), (0.025, -0.033), -0.034)]
 
 # the lower jaw, the same way: its top lies well inside the upper lip, so that no gap opens; its lower
 # edge runs level from the chin to under the eye and turns up to the angle under the ear
 JAW = [
     (-0.030, -0.045, (0.008, -0.045), (0.022, -0.046), (0.033, -0.052), (0.038, -0.064), (0.034, -0.084), (0.018, -0.094), -0.096),
-    (-0.002, -0.040, (0.008, -0.040), (0.028, -0.041), (0.040, -0.052), (0.046, -0.076), (0.041, -0.097), (0.022, -0.105), -0.106),
-    (0.030, -0.034, (0.008, -0.034), (0.030, -0.035), (0.042, -0.048), (0.049, -0.076), (0.043, -0.096), (0.024, -0.104), -0.105),
-    (0.058, -0.032, (0.008, -0.031), (0.034, -0.032), (0.050, -0.044), (0.055, -0.068), (0.045, -0.090), (0.024, -0.099), -0.100),
-    (0.095, -0.027, (0.008, -0.026), (0.030, -0.027), (0.044, -0.038), (0.049, -0.058), (0.040, -0.080), (0.022, -0.090), -0.091),
-    (0.130, -0.025, (0.008, -0.024), (0.027, -0.025), (0.039, -0.036), (0.044, -0.055), (0.037, -0.074), (0.021, -0.083), -0.084),
-    (0.152, -0.026, (0.007, -0.026), (0.021, -0.027), (0.031, -0.038), (0.035, -0.055), (0.029, -0.072), (0.017, -0.080), -0.081),
-    (0.176, -0.027, (0.007, -0.027), (0.019, -0.029), (0.028, -0.038), (0.031, -0.054), (0.026, -0.069), (0.015, -0.076), -0.077)]
+    (-0.002, -0.040, (0.008, -0.040), (0.028, -0.041), (0.040, -0.052), (0.045, -0.076), (0.040, -0.096), (0.022, -0.104), -0.105),
+    (0.030, -0.034, (0.008, -0.034), (0.030, -0.035), (0.041, -0.048), (0.046, -0.074), (0.040, -0.093), (0.022, -0.101), -0.102),
+    (0.058, -0.032, (0.008, -0.031), (0.033, -0.032), (0.047, -0.044), (0.049, -0.066), (0.039, -0.086), (0.021, -0.094), -0.095),
+    (0.095, -0.027, (0.008, -0.026), (0.028, -0.027), (0.038, -0.038), (0.040, -0.057), (0.032, -0.076), (0.018, -0.084), -0.085),
+    (0.122, -0.025, (0.008, -0.024), (0.024, -0.025), (0.032, -0.036), (0.033, -0.054), (0.027, -0.070), (0.015, -0.077), -0.078),
+    (0.138, -0.026, (0.007, -0.026), (0.018, -0.027), (0.025, -0.038), (0.026, -0.053), (0.021, -0.066), (0.012, -0.072), -0.073),
+    (0.176, -0.027, (0.007, -0.027), (0.017, -0.029), (0.023, -0.038), (0.024, -0.051), (0.020, -0.062), (0.011, -0.068), -0.069)]
 
 
 def lip_line(s):
@@ -216,7 +216,7 @@ class Cat:
         self.ek = ear
         self.ears(-0.030, 0.056)
         self.detail = 1.0  # how finely the small pieces are made
-        self.eye_r = 0.071 * self.wide * self.hk  # the opening is 0.115 W wide
+        self.eye_r = 0.080 * self.wide * self.hk  # the opening is 0.115 W wide
         self._eye = None
 
     # ---- places ----------------------------------------------------------------------------------
@@ -310,8 +310,18 @@ class Cat:
             return (x * hk * w, s * hk, d * hk * w)
 
         m = [Loft(self, "head", SKULL, 0.020 * hk, 0.159, 0.016),
-             Ell("head", q(0.137, -0.016, 0.0265), r(0.0275, 0.024, 0.026), tilt=t, k=0.004 * hk),  # the whisker pads
-             Ell("head", q(0.036, 0.052, 0.042), r(0.020, 0.018, 0.009), tilt=t, k=0.012 * hk),  # the brow over the eye
+             # the whisker pads: full, round in front, hanging a little over the lower lip
+             Ell("head", q(0.133, -0.017, 0.0285), r(0.0265, 0.033, 0.0265), tilt=t, k=0.007 * hk),
+             Ell("head", q(0.146, -0.022, 0.0190), r(0.0195, 0.0195, 0.0195), tilt=t, k=0.007 * hk),
+             Ell("head", q(0.104, -0.026, 0.0400), r(0.0150, 0.040, 0.0200), tilt=t, k=0.014 * hk),  # the lip, running back
+             Ell("head", q(0.036, 0.052, 0.042), r(0.026, 0.026, 0.0070), tilt=t, k=0.020 * hk),  # the brow over the eye
+             Cone("head", q(0.046, -0.010, 0.068), q(-0.022, 0.000, 0.080), 0.0150 * hk * w, 0.0130 * hk * w, k=0.016 * hk),  # the cheekbone
+             Ell("head", q(-0.002, -0.056, 0.066), r(0.022, 0.044, 0.044), tilt=t, k=0.022 * hk),  # the chewing muscle and its fur
+             Ell("head", q(0.026, -0.064, 0.047), r(0.019, 0.032, 0.026), tilt=t, k=0.014 * hk),  # flesh over the mouth's corner
+             Ell("head", q(-0.030, 0.052, 0.036), r(0.030, 0.046, 0.017), tilt=t, k=0.018 * hk),  # the temple's muscle, to the crest
+             Cone("head", q(0.072, 0.012, 0.036), q(0.122, 0.004, 0.036), 0.0150 * hk * w, 0.0140 * hk * w, k=0.014 * hk),  # over the fang's root
+             Ell("head", q(0.074, -0.014, 0.0720), r(0.0100, 0.024, 0.017), tilt=t, k=0.024 * hk, sub=True),  # hollow under the eye
+             Cone("head", q(0.166, 0.001), q(0.163, -0.050), 0.0032 * hk * w, 0.0036 * hk * w, k=0.0045 * hk, sub=True),  # the cleft
              Ell("head", q(-0.030, -0.078), r(0.050, 0.060, 0.034), tilt=t, k=0.026 * hk),  # throat
              Cone("head", q(-0.040, 0.046, 0.050), q(-0.034, 0.058, 0.064), 0.020 * hk * w, 0.012 * hk * w, k=0.018 * hk)]  # ear root
         if carved:
@@ -324,14 +334,23 @@ class Cat:
                 m.append(Ell("head", tuple(centre + (look * fore + across * u + up * v) * er), (er * size,) * 3, k=0.004 * hk, sub=True))
             # the opening is a touch smaller than the eyeball, which fills it: no gap to see into
             m.append(Ell("head", tuple(centre), (er * 0.96,) * 3, k=0.0020 * hk, sub=True))
-            front = centre + look * er * 0.50
-            thick = er / hk / 0.0125
-            # the lids: a nearly straight upper one, low and heavy, and the lower one; inner corners low
-            for row, rad in ((((-1.35, -0.25), (-0.10, 0.72), (1.20, 0.62)), 0.0034), (((-1.35, -0.45), (0.0, -0.98), (1.20, 0.30)), 0.0026)):
-                a, b, c = (front + across * er * u + up * er * v for u, v in row)
-                rad *= thick * hk
-                m += [Cone("head", tuple(a), tuple(b), rad * 0.75, rad, k=0.0025 * hk),
-                      Cone("head", tuple(b), tuple(c), rad, rad * 0.75, k=0.0025 * hk)]
+            # the lids follow the painted almond (outside_eye in lion_coat.py) round the ball
+            # each lid is skin drawn over the ball in rows, from its edge away from the eye
+            for way, rad, edge in ((1.0, 0.150, lambda u, t: 0.28 * u + 0.52 * (1 - t ** 6) + 0.10),
+                                   (-1.0, 0.120, lambda u, t: 0.28 * u - 0.66 * (1 - t ** 2) - 0.10)):
+                for row in range(4):
+                    line = []
+                    for t in np.linspace(-1.0, 1.0, 9):
+                        u = 1.04 * t
+                        v = edge(u, abs(t)) + way * row * 0.20
+                        reach = math.hypot(u, v)
+                        fore = math.sqrt(max(0.0, 1.0 - 0.72 * min(reach, 1.15) ** 2))
+                        line.append(tuple(centre + (across * u + up * v + look * fore) * er))
+                    for a, b in zip(line[:-1], line[1:]):
+                        m.append(Cone("head", a, b, er * (rad + 0.01 * row), er * (rad + 0.01 * row), k=(0.0014 if row == 0 else 0.0045 + 0.0025 * row) * hk))
+            # the inner corner runs down toward the nose as a fine furrow
+            inner = centre + (across * -1.05 + up * -0.36 + look * 0.62) * er
+            m.append(Cone("head", tuple(inner), tuple(inner + (across * -0.50 - up * 0.62 + look * 0.20) * er), er * 0.13, er * 0.07, k=0.003 * hk, sub=True))
         return m
 
     def masses(self):
@@ -362,7 +381,7 @@ class Cat:
             cone("tibia", (0.140, -0.350, 0.550), (0.130, -0.640, 0.325), 0.088, 0.043, 0.76, 0.036, lg),
             cone("tibia", (0.128, -0.570, 0.440), (0.130, -0.694, 0.320), 0.026, 0.019, 0.8, 0.034, lg),
             ell("cannon_h", (0.130, -0.672, 0.308), (0.033, 0.050, 0.042), blend=0.018),
-            cone("cannon_h", (0.128, -0.660, 0.290), (0.125, -0.600, 0.092), 0.041, 0.041, 0.90, 0.026, lg),
+            cone("cannon_h", (0.128, -0.660, 0.290), (0.125, -0.600, 0.092), 0.042, 0.046, 0.92, 0.034, lg),
             cone("pastern_h", (0.125, -0.600, 0.085), (0.125, -0.552, 0.060), 0.046, 0.047, 1.0, 0.016, lg),
             # ---- shoulder and fore leg: heavy, thick-wristed
             ell("scap", (0.098, 0.335, 0.800), (0.072, 0.125, 0.190), -0.55, 0.055, wide=g),
@@ -371,8 +390,8 @@ class Cat:
             ell("forearm", (0.140, 0.285, 0.525), (0.046, 0.056, 0.060), blend=0.030),
             cone("forearm", (0.140, 0.318, 0.535), (0.132, 0.357, 0.200), 0.090, 0.047, 0.94, 0.036, lg),
             cone("forearm", (0.138, 0.305, 0.490), (0.133, 0.345, 0.310), 0.074, 0.050, 0.95, 0.040, lg),  # the heavy forearm
-            ell("cannon_f", (0.132, 0.354, 0.185), (0.043, 0.046, 0.050), blend=0.040),
-            cone("cannon_f", (0.132, 0.358, 0.175), (0.132, 0.388, 0.085), 0.045, 0.048, 0.95, 0.034, lg),
+            ell("cannon_f", (0.132, 0.354, 0.185), (0.041, 0.044, 0.056), blend=0.050),
+            cone("cannon_f", (0.132, 0.358, 0.175), (0.132, 0.388, 0.085), 0.050, 0.052, 0.97, 0.040, lg),
             cone("pastern_f", (0.132, 0.388, 0.080), (0.132, 0.422, 0.057), 0.050, 0.049, 1.0, 0.030, lg),
             # ---- neck: short, thick, running smoothly off the shoulders
             cone("neck1", (0, 0.34, 0.780), (0, 0.565 + 0.5 * n, 0.888), 0.190, 0.142 if f else 0.134, 0.88, 0.09, g),
@@ -389,34 +408,119 @@ class Cat:
             cone("spine", (0.080, -0.150, 0.580), (0.122, -0.345, 0.645), 0.034, 0.022, 0.65, 0.040),  # loose skin at the flank
             cone("neck1", (0, 0.44, 0.625 if f else 0.660), (0, 0.615 + n, 0.805 if f else 0.840), 0.088 if f else 0.072, 0.070 if f else 0.052, 0.8, 0.07),  # loose skin under the throat
             cone("neck1", (0, 0.30, 0.885), (0, 0.615 + n, 0.975 if f else 0.995), 0.064, 0.042 if f else 0.048, 0.9, 0.07)]  # nape
-        return m + self.head_masses()
+        root, first = np.array(self.tail[0]), np.array(self.tail[1])
+        m.append(Cone("pelvis", tuple(root + (0, 0.06 * k, 0.005 * k)), tuple(root + (first - root) * 0.45), 0.058 * k, 0.036 * k, k=0.05 * k))
+        return m + self.paw_masses(True) + self.paw_masses(False) + self.head_masses()
+
+    def paw_masses(self, front):
+        """A broad paw grown out of the leg: four toes, each up over its knuckle and down to the ground, the
+        claws sheathed, parted by furrows; the pad under them and the heel behind."""
+        p = self.pk * (1.0 if front else 0.90)
+        x, y, _ = (self.front if front else self.hind)["sole"]
+        end = "_f" if front else "_h"
+        toes, heel = "hoof" + end, "pastern" + end
+        wide = 1.18
+
+        def at(a, b, c):
+            return (x + a * p * wide, y + b * p, c * p)
+        m = [Ell(toes, at(0, -0.006, 0.030), (0.063 * p, 0.062 * p, 0.037 * p), k=0.022 * p),
+             Ell(heel, at(0, -0.040, 0.054), (0.046 * p, 0.046 * p, 0.044 * p), k=0.030 * p),
+             Ell(heel, at(0, -0.058, 0.026), (0.034 * p, 0.024 * p, 0.026 * p), k=0.014 * p)]
+        for a, b, size in ((-0.0185, 0.046, 1.0), (0.0185, 0.048, 1.0), (-0.0500, 0.024, 0.94), (0.0500, 0.026, 0.94)):
+            knuckle = at(a, b - 0.024, 0.0400 * size)
+            m += [Cone(toes, at(a * 0.72, b - 0.062, 0.050), knuckle, 0.024 * p, 0.0222 * p * size, k=0.014 * p),
+                  Cone(toes, knuckle, at(a * 1.04, b + 0.002, 0.0225), 0.0222 * p * size, 0.0218 * p * size, k=0.0085 * p)]
+        if front:  # the dew claw's pad, high on the inner side of the wrist
+            m.append(Ell("cannon_f", (x - 0.046 * p, y - 0.052 * p, 0.098 * p), (0.014 * p, 0.018 * p, 0.024 * p), k=0.014 * p))
+        return m
+
+    # where one muscle meets the next, as lines in the side view of a cat of size 1: (y, z) points, half
+    # width, how far the skin rises (+) or sinks there, metres
+    LINES = [
+        ([(0.40, 0.95), (0.47, 0.84), (0.50, 0.72)], 0.053, -0.0043),  # before the shoulder blade
+        ([(0.17, 0.93), (0.205, 0.80), (0.215, 0.66), (0.235, 0.58)], 0.056, -0.0053),  # behind the shoulder
+        ([(0.22, 0.90), (0.34, 0.84), (0.43, 0.77)], 0.046, 0.0031),  # the blade's spine
+        ([(0.31, 0.83), (0.35, 0.72), (0.31, 0.61)], 0.037, -0.0040),  # between shoulder and triceps
+        ([(0.24, 0.56), (0.30, 0.48), (0.325, 0.33)], 0.028, -0.0031),  # elbow into forearm
+        ([(0.36, 0.55), (0.375, 0.42), (0.365, 0.28)], 0.022, -0.0022),  # down the front of it
+        ([(-0.60, 0.80), (-0.50, 0.64), (-0.44, 0.50)], 0.053, -0.0043),  # between the thigh muscles
+        ([(-0.44, 0.85), (-0.38, 0.72), (-0.34, 0.60)], 0.050, -0.0037),  # before them
+        ([(-0.17, 0.56), (-0.27, 0.67), (-0.35, 0.80)], 0.062, -0.0040),  # the fold of the flank
+        ([(-0.46, 0.86), (-0.38, 0.87)], 0.062, 0.0050),  # the hip bone
+        ([(-0.60, 0.47), (-0.655, 0.36)], 0.031, -0.0037),  # before the heel tendon
+        ([(-0.50, 0.47), (-0.60, 0.36)], 0.025, 0.0019),  # the shin's muscle
+        ([(0.53, 1.00), (0.565, 0.88), (0.55, 0.74)], 0.031, -0.0022),  # skin folds of the neck
+        ([(0.575, 0.96), (0.605, 0.86), (0.60, 0.76)], 0.025, -0.0019)]
+
+    def relief(self, p):
+        """(metres) What shows through the skin at points of the body: muscles, ribs, loose folds."""
+        q = np.stack([np.abs(p[:, 0]), p[:, 1], p[:, 2]], 1) / self.k
+        long = np.where(q[:, 1] < 0.3, (q[:, 1] - 0.3) / self.ly + 0.3, q[:, 1])
+        side = np.stack([long, q[:, 2]], 1)
+        # a little crooked, so that no line is drawn with a ruler
+        side = side + np.stack([kit.noise(q * 9.0, 311), kit.noise(q * 9.0, 312)], 1) * 0.026
+        out = np.zeros(len(p))
+        for points, width, depth in self.LINES:
+            d, t = kit.polyline(side, points)
+            out += depth * kit.smooth(width, 0.0, d) * np.sin(np.pi * np.clip(t, 0.10, 0.90)) ** 0.7
+        # ribs: slanting back and down, seen where the light is low, never all alike
+        slant = side[:, 0] + 0.30 * (side[:, 1] - 0.72)
+        on = kit.smooth(-0.24, -0.12, slant) * kit.smooth(0.20, 0.12, slant) * kit.smooth(0.56, 0.64, side[:, 1]) * kit.smooth(0.88, 0.80, side[:, 1])
+        out += np.sin(slant * 2 * np.pi / 0.052) * 0.0006 * on * (0.5 + 0.5 * kit.noise(q * 7.0, 313))
+        # loose skin under the belly
+        low = kit.smooth(0.64, 0.56, side[:, 1]) * kit.smooth(-0.34, -0.22, side[:, 0]) * kit.smooth(0.20, 0.08, side[:, 0])
+        wave = side[:, 1] * 1.0 + 0.25 * side[:, 0] + 0.020 * kit.noise(q * 6.0, 314)
+        out += np.sin(wave * 2 * np.pi / 0.040) * 0.0013 * low
+        out *= kit.smooth(0.045, 0.085, q[:, 0])
+        # nothing living is quite even
+        out += kit.noise(q * 11.0, 315) * 0.0018 + kit.noise(q * 26.0, 316) * 0.0007
+        away = kit.smooth(0.27, 0.34, np.linalg.norm((p - self.head_centre()) / self.hk, axis=1))
+        return out * away * kit.smooth(0.10, 0.20, q[:, 2]) * self.k
+
+    def refine(self, v, faces):
+        """The skin after its masses: what shows through it, and soles that stand flat."""
+        n = np.zeros_like(v)
+        tri = v[faces]
+        face = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0])
+        for i in range(3):
+            for axis in range(3):
+                n[:, axis] += np.bincount(faces[:, i], weights=face[:, axis], minlength=len(v))
+        n /= np.maximum(np.linalg.norm(n, axis=1), 1e-12)[:, None]
+        v = v + n * self.relief(v)[:, None]
+        v[:, 2] = np.where(v[:, 2] < 0.012, np.maximum(0.0, (v[:, 2] - 0.006) * 2), v[:, 2])
+        return v
 
     # ---- pieces made on purpose ------------------------------------------------------------------
 
-    def ear(self, side, rows, n):
-        """Small and round, thick-rimmed, cupped toward the front."""
+    def ear_frame(self, side):
         base = np.array(self.ear_base) * (side, 1, 1)
         tip = np.array(self.ear_tip) * (side, 1, 1)
         up = _unit(tip - base)
-        front = _unit((0.38 * side, 1.0, 0.0))
+        front = _unit((0.50 * side, 1.0, 0.0))
         front = _unit(front - up * (front @ up))
-        across = np.cross(up, front)
-        length = float(np.linalg.norm(tip - base))
+        return base, up, front, np.cross(up, front), float(np.linalg.norm(tip - base))
+
+    def ear(self, side, rows, n):
+        """Round and thick-rimmed, cupped forward and a little out, wide where it joins the skull. The far
+        levels ask for a few rings, the others for the sculpted one."""
+        base, up, front, across, length = self.ear_frame(side)
+        wide = 0.160 * self.wide * self.hk * self.ek
+        if rows > 2:
+            u = wide  # half its width
+            masses = [Ell("ear", (0, 0.00, 0.62 * u), (u, 0.52 * u, 1.10 * u), k=0.1 * u),
+                      Cone("ear", (0, -0.05 * u, -0.55 * u), (0, -0.05 * u, 0.35 * u), 0.98 * u, 0.86 * u, 0.98, 0.45 * u),
+                      Ell("ear", (0, 0.60 * u, 0.78 * u), (0.76 * u, 0.48 * u, 0.76 * u), k=0.20 * u, sub=True),
+                      Ell("ear", (0, 0.40 * u, 0.30 * u), (0.46 * u, 0.18 * u, 0.50 * u), k=0.30 * u, sub=True),
+                      Cone("ear", (0.70 * u, 0.40 * u, -0.10 * u), (0.80 * u, 0.22 * u, 0.62 * u), 0.17 * u, 0.09 * u, k=0.16 * u)]
+            v, f = shell(masses, (-1.5 * u, -1.5 * u, -1.6 * u), (1.5 * u, 1.5 * u, 2.1 * u), 0.055 * u, rows * n * 2 + 2 * n, 5)
+            # across, front and up are a left-handed set: turn the triangles so that they face outward
+            return base + np.outer(v[:, 0], across) + np.outer(v[:, 1], front) + np.outer(v[:, 2], up), f[:, ::-1]
         rings = []
         for j in range(rows + 1):
             t = j / rows
-            # a full half round at the top
-            top = getattr(self, "ear_round", 0.35)  # from here up it is a half round
-            wide = 0.160 * self.wide * self.hk * self.ek * (1.0 if t < top else math.sqrt(max(0.05, 1 - ((t - top) / (1.05 - top)) ** 2)))
-            deep = wide * 0.85  # thick, a cup
-            c = base - up * 0.022 * self.hk * (1 - t) + up * length * t
-            pts = []
-            for i in range(n):
-                a = 2 * math.pi * i / n
-                x, y = math.cos(a), math.sin(a)
-                forward = y * deep if y <= 0 else deep * y * (0.50 - 0.85 * max(0.0, 1 - x * x) * (1 - 0.55 * t))
-                pts.append(c + across * x * wide + front * forward)
-            rings.append(np.array(pts))
+            w = wide * (1.0 if t < 0.35 else math.sqrt(max(0.05, 1 - ((t - 0.35) / 0.70) ** 2)))
+            c = base + up * (-0.3 * wide * (1 - t) + 1.70 * wide * t)
+            rings.append(np.array([c + across * math.cos(a) * w + front * math.sin(a) * w * 0.55 for a in (2 * math.pi * i / n for i in range(n))]))
         return kit.loft(rings)
 
     def eyeball(self, side, n):
@@ -447,26 +551,23 @@ class Cat:
         lean = math.radians(22)
         out = self.axis * math.cos(lean) + self.facing * math.sin(lean)
         up = self.facing * math.cos(lean) - self.axis * math.sin(lean)
-        middle = np.array(self.q(0.1520, 0.0160, 0.0))
-        n = 9 if mid else 18
-        # the outline's right half, from the middle of the top round to the point below
-        half = np.array([(0.0, 0.0115), (0.010, 0.0122), (0.019, 0.0110), (0.0238, 0.0060), (0.0215, -0.0005),
-                         (0.0135, -0.0070), (0.0060, -0.0125), (0.0, -0.0145)])
-        line = np.concatenate([half, half[-2:0:-1] * (-1, 1)])
-        along = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(np.concatenate([line, line[:1]]), axis=0), axis=1))])
-        closed_ = np.concatenate([line, line[:1]])
-        at = np.linspace(0, along[-1], n, endpoint=False)
-        outline = np.stack([np.interp(at, along, closed_[:, 0]), np.interp(at, along, closed_[:, 1])], 1) * w * hk
-        outline = outline[::-1]
-        rings = []
-        for depth, size in ((-0.022, 0.70), (-0.009, 0.98), (0.000, 1.0), (0.004, 0.86), (0.0058, 0.55)):
-            c = middle + out * depth * hk
-            rings.append(np.array([c + np.array((x * size, 0, 0)) + up * y * size for x, y in outline]))
-        return kit.loft(rings)
+        middle = np.array(self.q(0.1545, 0.0125, 0.0))
+        u = hk * w * 1.22
+        # in its own frame: x out, y out of the face, z up the bridge
+        masses = [Ell("nose", (0, -0.006 * u, 0.0040 * u), (0.0215 * u, 0.0125 * u, 0.0085 * u), k=0.003 * u),
+                  Ell("nose", (0.0125 * u, -0.005 * u, 0.0015 * u), (0.0118 * u, 0.0115 * u, 0.0098 * u), k=0.004 * u),  # the wings
+                  Cone("nose", (0, -0.0055 * u, 0.0010 * u), (0, -0.0050 * u, -0.0125 * u), 0.0085 * u, 0.0046 * u, 1.0, 0.005 * u),  # down to the lip
+                  Ell("nose", (0.0118 * u, 0.0060 * u, -0.0032 * u), (0.0046 * u, 0.0080 * u, 0.0036 * u), k=0.0016 * u, sub=True),  # nostril
+                  Cone("nose", (0.0150 * u, 0.0060 * u, -0.0030 * u), (0.0215 * u, 0.0010 * u, 0.0010 * u), 0.0026 * u, 0.0014 * u, k=0.0016 * u, sub=True),  # and its slit
+                  Cone("nose", (0, 0.0075 * u, 0.002 * u), (0, 0.0060 * u, -0.017 * u), 0.0014 * u, 0.0016 * u, k=0.0022 * u, sub=True)]  # the cleft
+        v, f = shell(masses, (-0.03 * u, -0.024 * u, -0.024 * u), (0.03 * u, 0.014 * u, 0.018 * u), 0.0009 * u, 90 if mid else int(620 * self.detail), 4)
+        return middle + np.outer(v[:, 0], (1.0, 0, 0)) + np.outer(v[:, 1], out) + np.outer(v[:, 2], up), f
 
     def jaw(self, mid):
         hk, t = self.hk, self.tilt
-        masses = [Loft(self, "jaw", JAW, 0.016 * hk, 0.143, 0.016),
+        masses = [Loft(self, "jaw", JAW, 0.016 * hk, 0.133, 0.018),
+                  Ell("jaw", self.q(0.127, -0.0610), (0.0265 * hk * self.wr, 0.019 * hk, 0.0170 * hk * self.wr), t, 0.012 * hk),  # the chin
+                  Cone("jaw", self.q(0.122, -0.0425, 0.021), self.q(0.075, -0.0525, 0.039), 0.0085 * hk * self.wr, 0.0085 * hk * self.wr, k=0.008 * hk),  # the lower lip's roll
                   Ell("jaw", self.q(0.014, -0.076), (0.036 * hk * self.wr, 0.040 * hk, 0.021 * hk * self.wr), t, 0.020 * hk)]
         boxes = [m.box() for m in masses]
         lo = np.min([b[0] for b in boxes], axis=0) - 0.02 * hk
@@ -485,7 +586,7 @@ class Cat:
         out = []
         for side in (-1, 1):
             out.append(("upper",) + self._fang(q(0.130, -0.020, 0.019 * side), q(0.134, -0.058, 0.020 * side), 0.0060 * hk))
-            out.append(("lower",) + self._fang(q(0.142, -0.052, 0.012 * side), q(0.145, -0.014, 0.013 * side), 0.0050 * hk))
+            out.append(("lower",) + self._fang(q(0.131, -0.050, 0.012 * side), q(0.134, -0.014, 0.013 * side), 0.0050 * hk))
         return out
 
     def tongue(self, mid):
@@ -562,8 +663,6 @@ class Cat:
             out.append(("lid",) + self.lid(side, 6 if mid else 12, 2 if mid else 4))
             if not mid:
                 out.append(("cheek",) + self.cheek(side))
-            for front in (True, False):
-                out.append(("paw",) + self.paw(front, side, mid))
             if not mid:
                 out += [("whisker",) + w for w in self.whiskers(side)]
         out.append(("nose",) + self.nose(mid))
@@ -738,19 +837,19 @@ class Cat:
         return pieces
 
 
-def build(namespace, cat, label, name, seeds, speeds, views, measures, voxel=0.0062, budget=14000):
+def build(namespace, cat, label, name, seeds, speeds, views, measures, voxel=0.0046, budget=36000):
     """Fills a kind's module with what the shared tools ask of it (see README.md)."""
     k = cat.k
     top = 1.45 * k + 0.25 * cat.hk
     namespace.update({
         "CAT": cat, "NAME": name, "LABEL": label, "PARTS": cat.PARTS, "COAT": "lion_coat", "MOTION": "lion_motion",
-        "BUDGETS": {"near": budget, "mid": 4000, "far": 900, "vfar": 180},
-        "TARGETS": {"near": budget - 60, "mid": 3900}, "BONES": (30, 45), "SEEDS": seeds, "SPEEDS": speeds,
+        "SCULPT": True, "BUDGETS": {"near": budget, "mid": 9000, "far": 1000, "vfar": 180},
+        "TARGETS": {"near": budget - 60, "mid": 8900}, "BONES": (30, 45), "SEEDS": seeds, "SPEEDS": speeds,
         "VIEWS": views, "MEASURES": measures, "VOXEL": voxel, "RELAX": 14,
         "BOUNDS": ((-0.38 * k - 0.1, -1.25 * k * cat.ly, -0.02), (0.38 * k + 0.1, 1.05 * k * cat.ly + 0.2 * cat.hk, top)),
         "SIDE": (-1.30 * k * cat.ly, -0.02, top), "LIMBS": cat.limbs, "FOOT": cat.foot,
         "SOLE_RADIUS": 0.110 * cat.pk, "PIVOT": cat.pivot})
-    for method in ("skeleton", "masses", "parts", "weigh", "unwrap_boost", "dense_places", "sizes", "measure", "far_pieces"):
+    for method in ("skeleton", "masses", "parts", "weigh", "unwrap_boost", "dense_places", "refine", "sizes", "measure", "far_pieces"):
         namespace[method] = getattr(cat, method)
 
 

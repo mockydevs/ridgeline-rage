@@ -1,6 +1,6 @@
 class_name WildAnimal
 extends Node3D
-## One lion or zebra. Its clip always plays at the speed it really covers ground, it turns only while
+## One lion, zebra, giraffe or buffalo. Its clip always plays at the speed it really covers ground, it turns only while
 ## it moves, and it gets down and up one pose at a time. Its owner gives orders and calls step().
 
 ## Per kind: body width m, turning radius m, the gaits from slowest to fastest, whether it can lie.
@@ -8,6 +8,8 @@ const KINDS: Dictionary = {
 	"lion": {"width": 0.55, "radius": 1.2, "gaits": [&"walk", &"trot", &"run"], "lies": true},
 	"lioness": {"width": 0.5, "radius": 1.1, "gaits": [&"walk", &"trot", &"run"], "lies": true},
 	"zebra": {"width": 0.6, "radius": 1.6, "gaits": [&"walk", &"trot", &"gallop"], "lies": false},
+	"giraffe": {"width": 0.9, "radius": 3.0, "gaits": [&"walk", &"trot", &"gallop"], "lies": false},
+	"buffalo": {"width": 0.9, "radius": 2.2, "gaits": [&"walk", &"trot", &"gallop"], "lies": false},
 }
 const LEVELS: Dictionary = {&"sit": 1, &"lie": 2, &"yawn": 2, &"sleep": 3} ## others stand
 const LEVEL_CLIPS: Array[StringName] = [&"idle", &"sit", &"lie", &"sleep"]

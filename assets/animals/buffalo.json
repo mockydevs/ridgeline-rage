@@ -1,0 +1,252 @@
+{
+ "animal": "Cape buffalo",
+ "bones": 37,
+ "budgets": {
+  "far": 900,
+  "mid": 9000,
+  "near": 36000,
+  "vfar": 150
+ },
+ "clips": {
+  "alert": {
+   "frames": 600,
+   "seconds": 5.0,
+   "slide_given": 0.0,
+   "speed": 0.0,
+   "stance": {
+    "LF": [
+     0.0,
+     1.0
+    ],
+    "LH": [
+     0.0,
+     1.0
+    ],
+    "RF": [
+     0.0,
+     1.0
+    ],
+    "RH": [
+     0.0,
+     1.0
+    ]
+   },
+   "stride": 0.0
+  },
+  "gallop": {
+   "flight": true,
+   "frames": 56,
+   "seconds": 0.4666666666666667,
+   "slide_given": 0.055,
+   "speed": 11.0,
+   "stance": {
+    "LF": [
+     0.4,
+     0.19
+    ],
+    "LH": [
+     0.0,
+     0.19
+    ],
+    "RF": [
+     0.54,
+     0.19
+    ],
+    "RH": [
+     0.11,
+     0.19
+    ]
+   },
+   "stride": 5.1333
+  },
+  "graze": {
+   "frames": 1080,
+   "seconds": 9.0,
+   "slide_given": 0.0,
+   "speed": 0.0,
+   "stance": {
+    "LH": [
+     0.0,
+     1.0
+    ],
+    "RF": [
+     0.0,
+     1.0
+    ],
+    "RH": [
+     0.0,
+     1.0
+    ]
+   },
+   "stride": 0.0
+  },
+  "idle": {
+   "frames": 960,
+   "seconds": 8.0,
+   "slide_given": 0.0,
+   "speed": 0.0,
+   "stance": {
+    "LF": [
+     0.0,
+     1.0
+    ],
+    "LH": [
+     0.0,
+     1.0
+    ],
+    "RF": [
+     0.0,
+     1.0
+    ],
+    "RH": [
+     0.0,
+     1.0
+    ]
+   },
+   "stride": 0.0
+  },
+  "trot": {
+   "frames": 80,
+   "seconds": 0.6666666666666666,
+   "slide_given": 0.028,
+   "speed": 3.3,
+   "stance": {
+    "LF": [
+     0.5,
+     0.4
+    ],
+    "LH": [
+     0.0,
+     0.4
+    ],
+    "RF": [
+     0.0,
+     0.4
+    ],
+    "RH": [
+     0.5,
+     0.4
+    ]
+   },
+   "stride": 2.2
+  },
+  "walk": {
+   "frames": 152,
+   "seconds": 1.2666666666666666,
+   "slide_given": 0.019,
+   "speed": 1.1,
+   "stance": {
+    "LF": [
+     0.25,
+     0.66
+    ],
+    "LH": [
+     0.0,
+     0.66
+    ],
+    "RF": [
+     0.75,
+     0.66
+    ],
+    "RH": [
+     0.5,
+     0.66
+    ]
+   },
+   "stride": 1.3933
+  }
+ },
+ "coats": [
+  "buffalo_coat1.jpg",
+  "buffalo_coat2.jpg",
+  "buffalo_coat3.jpg"
+ ],
+ "feet": {
+  "LF": "hoof_f_L",
+  "LH": "hoof_h_L",
+  "RF": "hoof_f_R",
+  "RH": "hoof_h_R"
+ },
+ "levels": {
+  "far": 884,
+  "mid": 8900,
+  "near": 35900,
+  "vfar": 150
+ },
+ "painted": "afa960c061cd37830c5693bfc89fc664",
+ "sizes": {
+  "belly_height": 0.651,
+  "body_length": 2.728,
+  "head_length": 0.568,
+  "shoulder_height": 1.556
+ },
+ "soles": {
+  "LF": [
+   -0.198,
+   0.0,
+   -0.565
+  ],
+  "LH": [
+   -0.178,
+   0.0,
+   0.795
+  ],
+  "RF": [
+   0.198,
+   0.0,
+   -0.565
+  ],
+  "RH": [
+   0.178,
+   0.0,
+   0.795
+  ]
+ },
+ "sources": {
+  "assemble.py": "3746b75e5d0ecde2ff16ed1e58703868",
+  "buffalo.py": "6aa2d6a71affd2d9b06c3656e665be5d",
+  "buffalo_coat.py": "257ce3dc7665353dd0e16c0195e01081",
+  "buffalo_motion.py": "93156a1453eb5ea2eceb702d6446dbdf",
+  "build.py": "eacfc367374f219a4c47ce39c8562923",
+  "checks.py": "f96688418f351ea8e6ab3ffeed28fa41",
+  "far.py": "4d728969c2dfab4c7b56859a1f8c5b46",
+  "kit.py": "c138464f274468bda96e7abb13db7f71",
+  "rig.py": "2d4c5acf11cc717d1140345a32d40d22",
+  "sculpt.py": "07c2643c69887ad271d6f8096f862869",
+  "uvlayout.py": "ded911aa8a9d2d32f928522cce7ccd9e"
+ },
+ "views": {
+  "at": [
+   0.0,
+   0.9,
+   -0.2
+  ],
+  "head": [
+   0.0,
+   1.25,
+   -1.34
+  ],
+  "head_scale": 1.3,
+  "headside": [
+   0.0,
+   1.25,
+   -1.3
+  ],
+  "legs": [
+   0.0,
+   0.42,
+   -0.05
+  ],
+  "scale": 1.2,
+  "seam": [
+   0.0,
+   1.0,
+   -0.15
+  ],
+  "sheet": [
+   0.0,
+   0.85,
+   0.0
+  ]
+ }
+}

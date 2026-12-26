@@ -71,3 +71,23 @@ func test_weather_cycle_blends_rain_dust_and_transitions() -> void:
 	SurfaceWeather.set_rain(0.0)
 	SurfaceWeather.set_dust(0.22)
 	SurfaceWeather.clear_registered()
+
+
+func test_every_prop_keeps_its_colours_and_faces_outward() -> void:
+	for kind: StringName in RoadsideDetail.KINDS:
+		var arrays: Array = RoadsideDetail.mesh_for(kind).surface_get_arrays(0)
+		var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+		var corners: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+		var colours: Dictionary = {}
+		if arrays[Mesh.ARRAY_COLOR] != null:
+			for colour: Color in arrays[Mesh.ARRAY_COLOR] as PackedColorArray:
+				colours[colour] = true
+		check(colours.size() >= 2 and not colours.has(Color.BLACK), "%s has %d colours" % [kind, colours.size()])
+		var wrong: int = 0
+		for i: int in range(0, corners.size(), 3):
+			var a: Vector3 = points[corners[i]]
+			var face: Vector3 = (points[corners[i + 2]] - a).cross(points[corners[i + 1]] - a)
+			if face.length() > 1e-9 and face.dot(normals[corners[i]]) < 0.0:
+				wrong += 1
+		check(wrong == 0, "%s: %d faces look inward" % [kind, wrong])

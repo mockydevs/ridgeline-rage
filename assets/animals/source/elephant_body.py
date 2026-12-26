@@ -154,7 +154,7 @@ def make(name, label, scale, head_k, trunk_k, tusk_k, tusk_r, ear_k, leg_k, meas
     hinge = np.array(headp(EAR_HINGE))
     girth = 0.85 if young else 1.0  # of the legs
     foot_r = {True: 0.215 * S * girth, False: 0.195 * S * girth}
-    voxel = 0.0115 * max(scale, 0.62)
+    voxel = 0.0098 * max(scale, 0.62)
 
     # ---- the body ---------------------------------------------------------------------------------
     def E(bone, c, r, at=body, k=0.1, tilt=0.0, sub=False, size=S):
@@ -424,9 +424,9 @@ def make(name, label, scale, head_k, trunk_k, tusk_k, tusk_r, ear_k, leg_k, meas
             c = np.array((x * side, y + 0.015 * S, 0.064 * S)) + way * r * 0.965 * (1.0 + 0.04 * math.cos(angle))
             across = np.array((way[1], -way[0], 0.0))
             rings = []
-            for t, k in ((-0.9, 0.55), (-0.35, 1.0), (0.35, 0.92), (0.92, 0.35)):
+            for t, k in ((-1.0, 0.80), (-0.80, 0.97), (-0.35, 1.0), (0.20, 0.95), (0.62, 0.78), (0.88, 0.48), (0.97, 0.18)):
                 rings.append(c + way * (t * 0.012 * S) * 0 + np.array(
-                    [across * math.cos(a) * 0.052 * S * k * (0.55 + 0.45 * k) + way * math.sin(a) * 0.020 * S * k + np.array((0, 0, t * 0.052 * S))
+                    [across * math.cos(a) * 0.056 * S * k + way * math.sin(a) * 0.015 * S * k + np.array((0, 0, t * 0.052 * S))
                      for a in np.arange(n) * 2 * math.pi / n]))
             out.append(kit.loft(rings))
         return out
@@ -530,18 +530,18 @@ def make(name, label, scale, head_k, trunk_k, tusk_k, tusk_r, ear_k, leg_k, meas
     def parts(mid, top):
         out = []
         for side in (-1, 1):
-            out.append(("ear",) + ear(side, 9 if mid else 30, 5 if mid else 13))
-            out.append(("eye",) + eyeball(side, 6 if mid else 12))
-            out.append(("lid",) + upper_lid(side, 4 if mid else 8, 6 if mid else 14))
-            out.append(("rim",) + lid(side, False, 4 if mid else 8, 4 if mid else 6))
+            out.append(("ear",) + ear(side, 13 if mid else 46, 8 if mid else 26))
+            out.append(("eye",) + eyeball(side, 6 if mid else 18))
+            out.append(("lid",) + upper_lid(side, 4 if mid else 14, 6 if mid else 18))
+            out.append(("rim",) + lid(side, False, 4 if mid else 14, 4 if mid else 8))
             if tusk_k > 0:
                 out.append(("tusk",) + tube(tusk_line(side), [tusk_r * H, tusk_r * H * 0.90, tusk_r * H * 0.68, tusk_r * H * 0.42, tusk_r * H * 0.08],
-                                            6 if mid else 10, 5 if mid else 14))
+                                            10 if mid else 20, 8 if mid else 26))
             for is_front in (True, False):
-                out.append(("foot",) + foot(is_front, side, 8 if mid else 22))
-                out += [("nail",) + piece for piece in nails(is_front, side, 4 if mid else 7)]
-        out += [("finger",) + piece for piece in fingers(4 if mid else 7)]
-        out += [("tail" if i == 0 else "hair",) + piece for i, piece in enumerate(tail_piece(6 if mid else 14, 6 if mid else 10, 6 if mid else 8))]
+                out.append(("foot",) + foot(is_front, side, 14 if mid else 36))
+                out += [("nail",) + piece for piece in nails(is_front, side, 5 if mid else 14)]
+        out += [("finger",) + piece for piece in fingers(6 if mid else 14)]
+        out += [("tail" if i == 0 else "hair",) + piece for i, piece in enumerate(tail_piece(6 if mid else 20, 6 if mid else 14, 6 if mid else 26))]
         if young:
             for side in (-1, 1):
                 out += [("lash",) + piece for piece in lashes(side)]
@@ -716,8 +716,8 @@ def make(name, label, scale, head_k, trunk_k, tusk_k, tusk_r, ear_k, leg_k, meas
         "SOURCES": sorted({name + ".py", "elephant_body.py", "elephant_coat.py", "elephant_motion.py"}),
         "COAT": "elephant_coat", "MOTION": "elephant_motion",
         "PARTS": ["body", "ear", "eye", "lid", "rim", "tusk", "foot", "nail", "finger", "tail", "hair", "lash"], "MID_DROPS": ["lash"],
-        "BUDGETS": {"near": 16000, "mid": 4500, "far": 1000, "vfar": 180},
-        "TARGETS": {"near": 15900, "mid": 4450},
+        "BUDGETS": {"near": 40000, "mid": 9000, "far": 1000, "vfar": 180},
+        "TARGETS": {"near": 39800, "mid": 8900}, "SCULPT": True,
         "BONES": (30, 60), "SEEDS": (23, 140, 611), "JPEG_QUALITY": 85,
         # the fast walk keeps every key: its feet slide with fewer
         "KEY_STEP": {clip: 4 for clip in ("idle", "graze", "dust", "alert", "charge", "walk")}, "RELAX": 10, "SIDE": (-1.95 * scale, -0.02, 3.6 * scale),
