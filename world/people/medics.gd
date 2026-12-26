@@ -388,6 +388,8 @@ func _begin_rescue() -> void:
 	if crew[1 - near].helps != null:
 		return
 	for medic: Medic in crew:
+		if town != null and medic.patient != null and medic.patient != who:
+			town.attended.erase(medic.patient)
 		medic.patient = who
 	rescue = Rescue.new()
 	add_child(rescue)

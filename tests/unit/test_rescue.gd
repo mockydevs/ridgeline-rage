@@ -71,3 +71,30 @@ func test_gone_releases_town_roles() -> void:
 	check(town._brawls[3] == null, "brawler cleared")
 	check(not town.people[3].visible and town.people[3].process_mode == Node.PROCESS_MODE_DISABLED, "person hidden and disabled")
 	root.free()
+
+
+func test_begin_rescue_releases_other_medics_patient() -> void:
+	var ctx: Array = _town_with(2)
+	var root: Node3D = ctx[0]
+	var town: TownLife = ctx[1]
+	var medics: Medics = ctx[2]
+	var car := EmergencyCar.new()
+	car.there = true
+	medics.car = car
+	medics._hire()
+	medics._hire()
+	medics.crew[0].out = true
+	medics.crew[1].out = true
+	var down: Reaction = town.reactions[0]
+	var other: Reaction = town.reactions[1]
+	down.mood = Reaction.Mood.DOWN
+	medics.crew[0].patient = down
+	medics.crew[1].patient = other
+	town.attended.append(down)
+	town.attended.append(other)
+	medics._begin_rescue()
+	check(medics.rescue != null, "rescue started")
+	check(down in town.attended, "rescued patient stays attended")
+	check(other not in town.attended, "other patient released from attended")
+	car.free()
+	root.free()
