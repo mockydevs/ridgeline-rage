@@ -1311,7 +1311,7 @@ func _go_on_talking(delta: float) -> void:
 			if club != null and _spoken_to < club.dancing():
 				club.dancers[_spoken_to].on = true
 			if together:
-				_go_out(folk.near(walker.global_position))
+				_go_out(_spoken_to)
 		return
 	if wish.pick == 0:
 		return

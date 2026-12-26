@@ -223,3 +223,14 @@ func test_no_other_person_with_full_hands() -> void:
 	var cut: Wounded = _cut(lake)
 	lake.town.heal(_somebody(lake), cut)
 	await _refused(lake, "while being bound up")
+
+
+func test_who_is_invited_comes_along() -> void:
+	var lake: LakeSession = await _lake()
+	lake._start_talking(0)
+	lake.talk.over = true
+	lake.talk.going_out = true
+	_beside(lake, lake.folk.people[1])
+	lake.wish.act = true
+	await physics_steps(2)
+	check(lake.date != null and lake.date.number == 0, "the one who was asked")
