@@ -74,3 +74,57 @@ func test_no_kisumu_door_hangs_and_fixtures_are_grounded() -> void:
 
 	map.get_parent().remove_child(map)
 	map.free()
+
+
+## Measured here on its own, not with the rule that places the things.
+func test_nothing_stands_before_a_shop_door_or_on_the_tower() -> void:
+	var map := CityMap.new(&"kisumu")
+	tree.root.add_child(map)
+	map.show_blocks()
+	var yards := map.get_node(^"Yards") as TownYards
+	var lots := yards.get_node(^"Lots") as TownLots
+	var lamps := map.get_node(^"StreetLights") as StreetLights
+	var things: Array[Array] = [] # [name, place]
+	var trunks: Array[Array] = []
+	for kind: StringName in PlantLibrary.kinds():
+		if String(PlantLibrary.scene_info(kind)["category"]) in ["tree", "shrub", "bush"]:
+			for stands: Transform3D in yards.plants.instances(kind):
+				trunks.append([String(kind), Vector2(stands.origin.x, stands.origin.z)])
+	for foot: Vector3 in lots.poles:
+		trunks.append(["power pole", Vector2(foot.x, foot.z)])
+	things.append_array(trunks)
+	for lamp: Transform3D in lamps.places:
+		things.append(["lamp", Vector2(lamp.origin.x, lamp.origin.z)])
+	for stall: Transform3D in yards.stalls:
+		for x: float in [-0.5, 0.0, 0.5]:
+			for z: float in [-0.5, 0.0, 0.5]:
+				var corner: Vector3 = stall * Vector3(x * MarketStall.SIZE.x, 0.0, z * MarketStall.SIZE.y)
+				things.append(["stall", Vector2(corner.x, corner.z)])
+	for fence: PackedVector2Array in yards._fences:
+		for n: int in ceili(fence[0].distance_to(fence[1]) / 0.3) + 1:
+			things.append(["fence", fence[0].move_toward(fence[1], n * 0.3)])
+	var grid: Dictionary = {} # Vector2i (16 m) -> things
+	for thing: Array in things:
+		grid.get_or_add(Vector2i((thing[1] as Vector2 / 16.0).floor()), []).append(thing)
+	var blocked: Array[String] = []
+	for front: Array in yards.trading_fronts():
+		var a: Vector2 = front[0]
+		var long: float = a.distance_to(front[1])
+		var along: Vector2 = ((front[1] as Vector2) - a) / long
+		var out: Vector2 = front[2]
+		var deep: float = float(front[3]) + 1.6
+		var room := PackedVector2Array([a + along * 0.4, a + along * (long - 0.4), a + along * (long - 0.4) + out * deep, a + along * 0.4 + out * deep])
+		var cell := Vector2i((a / 16.0).floor())
+		for x: int in range(-2, 3):
+			for z: int in range(-2, 3):
+				for thing: Array in grid.get(cell + Vector2i(x, z), []):
+					if Geometry2D.is_point_in_polygon(thing[1], room):
+						blocked.append("%s at %s before the shop of house %d" % [thing[0], thing[1], front[5]])
+		check(not map.crowded(a, front[1], out, 3.0, front[5]), "a house closer than 3 m before the shop of house %d" % front[5])
+	check(blocked.is_empty(), "%d things before shop doors: %s" % [blocked.size(), blocked.slice(0, 5)])
+	var tower := Vector2(-45.3, -23.3)
+	for eye: Vector2 in [Vector2(-0.8, 35.2), Vector2(-4.5, -84.4), Vector2(-78.0, -89.0), Vector2(-118.8, -22.7), Vector2(-20.0, 10.0)]:
+		for thing: Array in trunks:
+			check(Geometry2D.get_closest_point_to_segment(thing[1], tower, eye).distance_to(thing[1]) > 1.3, "%s at %s hides the tower" % thing)
+	map.get_parent().remove_child(map)
+	map.free()
