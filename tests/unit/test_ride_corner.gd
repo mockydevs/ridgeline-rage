@@ -69,3 +69,35 @@ func test_wet_murram_is_wider() -> void:
 			[dry.x, wet.x, rig.bike.rear_wheel.surface_id])
 	check(wet.x > dry.x * 1.2 or rig.bike.is_crashed, "wet murram not wider")
 	await rig.free_bike()
+
+
+## Turning in with the engine pulling hard, or with the brakes on: the turn comes first, so the bike leans in
+## as it does rolling, and is not driven or braked wide. Returns the degrees turned in a second and a half.
+func _turned_in(throttle: float, brake: float) -> float:
+	var rig := RideHarness.new(self)
+	rig.pave(&"gravel")
+	await rig.place(-20.0, 150.0)
+	rig.launch(9.0)
+	rig.input.throttle = throttle
+	rig.input.front_brake = brake
+	rig.input.rear_brake = brake * 0.6
+	await rig.step(24)
+	rig.input.steer = -1.0
+	var from: float = rig.heading()
+	var lean: float = 0.0
+	for i: int in 180:
+		await rig.step()
+		lean = maxf(lean, absf(rad_to_deg(rig.bike.lean_angle())))
+	var turned: float = absf(rad_to_deg(wrapf(rig.heading() - from, -PI, PI)))
+	print("  gravel, throttle %.1f, brake %.1f: turned %.0f deg, lean up to %.0f, now %.1f m/s" % [throttle, brake, turned, lean, rig.speed()])
+	check(not rig.bike.is_crashed, "fell with throttle %.1f, brake %.1f" % [throttle, brake])
+	await rig.free_bike()
+	return lean
+
+
+func test_throttle_and_brakes_leave_grip_for_the_turn() -> void:
+	var rolling: float = await _turned_in(0.15, 0.0)
+	var driven: float = await _turned_in(1.0, 0.0)
+	var braked: float = await _turned_in(0.0, 1.0)
+	check(driven > rolling * 0.9, "the engine takes the lean: %.0f deg for %.0f" % [driven, rolling])
+	check(braked > rolling * 0.75, "the brakes take the lean: %.0f deg for %.0f" % [braked, rolling])
