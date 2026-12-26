@@ -11,6 +11,9 @@ const PAINTS: Array[Array] = [
 	[Color(0.09, 0.10, 0.19), Color(0.74, 0.17, 0.08), Color(0.09, 0.38, 0.23), Color(0.82, 0.80, 0.72)],
 	[Color(0.15, 0.11, 0.09), Color(0.10, 0.36, 0.52), Color(0.80, 0.60, 0.15), Color(0.50, 0.10, 0.07)],
 ]
+## The boat of the police.
+const POLICE: int = 4
+const POLICE_PAINT: Array[Color] = [Color(0.03, 0.035, 0.05), Color(0.80, 0.81, 0.80), Color(0.02, 0.07, 0.27), Color(0.80, 0.81, 0.80)]
 ## Other paints of the shader, after those four.
 const OTHERS: Array[Color] = [Color(0.78, 0.79, 0.78), Color(0.045, 0.05, 0.055), Color(0.60, 0.07, 0.05), Color(0.82, 0.62, 0.08),
 	Color(0.72, 0.60, 0.40), Color(0.86, 0.82, 0.72)]
@@ -43,7 +46,7 @@ var _count: int = 0 ## boards so far; each has another strip of the photograph
 
 
 func build(paint: int, sail: bool = false) -> void:
-	paint = paint % PAINTS.size()
+	paint = paint % PAINTS.size() if paint != POLICE else POLICE
 	if not _materials.has(paint):
 		var wood := ShaderMaterial.new()
 		wood.shader = preload("res://world/boats/boat_wood.gdshader")
@@ -51,11 +54,13 @@ func build(paint: int, sail: bool = false) -> void:
 			var file: String = "res://assets/boats/%s" % ("paint" if photo == "paint" else "planks")
 			wood.set_shader_parameter(photo + "_photo", load(file + ".jpg"))
 			wood.set_shader_parameter(photo + "_normal", load(file + "_normal.jpg"))
-		var paints: PackedColorArray = PackedColorArray(PAINTS[paint])
+		var paints: PackedColorArray = PackedColorArray(PAINTS[paint] if paint != POLICE else POLICE_PAINT)
 		paints.append_array(PackedColorArray(OTHERS))
 		wood.set_shader_parameter("paints", paints)
 		_materials[paint] = wood
 	_part(self, "Hull", _build_hull, paint)
+	if paint == POLICE:
+		_name_it("POLICE")
 	if sail:
 		_part(self, "Sail", _build_sail, paint)
 	else:
@@ -64,6 +69,27 @@ func build(paint: int, sail: bool = false) -> void:
 		engine.position = Vector3(0.0, depth, length * 0.5)
 		add_child(engine)
 		_part(engine, "Motor", _build_engine, paint)
+
+
+## In letters on both sides of the hull, forward.
+func _name_it(text: String) -> void:
+	for side: float in [-1.0, 1.0]:
+		var middle: Vector3 = _skin(-0.12, 0.62, side, 0.0)
+		var up: Vector3 = (_skin(-0.12, 0.80, side, 0.0) - _skin(-0.12, 0.45, side, 0.0)).normalized()
+		var along: Vector3 = (_skin(-0.02, 0.62, side, 0.0) - _skin(-0.22, 0.62, side, 0.0)).normalized() * -side
+		var out: Vector3 = along.cross(up).normalized()
+		var label := Label3D.new()
+		label.text = text
+		label.font_size = 96
+		label.outline_size = 0
+		label.pixel_size = 0.0036
+		label.modulate = Color.WHITE
+		label.shaded = true
+		label.double_sided = false
+		label.alpha_cut = Label3D.ALPHA_CUT_DISCARD
+		label.visibility_range_end = 90.0
+		label.transform = Transform3D(Basis(along, out.cross(along).normalized(), out), middle + out * 0.035)
+		add_child(label)
 
 
 ## Every boat shares the shapes; only the paint is its own.

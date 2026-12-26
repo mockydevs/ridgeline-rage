@@ -59,22 +59,25 @@ func test_hair_swings_and_never_enters_the_back() -> void:
 
 
 func test_in_a_fast_boat_it_does_not_stand_out() -> void:
-	var one: Person = _somebody("woman3")
-	var hair: HairSwing = _swing(one)
-	hair.set_process(false)
-	one.sitting = true
-	# Dropping onto the seat throws the hair about as well: that is not the wind.
-	for i: int in 90:
-		one.pose(STEP)
-		hair._process(STEP)
-	var most: float = 0.0
-	for i: int in 240:
-		one.position.z -= minf(i * 0.1, 14.0) * STEP
-		one.pose(STEP)
-		hair._process(STEP)
-		most = maxf(most, (one.find_child("Hair", true, false) as MeshInstance3D).get_instance_shader_parameter(&"end_off").length())
-	check(most < 0.4, "blown back %.2f m" % most)
-	one.free()
+	# How they hold themselves changes it by a third: from 0.24 to 0.39 m over 24 of them. Always the same few.
+	for start: float in [0.0, 5.1, 11.9, 20.4, 34.0]:
+		var one: Person = _somebody("woman3")
+		one.motion.starts(start)
+		var hair: HairSwing = _swing(one)
+		hair.set_process(false)
+		one.sitting = true
+		# Dropping onto the seat throws the hair about as well: that is not the wind.
+		for i: int in 90:
+			one.pose(STEP)
+			hair._process(STEP)
+		var most: float = 0.0
+		for i: int in 240:
+			one.position.z -= minf(i * 0.1, 14.0) * STEP
+			one.pose(STEP)
+			hair._process(STEP)
+			most = maxf(most, (one.find_child("Hair", true, false) as MeshInstance3D).get_instance_shader_parameter(&"end_off").length())
+		check(most < 0.4, "blown back %.2f m" % most)
+		one.free()
 
 
 func test_put_elsewhere_it_goes_along() -> void:

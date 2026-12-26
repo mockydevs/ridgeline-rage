@@ -33,7 +33,7 @@ void fragment() {
 	float soft = clamp((VERTEX.z - behind.z / behind.w) / 0.35, 0.0, 1.0);
 	float near_camera = smoothstep(0.4, 2.4, -VERTEX.z);
 	ALPHA = shape * fade * soft * near_camera * COLOR.a * (0.55 + b * 0.8);
-	ALBEDO = pow(COLOR.rgb, vec3(2.2)) * (0.74 + a * 0.3);
+	ALBEDO = pow(max(COLOR.rgb, vec3(0.0)), vec3(2.2)) * (0.74 + a * 0.3);
 	ROUGHNESS = 1.0;
 	// A round cloud: the side towards the sun is brighter.
 	vec3 round_normal = vec3(p.x, -p.y, sqrt(max(1.0 - dot(p, p), 0.0)));

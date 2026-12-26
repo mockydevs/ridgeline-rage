@@ -35,6 +35,8 @@ func clear() -> void:
 func _process(delta: float) -> void:
 	if boat == null or not boat.is_inside_tree():
 		return
+	if _marks.is_empty() and boat.linear_velocity.length() < 0.8:
+		return
 	for mark: Array in _marks:
 		mark[3] += delta
 	while not _marks.is_empty() and _marks[0][3] > LASTS:

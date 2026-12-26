@@ -73,6 +73,12 @@ func say(words: String, line: StringName = &"") -> void:
 	voice.play()
 
 
+## The mouth moves for so many seconds as in a talk that is not heard; 0 ends it.
+func talks(seconds: float) -> void:
+	_line = &""
+	_speaks = seconds
+
+
 func is_speaking() -> bool:
 	return _speaks > 0.0
 
