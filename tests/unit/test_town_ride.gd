@@ -194,3 +194,19 @@ func test_on_foot_from_the_pier_to_the_town() -> void:
 	offered = lake.offer()
 	check(not offered.is_empty() and offered[0] == &"enter", "and into the club: %s" % [offered])
 	lake.free()
+
+
+func test_messages_do_not_cover_each_other() -> void:
+	for vehicle: StringName in [PlayerProfile.MOTORBIKE, &"saloon"]:
+		var lake: LakeSession = await _lake(vehicle)
+		var body: RigidBody3D = lake.parked.body()
+		check(lake.map.surface_at(body.global_position).id == &"tarmac", "no dust from the concrete of the pier")
+		lake.ride_in(body.global_position, -body.global_basis.z)
+		lake.say("Somebody is calling the police.")
+		lake.parked.session.call(&"_flash", "Assist: full")
+		for n: int in 3:
+			await tree.process_frame
+		var above: Rect2 = lake._message.get_global_rect()
+		var below: Rect2 = (lake.parked.session.get(&"_title") as Label).get_global_rect()
+		check(above.size.y > 10.0 and below.size.y > 10.0 and not above.intersects(below), "%s: %s and %s" % [vehicle, above, below])
+		lake.free()
