@@ -11,10 +11,20 @@ func test_kisumu_shop_fronts() -> void:
 	var named := TownServices.houses(map)
 	var repeat := Kit.new()
 	repeat.parts = kit.parts
+	repeat.parapets = kit.parapets
 	repeat.layout(map, yards)
 	kit.layout(map, yards)
 	check(kit.count >= 10 and kit.bays_built >= 40, "both street sections have shop fronts")
-	check(kit.get_child_count() < 100, "parts batched across buildings")
+	check(kit.count==kit.parapets.size(), "every removed wall is replaced")
+	check(kit.count>450,"shops across Kisumu")
+	check(kit.towers.size()==4,"four tall blocks by the roundabout")
+	check(kit.has_node("DistantFronts"),"far walls close every opening")
+	var cells: Dictionary = {}
+	for key: String in kit.batches:
+		var cell: String = key.get_slice("/",1)+"/"+key.get_slice("/",2)
+		cells[cell] = int(cells.get(cell,0))+1
+	for cell: String in cells:
+		check(cells[cell]<100,"parts batched across buildings in "+cell)
 	check(kit.batches == repeat.batches, "same poses, parts and colours on rebuild")
 	check(kit.openings*5 >= kit.bays_built*2,"two fifths of the bays are open")
 	check(kit.parts["Room"].get_aabb().position.z < -1.0,"room back is recessed")
@@ -30,9 +40,15 @@ func test_kisumu_shop_fronts() -> void:
 	check(stock_count == kit.openings, "every open bay has stock")
 	check(sign_count == kit.signs.size()+1, "unique fascia per shop and a single mural advertisement")
 	print("Shop kit: %d shops, %d open bays of %d" % [kit.signs.size(),kit.openings,kit.bays_built])
+	check(Kit.CLOCK.distance_to(Vector2(-30,-8))>15.5,"island clears the mission approach")
+	check(map.road_clearance(Vector3(Kit.CLOCK.x,0,Kit.CLOCK.y))>3.48,"clock is inside the island")
+	check(kit._customer != null and kit._customer.sitting, "shop bench has a seated visitor")
+	var minute: float = kit._face.get_shader_parameter("minutes")
+	kit._process(60.)
+	check_near(kit._face.get_shader_parameter("minutes"),minute+1.,.001,"clock advances with simulation")
 	var doors := 0
 	for key: String in kit.batches:
-		if not key.begins_with("Display/"):
+		if not key.begins_with("Display/") or key.ends_with("/hero"):
 			continue
 		for item: Array in kit.batches[key]:
 			var pose: Transform3D = item[0]

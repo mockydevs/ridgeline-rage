@@ -504,7 +504,7 @@ func _show_stalls(first: int) -> void:
 func _block(tool: SurfaceTool, a: Vector2, b: Vector2, out: Vector2, near: float, far: float, top: float) -> void:
 	var ring: Array[Vector2] = [a + out * near, b + out * near, b + out * far, a + out * far]
 	var foot: float = minf(_map.ground_at(ring[2]), _map.ground_at(ring[3])) - 0.4
-	tool.set_color(Color(0.56, 0.54, 0.50))
+	tool.set_color(Color(0.56, 0.54, 0.50, 0.0)) # Cast cement, not exposed blocks.
 	for i: int in range(1, 4):
 		_face(tool, ring[(i + 1) % 4], ring[i], foot, top, Vector2(0.0, 1.0))
 	_flat(tool, ring, top)
