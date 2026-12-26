@@ -18,6 +18,11 @@ const MODERN_SHARE: Dictionary = {&"trunk": 1.0, &"tertiary": 1.0, &"unclassifie
 ## Share of a kind's highway pace that this road is driven at.
 const PACE: Dictionary = {&"trunk": 1.0, &"tertiary": 0.68, &"unclassified": 0.48,
 		&"high_street": 0.52, &"street": 0.36, &"alley": 0.22}
+## How many times its daytime weight each class has at night, outside towns and in them: freight and
+## the night coaches have the highway, while most of the short trips are over. Our own estimate; there is no count.
+const AT_NIGHT: Dictionary = {&"tractor": 2.4, &"coach": 2.0, &"lorry": 0.9, &"bus": 0.5, &"matatu": 0.55, &"car": 0.45,
+		&"pickup": 0.45, &"tuktuk": 0.2, &"boda": 0.25}
+const AT_NIGHT_IN_TOWN: Dictionary = {&"car": 1.5, &"lorry": 0.8, &"bus": 0.6, &"matatu": 0.7, &"tuktuk": 0.7, &"boda": 0.85}
 ## The shares of the streets of a town (RoadNet.TOWN), where long lorries and coaches do not go.
 const IN_TOWN: Dictionary = {
 	&"high_street": {&"saloon": 14, &"hatch": 8, &"estate": 12, &"pickup": 10, &"matatu": 20, &"minibus": 4, &"lorry": 4,
@@ -199,8 +204,15 @@ static func hurried(id: StringName, faster: float) -> Kind:
 
 
 ## The fraction of a road's vehicles that are motorcycle taxis.
-static func taxi_share(road: StringName) -> float:
-	return float((TABLE[&"boda"]["taxi"] as Dictionary).get(road, 0.0))
+static func taxi_share(road: StringName, hour: StringName = TimeOfDay.current) -> float:
+	return float((TABLE[&"boda"]["taxi"] as Dictionary).get(road, 0.0)) * by_hour(&"boda", road, hour)
+
+
+## How many times its daytime weight a class has on a road at an hour.
+static func by_hour(group: StringName, road: StringName, hour: StringName) -> float:
+	if hour != TimeOfDay.NIGHT:
+		return 1.0
+	return (AT_NIGHT_IN_TOWN if IN_TOWN.has(road) else AT_NIGHT).get(group, 1.0)
 
 
 ## A kind made from a row, not kept: what TABLE's rows are read by.
@@ -271,7 +283,7 @@ static func _read_models() -> void:
 
 ## The share of each kind among the vehicles of a road, adding up to 1. Where modern kinds exist,
 ## they make up MODERN_SHARE between them.
-static func mix(road: StringName, kinds: Array = []) -> Dictionary:
+static func mix(road: StringName, kinds: Array = [], hour: StringName = TimeOfDay.current) -> Dictionary:
 	if kinds.is_empty():
 		if _cache.is_empty():
 			_load()
@@ -280,7 +292,7 @@ static func mix(road: StringName, kinds: Array = []) -> Dictionary:
 	var modern: Dictionary = {}
 	var totals: PackedFloat32Array = [0.0, 0.0]
 	for kind: Kind in kinds:
-		var weight: float = kind.share.get(road, 0.0)
+		var weight: float = kind.share.get(road, 0.0) * by_hour(kind.group, road, hour)
 		if weight <= 0.0:
 			continue
 		(modern if kind.modern else old)[kind.id] = weight

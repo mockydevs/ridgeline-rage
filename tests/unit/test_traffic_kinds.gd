@@ -31,6 +31,28 @@ func test_the_real_table_brings_modern_traffic_to_every_road() -> void:
 		check_near(total, 1.0, 0.001, "shares on %s" % expected[0])
 
 
+## At night the highway is left to the long distance lorries and coaches; nothing disappears altogether.
+func test_freight_and_coaches_have_the_highway_at_night() -> void:
+	var by_class: Array[Dictionary] = []
+	for hour: StringName in [TimeOfDay.DAY, TimeOfDay.NIGHT]:
+		var classes: Dictionary = {}
+		var total: float = 0.0
+		var shares: Dictionary = VehicleKinds.mix(&"trunk", [], hour)
+		for id: StringName in shares:
+			var group: StringName = VehicleKinds.of(id).group
+			classes[group] = classes.get(group, 0.0) + shares[id]
+			total += shares[id]
+		check_near(total, 1.0, 0.001, "shares at %s" % hour)
+		by_class.append(classes)
+	var day: Dictionary = by_class[0]
+	var night: Dictionary = by_class[1]
+	check(night.size() == day.size(), "a class is missing at night")
+	check(night[&"tractor"] > 0.4 and night[&"tractor"] > day[&"tractor"] * 1.8, "tractors %.2f by day, %.2f at night" % [day[&"tractor"], night[&"tractor"]])
+	check(night[&"coach"] > day[&"coach"], "coaches %.2f by day, %.2f at night" % [day[&"coach"], night[&"coach"]])
+	check(night[&"car"] < day[&"car"] * 0.6, "cars %.2f by day, %.2f at night" % [day[&"car"], night[&"car"]])
+	check(VehicleKinds.taxi_share(&"trunk", TimeOfDay.NIGHT) < VehicleKinds.taxi_share(&"trunk", TimeOfDay.DAY) * 0.5, "bodas on the highway at night")
+
+
 func test_every_model_has_a_row_and_drives_or_is_towed() -> void:
 	var models: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(VehicleKinds.DIR + "/vehicles.json"))
 	var towed: Array = []
