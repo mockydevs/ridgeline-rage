@@ -315,10 +315,8 @@ func _things() -> void:
 	# On the tables: salt, chillies in a bottle, water.
 	for table: float in TABLES:
 		var at := Vector3(table, Diner.TABLE, 0.02)
-		kit.cylinder(at + Vector3(-0.03, 0.0, 0.0), at + Vector3(-0.03, 0.07, 0.0), 0.021, Color(0.88, 0.88, 0.86), 14)
-		kit.cylinder(at + Vector3(-0.03, 0.07, 0.0), at + Vector3(-0.03, 0.088, 0.0), 0.022, Color(0.70, 0.12, 0.10), 14)
-		kit.cylinder(at + Vector3(0.035, 0.0, 0.02), at + Vector3(0.035, 0.12, 0.02), 0.026, Color(0.60, 0.10, 0.04), 14)
-		kit.cylinder(at + Vector3(0.035, 0.12, 0.02), at + Vector3(0.035, 0.165, 0.02), 0.011, Color(0.80, 0.76, 0.66), 10)
+		_show(Cookware.shaker(), Cookware.glazed(), 25.0).position = at + Vector3(-0.034, 0.0, -0.004)
+		_show(Cookware.sauce(), Cookware.glazed(), 25.0).position = at + Vector3(0.036, 0.0, 0.020)
 	_show(kit.mesh(KitShapes.look(0.72)), null, 90.0)
 	_show(iron.mesh(KitShapes.look(0.38, 0.75)), null, 90.0)
 	var pan := FryingPan.new()

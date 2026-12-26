@@ -5,6 +5,7 @@ const ALU := Color(0.60, 0.60, 0.60)
 const SOOT := Color(0.035, 0.032, 0.030)
 
 static var _metal: StandardMaterial3D
+static var _glazed: StandardMaterial3D
 
 
 static func metal() -> StandardMaterial3D:
@@ -52,6 +53,76 @@ static func pan(wide: float) -> ArrayMesh:
 		_wire(tool, loop, 0.006, SOOT * 1.6)
 	tool.generate_normals()
 	return tool.commit()
+
+
+## Smooth plastic and glass.
+static func glazed() -> StandardMaterial3D:
+	if _glazed == null:
+		_glazed = KitShapes.look(0.24)
+		_glazed.cull_mode = BaseMaterial3D.CULL_DISABLED
+	return _glazed
+
+
+## Salt: a ribbed glass with a shoulder, a thread and a red cap with holes.
+static func shaker() -> ArrayMesh:
+	var tool: SurfaceTool = _begin()
+	var salt := Color(0.87, 0.87, 0.85)
+	var glass := Color(0.62, 0.68, 0.68)
+	_ringed(tool, [[0.0, 0.0, glass], [0.018, 0.0, glass], [0.0205, 0.003, glass], [0.0205, 0.008, salt], [0.0190, 0.030, salt], [0.0186, 0.044, salt], [0.0186, 0.0445, glass], [0.0180, 0.052, glass], [0.0150, 0.057, glass]], 0.035)
+	_ringed(tool, [[0.0142, 0.057, glass], [0.0152, 0.0585, glass], [0.0142, 0.060, glass], [0.0142, 0.061, glass]], 0.0)
+	var red := Color(0.62, 0.06, 0.05)
+	_ringed(tool, [[0.0150, 0.0605, red.darkened(0.3)], [0.0172, 0.061, red], [0.0172, 0.0735, red], [0.0160, 0.0765, red], [0.0110, 0.0790, red], [0.0, 0.0798, red]], 0.02)
+	for n: int in 6:
+		var turn: float = TAU * n / 5.0
+		_dot(tool, Vector3(cos(turn), 0.0, sin(turn)) * 0.0062 * float(n < 5) + Vector3.UP * 0.0800, 0.0009, Color(0.06, 0.02, 0.02))
+	tool.generate_normals()
+	return tool.commit()
+
+
+## Chilli sauce: a soft bottle with a shoulder, a plain label, a thread and a pointed cap.
+static func sauce() -> ArrayMesh:
+	var tool: SurfaceTool = _begin()
+	var red := Color(0.56, 0.07, 0.025)
+	var paper := Color(0.90, 0.83, 0.62)
+	var green := Color(0.10, 0.34, 0.12)
+	_ringed(tool, [[0.0, 0.0, red], [0.0225, 0.0, red], [0.0255, 0.004, red], [0.0255, 0.022, red], [0.0243, 0.025, red], [0.0243, 0.0265, red]], 0.0)
+	_ringed(tool, [[0.0246, 0.0265, green], [0.0246, 0.032, green], [0.0246, 0.0322, paper], [0.0246, 0.071, paper], [0.0246, 0.0712, green], [0.0246, 0.0765, green]], 0.0)
+	_ringed(tool, [[0.0243, 0.0765, red], [0.0255, 0.080, red], [0.0250, 0.090, red], [0.0215, 0.103, red], [0.0145, 0.113, red], [0.0125, 0.117, red]], 0.0)
+	_ringed(tool, [[0.0125, 0.117, red], [0.0138, 0.1185, red], [0.0125, 0.120, red], [0.0125, 0.1205, red], [0.0138, 0.122, red], [0.0125, 0.1235, red]], 0.0)
+	_ringed(tool, [[0.0135, 0.1235, green], [0.0155, 0.124, green], [0.0155, 0.137, green], [0.0135, 0.139, green], [0.0070, 0.141, green], [0.0048, 0.160, green], [0.0030, 0.162, green], [0.0, 0.1625, green]], 0.03)
+	# A chilli drawn on the label, on both sides.
+	for side: float in [0.0, PI]:
+		for n: int in 11:
+			var along: float = n / 10.0
+			var turn: float = side + PI / 2.0 + (along - 0.5) * 0.95
+			var out: float = 0.02475
+			_dot(tool, Vector3(cos(turn) * out, 0.058 - 0.016 * along * along, sin(turn) * out), 0.0042 * sqrt(1.0 - along * 0.96), Color(0.70, 0.07, 0.03) if n > 0 else green, Vector3(cos(turn), 0.0, sin(turn)))
+	tool.generate_normals()
+	return tool.commit()
+
+
+## line: [radius, height, colour]; ribs: how deep the ribs up its side are.
+static func _ringed(tool: SurfaceTool, line: Array, ribs: float) -> void:
+	const AROUND: int = 40
+	for n: int in line.size() - 1:
+		for part: int in AROUND:
+			for step: Vector2i in [Vector2i(0, 0), Vector2i(1, 1), Vector2i(1, 0), Vector2i(0, 0), Vector2i(0, 1), Vector2i(1, 1)]:
+				var at: Array = line[n + step.x]
+				var k: int = (part + step.y) % AROUND
+				var out: float = float(at[0]) * (1.0 - ribs * float(k % 2))
+				tool.set_color(at[2])
+				tool.add_vertex(Vector3(cos(TAU * k / AROUND) * out, at[1], sin(TAU * k / AROUND) * out))
+
+
+static func _dot(tool: SurfaceTool, at: Vector3, wide: float, colour: Color, faces: Vector3 = Vector3.UP) -> void:
+	var u: Vector3 = faces.cross(Vector3.BACK if absf(faces.y) > 0.5 else Vector3.UP).normalized()
+	var v: Vector3 = faces.cross(u)
+	tool.set_color(colour)
+	for n: int in 10:
+		tool.add_vertex(at)
+		for k: int in 2:
+			var turn: float = -TAU * (n + k) / 10.0
+			tool.add_vertex(at + (u * cos(turn) + v * sin(turn)) * wide)
 
 
 static func _begin() -> SurfaceTool:
