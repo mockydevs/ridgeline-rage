@@ -48,6 +48,8 @@ func test_round_the_views_four_times_leaves_nothing() -> void:
 		var drive: DriveSession = await _drive(id)
 		check(_body_shown(drive) and drive.view_car.cabin == null, "%s: the body and no cabin outside" % id)
 		var before: float = -1.0
+		var orphans: float = -1.0
+		var kept: CarCabin = null
 		for round_: int in 4:
 			await _to(drive, DriveSession.View.INSIDE)
 			var cabin: CarCabin = drive.view_car.cabin
@@ -60,12 +62,17 @@ func test_round_the_views_four_times_leaves_nothing() -> void:
 			await _to(drive, DriveSession.View.CHASE)
 			await tree.process_frame
 			check(_body_shown(drive), "%s: the body is back" % id)
-			check(drive.view_car.cabin == null and not is_instance_valid(cabin), "%s: the cabin is gone" % id)
-			check(mirrors.all(func(m: Variant) -> bool: return not is_instance_valid(m)), "%s: a mirror still renders" % id)
+			# It waits outside the tree, where no viewport draws, and it is the same one each time.
+			check(drive.view_car.cabin == null and not cabin.is_inside_tree(), "%s: the cabin is out of the scene" % id)
+			check(mirrors.all(func(m: Node) -> bool: return not m.is_inside_tree()), "%s: a mirror still renders" % id)
+			check(kept == null or kept == cabin, "%s: a second cabin was built" % id)
+			kept = cabin
 			check(not drive._hud.small_label.visible and drive._hud.speed_label.is_visible_in_tree(), "%s: big readout" % id)
 			if before < 0.0:
 				before = _nodes()
+				orphans = Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT)
 			check(_nodes() == before, "%s: %d nodes, %d after the first round" % [id, _nodes(), before])
+			check(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT) == orphans, "%s: more is left outside the tree each round" % id)
 		await _done(drive)
 
 
@@ -399,3 +406,19 @@ func test_getting_out_of_the_inside_view() -> void:
 	check(drive.view == DriveSession.View.INSIDE and drive.view_car.cabin != null, "back to the same view")
 	check(drive.view_car.people, "and the driver sits there again")
 	await _done(drive)
+
+
+## Building the cabin takes a tenth of a second: it is done once, and goes when the car goes.
+func test_the_cabin_is_built_once_and_goes_with_the_car() -> void:
+	var orphans: float = Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT)
+	var drive: DriveSession = await _drive(&"saloon")
+	await _to(drive, DriveSession.View.INSIDE)
+	var first: CarCabin = drive.view_car.cabin
+	await _to(drive, DriveSession.View.CHASE)
+	check(drive.view_car.cabin == null and not first.is_inside_tree(), "the cabin is out of sight from outside")
+	await _to(drive, DriveSession.View.INSIDE)
+	check(drive.view_car.cabin == first, "the same cabin comes back")
+	await _to(drive, DriveSession.View.CHASE)
+	await _done(drive)
+	check(not is_instance_valid(first), "the waiting cabin goes with the car")
+	check(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT) <= orphans, "nothing is left behind")

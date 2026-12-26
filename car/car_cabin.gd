@@ -157,6 +157,20 @@ func build(car: Car, lamps: CarLamps, skin: Color, body: String = "man") -> void
 	update(0.0)
 
 
+## Back in the car after a while outside: nothing of what happened then moves the head or the beads.
+func wake() -> void:
+	_velocity = _car.linear_velocity
+	_accel = Vector3.ZERO
+	_beads_pull = Vector3.ZERO
+	_heave = 0.0
+	_heave_speed = 0.0
+	_head_offset = Vector3.ZERO
+	_head_pitch = 0.0
+	_head_roll = 0.0
+	look = 0.0
+	update(0.0)
+
+
 ## The cabin's own side of the driver's door goes with the door: 0 shut to 1 open.
 func set_door(open: float) -> void:
 	if _leaf != null:
