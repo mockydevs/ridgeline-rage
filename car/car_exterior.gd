@@ -37,11 +37,9 @@ static func attach(view: CarView, car: Car) -> void:
 	_swap(body, replacement)
 	for lamp: MeshInstance3D in view._reverse:
 		var side := signf(lamp.position.x)
-		lamp.position = Vector3(side * 0.67, 0.904, 2.724) if pickup else Vector3(side * 0.47, 0.948, 2.351)
-		lamp.scale = Vector3(0.68, 0.35, 0.8)
+		lamp.position = Vector3(side * 0.80, 0.868, 2.648) if pickup else Vector3(side * 0.47, 0.948, 2.351)
+		lamp.scale = Vector3(0.55, 0.5, 0.5) if pickup else Vector3(0.68, 0.35, 0.8)
 		lamp.rotation.y = side * (0.0 if pickup else 0.12)
-	var cover := SurfaceTool.new()
-	cover.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for i in body.mesh.get_surface_count():
 		var mat := body.get_active_material(i) as StandardMaterial3D
 		if mat == null:
@@ -56,10 +54,9 @@ static func attach(view: CarView, car: Car) -> void:
 				coat.metallic = 0.31
 				body.set_surface_override_material(i, coat)
 			"trim":
-				_grille(body, i, pickup)
-			"light_front", "light_brake":
-				if pickup:
-					_shell(cover, body.mesh.surface_get_arrays(i))
+				# the pickup's grille has bars of its own, modelled
+				if not pickup:
+					_grille(body, i)
 	if leaf != null:
 		var painted: Material
 		for i in body.mesh.get_surface_count():
@@ -84,8 +81,6 @@ static func attach(view: CarView, car: Car) -> void:
 		glazed.visibility_range_end = CarView.LOD_NEAR
 		glazed.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		body.add_child(glazed)
-	else:
-		_mount(body, cover, lens, "Optics")
 	var alloy := StandardMaterial3D.new()
 	alloy.vertex_color_use_as_albedo = true
 	alloy.roughness = 0.26
@@ -138,16 +133,8 @@ static func _mount(parent: Node3D, tool: SurfaceTool, material: Material, label:
 	parent.add_child(detail)
 
 
-static func _shell(tool: SurfaceTool, arrays: Array) -> void:
-	var positions: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
-	for index in arrays[Mesh.ARRAY_INDEX]:
-		tool.set_normal(normals[index])
-		tool.add_vertex(positions[index] + normals[index] * 0.003)
-
-
 ## Follow the curved gloss intake panel, leaving the original raised slats and plate in front.
-static func _grille(body: MeshInstance3D, i: int, pickup: bool) -> void:
+static func _grille(body: MeshInstance3D, i: int) -> void:
 	var arrays := body.mesh.surface_get_arrays(i)
 	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 	var uv: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
@@ -163,22 +150,15 @@ static func _grille(body: MeshInstance3D, i: int, pickup: bool) -> void:
 			continue
 		var p := (vertices[a] + vertices[indices[k+1]] + vertices[indices[k+2]]) / 3.0
 		var width := 0.41 if p.y > 0.46 else 0.58
-		if pickup:
-			width = 0.458
-			if p.y < 0.68:
-				width = 0.49
-		if p.z > -2.0 or absf(p.x) > width + 0.005 or p.y > (1.07 if pickup else 0.645):
+		if p.z > -2.0 or absf(p.x) > width + 0.005 or p.y > 0.645:
 			continue
 		for j in 3:
 			var v := vertices[indices[k+j]]
 			# The saloon's pockets have walls and floors too: the mesh lies off each along its normal.
-			tool.set_uv(Vector2(v.x, -v.y if pickup else -v.y - v.z) * (1.25 if pickup else 1.6))
-			if not pickup:
-				v += normals[indices[k+j]] * 0.0015
+			tool.set_uv(Vector2(v.x, -v.y - v.z) * 1.6)
+			v += normals[indices[k+j]] * 0.0015
 			# Recess the center behind the stamped plate, which follows a flatter curve.
 			v.z -= 0.001
-			if pickup and absf(v.x) < 0.26 and absf(v.y - 0.80) < 0.10:
-				v.z = maxf(v.z, -2.595)
 			tool.add_vertex(v)
 		count += 1
 	if count == 0:
@@ -189,15 +169,10 @@ static func _grille(body: MeshInstance3D, i: int, pickup: bool) -> void:
 	mat.albedo_texture = load(DIR + "grille_albedo.png")
 	mat.normal_enabled = true
 	mat.normal_texture = load(DIR + "grille_normal.png")
-	mat.roughness_texture = load(DIR + "grille_roughness.png")
-	mat.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_RED
-	mat.metallic = 0.45
-	if not pickup:
-		mat.albedo_color = Color(0.3, 0.32, 0.35)
-		mat.metallic = 0.0
-		mat.metallic_specular = 0.12
-		mat.roughness_texture = null
-		mat.roughness = 0.9
+	mat.albedo_color = Color(0.3, 0.32, 0.35)
+	mat.metallic = 0.0
+	mat.metallic_specular = 0.12
+	mat.roughness = 0.9
 	_mount(body, tool, mat, "Honeycomb")
 
 
@@ -259,10 +234,11 @@ static func _plate(body: MeshInstance3D, pickup: bool, material: Material) -> vo
 			_ring(tool, at + Vector3.BACK * 0.001, 0, 0.006, 0.002, SATIN, 6)
 		if rear:
 			# Twin offset circles are the Duara mark. Both sit above the registration.
-			var badge := Vector3(0, 0.115 if pickup else 0.127, 0)
-			if not pickup:
-				# the saloon's lid stands back above the pocket the plate sits in
-				badge.z = -0.013
+			var badge := Vector3(0, 0.127, -0.013)
+			if pickup:
+				# on the gate between the plate and the handle
+				badge = Vector3(0.36, 0.14, -0.004)
+			# (the saloon's lid stands back above the pocket the plate sits in)
 			_ring(tool, badge, 0, 0.047, 0.003, DARK, 40)
 			_ring(tool, badge + Vector3.BACK * 0.004, 0.038, 0.045, 0.003, BRIGHT, 40)
 			_ring(tool, badge + Vector3(0.008, 0, 0.005), 0.020, 0.026, 0.002, BRIGHT, 32)
@@ -270,7 +246,7 @@ static func _plate(body: MeshInstance3D, pickup: bool, material: Material) -> vo
 		_mount(body, tool, material, label)
 		var fixings := body.get_node(label) as Node3D
 		if rear:
-			fixings.position = Vector3(0, 0.92, 2.734) if pickup else Vector3(0, 0.758, 2.396)
+			fixings.position = Vector3(0, 0.955, 2.662) if pickup else Vector3(0, 0.758, 2.396)
 		else:
 			fixings.rotation.y = PI
-			fixings.position = Vector3(0, 0.8, -2.601) if pickup else Vector3(0, 0.47, -2.301)
+			fixings.position = Vector3(0, 0.722, -2.574) if pickup else Vector3(0, 0.47, -2.301)

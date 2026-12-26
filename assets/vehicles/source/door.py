@@ -8,7 +8,7 @@ from kit import Mesh, V, table
 # front and rear shut lines, the foot of the door
 MODELS = {
     "saloon": dict(front=-0.97, rear=0.375, foot=0.37, handle=(0.14, 0.82)),
-    "pickup": dict(front=-1.14, rear=-0.09, foot=0.66, handle=(-0.30, 1.10)),
+    "pickup": dict(front=-1.04, rear=-0.065, foot=0.64, handle=(-0.285, 1.07)),
 }
 
 

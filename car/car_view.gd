@@ -10,7 +10,9 @@ const DOOR_ANGLE: float = deg_to_rad(62.0) ## how far the driver's door stands o
 const ROUGH: Dictionary = {&"tarmac": 1.0}
 const ROUGH_ELSE: float = 3.0
 ## Where the reversing lamps sit, the right one of the two: the models have none of their own.
-const REVERSE_LAMP: Dictionary = {&"saloon_new": Vector3(0.47, 0.948, 2.351), &"pickup_new": Vector3(0.66, 0.84, 2.665)}
+const REVERSE_LAMP: Dictionary = {&"saloon_new": Vector3(0.47, 0.948, 2.351), &"pickup_new": Vector3(0.80, 0.868, 2.648)}
+## How far in from the physics' track each wheel is drawn, so the tyres stand inside the arches.
+const HUB_IN: Dictionary = {&"saloon_new": 0.035, &"pickup_new": 0.05}
 
 var wheels: Array[Node3D] = [] ## in the order of Car.wheels
 var headlamps: bool = false ## headlamps and tail lamps
@@ -67,7 +69,10 @@ func build(car: Car) -> void:
 		# Set every drawn frame from the car's own state: interpolating them again would lag.
 		wheel.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 		wheels.append(wheel)
-		_rest.append(wheel.transform)
+		var rest: Transform3D = wheel.transform
+		rest.origin.x -= signf(rest.origin.x) * float(HUB_IN.get(car.spec.model, 0.0))
+		wheel.transform = rest
+		_rest.append(rest)
 	var painted: StandardMaterial3D
 	for node: Node in model.find_children("*", "MeshInstance3D", true, false):
 		var mesh := node as MeshInstance3D
