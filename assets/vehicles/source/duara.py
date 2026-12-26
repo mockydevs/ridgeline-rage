@@ -12,6 +12,7 @@ import hero_door
 import kit
 import modern
 import modern_cars as cars
+import saloon
 from kit import V
 from modern import look
 
@@ -86,38 +87,17 @@ def nose(m, b, pickup):
         b.line("front", [(.55, y-.018-k*.033), (.697, y-.006-k*.033)], .009, "gunmetal", .015)
 
 
-def tail(m, b):
-    top = [(.325,.941), (.62,.975), (.765,.96)]
-    low = [(.388,.827), (.61,.823), (.762,.838)]
-    b.band("back", top, low, "gloss", .008)
-    b.ridge("back", top + low[::-1] + [top[0]], .012, .018, "gunmetal")
-    for k in range(2):
-        dy = k*.029
-        b.line("back", [(.375,.922-dy), (.62,.949-dy), (.742,.935-dy)], .017, "light_brake", .019)
-    b.line("back", [(.51,.856), (.732,.862)], .019, "turn", .021)
-    b.line("side", [(2.09,.945), (2.23,.954), (2.32,.946)], .034, "light_brake", .012)
-    b.line("back", [(.285,.965), (.315,.85), (.315,.613), (.24,.594), (0,.594)], .006)
-    b.ridge("back", [(0,1.024), (.49,1.024), (.73,1.00)], .022, .014, "paint")
-    cars.intake(b, "back", [(-.692,.492), (.692,.492)], [(-.565,.383), (.565,.383)])
-    b.line("back", [(.51,.527), (.71,.546)], .018, "light_brake", .009)
-    for x in [.23,.36,.49]:
-        b.ridge("back", [(x,.477), (x,.39)], .022, .028, "gunmetal")
-
-
 def make(pickup):
-    cfg = dict(cars.DOUBLE if pickup else cars.SEDAN)
+    if not pickup:
+        return hero_door.build("saloon", dict(saloon.SALOON))
+    cfg = dict(cars.DOUBLE)
     cfg.update(front=lambda m,b: nose(m,b,pickup), end_round=(.074,.064), bow=(.052,.032),
                side_round=.043, top_round=.056, shoulder=.063, crown=.019, end_crease=.85,
                creases={1:.85, 3:.84, 5:.9, 6:.86, 7:.83, 9:.8, 10:.55}, cap_creases=(3,5,6),
                face_front=[(.46,.045), (.57,.0), (.70,.019), (1.1,.018), (1.23,.045)] if pickup else
                           [(.29,.035), (.44,.0), (.54,.016), (.72,.023), (.85,.08)])
-    if pickup:
-        cfg.update(top=[(-2.55,1.145),(-2.38,1.215)] + cfg["top"][2:])
-    else:
-        cfg.update(rear=tail, top=[(-2.37,.775),(-2.20,.821)] + cfg["top"][2:],
-                   width=[(-2.37,.825)] + cfg["width"][1:], belt=[(-2.37,.715)] + cfg["belt"][1:],
-                   face_rear=[(.35,.05),(.52,.0),(.66,.016),(.945,.012),(1.1,.025)])
-    mesh, leaf, hinge, handle, cut = hero_door.build("pickup" if pickup else "saloon", cfg)
+    cfg.update(top=[(-2.55,1.145),(-2.38,1.215)] + cfg["top"][2:])
+    mesh, leaf, hinge, handle, cut = hero_door.build("pickup", cfg)
     if pickup:
         # Box section rear crossmember, step pad and the two end caps under the bed.
         cars.block(mesh,(0,.702,2.602),(1.78,.205,.216),"lower",r=.021)
@@ -135,6 +115,19 @@ if __name__ == "__main__":
     for name in ["saloon", "pickup"]:
         export.clear()
         mesh, leaf, hinge, handle, cut = make(name=="pickup")
-        hero_door.objects(mesh, leaf, hinge, handle, cut)
+        hero_door.objects(mesh, leaf, hinge, handle, cut, saloon.shader() if name == "saloon" else None)
+        if name == "saloon":
+            # the lamps' clear covers, a node of their own: the game gives them their glass
+            export.to_object("Covers", saloon.covers_mesh(kit.Mesh))
+            for label, gaps in zip(("Gaps", "Gaps_Door"), saloon.GAPS):
+                export.to_object(label, gaps)
+            for label, far in zip(("Body_LOD1", "Body_LOD2"), saloon.far_levels(kit.Mesh)):
+                export.to_object(label, far)
         export.write(os.path.join(OUT,name+".glb"))
+        for axis, label in ((-1, "front"), (1, "rear")):
+            plate = [mesh.verts[i] for f in mesh.faces for i in f[0]]
+            if name == "saloon":
+                y = saloon.SALOON["plate_" + label]
+                zs = [p.z for p in plate if abs(abs(p.x) - 0.26) < 1e-3 and abs(abs(p.y - y) - 0.065) < 1e-3]
+                print("DUARA", label, "plate", sorted({round(z, 4) for z in zs}))
         print("DUARA",name,mesh.triangles(),"door",leaf.triangles())
