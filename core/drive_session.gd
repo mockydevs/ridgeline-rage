@@ -359,9 +359,10 @@ func _car_forward() -> Vector3:
 
 
 func _setup_navigation() -> void:
-	if traffic == null:
+	var net: RoadNet = NavNet.for_map(map, traffic)
+	if net == null:
 		return
-	guidance = RouteGuidance.new(traffic.net)
+	guidance = RouteGuidance.new(net)
 	MapText.recall()
 	guidance_hud = GuidanceHud.new()
 	guidance_hud.name = "GuidanceHud"

@@ -75,6 +75,7 @@ some clips sped up.
 | fight_chop.res | 80_71 |
 
 | addons/terrain_3d/* | https://github.com/TokisanGames/Terrain3D | Cory Petkovsek, Roope Palmroos and contributors | MIT | Terrain add-on, version 1.1.0; its licence is in addons/terrain_3d/LICENSE.txt |
+| world/country/kenya.json (outline of Kenya, neighbours, lakes, main roads) | https://www.naturalearthdata.com/about/terms-of-use/ | Made with Natural Earth | Public domain | Simplified; the roads between the places of the game are drawn along its roads |
 | world/mai_mahiu/map_data/* (heights) | https://www.usgs.gov/centers/eros (SRTM 1 arc-second) | U.S. Geological Survey / NASA | Public domain | Credit: U.S. Geological Survey. Resampled, detail added, roads and trail cut in |
 | world/mai_mahiu/map_data/* (roads, railway, building positions) | https://www.openstreetmap.org/copyright | © OpenStreetMap contributors | ODbL 1.0 | Geometry only, names and tags removed; see world/mai_mahiu/map_data/LICENSE.md. **Not covered by the MIT licence** |
 | world/places/hells_gate/map_data/* (heights) | https://www.usgs.gov/centers/eros (SRTM 1 arc-second) | U.S. Geological Survey / NASA | Public domain | Credit: U.S. Geological Survey. Resampled, cliffs sharpened, detail added, roads and trail cut in |

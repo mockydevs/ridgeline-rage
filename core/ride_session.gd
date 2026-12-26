@@ -75,6 +75,10 @@ var _park: Node3D: ## the map's node
 var _race_hud: RaceHud
 var _traffic: Traffic ## the road vehicles, or null
 var traffic_share: float = 1.0 ## of a free ride; a race has fewer
+var guidance: RouteGuidance ## null in a race and on a map without roads
+var guidance_hud: GuidanceHud
+var map_screen: MapScreen
+var _ride_time: float = 0.0
 var points: RoadPoints ## for riding well through traffic; null in a race and on a map without roads
 var _stuck_count: int = 0
 var _respawned_at: float = -INF ## progress of the last respawn on the trail
@@ -128,12 +132,14 @@ class PauseMenu extends CanvasLayer:
 	signal menu_requested
 	signal roadbook_requested
 	signal job_requested
+	signal map_requested ## of the map of Kenya; offered only when heard
 
 	var roadbook_button: Button
 	var job_button: Button ## shown where there are jobs
 	var _resume: Button
 	var menu_button: Button
 	var garage_button: Button
+	var map_button: Button
 	var quit_button: Button
 
 	func _ready() -> void:
@@ -160,6 +166,9 @@ class PauseMenu extends CanvasLayer:
 		_resume = _button("Resume")
 		_resume.pressed.connect(func() -> void: resume_requested.emit())
 		column.add_child(_resume)
+		map_button = _button("Map of Kenya")
+		map_button.pressed.connect(func() -> void: map_requested.emit())
+		column.add_child(map_button)
 		garage_button = _button("Garage")
 		garage_button.pressed.connect(func() -> void: garage_requested.emit())
 		column.add_child(garage_button)
@@ -178,6 +187,7 @@ class PauseMenu extends CanvasLayer:
 
 	func open() -> void:
 		visible = true
+		map_button.visible = not map_requested.get_connections().is_empty()
 		_resume.grab_focus()
 
 	## The story so far, in place of this menu until it is closed.
@@ -270,6 +280,65 @@ func _ready() -> void:
 				points.banked.connect(func(_gained: int) -> void: profile.best_run = maxi(profile.best_run, points.best))
 		if race != null:
 			race.traffic = traffic
+	if start_mode != &"race":
+		_setup_navigation()
+
+
+## The way to a destination, as in the car.
+func _setup_navigation() -> void:
+	var net: RoadNet = NavNet.for_map(map, _traffic)
+	if net == null:
+		return
+	guidance = RouteGuidance.new(net)
+	MapText.recall()
+	guidance_hud = GuidanceHud.new()
+	guidance_hud.name = "GuidanceHud"
+	guidance_hud.setup(map.info.half_extent, map.node is CityMap, guidance)
+	add_child(guidance_hud)
+	map_screen = MapScreen.new()
+	map_screen.name = "MapScreen"
+	map_screen.clock_fn = func() -> float: return _ride_time
+	map_screen.setup(map, guidance)
+	map_screen.picture_ready.connect(guidance_hud.set_map_texture)
+	map_screen.closed.connect(_on_map_closed)
+	map_screen.language_changed.connect(guidance_hud.retell)
+	add_child(map_screen)
+
+
+func open_map() -> void:
+	if map_screen == null or _pause_menu.visible:
+		return
+	get_tree().paused = true
+	guidance_hud.visible = false
+	map_screen.open(_player_at(), _player_forward())
+	off.hold_mouse()
+
+
+func _on_map_closed() -> void:
+	guidance_hud.visible = true
+	if not _pause_menu.visible:
+		get_tree().paused = false
+	off.hold_mouse()
+
+
+func _player_at() -> Vector3:
+	return off.foot.walker.global_position if off.active else bike.global_position
+
+
+func _player_forward() -> Vector3:
+	var forward: Vector3 = -(off.foot.walker.global_basis.z if off.active else bike.global_basis.z)
+	forward.y = 0.0
+	return forward.normalized() if forward.length_squared() > 0.01 else Vector3.FORWARD
+
+
+## The way on the small map. Somebody on foot is not led: lanes and turns are for vehicles.
+func _guide(delta: float) -> void:
+	if guidance == null or bike == null:
+		return
+	_ride_time += delta
+	if not off.active and not bike.is_crashed:
+		guidance.update(bike.global_position, _player_forward(), _ride_time)
+	guidance_hud.update_view(_player_at(), _player_forward(), guidance, _ride_time)
 
 
 ## The weather and the sounds of the place.
@@ -497,7 +566,11 @@ func _along_road(at: Vector3) -> Vector3:
 
 
 func set_paused(value: bool) -> void:
+	if value and map_screen != null and map_screen.is_open:
+		map_screen.close()
 	get_tree().paused = value
+	if guidance_hud != null:
+		guidance_hud.visible = not value
 	off.hold_mouse()
 	if value:
 		_pause_menu.garage_button.visible = not garage_requested.get_connections().is_empty()
@@ -583,6 +656,7 @@ func _physics_process(delta: float) -> void:
 
 
 func _process(delta: float) -> void:
+	_guide(delta)
 	if off.active:
 		off.follow(delta)
 		_fade_message(delta)
@@ -614,7 +688,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	var key: InputEventKey = event as InputEventKey
 	if key != null and key.pressed and not key.echo:
 		var code: int = key.keycode
-		if off.active and code != KEY_ESCAPE:
+		if map_screen != null and map_screen.is_open:
+			return
+		if off.active and code != KEY_ESCAPE and code != KEY_M:
 			return
 		if code == KEY_N:
 			_cycle_bike(1)
@@ -622,6 +698,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			_cycle_bike(-1)
 		elif code == KEY_T:
 			_cycle_assist()
+		elif code == KEY_M:
+			open_map()
 		elif code == KEY_ESCAPE:
 			set_paused(true)
 		elif code >= KEY_1 and code <= KEY_9:
@@ -634,6 +712,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	var pad: InputEventJoypadButton = event as InputEventJoypadButton
 	if pad != null and pad.pressed:
+		if map_screen != null and map_screen.is_open:
+			return
 		if off.active and pad.button_index != JOY_BUTTON_START:
 			return
 		# The shoulder buttons attack, so changing bikes is on the D-pad.

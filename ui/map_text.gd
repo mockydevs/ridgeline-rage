@@ -22,6 +22,24 @@ const WORDS: Dictionary = {
 	&"mode_fastest": {"en": "Fastest", "sw": "Haraka zaidi"},
 	&"mode_scenic": {"en": "Scenic", "sw": "Yenye mandhari"},
 	&"mode_tarmac": {"en": "Tarmac only", "sw": "Lami pekee"},
+	&"mode_off_road": {"en": "Off-road", "sw": "Njia za vumbi"},
+	&"country_title": {"en": "Map of Kenya", "sw": "Ramani ya Kenya"},
+	&"country_choose": {"en": "Where do you want to go?", "sw": "Unataka kwenda wapi?"},
+	&"country_here": {"en": "You are here.", "sw": "Uko hapa."},
+	&"country_here_short": {"en": "(here)", "sw": "(hapa)"},
+	&"country_km": {"en": "%d km by road", "sw": "km %d kwa barabara"},
+	&"country_via": {"en": "By way of %s", "sw": "Kupitia %s"},
+	&"country_boat": {"en": "The last part is by boat, from the pier.", "sw": "Sehemu nyingine ni kwa mashua, kutoka gatini."},
+	&"country_coming": {"en": "coming", "sw": "inakuja"},
+	&"country_roads": {"en": "Roads to take", "sw": "Barabara za kupita"},
+	&"country_off_road_hint": {"en": "Dirt roads wherever they lead there: slower, rougher and more to see.", "sw": "Njia za vumbi kila zinapofika huko: polepole, ngumu, na mengi ya kuona."},
+	&"country_go": {"en": "Set destination", "sw": "Weka unakoenda"},
+	&"country_clear": {"en": "Cancel journey", "sw": "Futa safari"},
+	&"country_local": {"en": "Map of this place", "sw": "Ramani ya hapa"},
+	&"country_controls": {"en": "Click a place or choose it in the list   Drag: move   Wheel: zoom   M: map of this place   Tab: close", "sw": "Bofya mahali au chagua kwenye orodha   Buruta: sogeza   Gurudumu: kuza   M: ramani ya hapa   Tab: funga"},
+	&"country_set": {"en": "Destination: %s. Follow the line on the small map.", "sw": "Unakoenda: %s. Fuata mstari kwenye ramani ndogo."},
+	&"country_take_boat": {"en": "For %s, take a boat from the pier.", "sw": "Kwenda %s, panda mashua gatini."},
+	&"country_arrived": {"en": "You have arrived: %s", "sw": "Umefika: %s"},
 	&"distance_m": {"en": "%d m", "sw": "m %d"},
 	&"distance_km": {"en": "%.1f km", "sw": "km %.1f"},
 	&"time_under_min": {"en": "< 1 min", "sw": "< dak 1"},
@@ -35,7 +53,7 @@ const WORDS: Dictionary = {
 	&"status_arrived": {"en": "Arrived", "sw": "Umefika"},
 	&"status_wrong_way": {"en": "Turn round", "sw": "Geuka nyuma"},
 	&"map_controls_hint": {"en": "Click / A: set destination or stop   Drag / Arrows / Left stick: move   Wheel / Triggers: zoom   Tab: side list   M: close", "sw": "Bofya / A: weka unakoenda au kituo   Buruta / Mishale / Kijiti cha kushoto: sogeza   Gurudumu / Vifyatuzi: kuza   Tab: orodha   M: funga"},
-	&"drive_map_hint": {"en": "M / D-pad right: map", "sw": "M / D-pad kulia: ramani"},
+	&"drive_map_hint": {"en": "M: map   Tab: Kenya", "sw": "M: ramani   Tab: Kenya"},
 	&"compass_north": {"en": "N", "sw": "K"},
 	&"turn_depart": {"en": "Head along the road", "sw": "Fuata barabara"},
 	&"turn_straight": {"en": "Go straight", "sw": "Nenda moja kwa moja"},
@@ -112,6 +130,8 @@ static func mode_label(mode: Route.Mode) -> String:
 			return t(&"mode_scenic")
 		Route.Mode.TARMAC_ONLY:
 			return t(&"mode_tarmac")
+		Route.Mode.OFF_ROAD:
+			return t(&"mode_off_road")
 		_:
 			return t(&"mode_fastest")
 

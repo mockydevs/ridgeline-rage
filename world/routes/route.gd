@@ -3,7 +3,7 @@ extends RefCounted
 ## A computed route along RoadNet lanes, with polyline geometry, turn instructions, stop order and
 ## vehicle progress lookup.
 
-enum Mode { FASTEST, SCENIC, TARMAC_ONLY }
+enum Mode { FASTEST, SCENIC, TARMAC_ONLY, OFF_ROAD } ## OFF_ROAD: dirt wherever it leads there
 
 enum TurnKind {
 	DEPART,
