@@ -33,7 +33,7 @@ void vertex() {
 }
 void fragment() {
 	vec4 look = texture(cloth, UV) * colour;
-	ALBEDO = painted ? pow(COLOR.rgb, vec3(2.2)) : look.rgb;
+	ALBEDO = painted ? pow(max(COLOR.rgb, vec3(0.0)), vec3(2.2)) : look.rgb;
 	if (cut_out > 0.0) {
 		ALPHA = look.a;
 		ALPHA_SCISSOR_THRESHOLD = cut_out;
