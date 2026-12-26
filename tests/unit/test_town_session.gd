@@ -138,6 +138,37 @@ func test_taken_away_during_a_date() -> void:
 	check(lake.folk.people[0].visible, "they are back on the pier")
 
 
+func test_only_a_robber_at_work_takes_the_money() -> void:
+	var lake: LakeSession = await _lake()
+	var n: int = _somebody(lake)
+	lake.money = 500
+	lake.town.mug(n)
+	lake.vitals.health = 1.0
+	lake._hit_back(10.0, lake.walker.global_position + Vector3.RIGHT)
+	await _home(lake)
+	check(lake.money == 500 - LakeSession.CARE, "one who only follows takes nothing: %d" % lake.money)
+	n = _somebody(lake)
+	lake.money = 500
+	lake.town.mug(n)
+	lake.town.mugger.does = Mugger.Does.DEMANDS
+	lake.vitals.health = 1.0
+	lake._hit_back(10.0, lake.walker.global_position + Vector3.RIGHT)
+	await _home(lake)
+	check(lake.money == 0, "one who demands does: %d" % lake.money)
+
+
+func test_a_seller_who_won_is_done() -> void:
+	var lake: LakeSession = await _lake()
+	var n: int = _seller(lake)
+	lake.town.rob(n)
+	lake.town._keepers[n].does = Keeper.Does.CHASES
+	lake.stolen = {} # eaten
+	lake.vitals.health = 1.0
+	lake._hit_back(10.0, lake.walker.global_position + Vector3.RIGHT)
+	check(not lake.town.is_robbed(), "nobody hunts on")
+	await _home(lake)
+
+
 func _cut(lake: LakeSession) -> Wounded:
 	var who: Person = lake.walker.person
 	var at: Vector3 = who.global_transform * ((who.joint("LeftUpperArm") + who.joint("LeftLowerArm")) * 0.5)

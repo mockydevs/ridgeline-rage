@@ -2109,8 +2109,8 @@ func _hit_back(damage: float, from: Vector3) -> void:
 	_shake = 0.8
 	_thump.play()
 	if vitals.is_down():
-		if town.mugger != null:
-			town.settle()
+		# Only a robber who is at it: one who merely follows has not touched the player.
+		if town.mugger != null and town.mugger.does in [Mugger.Does.DEMANDS, Mugger.Does.TAKES, Mugger.Does.FIGHTS]:
 			_carried_home("You were robbed and left lying there", "They took %d shillings.", money)
 		elif town.is_hunted() and not stolen.is_empty():
 			_give_back()
