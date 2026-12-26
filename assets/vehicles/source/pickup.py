@@ -8,10 +8,11 @@ Axes as the game's: -Z forward, +X right.
 """
 import math
 
+import atlas
 import modern
 import saloon
 from kit import Mesh, V, table
-from saloon import curve, mix, quad_bezier, smoothstep, closed, grown, ring_of, lens_unit
+from saloon import curve, mix, quad_bezier, smoothstep, closed, grown, ring_of
 
 Z0, Z1 = -2.55, 2.65
 CAB_END, BED_START = 0.975, 1.005
@@ -22,11 +23,11 @@ FLOOR = 0.84  # of the load bed
 # ------------------------------------------------------------ the car's lines
 
 # the roof and bonnet along the middle
-TOP = curve([(Z0, 1.075), (-2.48, 1.140), (-2.36, 1.185), (-2.0, 1.232), (-1.55, 1.268), (-1.16, 1.298),
+TOP = curve([(Z0, 1.135), (-2.47, 1.175), (-2.36, 1.200), (-2.0, 1.235), (-1.55, 1.268), (-1.16, 1.298),
              (-1.02, 1.385), (-0.82, 1.560), (-0.60, 1.715), (-0.42, 1.772), (-0.10, 1.800), (0.45, 1.803),
              (0.85, 1.788), (Z1, 1.77)])
 # the foot of the side windows, the crest of the wings, the top of the bed's rail
-BELT = curve([(Z0, 1.035), (-2.40, 1.115), (-2.0, 1.168), (-1.50, 1.205), (-1.10, 1.228), (-0.40, 1.245),
+BELT = curve([(Z0, 1.078), (-2.40, 1.122), (-2.0, 1.168), (-1.50, 1.205), (-1.10, 1.228), (-0.40, 1.245),
               (0.60, 1.270), (1.00, 1.285), (2.40, 1.285), (Z1, 1.265)])
 # the shoulder line, from the lamp over both doors into the bed
 SHOULDER = curve([(Z0, 0.985), (-2.35, 1.055), (-1.60, 1.100), (-1.00, 1.105), (0.40, 1.120), (1.60, 1.135),
@@ -52,6 +53,36 @@ N_LEDGE, N_GLASS, N_EDGE, N_ROOF = 2, 4, 3, 6
 I_SIDE = 4
 I_SHOULDER = I_SIDE + len(FLANK_T) - 1
 I_BELT = I_SHOULDER + N_LEDGE
+CORNER_C, CORNER_S = math.cos(math.radians(30)), math.sin(math.radians(30))
+
+
+def rounded(outline, radius, n=6):
+    """A convex outline with its corners rounded off, n pieces to a corner."""
+    out = []
+    for i, p in enumerate(outline):
+        a, b = outline[i - 1], outline[(i + 1) % len(outline)]
+        ax, ay, bx, by = a[0] - p[0], a[1] - p[1], b[0] - p[0], b[1] - p[1]
+        la, lb = math.hypot(ax, ay), math.hypot(bx, by)
+        if -(ax * bx + ay * by) / (la * lb) > math.cos(math.radians(25)):
+            out.append(p)
+            continue
+        ka, kb = min(radius, la * 0.45) / la, min(radius, lb * 0.45) / lb
+        start, end = (p[0] + ax * ka, p[1] + ay * ka), (p[0] + bx * kb, p[1] + by * kb)
+        out += [quad_bezier(start, p, end, k / n) for k in range(n + 1)]
+    return out
+
+
+def neutral(mesh):
+    """The dark trims are black plastic: their colour is read high above the red murram dust, which
+    the swatches would otherwise gather low on the car."""
+    boxes = [atlas.swatch_box(name) for name in ("trim", "under")]
+    for ids, mat, uvs in mesh.faces:
+        if mat != "trim":
+            continue
+        for x, y, w, h in boxes:
+            if all(abs(u - (x + w * 0.5)) < 0.5 and y - 0.5 <= v <= y + h + 0.5 for u, v in uvs):
+                uvs[:] = [(x + w * 0.5, y + 2.0)] * len(ids)
+                break
 
 
 class Pickup(saloon.Saloon):
@@ -69,9 +100,9 @@ class Pickup(saloon.Saloon):
         for az in AXLES:
             # the wings swell softly round the wheels
             d = math.hypot(z - az, y - WHEEL_Y) - ARCH
-            if d < 0.19:
-                k = 1.0 - smoothstep(max(0.0, d) / 0.19)
-                dx = mix(dx, max(dx, 0.004), k)
+            if d < 0.24:
+                k = 1.0 - smoothstep(max(0.0, d) / 0.24)
+                dx = mix(dx, max(dx, -0.012), k)
         return WIDTH(z) + dx
 
     def profile(self, z, inside=True):
@@ -146,18 +177,48 @@ class Pickup(saloon.Saloon):
         floor = self.arch(z) if arches else -1.0
         return [[x, max(y, floor) if i < 7 else y] for i, (x, y) in enumerate(rows)]
 
+    # -------------------------------------------------------- the view round a front corner
+
+    # "corner": from ahead and a little outwards, so that a headlamp can wrap round the wing.
+    # Its two coordinates are (across the view, height).
+
+    @staticmethod
+    def flat(view, p, side):
+        if view == "corner":
+            return p.x * side * CORNER_C + p.z * CORNER_S, p.y
+        return saloon.Saloon.flat(view, p, side)
+
+    @staticmethod
+    def towards(view, side):
+        if view == "corner":
+            return V(side * CORNER_S, 0, -CORNER_C)
+        return saloon.Saloon.towards(view, side)
+
+    def hit(self, view, a, b, side=1):
+        if view != "corner":
+            return super().hit(view, a, b, side)
+        eye = self.towards(view, side)
+        o = V(side * CORNER_C * a, b, CORNER_S * a) + eye * 6.0
+        p, n, _, _ = self.tree.ray_cast(o, -eye)
+        self.missed = p is None
+        if p is None:
+            p, n, _, _ = self.tree.find_nearest(o - eye * 6.0)
+        if n.dot(eye) < 0:
+            n = -n
+        return p, n
+
     # -------------------------------------------------------- the skin
 
     def stations(self, z0=Z0, z1=CAB_END):
         density = self.c.get("density", 1.0)
-        step = 0.15 / density
+        step = 0.18 / density
         keys = {z0: True, z1: True}
         ends = ((z0, 1), (z1, -1))
         for end, s in ends:
-            for d in ((0.014, 0.04, 0.08, 0.13, 0.19, 0.26) if end == Z0 else (0.012, 0.035, 0.07)):
+            for d in ((0.014, 0.04, 0.08, 0.135, 0.20, 0.27) if end == Z0 else (0.012, 0.035, 0.07)):
                 keys[end + s * d] = True
         for az in AXLES:
-            n = max(6, int(12 * density))
+            n = max(6, int(10 * density))
             for i in range(1, n):
                 keys[az - ARCH * math.cos(math.pi * i / n)] = True
             for off in (-0.0015, 0.0015):
@@ -180,7 +241,7 @@ class Pickup(saloon.Saloon):
         """The finished half section at a station, rounded off towards the ends of its loft."""
         pts = [V(x, y, z) for x, y in self.profile(z, arches)]
         if z <= CAB_END + 0.01:
-            d0, d1, r0, r1 = z - Z0, CAB_END - z, 0.11, 0.045
+            d0, d1, r0, r1 = z - Z0, CAB_END - z, 0.135, 0.045
         else:
             d0, d1, r0, r1 = z - BED_START, Z1 - z, 0.025, 0.05
         d, rr = (d0, r0) if d0 < d1 else (d1, r1)
@@ -272,15 +333,15 @@ class Pickup(saloon.Saloon):
             zc = col[0].z
             for j in range(0, I_BELT):
                 a, b = col[j], col[j + 1]
-                for k in range(6):
-                    s, t = k / 6.0, (k + 1) / 6.0
+                for k in range(3):
+                    s, t = k / 3.0, (k + 1) / 3.0
                     quad = [V(a.x * s, a.y, a.z), V(b.x * s, b.y, b.z), V(b.x * t, b.y, b.z), V(a.x * t, a.y, a.z)]
                     both(quad if front else quad[::-1], "paint" if j >= 3 else "gloss")
             out_z, in_z = zc, zc + (0.065 if front else -0.065)
             top_x = col[I_BELT].x
             rail = col[I_BELT].y
-            for k in range(6):
-                s, t = top_x * k / 6.0, top_x * (k + 1) / 6.0
+            for k in range(3):
+                s, t = top_x * k / 3.0, top_x * (k + 1) / 3.0
                 cap = [V(s, rail, out_z), V(s, rail + 0.022, (out_z + in_z) / 2), V(t, rail + 0.022, (out_z + in_z) / 2),
                        V(t, rail, out_z)]
                 both(cap if front else cap[::-1], "lower")
@@ -372,7 +433,7 @@ PICKUP = dict(
     top=_densely(TOP), belt=_densely(BELT), sill=_densely(SILL), width=_densely(WIDTH),
     roof_width=[(Z0, 0.76), (-1.16, 0.765), (-0.60, 0.712), (0.0, 0.705), (Z1, 0.70)],
     arches=tuple((a, WHEEL_Y, ARCH) for a in AXLES),
-    seat_seg=1, lining_step=0.5,
+    seat_seg=1, lining_step=0.5, door_depth=0.090, dash_wide=1.46,
     windows=WINDOWS,
     screen=(-1.16, -0.58), rear_screen=None,
     cabin=(-1.05, 0.70), dash=-0.92, mirror=(-0.93, 1.30),
@@ -386,12 +447,16 @@ PICKUP = dict(
 # ------------------------------------------------------------ the ends
 
 # the lamps' outlines: front view and back view, (x, y), the right one
-HEAD_UP = [(0.490, 1.078), (0.62, 1.085), (0.76, 1.082), (0.862, 1.060)]
-HEAD_LOW = [(0.515, 0.952), (0.64, 0.945), (0.77, 0.955), (0.862, 0.988)]
-TAIL_UP = [(0.715, 1.215), (0.775, 1.222), (0.820, 1.218), (0.853, 1.205)]
-TAIL_LOW = [(0.715, 0.800), (0.775, 0.790), (0.820, 0.792), (0.853, 0.808)]
+HEAD_UP = [(-0.815, 1.048), (-0.69, 1.060), (-0.52, 1.066), (-0.345, 1.060)]  # in the corner view
+HEAD_LOW = [(-0.785, 0.945), (-0.66, 0.930), (-0.52, 0.942), (-0.345, 1.008)]
+HEAD = rounded(ring_of(HEAD_UP, HEAD_LOW), 0.035)
+TAIL_UP = [(0.708, 1.214), (0.770, 1.222), (0.832, 1.208)]
+TAIL_LOW = [(0.708, 0.800), (0.770, 0.792), (0.832, 0.806)]
+TAIL = rounded(ring_of(TAIL_UP, TAIL_LOW), 0.030, 4)
 
-GRILLE = [(-0.440, 1.075), (0.440, 1.075), (0.462, 1.020), (0.385, 0.812), (-0.385, 0.812), (-0.462, 1.020)]
+GRILLE = [(-0.440, 1.036), (0.440, 1.036), (0.462, 0.990), (0.385, 0.812), (-0.385, 0.812), (-0.462, 0.990)]
+# the moulding round it, its lower corners running out into the bumper (the right half)
+SURROUND = [(0.497, 1.048), (0.505, 0.995), (0.448, 0.836), (0.485, 0.794), (0.575, 0.786)]
 INTAKE = [(-0.485, 0.640), (0.485, 0.640), (0.430, 0.535), (-0.430, 0.535)]
 FOG = [(0.595, 0.735), (0.800, 0.748), (0.785, 0.640), (0.640, 0.622)]
 
@@ -399,56 +464,95 @@ COVERS = []
 GAPS = []
 
 
-def cover(b, view, upper, lower):
+def cover(b, view, outline):
+    """Rings of points on the unbroken skin within a lamp's outline, domed: its clear cover."""
     for side in (1, -1):
-        COVERS.append(b.patch(view, upper, lower, 10, 4, side))
+        edge = []
+        for p, q in zip(outline, outline[1:] + outline[:1]):
+            k = max(1, int(math.ceil(math.hypot(q[0] - p[0], q[1] - p[1]) / 0.03)))
+            edge += [(mix(p[0], q[0], i / k), mix(p[1], q[1], i / k)) for i in range(k)]
+        cx, cy = sum(p[0] for p in edge) / len(edge), sum(p[1] for p in edge) / len(edge)
+        rings = []
+        for t in (1.0, 0.82, 0.45, 0.0):
+            ring = []
+            for x, y in edge:
+                p, n = b.hit(view, cx + (x - cx) * t, cy + (y - cy) * t, side)
+                ring.append((p + n * (0.0025 + 0.010 * (1.0 - t ** 4)), n))
+            rings.append(ring)
+        COVERS.append(rings)
 
 
 def covers_mesh(mesh_type):
-    saved, saloon.COVERS[:] = list(saloon.COVERS), COVERS
-    m = saloon.covers_mesh(mesh_type)
-    saloon.COVERS[:] = saved
+    m = mesh_type()
+    for rings in COVERS:
+        for a, b_ in zip(rings, rings[1:]):
+            for i in range(len(a)):
+                quad = [a[i - 1], a[i], b_[i], b_[i - 1]]
+                n = sum((q[1] for q in quad), V(0, 0, 0)).normalized()
+                m.quad(*[q[0] for q in quad], "lens", lambda p, cc, nn: (0.0, 0.0), out=n)
     return m
+
+
+def projector(m, b, u, y, radius, side):
+    """A round unit standing in the lamp's pocket, facing ahead: black barrel, bright rim, lens."""
+    p, _ = b.hit("corner", u, y, side)
+    n = V(side * 0.20, 0, -1).normalized()
+    across = V(0, 1, 0).cross(n).normalized()
+    up = n.cross(across)
+    axis = [across * math.cos(t * math.pi / 6) + up * math.sin(t * math.pi / 6) for t in range(12)]
+    prev = None
+    for r, z, tag in ((0.86, -0.006, None), (1.04, 0.026, "gunmetal"), (0.98, 0.034, "chrome"), (0.80, 0.031, "chrome"),
+                      (0.64, 0.022, "gloss"), (0.46, 0.030, "tint"), (0.22, 0.036, "light_front")):
+        ring = [p + n * z + d * (r * radius) for d in axis]
+        if prev:
+            for i in range(12):
+                m.quad(prev[i - 1], prev[i], ring[i], ring[i - 1], *modern.look(tag), out=n + axis[i] * 0.3)
+        prev = ring
+    m.face([m.v(q) for q in prev], *modern.look("light_front"), out=n)
 
 
 def front(m, b):
     del COVERS[:]
-    cover(b, "front", HEAD_UP, HEAD_LOW)
-    # the bonnet's gaps, before anything is sunk into the nose
-    b.gap("top", [(0.610, -2.415), (0.700, -2.18), (0.765, -1.80), (0.785, -1.215)])
+    cover(b, "corner", HEAD)
+    # the bonnet's gaps, before anything is sunk into the nose: its front edge lies along the grille
+    b.gap("top", [(0.625, -2.44), (0.715, -2.22), (0.765, -1.80), (0.785, -1.215)])
     b.gap("top", [(-0.786, -1.215), (-0.40, -1.200), (0.0, -1.195), (0.40, -1.200), (0.786, -1.215)], sides=(1,))
-    b.gap("top", [(-0.611, -2.415), (-0.35, -2.440), (0.0, -2.448), (0.35, -2.440), (0.611, -2.415)], sides=(1,))
+    b.gap("front", [(-0.53, 1.064), (-0.30, 1.074), (0.0, 1.078), (0.30, 1.074), (0.53, 1.064)], sides=(1,))
 
-    b.recess("front", [ring_of(HEAD_UP, HEAD_LOW)], 0.048, "gloss", "gloss", sides=(1, -1), straight=False)
-    b.recess("front", [GRILLE], 0.075, "gloss", "gloss")
-    # the lower part of the bumper, dark, round to the arches
-    b.cut_many("front", [[(-0.99, 0.20), (0.99, 0.20), (0.99, 0.672), (-0.99, 0.672)]], "lower")
+    b.recess("corner", [HEAD], 0.072, "gloss", "gloss", sides=(1, -1))
+    b.recess("front", [GRILLE], 0.070, "gloss", "gloss")
+    # the lower part of the bumper, dark from fog lamp to fog lamp and round to the arches
+    b.cut_many("front", [[(-0.99, 0.20), (0.99, 0.20), (0.99, 0.64), (0.855, 0.768), (-0.855, 0.768), (-0.99, 0.64)]],
+               "lower")
     for side in (1, -1):
         b.cut_many("side", [[(-2.65, 0.20), (-2.02, 0.20), (-2.02, 0.672), (-2.65, 0.672)]], "lower", side)
     b.recess("front", [INTAKE], 0.060, "gloss", "gloss")
     b.recess("front", [FOG], 0.035, "gloss", "gloss", sides=(1, -1), straight=False)
 
     for side in (1, -1):
-        lens_unit(m, b, "front", 0.600, 1.012, 0.042, side)
-        lens_unit(m, b, "front", 0.718, 1.016, 0.042, side)
-        lens_unit(m, b, "front", 0.700, 0.688, 0.034, side)
-    b.line("front", [(0.515, 1.062), (0.66, 1.068), (0.79, 1.062), (0.835, 1.048)], 0.013, "drl", 0.022)
-    b.line("front", [(0.54, 0.966), (0.66, 0.962), (0.77, 0.972)], 0.014, "turn", 0.022)
-    b.line("front", [(0.792, 1.045), (0.792, 0.985)], 0.016, "turn", 0.020)
-    for edge, by in ((HEAD_UP, -0.008), (HEAD_LOW, 0.008)):
-        b.line("front", [(x, y + by) for x, y in edge], 0.005, "alloy", 0.008)
+        projector(m, b, -0.660, 0.992, 0.043, side)
+        projector(m, b, -0.545, 1.000, 0.043, side)
+        saloon.lens_unit(m, b, "front", 0.700, 0.688, 0.034, side)
+    for side in (1, -1):
+        eye = b.towards("corner", side)
+        for pts, radius, tag in (([(-0.790, 1.022), (-0.70, 1.035), (-0.58, 1.040), (-0.46, 1.038), (-0.385, 1.033)], 0.007, "drl"),
+                                 ([(-0.425, 0.988), (-0.378, 1.010)], 0.011, "light_turn_R" if side > 0 else "light_turn_L")):
+            m.tube([b.hit("corner", u, y, side)[0] + eye * 0.022 for u, y in pts], radius, 6, *modern.look(tag))
+    b.line("corner", closed(grown(HEAD, 0.006)), 0.008, "gunmetal", 0.003)
 
-    # the grille's frame stands proud; its bars stand back inside it
-    b.ridge("front", closed(grown(GRILLE, 0.012)), 0.030, 0.014, "gunmetal", sides=(1,))
-    b.line("front", closed(grown(GRILLE, 0.004)), 0.008, "alloy", 0.020, sides=(1,))
-    for y, half_ in ((1.035, 0.425), (0.975, 0.412), (0.915, 0.390), (0.855, 0.368)):
-        b.line("front", [(-half_, y), (-0.2, y), (0.0, y), (0.2, y), (half_, y)], 0.020, "gunmetal", 0.045, sides=(1,))
-        b.line("front", [(-half_, y + 0.008), (0.0, y + 0.008), (half_, y + 0.008)], 0.005, "alloy", 0.049, sides=(1,))
-    boss = [(-0.075, 0.99), (0.075, 0.99), (0.055, 0.885), (-0.055, 0.885)]
-    b.band("front", boss[:2], [boss[3], boss[2]], "gloss", 0.058, sides=(1,))
-    modern.emblem(b, "front", "duara", 0.0, 0.940, 0.085, 0.064)
+    # the moulding, the grille's frame within it and its bars standing back
+    b.ridge("front", SURROUND, 0.042, 0.020, "paint")
+    b.ridge("front", closed(grown(GRILLE, 0.008)), 0.020, 0.010, "gunmetal", sides=(1,))
+    for y, half_ in ((0.996, 0.428), (0.949, 0.410), (0.902, 0.390), (0.855, 0.368)):
+        b.line("front", [(-half_, y), (-0.2, y), (0.0, y), (0.2, y), (half_, y)], 0.018, "gunmetal", 0.042, sides=(1,))
+        b.line("front", [(-half_, y + 0.007), (0.0, y + 0.007), (half_, y + 0.007)], 0.005, "alloy", 0.046, sides=(1,))
+    boss = [(-0.072, 0.972), (0.072, 0.972), (0.052, 0.872), (-0.052, 0.872)]
+    b.band("front", boss[:2], [boss[3], boss[2]], "gloss", 0.055, sides=(1,))
+    modern.emblem(b, "front", "duara", 0.0, 0.922, 0.078, 0.061)
+    b.line("front", [(-0.84, 0.772), (-0.5, 0.772), (0.0, 0.772), (0.5, 0.772), (0.84, 0.772)], 0.009, "alloy", 0.004,
+           sides=(1,))
     b.ridge("front", closed(grown(INTAKE, 0.010)), 0.018, 0.008, "gunmetal", sides=(1,))
-    for y in (0.605, 0.570):
+    for y in (0.590,):
         b.line("front", [(-0.42, y), (0.0, y), (0.42, y)], 0.010, "gunmetal", 0.030, sides=(1,))
     b.ridge("front", closed(grown(FOG, 0.008)), 0.016, 0.010, "gunmetal")
     nose_fittings(m, b)
@@ -477,22 +581,26 @@ def nose_fittings(m, b):
 
 
 def rear(m, b):
-    cover(b, "back", TAIL_UP, TAIL_LOW)
-    lamp = ring_of(TAIL_UP, TAIL_LOW)
+    cover(b, "back", TAIL)
     # the tailgate's gaps
     b.gap("back", [(0.686, 1.270), (0.690, 0.700), (0.35, 0.694), (0.0, 0.694), (-0.35, 0.694), (-0.690, 0.700),
                    (-0.686, 1.270)], sides=(1,))
-    b.recess("back", [lamp], 0.028, "gloss", "gloss", sides=(1, -1), straight=False)
+    b.recess("back", [TAIL], 0.050, "gloss", "gloss", sides=(1, -1))
     b.recess("back", [[(-0.13, 1.135), (0.13, 1.135), (0.11, 1.195), (-0.11, 1.195)]], 0.022, "gloss", "gloss")
     b.recess("back", [[(-0.30, 0.875), (0.30, 0.875), (0.30, 1.035), (-0.30, 1.035)]], 0.012, "paint", "paint")
 
     b.line("back", [(-0.09, 1.150), (0.09, 1.150)], 0.018, "alloy", -0.002, sides=(1,))
-    b.line("back", [(0.730, 1.172), (0.838, 1.165)], 0.070, "light_brake", 0.004)
-    b.line("back", [(0.730, 1.083), (0.838, 1.080)], 0.085, "light_brake", 0.004)
-    b.line("back", [(0.730, 0.975), (0.838, 0.973)], 0.078, "turn", 0.004)
-    b.line("back", [(0.730, 0.868), (0.838, 0.868)], 0.078, "led", 0.004)
-    for edge, by in ((TAIL_UP, -0.010), (TAIL_LOW, 0.010)):
-        b.line("back", [(x, y + by) for x, y in edge], 0.005, "alloy", 0.008)
+    for side in (1, -1):
+        def on_floor(pts, lift):
+            return [b.surface("back", x, y, lift, side)[0] for x, y in pts]
+        # a bent bar of light standing off the pocket's floor, the indicator and the reversing lamp in it
+        bar = [(0.806, 1.186), (0.746, 1.190), (0.732, 1.172), (0.732, 1.00), (0.732, 0.838), (0.746, 0.820), (0.806, 0.824)]
+        m.tube(on_floor(bar, 0.024), 0.012, 7, *modern.look("light_brake"))
+        m.tube(on_floor([(0.772, 1.140), (0.808, 1.140)], 0.014), 0.020, 8, *modern.look("light_brake"))
+        m.tube(on_floor([(0.772, 1.030), (0.808, 1.030)], 0.014), 0.022, 8,
+               *modern.look("light_turn_R" if side > 0 else "light_turn_L"))
+        m.tube(on_floor([(0.772, 0.910), (0.808, 0.910)], 0.014), 0.020, 8, *modern.look("drl"))
+        b.line("back", closed(grown(TAIL, 0.005)), 0.008, "gunmetal", 0.003, sides=(side,))
     # the pressing across the gate
     for y in (0.775, 1.090):
         b.ridge("back", [(-0.66, y), (-0.30, y), (0.0, y), (0.30, y), (0.66, y)], 0.022, 0.006, "paint", sides=(1,))
@@ -520,9 +628,8 @@ def flanks(m, b):
         b.recess("side", [slot], 0.012, "gloss", "gloss", sides=(1, -1))
         b.line("side", [(z - 0.082, y + 0.001), (z + 0.082, y + 0.004)], 0.029, "paint", 0.011)
         b.line("side", [(z - 0.074, y + 0.013), (z + 0.074, y + 0.016)], 0.005, "alloy", 0.013)
-    # the fuel flap, on the left of the bed
-    b.gap("side", closed([(2.21, 1.045), (2.24, 1.015), (2.35, 1.02), (2.37, 1.05), (2.365, 1.14), (2.34, 1.162),
-                          (2.23, 1.155), (2.21, 1.13)]), sides=(-1,))
+    # the fuel flap, on the left of the bed, below the shoulder line
+    b.gap("side", closed(rounded([(2.20, 0.900), (2.36, 0.900), (2.36, 1.060), (2.20, 1.060)], 0.035)), sides=(-1,))
     for outline in window_outlines(b):
         b.line("side", closed(grown(outline, 0.006)), 0.022, "gloss", 0.004)
     b.line("side", [(z, BELT(z) + 0.004) for z in (-0.95, -0.55, -0.13, 0.30, 0.74)], 0.012, "alloy", 0.008)
@@ -541,7 +648,7 @@ def arch_trim(m, b, az, side):
     """A moulded flare round a wheel: it starts inside the opening and dies into the wing."""
     low = SILL(az - ARCH) + 0.0
     rows = [[], [], [], [], []]
-    n = 22
+    n = 18
     a0 = math.asin((low - WHEEL_Y) / ARCH)
     for i in range(n + 1):
         a = a0 + (math.pi - 2 * a0) * i / n
@@ -558,13 +665,13 @@ def arch_trim(m, b, az, side):
                                       (ARCH + 0.082, outer - 0.006))):
             rows[row].append(V(side * min(x, 0.966), WHEEL_Y + s * r, az + c * r))
     band_round(m, rows, "lower")
-    for k in (2, 6, 11, 16, 20):
+    for k in (2, 5, 9, 13, 16):
         m.tube([rows[3][k] + V(-side * 0.004, 0, 0), rows[3][k] + V(side * 0.006, 0, 0)], 0.009, 6,
                *modern.look("gloss"))
 
 
 def mudflap(m, z, side):
-    m.box((side * 0.79, 0.385, z), (0.29, 0.29, 0.014), *modern.look("under"), r=0.004)
+    m.box((side * 0.79, 0.385, z), (0.29, 0.29, 0.014), *modern.look("lower"))
     m.box((side * 0.79, 0.30, z + 0.008), (0.24, 0.03, 0.006), *modern.look("gunmetal"))
 
 
@@ -586,7 +693,7 @@ def side_step(m, side):
 
 
 def roll_bar(m, lod):
-    n = 8 if lod == 0 else 4
+    n = 6 if lod == 0 else 4
     for side in (1, -1):
         foot = V(side * 0.805, 1.300, 1.42)
         m.tube([foot, V(side * 0.778, 1.50, 1.30), V(side * 0.722, 1.705, 1.19), V(side * 0.665, 1.745, 1.17),
@@ -606,8 +713,7 @@ def roll_bar(m, lod):
 def bed_fittings(m, b):
     # ribs along the floor
     for x in (-0.44, -0.29, -0.145, 0.0, 0.145, 0.29, 0.44):
-        m.box((x, FLOOR + 0.008, (BED_START + Z1) / 2), (0.055, 0.016, Z1 - BED_START - 0.20), *modern.look("gunmetal"),
-              r=0.007)
+        m.box((x, FLOOR + 0.008, (BED_START + Z1) / 2), (0.055, 0.016, Z1 - BED_START - 0.20), *modern.look("gunmetal"))
     # tie rails along the walls, on short posts, and tie-down eyes low in the corners
     for side in (1, -1):
         x = side * (WIDTH(1.8) - 0.062 - 0.140)
@@ -615,7 +721,7 @@ def bed_fittings(m, b):
         for z in (1.18, 1.62, 2.06, 2.48):
             m.tube([V(x, 1.190, z), V(side * (WIDTH(z) - 0.160), 1.190, z)], 0.011, 5, *modern.look("gunmetal"))
         for z in (1.12, 2.50):
-            m.box((side * (WIDTH(z) - 0.19), FLOOR + 0.02, z), (0.05, 0.035, 0.07), *modern.look("alloy"), r=0.012)
+            m.box((side * (WIDTH(z) - 0.19), FLOOR + 0.02, z), (0.05, 0.035, 0.07), *modern.look("alloy"))
     # the tailgate's inner panel
     z = Z1 - 0.072
     m.box((0.0, 1.05, z), (1.28, 0.27, 0.014), *modern.look("gunmetal"), r=0.006)
@@ -654,29 +760,29 @@ def underside(m):
     # closes the gap between the cab and the bed
     m.box((0.0, 0.90, (CAB_END + BED_START) / 2), (1.66, 0.66, 0.008), *dark)
     for z, r in ((-1.60, 0.12), (1.60, 0.15)):
-        m.tube([V(-0.66, WHEEL_Y, z), V(0.66, WHEEL_Y, z)], 0.045, 8, *black)
+        m.tube([V(-0.66, WHEEL_Y, z), V(0.66, WHEEL_Y, z)], 0.045, 6, *black)
         x = 0.14 if z < 0 else 0.0
         m.tube([V(x - 0.13, WHEEL_Y, z), V(x - 0.08, WHEEL_Y, z), V(x, WHEEL_Y - 0.008, z), V(x + 0.08, WHEEL_Y, z),
-                V(x + 0.13, WHEEL_Y, z)], [0.05, r * 0.85, r, r * 0.85, 0.05], 10, *grey)
+                V(x + 0.13, WHEEL_Y, z)], [0.05, r * 0.85, r, r * 0.85, 0.05], 8, *grey)
         for side in (1, -1):
             # a spring and a damper up to the frame
-            m.tube([V(side * 0.50, WHEEL_Y + 0.03, z + 0.07), V(side * 0.43, 0.60, z + 0.07)], 0.028, 7, *grey)
+            m.tube([V(side * 0.50, WHEEL_Y + 0.03, z + 0.07), V(side * 0.43, 0.60, z + 0.07)], 0.028, 5, *grey)
     m.tube([V(0.0, 0.42, 1.52), V(0.02, 0.46, -0.2), V(0.14, 0.42, -1.52)], 0.028, 7, *grey)
     m.box((0.02, 0.45, -0.55), (0.30, 0.20, 0.46), *grey, r=0.06)
     m.box((0.05, 0.43, -1.95), (0.55, 0.11, 0.52), *dark, r=0.04)
     m.box((-0.56, 0.47, 0.30), (0.24, 0.17, 0.70), *black, r=0.05)
     pipe = [V(0.28, 0.45, -1.20), V(0.55, 0.43, -0.6), V(0.56, 0.43, 0.9), V(0.34, 0.58, 1.35), V(0.34, 0.58, 1.9),
             V(0.62, 0.50, 2.20), V(0.62, 0.48, 2.62), V(0.62, 0.45, 2.70)]
-    m.tube(pipe, 0.032, 8, *grey, caps=False)
+    m.tube(pipe, 0.032, 6, *grey, caps=False)
     m.tube([V(0.62, 0.48, 2.60), V(0.62, 0.448, 2.705)], 0.040, 10, *modern.look("alloy"), caps=False)
     m.tube([V(0.34, 0.575, 1.45), V(0.34, 0.575, 1.80)], 0.075, 8, *grey)
     # the spare wheel, slung flat behind the axle
     profile = ((0.17, 0.0), (0.26, -0.085), (0.33, -0.10), (0.37, -0.06), (0.375, 0.06), (0.33, 0.10), (0.24, 0.08))
     rings = []
     for r, y in profile:
-        rings.append([V(r * math.cos(a), 0.47 + y, 2.19 + r * math.sin(a)) for a in (math.tau * i / 18 for i in range(18))])
+        rings.append([V(r * math.cos(a), 0.47 + y, 2.19 + r * math.sin(a)) for a in (math.tau * i / 12 for i in range(12))])
     for low, high in zip(rings, rings[1:]):
-        for i in range(18):
+        for i in range(12):
             quad = [low[i - 1], low[i], high[i], high[i - 1]]
             c = sum(quad, V(0, 0, 0)) / 4
             out = V(c.x, (c.y - 0.47) * 3.0, c.z - 2.19)
@@ -709,30 +815,36 @@ def fittings(m, b):
 
 
 def mirror(m, b, z, y, lod, tag="paint"):
-    """Door mirrors on two stout arms: tall housings, as a working car carries."""
+    """Door mirrors on two stout arms: a painted cap on a black base, the glass set into it."""
     for side in (1, -1):
         base, _ = b.hit("side", z, y, side)
         head = base + V(side * 0.175, 0.055, 0.020)
 
-        def ring(dx, ry, rz, lift, back):
+        def ring(dz, scale):
             out = []
             for i in range(14):
                 a = 2 * math.pi * i / 14
                 c, s = math.cos(a), math.sin(a)
-                e = lambda v: math.copysign(abs(v) ** 0.6, v)
-                out.append(head + V(side * dx, lift + ry * e(s), back + rz * e(c) * (1.0 if c < 0 else 0.4)))
+                e = lambda v: math.copysign(abs(v) ** 0.72, v)
+                out.append(head + V(0.098 * scale * e(c), 0.100 * scale * e(s), dz * (1.0 - 0.25 * side * e(c) * (dz < 0))))
             return out
-        rings = [ring(-0.085, 0.045, 0.040, -0.014, 0.012), ring(-0.06, 0.082, 0.064, -0.002, 0.004),
-                 ring(0.03, 0.095, 0.070, 0.002, 0.0), ring(0.082, 0.082, 0.060, 0.004, 0.006),
-                 ring(0.100, 0.045, 0.032, 0.004, 0.016)]
-        m.rings(rings, *modern.look(tag))
-        for up in (-0.055, -0.005):
-            m.tube([base - V(side * 0.03, 0.02, 0), head + V(-side * 0.070, up, 0.0)], 0.016, 8, *modern.look("gloss"))
-        c = head + V(side * 0.004, 0.0, 0.031)
-        m.quad(c + V(-0.068, -0.062, 0), c + V(0.068, -0.062, 0), c + V(0.068, 0.066, 0), c + V(-0.068, 0.066, 0),
-               *modern.look("alloy"), out=V(0, 0, 1))
+
+        def skin(rows, finish, way):
+            for a, b_ in zip(rows, rows[1:]):
+                for i in range(14):
+                    quad = [a[i - 1], a[i], b_[i], b_[i - 1]]
+                    m.quad(*quad, *finish, out=way(sum(quad, V(0, 0, 0)) / 4))
+        cap = [ring(-0.064, 0.30), ring(-0.058, 0.62), ring(-0.044, 0.85), ring(-0.022, 0.97), ring(0.0, 1.0)]
+        skin(cap, modern.look(tag), lambda p: p - head - V(0, 0, 0.03))
+        m.face([m.v(p) for p in cap[0]], *modern.look(tag), out=V(0, 0, -1))
+        black = modern.look("lower")
+        skin([ring(0.0, 1.0), ring(0.024, 0.99), ring(0.033, 0.94)], black, lambda p: p - head)
+        skin([ring(0.033, 0.94), ring(0.034, 0.88), ring(0.022, 0.85)], black, lambda p: V(0, 0, 1))
+        m.face([m.v(p) for p in ring(0.022, 0.85)], *modern.look("alloy"), out=V(0, 0, 1))
+        for up in (-0.058, -0.012):
+            m.tube([base - V(side * 0.03, 0.02, 0), head + V(-side * 0.080, up, 0.004)], 0.015, 8, *modern.look("lower"))
         mat, tex = modern.look("light_turn_R" if side > 0 else "light_turn_L")
-        m.box(head + V(side * 0.018, -0.012, -0.070), (0.11, 0.014, 0.008), mat, tex)
+        m.box(head + V(side * 0.030, -0.028, -0.059), (0.095, 0.011, 0.012), mat, tex, r=0.004)
 
 
 # ------------------------------------------------------------ far off
@@ -801,8 +913,8 @@ def far_levels(mesh_type):
                     m.quad(*[q[0] + q[1] * 0.014 for q in quad], mat, tex, out=n)
         if level == 1:
             slab("back", TAIL_UP, TAIL_LOW, "light_brake", modern.look("light_brake")[1])
-            slab("front", HEAD_UP, HEAD_LOW, "trim", modern.flat("tint"))
-            slab("front", [(0.02, 1.07), (0.44, 1.07)], [(0.02, 0.815), (0.38, 0.815)], "trim", modern.flat("gloss"))
+            slab("corner", HEAD_UP, HEAD_LOW, "trim", modern.flat("tint"))
+            slab("front", [(0.02, 1.04), (0.44, 1.04)], [(0.02, 0.815), (0.38, 0.815)], "trim", modern.flat("gloss"))
             roll_bar(m, 1)
             for side in (1, -1):
                 m.box((side * 0.91, 0.40, -0.05), (0.13, 0.06, 1.90), *modern.look("gunmetal"))
@@ -857,15 +969,16 @@ def shader():
         if better.dot(own) < 0.0:
             better = -better
         like = max(0.0, min(1.0, (better.dot(own) - 0.40) / 0.25))
-        inner = max(0.0, min(1.0, (min(p.z - Z0, abs(p.z - CAB_END), abs(p.z - BED_START), Z1 - p.z) - 0.10) / 0.20))
+        inner = max(0.0, min(1.0, (min(p.z - Z0, abs(p.z - CAB_END), abs(p.z - BED_START)) - 0.10) / 0.20,
+                             (Z1 - p.z - 0.04) / 0.08))
         return own.lerp(better, like * inner).normalized()
 
     return shade
 
 
 def leaf_fit(v):
-    """The door's lower front corner, drawn clear of the sill it swings past."""
-    if v.y < 0.648 and v.z < -0.75:
+    """The door's lower edge, drawn clear of the sill it swings past."""
+    if v.y < 0.648:
         return V(v.x, 0.648, v.z)
     return v
 

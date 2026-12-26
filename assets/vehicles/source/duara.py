@@ -27,12 +27,17 @@ if __name__ == "__main__":
         source = pickup if name == "pickup" else saloon
         export.clear()
         mesh, leaf, hinge, handle, cut = make(name)
+        if name == "pickup":
+            pickup.neutral(mesh)
+            pickup.neutral(leaf)
         hero_door.objects(mesh, leaf, hinge, handle, cut, source.shader())
         # the lamps' clear covers, a node of their own: the game gives them their glass
         export.to_object("Covers", source.covers_mesh(kit.Mesh))
         for label, gaps in zip(("Gaps", "Gaps_Door"), source.GAPS):
             export.to_object(label, gaps)
         for label, far in zip(("Body_LOD1", "Body_LOD2"), source.far_levels(kit.Mesh)):
+            if name == "pickup":
+                pickup.neutral(far)
             export.to_object(label, far)
             print("DUARA", name, label, far.triangles())
         export.write(os.path.join(OUT, name + ".glb"))

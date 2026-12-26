@@ -72,7 +72,7 @@ def build(name, cfg):
         return near is None or all(off_ring(ring, v) < near for v in (p, q))
 
     lining(goes, panel, out, cfg, outer_edge)
-    frame(stays, panel, out, ring, name, b, outer_edge)
+    frame(stays, panel, out, ring, name, b, outer_edge, cfg.get("door_depth"))
     hinge = door.hinge(name, b)
     card(goes, name, cfg, b)
     if "leaf_fit" in cfg:
@@ -100,17 +100,31 @@ def off_ring(ring, v):
     return best
 
 
+def taper(most, back):
+    """A thick door's depth, `back` metres behind its front edge: thin where it turns on the hinge."""
+    return min(most, 0.030 + max(0.0, back - 0.08) * 0.30)
+
+
 def lining(into, panel, out, cfg, outer_edge):
     """The inner side of the door's skin and glass, and the walls that make a solid of it."""
     glass, firm = [], []
     for face in panel.faces:
         (glass if face[1] == "glass" else firm).append(face)
     inner = flat("black")
+    front = min(panel.verts[i].z for face in panel.faces for i in face[0])
+
+    def deep(i):
+        """A thicker door, where its table asks: thin at the window and towards the hinge."""
+        if "door_depth" not in cfg:
+            return 0.028
+        p = panel.verts[i]
+        most = cfg["door_depth"] if p.y < table(cfg["belt"], p.z) - 0.03 else 0.034
+        return taper(most, p.z - front)
+
     for face in panel.faces:
         idx, mat, uvs = face
         sheet = mat == "glass"
-        depth = 0.004 if sheet else 0.028
-        ids = [into.v(panel.verts[i] - out[i] * depth) for i in idx][::-1]
+        ids = [into.v(panel.verts[i] - out[i] * (0.004 if sheet else deep(i))) for i in idx][::-1]
         if sheet:
             into.faces.append((ids, mat, uvs[::-1]))
         else:
@@ -124,7 +138,7 @@ def lining(into, panel, out, cfg, outer_edge):
             continue
         away = (q - p).cross(out[a] + out[b])
         mat, tex = PAINT if (min(a, b), max(a, b)) in outline else RUBBER
-        into.quad(p, q, q - out[b] * 0.028, p - out[a] * 0.028, mat, tex, out=away)
+        into.quad(p, q, q - out[b] * deep(b), p - out[a] * deep(a), mat, tex, out=away)
 
 
 def loop_of(edges):
@@ -144,12 +158,12 @@ def loop_of(edges):
     return best
 
 
-def frame(into, panel, out, ring, name, b, outer_edge):
+def frame(into, panel, out, ring, name, b, outer_edge, thick=None):
     """The opening in the body: jambs and sill in the body's paint, the rubber seal, a step plate."""
     edges = door.edges_once(panel, panel.faces)
     middle = V(0, sum(p[1] for p in ring) / len(ring), sum(p[0] for p in ring) / len(ring))
     # the jambs run straight in towards the cabin: following the skin's curve they fold over
-    deep = V(-0.075, 0, 0)
+    deep = V(-(thick + 0.02 if thick else 0.075), 0, 0)
     edges = [(a, c) for a, c in edges if outer_edge(panel.verts[a], panel.verts[c])]
     for a, c in edges:
         p, q = panel.verts[a], panel.verts[c]
@@ -166,7 +180,7 @@ def frame(into, panel, out, ring, name, b, outer_edge):
         p = p + toward.normalized() * 0.006
         if not seal or (p - seal[-1]).length > 0.04:
             seal.append(p)
-    into.tube(seal + seal[:1], 0.010, 6, *RUBBER, caps=False)
+    into.tube(seal + seal[:1], 0.016 if thick else 0.010, 6, *RUBBER, caps=False)
     spec = door.MODELS[name]
     foot = spec["foot"]
     z0, z1 = spec["front"] + 0.08, spec["rear"] - 0.06
@@ -188,7 +202,8 @@ def card(into, name, cfg, b):
 
     def at(z, y, deep=0.0):
         x = door.side_x(b.tree, y, z)
-        return V((x if x is not None else 0.86) - 0.044 - deep, y, z)
+        thick = taper(cfg["door_depth"], z - spec["front"]) if "door_depth" in cfg else 0.028
+        return V((x if x is not None else 0.86) - (thick + 0.016) - deep, y, z)
 
     nz, ny = 10, 8
     rows = []
@@ -268,7 +283,7 @@ def cabin(into, b, cfg, ring, name):
     seat(0.0, hips + (0.02 if name == "saloon" else 0.0), back, 1.28, (-0.36, 0.36))
     dz = cfg["dash"]
     belt = table(cfg["belt"], dz)
-    wide = table(cfg["width"], dz) * 1.68
+    wide = table(cfg["width"], dz) * cfg.get("dash_wide", 1.68)
     into.box((0, belt - 0.085, dz), (wide, 0.17, 0.30), "trim", plastic, r=0.07, seg=3)
     into.box((0, belt + 0.004, dz - 0.04), (wide - 0.06, 0.035, 0.24), "trim", dark, r=0.016, seg=2)
     into.box((0, belt - 0.07, dz + 0.152), (wide - 0.1, 0.045, 0.012), "trim", leather, r=0.005)

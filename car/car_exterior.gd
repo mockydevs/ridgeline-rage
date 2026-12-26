@@ -37,8 +37,8 @@ static func attach(view: CarView, car: Car) -> void:
 	_swap(body, replacement)
 	for lamp: MeshInstance3D in view._reverse:
 		var side := signf(lamp.position.x)
-		lamp.position = Vector3(side * 0.80, 0.868, 2.648) if pickup else Vector3(side * 0.47, 0.948, 2.351)
-		lamp.scale = Vector3(0.55, 0.5, 0.5) if pickup else Vector3(0.68, 0.35, 0.8)
+		lamp.position = Vector3(side * 0.79, 0.910, 2.650) if pickup else Vector3(side * 0.47, 0.948, 2.351)
+		lamp.scale = Vector3(0.35, 0.5, 0.4) if pickup else Vector3(0.68, 0.35, 0.8)
 		lamp.rotation.y = side * (0.0 if pickup else 0.12)
 	for i in body.mesh.get_surface_count():
 		var mat := body.get_active_material(i) as StandardMaterial3D
@@ -73,6 +73,12 @@ static func attach(view: CarView, car: Car) -> void:
 	lens.roughness = 0.075
 	lens.metallic_specular = 0.92
 	lens.clearcoat_enabled = true
+	if pickup:
+		# all but colourless: the pocket and what stands in it are what is seen
+		lens.albedo_color = Color(0.92, 0.95, 0.97, 0.045)
+		lens.roughness = 0.04
+		lens.metallic_specular = 0.45
+		lens.clearcoat_enabled = false
 	if cover_mesh != null:
 		var glazed := MeshInstance3D.new()
 		glazed.name = "Optics"
@@ -232,13 +238,10 @@ static func _plate(body: MeshInstance3D, pickup: bool, material: Material) -> vo
 			var at := Vector3(0.232 * side, 0.04, 0)
 			_ring(tool, at, 0, 0.009, 0.001, DARK, 12)
 			_ring(tool, at + Vector3.BACK * 0.001, 0, 0.006, 0.002, SATIN, 6)
-		if rear:
-			# Twin offset circles are the Duara mark. Both sit above the registration.
+		if rear and not pickup:
+			# Twin offset circles are the Duara mark, above the registration: the saloon's lid stands
+			# back above the pocket the plate sits in. The pickup's gate is left plain.
 			var badge := Vector3(0, 0.127, -0.013)
-			if pickup:
-				# on the gate between the plate and the handle
-				badge = Vector3(0.36, 0.14, -0.004)
-			# (the saloon's lid stands back above the pocket the plate sits in)
 			_ring(tool, badge, 0, 0.047, 0.003, DARK, 40)
 			_ring(tool, badge + Vector3.BACK * 0.004, 0.038, 0.045, 0.003, BRIGHT, 40)
 			_ring(tool, badge + Vector3(0.008, 0, 0.005), 0.020, 0.026, 0.002, BRIGHT, 32)

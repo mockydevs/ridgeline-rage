@@ -10,7 +10,7 @@ const DOOR_ANGLE: float = deg_to_rad(62.0) ## how far the driver's door stands o
 const ROUGH: Dictionary = {&"tarmac": 1.0}
 const ROUGH_ELSE: float = 3.0
 ## Where the reversing lamps sit, the right one of the two: the models have none of their own.
-const REVERSE_LAMP: Dictionary = {&"saloon_new": Vector3(0.47, 0.948, 2.351), &"pickup_new": Vector3(0.80, 0.868, 2.648)}
+const REVERSE_LAMP: Dictionary = {&"saloon_new": Vector3(0.47, 0.948, 2.351), &"pickup_new": Vector3(0.79, 0.910, 2.650)}
 ## How far in from the physics' track each wheel is drawn, so the tyres stand inside the arches.
 const HUB_IN: Dictionary = {&"saloon_new": 0.045, &"pickup_new": 0.05}
 
