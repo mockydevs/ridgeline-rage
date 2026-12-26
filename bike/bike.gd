@@ -458,6 +458,19 @@ func _wheel(state: PhysicsDirectBodyState3D, wheel: WheelProbe, heading: Vector3
 				/ (1.0 + dt * absf(vx) / RELAXATION_SIDE), -tan_limit, tan_limit)
 		var alpha: float = atan(wheel.tan_alpha + SLIP_DAMPING * slow * vy)
 
+		var held: float = surface.grip * (spec.grip_front if wheel.front else spec.grip_rear) \
+				* spec.surface_grip.get(surface.id, 1.0) * load
+		if assist != Assist.SIMULATION and drive < 0.0 and balance.spare < 0.98:
+			# Nor does engine braking hold the tyre back: the clutch hand sees to that.
+			drive = maxf(drive, -balance.spare * held * radius)
+		if assist != Assist.SIMULATION and drive > 0.0:
+			# The rider never drives the bike wide: what the turn needs of the tyre is not for the engine.
+			# Enough to climb the hill is always given.
+			var climb: float = maxf(heading.y, 0.0) * mass * Balance.GRAVITY * 1.15
+			drive = minf(drive, maxf(balance.spare * held, climb) * radius) if balance.spare < 0.98 else drive
+		# Braking slip, in peaks, that uses as much of the grip as the turn can spare.
+		var spare_slip: float = 2.0 * sin(asin(balance.spare) / 3.0) if balance.spare < 0.98 else 1.2
+
 		var total := Vector2.ZERO
 		for i: int in SPIN_SUBSTEPS:
 			var slip_speed: float = wheel.spin * radius - vx
@@ -479,6 +492,7 @@ func _wheel(state: PhysicsDirectBodyState3D, wheel: WheelProbe, heading: Vector3
 				# Leaned over, the tyre needs its grip for the side: the rider brakes more gently.
 				most = lerpf(most, Balance.BRAKE_SLIP_LEANED[assist],
 						smoothstep(Balance.BRAKE_LEAN_FROM, Balance.BRAKE_LEAN_FULL, absf(balance.lean_target)))
+				most = minf(most, spare_slip)
 				if wheel.kappa * signf(vx) < -most * peak:
 					braking = 0.0
 			wheel.spin += (torque_in - force.y * radius) / spin_inertia * h
@@ -488,8 +502,6 @@ func _wheel(state: PhysicsDirectBodyState3D, wheel: WheelProbe, heading: Vector3
 		total /= float(SPIN_SUBSTEPS)
 		wheel.slip_ratio = wheel.kappa
 		wheel.slip_angle = atan(wheel.tan_alpha)
-		var held: float = surface.grip * (spec.grip_front if wheel.front else spec.grip_rear) \
-				* spec.surface_grip.get(surface.id, 1.0) * load
 		wheel.long_use = minf(absf(total.y) / held, 1.0) if held > 1.0 else 0.0
 		state.apply_force(normal * load + side * total.x + along * total.y, arm)
 
