@@ -654,3 +654,31 @@ func height_of(at: Vector3) -> float:
 ## Whether one can stand there without getting wet.
 func dry(at: Vector3) -> bool:
 	return _map.water_depth(at) <= 0.0
+
+
+## Lets person n go from everything they hold, and takes them off the street.
+func let_go(n: int) -> void:
+	if busy == n:
+		busy = -1
+	if _robs == n:
+		_done_robbing()
+	_returns[n] = false
+	if _keepers[n] != null:
+		_keepers[n].stop()
+		_keepers[n] = null
+	if _brawls[n] != null:
+		_brawls[n].stop()
+		_brawls[n] = null
+	if _helps[n] != null:
+		_helps[n].give_up()
+		_helps[n].queue_free()
+		_helps[n] = null
+	if _binds[n] != null:
+		_binds[n].give_up()
+		_binds[n].queue_free()
+		_binds[n] = null
+	attended.erase(reactions[n])
+	_taken.erase(_at[n])
+	_at[n] = -1
+	people[n].visible = false
+	people[n].process_mode = Node.PROCESS_MODE_DISABLED

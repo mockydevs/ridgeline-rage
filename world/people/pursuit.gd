@@ -66,12 +66,17 @@ func step(delta: float, level: int) -> void:
 			_launch()
 		elif not on_water and cars.size() < CARS[level]:
 			_send_car()
-	for car: EmergencyCar in cars:
-		_drive(car, delta)
+	for car: EmergencyCar in cars.duplicate():
+		if car in cars and is_instance_valid(car):
+			_drive(car, delta)
 	var near: bool = false
-	for crew: Crewed in boats:
+	for crew: Crewed in boats.duplicate():
+		# A shot may trigger stand_down() and end() mid-loop.
+		if crew not in boats or not is_instance_valid(crew.boat) or crew.boat.is_queued_for_deletion():
+			continue
 		_steer(crew, delta)
-		near = near or Errand.flat(crew.boat.global_position, police.at()) < TAKES
+		if crew in boats and is_instance_valid(crew.boat) and not crew.boat.is_queued_for_deletion():
+			near = near or Errand.flat(crew.boat.global_position, police.at()) < TAKES
 	_beside = _beside + delta if near and not police.hunted and police.ride != null and police.pace() < SLOW else 0.0
 	if _beside > HOLDS:
 		_beside = 0.0
