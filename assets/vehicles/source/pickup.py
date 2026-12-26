@@ -211,7 +211,7 @@ class Pickup(saloon.Saloon):
 
     def stations(self, z0=Z0, z1=CAB_END):
         density = self.c.get("density", 1.0)
-        step = 0.18 / density
+        step = 0.195 / density
         keys = {z0: True, z1: True}
         ends = ((z0, 1), (z1, -1))
         for end, s in ends:
@@ -433,7 +433,7 @@ PICKUP = dict(
     top=_densely(TOP), belt=_densely(BELT), sill=_densely(SILL), width=_densely(WIDTH),
     roof_width=[(Z0, 0.76), (-1.16, 0.765), (-0.60, 0.712), (0.0, 0.705), (Z1, 0.70)],
     arches=tuple((a, WHEEL_Y, ARCH) for a in AXLES),
-    seat_seg=1, lining_step=0.5, door_depth=0.090, dash_wide=1.46,
+    seat_seg=1, lining_step=0.8, rod_sides=4, smooth_mirrors=True, door_depth=0.090, dash_wide=1.46,
     windows=WINDOWS,
     screen=(-1.16, -0.58), rear_screen=None,
     cabin=(-1.05, 0.70), dash=-0.92, mirror=(-0.93, 1.30),
@@ -499,13 +499,13 @@ def projector(m, b, u, y, radius, side):
     n = V(side * 0.20, 0, -1).normalized()
     across = V(0, 1, 0).cross(n).normalized()
     up = n.cross(across)
-    axis = [across * math.cos(t * math.pi / 6) + up * math.sin(t * math.pi / 6) for t in range(12)]
+    axis = [across * math.cos(t * math.pi / 5) + up * math.sin(t * math.pi / 5) for t in range(10)]
     prev = None
     for r, z, tag in ((0.86, -0.006, None), (1.04, 0.026, "gunmetal"), (0.98, 0.034, "chrome"), (0.80, 0.031, "chrome"),
                       (0.64, 0.022, "gloss"), (0.46, 0.030, "tint"), (0.22, 0.036, "light_front")):
         ring = [p + n * z + d * (r * radius) for d in axis]
         if prev:
-            for i in range(12):
+            for i in range(10):
                 m.quad(prev[i - 1], prev[i], ring[i], ring[i - 1], *modern.look(tag), out=n + axis[i] * 0.3)
         prev = ring
     m.face([m.v(q) for q in prev], *modern.look("light_front"), out=n)
@@ -595,11 +595,11 @@ def rear(m, b):
             return [b.surface("back", x, y, lift, side)[0] for x, y in pts]
         # a bent bar of light standing off the pocket's floor, the indicator and the reversing lamp in it
         bar = [(0.806, 1.186), (0.746, 1.190), (0.732, 1.172), (0.732, 1.00), (0.732, 0.838), (0.746, 0.820), (0.806, 0.824)]
-        m.tube(on_floor(bar, 0.024), 0.012, 7, *modern.look("light_brake"))
-        m.tube(on_floor([(0.772, 1.140), (0.808, 1.140)], 0.014), 0.020, 8, *modern.look("light_brake"))
-        m.tube(on_floor([(0.772, 1.030), (0.808, 1.030)], 0.014), 0.022, 8,
+        m.tube(on_floor(bar, 0.024), 0.012, 5, *modern.look("light_brake"))
+        m.tube(on_floor([(0.772, 1.140), (0.808, 1.140)], 0.014), 0.020, 6, *modern.look("light_brake"))
+        m.tube(on_floor([(0.772, 1.030), (0.808, 1.030)], 0.014), 0.022, 6,
                *modern.look("light_turn_R" if side > 0 else "light_turn_L"))
-        m.tube(on_floor([(0.772, 0.910), (0.808, 0.910)], 0.014), 0.020, 8, *modern.look("drl"))
+        m.tube(on_floor([(0.772, 0.910), (0.808, 0.910)], 0.014), 0.020, 6, *modern.look("drl"))
         b.line("back", closed(grown(TAIL, 0.005)), 0.008, "gunmetal", 0.003, sides=(side,))
     # the pressing across the gate
     for y in (0.775, 1.090):
@@ -648,7 +648,7 @@ def arch_trim(m, b, az, side):
     """A moulded flare round a wheel: it starts inside the opening and dies into the wing."""
     low = SILL(az - ARCH) + 0.0
     rows = [[], [], [], [], []]
-    n = 18
+    n = 15
     a0 = math.asin((low - WHEEL_Y) / ARCH)
     for i in range(n + 1):
         a = a0 + (math.pi - 2 * a0) * i / n
@@ -665,8 +665,8 @@ def arch_trim(m, b, az, side):
                                       (ARCH + 0.082, outer - 0.006))):
             rows[row].append(V(side * min(x, 0.966), WHEEL_Y + s * r, az + c * r))
     band_round(m, rows, "lower")
-    for k in (2, 5, 9, 13, 16):
-        m.tube([rows[3][k] + V(-side * 0.004, 0, 0), rows[3][k] + V(side * 0.006, 0, 0)], 0.009, 6,
+    for k in (2, 4, 7, 11, 13):
+        m.tube([rows[3][k] + V(-side * 0.004, 0, 0), rows[3][k] + V(side * 0.006, 0, 0)], 0.009, 4,
                *modern.look("gloss"))
 
 
@@ -688,12 +688,12 @@ def side_step(m, side):
     for x in (0.880, 0.915, 0.950):
         m.box((side * x, 0.440, -0.05), (0.016, 0.008, 1.66), *modern.look("gloss"))
     for z in (-0.76, -0.05, 0.68):
-        m.tube([V(side * 0.60, 0.50, z), V(side * 0.80, 0.385, z), V(side * 0.92, 0.385, z)], 0.022, 6,
+        m.tube([V(side * 0.60, 0.50, z), V(side * 0.80, 0.385, z), V(side * 0.92, 0.385, z)], 0.022, 4,
                *modern.look("gloss"))
 
 
 def roll_bar(m, lod):
-    n = 6 if lod == 0 else 4
+    n = 5 if lod == 0 else 4
     for side in (1, -1):
         foot = V(side * 0.805, 1.300, 1.42)
         m.tube([foot, V(side * 0.778, 1.50, 1.30), V(side * 0.722, 1.705, 1.19), V(side * 0.665, 1.745, 1.17),
@@ -834,8 +834,14 @@ def mirror(m, b, z, y, lod, tag="paint"):
                 for i in range(14):
                     quad = [a[i - 1], a[i], b_[i], b_[i - 1]]
                     m.quad(*quad, *finish, out=way(sum(quad, V(0, 0, 0)) / 4))
+        # the cap's points are shared from ring to ring, so that it is shaded as one smooth shell
         cap = [ring(-0.064, 0.30), ring(-0.058, 0.62), ring(-0.044, 0.85), ring(-0.022, 0.97), ring(0.0, 1.0)]
-        skin(cap, modern.look(tag), lambda p: p - head - V(0, 0, 0.03))
+        ids = [[m.v(p) for p in row] for row in cap]
+        for a, b_ in zip(ids, ids[1:]):
+            for i in range(14):
+                f = [a[i - 1], a[i], b_[i], b_[i - 1]]
+                # "out" is judged from a point well inside the shell
+                m.face(f, *modern.look(tag), out=sum((m.verts[j] for j in f), V(0, 0, 0)) / 4 - head - V(0, 0, 0.05))
         m.face([m.v(p) for p in cap[0]], *modern.look(tag), out=V(0, 0, -1))
         black = modern.look("lower")
         skin([ring(0.0, 1.0), ring(0.024, 0.99), ring(0.033, 0.94)], black, lambda p: p - head)

@@ -78,10 +78,20 @@ def build(name, cfg):
     if "leaf_fit" in cfg:
         # corners of this body's door that would catch on it as it swings
         goes.verts = [cfg["leaf_fit"](v) for v in goes.verts]
+    shared = {}
     for idx, mat, uvs in held["mirrors"].faces:
         p = [held["mirrors"].verts[i] for i in idx]
         to = goes if sum(v.x for v in p) > 0 else stays
-        to.faces.append(([to.v(v) for v in p], mat, uvs))
+        if cfg.get("smooth_mirrors"):
+            # keep the faces' shared points, or a round housing is lit as a many-sided one
+            ids = []
+            for i, v in zip(idx, p):
+                if (i, to is goes) not in shared:
+                    shared[i, to is goes] = to.v(v)
+                ids.append(shared[i, to is goes])
+        else:
+            ids = [to.v(v) for v in p]
+        to.faces.append((ids, mat, uvs))
     stays.add(held["wipers"])
     cabin(stays, b, cfg, ring, name)
 
@@ -121,10 +131,18 @@ def lining(into, panel, out, cfg, outer_edge):
         most = cfg["door_depth"] if p.y < table(cfg["belt"], p.z) - 0.03 else 0.034
         return taper(most, p.z - front)
 
+    def inward(i):
+        """The skin's own normal for the first 28 mm; a thick door's rest goes straight across the car,
+        so that the sides of a handle's recess cannot throw the lining out through the paint."""
+        d = deep(i)
+        if d <= 0.028:
+            return out[i] * d
+        return out[i] * 0.028 + V(math.copysign(d - 0.028, panel.verts[i].x), 0, 0)
+
     for face in panel.faces:
         idx, mat, uvs = face
         sheet = mat == "glass"
-        ids = [into.v(panel.verts[i] - out[i] * (0.004 if sheet else deep(i))) for i in idx][::-1]
+        ids = [into.v(panel.verts[i] - (out[i] * 0.004 if sheet else inward(i))) for i in idx][::-1]
         if sheet:
             into.faces.append((ids, mat, uvs[::-1]))
         else:
@@ -138,7 +156,7 @@ def lining(into, panel, out, cfg, outer_edge):
             continue
         away = (q - p).cross(out[a] + out[b])
         mat, tex = PAINT if (min(a, b), max(a, b)) in outline else RUBBER
-        into.quad(p, q, q - out[b] * deep(b), p - out[a] * deep(a), mat, tex, out=away)
+        into.quad(p, q, q - inward(b), p - inward(a), mat, tex, out=away)
 
 
 def loop_of(edges):
@@ -274,7 +292,7 @@ def cabin(into, b, cfg, ring, name):
         for h in headrests:
             for side in (-1, 1):
                 into.tube([V(x + h + side * 0.05, y + 0.50, z + 0.255), V(x + h + side * 0.05, y + 0.60, z + 0.275)],
-                          0.008, 6, "trim", flat("alloy"), caps=False)
+                          0.008, cfg.get("rod_sides", 6), "trim", flat("alloy"), caps=False)
             into.box((x + h, y + 0.65, z + 0.285), (0.23, 0.15, 0.09), "trim", leather, r=0.042, seg=fine, pitch=0.12)
 
     for x in (wheel_x, -wheel_x):
