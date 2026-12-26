@@ -102,3 +102,17 @@ func test_the_heavy_ones_crawl_uphill() -> void:
 		check_between(TrafficDriver.wanted(kind, &"trunk", 1000.0, 0.06) * 3.6, 25.0, 42.0, "%s up 6%%" % id)
 		check_between(TrafficDriver.wanted(kind, &"trunk", 1000.0, 0.0) * 3.6, 55.0, 70.0, "%s on the level" % id)
 	check(TrafficDriver.wanted(VehicleKinds.of(&"saloon_new"), &"trunk", 1000.0, 0.06) * 3.6 > 80.0, "a car does not notice")
+
+
+## Every modern lorry and every trailer that one of them draws has its red and yellow boards.
+func test_lorries_and_trailers_carry_their_marks() -> void:
+	for id: StringName in VehicleKinds.TABLE:
+		var kind: VehicleKinds.Kind = VehicleKinds.of(id)
+		if not (kind.group == &"trailer" or kind.group == &"lorry" and kind.modern):
+			continue
+		var marks: MeshInstance3D = SafetyMarks.of(id)
+		check(marks != null, "%s has none" % id)
+		if marks != null:
+			check(marks.mesh.get_aabb().size.x <= kind.width + 0.06, "%s: they stick out" % id)
+			marks.free()
+	check(SafetyMarks.of(&"saloon_new") == null, "a car has none")

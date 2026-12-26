@@ -378,6 +378,9 @@ func _model(kind: VehicleKinds.Kind, into: Node3D, colour: int, wheels: Array) -
 				var unlit: Material = _lens(material) if kind.id in DULL_LAMPS else null
 				mesh.set_surface_override_material(i, unlit)
 				_lamps[label].append([mesh, i, unlit])
+	var marks: MeshInstance3D = SafetyMarks.of(kind.id)
+	if marks != null:
+		sprung.add_child(marks)
 	return sprung
 
 
