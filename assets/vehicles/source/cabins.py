@@ -785,15 +785,18 @@ def cowl(m, shell):
     spec, c = shell.spec, shell.c
     z = c["screen"][0] - spec["cowl"] - 0.005
     fz, fy = spec["dash"]["front"]
-    near, far = [], []
+    near, far, lip = [], [], []
     for i in range(17):
         x = -0.78 + 1.56 * i / 16
         top = (shell.height(x, z) or fy) - 0.042
         far.append(m.v(V(x, top, z)))
+        # up to the bonnet from below: without it the road shows through the slit
+        lip.append(m.v(V(x, (shell.height(x, z - 0.05) or top + 0.040) - 0.002, z - 0.05)))
         drop = 0.03 * max(0.0, abs(x) / spec["dash"]["half"] - 0.55) / 0.45
         near.append(m.v(V(x, fy - drop - 0.012, fz + 0.03)))
     for i in range(16):
         m.face([far[i], far[i + 1], near[i + 1], near[i]], soft("rubber") + ":k", none, out=V(0, 1, 0))
+        m.face([lip[i], lip[i + 1], far[i + 1], far[i]], soft("rubber") + ":k", none, out=V(0, 0, 1))
 
 
 def dashboard(m, shell):

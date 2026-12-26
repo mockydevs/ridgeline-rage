@@ -161,3 +161,18 @@ func test_vehicles_stop_for_somebody_in_the_road() -> void:
 	check(late.speed < 0.5, "and the driver has stopped")
 	walker.free()
 	traffic.free()
+
+
+## A ray from the shoulder misses a lorry that is just about to pass; its front would sweep over the
+## camera. The way back to the camera ends before the lorry's side instead.
+func test_the_camera_keeps_out_of_a_lorrys_way() -> void:
+	var size := Vector3(2.5, 3.8, 6.0)
+	var lorry := Transform3D(Basis.IDENTITY, Vector3(4.0, 0.0, 12.0)) # drives along -z, past x = 4
+	var from := Vector3(0.0, 1.5, 0.0)
+	var to := Vector3(3.0, 1.7, 0.0)
+	check_near(FootMode.free_share(from, to, lorry, size, -3.0, 3.0), 1.0, 0.001, "far off it leaves the camera alone")
+	var share: float = FootMode.free_share(from, to, lorry, size, -3.0 - 20.0 * FootMode.FORESEES, 3.0)
+	check_near(share * 3.0, 4.0 - 1.25 - FootMode.MIRRORS, 0.02, "at 72 km/h it makes room beforehand")
+	check_near(FootMode.free_share(from, Vector3(-3.0, 1.7, 0.0), lorry, size, -20.0, 3.0), 1.0, 0.001, "not on the far side")
+	check_near(FootMode.free_share(Vector3(4.0, 1.5, 0.0), to, lorry, size, -20.0, 3.0), 1.0, 0.001,
+			"nor for somebody standing in its lane")

@@ -205,10 +205,13 @@ func _paint(skin: Color) -> void:
 	var painted := StandardMaterial3D.new()
 	painted.resource_name = "paint"
 	painted.albedo_color = _car.spec.paint
-	painted.roughness = 0.3
-	painted.metallic = 0.3
+	# As in CarExterior, but with less gloss: seen this flat, a full coat mirrors only pale sky.
+	painted.roughness = 0.54
+	painted.metallic = 0.31
+	painted.metallic_specular = 0.3
 	painted.clearcoat_enabled = true
-	painted.clearcoat_roughness = 0.1
+	painted.clearcoat = 0.35
+	painted.clearcoat_roughness = 0.135
 	# The people's own skin picture, leant towards the tone the player chose.
 	var flesh := StandardMaterial3D.new()
 	flesh.resource_name = "skin"
