@@ -59,6 +59,8 @@ const SLIP_FROM: float = 1.0 ## sideways slip, in peaks, at which the reflex sta
 const SLIP_FULL: float = 2.2
 const EXCESS_FROM: float = deg_to_rad(15.0) ## lean beyond what the sideways force holds up
 const EXCESS_FULL: float = deg_to_rad(30.0)
+const FALLING_FROM: float = deg_to_rad(3.0) ## lean beyond what the rider asked for
+const FALLING_FULL: float = deg_to_rad(9.0)
 const LEAST_LEAN: float = 0.15 ## rad still asked for on the worst ground
 const LONG_USE_MAX: float = 0.85
 const GRIP_RATE: float = 2.0 ## grip units per second, so that a surface edge is not a step
@@ -77,6 +79,8 @@ var supported_lean: float = 0.0 ## rad, the lean the actual sideways force holds
 var long_use: float = 0.0 ## share of grip that braking or driving has taken
 var bank: float = 0.0 ## rad the ground tips across the path, positive falling to the right
 var grip_now: float = -1.0
+## Share of the grip that the turn asked for leaves to the throttle and the brakes: turning comes first.
+var spare: float = 1.0
 
 var lean_target: float = 0.0
 var lean_rate_target: float = 0.0
@@ -100,6 +104,7 @@ func reset(lean: float = 0.0, steer: float = 0.0) -> void:
 	long_use = 0.0
 	bank = 0.0
 	grip_now = -1.0
+	spare = 1.0
 
 
 ## The grip the rider counts on, moved gently from one surface to the next.
@@ -120,8 +125,15 @@ func feel_rear(dt: float, out: float, peak: float) -> void:
 func feel_slide(dt: float, lean: float, speed: float, sideways_slip: float, sideways_accel: float) -> void:
 	supported_lean = lerpf(supported_lean, atan(sideways_accel / GRAVITY), 1.0 - exp(-dt / 0.15))
 	var excess: float = absf(lean) - maxf(supported_lean * signf(lean), 0.0)
-	var wanted: float = maxf(smoothstep(SLIP_FROM, SLIP_FULL, sideways_slip),
-			smoothstep(EXCESS_FROM, EXCESS_FULL, excess)) * smoothstep(2.0, 5.0, speed)
+	# Ignore low-slip dips during snappy turn-in, but always catch a real fall past 38 deg.
+	var excess_gate: float = maxf(smoothstep(0.5, 0.85, sideways_slip),
+			smoothstep(deg_to_rad(38.0), deg_to_rad(46.0), absf(lean)))
+	var excess_slide: float = smoothstep(EXCESS_FROM, EXCESS_FULL, excess) \
+			* smoothstep(deg_to_rad(20.0), deg_to_rad(30.0), absf(lean)) * excess_gate
+	# Leaning as far as was asked is no fall.
+	excess_slide *= smoothstep(FALLING_FROM, FALLING_FULL, absf(lean) - lean_target * signf(lean))
+	var wanted: float = maxf(smoothstep(SLIP_FROM, SLIP_FULL, sideways_slip), excess_slide) \
+			* smoothstep(2.0, 5.0, speed)
 	slide = move_toward(slide, wanted, (6.0 if wanted > slide else 3.0) * dt)
 	var off_brakes: float = maxf(maxf(slide, smoothstep(0.0, 0.3, saving)), smoothstep(BRAKE_SLIP_FROM, BRAKE_SLIP_FULL, sideways_slip)
 			* smoothstep(2.0, 5.0, speed))
@@ -133,6 +145,8 @@ func update_target(dt: float, stick: float, speed: float, grip: float, assist: i
 	var by_grip: float = atan(grip * LEAN_GRIP_USE[assist])
 	var by_speed: float = atan(speed * speed * tan(MAX_BAR) / wheelbase / GRAVITY)
 	if assist != Bike.Assist.SIMULATION:
+		var turning: float = tan(absf(clampf(stick, -1.0, 1.0)) * minf(by_grip, by_speed)) / grip
+		spare = sqrt(maxf(1.0 - turning * turning, 0.0))
 		# Braking and driving leave less to corner with, and ground falling away outwards less still.
 		by_grip = atan(grip * minf(LEAN_GRIP_USE[assist], sqrt(1.0 - long_use * long_use)))
 		by_grip = maxf(by_grip + minf(bank * signf(stick), 0.0), LEAST_LEAN)
