@@ -51,6 +51,38 @@ func test_temper_and_strength_decide() -> void:
 	check(Keeper.will(0.45, 1.5) == Keeper.Does.CHASES, "strength gives courage")
 
 
+func test_hurt_without_brawl_and_knockdown_during_starts() -> void:
+	var place: Array = await _place()
+	var one: Reaction = place[0]
+	one.temper = 0.9
+	one.might = 1.2
+	var keeper := Keeper.begin(one, place[1], Vector3.ZERO, place[2], 3)
+	keeper.does = Keeper.Does.FIGHTS
+	keeper.brawl = null
+	keeper.hurt()
+	check(keeper.brawl != null and keeper.does == Keeper.Does.FIGHTS, "bold keeper recovers brawl instead of crashing")
+	keeper.stop()
+
+	one.temper = 0.1
+	one.might = 0.7
+	var shy := Keeper.begin(one, place[1], Vector3.ZERO, place[2], 4)
+	shy.does = Keeper.Does.FIGHTS
+	shy.brawl = null
+	shy.hurt()
+	check(shy.does == Keeper.Does.FETCHES, "shy keeper without brawl flees for help")
+	shy.stop()
+
+	var startled := Keeper.begin(one, place[1], Vector3.ZERO, place[2], 5)
+	var before: float = startled._time
+	check(before >= Keeper.STARTLED.x, "starts with startled delay")
+	one.mood = Reaction.Mood.DOWN
+	startled.step(STEP)
+	check(startled.does == Keeper.Does.STARTS, "stays in STARTS while down")
+	check(is_equal_approx(startled._time, before), "knockdown during STARTS keeps startled delay: %.3f vs %.3f" % [startled._time, before])
+	startled.stop()
+	_free(place)
+
+
 func test_the_strong_one_overpowers_a_thief_who_stands() -> void:
 	var place: Array = await _place()
 	var one: Reaction = place[0]

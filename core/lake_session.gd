@@ -181,6 +181,7 @@ var _pause_menu: RideSession.PauseMenu
 var weather: RideWeather
 var ambience: WorldAmbience
 var story := StoryBook.new() ## the roadbook
+var chapter := StoryScene.new() ## the story mission of this map
 var _air_left: float = 0.0
 var _night_button: CheckButton
 var _blood_button: CheckButton
@@ -199,6 +200,8 @@ func _ready() -> void:
 	add_child(_camera)
 	_camera.make_current()
 	_build_overlay()
+	add_child(chapter)
+	chapter.setup(self)
 	walker = Walker.new()
 	add_child(walker)
 	walker.setup(plays + outfit)
@@ -369,10 +372,12 @@ func _load_place(id: StringName) -> void:
 	var door: Vector3 = club_door().origin
 	yards.open_market(way, PackedVector3Array([Vector3(door.x - CLUB_FACES.x * 8.0, door.z - CLUB_FACES.z * 8.0, 15.0)] if id == CLUB_AT else []))
 	_load_pier(id, yards)
+	chapter.enter(map, id, yards)
 	_leave_beach()
 	town = TownLife.new()
 	map.add_child(town)
 	town.setup(map, yards.posts)
+	chapter.join(town)
 	town.player = walker
 	town.hits_back.connect(_hit_back)
 	police = Police.new()
@@ -464,7 +469,7 @@ func _load_place(id: StringName) -> void:
 	folk = Townsfolk.new()
 	EatingPlace.put_on(map, id)
 	add_child(folk)
-	var company: Array[Townsfolk.Spot] = _standing_spots()
+	var company: Array[Townsfolk.Spot] = chapter.clear_spots(_standing_spots())
 	var at := PackedVector3Array()
 	for spot: Townsfolk.Spot in company:
 		at.append(spot.at)
@@ -836,7 +841,7 @@ func _dress(look: String, kit: RiderLook = null) -> void:
 func _busy_hands() -> String:
 	if town.is_healing() or medics.crew.any(func(medic: Medics.Medic) -> bool: return medic.binds != null):
 		return "Not while somebody is tying up your wound."
-	if not stolen.is_empty() or Loot.of(walker.person) != null or Snack.of(walker.person) != null or HandsUp.of(walker.person) != null or gun != null and gun.is_out():
+	if chapter.carrying() or not stolen.is_empty() or Loot.of(walker.person) != null or Snack.of(walker.person) != null or HandsUp.of(walker.person) != null or gun != null and gun.is_out():
 		return "Not with your hands full."
 	return ""
 
@@ -962,6 +967,9 @@ func _keep() -> void:
 func offer() -> Array:
 	if holder != null:
 		return []
+	var asked: Array = chapter.offer()
+	if not asked.is_empty() or chapter.carrying():
+		return asked
 	match mode:
 		Mode.WALK:
 			var at: Vector3 = walker.global_position
@@ -1062,6 +1070,8 @@ func act() -> void:
 	if now.is_empty():
 		return
 	match now[0]:
+		ChapterRunner.OFFER:
+			chapter.act()
 		&"drive":
 			_board_hire()
 		&"taxi":
@@ -1830,7 +1840,7 @@ func _physics_process(delta: float) -> void:
 	life.watch(walker if in_the_water() and not vitals.is_down() else null, hire if mode == Mode.DRIVE else null)
 	if _go_on_shooting(delta):
 		wish.hit = false
-	if wish.hit:
+	if wish.hit and not chapter.sits():
 		strike()
 	if wish.grab:
 		snatch()
@@ -1845,7 +1855,9 @@ func _physics_process(delta: float) -> void:
 		_say_goodbye()
 	match mode:
 		Mode.TALK:
-			if trade != null:
+			if chapter.talking():
+				chapter.go_on_talking(delta)
+			elif trade != null:
 				_go_on_trading(delta)
 			else:
 				_go_on_talking(delta)
@@ -2370,6 +2382,7 @@ func _carried_home(words: String, bill: String = "The clinic cost %d shillings."
 
 ## Whatever the player was saying, buying or dancing is over at once.
 func _break_off() -> void:
+	chapter.break_off()
 	if talk != null:
 		if club != null and _spoken_to < club.dancing():
 			club.dancers[_spoken_to].on = true
@@ -2396,6 +2409,7 @@ func _break_off() -> void:
 ## goes on, and their hands are empty.
 func _end_everything() -> void:
 	_break_off()
+	chapter.runner.let_fall(walker.global_position)
 	choices.clear()
 	_let_go()
 	_wound = 0.0
@@ -2681,6 +2695,8 @@ func _show_prompt() -> void:
 
 
 func _place_camera(delta: float) -> void:
+	if chapter.frames(_camera, delta):
+		return
 	var on: Vector3
 	var back: float = 3.4
 	var lens: float = 68.0

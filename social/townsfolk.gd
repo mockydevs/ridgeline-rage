@@ -163,6 +163,9 @@ func _live(delta: float) -> void:
 		if not person.sitting and _steps_aside(n, delta):
 			_arms[n].stands = _arms[n].stands and _minds[n].is_calm() and person.gait < 0.05
 			continue
+		if not person.sitting and _steps_aside(n, delta):
+			_arms[n].stands = _arms[n].stands and _minds[n].is_calm() and person.gait < 0.05
+			continue
 		if greets:
 			_eyes[n].sees(_newcomer.global_position + Vector3.UP * 1.6, 0.4)
 		elif _spots[n].group >= 0:
