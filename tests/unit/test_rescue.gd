@@ -98,3 +98,69 @@ func test_begin_rescue_releases_other_medics_patient() -> void:
 	check(other not in town.attended, "other patient released from attended")
 	car.free()
 	root.free()
+
+
+class SpyMedics extends Medics:
+	var gone_called: Array[Reaction] = []
+	var everybody_calls: int = 0
+
+	func _everybody() -> Array[Reaction]:
+		everybody_calls += 1
+		return []
+
+	func gone(one: Reaction) -> void:
+		gone_called.append(one)
+		super(one)
+
+
+class StubCar extends EmergencyCar:
+	func open_back(_left: float, _right: float) -> void:
+		pass
+
+
+func test_patient_stays_in_street_when_rescue_stops_before_ambulance() -> void:
+	var root := Node3D.new()
+	tree.root.add_child(root)
+	var ground := StaticBody3D.new()
+	var shape := CollisionShape3D.new()
+	shape.shape = WorldBoundaryShape3D.new()
+	ground.add_child(shape)
+	root.add_child(ground)
+	var medics := SpyMedics.new()
+	root.add_child(medics)
+	medics.set_process(false)
+	medics._hire()
+	medics._hire()
+	var car := StubCar.new()
+	car.there = true
+	medics.car = car
+	var person := Person.new()
+	root.add_child(person)
+	person.setup(1)
+	var hurt := Reaction.new(person, 1)
+	await physics_steps(1)
+	hurt.knock(Vector3.ZERO, Vector3.FORWARD)
+	hurt.tumble.stop() # as _take_up() does when lifting onto the stretcher
+	person.taken = true
+	var r := Rescue.new()
+	root.add_child(r)
+	r.begin(medics, hurt, medics.crew[0], medics.crew[1])
+	r.stage = Rescue.Stage.TAKES_AWAY
+	r.aboard = true
+	hurt.die()
+	r.stop()
+	check(r.is_over(), "rescue stopped")
+	check(medics.gone_called.is_empty(), "patient not removed mid-street")
+	check(hurt.tumble.is_down(), "patient lies back down in the street")
+	# Once sliding into the ambulance, gone() should still be called.
+	hurt.tumble.stop()
+	person.taken = true
+	var r2 := Rescue.new()
+	root.add_child(r2)
+	r2.begin(medics, hurt, medics.crew[0], medics.crew[1])
+	r2.stage = Rescue.Stage.IN
+	r2.aboard = true
+	r2.stop()
+	check(hurt in medics.gone_called, "patient removed once in ambulance")
+	car.free()
+	root.free()

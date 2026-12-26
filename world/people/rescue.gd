@@ -89,10 +89,15 @@ func stop() -> void:
 	kneels.one.sidles = false
 	_drop_helps()
 	_take_bag(false)
-	if patient != null and is_instance_valid(patient.person) and patient.person.taken and stage >= Stage.LIFTS and (patient.tumble == null or not patient.tumble.is_down()):
+	var in_ambulance: bool = stage >= Stage.IN
+	if patient != null and is_instance_valid(patient.person) and patient.person.taken and stage >= Stage.LIFTS:
 		patient.person.taken = false
 		patient.person.set_process(true)
-		medics.gone(patient)
+		if in_ambulance:
+			medics.gone(patient)
+		elif patient.tumble != null and patient.person.is_inside_tree():
+			# mood is already DOWN, so knock() would return early.
+			patient.tumble.fall(Vector3.ZERO, Vector3.ZERO)
 	if car != null and is_instance_valid(car):
 		car.open_back(0.0, 0.0)
 	_leave_seat()
