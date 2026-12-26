@@ -87,6 +87,49 @@ def lay_apart(data):
     return len(over)
 
 
+def fatten(data, thin=1.0):
+    """A triangle thinner in the texture than one texel is never painted itself and shows whatever lies
+    beside it: it gets the place of its largest neighbour. Returns how many there were."""
+    uv = np.zeros(len(data.loops) * 2, np.float32)
+    data.uv_layers[0].data.foreach_get("uv", uv)
+    uv = uv.reshape(-1, 2)
+    corners = np.array([tuple(f.loop_indices) for f in data.polygons], int)
+    vertex = np.zeros(len(data.loops), int)
+    data.loops.foreach_get("vertex_index", vertex)
+    p = uv[corners] * SIZE
+    ab, ac = p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]
+    area = np.abs(ab[:, 0] * ac[:, 1] - ab[:, 1] * ac[:, 0])
+    longest = np.max([np.linalg.norm(p[:, i] - p[:, i - 1], axis=1) for i in range(3)], axis=0)
+    sliver = area < thin * np.maximum(longest, 1e-9)
+    edges = {}
+    for i, corner in enumerate(vertex[corners]):
+        for k in range(3):
+            edges.setdefault(tuple(sorted((int(corner[k]), int(corner[k - 1])))), []).append(i)
+    moved, waiting = 0, [int(i) for i in np.nonzero(sliver)[0]]
+    for _ in range(6):  # slivers beside slivers wait for their neighbour's turn
+        left, done = [], []
+        for i in waiting:
+            mine = [int(v) for v in vertex[corners[i]]]
+            beside = {j for k in range(3) for j in edges[tuple(sorted((mine[k], mine[k - 1])))] if not sliver[j]}
+            if not beside:
+                left.append(i)
+                continue
+            j = max(beside, key=lambda n: area[n])
+            place = {int(vertex[l]): uv[l].copy() for l in corners[j]}
+            across = next((place[int(vertex[l])] for l in corners[j] if int(vertex[l]) not in mine), uv[corners[j][0]])
+            for l in corners[i]:
+                uv[l] = place.get(int(vertex[l]), across)
+            area[i] = area[j]
+            done.append(i)
+        sliver[done] = False
+        moved += len(done)
+        waiting = left
+        if not left or not done:
+            break
+    data.uv_layers[0].data.foreach_set("uv", uv.ravel())
+    print("PART %d triangles thinner than a texel, %d left" % (moved, len(waiting)), flush=True)
+
+
 def unwrap(animal, obj, verts):
     """Smart projection, with the head and legs given more of the texture than their size."""
     data = obj.data
@@ -123,6 +166,7 @@ def unwrap(animal, obj, verts):
     top = CARDS if hasattr(animal, "card_strips") else 0.0
     uv[:, 1] = CHART + 0.004 + uv[:, 1] * (1 - top - CHART - 0.006)
     data.uv_layers[0].data.foreach_set("uv", uv.ravel())
+    fatten(data)
 
 
 def loop_data(obj, part):
@@ -581,17 +625,20 @@ def run(animal, everything):
 
     bpy.context.scene.render.fps = rig.FPS
     every = getattr(motion, "KEY_EVERY", None)  # frames between keys, by clip, where a file must stay small
+    once = getattr(motion, "ONCE", {})  # clips that do not loop: the clip whose first pose each ends in
     clips = {}
     for name, (seconds, speed, pose) in motion.clips().items():
         def at(t, pose=pose):
             body, feet = pose(t)
             return rig.assemble_pose(bones, animal, body, feet)
-        info = rig.bake(armature, bones, name, seconds, at, (every or {}).get(name, 1))
+        info = rig.bake(armature, bones, name, seconds, at, (every or {}).get(name, 1), name in once)
         info.update({"speed": speed, "stride": round(speed * info["seconds"], 4), "stance": motion.stance(name)})
         if name in motion.FLIGHT:
             info["flight"] = True
         if name in motion.MOST_UP:
             info["most_up"] = motion.MOST_UP[name]
+        if name in once:
+            info["once"], info["into"] = True, once[name]
         clips[name] = info
         print("PART clip %-7s %.2f s, shoulder or hip gave at most %.3f m, at %.0f s" % (name, info["seconds"], info["slide_given"], time.time() - start), flush=True)
 
@@ -636,6 +683,8 @@ def finish(animal, motion, state, start):
         info["cutout"] = True
     if hasattr(animal, "SHORT"):
         info["short"] = animal.SHORT
+    if hasattr(animal, "CARRY"):  # for hunting: where a hand takes hold, and how high the back stands
+        info["carry"], info["standing_height"] = godot(animal.CARRY), animal.STANDING_HEIGHT
     info["sources"] = state["sources"]
     # the unwrap the pictures were painted for; where this build knows of none, what was written stays
     described = os.path.join(OUT, animal.NAME + ".json")
