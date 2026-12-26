@@ -146,7 +146,7 @@ static func _flat_from(a: Vector3, b: Vector3) -> float:
 	return Vector2(a.x - b.x, a.z - b.z).length()
 
 
-func setup(known: Dictionary, songs: bool) -> void:
+func setup(known: Dictionary, songs: bool, ground_at: Callable = Callable()) -> void:
 	_songs = songs
 	for n: int in 2:
 		_strips.append(_glow(LAMPS[n], 2.0))
@@ -157,7 +157,7 @@ func setup(known: Dictionary, songs: bool) -> void:
 	_build_floor()
 	_build_tables()
 	_build_lounges()
-	_build_palms()
+	_build_palms(ground_at)
 	for material: Material in _tools:
 		var shown := MeshInstance3D.new()
 		(_tools[material] as SurfaceTool).generate_tangents()
@@ -701,7 +701,7 @@ func _fire(at_: Vector3, size: float) -> void:
 	_lamp(at_ + Vector3.UP * 0.7, Color(1.0, 0.45, 0.14), 1.8 * size, 6.0 * size)
 
 
-func _build_palms() -> void:
+func _build_palms(ground_at: Callable = Callable()) -> void:
 	var palm: ArrayMesh = _palm()
 	var many := MultiMesh.new()
 	many.transform_format = MultiMesh.TRANSFORM_3D
@@ -711,10 +711,15 @@ func _build_palms() -> void:
 	many.instance_count = feet.size()
 	var pot: StandardMaterial3D = _paint(Color(0.72, 0.66, 0.56), 0.8)
 	for n: int in feet.size():
-		many.set_instance_transform(n, Transform3D(Basis(Vector3.UP, n * 2.1).scaled(Vector3.ONE * (0.82 + 0.09 * (n * 5 % 4))), feet[n]))
-		_plate(feet[n] + Vector3.UP * 0.05, 0.55, 0.7, pot)
-		_plate(feet[n] + Vector3.UP * 0.41, 0.48, 0.02, _paint(Color(0.10, 0.07, 0.05), 1.0))
-		_stop(feet[n] + Vector3.UP * 0.6, Vector3(0.9, 1.6, 0.9))
+		var foot: Vector3 = feet[n]
+		# Seat the four outer approach pots on the sloped ground instead of floating at RISE.
+		if ground_at.is_valid() and foot.z > 10.0:
+			var wp: Vector3 = global_transform * foot
+			foot.y = (global_transform.affine_inverse() * Vector3(wp.x, float(ground_at.call(wp)), wp.z)).y
+		many.set_instance_transform(n, Transform3D(Basis(Vector3.UP, n * 2.1).scaled(Vector3.ONE * (0.82 + 0.09 * (n * 5 % 4))), foot))
+		_plate(foot + Vector3.UP * 0.05, 0.55, 0.7, pot)
+		_plate(foot + Vector3.UP * 0.41, 0.48, 0.02, _paint(Color(0.10, 0.07, 0.05), 1.0))
+		_stop(foot + Vector3.UP * 0.6, Vector3(0.9, 1.6, 0.9))
 	var shown := MultiMeshInstance3D.new()
 	shown.multimesh = many
 	add_child(shown)

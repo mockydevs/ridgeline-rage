@@ -215,10 +215,13 @@ func _front(row: Array, info: Dictionary, yards: TownYards, map: CityMap) -> voi
 			_put(products,frame,Vector3(x,0,.012),scale_by)
 			if products=="Fabric" or products=="Pantry":
 				_put("Pads" if products=="Fabric" else "Cans",frame,Vector3(x+.23,1.,-.26),Vector3(.65,.52,.62))
-			var goods_at: Vector2 = anchor+Vector2(n.y,-n.x)*.89+n*.73
-			if goods<3 and yards.is_free(goods_at,.43,row[5]) and _unoccupied(yards,goods_at):
+			# Without a veranda the goods stand between two doors, off the steps of both and of the house.
+			var beside: float = .89 if awning else width*.5
+			var on_steps: bool = not awning and yards.door_steps.get(row[5],0)>0 and absf(x+beside)<1.72
+			var goods_at: Vector2 = anchor+Vector2(n.y,-n.x)*beside+n*.73
+			if goods<3 and not on_steps and yards.is_free(goods_at,.43,row[5]) and _unoccupied(yards,goods_at):
 				goods += 1
-				var display := Vector3(x+.89,0. if awning else map.ground_at(goods_at)-floor_y,.73)
+				var display := Vector3(x+beside,0. if awning else map.ground_at(goods_at)-floor_y,.73)
 				if trade=="hardware":
 					for broom in 3:
 						var point := display+Vector3((broom-1)*.18,0,0)

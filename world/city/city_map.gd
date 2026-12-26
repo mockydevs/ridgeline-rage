@@ -40,6 +40,8 @@ var _ground: Node3D
 var _piers: Array[PackedVector2Array] = []
 var _decks: Array[Deck] = []
 var _b_grid: Dictionary = {} # Vector2i (16 m) -> Array[int], built lazily for shop_side()
+var _shop_sides: Dictionary = {} # index -> side, asked for several times
+var _keep: RefCounted # see keep_clear()
 var _b_rings: Array[PackedVector2Array] = []
 var _b_boxes: Array[Rect2] = []
 
@@ -179,7 +181,7 @@ func surface_at(world_position: Vector3) -> SurfaceSpec:
 	if _deck_at(local).y < INF:
 		return Surfaces.get_surface(&"tarmac")
 	if _on_pier(local):
-		return Surfaces.get_surface(&"hardpack")
+		return Surfaces.get_surface(&"tarmac") # concrete: grips like a road and gives no dust
 	if water_depth(world_position) > 0.0:
 		return Surfaces.get_surface(&"mud")
 	if _field(local, Field.ROAD) < 0.0 or _field(local, Field.WALK) < 0.0:
@@ -919,9 +921,25 @@ func floor_of(index: int) -> float:
 	return maxf(front_high + PLINTH, corner_high - MAX_BURY)
 
 
+## The room to be left free round the town's shops and its landmark, see keep_clear.gd.
+func keep_clear() -> RefCounted:
+	if _keep == null:
+		_keep = preload("res://world/city/keep_clear.gd").new(self)
+	return _keep
+
+
 ## Best side for a shop door: front_of() if its step fits within [-0.35, 1.2] m and steps have room,
-## otherwise another side with bays that fits; -1 if no side fits.
+## otherwise another side with bays that fits; -1 if no side fits. No house may stand close before it.
 func shop_side(index: int) -> int:
+	if not _shop_sides.has(index):
+		var side: int = _best_side(index, 3.0)
+		# Rather a tighter street than a shop with no front at all.
+		_shop_sides[index] = side if side >= 0 else _best_side(index, 2.0)
+	return _shop_sides[index]
+
+
+## shop_side() with no other house nearer than `room` before the wall.
+func _best_side(index: int, room: float) -> int:
 	if _b_grid.is_empty():
 		_index_buildings()
 	var ring: PackedVector2Array = _b_rings[index]
@@ -938,6 +956,8 @@ func shop_side(index: int) -> int:
 		var out: Vector2 = outward(ring, i)
 		var mid: Vector2 = (a + b) * 0.5
 		var sample: Vector2 = mid + out * 0.6
+		if crowded(a, b, out, room, index):
+			continue
 		if _house_at_other(sample, index) >= 0:
 			continue
 		var ground: float = _surface_y(sample)
@@ -953,6 +973,21 @@ func shop_side(index: int) -> int:
 			best_score = score
 			best = i
 	return best
+
+
+## Whether another house stands closer than `deep` before the wall from a to b.
+func crowded(a: Vector2, b: Vector2, out: Vector2, deep: float, own: int) -> bool:
+	if _b_grid.is_empty():
+		_index_buildings()
+	var in_from: Vector2 = (b - a).normalized() * 0.2
+	var room := PackedVector2Array([a + in_from + out * 0.05, b - in_from + out * 0.05, b - in_from + out * deep, a + in_from + out * deep])
+	var box := Rect2(room[0], Vector2.ZERO).expand(room[1]).expand(room[2]).expand(room[3])
+	for x: int in range(floori(box.position.x / 16.0), floori(box.end.x / 16.0) + 1):
+		for z: int in range(floori(box.position.y / 16.0), floori(box.end.y / 16.0) + 1):
+			for i: int in _b_grid.get(Vector2i(x, z), []):
+				if i != own and box.intersects(_b_boxes[i]) and not Geometry2D.intersect_polygons(room, _b_rings[i]).is_empty():
+					return true
+	return false
 
 
 func _surface_y(at: Vector2) -> float:
