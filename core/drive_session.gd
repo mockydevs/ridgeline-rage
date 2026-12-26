@@ -861,7 +861,8 @@ func _build_overlay() -> void:
 	_title = _label(28)
 	_title.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	_title.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_title.offset_top = 16.0
+	# The place on foot under this ride has the first line for its own messages.
+	_title.offset_top = 70.0 if over != null else 16.0
 	_title.visible = false
 	root.add_child(_title)
 	_hint = _label(28)
