@@ -433,13 +433,20 @@ func _play_step() -> void:
 		return
 	var walker: Person = session.walker.person
 	var mama: Person = (people["margin_writer"] as NamedPerson).person
-	var meets: Vector3 = Handing.between(walker, mama)
 	if act_ == &"eat":
-		Handing.give(mama, &"tilapia", meets)
-		Snack.eat(walker, &"tilapia", meets)
-	else:
-		Handing.give(walker, &"note", meets)
-		Snack.eat(mama, &"note", meets)
+		_eat(walker, mama)
+		return
+	var meets: Vector3 = Handing.between(walker, mama)
+	Handing.give(walker, &"note", meets)
+	Snack.eat(mama, &"note", meets)
+
+
+## All of the eating is here. STAND-IN, NEVER TO BE PUBLISHED: a fish taken standing. It becomes a
+## seat at Mama's table, with fried tilapia, ugali and greens, once that table exists.
+func _eat(walker: Person, mama: Person) -> void:
+	var meets: Vector3 = Handing.between(walker, mama)
+	Handing.give(mama, &"tilapia", meets)
+	Snack.eat(walker, &"tilapia", meets)
 
 
 ## Somebody who has only just been speaking goes on without being asked again.
