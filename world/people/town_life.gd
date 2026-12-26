@@ -5,13 +5,14 @@ extends Node3D
 ## places for hundreds and there are only MOST of them, who take the places nearest the viewer.
 ## Nobody appears or goes close by, unless the viewer has only just come.
 
-const MOST: int = 10
+const MOST: int = 16
 const NEAR: float = 80.0 ## m within which places are taken
 const GONE: float = 95.0 ## m at which one is left again
 const UNSEEN: float = 32.0 ## m nearer than which nobody appears
 const PACE: float = 1.15 ## m/s
 const REACH: float = 2.7 ## m from whoever sells, across the table
-const LOOKS: Array[String] = ["woman2", "man5", "woman4_b", "man4", "woman3", "man7_b", "woman2_b", "man6", "woman4", "man2_b"]
+const LOOKS: Array[String] = ["woman2", "man5", "woman4_b", "man4", "woman3", "man7_b", "woman2_b", "man6", "woman4", "man2_b",
+	"woman3_b", "man3", "woman5", "man4_b", "woman6", "man6_b"]
 const CALLS: Array[StringName] = [&"karibu_mteja", &"freshi", &"bei", &"karibu", &"karibu_tena"]
 const HELPS: float = 16.0 ## m from which somebody comes to help one who was knocked over
 const STARES: float = 13.0 ## m within which the others turn to them
@@ -89,6 +90,7 @@ func setup(map: CityMap, posts: Array[Dictionary]) -> void:
 		one.height = map.height_at
 		one.free = dry
 		one.bled.connect(func() -> void: killed.emit(person.global_position, _witness(n, person.global_position, person.global_position)))
+		one.run_down.connect(func(by: int) -> void: _ran_down(n, by))
 		reactions.append(one)
 		_returns.append(false)
 		_helps.append(null)
@@ -177,6 +179,12 @@ func _take(n: int, index: int) -> void:
 		Panga.give(person)
 	person.visible = true
 	person.process_mode = Node.PROCESS_MODE_INHERIT
+
+
+## The player's own bike or car has knocked somebody down.
+func _ran_down(n: int, by: int) -> void:
+	if is_instance_valid(own) and own.session != null and own.riding and own.body().get_instance_id() == by:
+		offended.emit(people[n].global_position, _witness(n, people[n].global_position, people[n].global_position), true)
 
 
 static func _heading(way: Vector3) -> float:
@@ -622,6 +630,17 @@ func _stroll(n: int, delta: float, eye: Vector3) -> Vector3:
 ## Something loud: 1 a crash, less for less.
 func hears(at: Vector3, loud: float) -> void:
 	around.noise(at, loud)
+
+
+## Shots: everybody who hears them runs, lies down or hides.
+func gunfire(at: Vector3) -> void:
+	for n: int in people.size():
+		if _at[n] < 0 or not people[n].visible:
+			continue
+		if _helps[n] != null:
+			_helps[n].give_up()
+		if _brawls[n] == null:
+			reactions[n].gunfire(at)
 
 
 ## Nobody runs into the lake.

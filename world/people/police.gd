@@ -11,6 +11,9 @@ signal arrived ## they are here and see the player
 signal caught ## the player stands still beside them
 signal lost ## nobody looks for the player any more
 signal hits(damage: float, from: Vector3) ## an officer defends themselves
+signal shot(damage: float, from: Vector3) ## a bullet of theirs has reached the player
+signal bang(at: Vector3) ## one of them has fired
+signal recognised ## somebody knows the hunted one, and phones
 
 const LOOKS: Array[String] = ["man3", "woman3", "man6", "man4"]
 const COMING: PackedInt32Array = [0, 2, 3, 4, 4, 4] ## how many for each level
@@ -25,6 +28,7 @@ const FROM: Vector2 = Vector2(32.0, 46.0) ## m away they come from
 const DETOUR: float = 85.0 ## m of way to the player that is still near enough to come from
 const MOVED: float = 30.0 ## m the player gets from where the ways are known before they are looked at anew
 const SEES: float = 34.0 ## m by day
+const KNOWN: float = 4.0 ## s an armed one goes on without seeing the player, who has just been there
 const PACE: Vector3 = Vector3(1.9, 3.5, 5.1) ## m/s: calmly, in a hurry, and as fast as they can
 const BREATH: float = 9.0 ## s that they can run like that
 const BLENDS: float = 2.0 ## m/s at most, among others, that nobody looks at twice
@@ -41,6 +45,11 @@ const FORGETS: float = 22.0 ## s unseen for each level
 const CAPS: Dictionary = {"man3": Vector2(0.133, 0.94), "woman3": Vector2(0.141, 0.96), "man6": Vector2(0.142, 0.96), "man4": Vector2(0.153, 1.02)}
 const DEEP: float = 0.072 ## m that the band sits below the top of the head
 
+const HUNTS: int = 4 ## the least level for whoever has a stolen gun
+const KNOWS: float = 14.0 ## m at which anybody in the street knows the hunted one
+const STARES: float = 2.5 ## s that they look before they are sure
+const LEFT_BEHIND: float = 60.0 ## m at which one who was shot is taken away
+
 static var _cap_mesh: ArrayMesh
 
 
@@ -56,6 +65,10 @@ class Officer extends RefCounted:
 	var search := Vector3.INF ## where they look next
 	var breath: float = BREATH
 	var beside: float = 0.0 ## rad round the player that they come to
+	var unit: SpecialUnit ## with the gun in the hand
+	var special: bool = false ## of the armed ones, in helmet and vest
+	var robbed: bool = false ## of their gun
+	var fallen: bool = false ## shot: they do not get up
 
 
 var alarm := Alarm.new()
@@ -68,6 +81,9 @@ var streets: Callable ## () -> Traffic or null: the streets that their car can c
 var patrol: EmergencyCar
 var active: bool = true ## the player is on foot and can be taken
 var officers: Array[Officer] = []
+var hunted: bool = false ## the player has a stolen gun or has shot: they come armed, and nobody is arrested
+var gun_out: bool = false ## the player holds one for everybody to see
+var public: Callable ## () -> Array[Person]: who is in the street
 
 var _calls: float = -1.0
 var _aboard: int = 0 # who still sits in the car
@@ -81,6 +97,10 @@ var _there: bool = false # somebody has been where the player was last seen
 var _late: float = 0.0
 var _holds: float = 0.0
 var _next: float = 0.0
+var _knows: float = 0.0
+var _looks_at: float = 0.0
+var _shots: WeaponEffects
+var _bangs: WeaponAudio
 var _met: bool = false
 var _around := Commotion.new()
 var _random := RandomNumberGenerator.new()
@@ -127,9 +147,155 @@ func disguise() -> bool:
 	if alarm.level == 0 or _anybody_sees():
 		return false
 	alarm.clear()
+	hunted = false
 	_forget()
 	lost.emit()
 	return true
+
+
+## The officer who lies there with a gun still on them, or null.
+func gun_near(at: Vector3) -> Officer:
+	for officer: Officer in officers:
+		if officer.out and not officer.robbed and officer.one.mood == Reaction.Mood.DOWN and Errand.flat(officer.person.global_position, at) < 1.7:
+			return officer
+	return null
+
+
+## Takes it: from now on the player is hunted. Which gun it is.
+func take_gun(officer: Officer) -> StringName:
+	officer.robbed = true
+	var which: StringName = officer.unit.gun.id if officer.unit != null else &"service_pistol"
+	if officer.unit != null:
+		officer.unit.drop()
+	hunt(player.global_position)
+	return which
+
+
+## The armed ones are sent for at once.
+func hunt(at: Vector3, least: int = HUNTS) -> void:
+	hunted = true
+	_worse = maxi(_worse, least)
+	last_seen = at
+	alarm.raise(0, least)
+	_calls = -1.0
+	# Those who are here already draw their pistols.
+	for n: int in officers.size():
+		var officer: Officer = officers[n]
+		if officer.out and officer.unit == null and not officer.robbed and officer.one.mood != Reaction.Mood.DOWN:
+			_end_brawl(officer)
+			officer.unit = SpecialUnit.new(officer.one, n, &"service_pistol")
+
+
+## The player has fired: everybody for some streets has heard it.
+func hears_shot(at: Vector3) -> void:
+	hunted = true
+	_worse = HUNTS
+	if alarm.level > 0:
+		last_seen = at
+		alarm.raise(0, HUNTS)
+	elif _calls < 0.0:
+		_calls = _random.randf_range(PHONES.x, PHONES.y)
+		_rings = true
+		last_seen = at
+
+
+## A bullet of the player's has met one of them.
+func take_shot(who: Person, from: Vector3, damage: float) -> bool:
+	for officer: Officer in officers:
+		if officer.person != who or not officer.out or officer.one.mood == Reaction.Mood.DOWN:
+			continue
+		hunt(player.global_position, Alarm.MOST)
+		_end_brawl(officer)
+		if officer.unit != null:
+			officer.unit.pinned = 1.6
+			if officer.one.vitals.health <= damage * 0.6:
+				officer.unit.stand() # falls from there
+		if officer.one.struck(from, damage * (0.6 if officer.unit != null else 1.0)):
+			officer.fallen = true
+			officer.one.tumble.for_good = true
+			if officer.unit != null:
+				officer.unit.lower()
+				officer.unit.stand()
+		return true
+	return false
+
+
+## Who of them can be seen, and hit.
+func in_street() -> Array[Person]:
+	var all: Array[Person] = []
+	for officer: Officer in officers:
+		if officer.out and not officer.fallen:
+			all.append(officer.person)
+	return all
+
+
+## Nobody looks for the hunted one just now, but anybody who knows the face phones.
+func _recognise(delta: float) -> void:
+	if not (hunted or gun_out) or alarm.level > 0 or _calls >= 0.0 or not public.is_valid() or not player.visible:
+		_knows = 0.0
+		return
+	_looks_at -= delta
+	if _looks_at > 0.0:
+		return
+	_looks_at = 0.5
+	var seen: bool = false
+	for who: Person in public.call() as Array[Person]:
+		if Errand.sees(who, player, KNOWS):
+			seen = true
+			break
+	_knows = _knows + (1.0 if gun_out else 0.5) if seen else maxf(_knows - 0.25, 0.0)
+	if _knows >= STARES:
+		_knows = 0.0
+		_worse = HUNTS
+		hunted = true
+		last_seen = player.global_position
+		_rings = true
+		_calls = _random.randf_range(PHONES.x, PHONES.y)
+		recognised.emit()
+
+
+## One of the armed ones fights: from place to place, not more than half of them on the move at once.
+func _fight(officer: Officer, delta: float) -> void:
+	var here: Vector3 = officer.person.global_position
+	var to: Vector3 = player.global_position - here
+	to.y = 0.0
+	var far: float = to.length()
+	var unit: SpecialUnit = officer.unit
+	var moving: int = 0
+	var fighting: int = 0
+	var places: PackedVector3Array = []
+	for other: Officer in officers:
+		if other != officer and other.out and not other.fallen and other.unit != null and other.unit.is_armed():
+			fighting += 1
+			moving += int(other.unit.does == SpecialUnit.Does.MOVES and other.unit.knows > 0.0)
+			places.append(other.unit.spot if other.unit.spot != Vector3.INF else other.person.global_position)
+	if unit.spot == Vector3.INF or unit.fights(player.global_position, moving * 2 < fighting + 1, delta):
+		unit.choose(player.global_position, places, ways.is_open if ways.is_ready() else Callable(), town.height_of if town != null else Callable())
+	var runs: bool = unit.does == SpecialUnit.Does.MOVES
+	officer.one.sidles = not runs
+	if runs:
+		officer.one.step(delta, _apart(officer, _towards(officer, unit.spot, PACE.z if far > 14.0 else PACE.y * 1.15, delta)) if not unit.is_down() else Vector3.ZERO, null)
+	else:
+		officer.one.step(delta, Vector3.ZERO, null, atan2(-to.x, -to.z))
+	if not officer.sees or not unit.fires(player.global_position, delta):
+		return
+	var from: Vector3 = officer.unit.hands.muzzle()
+	var at: Vector3 = player.global_position + Vector3.UP * (0.2 if player.swimming else 1.15)
+	var hit: bool = officer.unit.hits(far, player.velocity.length(), player.swimming)
+	if not hit:
+		at += Vector3(_random.randf_range(-1.0, 1.0), _random.randf_range(-0.3, 0.8), _random.randf_range(-1.0, 1.0)).normalized() * _random.randf_range(0.5, 1.2)
+	var way: Vector3 = (at - from).normalized()
+	if _shots == null:
+		_shots = WeaponEffects.new()
+		_bangs = WeaponAudio.new()
+		add_child(_shots)
+		add_child(_bangs)
+	_bangs.play_fire(officer.unit.gun, from)
+	_shots.spawn_muzzle(officer.unit.gun, from, way)
+	_shots.spawn_tracer(from, at if hit else from + way * 45.0)
+	bang.emit(from)
+	if hit:
+		shot.emit(SpecialUnit.HURTS, from)
 
 
 func _forget() -> void:
@@ -152,6 +318,8 @@ func take_blow(from: Vector3, ahead: Vector3, reach: float, damage: float, side:
 		last_seen = player.global_position
 		if officer.one.struck(from, damage, side, body, edge):
 			_end_brawl(officer)
+		elif officer.unit != null:
+			pass
 		elif officer.brawl != null:
 			officer.brawl.hurt()
 		else:
@@ -181,6 +349,7 @@ func before(from: Vector3, ahead: Vector3, reach: float, wide: float) -> Person:
 ## Everybody goes home, and nothing is remembered.
 func stand_down() -> void:
 	alarm.clear()
+	hunted = false
 	_calls = -1.0
 	_rings = false
 	_holds = 0.0
@@ -201,6 +370,7 @@ func _process(delta: float) -> void:
 			called.emit()
 		if _calls < 0.0:
 			alarm.raise(0, _worse)
+	_recognise(delta)
 	var level: int = alarm.level
 	_drive(level, delta)
 	var nobody: bool = level == 0 and _out() == 0
@@ -244,7 +414,7 @@ func _process(delta: float) -> void:
 	for officer: Officer in officers:
 		if officer.out:
 			near = maxi(near, _go(officer, delta))
-	if active and level > 0 and (near == 2 or near == 1 and player.velocity.length() < STILL):
+	if active and not hunted and level > 0 and (near == 2 or near == 1 and player.velocity.length() < STILL):
 		_holds += delta * near
 	else:
 		_holds = maxf(_holds - delta * 2.0, 0.0)
@@ -256,7 +426,7 @@ func _process(delta: float) -> void:
 func _out() -> int:
 	var count: int = 0
 	for officer: Officer in officers:
-		count += int(officer.out)
+		count += int(officer.out and not officer.fallen)
 	return count
 
 
@@ -282,6 +452,18 @@ func _look(officer: Officer, delta: float) -> void:
 func _go(officer: Officer, delta: float) -> int:
 	var one: Reaction = officer.one
 	var here: Vector3 = officer.person.global_position
+	if officer.fallen or officer.one.mood == Reaction.Mood.DOWN and officer.unit != null:
+		one.step(delta, Vector3.ZERO, null)
+		if Errand.flat(here, player.global_position) > LEFT_BEHIND:
+			_dismiss(officer)
+		return 0
+	if officer.unit != null:
+		officer.unit.knows = KNOWN if officer.sees else officer.unit.knows - delta
+		if officer.unit.knows > 0.0 and alarm.level > 0 and hunted and officer.unit.is_armed():
+			_fight(officer, delta)
+			return 0
+		one.sidles = false
+		officer.unit.lower()
 	if officer.brawl != null:
 		officer.brawl.step(delta)
 		if not officer.brawl.over:
@@ -391,7 +573,10 @@ func _dismiss(officer: Officer) -> void:
 	officer.out = false
 	officer.sees = false
 	officer.person.visible = false
+	if officer.unit != null:
+		officer.unit.stand()
 	officer.person.set_process(false)
+	officer.fallen = false
 
 
 ## Whether a car is on its way here.
@@ -454,12 +639,20 @@ func _send(at: Vector3) -> void:
 		return
 	var officer: Officer = null
 	for free_: Officer in officers:
-		if not free_.out:
+		if not free_.out and free_.special == hunted:
 			officer = free_
 			break
 	if officer == null:
 		officer = _hire()
 	officer.out = true
+	officer.robbed = false
+	officer.fallen = false
+	officer.one.begin_anew()
+	if officer.special:
+		officer.unit.take_up()
+	elif officer.unit != null:
+		officer.unit.drop()
+		officer.unit = null
 	officer.errand.restart()
 	officer.search = Vector3.INF
 	officer.looked = 0.0
@@ -482,10 +675,16 @@ func _hire() -> Officer:
 	var who: String = LOOKS[officers.size() % LOOKS.size()]
 	officer.person.setup_as(who)
 	officer.person.motion.starts(officers.size() * 1.7)
-	_dress(officer.person, who)
+	if hunted:
+		SpecialUnit.dress(officer.person, who)
+	else:
+		_dress(officer.person, who)
 	officer.one = Reaction.new(officer.person, 70 + officers.size())
 	officer.one.steady = 1.4
 	officer.one.temper = 1.0
+	if hunted:
+		officer.special = true
+		officer.unit = SpecialUnit.new(officer.one, officers.size())
 	if town != null:
 		officer.one.height = town.height_of
 		officer.one.free = town.dry
