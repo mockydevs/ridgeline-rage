@@ -17,25 +17,24 @@
 			"kind": "wait",
 			"hour": "dusk",
 			"goal": "Wait for the evening light on the water",
-			"next": "pier_callbacks"
+			"next": "pier_open"
 		},
-		"pier_callbacks": {
+		"pier_open": {
 			"kind": "talk",
 			"who": "crossing_hand",
 			"lines": [
 				["crossing_hand", "No engines shouting tonight. Just us and the brass water."],
 				["crossing_hand", "Look who came down to see you off before we cast loose."]
 			],
-			"answers": [
-				{"say": "Nod to Mama Atieno.", "next": "cb_mama_paid", "needs": {"paid_mama": true}},
-				{"say": "Promise Mama her 250 soon.", "next": "cb_mama_owed", "needs": {"paid_mama": false}},
-				{"say": "Wave to Njoroge.", "next": "cb_tuner_ok", "needs": {"boda_gentle": true}},
-				{"say": "Hear Njoroge tease the idle.", "next": "cb_tuner_hard", "needs": {"boda_gentle": false}},
-				{"say": "Smile at Auma on the bench.", "next": "cb_auma_kind", "needs": {"refused_fare": true}},
-				{"say": "Thank Ochieng for stopping by.", "next": "cb_thief_free", "needs": {"thief_freed": true}},
-				{"say": "Nod to the officer on duty.", "next": "cb_officer", "needs": {"thief_freed": false}},
-				{"say": "Cast off when ready.", "next": "launch_talk"}
-			]
+			"next": "branch_mama"
+		},
+		"branch_mama": {
+			"kind": "branch",
+			"ways": [
+				{"needs": {"paid_mama": true}, "next": "cb_mama_paid"},
+				{"needs": {"paid_mama": false}, "next": "cb_mama_owed"}
+			],
+			"next": "branch_tuner"
 		},
 		"cb_mama_paid": {
 			"kind": "talk",
@@ -43,7 +42,7 @@
 			"lines": [
 				["margin_writer", "Paid clean and carried clean. Take extra lime tonight."]
 			],
-			"next": "launch_talk"
+			"next": "branch_tuner"
 		},
 		"cb_mama_owed": {
 			"kind": "talk",
@@ -51,7 +50,15 @@
 			"lines": [
 				["margin_writer", "Still owe me for the plate, eh? Still—good crossing."]
 			],
-			"next": "launch_talk"
+			"next": "branch_tuner"
+		},
+		"branch_tuner": {
+			"kind": "branch",
+			"ways": [
+				{"needs": {"boda_gentle": true}, "next": "cb_tuner_ok"},
+				{"needs": {"boda_gentle": false}, "next": "cb_tuner_hard"}
+			],
+			"next": "branch_auma"
 		},
 		"cb_tuner_ok": {
 			"kind": "talk",
@@ -59,7 +66,7 @@
 			"lines": [
 				["tuner", "Kept that engine sweet all evening. Good manners, rider."]
 			],
-			"next": "launch_talk"
+			"next": "branch_auma"
 		},
 		"cb_tuner_hard": {
 			"kind": "talk",
@@ -67,13 +74,28 @@
 			"lines": [
 				["tuner", "She coughed twice by the tower. Listen earlier next time."]
 			],
-			"next": "launch_talk"
+			"next": "branch_auma"
+		},
+		"branch_auma": {
+			"kind": "branch",
+			"ways": [
+				{"needs": {"refused_fare": true}, "next": "cb_auma_kind"}
+			],
+			"next": "branch_thief"
 		},
 		"cb_auma_kind": {
 			"kind": "talk",
 			"who": "expectant_mother",
 			"lines": [
 				["expectant_mother", "Refused my fare and saved my nerves. Go well on the lake!"]
+			],
+			"next": "branch_thief"
+		},
+		"branch_thief": {
+			"kind": "branch",
+			"ways": [
+				{"needs": {"thief_freed": true}, "next": "cb_thief_free"},
+				{"needs": {"thief_freed": false}, "next": "cb_officer"}
 			],
 			"next": "launch_talk"
 		},
@@ -98,7 +120,8 @@
 			"who": "crossing_hand",
 			"lines": [
 				["crossing_hand", "Three slow taps on the hull. There she comes—no fare shout."],
-				["crossing_hand", "Stay two boat lengths back. Keep our wake gentle."]
+				["crossing_hand", "Stay two boat lengths back. Keep our wake gentle."],
+				["songkeeper", "Heard the brass note carry all the way from the jetty.", {"companion": "songkeeper"}]
 			],
 			"next": "follow_boat"
 		},

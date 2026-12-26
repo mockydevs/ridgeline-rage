@@ -51,35 +51,46 @@
 			"at": "mechanic_yard",
 			"within": 5.0,
 			"by": "bike",
-			"goal": "Return the boda to the mechanic's yard",
+			"gentle": {"least": 0.6, "else": "hard_finish"},
+			"goal": "Ease the boda back to the mechanic's yard",
 			"limit_s": 180,
 			"lose": "lost_late",
-			"next": "report_ride"
+			"next": "gentle_finish"
 		},
-		"report_ride": {
+		"gentle_finish": {
 			"kind": "talk",
 			"who": "tuner",
 			"lines": [
-				["tuner", "She made it back under her own breath. Tell me honestly."],
-				["tuner", "Did you nurse that idle, or wring her neck round the tower?"]
+				["tuner", "Smooth ear! You listened before grabbing the throttle."],
+				["tuner", "I tightened the idle. She will carry you clean all evening."]
 			],
 			"answers": [
-				{"say": "Took it gentle and listened.", "next": "done_gentle", "remember": {"boda_gentle": true}},
-				{"say": "Pushed her hard past the tower.", "next": "done_hard", "remember": {"boda_gentle": false}}
+				{"say": "Glad she sounds calmer.", "next": "done_gentle", "remember": {"boda_gentle": true}}
+			]
+		},
+		"hard_finish": {
+			"kind": "talk",
+			"who": "tuner",
+			"lines": [
+				["tuner", "Ai! That was a test, not a scrapyard audition."],
+				["tuner", "She holds for now. Might cough when you need her most."]
+			],
+			"answers": [
+				{"say": "Sawa, I will take it easier next time.", "next": "done_hard", "remember": {"boda_gentle": false}}
 			]
 		},
 		"done_gentle": {
 			"kind": "end",
 			"result": "won",
 			"lines": [
-				["tuner", "Smooth ear! I tightened the idle—she will last all evening."]
+				["tuner", "Bring her back if she sings flat again."]
 			]
 		},
 		"done_hard": {
 			"kind": "end",
 			"result": "won",
 			"lines": [
-				["tuner", "Ai! That was a test, not a scrapyard audition. Watch her later."]
+				["tuner", "Listen first, race second. Go well."]
 			]
 		},
 		"lost_late": {

@@ -61,7 +61,7 @@
 			"answers": [
 				{"say": "Bring Desta along.", "next": "done_desta", "remember": {"companion": "songkeeper"}},
 				{"say": "Bring Njoroge along.", "next": "done_tuner", "remember": {"companion": "tuner"}},
-				{"say": "Bring Mama Atieno along.", "next": "done_mama", "remember": {"companion": "margin_writer"}},
+				{"say": "Bring Mama Akinyi along.", "next": "done_mama", "remember": {"companion": "margin_writer"}},
 				{"say": "Go down to the pier alone.", "next": "done_alone", "remember": {"companion": "alone"}}
 			]
 		},

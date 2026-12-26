@@ -15,7 +15,7 @@ FILES = [
     "six_oclock_note.json",
     "brass_water.json",
 ]
-ALLOWED_KINDS = {"go", "talk", "carry", "ride_with", "follow", "catch", "wait", "end"}
+ALLOWED_KINDS = {"go", "talk", "carry", "ride_with", "follow", "catch", "wait", "end", "branch"}
 MAX_GOAL = 60
 MAX_LINE = 90
 MAX_ANSWER = 45
@@ -27,7 +27,10 @@ def validate_mission(path: Path) -> tuple[list[str], set[str], set[str], set[str
     people: set[str] = set()
     remembered: set[str] = set()
 
-    data = json.loads(path.read_text(encoding="utf-8"))
+    raw = path.read_text(encoding="utf-8")
+    if "Atieno" in raw:
+        errors.append(f"{path.name}: seller must be Mama Akinyi everywhere, found 'Atieno'")
+    data = json.loads(raw)
     for key in ("id", "title", "needs", "pay", "start", "steps"):
         if key not in data:
             errors.append(f"{path.name}: missing top-level key '{key}'")
@@ -48,9 +51,11 @@ def validate_mission(path: Path) -> tuple[list[str], set[str], set[str], set[str
         if "goal" in step and len(step["goal"]) > MAX_GOAL:
             errors.append(f"{path.name}:{sid}: goal {len(step['goal'])} > {MAX_GOAL}: {step['goal']}")
         for idx, line in enumerate(step.get("lines", [])):
-            if not isinstance(line, list) or len(line) != 2:
-                errors.append(f"{path.name}:{sid}: line[{idx}] must be [who, text]")
+            if not isinstance(line, list) or len(line) not in (2, 3):
+                errors.append(f"{path.name}:{sid}: line[{idx}] must be [who, text] or [who, text, needs]")
                 continue
+            if len(line) == 3 and not isinstance(line[2], dict):
+                errors.append(f"{path.name}:{sid}: line[{idx}] needs must be an object")
             people.add(str(line[0]))
             if len(line[1]) > MAX_LINE:
                 errors.append(f"{path.name}:{sid}: line[{idx}] {len(line[1])} > {MAX_LINE}: {line[1]}")
@@ -66,6 +71,14 @@ def validate_mission(path: Path) -> tuple[list[str], set[str], set[str], set[str
         for target_key in ("next", "lose"):
             if target_key in step and step[target_key] not in steps:
                 errors.append(f"{path.name}:{sid}: {target_key} '{step[target_key]}' does not exist")
+        if "gentle" in step:
+            g = step["gentle"]
+            if not isinstance(g, dict) or "least" not in g or g.get("else") not in steps:
+                errors.append(f"{path.name}:{sid}: invalid gentle block")
+        if kind == "branch":
+            for widx, way in enumerate(step.get("ways", [])):
+                if not isinstance(way, dict) or not isinstance(way.get("needs"), dict) or way.get("next") not in steps:
+                    errors.append(f"{path.name}:{sid}: invalid branch way[{widx}]")
         for aidx, ans in enumerate(step.get("answers", [])):
             say = ans.get("say", "")
             if len(say) > MAX_ANSWER:
@@ -99,6 +112,11 @@ def validate_mission(path: Path) -> tuple[list[str], set[str], set[str], set[str
         for target_key in ("next", "lose"):
             if target_key in st:
                 q.append(st[target_key])
+        if isinstance(st.get("gentle"), dict) and "else" in st["gentle"]:
+            q.append(st["gentle"]["else"])
+        for way in st.get("ways", []):
+            if "next" in way:
+                q.append(way["next"])
         for ans in st.get("answers", []):
             if "next" in ans:
                 q.append(ans["next"])
