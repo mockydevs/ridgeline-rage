@@ -60,7 +60,8 @@ func _process(delta: float) -> void:
 	_read()
 	var up: float = smoothstep(0.0, 1.0, _up)
 	var def: WeaponDef = model.def
-	if WeaponModel.is_long(def):
+	var flat: bool = person.joint("Hips").y < 0.3
+	if WeaponModel.is_long(def) and not flat:
 		# Side on to it, the left shoulder forward: the left arm gets to the fore-end.
 		_incline(0.05 + 0.07 * up, lerpf(-0.35, -TURNED, up))
 	var shoulder: Vector3 = (_whole["RightShoulder"] as Transform3D) * (_rest["RightUpperArm"][4] as Vector3)
