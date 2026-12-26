@@ -159,7 +159,8 @@ func step(delta: float) -> void:
 			var there: bool = _line_up(pushes, _end(_middle), _ahead, delta)
 			if there and _cared:
 				_take_up()
-				_next(Stage.LIFTS)
+				if stage != Stage.DONE:
+					_next(Stage.LIFTS)
 		Stage.LIFTS:
 			_lift(delta)
 		Stage.RETURNS:
@@ -643,6 +644,9 @@ func _take_up() -> void:
 	_drop_helps()
 	var person: Person = patient.person
 	var skeleton: Skeleton3D = person._skeleton
+	if patient.tumble == null:
+		stop()
+		return
 	var tumble: Tumble = patient.tumble
 	_ground = Stretcher.lies(_head, _middle)
 	_from = tumble._player.rebase(RiderMotionPlayer.capture_pose(skeleton), skeleton, (_ground * skeleton.transform).affine_inverse() * skeleton.global_transform)
