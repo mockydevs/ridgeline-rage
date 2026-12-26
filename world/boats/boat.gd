@@ -9,6 +9,7 @@ extends RigidBody3D
 const WATER: float = 1000.0 ## kg to the cubic metre
 const GRAVITY: float = 9.81
 const ROWS: int = 6
+const RESTS: float = 120.0 ## m from the viewer at which a boat that nobody drives lies still
 const SIDES: Array[float] = [-0.38, 0.0, 0.38] ## of the beam
 
 var length: float = 7.5 ## m
@@ -28,6 +29,7 @@ var turned: float = 0.0 ## the engine's angle now, rad
 
 var _columns: PackedVector3Array = [] ## foot of each column
 var _areas: PackedFloat32Array = []
+var _rests: bool = false
 
 
 func _init() -> void:
@@ -96,6 +98,19 @@ func place(at: Transform3D) -> void:
 	turned = 0.0
 	if is_inside_tree():
 		reset_physics_interpolation()
+
+
+## Far from the viewer nobody sees an empty boat bob: it lies still there until somebody comes or it is driven.
+func _process(_delta: float) -> void:
+	var camera: Camera3D = get_viewport().get_camera_3d()
+	var far: bool = camera != null and camera.global_position.distance_squared_to(global_position) > RESTS * RESTS
+	var still: bool = far and is_zero_approx(throttle) and linear_velocity.length() < 0.5 and afloat > 0.5
+	if still and not freeze:
+		freeze = true
+		_rests = true
+	elif _rests and not (far and is_zero_approx(throttle)):
+		freeze = false
+		_rests = false
 
 
 func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
