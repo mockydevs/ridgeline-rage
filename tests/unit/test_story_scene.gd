@@ -11,6 +11,34 @@ var _side: float = 1.0
 var _from := Vector3.ZERO
 
 
+## The tables as the story needs them, until the real ones are in the game.
+class Tables extends Node3D:
+	signal plate_empty(person: Person)
+	var at := Transform3D.IDENTITY
+	var seated: Person
+	var food: StringName
+	var kept: int = 0
+	func has_seat() -> bool:
+		return true
+	func seat() -> Transform3D:
+		return at
+	func sit_down(person: Person, what: StringName) -> void:
+		seated = person
+		food = what
+	func get_up(_person: Person) -> void:
+		seated = null
+	func keep_free(count: int) -> void:
+		kept = count
+
+
+class Spot:
+	var at: Vector3
+	var group: int
+	func _init(where: Vector3, with: int) -> void:
+		at = where
+		group = with
+
+
 func _ashore() -> LakeSession:
 	_lake = LakeSession.new()
 	_lake.sampling = false
@@ -153,4 +181,43 @@ func test_too_late_and_tried_again_and_left() -> void:
 	story._leave_button.pressed.emit()
 	await physics_steps(int(5.0 / DT))
 	check(story.runner.state == ChapterRunner.State.LOST and story.hud.line.text == "", "left alone")
+	_leave_shore()
+
+
+func test_at_a_table_when_there_is_one() -> void:
+	await _ashore()
+	var story: StoryScene = _lake.chapter
+	var runner: ChapterRunner = story.runner
+	var tables := Tables.new()
+	tables.name = "EatingPlace"
+	_lake.map.add_child(tables)
+	var counter: Vector3 = story.people["margin_writer"].person.global_position
+	tables.at = Transform3D(Basis.IDENTITY, counter + Vector3(-5.0, 0.0, 1.0))
+	await physics_steps(int(4.2 / DT))
+	check(tables.kept == 1, "a seat is kept free")
+	await _play({}, "boat")
+	for n: int in int(20.0 / DT):
+		if tables.seated != null:
+			break
+		await tree.physics_frame
+	check(tables.seated == _lake.walker.person and tables.food == &"tilapia", "sat down to tilapia")
+	check(Snack.of(_lake.walker.person) == null and _lake.walker.held, "nothing in the hand, and stays")
+	await physics_steps(int(15.0 / DT))
+	check(runner.step_id == "boat", "the meal takes as long as it takes: %s" % runner.step_id)
+	tables.plate_empty.emit(_lake.walker.person)
+	await physics_steps(30)
+	check(tables.seated == null and not _lake.walker.held and _lake.mode == LakeSession.Mode.WALK, "up again")
+	check(runner.step_id == "plate", "and on: %s" % runner.step_id)
+	_leave_shore()
+
+
+func test_a_company_in_the_way_goes_as_a_whole() -> void:
+	await _ashore()
+	var story: StoryScene = _lake.chapter
+	var mama: Vector3 = story.people["margin_writer"].person.global_position
+	var far: Vector3 = mama + Vector3(30.0, 0.0, 0.0)
+	var spots: Array[Spot] = [Spot.new(mama + Vector3(1.0, 0.0, 0.0), 0), Spot.new(far, 0), Spot.new(far, 1), Spot.new(far, -1),
+			Spot.new(mama, -1)]
+	var free: Array[Spot] = story.clear_spots(spots)
+	check(free.size() == 2 and free[0].group == 1 and free[1].group == -1, "left: %d" % free.size())
 	_leave_shore()
