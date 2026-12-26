@@ -108,7 +108,8 @@ def paint(p, normal, part, seed):
         c = _mix(c, PALE * tone, kit.smooth(-0.092, -0.115, d) * kit.smooth(0.08, 0.16, s) * 0.8)
         # dark round the eye
         eye = np.linalg.norm(q - warthog.EYE, axis=1)
-        c = _mix(c, DARK * tone, kit.smooth(0.050, 0.018, eye) * 0.85)
+        c = _mix(c, DARK * tone, kit.smooth(0.040, 0.014, eye) * 0.45)
+        c = _mix(c, PALE * tone, kit.smooth(0.034, 0.024, eye) * kit.smooth(0.012, 0.019, eye) * 0.45)
         # warts: darker, rough, paler at their ends
         for a, b, r in ((warthog.head(0.165, -0.050, 0.085), warthog.head(0.172, -0.036, 0.152), 0.045),
                         (warthog.head(0.274, -0.036, 0.062), warthog.head(0.278, -0.022, 0.100), 0.026)):
@@ -206,10 +207,10 @@ def paint(p, normal, part, seed):
         lit = kit.smooth(0.950, 0.985, np.einsum("ij,ij->i", normal[eyes], glint / np.linalg.norm(glint, axis=1)[:, None]))
         ball = np.array((0.060, 0.030, 0.014))
         colour[eyes] = ball + (np.array((0.95, 0.96, 1.0)) - ball) * lit[:, None] * 0.5
-    colour[part == 7] = (0.270, 0.210, 0.180)
+    colour[part == 7] = (0.455, 0.372, 0.312)
     lids = part == 6
     if lids.any():
-        colour[lids] = np.array((0.300, 0.245, 0.208)) * (1.0 + 0.25 * kit.noise(p[lids] * 180.0, 97))[:, None]
+        colour[lids] = np.array((0.450, 0.380, 0.322)) * (1.0 + 0.25 * kit.noise(p[lids] * 180.0, 97))[:, None]
 
     rough = np.full(len(p), 0.72)
     rough = rough + (0.93 - rough) * np.clip(mud + red * 0.5, 0, 1)

@@ -159,7 +159,7 @@ def masses():
           on(0.312, -0.070, 0.056, (0.024, 0.040, 0.024), k=0.012),
           Cone("head", head(0.03, -0.010, 0.050), head(0.035, 0.012, 0.070), 0.030, 0.022, k=0.020),  # ear root
           # carved: eye socket, nostrils, the dip between the warts
-          Ell("head", (EYE[0] + 0.008, EYE[1], EYE[2]), (0.012, 0.022, 0.013), tilt=t, k=0.005, sub=True),
+          Ell("head", (EYE[0] + 0.008, EYE[1], EYE[2]), (0.010, 0.020, 0.0115), tilt=t, k=0.005, sub=True),
           on(0.402, -0.024, 0.031, (0.012, 0.022, 0.015), k=0.004, sub=True),
           on(0.230, -0.010, 0.095, (0.018, 0.040, 0.028), k=0.018, sub=True)]
     m += [Cone("jaw", a, b, 0.0050, 0.0050, k=0.003, sub=True) for a, b in zip(MOUTH[:-1], MOUTH[1:])]
@@ -307,7 +307,7 @@ def whiskers(side):
 
 
 def eye_centre(side):
-    return np.array(((EYE[0] - 0.003) * side, EYE[1], EYE[2]))
+    return np.array(((EYE[0] + 0.0025) * side, EYE[1], EYE[2]))
 
 
 def lid_frame(side):
@@ -336,7 +336,7 @@ def upper_lid(side, steps, n):
             half = n // 2
             share = i / (half - 1) if i < half else (n - 1 - i) / (half - 1)
             e = -0.90 + (0.68 + 0.90) * share
-            radius = EYE_RADIUS + (0.0008 + (0.0042 * sweep * (0.4 + 0.6 * share) if i < half else 0.0))
+            radius = EYE_RADIUS + (0.0008 + (0.0060 * sweep * (0.4 + 0.6 * share) if i < half else 0.0))
             way = along * math.cos(phi) + (up * math.cos(e) + out * math.sin(e)) * sweep
             ring.append(centre + way * radius)
         rings.append(np.array(ring))
@@ -355,7 +355,7 @@ def lid(side, steps, n):
         tangent = _unit(-along * math.sin(phi) + middle * math.cos(phi))
         u = _unit(np.cross(tangent, way))
         v = np.cross(tangent, u)
-        r = 0.0042 * (0.35 + 0.65 * math.sin(phi))
+        r = 0.0062 * (0.45 + 0.55 * math.sin(phi))
         rings.append(np.array([at + (u * math.cos(2 * math.pi * i / n) + v * math.sin(2 * math.pi * i / n)) * r for i in range(n)]))
     return kit.loft(rings)
 
@@ -433,12 +433,24 @@ def tail(rows, n, seed=3):
     for j in range(rows + 1):
         t = j / rows
         c = np.array([np.interp(t * along[-1], along, line[:, k]) for k in range(3)])
-        r = np.interp(t, [0, 0.12, 0.3, 0.62, 0.72, 0.84, 0.94, 1.0], [0.024, 0.017, 0.011, 0.008, 0.022, 0.026, 0.015, 0.002])
-        ragged = 1.0 + (rng.random(n) - 0.5) * (0.9 if t > 0.68 else 0.0)
+        r = np.interp(t, [0, 0.12, 0.3, 0.62, 0.72, 0.84, 0.94, 1.0], [0.024, 0.017, 0.011, 0.008, 0.012, 0.014, 0.009, 0.002])
+        ragged = 1.0 + (rng.random(n) - 0.5) * (0.15 if t > 0.68 else 0.0)
         a = np.arange(n) * 2 * math.pi / n
         rings.append(c + np.stack([np.cos(a) * r * ragged, np.sin(a) * r * ragged * 0.75,
-                                   (rng.random(n) - 0.5) * (0.035 if t > 0.7 else 0.0)], 1))
+                                   np.zeros(n)], 1))
     return kit.loft(rings)
+
+
+def brush(seed=17):
+    """The hairs of the tail's end: long, close together, all hanging the same way."""
+    rng = np.random.default_rng(seed)
+    out = []
+    for i in range(26):
+        z = 0.285 - 0.070 * rng.random()
+        a = 2 * math.pi * (i / 26.0 + rng.random() * 0.03)
+        root = np.array((0.008 * math.cos(a), -0.557 + 0.006 * math.sin(a), z))
+        out.append(lock(root, (0.16 * math.cos(a), 0.12 * math.sin(a), -1.0), 0.060 + 0.025 * rng.random(), 0.0036))
+    return out
 
 
 # ---- how the pieces are made, worn and measured -------------------------------------------------
@@ -457,6 +469,7 @@ def parts(mid, top):
         out += [("whisker",) + f for f in whiskers(side)]
     out += [("mane",) + f for f in mane(top)]
     out.append(("tail",) + tail(30, 12))
+    out += [("tail",) + f for f in brush()]
     return out
 
 
