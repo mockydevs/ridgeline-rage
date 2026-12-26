@@ -13,12 +13,12 @@ var aside: bool = false:
 		offset_right = offset_left
 		offset_top = -90.0 if aside else -70.0
 		offset_bottom = offset_top
-		for label: Label in [_name, _words, _answers]:
+		for label: Control in [_name, _words, _answers]:
 			label.custom_minimum_size.x = 520.0 if aside else 640.0
 
 var _name: Label
 var _words: Label
-var _answers: Label
+var _answers: RichTextLabel
 
 
 func _init() -> void:
@@ -35,7 +35,15 @@ func _init() -> void:
 	add_child(rows)
 	_name = _line(rows, 24, Color(1.0, 0.87, 0.35))
 	_words = _line(rows, 24, Color.WHITE)
-	_answers = _line(rows, 22, Color(0.80, 0.88, 0.95))
+	_answers = RichTextLabel.new()
+	_answers.bbcode_enabled = true
+	_answers.fit_content = true
+	_answers.scroll_active = false
+	_answers.add_theme_font_size_override("normal_font_size", 22)
+	_answers.add_theme_color_override("default_color", Color(0.80, 0.88, 0.95))
+	_answers.custom_minimum_size.x = 640.0
+	_answers.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	rows.add_child(_answers)
 	set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	grow_horizontal = Control.GROW_DIRECTION_BOTH
 	grow_vertical = Control.GROW_DIRECTION_BEGIN
@@ -43,14 +51,15 @@ func _init() -> void:
 	offset_bottom = -70.0
 
 
-## answers: shown with 1, 2, 3 in front.
-func open(speaker: String, words: String, answers: PackedStringArray) -> void:
+## answers: shown with 1, 2, 3 in front. off: which of them, from 0, cannot be picked: shown greyed.
+func open(speaker: String, words: String, answers: PackedStringArray, off: PackedInt32Array = []) -> void:
 	_name.text = speaker
 	_name.visible = speaker != ""
 	_words.text = words
 	var lines: PackedStringArray = []
 	for n: int in answers.size():
-		lines.append("%d   %s" % [n + 1, answers[n]])
+		var line: String = "%d   %s" % [n + 1, answers[n].replace("[", "[lb]")]
+		lines.append("[color=#6b7278]%s[/color]" % line if off.has(n) else line)
 	_answers.text = "\n".join(lines)
 	_answers.visible = not lines.is_empty()
 	visible = true

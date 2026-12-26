@@ -36,8 +36,9 @@ var _answers: Array[StringName] = []
 
 
 func _init(p_kind: int, p_bought: int = 0) -> void:
-	kind = p_kind
-	bought = p_bought
+	# Guard callers against out-of-range stall kinds or negative purchase counts.
+	kind = clampi(p_kind, 0, SELLERS.size() - 1)
+	bought = maxi(p_bought, 0)
 	name = SELLERS[kind]
 	words = "Karibu! Have a look, looking is free." if bought < REGULAR else "My customer! Karibu tena. The usual?"
 	line = &"karibu" if bought < REGULAR else &"karibu_tena"
@@ -61,6 +62,8 @@ func answers() -> PackedStringArray:
 
 
 func cost(n: int) -> int:
+	if n < 0 or n >= GOODS[kind].size():
+		return 0
 	var full: int = GOODS[kind][n][1]
 	return maxi(roundi(full * LESS / 5.0) * 5, 5) if cheaper else full
 
@@ -99,6 +102,8 @@ func pick(which: int, money: int) -> void:
 
 
 func _sell(n: int, money: int) -> void:
+	if n < 0 or n >= GOODS[kind].size():
+		return
 	if money < cost(n):
 		words = "That is %d shillings, my friend, and you have %d. Come back, I am here all day." % [cost(n), money]
 		line = &"bei"

@@ -842,7 +842,7 @@ def mirror(m, b, z, y, lod, tag="paint"):
                 f = [a[i - 1], a[i], b_[i], b_[i - 1]]
                 # "out" is judged from a point well inside the shell
                 m.face(f, *modern.look(tag), out=sum((m.verts[j] for j in f), V(0, 0, 0)) / 4 - head - V(0, 0, 0.05))
-        m.face([m.v(p) for p in cap[0]], *modern.look(tag), out=V(0, 0, -1))
+        m.face(ids[0], *modern.look(tag), out=V(0, 0, -1))
         black = modern.look("lower")
         skin([ring(0.0, 1.0), ring(0.024, 0.99), ring(0.033, 0.94)], black, lambda p: p - head)
         skin([ring(0.033, 0.94), ring(0.034, 0.88), ring(0.022, 0.85)], black, lambda p: V(0, 0, 1))

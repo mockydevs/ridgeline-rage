@@ -76,11 +76,32 @@ function round(y, pin) {
 	}
 }
 
+// A road's height is fixed. Where the trail runs down from its edge it goes over gently: it stays above a
+// curve that begins level with the road and steepens to the limit, until that meets the trail's own line.
+function leave(y, road) {
+	const CREST = 0.021, STEEPEST = 0.27, REACH = 45;
+	for (let edge = 0; edge < y.length; edge++) {
+		if (road[edge] === null) continue;
+		for (const way of [-1, 1]) {
+			let least = y[edge], slope = 0;
+			for (let e = 1; e <= REACH; e++) {
+				const i = edge + way * e;
+				if (i < 0 || i >= y.length || road[i] !== null) break;
+				slope = Math.min(slope + CREST, STEEPEST);
+				least -= slope;
+				if (y[i] >= least && e > 2) break;
+				y[i] = Math.max(y[i], least);
+			}
+		}
+	}
+}
+
 // Samples every metre: { x, z, y, w (half width), bank, k (curvature), s }.
 function design(line, ground, road, options) {
 	const points = resample(line, 1);
 	const n = points.length;
 	const pin = points.map(p => road(p[0], p[1]));
+	const crossed = pin.slice();
 	let y = blur(points.map(p => ground(p[0], p[1])), 7).map((v, i) => pin[i] === null ? v : pin[i]);
 	for (const [index, value] of options.ends || []) {
 		for (let j = 0; j < 8; j++) {
@@ -96,6 +117,7 @@ function design(line, ground, road, options) {
 	const soft = blur(y, 4);
 	y = y.map((v, i) => pin[i] === null ? soft[i] : v);
 	round(y, pin);
+	if (!options.ends) leave(y, crossed); // a shortcut may drop away suddenly
 	const k = curvature(points);
 	// Banking builds and fades over several metres, so that a bike is not tipped out of it.
 	const banks = blur(k.map((v, i) => clamp(Math.abs(v) * 4.5, 0, 0.19) * smooth(14, 40, Math.min(i, n - 1 - i))), 5);

@@ -225,7 +225,7 @@ func unlike(at: Vector2, face: Vector2, stalls: Array[Transform3D]) -> Vector2:
 
 ## The height a street stall stands at: that of its highest leg. NAN if it is in somebody's way or the
 ## ground falls more than a stone can make up. stones gets a flat one under every leg that needs it.
-func stall_seat(ring: PackedVector2Array, at: Vector2, face: Vector2, stones: Array[Transform3D]) -> float:
+func stall_seat(ring: PackedVector2Array, at: Vector2, face: Vector2, stones: Array[Transform3D], most: float = STONE) -> float:
 	var seen: Dictionary = {}
 	for corner: Vector2 in [ring[0], ring[1], ring[2], ring[3], at]:
 		for room: PackedVector2Array in _used.get(Vector2i(floori(corner.x / CELL), floori(corner.y / CELL)), []):
@@ -249,7 +249,7 @@ func stall_seat(ring: PackedVector2Array, at: Vector2, face: Vector2, stones: Ar
 		lows.append(minf(under, beyond))
 		seat = maxf(seat, maxf(under, beyond - UNEVEN))
 		low = minf(low, lows[-1])
-	if seat - low > STONE:
+	if seat - low > most:
 		return NAN
 	for i: int in legs.size():
 		if seat - lows[i] > UNEVEN * 0.9:

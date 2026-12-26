@@ -481,6 +481,11 @@ func open_market(way: Vector3, keep: PackedVector3Array) -> void:
 		if clear:
 			_set_stall(at, (_landing - at).normalized(), -1, true)
 	_show_stalls(first)
+	var old: Node = get_node_or_null(^"StallStones")
+	if old != null:
+		remove_child(old)
+		old.free()
+	_show_stones()
 
 
 func _on_ground(at: Vector2) -> Vector3:
@@ -519,9 +524,13 @@ func _set_stall(at: Vector2, face: Vector2, own: int, landing: bool) -> void:
 	if high - low > 0.75:
 		return
 	var stones: Array[Transform3D] = []
-	var seat: float = _map.ground_at(at) if landing else _keep.stall_seat(ring, at, face, stones)
+	# The market at the landing is where the story begins: there it is stall by stall on stones, over
+	# whatever fall the ground has, and none is given up for it.
+	var seat: float = _keep.stall_seat(ring, at, face, stones, 0.75) if landing else _keep.stall_seat(ring, at, face, stones)
 	if is_nan(seat):
-		return
+		if not landing:
+			return
+		seat = _map.ground_at(at)
 	for cell: Vector2i in _cells_of(ring, 0.0):
 		if not _yards.has(cell):
 			_yards[cell] = []
@@ -546,10 +555,15 @@ func _show_stalls(first: int) -> void:
 		stall.transform = stalls[n]
 
 
-## One block of dark stone for every leg that would stand over the ground.
+## One block of rough stone for every leg that would stand over the ground.
 func _show_stones() -> void:
 	var stone := StandardMaterial3D.new()
-	stone.albedo_color = Color(0.17, 0.16, 0.15)
+	stone.albedo_texture = load("res://assets/plants/tex_rock.png")
+	stone.normal_enabled = true
+	stone.normal_texture = load("res://assets/plants/tex_rock_normal.png")
+	stone.uv1_triplanar = true
+	stone.uv1_world_triplanar = true
+	stone.uv1_scale = Vector3.ONE * 1.3
 	stone.roughness = 0.95
 	var block := BoxMesh.new()
 	block.material = stone

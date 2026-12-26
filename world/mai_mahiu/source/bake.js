@@ -138,7 +138,7 @@ const roadLines = ways.map(way => {
 	const raw = resample(way.geometry.map(p => geo.toGame(p.lat, p.lon)), 3);
 	const inside = raw.some(p => Math.abs(p[0]) < HALF && Math.abs(p[1]) < HALF);
 	if (!inside || raw.length < 2) return null;
-	const y = blur(raw.map(p => sample(before, N, 1, 0, p[0], p[1])), kind === 'rail' || kind === 'trunk' ? 12 : 5);
+	const y = blur(raw.map(p => sample(before, N, 1, 0, p[0], p[1])), kind === 'rail' || spec.surface === TARMAC ? 12 : 5);
 	return { kind, spec, points: raw.map((p, i) => ({ x: p[0], z: p[1], y: y[i] })) };
 }).filter(Boolean);
 const onRoad = new Float32Array(N * N).fill(NaN);
@@ -158,7 +158,7 @@ for (const rank of [...new Set(roadLines.map(r => r.spec.half))].sort((a, b) => 
 			const y = lerp(a.y, b.y, t);
 			// The highway has a broad, gentle shoulder; a wheel must be able to run off it and back.
 			const trunk = line.kind === 'trunk';
-			const benched = bench(height[i], y, d, half + (trunk ? 1.4 : 0.6), trunk ? 0.55 : 1.1, trunk ? 0.45 : 0.8);
+			const benched = bench(height[i], y, d, half + (trunk ? 1.4 : line.spec.surface === TARMAC ? 1.5 : 0.6), trunk ? 0.55 : 1.1, trunk ? 0.45 : 0.8);
 			if (Number.isNaN(onRoad[i]) || d <= half + 0.6) height[i] = benched;
 			// Where a track runs beside a wider road the two earthworks fade into each other.
 			else height[i] = lerp(height[i], benched, 1 - smooth(half + 2, half + 7, d));
@@ -290,25 +290,29 @@ function carve(lines, rough) {
 carve(shortcuts, 1.8);
 carve([main], 1.0);
 // Where a trail meets or runs along a road on a slope, the two surfaces leave steps a wheel would
-// catch: smooth the ground of both there.
+// catch: smooth the ground there. Tarmac keeps the shape it was built with, and the trail comes to it:
+// a dip in it could not be seen, only felt.
+const PAVED = 0.3; // m past the edge of the tarmac that still belong to it
 const byRoad = new Uint8Array(N * N);
-for (let z = 6; z < N - 6; z += 1) {
-	for (let x = 6; x < N - 6; x++) {
+const NEAR = 9;
+for (let z = NEAR; z < N - NEAR; z += 1) {
+	for (let x = NEAR; x < N - NEAR; x++) {
 		if (Number.isNaN(onRoad[z * N + x])) continue;
-		for (let a = -6; a <= 6; a++) for (let b = -6; b <= 6; b++) byRoad[(z + a) * N + x + b] = 1;
+		for (let a = -NEAR; a <= NEAR; a++) for (let b = -NEAR; b <= NEAR; b++) byRoad[(z + a) * N + x + b] = 1;
 	}
 }
-for (let pass = 0; pass < 12; pass++) {
+for (let pass = 0; pass < 24; pass++) {
 	const was = Float32Array.from(height);
 	for (let z = 1; z < N - 1; z++) {
 		for (let x = 1; x < N - 1; x++) {
 			const i = z * N + x;
-			if (!byRoad[i] || dirtEdge[i] > 1.5) continue;
+			if (!byRoad[i] || dirtEdge[i] > 1.5 || tarEdge[i] <= PAVED) continue;
 			// Only the riding surface is averaged, so that the banks do not tip it.
 			let sum = 0, count = 0;
 			for (let a = -1; a <= 1; a++) {
 				for (let b = -1; b <= 1; b++) {
-					if (a * a + b * b > 0 && dirtEdge[i + a * N + b] > 0.3) continue;
+					const k = i + a * N + b;
+					if (a * a + b * b > 0 && dirtEdge[k] > 0.3 && tarEdge[k] > PAVED) continue;
 					sum += was[i + a * N + b];
 					count++;
 				}

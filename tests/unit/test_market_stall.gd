@@ -161,6 +161,13 @@ func test_pictures_are_small_on_the_card() -> void:
 	check(total < 20 << 20, "everything together: %d bytes" % total)
 
 
+## Without a screen a picture hands out itself and not a copy: who unpacks it unpacks it for all.
+func test_a_dress_in_the_print_leaves_the_picture_packed() -> void:
+	MarketDress._print = null
+	MarketDress._kanga()
+	check(MarketAtlas.goods_material().albedo_texture.get_image().is_compressed(), "the goods' picture stays packed")
+
+
 func test_made_quickly() -> void:
 	var quickest: float = INF
 	for n: int in 3:

@@ -1,0 +1,126 @@
+{
+	"id": "the_bag",
+	"title": "The Bag",
+	"needs": ["not_too_fast"],
+	"pay": 400,
+	"start": "go_stage",
+	"steps": {
+		"go_stage": {
+			"kind": "go",
+			"at": "boda_stage",
+			"within": 5.0,
+			"by": "any",
+			"goal": "Meet Nyanya Beatrice at the boda stage",
+			"next": "snatch"
+		},
+		"snatch": {
+			"kind": "talk",
+			"who": "grandmother",
+			"lines": [
+				["grandmother", "I came up to catch my sister's bus—my yellow bag!"],
+				["grandmother", "Only the train ticket inside matters!"],
+				["margin_writer", "That way! Behind the blue kiosk near the alley!"]
+			],
+			"answers": [
+				{"say": "I will chase them down the alley.", "next": "chase_thief", "remember": {"called_police": false}},
+				{"say": "Call the police to cut the corner.", "next": "call_police", "remember": {"called_police": true}}
+			]
+		},
+		"chase_thief": {
+			"kind": "catch",
+			"save": true,
+			"who": "thief",
+			"within": 2.5,
+			"goal": "Catch the thief carrying the yellow bag",
+			"limit_s": 120,
+			"lose": "lost_escaped",
+			"next": "confront"
+		},
+		"call_police": {
+			"kind": "go",
+			"save": true,
+			"at": "police_post",
+			"within": 5.0,
+			"by": "any",
+			"goal": "Flag the officer at the police post",
+			"limit_s": 120,
+			"lose": "lost_escaped",
+			"next": "police_help"
+		},
+		"police_help": {
+			"kind": "talk",
+			"who": "officer",
+			"lines": [
+				["officer", "Sawa. Stay sharp—we will cut off the alley ahead."]
+			],
+			"next": "police_catch"
+		},
+		"police_catch": {
+			"kind": "catch",
+			"who": "thief",
+			"within": 4.0,
+			"goal": "Corner the thief with the officer",
+			"limit_s": 120,
+			"lose": "lost_escaped",
+			"next": "confront"
+		},
+		"confront": {
+			"kind": "talk",
+			"who": "thief",
+			"lines": [
+				["thief", "Take it! Take it all—I did not even want the ticket."],
+				["thief", "My sister's clinic card is overdue. I panicked, sawa?"],
+				["thief", "I am not proud of running. I just stopped thinking."]
+			],
+			"answers": [
+				{"say": "Keep the ticket. Let them go.", "next": "go_return", "remember": {"thief_freed": true}},
+				{"say": "Hand them over to the police.", "next": "hand_over_branch", "remember": {"thief_freed": false}}
+			]
+		},
+		"hand_over_branch": {
+			"kind": "branch",
+			"ways": [
+				{"needs": {"called_police": true}, "next": "hand_over_line"}
+			],
+			"next": "walk_to_post"
+		},
+		"walk_to_post": {
+			"kind": "wait",
+			"seconds": 3,
+			"goal": "You walk him over to the post",
+			"next": "hand_over_line"
+		},
+		"hand_over_line": {
+			"kind": "talk",
+			"who": "officer",
+			"lines": [
+				["officer", "Sawa. Statement at the desk, then you are free to go."],
+				["thief", "Fair enough. I ran. I pay."]
+			],
+			"next": "go_return"
+		},
+		"go_return": {
+			"kind": "go",
+			"at": "boda_stage",
+			"within": 5.0,
+			"by": "any",
+			"goal": "Return the train ticket to Beatrice at the stage",
+			"next": "done"
+		},
+		"done": {
+			"kind": "end",
+			"result": "won",
+			"lines": [
+				["grandmother", "Thirty years in one scrap of paper. Still intact!"],
+				["grandmother", "Look on the back. That ink smells like old rain."]
+			]
+		},
+		"lost_escaped": {
+			"kind": "end",
+			"result": "lost",
+			"lines": [
+				["margin_writer", "They slipped past the kiosks. Breathe and try again."]
+			]
+		}
+	}
+}

@@ -266,3 +266,24 @@ func test_they_wait_until_it_is_safe_and_splint_a_broken_leg() -> void:
 	check(hurt not in medics.folk, "left behind")
 	_end()
 	await physics_steps(2)
+
+
+func test_rescue_stops_cleanly_when_patient_has_no_tumble() -> void:
+	var root := Node3D.new()
+	tree.root.add_child(root)
+	var m := Street.new()
+	root.add_child(m)
+	m.set_process(false)
+	m._hire()
+	m._hire()
+	var person := Person.new()
+	root.add_child(person)
+	person.setup(1)
+	var hurt := Reaction.new(person, 1)
+	hurt.mood = Reaction.Mood.DOWN
+	var r := Rescue.new()
+	root.add_child(r)
+	r.begin(m, hurt, m.crew[0], m.crew[1])
+	r._take_up()
+	check(r.is_over(), "rescue stops when patient has no tumble")
+	root.free()

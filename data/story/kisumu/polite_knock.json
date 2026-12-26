@@ -1,0 +1,104 @@
+{
+	"id": "polite_knock",
+	"title": "A Polite Knock",
+	"needs": ["eat_first"],
+	"pay": 350,
+	"start": "go_yard",
+	"steps": {
+		"go_yard": {
+			"kind": "go",
+			"at": "mechanic_yard",
+			"within": 4.0,
+			"by": "any",
+			"goal": "Take the waiting boda to the mechanic's yard",
+			"next": "meet_tuner"
+		},
+		"meet_tuner": {
+			"kind": "talk",
+			"who": "tuner",
+			"lines": [
+				["tuner", "Hear that tick? That is not a bolt. That is an engine begging."],
+				["tuner", "I do not do poetry. I name stubborn nuts after my uncles."],
+				["tuner", "Take her to the clock tower and back. Listen to the knock."]
+			],
+			"answers": [
+				{"say": "I will listen for the knock.", "next": "loop_tower"},
+				{"say": "What if she stalls on the bend?", "next": "stalls_tip"}
+			]
+		},
+		"stalls_tip": {
+			"kind": "talk",
+			"who": "tuner",
+			"lines": [
+				["tuner", "Let her breathe at the trees. The wind lies to riders."],
+				["tuner", "Bring her back knocking—not smoking, sawa?"]
+			],
+			"next": "loop_tower"
+		},
+		"loop_tower": {
+			"kind": "go",
+			"save": true,
+			"at": "clock_tower",
+			"within": 10.0,
+			"by": "bike",
+			"goal": "Ride to the clock tower and back",
+			"limit_s": 180,
+			"lose": "lost_late",
+			"next": "return_yard"
+		},
+		"return_yard": {
+			"kind": "go",
+			"at": "mechanic_yard",
+			"within": 5.0,
+			"by": "bike",
+			"gentle": {"least": 0.6, "else": "hard_finish"},
+			"goal": "Ease the boda back to the mechanic's yard",
+			"limit_s": 180,
+			"lose": "lost_late",
+			"next": "gentle_finish"
+		},
+		"gentle_finish": {
+			"kind": "talk",
+			"who": "tuner",
+			"lines": [
+				["tuner", "Smooth ear! You listened before grabbing the throttle."],
+				["tuner", "I tightened the idle. She will carry you clean all evening."]
+			],
+			"answers": [
+				{"say": "Glad she sounds calmer.", "next": "done_gentle", "remember": {"boda_gentle": true}}
+			]
+		},
+		"hard_finish": {
+			"kind": "talk",
+			"who": "tuner",
+			"lines": [
+				["tuner", "Ai! That was a test, not a scrapyard audition."],
+				["tuner", "She holds for now. Might cough when you need her most."]
+			],
+			"answers": [
+				{"say": "Sawa, I will take it easier next time.", "next": "done_hard", "remember": {"boda_gentle": false}}
+			]
+		},
+		"done_gentle": {
+			"kind": "end",
+			"result": "won",
+			"lines": [
+				["tuner", "Bring her back if she sings flat again."]
+			]
+		},
+		"done_hard": {
+			"kind": "end",
+			"result": "won",
+			"lines": [
+				["tuner", "Listen first, race second. Go well."]
+			]
+		},
+		"lost_late": {
+			"kind": "end",
+			"result": "lost",
+			"lines": [
+				["tuner", "Pole. Let her cool a breath, then try the loop again."]
+			]
+		}
+	}
+}

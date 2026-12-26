@@ -140,3 +140,54 @@ func test_who_is_shot_on_the_bike_wakes_up_on_foot() -> void:
 	var offered: Array = lake.offer()
 	check(not offered.is_empty() and offered[0] == &"ride_on", "cannot get on again: %s" % [offered])
 	lake.free()
+
+
+## Standing down when a pursuit boat shoots the player must not read a deleted boat.
+func test_standing_down_on_boat_shot_does_not_touch_freed_boat() -> void:
+	var police := Police.new()
+	var player := Walker.new()
+	var boat := Boat.new()
+	var model := BoatModel.new()
+	boat.add_child(model)
+	tree.root.add_child(player)
+	tree.root.add_child(police)
+	tree.root.add_child(boat)
+	police.set_process(false)
+	player.set_physics_process(false)
+	police.player = player
+	police.ride = boat
+	police.hunted = true
+	police.alarm.raise(0, Police.HUNTS)
+	police.last_seen = Vector3.ZERO
+	var pursuit: Pursuit = police.pursuit
+	pursuit.depth = func(_at: Vector3) -> float: return 4.0
+	var ended: Array[bool] = []
+	pursuit.end_boat = func(b: Boat) -> void:
+		if is_instance_valid(b):
+			b.free()
+	var crew := Pursuit.Crewed.new()
+	var chaser := Boat.new()
+	var chaser_model := BoatModel.new()
+	chaser.add_child(chaser_model)
+	tree.root.add_child(chaser)
+	chaser.global_position = Vector3(0.0, -0.16, 10.0)
+	crew.boat = chaser
+	pursuit._man(crew)
+	crew.shooter.one.person.rotation.y = 0.0
+	pursuit.boats.append(crew)
+	await physics_steps(1)
+	police.shot.connect(func(_damage: float, _from: Vector3) -> void:
+		ended.append(true)
+		police.stand_down())
+	for _n: int in 40:
+		if not ended.is_empty():
+			break
+		crew.shooter._settles = 0.0
+		crew.shooter._waits = 0.0
+		crew.shooter.pinned = 0.0
+		pursuit.step(STEP, Police.HUNTS)
+	check(not ended.is_empty(), "boat shot did not fire")
+	check(pursuit.boats.is_empty(), "boats not cleared on stand_down")
+	boat.free()
+	police.free()
+	player.free()

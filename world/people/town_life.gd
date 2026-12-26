@@ -51,6 +51,7 @@ var _brawls: Array[Brawler] = [] # who hits back, one place for each
 var _keepers: Array[Keeper] = [] # who has been robbed, one place for each
 var mugger: Mugger ## who is after the player's money, if anybody
 var risk: float = 0.0 ## how likely a robber begins, a minute; 0 while the player is busy or has nothing
+var story_holds: bool = false ## a mission's clock runs or something of it is carried: no thief comes to the player
 var _robs: int = -1 # who that is
 var _calm_for: float = 90.0 # s until one may begin
 var ways: TownWays ## round the player; whoever has it looks round
@@ -336,7 +337,7 @@ func sees_blow(who: Person) -> void:
 
 ## Now and then somebody bold is after the player's money.
 func _tempt(delta: float) -> void:
-	if _robs >= 0 or risk <= 0.0:
+	if _robs >= 0 or risk <= 0.0 or story_holds:
 		return
 	_calm_for -= delta
 	if _calm_for > 0.0:
@@ -543,11 +544,13 @@ func _live(n: int, delta: float, eye: Vector3) -> void:
 			one.step(delta, _binds[n].wish() if stall_of(n) < 0 else Vector3.ZERO, null, _binds[n].face())
 			return
 	if n == _robs:
-		if mugger.does == Mugger.Does.FOLLOWS and risk <= 0.0:
+		if story_holds or mugger.does == Mugger.Does.FOLLOWS and risk <= 0.0:
 			mugger.stop() # the player is busy now, or has nothing
 		mugger.step(delta)
+		if mugger == null:
+			return # what he did in his own step ended it
 		one.step(delta, mugger.wish(), null, mugger.face())
-		if mugger.over:
+		if mugger != null and mugger.over:
 			_done_robbing()
 		return
 	if _keepers[n] != null:
@@ -651,3 +654,31 @@ func height_of(at: Vector3) -> float:
 ## Whether one can stand there without getting wet.
 func dry(at: Vector3) -> bool:
 	return _map.water_depth(at) <= 0.0
+
+
+## Lets person n go from everything they hold, and takes them off the street.
+func let_go(n: int) -> void:
+	if busy == n:
+		busy = -1
+	if _robs == n:
+		_done_robbing()
+	_returns[n] = false
+	if _keepers[n] != null:
+		_keepers[n].stop()
+		_keepers[n] = null
+	if _brawls[n] != null:
+		_brawls[n].stop()
+		_brawls[n] = null
+	if _helps[n] != null:
+		_helps[n].give_up()
+		_helps[n].queue_free()
+		_helps[n] = null
+	if _binds[n] != null:
+		_binds[n].give_up()
+		_binds[n].queue_free()
+		_binds[n] = null
+	attended.erase(reactions[n])
+	_taken.erase(_at[n])
+	_at[n] = -1
+	people[n].visible = false
+	people[n].process_mode = Node.PROCESS_MODE_DISABLED

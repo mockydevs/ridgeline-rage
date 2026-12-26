@@ -1,0 +1,19 @@
+{
+	"fish_stall": {"at": [-790.36, 467.47], "face": [-788.75, 467.64], "note": "Customer's side of the fish stall 39 m up from where one lands (TownYards market stall 204)"},
+	"fish_seller": {"at": [-788.75, 467.64], "face": [-790.36, 467.47], "note": "Mama Akinyi, behind the same stall"},
+	"pier_head": {"at": [-858.0, 456.0], "face": [-870.0, 452.0], "note": "Out on the pier past the taxi and hire berths"},
+	"boatman_spot": {"at": [-857.0, 456.5], "face": [-845.0, 461.0], "note": "Mzee Omondi, at the pier head"},
+	"pier_bench": {"at": [-848.0, 452.0], "face": [-870.0, 452.0], "note": "Nyanya Beatrice, who waits on the pier"},
+	"mechanic_yard": {"at": [-58.0, 6.0], "face": [-45.3, -23.3], "note": "Njoroge, open ground near the clock tower; no yard is built yet"},
+	"clock_tower": {"at": [-30.0, -8.0], "face": [-45.3, -23.3], "note": "Beside the roundabout of city.json's clock_tower at -45.3,-23.3"},
+	"boda_stage": {"at": [152.7, 409.0], "face": [152.2, 405.4], "note": "Boda stage of the game nearest the lake (BodaStages), 980 m from the pier"},
+	"stage_wait": {"at": [154.0, 410.0], "face": [152.2, 405.4], "note": "Auma, waiting at that stage"},
+	"stage_alley": {"at": [140.0, 420.0], "face": [152.7, 409.0], "note": "Ochieng, off to the side of the stage; no alley is built"},
+	"county_hospital": {"at": [410.46, 11.2], "face": [410.3, 12.2], "note": "Door of the county referral hospital (TownServices)"},
+	"lake_club": {"at": [-764.7, 568.0], "face": [-772.3, 565.5], "note": "Head of the steps down to the open-air club (BeachClub)"},
+	"club_floor": {"at": [-782.7, 561.4], "face": [-792.0, 558.0], "note": "Desta, on the club's terrace: its floor is 3.2 m up (BeachClub.STANDS), over the ground"},
+	"police_post": {"at": [537.66, 311.23], "face": [549.34, 324.33], "note": "Street door outside Kenya Police Nyanza Headquarters (services.json house [528, 300]), clear of building footprint"},
+	"bay_buoy_1": {"at": [-915.0, 456.0], "face": [-945.0, 520.0], "note": "Deep water (-3.5 m, 34.4 m west of pier 2 tip, 157.1 m from buildings)"},
+	"bay_buoy_2": {"at": [-945.0, 520.0], "face": [-970.0, 600.0], "note": "Deep water (-3.5 m, 92.6 m from piers, 186.5 m from buildings)"},
+	"island_channel": {"at": [-970.0, 600.0], "face": [-858.0, 456.0], "note": "Deep open water (-3.5 m, 171.4 m from piers, 236.7 m from buildings; no island mesh exists in Kisumu city_map.json)"}
+}

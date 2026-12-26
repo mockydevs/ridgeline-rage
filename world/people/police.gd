@@ -535,6 +535,8 @@ func _go(officer: Officer, delta: float) -> int:
 		return 0
 	if officer.brawl != null:
 		officer.brawl.step(delta)
+		if officer.brawl == null: # the hit stood the police down
+			return 0
 		if not officer.brawl.over:
 			one.step(delta, officer.brawl.wish(), null, officer.brawl.face())
 			return 0

@@ -388,6 +388,8 @@ func _begin_rescue() -> void:
 	if crew[1 - near].helps != null:
 		return
 	for medic: Medic in crew:
+		if town != null and medic.patient != null and medic.patient != who:
+			town.attended.erase(medic.patient)
 		medic.patient = who
 	rescue = Rescue.new()
 	add_child(rescue)
@@ -413,11 +415,7 @@ func gone(one: Reaction) -> void:
 	one.placed()
 	_lain.erase(one)
 	if town != null and one in town.reactions:
-		var n: int = town.reactions.find(one)
-		town._taken.erase(town._at[n])
-		town._at[n] = -1
-		one.person.visible = false
-		one.person.process_mode = Node.PROCESS_MODE_DISABLED
+		town.let_go(town.reactions.find(one))
 	elif passers != null and one in passers._reactions:
 		var walker: int = passers._used[passers._reactions.find(one)]
 		if walker >= 0:
