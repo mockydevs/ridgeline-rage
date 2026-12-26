@@ -746,7 +746,7 @@ func show_blocks() -> void:
 		var floors: float = float(building["floors"])
 		var inside: float = floor_of(index)
 		var roof: float = inside + FLOOR * floors
-		var fitted: bool = id == &"kisumu" and trades and ShopKit.serves(building,ring[front],ring[(front+1)%ring.size()])
+		var fitted: bool = id == &"kisumu" and trades and door >= 0 and ShopKit.serves(building, ring[door], ring[(door + 1) % ring.size()])
 		if fitted:
 			inside = floor_of(index)
 			roof = inside + ShopKit.GROUND + FLOOR * (floors - 1.0)
@@ -777,7 +777,7 @@ func show_blocks() -> void:
 			for corner: Vector3 in [Vector3(b.x, top, b.y), Vector3(a.x, top, a.y), Vector3(a.x, low - 0.3, a.y),
 					Vector3(b.x, top, b.y), Vector3(a.x, low - 0.3, a.y), Vector3(b.x, low - 0.3, b.y)]:
 				walls.set_uv(Vector2(gone + (long if corner.x == b.x and corner.z == b.y else 0.0), corner.y - inside))
-				if fitted and i == front:
+				if fitted and i == door:
 					shop_planes.append(corner)
 					distant.set_normal(Vector3(b.y-a.y,0,a.x-b.x).normalized())
 					distant.set_color(ShopKit.distant_colour(number))
