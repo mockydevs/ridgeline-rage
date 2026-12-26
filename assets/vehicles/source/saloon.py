@@ -634,8 +634,8 @@ def lens_unit(m, b, view, x, y, radius, side):
 # the lamps' outlines: front view and back view, (x, y), the right one
 HEAD_UP = [(0.345, 0.698), (0.55, 0.727), (0.73, 0.747), (0.845, 0.752)]
 HEAD_LOW = [(0.385, 0.644), (0.58, 0.646), (0.73, 0.670), (0.845, 0.732)]
-TAIL_UP = [(0.345, 0.985), (0.56, 1.000), (0.76, 0.999), (0.885, 0.978)]
-TAIL_LOW = [(0.385, 0.912), (0.56, 0.898), (0.74, 0.894), (0.885, 0.928)]
+TAIL_UP = [(0.345, 0.985), (0.56, 1.000), (0.76, 0.999), (0.862, 0.976)]
+TAIL_LOW = [(0.385, 0.912), (0.56, 0.898), (0.74, 0.894), (0.862, 0.928)]
 
 GRILLE = [(-0.318, 0.665), (0.318, 0.665), (0.405, 0.622), (0.300, 0.550), (-0.300, 0.550), (-0.405, 0.622)]
 INTAKE = [(-0.505, 0.390), (0.505, 0.390), (0.575, 0.345), (0.455, 0.262), (-0.455, 0.262), (-0.575, 0.345)]
@@ -657,11 +657,18 @@ def cover(b, view, upper, lower):
 def covers_mesh(mesh_type):
     m = mesh_type()
     for rows in COVERS:
-        for a, c in zip(rows, rows[1:]):
-            for i in range(len(a) - 1):
-                quad = [a[i], a[i + 1], c[i + 1], c[i]]
-                n = sum((q[1] for q in quad), V(0, 0, 0)).normalized()
-                m.quad(*[q[0] + q[1] * 0.004 for q in quad], "lens", lambda p, cc, nn: (0.0, 0.0), out=n)
+        high, long = len(rows) - 1, len(rows[0]) - 1
+
+        def lift(j, i):
+            dome = math.sin(math.pi * j / high) * min(1.0, 3.0 * math.sin(math.pi * (i + 0.4) / (long + 0.8)))
+            p, n = rows[j][i]
+            return p + n * (0.003 + 0.013 * dome)
+
+        for j in range(high):
+            for i in range(long):
+                quad = [(j, i), (j, i + 1), (j + 1, i + 1), (j + 1, i)]
+                n = sum((rows[a][c][1] for a, c in quad), V(0, 0, 0)).normalized()
+                m.quad(*[lift(a, c) for a, c in quad], "lens", lambda p, cc, nn: (0.0, 0.0), out=n)
     return m
 
 
@@ -702,6 +709,8 @@ def front(m, b):
         lens_unit(m, b, "front", 0.662, 0.689, 0.026, side)
     b.line("front", [(0.62, 0.654), (0.73, 0.676), (0.805, 0.712)], 0.011, "turn", 0.008)
 
+    for edge, by in ((HEAD_UP, -0.008), (HEAD_LOW, 0.008)):
+        b.line("front", [(x, y + by) for x, y in edge], 0.004, "alloy", 0.006)
     b.line("front", closed(grown(GRILLE, 0.008)), 0.009, "alloy", 0.003, sides=(1,))
     b.line("front", closed(grown(INTAKE, 0.007)), 0.006, "gunmetal", 0.003, sides=(1,))
     for y, half_ in ((0.580, 0.335), (0.610, 0.378), (0.640, 0.370)):
@@ -722,7 +731,7 @@ def rear(m, b):
 
     b.recess("back", [lamp], 0.024, "gloss", "gloss", sides=(1, -1), straight=False)
     for side in (1, -1):
-        b.cut_many("side", [[(2.03, 0.964), (2.34, 0.992), (2.34, 0.912), (2.17, 0.915)]], "light_brake", side)
+        b.cut_many("side", [[(2.05, 0.948), (2.36, 0.992), (2.36, 0.912)]], "light_brake", side)
     b.recess("back", [PLATE_WELL], 0.022, "paint", "paint")
     b.recess("back", [[(-0.33, 0.958), (0.33, 0.958), (0.33, 0.992), (-0.33, 0.992)]], 0.012, "gloss", "gloss")
     # the dark lower part of the bumper
@@ -735,6 +744,8 @@ def rear(m, b):
     b.line("back", [(0.375, 0.972), (0.56, 0.984), (0.76, 0.982), (0.865, 0.968)], 0.016, "light_brake", 0.007)
     b.line("back", [(0.405, 0.924), (0.56, 0.914), (0.74, 0.911), (0.860, 0.932)], 0.016, "light_brake", 0.007)
     b.line("back", [(0.62, 0.947), (0.83, 0.950)], 0.013, "turn", 0.007)
+    for edge, by in ((TAIL_UP, -0.009), (TAIL_LOW, 0.009)):
+        b.line("back", [(x, y + by) for x, y in edge], 0.004, "alloy", 0.006)
     b.line("back", [(-0.315, 0.975), (0.0, 0.977), (0.315, 0.975)], 0.008, "light_brake", 0.005, sides=(1,))
     b.line("back", [(-0.56, 0.528), (0.0, 0.528), (0.56, 0.528)], 0.009, "alloy", 0.004, sides=(1,))
     b.line("back", [(0.66, 0.578), (0.80, 0.584)], 0.022, "light_brake", 0.005)
