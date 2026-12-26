@@ -161,6 +161,7 @@ var _spoken_to: int = -1
 var _pair: Array[Together] = []
 var _goods: PierGoods # goes with the map
 var _outside: Townsfolk ## the people on the pier while the player is in the club
+var _rested: Dictionary = {} # Node -> its process mode, of what rests while the player is in Taa Nane
 var _club_front: Node3D
 var _hour: StringName = TimeOfDay.DAY ## what the player has waited for
 var _beach: BeachClub ## the open-air club on the shore, where there is one
@@ -1387,14 +1388,25 @@ func _out_of_club() -> void:
 	_camera.environment = null
 
 
-## Nothing outside is seen or lights the room while the player is in the club.
+## Nothing outside is seen or lights the room while the player is in the club, and the town rests:
+## it goes on from where it was when they come out.
 func _show_lake(on: bool) -> void:
-	for thing: Node3D in [map, _fishers, life, _outside if not on else folk, hire, taxi, _club_front, _beach]:
+	var pier: Townsfolk = folk if on else _outside
+	for thing: Node3D in [map, _fishers, life, pier, hire, taxi, _club_front, _beach]:
 		thing.visible = on
-	_club_front.process_mode = Node.PROCESS_MODE_INHERIT if on else Node.PROCESS_MODE_DISABLED
-	_beach.process_mode = _club_front.process_mode
 	if on:
-		town.gather(walker.global_position, true)
+		for node: Node in _rested:
+			if is_instance_valid(node):
+				node.process_mode = _rested[node]
+		_rested.clear()
+		return
+	var still: Array[Node] = [_club_front, _beach, pier, town, police, medics, passers, accident, streets()]
+	for crew: Pursuit.Crewed in police.pursuit.boats:
+		still.append(crew.boat)
+	for node: Node in still:
+		if node != null:
+			_rested[node] = node.process_mode
+			node.process_mode = Node.PROCESS_MODE_DISABLED
 
 
 ## The club on the shore has no door: who walks down its steps is in it, and who walks away has left.
@@ -2446,7 +2458,7 @@ func _bleed(delta: float) -> void:
 
 ## The hands go up while somebody holds a fist or a panga over the player, unless they run or fight.
 func _be_threatened() -> void:
-	var who: Person = town.asking() if town != null else null
+	var who: Person = town.asking() if town != null and not _inside() else null
 	var scared: bool = who != null and walker.wish.length() < 0.1 and _squares <= 0.0 and walker.gait_now() < 0.6 and Loot.of(walker.person) == null and Snack.of(walker.person) == null
 	if scared:
 		HandsUp.raise(walker.person)

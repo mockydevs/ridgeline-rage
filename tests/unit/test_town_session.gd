@@ -273,3 +273,31 @@ func test_bleeding_ends_a_dance_and_a_talk() -> void:
 	await physics_steps(3)
 	check(lake.talk == null, "and the talk")
 	await _home(lake)
+
+
+func test_the_town_rests_while_the_player_is_in_the_club() -> void:
+	var lake: LakeSession = await _lake()
+	var door: Transform3D = LakeSession.club_door()
+	lake.walker.place(door * Vector3(0.0, 0.1, -1.6), door.basis.z)
+	await physics_steps(120)
+	var before: int = lake.town.people.size() - lake.town._at.count(-1)
+	lake.town.mug(_somebody(lake))
+	lake.town.mugger.does = Mugger.Does.DEMANDS
+	lake.police.hunted = true
+	lake.police.alarm.raise(0, 4)
+	await lake._enter_club()
+	await physics_steps(90)
+	for one: Node in [lake.town, lake.police, lake.medics, lake.passers, lake.accident, lake._outside]:
+		check(not one.can_process(), "%s rests" % one.get_script().get_global_name())
+	check(HandsUp.of(lake.walker.person) == null, "nobody outside threatens who is inside")
+	lake._start_talking(0)
+	check(lake.talk != null, "one talks in peace")
+	lake._box.close()
+	lake.talk = null
+	lake.mode = LakeSession.Mode.WALK
+	await lake._leave_club()
+	await physics_steps(90)
+	check(lake.town.can_process() and lake.police.can_process() and lake.medics.can_process() and lake.passers.can_process() and lake.accident.can_process(), "and goes on")
+	var after: int = lake.town.people.size() - lake.town._at.count(-1)
+	check(absi(after - before) <= 2 and before > 3, "the same people are there: %d, then %d" % [before, after])
+	check(lake.police.hunted and lake.police.alarm.level > 0, "still wanted")
