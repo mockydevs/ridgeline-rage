@@ -301,3 +301,36 @@ func test_the_town_rests_while_the_player_is_in_the_club() -> void:
 	var after: int = lake.town.people.size() - lake.town._at.count(-1)
 	check(absi(after - before) <= 2 and before > 3, "the same people are there: %d, then %d" % [before, after])
 	check(lake.police.hunted and lake.police.alarm.level > 0, "still wanted")
+
+
+func test_the_prompt_is_looked_up_ten_times_a_second() -> void:
+	var lake: LakeSession = await _lake()
+	lake.set_process(false)
+	lake._process(0.2)
+	var was: String = lake._prompt.text
+	lake.walker.place(Landings.berth(lake.place, "taxi").origin * Vector3(1.0, 0.0, 1.0) + Vector3.UP, Vector3.FORWARD)
+	lake.walker.global_position = lake.taxi.global_position + lake.taxi.global_basis.x * 2.0
+	check(not lake.offer().is_empty() and lake.offer()[1] != was, "something else is offered here")
+	lake._process(0.01)
+	check(lake._prompt.text == was, "not in every frame")
+	lake._process(0.1)
+	check(lake._prompt.text == lake.offer()[1], "but soon")
+	lake._prompt.text = "old"
+	lake.wish.act = true
+	lake._physics_process(1.0 / 120.0)
+	lake._process(0.001)
+	check(lake._prompt.text != "old" and not lake.choices.is_empty(), "and at once on the key, which looks for itself")
+
+
+func test_hulls_only_where_the_lake_is_seen() -> void:
+	var lake: LakeSession = await _lake()
+	var water := (lake.map.get_node("Lake") as MeshInstance3D).material_override as ShaderMaterial
+	await lake._enter_club()
+	water.set_shader_parameter(&"boat_count", -1)
+	await tree.process_frame
+	await tree.process_frame
+	check(water.get_shader_parameter(&"boat_count") == -1, "not from inside")
+	await lake._leave_club()
+	await tree.process_frame
+	await tree.process_frame
+	check(water.get_shader_parameter(&"boat_count") > 1, "again outside")

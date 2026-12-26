@@ -33,6 +33,7 @@ const CARE: int = 200 ## shillings, for being fished out
 const DOCTOR: Dictionary = {"public": 100, "private": 400} ## shillings to be made whole at once; made up for the game
 const DOOR: float = 3.6 ## m
 const MESSAGE_S: float = 5.0
+const PROMPTS: float = 0.1 ## s between two looks at what F would do
 const LOOK_SPEED: float = 0.0032 ## rad a pixel
 const CLUB_AT: StringName = &"kisumu"
 const CLUB_STANDS := Vector3(-722.65, 7.74, 517.72)
@@ -170,6 +171,7 @@ var _partners: Array[Dancer] = [] ## the player and who dances with them
 var _talk_ends: float = 0.0
 var _message_left: float = 0.0
 var _prompt: Label
+var _prompt_left: float = 0.0 # s until the words are looked up again
 var _status: Label
 var _help: Label
 var _help_fade: KeysFade
@@ -1819,6 +1821,8 @@ func _physics_process(delta: float) -> void:
 		return
 	if sampling:
 		_sample()
+	if wish.act or wish.pick > 0:
+		_prompt_left = 0.0 # the words are anew at once
 	if not choices.is_empty() and wish.pick > 0:
 		choose(wish.pick)
 	elif wish.act:
@@ -2636,7 +2640,8 @@ func _process(delta: float) -> void:
 	_wanted.text = "Wanted  " + "★".repeat(police.alarm.level) + "☆".repeat(Alarm.MOST - police.alarm.level)
 	if mode != Mode.ROAD:
 		_place_camera(delta)
-	_open_hulls()
+	if map.visible:
+		_open_hulls()
 	_throw_water()
 	if _message_left > 0.0:
 		_message_left -= delta
@@ -2650,6 +2655,20 @@ func _process(delta: float) -> void:
 	walker.person.set_hurt(clampf(1.0 - (vitals.health + _bruises) / Vitals.FULL, 0.0, 1.0) if Wound.shown else 0.0)
 	_bar.color = Color(0.75, 0.15, 0.1).lerp(Color(0.25, 0.65, 0.25), vitals.health / Vitals.FULL)
 	(_bar.get_parent() as Control).visible = vitals.health < Vitals.FULL or life.hunting() != &""
+	_prompt_left -= delta
+	if _prompt_left <= 0.0:
+		_prompt_left = PROMPTS
+		_show_prompt()
+	var boat: Boat = hire if mode == Mode.DRIVE else (taxi if mode == Mode.RIDE else null)
+	_status.text = "%d shillings" % money
+	if boat != null:
+		_status.text += "\n%d km/h" % roundi(boat.linear_velocity.length() * 3.6)
+	if aboard:
+		_status.text += "\n%d passengers for %s" % [fares.size(), Landings.title(fares_to)]
+
+
+## What F would do now, in words. Only for the eye: act() looks for itself.
+func _show_prompt() -> void:
 	var words: Array = offer()
 	if not choices.is_empty():
 		var lines: PackedStringArray = ["Where to?"]
@@ -2659,12 +2678,6 @@ func _process(delta: float) -> void:
 		_prompt.text = "\n".join(lines)
 	else:
 		_prompt.text = words[1] if not words.is_empty() else ""
-	var boat: Boat = hire if mode == Mode.DRIVE else (taxi if mode == Mode.RIDE else null)
-	_status.text = "%d shillings" % money
-	if boat != null:
-		_status.text += "\n%d km/h" % roundi(boat.linear_velocity.length() * 3.6)
-	if aboard:
-		_status.text += "\n%d passengers for %s" % [fares.size(), Landings.title(fares_to)]
 
 
 func _place_camera(delta: float) -> void:
