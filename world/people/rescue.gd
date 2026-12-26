@@ -89,10 +89,15 @@ func stop() -> void:
 	kneels.one.sidles = false
 	_drop_helps()
 	_take_bag(false)
-	if patient != null and is_instance_valid(patient.person) and patient.person.taken and stage >= Stage.LIFTS and (patient.tumble == null or not patient.tumble.is_down()):
+	var in_ambulance: bool = stage >= Stage.IN
+	if patient != null and is_instance_valid(patient.person) and patient.person.taken and stage >= Stage.LIFTS:
 		patient.person.taken = false
 		patient.person.set_process(true)
-		medics.gone(patient)
+		if in_ambulance:
+			medics.gone(patient)
+		elif patient.tumble != null and patient.person.is_inside_tree():
+			# mood is already DOWN, so knock() would return early.
+			patient.tumble.fall(Vector3.ZERO, Vector3.ZERO)
 	if car != null and is_instance_valid(car):
 		car.open_back(0.0, 0.0)
 	_leave_seat()
@@ -159,7 +164,8 @@ func step(delta: float) -> void:
 			var there: bool = _line_up(pushes, _end(_middle), _ahead, delta)
 			if there and _cared:
 				_take_up()
-				_next(Stage.LIFTS)
+				if stage != Stage.DONE:
+					_next(Stage.LIFTS)
 		Stage.LIFTS:
 			_lift(delta)
 		Stage.RETURNS:
@@ -410,12 +416,13 @@ func _push_to(to: Vector3, pace: float, near: float, delta: float) -> bool:
 	if Errand.flat(to, here) < near:
 		one.step(delta, -pushes.person.global_basis.z * 0.3, null)
 		return true
-	if _is_blocked() and _waited < PATIENT:
+	var others: PackedVector3Array = _others()
+	if _is_blocked(others) and _waited < PATIENT:
 		_waited += delta
 		one.step(delta, Vector3.ZERO, null)
 		return false
 	_waited = maxf(_waited - delta * 0.5, 0.0)
-	to = _round(here, to)
+	to = _round(here, to, others)
 	if not aboard and Errand.flat(stretcher.global_position, _middle if _middle != Vector3.ZERO else patient.person.global_position) < 2.6:
 		pace = minf(pace, GENTLE)
 	var wish: Vector3 = medics.towards(pushes, to, pace, delta, 1.0)
@@ -443,7 +450,7 @@ func _others() -> PackedVector3Array:
 
 ## The way there, or first to a place on the bow round whoever is in between. Who lies there and who
 ## kneels beside them count as one.
-func _round(here: Vector3, to: Vector3) -> Vector3:
+func _round(here: Vector3, to: Vector3, others: PackedVector3Array) -> Vector3:
 	var best: Vector3 = to
 	var first: float = INF
 	if not aboard:
@@ -451,7 +458,7 @@ func _round(here: Vector3, to: Vector3) -> Vector3:
 		best = _bow(middle, KEEPS + 0.55, here, to)
 		if best != to:
 			first = Errand.flat(middle, here) - 0.5
-	for at: Vector3 in _others():
+	for at: Vector3 in others:
 		var far: float = Errand.flat(at, here)
 		var by: Vector3 = _bow(at, KEEPS, here, to)
 		if by != to and far < first:
@@ -472,11 +479,11 @@ static func _bow(at: Vector3, wide: float, here: Vector3, to: Vector3) -> Vector
 
 
 ## Whether somebody stands right before the stretcher, or before whoever pushes it.
-func _is_blocked() -> bool:
+func _is_blocked(others: PackedVector3Array) -> bool:
 	if not _held:
 		return false
 	var mine: Transform3D = stretcher.global_transform.affine_inverse()
-	for at: Vector3 in _others():
+	for at: Vector3 in others:
 		var here: Vector3 = mine * at
 		if absf(here.x) < Stretcher.WIDE * 0.5 + 0.22 and here.z < 0.0 and here.z > -Stretcher.LONG * 0.5 - BUMPS:
 			return true
@@ -643,6 +650,9 @@ func _take_up() -> void:
 	_drop_helps()
 	var person: Person = patient.person
 	var skeleton: Skeleton3D = person._skeleton
+	if patient.tumble == null:
+		stop()
+		return
 	var tumble: Tumble = patient.tumble
 	_ground = Stretcher.lies(_head, _middle)
 	_from = tumble._player.rebase(RiderMotionPlayer.capture_pose(skeleton), skeleton, (_ground * skeleton.transform).affine_inverse() * skeleton.global_transform)
