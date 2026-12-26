@@ -29,6 +29,8 @@ var vehicle: StringName = MOTORBIKE
 var car_view: int = 0 ## DriveSession.View last chosen
 var traffic: StringName = &"busy" ## one of Traffic.LEVELS
 var best_run: int = 0 ## RoadPoints
+var trip_to: StringName = &"" ## where the player is travelling to in the open world; empty for nowhere
+var trip_mode: Route.Mode = Route.Mode.FASTEST ## the roads chosen for it
 var place: StringName = &"" ## where in the open world the player was last; empty before the first journey
 var has_ridden_choice: bool = false ## false until a map has been chosen: a menu then offers its own
 ## Where this profile was loaded from. Empty for one made in code, which screens then do not save.
@@ -87,6 +89,8 @@ func _to_data() -> Dictionary:
 			"rider": _clean(rider, 0), "builds": saved, "names": names.to_dict()}
 	if place != &"":
 		data["place"] = String(place)
+	if trip_to != &"":
+		data["trip"] = {"to": String(trip_to), "mode": int(trip_mode)}
 	if has_ridden_choice:
 		data["map"] = String(map)
 		data["mode"] = String(mode)
@@ -118,6 +122,14 @@ func _apply(data: Dictionary) -> void:
 	var last: Variant = data.get("place")
 	if last is String and last.length() <= MAX_TEXT and Journeys.known(StringName(last)):
 		place = StringName(last)
+	var trip: Variant = data.get("trip")
+	if trip is Dictionary:
+		var goal: Variant = (trip as Dictionary).get("to")
+		var how: Variant = (trip as Dictionary).get("mode")
+		if goal is String and goal.length() <= MAX_TEXT and Journeys.known(StringName(goal)):
+			trip_to = StringName(goal)
+			if (how is float or how is int) and int(how) in Route.Mode.values():
+				trip_mode = int(how) as Route.Mode
 	var ridden: Variant = data.get("map")
 	if ridden is String and ridden.length() <= MAX_TEXT and MapCatalog.info(StringName(ridden)) != null:
 		map = StringName(ridden)

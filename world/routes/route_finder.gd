@@ -18,6 +18,10 @@ var kind_speed_mps: Dictionary = {
 	&"unclassified": 10.5,
 	&"high_street": 11.5,
 	&"street": 8.0,
+	&"residential": 8.0,
+	&"service": 7.0,
+	&"track": 6.5,
+	&"trail": 5.0,
 	&"alley": 4.8,
 }
 var default_speed_mps: float = 12.0
@@ -39,6 +43,9 @@ var tarmac_kinds: Dictionary = {
 ## Scenic mode reduces effective cost by up to scenic_bonus on high-scenic stretches (0..0.8).
 var scenic_bonus: float = 0.55
 
+## Off-road mode: how much longer a second on tarmac counts, so that dirt is worth a long way round.
+var off_road_tarmac: float = 6.0
+
 ## U-turn and one-way rules.
 var allow_dead_end_turnbacks: bool = true ## RoadNet turnback bulbs at dead ends
 var allow_junction_u_turns: bool = false ## U-turn from a road lane end onto its twin at degree >= 2
@@ -49,6 +56,10 @@ var allow_junction_u_turn_kinds: Dictionary = {
 	&"high_street": false,
 	&"street": true,
 	&"alley": true,
+	&"residential": true,
+	&"service": true,
+	&"track": true,
+	&"trail": true,
 }
 var allow_mid_road_u_turn: Dictionary = {
 	&"trunk": false,
@@ -57,6 +68,10 @@ var allow_mid_road_u_turn: Dictionary = {
 	&"high_street": false,
 	&"street": true,
 	&"alley": true,
+	&"residential": true,
+	&"service": true,
+	&"track": true,
+	&"trail": true,
 }
 var mid_road_u_turn_penalty_s: float = 12.0 ## s added for turning around mid-road
 var junction_u_turn_penalty_s: float = 8.0 ## s added for a U-turn at a junction
@@ -75,10 +90,12 @@ var _cum_dist: Array[PackedFloat64Array] = []
 var _cum_time: Array[PackedFloat64Array] = []
 var _cum_cost_fastest: Array[PackedFloat64Array] = []
 var _cum_cost_scenic: Array[PackedFloat64Array] = []
+var _cum_cost_off_road: Array[PackedFloat64Array] = []
 var _lane_dist: PackedFloat64Array = PackedFloat64Array()
 var _lane_time: PackedFloat64Array = PackedFloat64Array()
 var _lane_cost_fastest: PackedFloat64Array = PackedFloat64Array()
 var _lane_cost_scenic: PackedFloat64Array = PackedFloat64Array()
+var _lane_cost_off_road: PackedFloat64Array = PackedFloat64Array()
 var _lane_tarmac: PackedByteArray = PackedByteArray()
 var _lane_scenic: PackedFloat32Array = PackedFloat32Array()
 var _lane_end_x: PackedFloat64Array = PackedFloat64Array()
@@ -146,10 +163,12 @@ func rebuild_costs() -> void:
 	_cum_time.clear()
 	_cum_cost_fastest.clear()
 	_cum_cost_scenic.clear()
+	_cum_cost_off_road.clear()
 	_lane_dist.resize(_lane_count)
 	_lane_time.resize(_lane_count)
 	_lane_cost_fastest.resize(_lane_count)
 	_lane_cost_scenic.resize(_lane_count)
+	_lane_cost_off_road.resize(_lane_count)
 	_lane_tarmac.resize(_lane_count)
 	_lane_scenic.resize(_lane_count)
 	_lane_end_x.resize(_lane_count)
@@ -243,10 +262,16 @@ func rebuild_costs() -> void:
 		_cum_time.append(c_time)
 		_cum_cost_fastest.append(c_fast)
 		_cum_cost_scenic.append(c_scen)
+		var weight: float = off_road_tarmac if bool(tarmac_kinds.get(lane.kind, false)) else 1.0
+		var c_off: PackedFloat64Array = c_time.duplicate()
+		for k: int in n:
+			c_off[k] *= weight
+		_cum_cost_off_road.append(c_off)
 		_lane_dist[i] = d_acc
 		_lane_time[i] = t_acc
 		_lane_cost_fastest[i] = t_acc
 		_lane_cost_scenic[i] = s_acc
+		_lane_cost_off_road[i] = t_acc * weight
 		_lane_tarmac[i] = 1 if bool(tarmac_kinds.get(lane.kind, false)) else 0
 		_lane_scenic[i] = (scen_sum / d_acc) if d_acc > 0.001 else (override_val if has_override else kind_bonus)
 		_lane_is_turnback[i] = 1 if lane.turnback else 0
@@ -651,7 +676,12 @@ func _opposite_s(lane_id: int, s: float) -> float:
 
 
 func _lane_cost(lane_id: int, mode: Route.Mode) -> float:
-	return _lane_cost_scenic[lane_id] if mode == Route.Mode.SCENIC else _lane_cost_fastest[lane_id]
+	match mode:
+		Route.Mode.SCENIC:
+			return _lane_cost_scenic[lane_id]
+		Route.Mode.OFF_ROAD:
+			return _lane_cost_off_road[lane_id]
+	return _lane_cost_fastest[lane_id]
 
 
 func _seg_val(arr: PackedFloat64Array, lane: RoadNet.Lane, s: float) -> float:
@@ -667,7 +697,11 @@ func _seg_cost(lane_id: int, s0: float, s1: float, mode: Route.Mode) -> float:
 	if s1 <= s0:
 		return 0.0
 	var lane: RoadNet.Lane = net.lanes[lane_id]
-	var arr: PackedFloat64Array = _cum_cost_scenic[lane_id] if mode == Route.Mode.SCENIC else _cum_cost_fastest[lane_id]
+	var arr: PackedFloat64Array = _cum_cost_fastest[lane_id]
+	if mode == Route.Mode.SCENIC:
+		arr = _cum_cost_scenic[lane_id]
+	elif mode == Route.Mode.OFF_ROAD:
+		arr = _cum_cost_off_road[lane_id]
 	return maxf(_seg_val(arr, lane, s1) - _seg_val(arr, lane, s0), 0.0)
 
 

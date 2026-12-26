@@ -9,20 +9,31 @@ const REACH: float = 110.0 ## m to either side of the road's end that still coun
 const EDGE: float = 45.0 ## m inside the map's edge: well before the sessions turn anybody round
 const INWARD: float = 150.0 ## m along the road from its end, where one arrives
 const LANE: float = 1.9 ## m left of the middle: Kenya drives on the left
+const FOOT: float = 230.0 ## m of height below which somebody at Mai Mahiu is at the foot of the escarpment
 const START: StringName = &"mai_mahiu"
 
-## by: the way by which one arrives.
+## by: the way by which one arrives. side: the part of the place it leaves from, where a place has parts.
 const WAYS: Dictionary = {
-	&"mai_mahiu_west": {"from": &"mai_mahiu", "end": Vector2(-2047.0, 490.0), "to": &"kisumu", "by": &"kisumu_road",
+	&"mai_mahiu_west": {"from": &"mai_mahiu", "end": Vector2(-2047.0, 490.0), "side": &"low", "to": &"kisumu", "by": &"kisumu_road",
 		"road": "The road to Narok and Kisumu", "km": 290},
-	&"mai_mahiu_north": {"from": &"mai_mahiu", "end": Vector2(1658.0, -2048.0), "to": &"hells_gate", "by": &"hells_gate_east",
+	&"mai_mahiu_north": {"from": &"mai_mahiu", "end": Vector2(1658.0, -2048.0), "side": &"high", "to": &"hells_gate", "by": &"hells_gate_east",
 		"road": "The highway to Naivasha and Hell's Gate", "km": 50},
-	&"mai_mahiu_east": {"from": &"mai_mahiu", "end": Vector2(2047.0, 40.0), "to": &"nairobi_park", "by": &"nairobi_park_gate",
+	&"mai_mahiu_east": {"from": &"mai_mahiu", "end": Vector2(2047.0, 40.0), "side": &"high", "to": &"nairobi_park", "by": &"nairobi_park_gate",
 		"road": "The highway to Nairobi and its national park", "km": 65},
+	# From the top of the escarpment to its foot and back: round by the highway, or down the trail and by the village road.
+	# led: only for those whose journey goes that way; everybody else takes the other way that leaves there.
+	&"mai_mahiu_down": {"from": &"mai_mahiu", "end": Vector2(2047.0, 40.0), "side": &"high", "led": true, "dirt": false, "to": &"mai_mahiu", "by": &"mai_mahiu_foot",
+		"road": "The highway down the escarpment", "km": 22},
+	&"mai_mahiu_foot": {"from": &"mai_mahiu", "end": Vector2(-1021.5, 2047.0), "side": &"low", "dirt": false, "to": &"mai_mahiu", "by": &"mai_mahiu_down",
+		"road": "The highway up the escarpment", "km": 22},
+	&"mai_mahiu_village": {"from": &"mai_mahiu", "end": Vector2(-736.4, 2047.0), "side": &"high", "dirt": true, "to": &"mai_mahiu", "by": &"mai_mahiu_climb",
+		"road": "The village road down to the highway", "km": 3},
+	&"mai_mahiu_climb": {"from": &"mai_mahiu", "end": Vector2(-1021.5, 2047.0), "side": &"low", "led": true, "dirt": true, "to": &"mai_mahiu", "by": &"mai_mahiu_village",
+		"road": "The village road up to the trail", "km": 3},
 	# One comes in short of the gate, so that it stands ahead.
 	&"nairobi_park_gate": {"from": &"nairobi_park", "end": Vector2(2047.0, -596.0), "inward": 70.0, "to": &"mai_mahiu", "by": &"mai_mahiu_east",
 		"road": "The highway to Limuru and Mai Mahiu", "km": 65},
-	&"hells_gate_east": {"from": &"hells_gate", "end": Vector2(2047.0, -809.0), "to": &"mai_mahiu", "by": &"mai_mahiu_north",
+	&"hells_gate_east": {"from": &"hells_gate", "end": Vector2(2047.0, -809.0), "inward": 80.0, "to": &"mai_mahiu", "by": &"mai_mahiu_north",
 		"road": "The road to Naivasha and the escarpment", "km": 50},
 	# A dual carriageway: one comes in on the other side of it, from the first point of "in" towards the second.
 	&"kisumu_road": {"from": &"kisumu", "end": Vector2(1024.0, 371.0), "in": [Vector2(947.5, 293.0), Vector2(924.4, 265.0)], "to": &"mai_mahiu", "by": &"mai_mahiu_west",
@@ -31,6 +42,81 @@ const WAYS: Dictionary = {
 const TITLES: Dictionary = {&"mai_mahiu": "Mai Mahiu", &"hells_gate": "Hell's Gate", &"nairobi_park": "Nairobi National Park",
 	&"kisumu": "Kisumu",
 	&"homa_bay": "Homa Bay", &"mbita": "Mbita"}
+
+## Longitude and latitude, for the map of the country.
+const WHERE: Dictionary = {&"mai_mahiu": Vector2(36.59, -0.98), &"hells_gate": Vector2(36.31, -0.90), &"nairobi_park": Vector2(36.80, -1.35),
+	&"kisumu": Vector2(34.75, -0.10), &"homa_bay": Vector2(34.46, -0.52), &"mbita": Vector2(34.21, -0.42)}
+## Places still being made: shown on the map of the country, but nobody can go there yet.
+const COMING: Dictionary = {"Naivasha": Vector2(36.37, -0.72), "Longonot": Vector2(36.45, -0.91), "Magadi": Vector2(36.28, -1.88),
+	"Ngong Hills": Vector2(36.64, -1.39), "Karura": Vector2(36.83, -1.24), "Kericho": Vector2(35.28, -0.37)}
+const HARBOUR: StringName = &"kisumu" ## where the boats to the places without a road leave
+
+
+## Whether only boats go there.
+static func by_boat(place: StringName) -> bool:
+	return known(place) and not WAYS.values().any(func(way: Dictionary) -> bool: return way["to"] == place)
+
+
+## The part of a place that somebody there is in. At Mai Mahiu the highway goes round outside the map between
+## the top of the escarpment and its foot.
+static func side_of(place: StringName, at: Vector3) -> StringName:
+	return (&"low" if at.y < FOOT else &"high") if place == &"mai_mahiu" else &""
+
+
+## The part of a place where one arrives by a way of that place.
+static func side_at(way: StringName) -> StringName:
+	return WAYS[way].get("side", &"")
+
+
+## The ways to take one after the other to get to a place; empty when there is no road.
+static func plan(from: StringName, to: StringName, side: StringName = &"", mode: Route.Mode = Route.Mode.FASTEST) -> Array[StringName]:
+	var none: Array[StringName] = []
+	if from == to:
+		return none
+	if side == &"" and from == &"mai_mahiu":
+		side = &"high"
+	var start: Array = [from, side]
+	var far: Dictionary = {start: 0}
+	var by: Dictionary = {} # [place, side] -> the way that leads there
+	var open: Array = [start]
+	while not open.is_empty():
+		open.sort_custom(func(a: Array, b: Array) -> bool: return far[a] < far[b])
+		var here: Array = open.pop_front()
+		if here[0] == to:
+			var ways: Array[StringName] = []
+			while here != start:
+				var last: StringName = by[here]
+				ways.push_front(last)
+				here = [WAYS[last]["from"], side_at(last)]
+			return ways
+		for way: StringName in WAYS:
+			if WAYS[way]["from"] != here[0] or side_at(way) != here[1]:
+				continue
+			var next: Array = [WAYS[way]["to"], side_at(WAYS[way]["by"])]
+			var cost: int = far[here] + _dear(way, mode)
+			if not far.has(next) or cost < far[next]:
+				far[next] = cost
+				by[next] = way
+				if not open.has(next):
+					open.append(next)
+	return none
+
+
+## The kilometres of a way as they count for a choice of roads.
+static func _dear(way: StringName, mode: Route.Mode) -> int:
+	var km: int = WAYS[way]["km"]
+	if not WAYS[way].has("dirt"):
+		return km
+	if mode == Route.Mode.OFF_ROAD:
+		return km if WAYS[way]["dirt"] else km + 500
+	return km + 500 if WAYS[way]["dirt"] else km
+
+
+static func km_of(ways: Array[StringName]) -> int:
+	var km: int = 0
+	for way: StringName in ways:
+		km += int(WAYS[way]["km"])
+	return km
 
 
 static func known(place: StringName) -> bool:
@@ -50,13 +136,16 @@ static func by_the_lake(place: StringName) -> bool:
 static func ahead(place: StringName, at: Vector3, velocity: Vector3) -> StringName:
 	var flat := Vector2(at.x, at.z)
 	var going := Vector2(velocity.x, velocity.z)
+	var best: StringName = &""
+	var least: float = WARN
 	for way: StringName in WAYS:
-		if WAYS[way]["from"] != place:
+		if WAYS[way]["from"] != place or WAYS[way].has("led"):
 			continue
 		var end: Vector2 = WAYS[way]["end"]
-		if flat.distance_to(end) < WARN and going.dot(outward(end)) > 1.5:
-			return way
-	return &""
+		if flat.distance_to(end) < least and going.dot(outward(end)) > 1.5:
+			least = flat.distance_to(end)
+			best = way
+	return best
 
 
 ## Whether that one has come to the end of the road.
