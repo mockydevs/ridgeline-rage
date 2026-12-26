@@ -68,7 +68,7 @@ func test_a_loaded_lorry_crawls_up_the_escarpment_while_a_car_does_not() -> void
 		speeds[id] = v.speed
 		rig.close()
 	check_between(speeds[&"truck"] * 3.6, 15.0, 40.0, "loaded tractor on a 9 in 100 climb, km/h")
-	check_between(speeds[&"lorry"] * 3.6, 20.0, 50.0, "lorry, km/h")
+	check_between(speeds[&"lorry"] * 3.6, 15.0, 50.0, "lorry, km/h")
 	check(speeds[&"saloon"] * 3.6 > 60.0, "car at %.0f km/h" % (speeds[&"saloon"] * 3.6))
 
 
@@ -93,3 +93,12 @@ func test_eases_towards_the_verge_round_somebody_at_the_edge_of_the_way() -> voi
 	check_between(furthest, -1.0, -0.3, "eased left, m")
 	check_near(v.position.z, -2.2, 0.2, "back in its lane")
 	rig.close()
+
+
+## Loaded as they are in truth, lorries crawl up the escarpment and cars do not.
+func test_the_heavy_ones_crawl_uphill() -> void:
+	for id: StringName in [&"tractor_kifaru", &"tractor_nyati"]:
+		var kind: VehicleKinds.Kind = VehicleKinds.of(id)
+		check_between(TrafficDriver.wanted(kind, &"trunk", 1000.0, 0.06) * 3.6, 25.0, 42.0, "%s up 6%%" % id)
+		check_between(TrafficDriver.wanted(kind, &"trunk", 1000.0, 0.0) * 3.6, 55.0, 70.0, "%s on the level" % id)
+	check(TrafficDriver.wanted(VehicleKinds.of(&"saloon_new"), &"trunk", 1000.0, 0.06) * 3.6 > 80.0, "a car does not notice")

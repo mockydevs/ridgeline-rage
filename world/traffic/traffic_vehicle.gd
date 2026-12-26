@@ -50,6 +50,7 @@ var yield_time: float = 0.0
 var yield_over: float = 0.0 ## s for which crossings are taken carefully without waiting longer
 var braking: bool = false
 var indicator: int = 0 ## -1 left, 1 right: what the lamps show
+var hazards: bool = false ## both blink: heavy, and crawling up a hill
 var signal_pull: int = 0 ## for pulling in or out and passing
 var signal_turn: int = 0 ## for the turn coming at a junction
 var stop_at: float = -1.0 ## m of travel to the next halt for passengers

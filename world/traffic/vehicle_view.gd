@@ -510,8 +510,8 @@ func show_vehicle(v: TrafficVehicle, distance: float, shift: Vector3, delta: flo
 	_light(&"light_front", 2 if lamps_on(v.kind) else 0)
 	# With the headlights lit the tail lamps are too, and brighten for braking.
 	_light(&"light_brake", 2 if v.braking else (1 if lamps_on(v.kind) else 0))
-	_light(&"light_turn_L", 2 if v.indicator < 0 and blink else 0)
-	_light(&"light_turn_R", 2 if v.indicator > 0 and blink else 0)
+	_light(&"light_turn_L", 2 if (v.indicator < 0 or v.hazards) and blink else 0)
+	_light(&"light_turn_R", 2 if (v.indicator > 0 or v.hazards) and blink else 0)
 	if distance > MOVING_PARTS:
 		return
 	var yaw: float = atan2(v.basis.z.x, v.basis.z.z)

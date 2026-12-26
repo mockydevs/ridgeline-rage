@@ -61,6 +61,8 @@ const SIDE_ROADS_MOST: float = 1.5 ## a busy highway does not fill the tracks be
 const GONE_BUSY: float = 700.0 ## m: a busy road is filled from further off, so that it is full on arrival
 const AWAY_SKIPPED: float = 0.85 ## of the far places in lanes leading away from the player are passed over
 const AWAY_SKIPPED_BUSY: float = 0.3 ## fewer on a busy road: there is somebody to catch up with
+const CRAWLERS: Array[StringName] = [&"lorry", &"tractor", &"coach", &"bus"]
+const CRAWL: float = 9.5 ## m/s under which one of them shows its hazard lamps uphill
 const TIGHT: float = 9.0 ## m radius of a bend that a boda and something bigger do not take side by side
 const PASSED: float = 220.0 ## m behind everybody at which a busy road lets go of what was passed
 
@@ -1044,13 +1046,18 @@ func _request(v: TrafficVehicle, k: int) -> bool:
 	while k + 2 < v.route.size() and net.lanes[v.route[k + 1]].short:
 		k += 2
 		chain.append(net.lanes[v.route[k]])
+	var node: int = connector.node
+	var queue: Array = _queues.get_or_add(node, [])
 	# Never ahead of somebody in front in the same lane, or each would wait for the other.
 	for other: TrafficVehicle in _occupants[approach]:
 		if other != v and other.route[0] == approach and (v.route[0] != approach or other.s > v.s) \
 				and not other.holds.any(func(id: int) -> bool: return net.lanes[id].node == connector.node):
+			# A boda has come past at the line. Its turn is given up until then, or a third would wait
+			# for this one, the boda for the third, and nobody would ever drive.
+			for n: int in range(queue.size() - 1, -1, -1):
+				if queue[n][0] == v:
+					queue.remove_at(n)
 			return false
-	var node: int = connector.node
-	var queue: Array = _queues.get_or_add(node, [])
 	var mine: Array = []
 	for entry: Array in queue:
 		if entry[0] == v:
@@ -1333,6 +1340,11 @@ func _drive(v: TrafficVehicle, dt: float) -> void:
 	elif v.signal_pull != 0 and v.stopping <= 0.0 and v.lateral_target == v.home and absf(v.lateral - v.home) < 0.05:
 		v.signal_pull = 0
 	v.indicator = v.signal_pull if v.signal_pull != 0 else v.signal_turn
+	# A warning to those who come up fast from behind. A turn or pulling out is shown instead of it.
+	if v.kind.group in CRAWLERS:
+		var climb: float = net.lanes[v.route[0]].grade_at(v.s)
+		v.hazards = v.indicator == 0 and v.speed > 0.5 and climb > (0.02 if v.hazards else 0.03) \
+				and v.speed < (CRAWL + 1.5 if v.hazards else CRAWL)
 	if v.down >= 0.0:
 		v.down += dt
 		v.halt = 1000.0

@@ -67,9 +67,9 @@ const TABLE: Dictionary = {
 			&"high_street": 0.22, &"street": 0.28, &"alley": 0.35},
 			"size": [2.05, 0.8, 1.75, 1.29, 0.0, 0.3], "mass": 122, "load": 150, "power": 8, "top": 85,
 			"cruise": 14.0, "accel": 1.6, "brake": 6.5, "sideways": 2.8, "descent": 0.3, "sound": &"small_petrol"},
-	&"trailer_box": {"class": &"trailer", "size": [12.4, 2.5, 3.9, 8.6, 2.05, 0.52], "mass": 20000,
+	&"trailer_box": {"class": &"trailer", "size": [12.4, 2.5, 3.9, 8.6, 2.05, 0.52], "mass": 20000, "load": 12000,
 			"coupling": [0.0, 1.25, -8.6]},
-	&"trailer_tank": {"class": &"trailer", "size": [12.4, 2.5, 3.5, 8.6, 2.05, 0.52], "mass": 24000,
+	&"trailer_tank": {"class": &"trailer", "size": [12.4, 2.5, 3.5, 8.6, 2.05, 0.52], "mass": 24000, "load": 12000,
 			"coupling": [0.0, 1.25, -8.6]},
 	# ---- the 2020s fleet, our own makes (assets/vehicles/source/modern_*.py)
 	&"tractor_kifaru": {"class": &"tractor", "modern": true, "share": {&"trunk": 11},
@@ -125,9 +125,9 @@ const TABLE: Dictionary = {
 	&"bus_ev": {"class": &"bus", "modern": true, "share": {&"trunk": 1},
 			"size": [10.9, 2.55, 3.34, 5.6, 2.14, 0.48], "mass": 13000, "load": 3500, "power": 250, "top": 90,
 			"cruise": 20.0, "accel": 1.3, "brake": 6.5, "sideways": 2.1, "descent": 0.6, "sound": &"electric", "lamps_on": true},
-	&"trailer_curtain": {"class": &"trailer", "size": [12.4, 2.5, 3.9, 8.6, 1.92, 0.52], "mass": 19000,
+	&"trailer_curtain": {"class": &"trailer", "size": [12.4, 2.5, 3.9, 8.6, 1.92, 0.52], "mass": 19000, "load": 12000,
 			"coupling": [0.0, 1.25, -8.6]},
-	&"trailer_flat": {"class": &"trailer", "size": [12.4, 2.5, 3.9, 8.6, 1.92, 0.52], "mass": 22000,
+	&"trailer_flat": {"class": &"trailer", "size": [12.4, 2.5, 3.9, 8.6, 1.92, 0.52], "mass": 22000, "load": 12000,
 			"coupling": [0.0, 1.25, -8.6]},
 }
 
@@ -243,7 +243,7 @@ static func _load() -> void:
 		if not kind.tows.is_empty():
 			var behind: float = 0.0
 			for trailer: StringName in kind.tows:
-				behind += (_cache[trailer] as Kind).mass
+				behind += (_cache[trailer] as Kind).mass + float(TABLE[trailer].get("load", 0.0))
 			kind.gross += behind / kind.tows.size()
 
 

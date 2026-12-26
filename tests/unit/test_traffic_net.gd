@@ -115,3 +115,38 @@ func test_marks_where_a_trail_crosses() -> void:
 			check_near(crossing.at.x, 7.5, 0.5, "where it crosses")
 			check_near(lane.point(crossing.s).x, 7.5, 0.5, "distance along the lane")
 	check(count == 2, "both lanes are crossed, got %d" % count)
+
+
+## A lorry had the first turn, a car on another road the second, and then a boda came past the lorry at
+## the line: the lorry waited for the boda, the boda for the car and the car for the lorry, for ever.
+func test_nobody_waits_in_a_circle_at_a_junction() -> void:
+	var rig := TrafficRig.new(self, [TrafficRig.road("trunk", [[-200.0, 0.0], [0.0, 0.0]]),
+			TrafficRig.road("trunk", [[0.0, 0.0], [200.0, 0.0]]), TrafficRig.road("trunk", [[0.0, 0.0], [0.0, 200.0]])])
+	var net: RoadNet = rig.traffic.net
+	var ways: Array = [] # [approach, connector] of two that cut across each other
+	for from: RoadNet.Lane in net.lanes:
+		for way: int in from.next:
+			if from.node >= 0 or net.lanes[way].node < 0 or ways.size() == 2:
+				continue
+			if ways.is_empty() and not net.lanes[way].conflicts.is_empty():
+				ways.append([from.id, way])
+			elif not ways.is_empty() and from.id != ways[0][0] and net.lanes[way].conflicts.has(ways[0][1]):
+				ways.append([from.id, way])
+	check(ways.size() == 2, "two ways across each other")
+	var all: Array[TrafficVehicle] = []
+	for row: Array in [[&"box_truck", 0, 8.0], [&"saloon_new", 1, 6.0], [&"boda", 0, 4.0]]:
+		var way: Array = ways[row[1]]
+		var v: TrafficVehicle = rig.traffic.spawn(row[0], way[0], net.lanes[way[0]].length - row[2], 0.0)
+		v.route = PackedInt32Array([way[0], way[1], net.lanes[way[1]].next[0]])
+		v.holds.clear()
+		all.append(v)
+	rig.traffic._holds.clear()
+	rig.traffic._queues.clear()
+	for lane: RoadNet.Lane in net.lanes:
+		if lane.node >= 0:
+			rig.traffic._holds[lane.node] = []
+	rig.traffic._queues[net.lanes[ways[0][1]].node] = [[all[0], ways[0][1], ways[0][1]], [all[1], ways[1][1], ways[1][1]]]
+	check(not rig.traffic._request(all[0], 1), "the lorry stays behind the boda")
+	check(rig.traffic._request(all[1], 1), "the car's turn has come")
+	check(not rig.traffic._request(all[2], 1), "the boda lets the car go first")
+	rig.close()
