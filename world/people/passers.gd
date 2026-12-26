@@ -85,6 +85,7 @@ var _yards: TownYards
 var _pier_from: int = 0 # the ways from here on are on a pier
 var _goods: PierGoods
 var _hands: Dictionary = {} # slot -> CarryHands
+var _stands: Dictionary = {} # slot -> StandHands
 var _films: Dictionary = {} # look -> FilmHands
 var _trouble := Vector3.INF # where there is a fight, as they see it on their map
 var _troubled: float = 0.0 # s it still keeps them away
@@ -259,7 +260,7 @@ func _pier_room(at: Vector3, margin: float) -> bool:
 	for step: Vector3 in [Vector3.LEFT, Vector3.RIGHT, Vector3.FORWARD, Vector3.BACK]:
 		if _map.water_depth(_map.to_global(at + step * (margin + 0.6))) > 0.0:
 			return false
-	if _goods != null and not _goods.is_free(at, margin):
+	if _goods != null and not _goods.is_free(at, margin) or EatingPlace.takes(_map.id, _map.to_global(at), margin):
 		return false
 	if not _map._on_pier(at):
 		return _yards._is_open(Vector2(at.x, at.z), margin * 0.5, true)
@@ -691,6 +692,8 @@ func _let_go(walker: Passer) -> void:
 	var look: int = walker.real
 	if _hands.has(look):
 		(_hands[look] as CarryHands).load_ = null
+	if _stands.has(look):
+		(_stands[look] as StandHands).stands = false
 	if walker.chat != null:
 		walker.chat.leaves(_reactions[look])
 	_end_brawl(look)
@@ -749,6 +752,10 @@ func _live(walker: Passer, delta: float, eye: Vector3) -> void:
 	var idles: bool = walker.rests > 0.0 and not walker.goes and brawl == null and one.is_calm()
 	person.motion.pastime.allowed = idles
 	person.motion.pastime.cramped = walker.chat != null
+	if idles and not _stands.has(look):
+		_stands[look] = StandHands.give(person, look)
+	if _stands.has(look):
+		(_stands[look] as StandHands).stands = idles and not walker.films and not person.motion.pastime.is_busy()
 	if walker.chat != null and idles:
 		walker.chat.joins(one)
 	one.step(delta, wish, around if brawl == null else null, brawl.face() if brawl != null else (walker.turned if walker.stands != Vector3.INF and not walker.goes and walker.rests > 0.0 and one.is_calm() else INF))

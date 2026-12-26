@@ -79,6 +79,11 @@ func hush() -> void:
 	_talks = false
 
 
+## Hands or head are led by a recording, or are about to be.
+func is_busy() -> bool:
+	return _talks or playing != &""
+
+
 func is_talk() -> bool:
 	return TALKS.has(playing)
 

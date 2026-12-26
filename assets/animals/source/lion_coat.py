@@ -180,7 +180,7 @@ def paint(p, normal, part, seed):
     under = kit.smooth(-0.15, -0.75, normal[:, 2] + warp * 3) * kit.smooth(0.02, 0.10, z)
     inner = kit.smooth(0.30, 0.75, -normal[:, 0] * np.sign(x)) * kit.smooth(0.70, 0.45, z) * kit.smooth(0.20, 0.10, np.abs(x))
     chest = kit.smooth(0.35, 0.7, normal[:, 1]) * kit.smooth(0.80, 0.60, z) * kit.smooth(0.35, 0.50, y) * kit.smooth(0.15, 0.35, z)
-    under = under * ~np.isin(part, (names.index("jaw"), names.index("cheek")))
+    under = under * (part != names.index("cheek"))  # the jaw is as pale below as the throat behind it
     if hasattr(CAT, "mane_masses"):  # his throat is under the mane, whose hair is not pale
         under = under * kit.smooth(0.62, 0.50, y)
     colour = mix(colour, belly, np.maximum(np.maximum(under * 0.85, inner * 0.42), chest * 0.55))
