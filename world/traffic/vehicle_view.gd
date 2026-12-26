@@ -45,6 +45,7 @@ const DULL_LAMPS: Array[StringName] = [&"hatch_ev", &"saloon_new"]
 ## Bodas change mesh here: the whole one close by, then the middle one, then the far one.
 const BODA_NEAR: float = 20.0
 const BODA_MID: float = 60.0
+const BODA_LAMP := Vector3(0.0, 0.98, -0.72)
 const TYRE: float = 0.04 ## m: half the width of a boda's tyre
 const PAINT: Array[Color] = [Color(0.86, 0.86, 0.83), Color(0.70, 0.72, 0.74), Color(0.12, 0.13, 0.15),
 		Color(0.55, 0.07, 0.06), Color(0.08, 0.20, 0.48), Color(0.10, 0.35, 0.22), Color(0.85, 0.62, 0.06),
@@ -80,6 +81,7 @@ var _time: float = 0.0
 var _lean: Node3D
 var _boda: Array[MeshInstance3D] = []
 var _lamp_levels := Vector4.ZERO
+var _headlights: Headlights ## null for one whose model shows no lamps in front
 var _fallen: Node3D
 var _parked_lean: float = 0.0 ## a boda left standing leans this far on its side stand
 
@@ -142,7 +144,24 @@ func build(v: TrafficVehicle) -> void:
 		add_child(_trailer)
 		_trailer_sprung = _model(v.trailer, _trailer, v.colour, _trailer_wheels)
 		_trailer_springs = BodySprings.new(v.trailer, v.id + 7)
+	_add_headlights()
 	_place(v)
+
+
+func _add_headlights() -> void:
+	var lamps := PackedVector3Array()
+	var on: Node3D = self
+	if is_boda():
+		lamps.append(BODA_LAMP)
+		on = _lean
+	elif not (_lamps[&"light_front"] as Array).is_empty():
+		var mesh: MeshInstance3D = _lamps[&"light_front"][0][0]
+		lamps = Headlights.lamps_of(mesh.mesh)
+	if lamps.is_empty():
+		return
+	_headlights = Headlights.new()
+	_headlights.build(lamps)
+	on.add_child(_headlights)
 
 
 func _place(v: TrafficVehicle) -> void:
@@ -506,6 +525,8 @@ func show_vehicle(v: TrafficVehicle, distance: float, shift: Vector3, delta: flo
 		_seat_people(v)
 	if _trailer != null:
 		_trailer.transform = Transform3D(v.trailer_basis, v.trailer_position + shift)
+	if _headlights != null:
+		_headlights.visible = lamps_on(v.kind) and v.down < 0.0 and v.stage == 0
 	var blink: bool = fmod(_time, 0.8) < 0.4
 	if v.kind.group == &"boda":
 		_show_boda(v, distance, blink, delta)

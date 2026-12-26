@@ -116,3 +116,21 @@ func test_lorries_and_trailers_carry_their_marks() -> void:
 			check(marks.mesh.get_aabb().size.x <= kind.width + 0.06, "%s: they stick out" % id)
 			marks.free()
 	check(SafetyMarks.of(&"saloon_new") == null, "a car has none")
+
+
+## Everything modern on four wheels or more has two headlights, low in its nose and one on each side.
+func test_all_have_headlights_where_they_belong() -> void:
+	for id: StringName in VehicleKinds.TABLE:
+		var kind: VehicleKinds.Kind = VehicleKinds.of(id)
+		if not kind.modern or kind.group in [&"trailer", &"tuktuk"]:
+			continue
+		var model: Node3D = (load(VehicleKinds.DIR.path_join("%s.glb" % id)) as PackedScene).instantiate()
+		var lamps := PackedVector3Array()
+		for node: Node in model.find_children("Body*", "MeshInstance3D", true, false):
+			if lamps.is_empty():
+				lamps = Headlights.lamps_of((node as MeshInstance3D).mesh)
+		model.free()
+		check(lamps.size() == 2, "%s has %d" % [id, lamps.size()])
+		if lamps.size() == 2:
+			check(lamps[0].x * lamps[1].x < 0.0 and absf(lamps[0].x + lamps[1].x) < 0.1, "%s: one on each side, %s" % [id, lamps])
+			check(lamps[0].y > 0.4 and lamps[0].y < 1.4 and lamps[0].z < -kind.length * 0.3, "%s: in the nose, %s" % [id, lamps])
