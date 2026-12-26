@@ -16,6 +16,7 @@ var _shown: Dictionary = {} # Vector2i -> Array of MultiMeshInstance3D
 var _wanted: Array[Vector2i] = []
 var _middle := Vector2i(1 << 20, 0)
 var _meshes: Dictionary = {} # kind -> Mesh
+var _excluded: Array[Array] = [] # [Transform3D inverse, Rect2] kept grass-free by story landmarks
 
 
 func setup(map: CityMap, yards: TownYards) -> void:
@@ -23,6 +24,21 @@ func setup(map: CityMap, yards: TownYards) -> void:
 	_yards = yards
 	for kind: StringName in KINDS:
 		_meshes[kind] = (PlantLibrary.scene_info(kind)["meshes"] as Array)[0]
+
+
+## Keeps grass tufts out of a local rectangle in `xf` space (e.g. a workshop slab plus margin).
+func add_exclusion(xf: Transform3D, rect: Rect2) -> void:
+	var inv: Transform3D = xf.affine_inverse()
+	_excluded.append([inv, rect])
+	for cell: Vector2i in _shown.keys():
+		var c := Vector2((cell.x + 0.5) * CELL, (cell.y + 0.5) * CELL)
+		var local_c: Vector3 = inv * Vector3(c.x, xf.origin.y, c.y)
+		if rect.grow(CELL).has_point(Vector2(local_c.x, local_c.z)):
+			for tufts: Node in _shown[cell]:
+				tufts.queue_free()
+			_shown.erase(cell)
+			if not _wanted.has(cell):
+				_wanted.append(cell)
 
 
 func _process(_delta: float) -> void:
@@ -72,10 +88,20 @@ func tufts_of(cell: Vector2i) -> Array:
 		var luck: float = chance.randf()
 		var clear: float = _map.street_clearance(Vector3(at.x, 0.0, at.y))
 		# Worn thin where people walk.
-		if luck < (clear - 1.2) / 4.0 and _yards.is_free(at, 0.5, -1, true) and not _yards._in_yard(at) and not _before_shop(at, fronts):
+		if luck < (clear - 1.2) / 4.0 and _yards.is_free(at, 0.5, -1, true) and not _yards._in_yard(at) and not _before_shop(at, fronts) and not _is_excluded(at):
 			var stands := Basis(Vector3.UP, turn).scaled(Vector3.ONE * size)
 			(lists[n % 2] as Array).append(Transform3D(stands, Vector3(at.x, _map.ground_at(at) - 0.02, at.y)))
 	return lists
+
+
+func _is_excluded(at: Vector2) -> bool:
+	for entry: Array in _excluded:
+		var inv: Transform3D = entry[0]
+		var rect: Rect2 = entry[1]
+		var p: Vector3 = inv * Vector3(at.x, 0.0, at.y)
+		if rect.has_point(Vector2(p.x, p.z)):
+			return true
+	return false
 
 
 ## On the veranda or the steps of a shop, or where its customers stand.

@@ -87,6 +87,18 @@ func test_places_grounding_clearance_and_draw_calls() -> void:
 			if TownLots._plot_distance(plot, KisumuPlaces.YARD_AT) < 11.0:
 				bad_plots += 1
 	check(bad_plots == 0, "no TownLots crop/kiosk plot overlapping mechanic_yard (%d found)" % bad_plots)
+	var grass: TownGrass = l.map.get_node_or_null(^"Grass") as TownGrass
+	var slab_tufts: int = 0
+	if grass != null:
+		var cell_mid := Vector2i(floori(yard_at.x / TownGrass.CELL), floori(yard_at.z / TownGrass.CELL))
+		for dx: int in range(-1, 2):
+			for dz: int in range(-1, 2):
+				for bucket: Array in grass.tufts_of(cell_mid + Vector2i(dx, dz)):
+					for xf: Transform3D in bucket:
+						var lp: Vector3 = inv_yard * xf.origin
+						if KisumuPlaces.YARD_GRASS_EXCLUSION.has_point(Vector2(lp.x, lp.z)):
+							slab_tufts += 1
+	check(slab_tufts == 0, "no grass tufts inside mechanic yard slab + 0.3 m (%d found)" % slab_tufts)
 
 	# 6. Non-overlapping solid boxes with each other in the club approach.
 	l.free()
