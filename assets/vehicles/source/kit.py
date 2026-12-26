@@ -15,6 +15,7 @@ def V(x, y, z):
 
 # The modern fleet reads its swatches by height only, so that faces share vertices and files stay small.
 SHARED = False
+TINY = 2e-6  # faces under this, twice their area in m2, are left out
 
 
 def sw(name):
@@ -80,7 +81,7 @@ class Mesh:
         n = V(0, 0, 0)
         for a, b in zip(pts, pts[1:] + pts[:1]):
             n += V((a.y - b.y) * (a.z + b.z), (a.z - b.z) * (a.x + b.x), (a.x - b.x) * (a.y + b.y))
-        if n.length < 2e-6:
+        if n.length < TINY:
             return
         n.normalize()
         c = sum(pts, V(0, 0, 0)) / len(pts)
