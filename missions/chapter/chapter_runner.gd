@@ -107,6 +107,25 @@ func try_again() -> bool:
 	return state == State.LOST and start(mission_id)
 
 
+## Somebody or something breaks in on a talk: later it is had again from its first line.
+func break_off() -> void:
+	if state != State.ACTIVE or not talking:
+		return
+	talking = false
+	_offered = []
+	_line_left = 0.0
+	_lines = _said_here()
+
+
+## What is carried falls where the player is, which loses nothing.
+func let_fall(at: Vector3) -> void:
+	if holding.is_empty() or current().get("kind") != "carry":
+		return
+	holding = ""
+	lies_at = at
+	item_put.emit(_step["what"], at)
+
+
 ## The step being run, for the caller: its kind, whom and where. Empty when none runs.
 func current() -> Dictionary:
 	return _step if state == State.ACTIVE else {}
@@ -256,10 +275,8 @@ func step(delta: float, world: ChapterWorld) -> void:
 				_enter(_step["gentle"]["else"] if rough else _step["next"])
 		"carry":
 			# Getting on something or falling drops it, which loses nothing.
-			if not holding.is_empty() and (world.mode != &"foot" or world.down):
-				holding = ""
-				lies_at = world.position
-				item_put.emit(_step["what"], lies_at)
+			if world.mode != &"foot" or world.down:
+				let_fall(world.position)
 		"ride_with":
 			if not holding.is_empty():
 				_ride(delta, world)
@@ -281,7 +298,7 @@ func _enter(id: String) -> void:
 	talking = false
 	_offered = []
 	_off_for = 0.0
-	_lines = (_step.get("lines", []) as Array).filter(func(line: Array) -> bool: return line.size() < 3 or _is_met(line[2]))
+	_lines = _said_here()
 	_line_left = 0.0
 	if _step.get("save", false):
 		# Money settles here, so that a retry finds the purse as it was left.
@@ -315,6 +332,11 @@ func _enter(id: String) -> void:
 	# A talk waits for F. A signal's listener may have moved on already.
 	if step_id == id and state == State.ACTIVE and _step["kind"] != "talk":
 		_speak()
+
+
+## The step's lines, those that fit what happened before.
+func _said_here() -> Array:
+	return (_step.get("lines", []) as Array).filter(func(line: Array) -> bool: return line.size() < 3 or _is_met(line[2]))
 
 
 func _speak() -> void:

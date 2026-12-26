@@ -34,6 +34,7 @@ const HEARD: float = 130.0 ## m
 const SHADES: float = 45.0 ## m to which small things have shadows
 const DANCES: float = 80.0 ## m to which they move; further off they keep still
 const SEEN: float = 150.0 ## m to which the guests are there
+const RESTS: float = 0.25 ## s between two looks at who is in the picture, while the view holds still
 
 const DECKING: String = "
 shader_type spatial;
@@ -105,6 +106,8 @@ var _far: float = 0.0
 var _small_shades: bool = true
 var _small: Array[MeshInstance3D] = [] # what has no shadow from far off
 var _look: float = 0.0
+var _rests: float = 0.0 # s until the guests are looked over again
+var _rested_from := Transform3D() # the view they were last looked over from
 
 
 static func at() -> Transform3D:
@@ -237,7 +240,12 @@ func _process(delta: float) -> void:
 	_music.volume_db = lerpf(-9.0, -44.0, pow(clampf((_far - 8.0) / HEARD, 0.0, 1.0), 0.6))
 	if _far > SEEN:
 		return
-	if camera != null:
+	_rests -= delta
+	var turned: bool = camera != null and _turned(camera.global_transform)
+	if camera != null and (_rests <= 0.0 or turned):
+		# Once more in the next frame: the edges of the picture may still be those from before the turn.
+		_rests = 0.0 if turned else RESTS
+		_rested_from = camera.global_transform
 		_rest_unseen(camera)
 	var hit: float = exp(-fposmod(_beats, 1.0) * 3.0)
 	_tiles.set_shader_parameter("beat", _beats)
@@ -259,6 +267,11 @@ func _shade_small(shaded: bool) -> void:
 				_small.append(shown)
 	for shown: MeshInstance3D in _small:
 		shown.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shaded else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+## Whether the view has moved enough to show somebody else.
+func _turned(view: Transform3D) -> bool:
+	return view.origin.distance_squared_to(_rested_from.origin) > 0.25 or view.basis.z.dot(_rested_from.basis.z) < 0.99
 
 
 ## Whoever is well outside the picture keeps still until somebody looks.

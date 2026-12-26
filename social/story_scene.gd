@@ -281,7 +281,9 @@ func carrying() -> bool:
 
 
 func act() -> void:
-	if _dining and not _sat:
+	if session._attacked() and (_dining or runner.current().get("kind") == "talk"):
+		session.say("Not now!")
+	elif _dining and not _sat:
 		_sit()
 	elif runner.current().get("kind") == "talk":
 		_begin_talk()
@@ -292,6 +294,21 @@ func act() -> void:
 ## Whether the session's talk is the story's; so is sitting at the table.
 func talking() -> bool:
 	return _panel or _sat
+
+
+## A blow, a shot or being taken home: the talk or the meal is had again later.
+func break_off() -> void:
+	var mode: LakeSession.Mode = session.mode
+	if _panel:
+		runner.break_off()
+		_panel = false
+		_since_talk = INF # not by itself: with F
+	if _sat:
+		var again: bool = not runner.step_id in ["plate", "paid", "owed"]
+		_get_up()
+		_dining = again
+		_eaten = false
+	session.mode = mode
 
 
 ## Nothing else is done from a bench.
@@ -531,7 +548,8 @@ func _sit() -> void:
 	session._message_left = 0.0
 	_sat = true
 	_sits_for = 0.0
-	_serve()
+	if not _served:
+		_serve()
 
 
 ## While the meal lasts the step stands still; when the plate is empty and Mama is there, she talks.
@@ -624,7 +642,7 @@ func frames(camera: Camera3D, delta: float) -> bool:
 func _resume_talk() -> void:
 	var step: Dictionary = runner.current()
 	if step.get("kind") == "talk" and not runner.talking and step["who"] == _last_talk and _since_talk < RESUMES \
-			and not offer().is_empty() and session.walker.wish == Vector3.ZERO and session.walker.gait_now() < 0.1:
+			and not offer().is_empty() and not session._attacked() and session.walker.wish == Vector3.ZERO and session.walker.gait_now() < 0.1:
 		_begin_talk()
 
 
