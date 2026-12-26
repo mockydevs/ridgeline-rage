@@ -55,6 +55,7 @@ func test_somebody_sits_down_eats_up_and_leaves() -> void:
 	check(walker.global_position.distance_to(at) < 0.15, "they stay on the bench")
 	here.get_up(walker.person)
 	await physics_steps(10)
+	check(here.shown() in [0, here.guests.size() + 1], "its people are counted")
 	check(not walker.person.sitting and Diner.of(walker.person) == null, "up again")
 	check(here.seat().origin.distance_to(seat.origin) < 0.01, "and the seat is free")
 	here.keep_free(8)
@@ -65,18 +66,24 @@ func test_somebody_sits_down_eats_up_and_leaves() -> void:
 
 
 func test_a_whole_fish_is_not_eaten_out_of_the_hand() -> void:
-	check(Food.fried_fish(0.0).get_aabb().size.x > 0.22, "whole on the plate")
-	var whole: float = _above(Food.fried_fish(0.0))
-	check(_above(Food.fried_fish(1.0)) < whole * 0.75, "the flesh comes off the bones")
+	check(Food.fried_fish().get_aabb().size.x > 0.22, "whole on the plate")
+	var last: float = INF
+	for gone: int in Food.MOUTHFULS + 1:
+		var high: float = _above(Food.table_meal(&"tilapia", gone))
+		check(high <= last + 0.0005, "less on the plate after %d mouthfuls: %.4f" % [gone, high])
+		check(Food.table_meal(&"omena", gone) != null, "small fish too")
+		last = high
+	check(last < _above(Food.table_meal(&"tilapia", 0)) * 0.75, "the flesh comes off the bones")
 	check(Food.heap(&"tilapia", 0).get_aabb().size.x < 0.17, "to take away it is in pieces")
 
 
 ## How high the middle of it is, on average.
-func _above(mesh: ArrayMesh) -> float:
+func _above(mesh: Mesh) -> float:
 	var sum: float = 0.0
 	var count: int = 0
 	for point: Vector3 in mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
-		if point.x > -0.04 and point.x < 0.05 and absf(point.z) < 0.02 and point.y > 0.016:
+		point -= Food.FISH_PLATE + Vector3(0.0, 0.006, -0.018)
+		if point.x > -0.04 and point.x < 0.05 and absf(point.z) < 0.02 and point.y > 0.010:
 			sum += point.y
 			count += 1
 	return sum / maxi(count, 1)

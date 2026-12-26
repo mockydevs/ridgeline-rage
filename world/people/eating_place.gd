@@ -20,7 +20,7 @@ const STOVE := Vector3(2.95, 0.0, -0.10)
 const COOK := Vector3(2.95, 0.0, 0.52)
 const WASH := Vector3(-2.45, 0.0, 0.95)
 const GROUND := Rect2(-2.95, -1.80, 7.30, 3.60) ## what it takes up, along X and Z from its middle
-const GUESTS: Array[String] = ["man5", "woman2", "man4_b"]
+const GUESTS: Array[String] = ["man5", "woman4_b", "man4_b"]
 const THEIRS: Array[int] = [0, 5, 6] ## the seats they have
 const COOKS: String = "woman2_b"
 const NEAR: float = 70.0 ## m from which the people are there at all
@@ -111,6 +111,11 @@ func keep_free(count: int) -> void:
 		var last: Person = guests.pop_back()
 		get_up(last)
 		last.queue_free()
+
+
+## How many of its own people are there to be seen.
+func shown() -> int:
+	return guests.size() + 1 if cook != null and cook.visible else 0
 
 
 func _spot(n: int) -> Vector3:
@@ -283,24 +288,12 @@ func _things() -> void:
 		var turn: float = TAU * n / 3.0
 		kit.soft(Vector3(0.16, 0.12, 0.14), STOVE + Vector3(cos(turn) * 0.2, 0.05, sin(turn) * 0.2), Color(0.36, 0.33, 0.30), 0.04, 2)
 	kit.soft(Vector3(0.20, 0.14, 0.03), STOVE + Vector3(0.0, 0.26, -0.275), Color(0.05, 0.035, 0.03), 0.01)
-	# A wide pan with oil, fish side by side in it.
-	iron.cylinder(STOVE + Vector3(0.0, 0.62, 0.0), STOVE + Vector3(0.0, 0.645, 0.0), 0.29, Color(0.10, 0.10, 0.10), 32)
-	var rim := PackedVector3Array()
-	for n: int in 33:
-		rim.append(STOVE + Vector3(cos(TAU * n / 32.0) * 0.305, 0.675, sin(TAU * n / 32.0) * 0.305))
-	iron.tube(rim, 0.034, Color(0.13, 0.13, 0.13), 8)
-	kit.cylinder(STOVE + Vector3(0.0, 0.64, 0.0), STOVE + Vector3(0.0, 0.662, 0.0), 0.275, Color(0.42, 0.25, 0.06), 32)
 	# A small table beside it: the pot of ugali with its lid, a pot of greens, a tray.
 	var side: Vector3 = STOVE + Vector3(0.78, 0.0, 0.10)
 	kit.soft(Vector3(0.70, 0.04, 0.60), side + Vector3(0.0, 0.70, 0.0), Color(0.33, 0.22, 0.13), 0.006)
 	for x: float in [-0.30, 0.30]:
 		for z: float in [-0.25, 0.25]:
 			kit.soft(Vector3(0.05, 0.68, 0.05), side + Vector3(x, 0.34, z), Color(0.27, 0.18, 0.11), 0.005)
-	iron.cylinder(side + Vector3(-0.15, 0.72, -0.08), side + Vector3(-0.15, 0.90, -0.08), 0.15, Color(0.62, 0.63, 0.64), 28)
-	iron.cylinder(side + Vector3(-0.15, 0.90, -0.08), side + Vector3(-0.15, 0.915, -0.08), 0.157, Color(0.70, 0.71, 0.72), 28)
-	iron.soft(Vector3(0.05, 0.03, 0.02), side + Vector3(-0.15, 0.93, -0.08), Color(0.10, 0.10, 0.10), 0.008)
-	iron.cylinder(side + Vector3(0.18, 0.72, 0.10), side + Vector3(0.18, 0.83, 0.10), 0.12, Color(0.55, 0.56, 0.57), 28)
-	kit.cylinder(side + Vector3(0.18, 0.80, 0.10), side + Vector3(0.18, 0.835, 0.10), 0.108, Color(0.07, 0.19, 0.04), 20)
 	# A sack of charcoal, open.
 	kit.soft(Vector3(0.40, 0.62, 0.34), STOVE + Vector3(0.95, 0.31, -0.72), Color(0.46, 0.40, 0.30), 0.12, 4)
 	kit.soft(Vector3(0.28, 0.08, 0.24), STOVE + Vector3(0.95, 0.62, -0.72), Color(0.045, 0.045, 0.05), 0.03, 2)
@@ -328,9 +321,14 @@ func _things() -> void:
 		kit.cylinder(at + Vector3(0.035, 0.12, 0.02), at + Vector3(0.035, 0.165, 0.02), 0.011, Color(0.80, 0.76, 0.66), 10)
 	_show(kit.mesh(KitShapes.look(0.72)), null, 90.0)
 	_show(iron.mesh(KitShapes.look(0.38, 0.75)), null, 90.0)
-	for n: int in 3:
-		var fish: MeshInstance3D = _show(Food.fried_fish(0.0), Food.cooked(), 25.0)
-		fish.transform = Transform3D(Basis(Vector3.UP, 0.10 * (n - 1)), STOVE + Vector3([0.01, -0.02, 0.02][n], 0.664, -0.135 + 0.135 * n))
+	var pan := FryingPan.new()
+	pan.position = STOVE + Vector3(0.0, 0.62, 0.0)
+	add_child(pan)
+	_show(Cookware.pot(0.150, 0.19, 3), Cookware.metal(), 90.0).position = side + Vector3(-0.15, 0.72, -0.08)
+	_show(Cookware.lid(0.156, 4), Cookware.metal(), 90.0).position = side + Vector3(-0.15, 0.91, -0.08)
+	_show(Cookware.pot(0.120, 0.115, 8), Cookware.metal(), 90.0).position = side + Vector3(0.18, 0.72, 0.10)
+	var greens: MeshInstance3D = _show(Food.served(&"greens"), Food.cooked(), 25.0)
+	greens.transform = Transform3D(Basis.from_scale(Vector3(2.6, 1.6, 1.75)), side + Vector3(0.18, 0.765, 0.10))
 	_box(STOVE + Vector3(0.0, 0.35, 0.0), Vector3(0.62, 0.7, 0.62))
 	_box(side + Vector3(0.0, 0.36, 0.0), Vector3(0.70, 0.72, 0.60))
 	_box(WASH + Vector3(0.0, 0.5, 0.0), Vector3(0.42, 1.0, 0.42))
