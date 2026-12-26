@@ -181,7 +181,7 @@ func surface_at(world_position: Vector3) -> SurfaceSpec:
 	if _deck_at(local).y < INF:
 		return Surfaces.get_surface(&"tarmac")
 	if _on_pier(local):
-		return Surfaces.get_surface(&"hardpack")
+		return Surfaces.get_surface(&"tarmac") # concrete: grips like a road and gives no dust
 	if water_depth(world_position) > 0.0:
 		return Surfaces.get_surface(&"mud")
 	if _field(local, Field.ROAD) < 0.0 or _field(local, Field.WALK) < 0.0:
