@@ -38,6 +38,41 @@ func test_everybody_has_a_reason_to_be_there() -> void:
 	lake.free()
 
 
+## A vehicle comes straight at each of them: they look round, get out of its way and go back afterwards.
+func test_they_step_aside_from_a_vehicle_and_come_back() -> void:
+	var lake := LakeSession.new()
+	lake.sampling = false
+	tree.root.add_child(lake)
+	await physics_steps(4)
+	var folk: Townsfolk = lake.folk
+	folk.around = Commotion.new()
+	folk.set_process(false)
+	for pace: float in [2.5, 7.0]:
+		for n: int in folk.people.size():
+			var person: Person = folk.people[n]
+			if person.sitting:
+				continue
+			var home: Vector3 = folk._spots[n].at
+			var way: Vector3 = person.global_basis.z.rotated(Vector3.UP, 0.9 * n)
+			var least: float = INF
+			var looks: bool = false
+			for i: int in int(34.0 / pace * 60.0) + 420:
+				var at: Vector3 = home + way * (pace * i / 60.0 - 17.0)
+				folk.around.begin(1.0 / 60.0)
+				if at.distance_to(home) < 17.5:
+					folk.around.add(1, at, way * pace, way, Vector2(0.38, 1.0))
+				folk._process(1.0 / 60.0)
+				var off: Vector3 = person.global_position - at
+				if absf(off.dot(way)) < 1.0:
+					least = minf(least, absf(off.dot(way.cross(Vector3.UP))) - 0.38)
+				looks = looks or person.motion.watch.distance_to(at) < 2.0
+			check(looks, "%d looks at what comes" % n)
+			check(least > 0.15, "%d is out of the way at %.1f m/s: %.2f m" % [n, pace, least])
+			check(person.global_position.distance_to(home) < 0.2, "%d is back: %.2f m" % [n, person.global_position.distance_to(home)])
+			check(absf(angle_difference(person.rotation.y, folk._spots[n].face)) < 0.2, "%d stands as before" % n)
+	lake.free()
+
+
 func test_the_arms_change_and_stay_out_of_the_body() -> void:
 	for called: String in ["man3_c", "man6", "woman3", "woman4_c"]:
 		var who := Person.new()

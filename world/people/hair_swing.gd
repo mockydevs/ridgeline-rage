@@ -5,7 +5,7 @@ extends Node
 
 ## Hair -> m over the joint of the head where it begins to hang free.
 const HANGS: Dictionary = {"ponytail01": 0.03, "braid01": 0.0, "long01": -0.03, "box_braids": -0.03}
-const NEAR: float = 14.0 ## m from the eye; further away it goes with the head
+const NEAR: float = 10.0 ## m from the eye; further away it goes with the head
 const STEP: float = 1.0 / 90.0
 const DRAG: float = 1.9 ## 1/s
 const FALLS: float = 9.8
@@ -144,6 +144,8 @@ func _process(delta: float) -> void:
 		if _hangs:
 			_part.set_instance_shader_parameter(&"hangs_far", 0.0)
 			_hangs = false
+		return
+	if eye != null and _hangs and not Sight.covers(eye, _skeleton.global_position + Vector3.UP * 0.9, 1.2):
 		return
 	var space: Transform3D = _skeleton.global_transform
 	var head: Transform3D = _skeleton.get_bone_global_pose(_head)

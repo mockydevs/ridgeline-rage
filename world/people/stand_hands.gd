@@ -22,6 +22,7 @@ var _weight: PackedFloat32Array = [0.0, 0.0]
 var _shown: Way = Way.HANG ## what the weights are of
 var _held: int = 1 ## the side it is done with
 var _phone: Node3D
+var _led: int = -1 # the pose that was led last: each only once
 var _front: float = 0.0 ## m the chest reaches forwards
 var _random := RandomNumberGenerator.new()
 
@@ -81,13 +82,15 @@ func _process(delta: float) -> void:
 		_phone.visible = person.visible
 	for side: int in 2:
 		_weight[side] = move_toward(_weight[side], float(stands and not changes and _uses(_shown, side)), delta / TAKES)
+	person.stirs = fmod(_weight[0], 1.0) > 0.0 or fmod(_weight[1], 1.0) > 0.0
 	if _weight[0] <= 0.0 and _weight[1] <= 0.0:
 		if changes:
 			_shown = way
 			_held = _side
 		return
-	if not person.visible:
+	if not person.visible or person.posed == _led:
 		return
+	_led = person.posed
 	_whole.clear()
 	person.motion.pastime.pause(3.0)
 	for bone: String in ["Head", "UpperChest", "LeftShoulder", "RightShoulder", "Hips", "LeftUpperLeg", "RightUpperLeg"]:

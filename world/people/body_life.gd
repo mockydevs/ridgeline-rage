@@ -4,6 +4,7 @@ extends RefCounted
 ## and the hanging arms swing on when it stops, it gets out of breath, looks round, and holds itself in a
 ## way of its own. PersonMotion lets it change a pose before the feet are put in their places.
 
+const LIMB: Array[Array] = [[&"LeftShoulder", &"LeftUpperArm", &"LeftLowerArm"], [&"RightShoulder", &"RightUpperArm", &"RightLowerArm"]]
 const TRUNK: Vector2 = Vector2(8.5, 0.42) ## rad/s, damping: it rocks past upright once
 const GIVE: Vector2 = Vector2(21.0, 0.36) ## of the legs at a footfall
 const ARMS: Vector2 = Vector2(5.6, 0.20) ## the arms hang as pendulums
@@ -177,9 +178,8 @@ func shape(turn: Callable, striding: float, runs: float) -> void:
 	var loose: float = lerpf(1.0, 0.35, striding)
 	for side: int in 2:
 		var out: float = -1.0 if side == 0 else 1.0
-		var name: String = "Left" if side == 0 else "Right"
-		turn.call(StringName(name + "Shoulder"), Quaternion(Vector3.BACK, out * (air * 0.9 - give * 2.2)))
+		turn.call(LIMB[side][0], Quaternion(Vector3.BACK, out * (air * 0.9 - give * 2.2)))
 		# Not both alike: one arm always hangs a little freer.
 		var free: float = loose * (1.0 if side == 0 else 0.86)
-		turn.call(StringName(name + "UpperArm"), Quaternion(Vector3.RIGHT, arms.x * free) * Quaternion(Vector3.BACK, -arms.y * free))
-		turn.call(StringName(name + "LowerArm"), Quaternion(Vector3.RIGHT, maxf(arms.x * free * 0.7, -0.05) + _elbows * (1.0 - runs) * own))
+		turn.call(LIMB[side][1], Quaternion(Vector3.RIGHT, arms.x * free) * Quaternion(Vector3.BACK, -arms.y * free))
+		turn.call(LIMB[side][2], Quaternion(Vector3.RIGHT, maxf(arms.x * free * 0.7, -0.05) + _elbows * (1.0 - runs) * own))

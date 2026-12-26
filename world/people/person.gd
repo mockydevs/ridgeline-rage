@@ -43,7 +43,10 @@ const HAIRDOS: Dictionary = {"afro": "dense_curls", "puffs": "dense_curls", "box
 ## Hair as it grows is nearly black; these have theirs lighter.
 const TINTS: Dictionary = {"woman": Color(1.7, 1.55, 1.5), "woman3": Color(1.15, 1.05, 1.0), "woman5": Color(2.3, 1.4, 0.95), "woman6": Color(1.9, 1.55, 1.35), "woman7": Color(1.45, 1.2, 1.1), "man3": Color(1.25, 1.1, 1.0), "man5": Color(2.3, 2.15, 2.0),
 	"woman_c": Color(0.8, 0.77, 0.77), "woman3_c": Color(2.3, 1.35, 0.85), "woman5_c": Color(3.2, 0.8, 0.7)}
-const SMALL: Dictionary = {&"Teeth": 9.0, &"Lashes": 9.0, &"Eyes": 30.0} ## part -> m to which it is drawn
+const SMALL: Dictionary = {&"Teeth": 9.0, &"Lashes": 9.0, &"Eyes": 30.0, &"Brows": 30.0} ## part -> m to which it is drawn
+const NEAR: float = 10.0 ## m within which fingers, eyes and hair have a life of their own
+const SHADES: Dictionary = {&"Shoes": 14.0, &"Hair": 26.0} ## part -> m to which it has a shadow of its own; the body's hides it
+const ROUND: float = 1.6 ## m round the middle of somebody that must be out of the picture
 const TURNS: int = 8 ## poses a frame, of people who are not close by
 const LIMBS: Array[Array] = [["LeftUpperLeg", "LeftLowerLeg", "LeftFoot", "LeftToes", "LeftUpperArm", "LeftLowerArm", "LeftHand"],
 	["RightUpperLeg", "RightLowerLeg", "RightFoot", "RightToes", "RightUpperArm", "RightLowerArm", "RightHand"]]
@@ -70,6 +73,7 @@ var swimming: bool = false: ## at the surface; the node is then at the depth Wal
 		swimming = value
 		_posed = false
 var posed: int = 0 ## how many poses it has had
+var stirs: bool = false ## the arms are on their way somewhere, though the feet stand
 var taken: bool = false ## something else moves the bones just now
 var reaching_back: bool = false ## the left hand holds something behind
 
@@ -77,6 +81,8 @@ var _skeleton: Skeleton3D
 var _posed: bool = false
 var _wet: float = 0.0
 var _sitter: Sitter ## how they sit, once they have
+var _shade: int = 0 # how many of the parts have lost their shadow
+var _shows: Dictionary = {} # move -> how much of it the face shows
 var _face: Dictionary = {} # move -> [[part, its key], ...]
 var _hurt: float = 0.0
 var _bloody: ShaderMaterial
@@ -88,6 +94,7 @@ static var _turns_taken: int = 0
 static var _turns_kept: int = 0 ## of this frame, for those the last one turned away
 static var _turned_away: int = 0
 var _late: float = 0.0
+var _seen: bool = true ## in the picture, or fighting
 
 static var _looks: Dictionary = {}
 static var _skirts: Dictionary = {}
@@ -251,6 +258,9 @@ func face(move: StringName, amount: float) -> void:
 			for key: int in part.get_blend_shape_count():
 				var called: StringName = part.mesh.get_blend_shape_name(key)
 				_face[called] = _face.get(called, []) + [[part, key]]
+	if _shows.get(move, INF) == amount:
+		return
+	_shows[move] = amount
 	for place: Array in _face.get(move, []):
 		(place[0] as MeshInstance3D).set_blend_shape_value(place[1], amount)
 
@@ -365,21 +375,48 @@ static func _half() -> Texture2D:
 
 
 func _process(delta: float) -> void:
-	# Far away a few poses a second are enough, and somebody standing there needs hardly any.
 	_late += delta
-	var camera: Camera3D = get_viewport().get_camera_3d()
-	var away: float = camera.global_position.distance_to(global_position) if camera != null and _posed else 0.0
+	var camera: Camera3D = Sight.camera(self)
+	if camera == null or not _posed:
+		motion.close = true
+		motion.near = true
+		pose(_late)
+		_late = 0.0
+		return
+	var here: Vector3 = global_position
+	var away: float = camera.global_position.distance_to(here)
 	motion.close = away < 18.0
-	var wait: float = 0.0 if away < 18.0 else (0.05 if away < 45.0 else 0.12)
-	if wait > 0.0 and gait < 0.05 and not swimming:
-		wait = 0.3 if away >= 45.0 or not sitting else 0.05
-	elif away > 7.0 and gait < 0.05 and absf(turning) < 0.05 and motion.drift == Vector3.ZERO and not swimming and not sitting:
-		wait = 0.03 # the feet stay where they are: half the poses are enough
-	elif away > 10.0 and wait == 0.0 and gait < 2.0 and not swimming:
-		wait = 0.03
+	motion.near = away < NEAR
+	shade(away)
+	var fights: bool = motion.fight.weight > 0.0
+	var seen: bool = fights or Sight.covers(camera, here + Vector3.UP * 0.9, ROUND)
+	if seen and not _seen:
+		# Back in the picture: at once as they are now, and not as they were left.
+		_seen = true
+		pose(minf(_late, 0.1))
+		_late = 0.0
+		return
+	_seen = seen
+	var wait: float = _wait(away, seen, fights)
 	if _late >= wait and (wait == 0.0 or takes_turn(_late, wait, delta)):
 		pose(_late)
 		_late = 0.0
+
+
+## s between two poses. The nearer somebody is and the more they move, the more of them there are.
+func _wait(away: float, seen: bool, fights: bool) -> float:
+	if not seen:
+		# Only their shadow may be in the picture, or nothing at all.
+		return 0.1 if away < 8.0 else (0.3 if away < 25.0 else 1.0)
+	var stands: bool = gait < 0.05 and not swimming and not sitting and not fights and not stirs
+	if away > 18.0:
+		if stands:
+			return 0.3
+		return 0.032 if away < 25.0 else (0.065 if away < 60.0 else 0.12)
+	if stands and absf(turning) < 0.05 and motion.drift == Vector3.ZERO:
+		# The feet stay where they are: half the poses are enough.
+		return 0.0 if away < 7.0 else (0.03 if away < 12.0 else 0.05)
+	return 0.03 if away > 10.0 and gait < 2.0 and not swimming and not fights else 0.0
 
 
 ## Whether somebody who may be posed every `wait` seconds, and last was `late` ago, is posed in this frame.
@@ -400,6 +437,19 @@ static func takes_turn(late: float, wait: float, delta: float) -> bool:
 		_turns_kept = maxi(_turns_kept - 1, 0)
 	_turns_taken += 1
 	return true
+
+
+## Parts whose shadow nobody can tell from the body's own at that distance have none; far: m, INF for no shadow at all.
+func shade(far: float) -> void:
+	var level: int = 3 if far == INF else int(far > SHADES[&"Shoes"]) + int(far > SHADES[&"Hair"])
+	if level == _shade or _skeleton == null:
+		return
+	_shade = level
+	for part: Node in _skeleton.get_children():
+		if not part is MeshInstance3D or SMALL.has(part.name) or part.name == &"Crop":
+			continue
+		var has: bool = far != INF and far <= float(SHADES.get(part.name, INF))
+		(part as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if has else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
 func pose(delta: float) -> void:

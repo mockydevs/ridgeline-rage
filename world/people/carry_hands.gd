@@ -10,6 +10,9 @@ const HOLDS: Dictionary = {SACK: Vector3(0.145, 1.555, -0.02), BASIN: Vector3(0.
 const JUTE: Array[Color] = [Color(0.50, 0.40, 0.25), Color(0.57, 0.48, 0.33), Color(0.66, 0.63, 0.56)]
 const PLASTIC: Array[Color] = [Color(0.10, 0.24, 0.50), Color(0.55, 0.12, 0.10), Color(0.13, 0.36, 0.20), Color(0.55, 0.42, 0.10)]
 
+var _led: int = -1 # the pose that was led last: each only once
+var _held: Node3D # what was carried then
+var _place := Transform3D.IDENTITY # where, against the person
 var load_: Node3D ## what is carried now, or null
 var kind: StringName
 var _crown: float = 0.0
@@ -133,6 +136,11 @@ func crown() -> float:
 func _process(_delta: float) -> void:
 	if load_ == null or not person.visible:
 		return
+	if person.posed == _led and load_ == _held:
+		load_.global_transform = person.global_transform * _place
+		return
+	_led = person.posed
+	_held = load_
 	_read()
 	var sack: bool = kind == SACK
 	if sack:
@@ -144,6 +152,7 @@ func _process(_delta: float) -> void:
 	else:
 		var head: Transform3D = _whole["Head"]
 		place.origin = head.origin + Vector3(0.0, crown() + 0.040, -0.012)
+	_place = place
 	load_.global_transform = person.global_transform * place
 	var hold: Vector3 = place * (Vector3(0.09, -0.09, -0.27) if sack else Vector3(0.205, 0.05, -0.05))
 	reach(ARMS[1], hold - (Vector3(-0.35, 0.55, 0.1) if sack else Vector3(-0.1, 1.0, 0.0)).normalized() * GRIP, Vector3(1.0, -0.5, -0.45 if sack else 0.2))

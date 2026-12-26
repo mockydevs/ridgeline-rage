@@ -17,6 +17,8 @@ const KINDS: Dictionary = {
 	&"crocodile": {"calm": 0.6, "fast": 3.9, "sees": 32.0, "boat": 0.0, "warns": 0.6, "lasts": 9.0, "rests": 8.0, "reach": 1.9, "deep": -0.03},
 }
 
+const WATCHED: float = 60.0 ## m within which somebody on the water has it wide awake
+
 static var _streams: Dictionary = {}
 
 var kind: StringName
@@ -50,6 +52,8 @@ var _open: float = 0.0
 var _under: float = 0.0 ## m it has dived
 var _goal := Vector3.ZERO
 var _rng := RandomNumberGenerator.new()
+var _wait: int = 0 ## ticks until it moves again
+var _saved: float = 0.0 ## s it has not moved for
 
 
 func setup(p_kind: StringName, at: Vector3, p_ground: float, p_seed: int) -> void:
@@ -67,6 +71,7 @@ func setup(p_kind: StringName, at: Vector3, p_ground: float, p_seed: int) -> voi
 	_goal = _somewhere()
 	position = _somewhere()
 	rotation.y = _rng.randf() * TAU
+	_wait = p_seed % 10 # not all in the same tick
 
 
 func _speaker(called: String, loud: float) -> AudioStreamPlayer3D:
@@ -98,7 +103,29 @@ func _somewhere() -> Vector3:
 
 
 func _physics_process(delta: float) -> void:
-	step(delta)
+	_saved += delta
+	_wait -= 1
+	if _wait > 0:
+		return
+	var passed: float = _saved
+	_saved = 0.0
+	step(passed)
+	_wait = _pause()
+
+
+## In how many ticks it moves next. One that rests with nobody near it moves so slowly that nobody sees the
+## difference; whoever comes near, and every hunt, has all of it.
+func _pause() -> int:
+	if state != State.REST or absf(_open) > 0.01 or _model.beating > 0.01:
+		return 1
+	for who: Node3D in [swimmer, boat]:
+		if is_instance_valid(who) and _flat(who.global_position) < WATCHED:
+			return 1
+	var camera: Camera3D = get_viewport().get_camera_3d()
+	if camera == null:
+		return 1
+	var away: float = camera.global_position.distance_to(global_position)
+	return 2 if away < 25.0 else (4 if away < 70.0 else 10)
 
 
 func step(delta: float) -> void:
