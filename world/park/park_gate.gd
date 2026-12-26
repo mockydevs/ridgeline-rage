@@ -49,6 +49,7 @@ func build(at: Vector3, heading: Vector3, half_road: float, ground: Callable = C
 	_office()
 	_barrier(half_road)
 	_boards()
+	_things()
 	for side: float in [-1.0, 1.0]:
 		_wall(side)
 		_fence(side)
@@ -254,6 +255,23 @@ func _barrier(half_road: float) -> void:
 				Color(0.80, 0.08, 0.05) if n % 2 == 0 else WHITE)
 	ParkMesh.beam(_plain, pivot, pivot - way * 0.7, 0.09, DARK)
 	ParkMesh.box(_plain, pivot - way * 0.75, Vector3(0.3, 0.45, 0.14), DARK)
+
+
+## What stands about where rangers spend their days: the water tank behind the office, chairs in its
+## shade, a bench for visitors across the road, a handcart, a sign to the tracks and a milepost.
+func _things() -> void:
+	var items: Array[Dictionary] = []
+	for thing: Array in [[&"water_tank", gap + 7.0, -0.6, 0.4], [&"plastic_chair", gap + 2.0, -3.3, -1.1],
+			[&"plastic_chair", gap + 3.1, -3.5, -0.3], [&"handcart", gap + 6.4, -4.6, 2.5], [&"tyre_stack", gap + 4.9, -4.0, 0.0],
+			[&"bench", -gap - 2.4, -4.2, PI * 0.5], [&"roadbook_sign", -gap - 0.8, -10.0, 0.0], [&"milepost", gap + 0.7, 16.0, 0.0]]:
+		var foot := Vector3(thing[1], _low(thing[1], thing[2]) - 0.02, thing[2])
+		items.append({&"kind": thing[0], &"transform": Transform3D(Basis(Vector3.UP, thing[3]), foot)})
+	var tank: Vector3 = items[0][&"transform"].origin
+	_collide(tank + Vector3(0.0, 1.1, 0.0), Vector3(1.9, 2.2, 1.9))
+	var things := RoadsideDetail.new()
+	things.name = "Things"
+	add_child(things)
+	things.build_props(items)
 
 
 func _boards() -> void:
