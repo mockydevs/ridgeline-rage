@@ -41,7 +41,7 @@
 		"zones": {"foot": 0.08, "lower_slope": 0.22, "ash_gullies": 0.38, "crater_view": 0.5, "park_gate": 0.66, "railway": 0.8}
 	},
 	"look": {
-		"sward": [0.55, 0.55, 0.3],
+		"sward": [0.56, 0.53, 0.33],
 		"macro": [[1.0, 0.94, 0.86], [0.9, 0.88, 0.86]],
 		"green_heights": [5000, 5100],
 		"sky": {
@@ -94,6 +94,7 @@
 			"verge": ["grass_straw", "grass_red_oat", "grass_oat_pale"],
 			"green_tint": [0.92, 0.96, 0.72],
 			"dry_tint": [0.8, 0.88, 0.8],
+			"bleached": 0.85,
 			"verge_tint": [1.03, 1.0, 0.86]
 		}
 	},

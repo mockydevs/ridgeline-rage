@@ -23,6 +23,7 @@ class Info extends RefCounted:
 	var has_trail: bool
 	var make: Callable ## returns a new map node, not yet in the tree
 	var listed: bool = true ## whether players are offered it; others are still being built
+	var region: bool = false ## a RegionMap, which can be made ready ahead (see RegionWork)
 
 	func _init(p_id: StringName, p_title: String, p_half_extent: float, p_has_trail: bool, p_make: Callable) -> void:
 		id = p_id
@@ -64,6 +65,7 @@ static func _add_place(id: StringName, title: String, half_extent: float, approv
 		raced: bool = true) -> void:
 	var entry := Info.new(id, title, half_extent, raced, func() -> Node3D: return RegionMap.new(id))
 	entry.listed = approved
+	entry.region = true
 	_maps.append(entry)
 
 

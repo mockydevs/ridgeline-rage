@@ -111,6 +111,11 @@ func setup(data: Dictionary) -> void:
 		_add_landing(data["lines"][jump[0]], jump[1])
 
 
+## How pale the dry grass is here, 0 to 1 (see PlantLibrary.bleach).
+func bleached() -> float:
+	return (_rules.get("grass", {}) as Dictionary).get("bleached", 0.0)
+
+
 func kind_name(index: int) -> StringName:
 	return _kinds[index]
 

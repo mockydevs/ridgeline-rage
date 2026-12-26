@@ -86,6 +86,7 @@ func _process(_delta: float) -> void:
 			if _way != &"" and Journeys.leaves(_way, map.node.to_local(ride.global_position), map.info.half_extent):
 				travel(_way)
 				_way = &""
+	_look_ahead()
 	if drive != null:
 		drive.way_ahead = _way != &""
 	elif lake != null and lake.parked != null and lake.parked.session is DriveSession:
@@ -100,6 +101,17 @@ func _process(_delta: float) -> void:
 	_sign.text = _news
 	if _way != &"":
 		_sign.text = "%s, %d km\nGo on to travel there, or turn round to stay" % [Journeys.WAYS[_way]["road"], Journeys.WAYS[_way]["km"]]
+
+
+## Gets the place beyond the end of this road ready while the player still drives towards it.
+func _look_ahead() -> void:
+	if busy:
+		return
+	var to: StringName = Journeys.WAYS[_way]["to"] if _way != &"" else &""
+	if to != &"" and to != profile.place and MapCatalog.info(to) != null and MapCatalog.info(to).region:
+		RegionWork.expect(to)
+	elif to == &"":
+		RegionWork.let_go()
 
 
 ## What the player rides or drives, a RideSession or DriveSession; null when they came on foot.
@@ -278,6 +290,14 @@ func _come_in(by: StringName) -> void:
 
 func _arrive(by: StringName) -> void:
 	_leave_world()
+	if by != &"":
+		var end: Vector2 = Journeys.WAYS[by]["end"]
+		RegionMap.comes_in = end - Journeys.outward(end) * Journeys.INWARD
+	_enter(by)
+	RegionMap.comes_in = Vector2.INF
+
+
+func _enter(by: StringName) -> void:
 	if garage != null:
 		_close_garage()
 	if Journeys.by_the_lake(profile.place):
@@ -477,6 +497,7 @@ func _apply_graphics(options: GraphicsSettings) -> void:
 
 func _exit_tree() -> void:
 	Engine.max_fps = _original_limit
+	RegionWork.forget()
 
 
 func _keep_choice() -> void:

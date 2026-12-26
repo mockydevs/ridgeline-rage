@@ -185,11 +185,14 @@ static func clear_of(roads: Array, line: PackedVector3Array, margin: float = 25.
 ## Cuts a road where the end of another one meets it part way along.
 func _split_at_ends(lines: Array) -> void:
 	var n: int = 0
+	var boxes: Array[Rect2] = [] # round each line, so that those far off need no looking at
+	for entry: Array in lines:
+		boxes.append(_box(entry[1]))
 	while n < lines.size():
 		var line: PackedVector2Array = lines[n][1]
 		for end: Vector2 in [line[0], line[-1]]:
 			for m: int in lines.size():
-				if m == n:
+				if m == n or not boxes[m].has_point(end):
 					continue
 				var other: PackedVector2Array = lines[m][1]
 				var best: int = -1
@@ -203,7 +206,16 @@ func _split_at_ends(lines: Array) -> void:
 					continue
 				lines[m] = _part_of(lines[m], 0, best + 1)
 				lines.append([lines[m][0], other.slice(best)] + lines[m].slice(2))
+				boxes[m] = _box(lines[m][1])
+				boxes.append(_box(other.slice(best)))
 		n += 1
+
+
+static func _box(line: PackedVector2Array) -> Rect2:
+	var box := Rect2(line[0], Vector2.ZERO)
+	for at: Vector2 in line:
+		box = box.expand(at)
+	return box.grow(JOIN + 0.1)
 
 
 static func _part_of(entry: Array, from: int, to: int) -> Array:
@@ -527,6 +539,16 @@ func _index() -> void:
 
 
 func _find_cuts() -> void:
+	var trunk: Dictionary = {} # the cells with a point of a highway in or beside them
+	for lane: Lane in lanes:
+		if lane.kind == &"trunk" and lane.node < 0:
+			for p: Vector3 in lane.points:
+				var cell := Vector2i(floori(p.x / CELL), floori(p.z / CELL))
+				if not trunk.has(cell) or not trunk[cell]:
+					for x: int in range(-1, 2):
+						for z: int in range(-1, 2):
+							trunk[cell + Vector2i(x, z)] = trunk.get(cell + Vector2i(x, z), false)
+					trunk[cell] = true
 	for side: Lane in lanes:
 		if side.kind == &"trunk" or side.node >= 0:
 			continue
@@ -534,6 +556,8 @@ func _find_cuts() -> void:
 			var a := Vector2(side.points[i].x, side.points[i].z)
 			var b := Vector2(side.points[i + 1].x, side.points[i + 1].z)
 			var cell := Vector2i(floori(a.x / CELL), floori(a.y / CELL))
+			if not trunk.has(cell):
+				continue
 			for x: int in range(-1, 2):
 				for z: int in range(-1, 2):
 					for code: int in _cells.get(cell + Vector2i(x, z), PackedInt32Array()):

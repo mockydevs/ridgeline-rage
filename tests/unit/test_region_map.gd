@@ -186,7 +186,7 @@ func test_walls_stand_beside_the_trail() -> void:
 func test_tint_stays_near_white() -> void:
 	for id: StringName in _places():
 		var map: RegionMap = await _map(id)
-		var tint: PackedByteArray = map._picture("tint.bin", false).get_data()
+		var tint: PackedByteArray = map._work._picture("tint.bin", false).get_data()
 		var low: int = 255
 		for i: int in tint.size():
 			if i % 4 != 3:

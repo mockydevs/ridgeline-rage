@@ -22,16 +22,19 @@ var _open: Dictionary = {} ## lane -> PackedFloat32Array: m from each place that
 
 
 ## Judges the lanes by the paint on the road, so that what is painted and what is driven agree.
-func setup(net: RoadNet, roads: Array, height: Callable) -> void:
+func setup(net: RoadNet, roads: Array, height: Callable, judged: Dictionary = {}) -> void:
 	_open.clear()
 	if net.town:
 		return
 	var painted: Dictionary = {} # cell of 8 m -> Array of [Vector2, unbroken]
-	for road: Dictionary in roads:
+	if judged.is_empty():
+		judged = RoadMarkings.judge(roads, height)
+	for n: int in roads.size():
+		var road: Dictionary = roads[n]
 		if road["kind"] != "trunk" or (road["points"] as Array).size() < 2:
 			continue
-		var line: PackedVector2Array = RoadNet.centre_line(road["points"])
-		var solid: PackedByteArray = RoadMarkings.analyse(line, height)["solid"]
+		var line: PackedVector2Array = judged[n]["line"]
+		var solid: PackedByteArray = judged[n]["solid"]
 		var even: PackedVector2Array = RoadMarkings._even(line, RoadMarkings.SAMPLE)
 		for i: int in even.size():
 			(painted.get_or_add(Vector2i((even[i] / 8.0).floor()), []) as Array).append([even[i], solid[i] == 1])

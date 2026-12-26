@@ -30,7 +30,7 @@
 		"zones": {"river_track": 0.1, "farms": 0.35, "west_plain": 0.55, "dry_fields": 0.78}
 	},
 	"look": {
-		"sward": [0.68, 0.57, 0.36],
+		"sward": [0.6, 0.55, 0.36],
 		"macro": [[1.0, 0.94, 0.86], [0.9, 0.88, 0.86]],
 		"green_heights": [5000, 5100],
 		"sky": {"top": [0.2, 0.39, 0.7], "horizon": [0.72, 0.75, 0.79]},
@@ -62,7 +62,8 @@
 			],
 			"verge": ["grass_straw", "grass_red_oat", "grass_oat_pale"],
 			"green_tint": [0.92, 0.96, 0.72],
-			"dry_tint": [1.08, 0.99, 0.84],
+			"dry_tint": [0.94, 0.94, 0.86],
+			"bleached": 0.85,
 			"verge_tint": [1.03, 1.0, 0.86]
 		}
 	}

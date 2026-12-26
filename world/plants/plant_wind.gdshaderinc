@@ -51,6 +51,16 @@ vec3 plant_to_local(vec3 offset, mat4 model) {
 			dot(basis[2], offset) / max(dot(basis[2], basis[2]), 0.0001));
 }
 
+// Grass that has stood dry for weeks is the colour of straw, not of gold. How far this colour, if it is
+// that of dry grass, goes that way; what is green stays green.
+float plant_straw(vec3 colour, float bleached) {
+	return bleached * smoothstep(-0.02, 0.05, colour.r - colour.g * 0.92);
+}
+
+vec3 plant_bleached(vec3 colour, float straw) {
+	return mix(colour, dot(colour, vec3(0.3, 0.6, 0.1)) * vec3(1.12, 0.94, 0.47), straw);
+}
+
 vec3 plant_colour(vec3 albedo, vec4 tint, float height) {
 	vec3 colour = albedo * max(vec3(1.0) + tint.rgb, vec3(0.0));
 	float dust = clamp(tint.a, 0.0, 1.0) * clamp(1.0 - height / 1.4, 0.0, 1.0);

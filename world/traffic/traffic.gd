@@ -164,14 +164,18 @@ static func for_map(map: RideMap, share: float = 1.0, seed_value: int = 1, race:
 	if race:
 		for line: Curve3D in lines:
 			roads = RoadNet.clear_of(roads, line.get_baked_points())
-	traffic.setup(roads, Callable(map.node, &"height_at"), seed_value)
+	var made: Dictionary = {} if race or not map.node is RegionMap else (map.node as RegionMap).take_roads()
+	traffic.setup(roads, Callable(map.node, &"height_at"), seed_value, made)
 	traffic.bush = Callable(map.node, &"bush_cover")
 	# Bodas and their stages appear once their meshes are baked, a few seconds into the ride.
 	if traffic.drawing:
 		BodaMeshes.warm_apart()
 		TrafficPeople.parts()
-	for line: Curve3D in lines:
-		traffic.net.add_crossings(line.get_baked_points())
+	if made.is_empty():
+		for line: Curve3D in lines:
+			traffic.net.add_crossings(line.get_baked_points())
+	else:
+		traffic.stages = made["stages"]
 	# The stages are laid out with the map, so that the grass is never seen to vanish from them.
 	for line: Curve3D in lines:
 		traffic.trails.append(line.get_baked_points())
@@ -221,12 +225,17 @@ func _find_stages() -> void:
 	_staged = true
 
 
-func setup(roads: Array, height: Callable, seed_value: int = 1) -> void:
+## made: the net and the overtaking for these roads, if they are there already (see RegionWork).
+func setup(roads: Array, height: Callable, seed_value: int = 1, made: Dictionary = {}) -> void:
 	_height = height
 	_rng.seed = seed_value
 	_taxi.seed = seed_value + 101
-	net.build(roads, height)
-	overtaking.setup(net, roads, height)
+	if made.is_empty():
+		net.build(roads, height)
+		overtaking.setup(net, roads, height)
+	else:
+		net = made["net"]
+		overtaking = made["overtaking"]
 	_occupants.clear()
 	for lane: RoadNet.Lane in net.lanes:
 		_occupants.append([])
