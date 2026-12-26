@@ -26,6 +26,11 @@ func test_somebody_sits_down_eats_up_and_leaves() -> void:
 		for table: float in [-2.45, 0.0, 2.45, 3.9]:
 			var edge: Vector3 = here.global_transform * Vector3(table, 0.0, -1.55)
 			check(Geometry2D.get_closest_point_to_segment(Vector2(edge.x, edge.z), way[0], way[1]).distance_to(Vector2(edge.x, edge.z)) > 1.2, "the way to the pier head stays free")
+	var drive: Array = Landings.ALL[&"kisumu"]["drive"]
+	for i: int in drive.size() - 1:
+		for step: int in 41:
+			var middle: Vector2 = (drive[i] as Vector2).lerp(drive[i + 1], step / 40.0)
+			check(not EatingPlace.takes(&"kisumu", Vector3(middle.x, 0.0, middle.y), Landings.DRIVE), "cars get by at %s" % middle)
 	here.keep_free(1)
 	check(here.has_seat(), "a seat is free")
 	var seat: Transform3D = here.seat()
