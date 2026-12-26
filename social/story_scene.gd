@@ -555,7 +555,9 @@ func _way_to_table() -> Array[Vector3]:
 	var other: Vector3 = _stall * Vector3(-1.7, 0.0, 0.62)
 	if other.distance_to(_tables.global_position) < end.distance_to(_tables.global_position):
 		end = other
-	return [end, _tables.to_global(Vector3(0.18, 0.0, -2.0)), _beside_seat()]
+	# In from the side of the tables that the stall is on, or she would go through the next stall.
+	var side: float = signf(_tables.to_local(end).z)
+	return [end, _tables.to_global(Vector3(0.18, 0.0, 2.0 * side)), _beside_seat()]
 
 
 func _serve() -> void:
