@@ -261,8 +261,8 @@ func on_island(at: Vector2) -> bool:
 	for i: int in 8:
 		var way: Vector2 = Vector2.from_angle(TAU * i / 8.0)
 		var road: bool = false
-		for n: int in range(1, 33):
-			var spot: Vector2 = at + way * n * 0.5
+		for n: int in range(1, 17):
+			var spot: Vector2 = at + way * n
 			if _map.road_clearance(Vector3(spot.x, 0.0, spot.y)) < 0.0:
 				road = true
 				break

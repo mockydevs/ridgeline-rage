@@ -383,8 +383,10 @@ func _shop(sheets: SurfaceTool, stone: SurfaceTool, boards: SurfaceTool, index: 
 	var inside: float = _map.floor_of(index)
 	var reach: float = 1.7
 	var roofed: bool = _random.randf() < 0.55
+	# No veranda where the house opposite would leave no way past it.
+	roofed = roofed and not _map.crowded(a, b, out, reach + 1.6, index)
 	for n: int in ceili(long / 2.0) + 1:
-		if roofed and (_map.crowded(a, b, out, reach + 1.6, index) or not is_free(a.lerp(b, n / ceilf(long / 2.0)) + out * (reach + 0.1), 0.15, index)):
+		if roofed and not is_free(a.lerp(b, n / ceilf(long / 2.0)) + out * (reach + 0.1), 0.15, index):
 			roofed = false
 	var built_steps: int = 0
 	if roofed:

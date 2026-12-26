@@ -197,17 +197,17 @@ func _line_poles(street: Dictionary) -> void:
 		var at: Vector2 = point[0] + out * (_edge(street) + 0.55)
 		# A pole before a door, on the tower or on a traffic island moves: along the street, and off an
 		# island to the pavement on the other side.
-		var sides: PackedFloat32Array = [1.0, -1.0] if _map.keep_clear().on_island(at) else [1.0]
 		var fits: bool = false
-		for turn: float in sides:
+		for turn: float in [1.0, -1.0]:
+			if turn < 0.0 and (fits or not _map.keep_clear().on_island(at)):
+				break
 			for shift: float in [0.0, 3.0, -3.0, 6.0, -6.0]:
-				if not fits:
-					var across: Vector2 = (point[1] as Vector2).orthogonal() * side * turn
-					var spot: Vector2 = point[0] + across * (_edge(street) + 0.55) + (point[1] as Vector2) * shift
-					if _pole_fits(spot):
-						fits = true
-						at = spot
-						out = across
+				var across: Vector2 = (point[1] as Vector2).orthogonal() * side * turn
+				var spot: Vector2 = point[0] + across * (_edge(street) + 0.55) + (point[1] as Vector2) * shift
+				if not fits and _pole_fits(spot):
+					fits = true
+					at = spot
+					out = across
 		if not fits:
 			last = Vector3.INF
 			continue
