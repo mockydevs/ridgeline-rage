@@ -12,7 +12,7 @@ const MAX_MONEY: int = 100000000
 
 var path: String = DEFAULT_PATH ## empty: nothing is kept
 var won: Array[String] = []
-var memory: Dictionary = {} ## name -> true, false, number or words
+var memory: Dictionary = {} ## name -> true, false or a word
 var given: int = 0 ## all money the chapter has paid the player
 var taken: int = 0 ## all money the player has paid in it
 var checkpoint: Dictionary = {} ## {mission, step, memory, given, taken, comfort}
@@ -91,6 +91,6 @@ static func _clean_memory(raw: Variant) -> Dictionary:
 		var value: Variant = raw[key]
 		if value is String:
 			clean[(key as String).left(MAX_TEXT)] = (value as String).left(MAX_TEXT)
-		elif value is bool or (value is float or value is int) and is_finite(value):
+		elif value is bool:
 			clean[(key as String).left(MAX_TEXT)] = value
 	return clean

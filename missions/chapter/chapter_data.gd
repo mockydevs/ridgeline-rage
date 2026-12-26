@@ -4,7 +4,7 @@ extends RefCounted
 ## each mission), checked as a whole. A mistake becomes a line in `errors`, never a crash, and a
 ## mission with a mistake is left out, so that the runner only ever sees sound ones.
 
-const KINDS: Array[String] = ["go", "talk", "carry", "ride_with", "follow", "catch", "wait", "end"]
+const KINDS: Array[String] = ["go", "talk", "carry", "ride_with", "follow", "catch", "wait", "branch", "end"]
 const BY: Array[String] = ["foot", "bike", "boat", "any"]
 const HOURS: Array[String] = ["day", "dusk", "night"]
 const MAX_GOAL: int = 60
@@ -12,18 +12,19 @@ const MAX_LINE: int = 90
 const MAX_SAY: int = 45
 const MAX_BYTES: int = 262144
 const ADULT: int = 18
+const MAX_WORD: int = 24 ## a word that is remembered
 const EVERY_STEP: Array[String] = ["kind", "goal", "limit_s", "lose", "lines", "save"]
 ## The keys a kind needs, and those it may have besides.
 const NEEDED: Dictionary = {
 	"go": ["at", "within", "by", "next"], "talk": ["who"], "carry": ["what", "from", "at", "within", "next"],
 	"ride_with": ["who", "at", "least", "next"], "follow": ["who", "near", "far", "route", "lost_s", "next"],
-	"catch": ["who", "within", "next"], "wait": ["next"], "end": ["result"],
+	"catch": ["who", "within", "next"], "wait": ["next"], "branch": ["ways", "next"], "end": ["result"],
 }
-const MAY: Dictionary = {"talk": ["answers", "next"], "ride_with": ["within"], "wait": ["hour", "seconds"]}
+const MAY: Dictionary = {"go": ["gentle"], "talk": ["answers", "next"], "ride_with": ["within"], "wait": ["hour", "seconds"]}
 
 var chapter: Dictionary = {}
 var places: Dictionary = {} ## id -> {at, face, note}
-var people: Dictionary = {} ## id -> {name, role, model, home, age}
+var people: Dictionary = {} ## id -> {name, role, model, home, age}, or {name, kind, home} for a thing
 var missions: Dictionary = {} ## id -> mission, only the sound ones
 var errors: PackedStringArray = []
 var notes: PackedStringArray = [] ## worth knowing, but no mistake
@@ -113,12 +114,14 @@ func _check_people() -> void:
 			people.erase(id)
 			continue
 		var before: int = errors.size()
-		for key: String in ["name", "role", "model", "home"]:
+		# A thing that moves, such as a boat, has a kind and no age.
+		var thing: bool = person.has("kind")
+		for key: String in ["name", "kind", "home"] if thing else ["name", "role", "model", "home"]:
 			if not _is_text(person.get(key)):
 				errors.append("people.json: %s has no '%s'" % [id, key])
 		if _is_text(person.get("home")) and not places.has(person["home"]):
 			errors.append("people.json: %s lives at unknown place %s" % [id, person["home"]])
-		if not _is_number(person.get("age")) or float(person["age"]) < ADULT:
+		if not thing and (not _is_number(person.get("age")) or float(person["age"]) < ADULT):
 			errors.append("people.json: %s must have an age of %d or more" % [id, ADULT])
 		if errors.size() > before:
 			people.erase(id)
@@ -193,6 +196,10 @@ func _check_step(file: String, name: String, value: Variant, steps: Dictionary) 
 		"go":
 			if step.has("by") and not (step["by"] is String and BY.has(step["by"])):
 				errors.append("%s: 'by' must be foot, bike, boat or any" % here)
+			if step.has("gentle"):
+				_check_gentle(here, step["gentle"], steps)
+		"branch":
+			_check_branch(here, step, steps)
 		"talk":
 			_check_talk(here, step, steps)
 		"ride_with":
@@ -217,6 +224,35 @@ func _check_step(file: String, name: String, value: Variant, steps: Dictionary) 
 				errors.append("%s: 'result' must be won or lost" % here)
 
 
+func _check_gentle(here: String, value: Variant, steps: Dictionary) -> void:
+	if not (value is Dictionary and (value as Dictionary).keys().all(func(key: String) -> bool: return key == "least" or key == "else")):
+		errors.append("%s: 'gentle' must hold 'least' and 'else'" % here)
+		return
+	if not (_is_number(value.get("least")) and float(value["least"]) >= 0.0 and float(value["least"]) <= 1.0):
+		errors.append("%s: 'least' must be from 0.0 to 1.0" % here)
+	if not (value.get("else") is String and steps.has(value["else"])):
+		errors.append("%s: 'else' names unknown step %s" % [here, str(value.get("else"))])
+
+
+func _check_branch(here: String, step: Dictionary, steps: Dictionary) -> void:
+	var ways: Variant = step.get("ways")
+	if not (ways is Array and not (ways as Array).is_empty()):
+		errors.append("%s: 'ways' must be a list" % here)
+		return
+	for way: Variant in ways as Array:
+		if not (way is Dictionary and (way as Dictionary).size() == 2 and way.has("needs") and way.has("next")):
+			errors.append("%s: a way is {needs, next}" % here)
+			continue
+		_check_needs(here, way["needs"])
+		if not (way["next"] is String and steps.has(way["next"])):
+			errors.append("%s: a way names unknown step %s" % [here, str(way["next"])])
+
+
+func _check_needs(here: String, needs: Variant) -> void:
+	if not (_is_text(needs) or _is_memory(needs)):
+		errors.append("%s: 'needs' must be a remembered name, or names with values" % here)
+
+
 func _check_talk(here: String, step: Dictionary, steps: Dictionary) -> void:
 	var answers: Variant = step.get("answers")
 	if not step.has("answers"):
@@ -227,6 +263,7 @@ func _check_talk(here: String, step: Dictionary, steps: Dictionary) -> void:
 		errors.append("%s: 'answers' must be a list" % here)
 		return
 	var always: bool = false
+	var free: bool = false
 	for value: Variant in answers as Array:
 		if not value is Dictionary:
 			errors.append("%s: an answer is no object" % here)
@@ -243,14 +280,18 @@ func _check_talk(here: String, step: Dictionary, steps: Dictionary) -> void:
 		if answer.has("money") and not _is_number(answer["money"]):
 			errors.append("%s: 'money' must be a number" % here)
 		if answer.has("remember") and not _is_memory(answer["remember"]):
-			errors.append("%s: 'remember' must be names with true, false, numbers or words" % here)
+			errors.append("%s: 'remember' must be names with true, false or short words" % here)
 		if not answer.has("needs"):
 			always = true
-		elif not (_is_text(answer["needs"]) or _is_memory(answer["needs"])):
-			errors.append("%s: 'needs' must be a remembered name, or names with values" % here)
+			free = free or not (_is_number(answer.get("money")) and float(answer["money"]) < 0.0)
+		else:
+			_check_needs(here, answer["needs"])
 	# If every answer hangs on something remembered, there can be a moment with none to give.
 	if not always and not step.has("next"):
 		errors.append("%s leads nowhere when no answer's 'needs' is met: add 'next' or a free answer" % here)
+	# Somebody with an empty purse must still be able to say something.
+	elif always and not free:
+		errors.append("%s: every free answer costs money: give one that does not" % here)
 
 
 ## Every step must be reachable from the start, and from every such step an end must be.
@@ -265,6 +306,10 @@ func _check_ways(file: String, first: String, steps: Dictionary) -> void:
 	for name: String in steps:
 		if not from_start.has(name):
 			errors.append("%s: step %s can never be reached" % [file, name])
+	# Branches take no time: a ring of them alone would never come back to the game.
+	for name: String in steps:
+		if _is_branch(steps[name]) and _rings(name, name, steps, {}):
+			errors.append("%s: step %s is in a ring of branches" % [file, name])
 	var ending: Dictionary = {}
 	for name: String in steps:
 		var step: Variant = steps[name]
@@ -282,13 +327,32 @@ func _check_ways(file: String, first: String, steps: Dictionary) -> void:
 			errors.append("%s: step %s leads nowhere: no end can be reached from it" % [file, name])
 
 
+static func _is_branch(step: Variant) -> bool:
+	return step is Dictionary and step.get("kind") is String and step["kind"] == "branch"
+
+
+func _rings(from: String, home: String, steps: Dictionary, seen: Dictionary) -> bool:
+	for to: String in _ways_from(steps[from], steps):
+		if to == home:
+			return true
+		if _is_branch(steps[to]) and not seen.has(to):
+			seen[to] = true
+			if _rings(to, home, steps, seen):
+				return true
+	return false
+
+
 func _ways_from(step: Variant, steps: Dictionary) -> Array[String]:
 	var found: Array[String] = []
 	if not step is Dictionary:
 		return found
 	var targets: Array = [step.get("next"), step.get("lose")]
-	if step.get("answers") is Array:
-		for answer: Variant in step["answers"]:
+	if step.get("gentle") is Dictionary:
+		targets.append(step["gentle"].get("else"))
+	for list: Variant in [step.get("answers"), step.get("ways")]:
+		if not list is Array:
+			continue
+		for answer: Variant in list:
 			if answer is Dictionary:
 				targets.append(answer.get("next"))
 	for to: Variant in targets:
@@ -307,12 +371,14 @@ func _check_lines(here: String, lines: Variant) -> void:
 		errors.append("%s: 'lines' must be a list of [who, words]" % here)
 		return
 	for line: Variant in lines as Array:
-		if not (line is Array and (line as Array).size() == 2):
-			errors.append("%s: a line must be [who, words]" % here)
+		if not (line is Array and ((line as Array).size() == 2 or (line as Array).size() == 3)):
+			errors.append("%s: a line must be [who, words] or [who, words, needs]" % here)
 			continue
 		if not (line[0] is String and people.has(line[0])):
 			errors.append("%s: unknown person %s" % [here, str(line[0])])
 		_check_text(here + ": line", line[1], MAX_LINE)
+		if line.size() == 3:
+			_check_needs(here, line[2])
 
 
 func _check_text(here: String, text: Variant, longest: int) -> void:
@@ -338,6 +404,6 @@ static func _is_memory(value: Variant) -> bool:
 	if not value is Dictionary:
 		return false
 	for key: Variant in value:
-		if not (key is String and (value[key] is bool or value[key] is String or _is_number(value[key]))):
+		if not (key is String and (value[key] is bool or value[key] is String and (value[key] as String).length() <= MAX_WORD)):
 			return false
 	return true

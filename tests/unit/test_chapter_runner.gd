@@ -171,7 +171,7 @@ func test_a_broken_save_is_kept_aside() -> void:
 		check(save.won.is_empty() and FileAccess.file_exists(PATH + ".bad"), "kept aside: %s" % text)
 	_fresh()
 	var odd := FileAccess.open(PATH, FileAccess.WRITE)
-	odd.store_string("{\"version\": 1, \"won\": [3, \"a\"], \"memory\": {\"x\": [1], \"y\": 2}, \"given\": \"lots\", \"checkpoint\": {\"mission\": 4}}")
+	odd.store_string("{\"version\": 1, \"won\": [3, \"a\"], \"memory\": {\"x\": [1], \"y\": true}, \"given\": \"lots\", \"checkpoint\": {\"mission\": 4}}")
 	odd.close()
 	var save := ChapterSave.new(PATH)
 	check(save.load_from_disk() == OK, "readable")
@@ -252,3 +252,56 @@ func test_catch_and_wait() -> void:
 	world.hour = &"dusk"
 	_run(runner, world, 0.1)
 	check(runner.state == ChapterRunner.State.WON, "dusk")
+
+
+func _talk(answers: Array, lines: Array = []) -> ChapterRunner:
+	var data := ChapterData.new()
+	data.places = {"a": {"at": [0, 0]}}
+	data.people = {"p": {"name": "P", "home": "a"}}
+	data.missions = {"m": {"needs": [], "pay": 0, "start": "s", "steps": {
+		"s": {"kind": "talk", "who": "p", "lines": lines, "answers": answers},
+		"b": {"kind": "branch", "ways": [{"needs": {"way": "left"}, "next": "won"}], "next": "lost"},
+		"won": {"kind": "end", "result": "won"}, "lost": {"kind": "end", "result": "lost"}}}}
+	var runner := ChapterRunner.new(data, ChapterSave.new(""))
+	runner.start("m")
+	return runner
+
+
+func test_branch_lines_with_needs_and_an_empty_purse() -> void:
+	for way: String in ["left", "right"]:
+		var runner: ChapterRunner = _talk([{"say": "Go.", "next": "b", "remember": {"way": way}}])
+		_run(runner, ChapterWorld.new(), DT)
+		runner.act()
+		runner.answer(0)
+		_run(runner, ChapterWorld.new(), 0.1)
+		check(runner.state == (ChapterRunner.State.WON if way == "left" else ChapterRunner.State.LOST), "branch %s" % way)
+	var runner: ChapterRunner = _talk([{"say": "Buy.", "next": "won", "money": -50}, {"say": "No.", "next": "lost"}],
+			[["p", "Not for you.", "rich"], ["p", "Karibu."]])
+	runner.purse = 20
+	_run(runner, ChapterWorld.new(), DT)
+	runner.act()
+	check(runner.words == "Karibu.", "a line whose needs are not met is left out: %s" % runner.words)
+	runner.act()
+	check(runner.answers() == PackedStringArray(["Buy. (not enough money)", "No."]), "shown: %s" % runner.answers())
+	check(not runner.pick(1) and runner.state == ChapterRunner.State.ACTIVE, "but not picked")
+	runner.purse = 50
+	check(runner.pick(1), "with the money it is")
+
+
+func test_a_measured_ride() -> void:
+	for rough: bool in [false, true]:
+		var data := ChapterData.new()
+		data.places = {"b": {"at": [50, 0]}}
+		data.missions = {"m": {"needs": [], "pay": 0, "start": "s", "steps": {
+			"s": {"kind": "go", "at": "b", "within": 3, "by": "bike", "gentle": {"least": 0.7, "else": "lost"}, "next": "won"},
+			"won": {"kind": "end", "result": "won"}, "lost": {"kind": "end", "result": "lost"}}}}
+		var runner := ChapterRunner.new(data, ChapterSave.new(""))
+		runner.start("m")
+		var world := ChapterWorld.new()
+		world.mode = &"bike"
+		world.comfort = BikeComfortMeter.new()
+		world.comfort.brake_decel_mps2 = 12.0 if rough else 1.0
+		_run(runner, world, 6.0)
+		world.position.x = 50.0
+		_run(runner, world, 0.2)
+		check(runner.state == (ChapterRunner.State.LOST if rough else ChapterRunner.State.WON), "rough %s: %.2f" % [rough, runner.comfort])

@@ -45,7 +45,8 @@ var given: int = 0 ## money this run will bring
 var taken: int = 0 ## money this run will cost
 var holding: String = "" ## the thing carried or the person riding along
 var lies_at: Vector3 = Vector3.ZERO ## where the thing to carry waits, while it is not held
-var comfort: float = 1.0 ## of the one who rides along, 1.0 to 0.0
+var comfort: float = 1.0 ## of the one who rides along, or of a ride that is measured, 1.0 to 0.0
+var purse: int = 1000000 ## what the player has, as the caller says; only for answers that cost
 var talking: bool = false ## the talk panel is open
 var speaker: String = "" ## person id of the last line
 var words: String = "" ## the last line
@@ -172,7 +173,8 @@ func act() -> bool:
 func answers() -> PackedStringArray:
 	var texts: PackedStringArray = []
 	for value: Dictionary in _offered:
-		texts.append(value["say"])
+		var short: bool = not can_pay(texts.size())
+		texts.append("%s (not enough money)" % value["say"] if short else value["say"])
 	return texts
 
 
@@ -183,9 +185,17 @@ func pick(which: int) -> bool:
 	return answer(which - 1)
 
 
+## Whether the answer's money is there: what the player has, with what this run has moved so far.
+func can_pay(index: int) -> bool:
+	var money: int = int(_offered[index].get("money", 0))
+	return money >= 0 or purse + given - taken + money >= 0
+
+
 ## Picks one of the answers last offered, from 0.
 func answer(index: int) -> bool:
 	if state != State.ACTIVE or index < 0 or index >= _offered.size():
+		return false
+	if not can_pay(index):
 		return false
 	var chosen: Dictionary = _offered[index]
 	var money: int = int(chosen.get("money", 0))
@@ -221,8 +231,11 @@ func step(delta: float, world: ChapterWorld) -> void:
 				_after_talk()
 		"go":
 			var by: String = _step["by"]
+			if _step.has("gentle"):
+				_judge(delta, world.comfort)
 			if _is_at(world.position, _step["at"], _step["within"]) and (by == "any" or by == String(world.mode)):
-				_enter(_step["next"])
+				var rough: bool = _step.has("gentle") and comfort < float(_step["gentle"]["least"])
+				_enter(_step["gentle"]["else"] if rough else _step["next"])
 		"carry":
 			# Getting on something or falling drops it, which loses nothing.
 			if not holding.is_empty() and (world.mode != &"foot" or world.down):
@@ -250,7 +263,7 @@ func _enter(id: String) -> void:
 	talking = false
 	_offered = []
 	_off_for = 0.0
-	_lines = (_step.get("lines", []) as Array).duplicate()
+	_lines = (_step.get("lines", []) as Array).filter(func(line: Array) -> bool: return line.size() < 3 or _is_met(line[2]))
 	_line_left = 0.0
 	if _step.get("save", false):
 		save.checkpoint = {"mission": mission_id, "step": id, "memory": memory.duplicate(), "given": given,
@@ -259,6 +272,18 @@ func _enter(id: String) -> void:
 	if _step["kind"] == "carry":
 		var from: Vector2 = data.spot(_step["from"])
 		lies_at = Vector3(from.x, 0.0, from.y)
+	if _step["kind"] == "branch":
+		for way: Dictionary in _step["ways"]:
+			if _is_met(way["needs"]):
+				_enter(way["next"])
+				return
+		_enter(_step["next"])
+		return
+	if _step["kind"] == "go" and _step.has("gentle"):
+		comfort = 1.0
+		_fall_cd = 0.0
+		_landing_cd = 0.0
+		_was_crashed = false
 	goal = _step.get("goal", "")
 	goal_changed.emit(goal)
 	# A talk waits for F. A signal's listener may have moved on already.
@@ -311,15 +336,11 @@ func _is_met(needs: Variant) -> bool:
 
 
 static func _same(a: Variant, b: Variant) -> bool:
-	# Numbers come back from a file as floats; anything else of two types is not the same.
-	if (a is int or a is float) and (b is int or b is float):
-		return float(a) == float(b)
 	return typeof(a) == typeof(b) and a == b
 
 
-## Comfort falls with hard braking, bumps, lean and falls; arriving is by stopping there.
-func _ride(delta: float, world: ChapterWorld) -> void:
-	var meter: BikeComfortMeter = world.comfort
+## Comfort falls with hard braking, bumps, lean and falls.
+func _judge(delta: float, meter: BikeComfortMeter) -> void:
 	if meter != null:
 		_fall_cd = maxf(_fall_cd - delta, 0.0)
 		_landing_cd = maxf(_landing_cd - delta, 0.0)
@@ -334,6 +355,11 @@ func _ride(delta: float, world: ChapterWorld) -> void:
 		comfort -= _wear(meter.vertical_jolt_mps2, BUMP_LIMIT, MissionRunner.BUMP_DAMAGE_RATE) * delta
 		comfort -= _wear(absf(rad_to_deg(meter.lean_rad)), LEAN_LIMIT, MissionRunner.LEAN_DAMAGE_RATE) * delta
 		comfort = clampf(comfort, 0.0, 1.0)
+
+
+## One who rides along gets off when it has stopped there.
+func _ride(delta: float, world: ChapterWorld) -> void:
+	_judge(delta, world.comfort)
 	if comfort < float(_step["least"]):
 		_fail(&"comfort")
 	elif world.mode != &"foot" and not world.down and world.speed < STOPPED \

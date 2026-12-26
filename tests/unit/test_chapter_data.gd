@@ -43,7 +43,7 @@ func test_the_real_chapter_is_sound() -> void:
 	check(data.missions.has("eat_first"), "mission 1 is there")
 	for id: String in data.chapter["missions"]:
 		check(data.missions.has(id) or data.notes.has("mission %s is not written yet" % id), "%s is loaded or noted" % id)
-	for who: String in ["margin_writer", "tuner", "auma", "ochieng", "songkeeper", "crossing_hand", "grandmother"]:
+	for who: String in ["margin_writer", "tuner", "expectant_mother", "thief", "songkeeper", "crossing_hand", "grandmother"]:
 		check(data.people.has(who), "%s is in people.json" % who)
 
 
@@ -75,9 +75,21 @@ func test_each_kind_of_mistake_is_named() -> void:
 	_mistake("'limits_s' means nothing", func(f: Dictionary) -> void: f["one"]["steps"]["b"]["limits_s"] = 3)
 	_mistake("'within' must be a number", func(f: Dictionary) -> void: f["one"]["steps"]["b"]["within"] = "far")
 	_mistake("'at' is missing", func(f: Dictionary) -> void: f["one"]["steps"]["b"].erase("at"))
+	_mistake("every free answer costs money", func(f: Dictionary) -> void: f["one"]["steps"]["a"]["answers"][0]["money"] = -5)
+	_mistake("short words", func(f: Dictionary) -> void: f["one"]["steps"]["a"]["answers"][0]["remember"] = {"x": 3})
+	_mistake("'else' names unknown step", func(f: Dictionary) -> void: f["one"]["steps"]["b"]["gentle"] = {"least": 0.5, "else": "no"})
+	_mistake("in a ring of branches", func(f: Dictionary) -> void:
+		f["one"]["steps"]["b"] = {"kind": "branch", "ways": [{"needs": "x", "next": "z"}], "next": "y"}
+		f["one"]["steps"]["y"] = {"kind": "branch", "ways": [{"needs": "x", "next": "b"}], "next": "z"})
 	_mistake("age of 18", func(f: Dictionary) -> void: f["people"]["mama"]["age"] = 12)
 	_mistake("needs 'at' as [x, z]", func(f: Dictionary) -> void: f["places"]["there"]["at"] = [1])
 	_mistake("'needs' names no other mission", func(f: Dictionary) -> void: f["one"]["needs"] = ["nine"])
+
+
+func test_a_thing_needs_no_age() -> void:
+	var files: Dictionary = _sound()
+	files["people"]["boat"] = {"name": "The boat", "kind": "boat", "home": "there"}
+	check(_load(files).ok(), "a boat is no adult")
 
 
 func test_broken_files_do_not_crash() -> void:
