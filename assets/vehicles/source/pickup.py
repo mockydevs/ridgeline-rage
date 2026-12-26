@@ -318,7 +318,7 @@ class Pickup(saloon.Saloon):
 
 WINDOWS = [(-0.965, -0.535, -0.135, -0.135), (-0.035, -0.035, 0.66, 0.75)]
 # the screen seen from above: (z, half width); the rear window seen from behind
-SCREEN = ((-1.150, 0.775), (-1.04, 0.758), (-0.85, 0.715), (-0.66, 0.662), (-0.575, 0.625))
+SCREEN = ((-1.150, 0.775), (-1.04, 0.758), (-0.85, 0.715), (-0.66, 0.668), (-0.575, 0.645))
 BACK_WINDOW = [(-0.60, 1.375), (0.60, 1.375), (0.63, 1.41), (0.585, 1.665), (0.54, 1.695), (-0.54, 1.695),
                (-0.585, 1.665), (-0.63, 1.41)]
 
@@ -863,4 +863,12 @@ def shader():
     return shade
 
 
+def leaf_fit(v):
+    """The door's lower front corner, drawn clear of the sill it swings past."""
+    if v.y < 0.648 and v.z < -0.75:
+        return V(v.x, 0.648, v.z)
+    return v
+
+
+PICKUP["leaf_fit"] = leaf_fit
 PICKUP.update(front=front, rear=rear, mirror_fn=mirror, plate_fn=saloon.plate)
