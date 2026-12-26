@@ -27,6 +27,8 @@ func _lake() -> LakeSession:
 	lake.money = 200
 	lake.play_as("man")
 	lake._stand_on_pier()
+	lake.town.gather(lake.walker.global_position, true) # others may have walked far off
+	lake.passers.gather(lake.walker.global_position, true)
 	await physics_steps(20)
 	return lake
 
@@ -49,7 +51,9 @@ func _somebody(lake: LakeSession) -> int:
 	for n: int in lake.town.people.size():
 		if lake.town._at[n] >= 0 and lake.town.stall_of(n) < 0:
 			return n
-	return -1
+	var any: int = _seller(lake) # only those who sell are about
+	check(any >= 0, "somebody is about")
+	return any
 
 
 func _seller(lake: LakeSession) -> int:
@@ -147,6 +151,10 @@ func test_only_a_robber_at_work_takes_the_money() -> void:
 	lake._hit_back(10.0, lake.walker.global_position + Vector3.RIGHT)
 	await _home(lake)
 	check(lake.money == 500 - LakeSession.CARE, "one who only follows takes nothing: %d" % lake.money)
+	# They woke at the hospital: back among people.
+	lake._stand_on_pier()
+	lake.town.gather(lake.walker.global_position, true)
+	await physics_steps(5)
 	n = _somebody(lake)
 	lake.money = 500
 	lake.town.mug(n)
