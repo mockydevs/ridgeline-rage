@@ -46,7 +46,37 @@ func test_truck_menu_and_drive() -> void:
 		game.drive._swing = PI
 		game.drive._pose_bonnet()
 		game.drive._set_view(DriveSession.View.INSIDE)
-		check(game.drive.view == DriveSession.View.CHASE, "skip missing cab")
+		await tree.process_frame
+		var cab := game.drive.view_car.cabin
+		check(cab != null and cab.mirrors.size() == 3, "two mirrors and a rear monitor")
+		check(cab.eye_at().x > 0.5 and cab.eye_at().y > 2.0, "raised driver on the right")
+		check(cab.info["redline"] * 1000 == game.drive.car.spec.redline_rpm, "diesel dial scale")
 	game.free()
 	tree.paused = false
 	await tree.process_frame
+
+
+func test_all_truck_instruments() -> void:
+	for id: StringName in CarSpec.TRUCKS:
+		var rig := CarRig.new(tree, id)
+		var view := CarView.new()
+		rig.car.add_child(view)
+		view.build(rig.car)
+		view.set_inside(true)
+		var cab := view.cabin
+		var face := cab.part("Cluster")
+		rig.car.freeze = true
+		for fraction: float in [0.0, 0.5, 0.8]:
+			rig.car.linear_velocity = Vector3.FORWARD * (140.0 * fraction / 3.6)
+			rig.car.drivetrain.rpm = 3000.0 * fraction
+			cab.update(0.016)
+			for label: String in ["NeedleSpeed", "NeedleRevs"]:
+				var tip: Vector3 = face.global_basis.inverse() * cab.part(label).global_basis.y
+				var target := deg_to_rad(225.0 - 270.0 * fraction)
+				check_near(angle_difference(target, atan2(tip.y, tip.x)), 0.0, 0.01, "%s %s" % [id, label])
+		rig.car.drivetrain.gear = -1
+		cab.update(0.016)
+		check(cab.gear_text == "R", "reverse gear on the cluster")
+		check(cab.mirrors[0].size == CarCabin.MIRROR_LARGE, "enlarged reversing camera")
+		view.set_inside(false)
+		rig.close()

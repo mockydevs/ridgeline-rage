@@ -8,7 +8,8 @@ extends Node3D
 ## carry theirs in the glb, the rest is in cabins.json.
 
 const DIR: String = "res://assets/vehicles/cabins"
-const MODELS: Dictionary = {&"saloon_new": "saloon_cabin", &"pickup_new": "pickup_cabin"}
+const MODELS: Dictionary = {&"saloon_new": "saloon_cabin", &"pickup_new": "pickup_cabin",
+	&"box_truck": "truck_cabin", &"box_truck_beba": "truck_cabin", &"box_truck_rift": "truck_cabin"}
 
 const WHEEL_TURN: float = 3.927 ## rad each way at full lock: 450 degrees lock to lock
 const WHEEL_FOLLOW: float = 18.0 ## per second
@@ -55,6 +56,7 @@ var foot_over: float = 0.0 ## the right foot: 0 on the accelerator to 1 on the b
 var pressed: Vector2 = Vector2.ZERO ## how far down accelerator and brake are, 0..1
 var mirrors: Array[SubViewport] = [] ## centre, outer right
 
+var _truck := false
 var _car: Car
 var _lamps: CarLamps
 var _wrist: Vector3
@@ -98,7 +100,10 @@ static func info_of(car_model: StringName) -> Dictionary:
 			_info = parsed
 		else:
 			push_error("CarCabin: failed to parse cabins.json")
-	var found: Variant = _info.get(String(car_model))
+	var key := "truck_cabin" if MODELS.get(car_model) == "truck_cabin" else String(car_model)
+	if key == "truck_cabin" and not _info.has(key):
+		_info[key] = JSON.parse_string(FileAccess.get_file_as_string(DIR.path_join("truck_cabin.json")))
+	var found: Variant = _info.get(key)
 	return found if found is Dictionary else {}
 
 
@@ -135,12 +140,15 @@ func build(car: Car, lamps: CarLamps, skin: Color, body: String = "man") -> void
 	_lamps = lamps
 	name = "Cabin"
 	info = info_of(car.spec.model)
+	_truck = MODELS[car.spec.model] == "truck_cabin"
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	model = scene_of(car.spec.model).instantiate()
 	add_child(model)
 	for label: String in ["SteeringWheel", "NeedleSpeed", "NeedleRevs", "StalkLeft", "StalkRight", "GearLever",
 			"Handbrake", "MirrorCentre", "MirrorLeft", "MirrorRight", "Screen", "Cluster", "Cabin", "Fittings", "Outer", "Glass", "DoorCabin", "DoorFittings", "DoorOuter",
 			"ArmUpperL", "ArmUpperR", "Beads", "PedalGas", "PedalBrake", "ThighL", "ThighR", "ShinL", "ShinR", "ShoeL", "ShoeR"]:
+		if _truck and label in ["Glass", "DoorCabin", "DoorFittings", "DoorOuter"]:
+			continue
 		var part: Node3D = model.find_child(label, true, false) as Node3D
 		_parts[label] = part
 		# as seen from the car, also for what hangs on the door
@@ -240,6 +248,8 @@ func _paint(skin: Color) -> void:
 			mesh.set_surface_override_material(i, material)
 	# What the driver cannot see from outside the car has no business in its shadow.
 	for label: String in ["Glass", "HandL", "HandR", "ThighL", "ThighR", "ShinL", "ShinR", "ShoeL", "ShoeR", "Cluster", "Screen", "MirrorCentre", "MirrorLeft", "MirrorRight"]:
+		if _truck and label == "Glass":
+			continue
 		(_parts[label] as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
@@ -293,7 +303,7 @@ func _build_instruments() -> void:
 
 func _build_mirrors() -> void:
 	var environment: Environment = _mirror_environment()
-	for i: int in 2:
+	for i: int in (3 if _truck else 2):
 		var viewport := SubViewport.new()
 		viewport.name = "Mirror%d" % i
 		viewport.size = MIRROR_CENTRE if i == 0 else MIRROR_OUTER
@@ -307,6 +317,10 @@ func _build_mirrors() -> void:
 		camera.near = 0.08
 		camera.far = MIRROR_FAR
 		camera.fov = 17.0 if i == 0 else 30.0 ## upright; the width follows the picture's shape
+		if _truck:
+			camera.fov = 32.0 if i == 0 else 54.0
+			if i != 0:
+				viewport.size = Vector2i(144, 252)
 		camera.cull_mask = 0xfffff & ~PlantField.SMALL_LAYER
 		camera.environment = environment
 		camera.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
@@ -318,7 +332,10 @@ func _build_mirrors() -> void:
 	_glass("MirrorCentre", mirrors[0].get_texture(), Vector3.ONE, Vector3.ZERO)
 	_glass("MirrorRight", mirrors[1].get_texture(), Vector3.ONE, Vector3.ZERO)
 	# The left one is small and far off: it shares the left end of the centre mirror's picture.
-	_glass("MirrorLeft", mirrors[0].get_texture(), Vector3(0.36, 1.0, 1.0), Vector3(0.64, 0.0, 0.0))
+	if _truck:
+		_glass("MirrorLeft", mirrors[2].get_texture(), Vector3.ONE, Vector3.ZERO)
+	else:
+		_glass("MirrorLeft", mirrors[0].get_texture(), Vector3(0.36, 1.0, 1.0), Vector3(0.64, 0.0, 0.0))
 	var layer := CanvasLayer.new()
 	layer.layer = 9
 	add_child(layer)
@@ -387,7 +404,7 @@ func eye_at() -> Vector3:
 
 ## The camera's place and aim in the car's space, the head's movement and turning included.
 func eye_transform() -> Transform3D:
-	var aim := Basis(Vector3.UP, -look) * Basis(Vector3.RIGHT, -HEAD_DOWN + _head_pitch) * Basis(Vector3.BACK, _head_roll)
+	var aim := Basis(Vector3.UP, -look) * Basis(Vector3.RIGHT, -(0.127 if _truck else HEAD_DOWN) + _head_pitch) * Basis(Vector3.BACK, _head_roll)
 	return Transform3D(aim, eye_at() + _head_offset)
 
 
@@ -610,7 +627,7 @@ func _swing_beads(delta: float) -> void:
 	_beads.basis = Basis(Vector3.BACK, _hang.x) * Basis(Vector3.RIGHT, _hang.y)
 
 
-## One mirror gets a new picture every third frame, in turn.
+## Stagger mirror passes so at most one renders per frame after entry.
 func _show_mirrors() -> void:
 	var back: bool = _car.drivetrain.gear < 0
 	if back != _reverse_view.visible:
@@ -620,6 +637,25 @@ func _show_mirrors() -> void:
 	_frame += 1
 	var body: Transform3D = _car.get_global_transform_interpolated() if _started else _car.global_transform
 	_started = true
+	if _truck:
+		# Prime all three on entry, then stagger updates. The cargo box blocks a
+		# normal centre mirror, so the roof monitor uses a camera on the rear sill.
+		for i in 3:
+			if _frame > 1 and _frame % 6 != i * 2:
+				continue
+			if _frame > 1 and i != 0:
+				var camera := get_viewport().get_camera_3d()
+				var pane: Node3D = _parts["MirrorRight" if i == 1 else "MirrorLeft"]
+				# Check both vertical edges, including on ultrawide displays.
+				if camera != null and not camera.is_position_in_frustum(pane.to_global(Vector3(-.14, 0, 0))) \
+						and not camera.is_position_in_frustum(pane.to_global(Vector3(.14, 0, 0))):
+					continue
+			var side := 1.0 if i == 1 else -1.0
+			var origin := Vector3(0, 3.12, 3.66) if i == 0 else Vector3(side * 1.405, 2.17, -2.89)
+			var rotation := Basis(Vector3.UP, PI + (0.0 if i == 0 else side * .19)) * Basis(Vector3.RIGHT, -.26 if i == 0 else -.16)
+			_cameras[i].global_transform = Transform3D((body.basis * rotation).orthonormalized(), body * origin)
+			mirrors[i].render_target_update_mode = SubViewport.UPDATE_ONCE
+		return
 	if _frame % every != 0 and _frame > 1:
 		return
 	_turn_mirror = (_turn_mirror + 1) % 2

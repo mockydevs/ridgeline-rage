@@ -1891,7 +1891,7 @@ def mirrored(part):
     return q
 
 
-def moving(shell):
+def moving(shell, mirrors=None):
     """{name: (part, origin, rotation about (x, y) in Godot)}"""
     spec = shell.spec
     out = {}
@@ -1909,7 +1909,7 @@ def moving(shell):
     out["Handbrake"] = (handbrake(spec), spec["handbrake"], (0.0, 0.0))
     out["Screen"] = (rounded_glass(sc["size"][0], sc["size"][1], gloss("glass"), 0.012), sc["at"], (-sc["tilt"], sc["yaw"]))
     out["MirrorCentre"] = (rounded_glass(mi["size"][0], mi["size"][1], gloss("glass"), 0.024, True), mi["at"], (-mi["tilt"], mi["yaw"]))
-    for name, (at, yaw) in mirror_places(shell).items():
+    for name, (at, yaw) in (mirror_places(shell) if mirrors is None else mirrors).items():
         out[name] = (rounded_glass(0.165, 0.094, gloss("glass"), 0.014, True), tuple(at), (0.0, yaw))
     f = feet(spec)
     for name, x, wide, high, bars in (("PedalGas", f["gas"], 0.050, 0.125, 6), ("PedalBrake", f["brake"], 0.092, 0.060, 3)):
@@ -2152,6 +2152,10 @@ def build(name, spec):
                               export_yup=True, export_tangents=False, export_normals=True, export_texcoords=True,
                               export_vertex_color="ACTIVE", export_active_vertex_color_when_no_material=True)
     print("BUILT %s triangles %d, %d bytes: %s" % (name, sum(counts.values()), os.path.getsize(path), counts))
+    return cabin_info(spec)
+
+
+def cabin_info(spec):
     wh, cl = spec["wheel"], spec["cluster"]
     sx, sy, sz = spec["shoulders"]
     ex = spec["eye"][0]
