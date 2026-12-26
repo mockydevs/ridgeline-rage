@@ -27,9 +27,10 @@ static func dress(person: Person, who: String) -> void:
 		_hat(skeleton)
 
 
+## Copies of the pictures are unpacked here, never the pictures: others use them too.
 static func _kanga() -> Image:
 	if _print == null:
-		var whole: Image = (load(MarketAtlas.DIR + "goods_colour.webp") as Texture2D).get_image()
+		var whole: Image = (load(MarketAtlas.DIR + "goods_colour.webp") as Texture2D).get_image().duplicate()
 		if whole.is_compressed():
 			whole.decompress()
 		whole.convert(Image.FORMAT_RGB8)
@@ -43,7 +44,7 @@ static func _cloth(person: Person, top: Color, printed: bool) -> void:
 	var clothes := person._skeleton.get_node(^"Clothes") as MeshInstance3D
 	var called: String = person.looks_like
 	if not _made.has(called):
-		var image: Image = (load(Person.DIR + called + "_clothes.jpg") as Texture2D).get_image()
+		var image: Image = (load(Person.DIR + called + "_clothes.jpg") as Texture2D).get_image().duplicate()
 		if image.is_compressed():
 			image.decompress()
 		image.convert(Image.FORMAT_RGB8)
@@ -182,7 +183,7 @@ const WIDE: float = 4.0 ## pixels of 2048 a line is soft to each side
 static func _older(skeleton: Skeleton3D) -> void:
 	var skin := skeleton.get_node(^"Skin") as MeshInstance3D
 	var look := skin.material_override.duplicate() as StandardMaterial3D
-	var image: Image = look.albedo_texture.get_image()
+	var image: Image = look.albedo_texture.get_image().duplicate()
 	if image.is_compressed():
 		image.decompress()
 	image.convert(Image.FORMAT_RGB8)
