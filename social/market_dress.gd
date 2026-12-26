@@ -15,11 +15,13 @@ static var _made: Dictionary = {}
 static func dress(person: Person, who: String) -> void:
 	var skeleton: Skeleton3D = person._skeleton
 	if who == "market":
-		_cloth(person, Color(0.98, 0.66, 0.08), true)
+		# No figure of the town wears this turquoise: from afar it is hers alone.
+		_cloth(person, Color(0.02, 0.72, 0.64), true)
 		var hair := skeleton.get_node_or_null(^"Hair") as MeshInstance3D
 		if hair != null:
 			hair.visible = false
 		_scarf(skeleton)
+		_older(skeleton)
 	elif who == "boatman":
 		_cloth(person, Color(0.16, 0.42, 0.62), false)
 		_hat(skeleton)
@@ -81,10 +83,16 @@ static func _cloth(person: Person, top: Color, printed: bool) -> void:
 		clothes.material_override = look
 
 
-## A cloth wound round the head: the skin of the skull, a little further out, skinned as it is.
-static func _scarf(skeleton: Skeleton3D) -> void:
+## The height over which the cloth lies: over the forehead, above the ears, low into the neck.
+static func _rim(round_: float, eyes: float) -> float:
+	return eyes + lerpf(0.048, -0.062, smoothstep(0.8, 2.5, absf(round_)))
+
+
+## A piece of the skin of the head, `out_by` m further out and skinned as it is. kept: (round, y, rim)
+## -> whether a point belongs to it; round is 0 in front. A cloth is drawn down to its rim and is wound
+## thick on top and behind.
+static func _shell(skeleton: Skeleton3D, called: String, eyes: AABB, look: Material, out_by: float, kept: Callable, cloth: bool = false) -> void:
 	var skin := skeleton.get_node(^"Skin") as MeshInstance3D
-	var eyes: AABB = (skeleton.get_node(^"Eyes") as MeshInstance3D).get_aabb()
 	var high: float = eyes.get_center().y
 	var middle: float = eyes.position.z + 0.085
 	var mesh := ArrayMesh.new()
@@ -96,42 +104,54 @@ static func _scarf(skeleton: Skeleton3D) -> void:
 		var moved: PackedVector3Array = at.duplicate()
 		var uv := PackedVector2Array()
 		uv.resize(at.size())
-		var above := PackedByteArray()
-		above.resize(at.size())
+		var in_it := PackedByteArray()
+		in_it.resize(at.size())
 		for n: int in at.size():
-			var round_: float = atan2(at[n].x, -(at[n].z - middle)) # 0 in front
-			# Over the forehead, above the ears, low into the neck.
-			var rim: float = high + lerpf(0.048, -0.062, smoothstep(0.8, 2.5, absf(round_)))
-			above[n] = int(at[n].y > rim)
+			var round_: float = atan2(at[n].x, -(at[n].z - middle))
+			var rim: float = _rim(round_, high)
+			in_it[n] = int(kept.call(round_, at[n].y, rim))
 			var p: Vector3 = at[n]
-			p.y = maxf(p.y, rim)
-			# Wound thick on top and behind.
-			var full: float = smoothstep(high + 0.04, high + 0.12, p.y) * smoothstep(-0.06, 0.06, p.z - middle)
-			moved[n] = p + out[n] * (0.016 + 0.035 * full) + Vector3.UP * 0.012 * full
+			var full: float = 0.0
+			if cloth:
+				p.y = maxf(p.y, rim)
+				full = smoothstep(high + 0.04, high + 0.12, p.y) * smoothstep(-0.06, 0.06, p.z - middle)
+			moved[n] = p + out[n] * (out_by + 0.035 * full) + Vector3.UP * 0.012 * full
 			uv[n] = Vector2(absf(round_) / PI * 2.0, p.y * 5.0)
-		var kept := PackedInt32Array()
+		var taken := PackedInt32Array()
 		for n: int in range(0, index.size(), 3):
-			if above[index[n]] + above[index[n + 1]] + above[index[n + 2]] > 0 and at[index[n]].y > high - 0.09:
-				kept.append_array(index.slice(n, n + 3))
+			var count: int = in_it[index[n]] + in_it[index[n + 1]] + in_it[index[n + 2]]
+			# Of the neck and below nothing: the arms are as high as the chin in the pose at rest.
+			if count > 0 and at[index[n]].y > high - 0.09 and absf(at[index[n]].x) < 0.14:
+				taken.append_array(index.slice(n, n + 3))
+		if taken.is_empty():
+			continue
 		arrays[Mesh.ARRAY_VERTEX] = moved
 		arrays[Mesh.ARRAY_TEX_UV] = uv
-		arrays[Mesh.ARRAY_INDEX] = kept
+		arrays[Mesh.ARRAY_INDEX] = taken
 		arrays[Mesh.ARRAY_TANGENT] = null
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {},
 				skin.mesh.surface_get_format(surface) & Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS)
+		mesh.surface_set_material(mesh.get_surface_count() - 1, look)
+	var shell := MeshInstance3D.new()
+	shell.name = called
+	shell.mesh = mesh
+	shell.skin = skin.skin
+	shell.skeleton = ^".."
+	skeleton.add_child(shell)
+
+
+## A cloth wound round the head.
+static func _scarf(skeleton: Skeleton3D) -> void:
+	var eyes: AABB = (skeleton.get_node(^"Eyes") as MeshInstance3D).get_aabb()
+	var high: float = eyes.get_center().y
+	var middle: float = eyes.position.z + 0.085
 	var cloth := StandardMaterial3D.new()
 	var print_: Image = _kanga().duplicate()
 	print_.generate_mipmaps()
 	cloth.albedo_texture = ImageTexture.create_from_image(print_)
 	cloth.roughness = 0.9
 	cloth.cull_mode = BaseMaterial3D.CULL_DISABLED
-	mesh.surface_set_material(0, cloth)
-	var scarf := MeshInstance3D.new()
-	scarf.name = "Scarf"
-	scarf.mesh = mesh
-	scarf.skin = skin.skin
-	scarf.skeleton = ^".."
-	skeleton.add_child(scarf)
+	_shell(skeleton, "Scarf", eyes, cloth, 0.016, func(_round: float, y: float, rim: float) -> bool: return y > rim, true)
 	# The knot, high at the back, with its two ends.
 	var back: float = middle + 0.085
 	var head: Node3D = _on_head(skeleton)
@@ -145,6 +165,55 @@ static func _scarf(skeleton: Skeleton3D) -> void:
 		_hang(head, skeleton, ball, Transform3D(Basis(Vector3.BACK, one[2]).scaled_local(one[1]), one[0]))
 
 
+## Lines of the face in the picture of the skin, which lies sideways there, forehead to the left:
+## [from, to, how dark], in pixels of 2048. Over the brow, under the eyes, at their corners, nose to mouth.
+const LINES: Array[Array] = [
+	[Vector2(1598, 1000), Vector2(1594, 1126), 0.24], [Vector2(1626, 988), Vector2(1620, 1138), 0.30], [Vector2(1653, 1000), Vector2(1650, 1122), 0.22],
+	[Vector2(1668, 1050), Vector2(1700, 1046), 0.25], [Vector2(1668, 1074), Vector2(1700, 1078), 0.25],
+	[Vector2(1736, 962), Vector2(1744, 1010), 0.30], [Vector2(1744, 1110), Vector2(1736, 1158), 0.30],
+	[Vector2(1712, 950), Vector2(1700, 918), 0.28], [Vector2(1722, 950), Vector2(1724, 914), 0.28], [Vector2(1712, 1170), Vector2(1700, 1202), 0.28], [Vector2(1722, 1170), Vector2(1724, 1206), 0.28],
+	[Vector2(1790, 1022), Vector2(1868, 996), 0.40], [Vector2(1790, 1098), Vector2(1868, 1124), 0.40],
+	[Vector2(1876, 1010), Vector2(1900, 1000), 0.30], [Vector2(1876, 1110), Vector2(1900, 1120), 0.30]]
+const WIDE: float = 4.0 ## pixels of 2048 a line is soft to each side
+
+
+## There is no older woman's face yet: the lines are drawn into a young one, with the relief of the
+## elder's skin, which lies on the same head, and grey at the temples under the cloth.
+static func _older(skeleton: Skeleton3D) -> void:
+	var skin := skeleton.get_node(^"Skin") as MeshInstance3D
+	var look := skin.material_override.duplicate() as StandardMaterial3D
+	var image: Image = look.albedo_texture.get_image()
+	if image.is_compressed():
+		image.decompress()
+	image.convert(Image.FORMAT_RGB8)
+	var unit: float = image.get_width() / 2048.0
+	for line: Array in LINES:
+		var from: Vector2 = (line[0] as Vector2) * unit
+		var to: Vector2 = (line[1] as Vector2) * unit
+		var box: Rect2 = Rect2(from, Vector2.ZERO).expand(to).grow(WIDE * unit)
+		for y: int in range(int(box.position.y), int(box.end.y) + 1):
+			for x: int in range(int(box.position.x), int(box.end.x) + 1):
+				var at := Vector2(x, y)
+				var off: float = at.distance_to(Geometry2D.get_closest_point_to_segment(at, from, to)) / (WIDE * unit)
+				if off < 1.0:
+					# Fading out to the ends as well.
+					var along: float = clampf((at - from).dot(to - from) / (to - from).length_squared(), 0.0, 1.0)
+					var dark: float = float(line[2]) * (1.0 - off * off) * sin(PI * clampf(along, 0.08, 0.92))
+					image.set_pixel(x, y, image.get_pixel(x, y).darkened(dark))
+	image.generate_mipmaps()
+	look.albedo_texture = ImageTexture.create_from_image(image)
+	look.normal_enabled = true
+	look.normal_texture = load(Person.DIR + "designed_elder_normal.jpg")
+	look.normal_scale = 1.3
+	skin.material_override = look
+	var eyes: AABB = (skeleton.get_node(^"Eyes") as MeshInstance3D).get_aabb()
+	var grey := StandardMaterial3D.new()
+	grey.albedo_color = Color(0.36, 0.35, 0.34)
+	grey.roughness = 0.8
+	_shell(skeleton, "Temples", eyes, grey, 0.002, func(round_: float, y: float, rim: float) -> bool:
+		return absf(round_) > 1.05 and absf(round_) < 1.5 and y < rim and y > rim - 0.03)
+
+
 ## A woven hat with a wide brim.
 static func _hat(skeleton: Skeleton3D) -> void:
 	var eyes: AABB = (skeleton.get_node(^"Eyes") as MeshInstance3D).get_aabb()
@@ -154,13 +223,15 @@ static func _hat(skeleton: Skeleton3D) -> void:
 	straw.albedo_color = Color(0.72, 0.56, 0.28)
 	straw.roughness = 0.95
 	var head: Node3D = _on_head(skeleton)
-	for one: Array in [[high + 0.068, 0.19, 0.20, 0.012], [high + 0.115, 0.098, 0.11, 0.09]]:
+	# Pushed back a little, as one wears it who looks out over water.
+	var worn := Transform3D(Basis.IDENTITY, Vector3(0.0, high + 0.05, middle)) * Transform3D(Basis(Vector3.RIGHT, 0.2), Vector3.ZERO)
+	for one: Array in [[-0.022, 0.19, 0.20, 0.012], [0.025, 0.098, 0.11, 0.09]]:
 		var round_ := CylinderMesh.new()
 		round_.top_radius = one[1]
 		round_.bottom_radius = one[2]
 		round_.height = one[3]
 		round_.material = straw
-		_hang(head, skeleton, round_, Transform3D(Basis.IDENTITY, Vector3(0.0, one[0], middle)))
+		_hang(head, skeleton, round_, worn * Transform3D(Basis.IDENTITY, Vector3(0.0, one[0], 0.0)))
 
 
 static func _on_head(skeleton: Skeleton3D) -> BoneAttachment3D:

@@ -8,6 +8,7 @@ const PLAYABLE: Array[String] = ["eat_first"] ## the missions the game can play 
 const DRESS: Dictionary = {"margin_writer": "market", "crossing_hand": "boatman"}
 const CALLS: float = 15.0 ## m at which Mama sees somebody coming, waves and calls
 const KEYS: String = "W A S D  walk     Shift  run     Mouse  look     F  talk and take     Esc  pause"
+const SELLS_AT := Vector3(0.0, 0.0, 0.62) ## against the stall: nearer than MarketStall.SELLER
 const BESIDE := Vector3(0.6, 0.0, -0.15) ## of Omondi: where the crate is set down
 const BEGINS: float = 4.0 ## s ashore before the first one begins
 const FISH: int = 3 ## the MarketStall kind of a fish seller
@@ -47,6 +48,7 @@ var _mark: Label3D # over the head of whom the story wants
 var _called: bool = false # Mama has waved at this coming
 var _farewell: bool = false # Omondi has waved
 var _keys: String = "" # the session's own lines of keys
+var _rests: int = 2 # how often Mama has taken hold of her table again; first with both hands
 var _town: StoryCommotion
 var _played: String = "" # the step whose act has been done
 var _again_button: Button
@@ -139,7 +141,8 @@ func _claim_stall(yards: TownYards) -> void:
 		if yards.posts[n].get("stall", -1) == best or yards.posts[n].get("buys", -1) == best:
 			yards.posts.remove_at(n)
 	var counter: Vector3 = _stall * MarketStall.COUNTER
-	var seller: Vector3 = _stall * MarketStall.SELLER
+	# Close up to the table, so that her hand lies on it.
+	var seller: Vector3 = _stall * SELLS_AT
 	data.places["fish_stall"] = {"at": [counter.x, counter.z], "face": [seller.x, seller.z]}
 	data.places["fish_seller"] = {"at": [seller.x, seller.z], "face": [counter.x, counter.z]}
 
@@ -332,8 +335,13 @@ func _busy(delta: float) -> void:
 	var hands: StallHands = StallHands.of(mama)
 	if hands == null:
 		hands = StallHands.give_hands(mama, _stall, FISH, true, 5)
+		mama.motion.pastime.allowed = false # the stall is what she does while she stands
 	hands.free = speaking != "margin_writer" and Snack.of(mama) == null and mama.get_node_or_null(^"Waving") == null \
 			and mama.get_node_or_null(^"Handing") == null
+	# Never idle: whenever her hands would hang, one leans on the table or puts the fish straight.
+	if hands.free and hands.playing == StallHands.HANGS_DOWN:
+		_rests += 1
+		hands._start([StallHands.BOTH, StallHands.TIDIES, StallHands.ONE][_rests % 3], 7.0)
 
 
 ## A wave and a call to who comes, and Omondi's to who goes back.
