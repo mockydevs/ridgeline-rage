@@ -15,7 +15,7 @@ from saloon import curve, mix, quad_bezier, smoothstep, closed, grown, ring_of, 
 
 Z0, Z1 = -2.55, 2.65
 CAB_END, BED_START = 0.975, 1.005
-AXLES, WHEEL_Y, ARCH = (-1.60, 1.60), 0.40, 0.50
+AXLES, WHEEL_Y, ARCH = (-1.60, 1.60), 0.40, 0.52
 WELL = 0.44  # how far in the wheel wells go
 FLOOR = 0.84  # of the load bed
 

@@ -12,7 +12,7 @@ const ROUGH_ELSE: float = 3.0
 ## Where the reversing lamps sit, the right one of the two: the models have none of their own.
 const REVERSE_LAMP: Dictionary = {&"saloon_new": Vector3(0.47, 0.948, 2.351), &"pickup_new": Vector3(0.80, 0.868, 2.648)}
 ## How far in from the physics' track each wheel is drawn, so the tyres stand inside the arches.
-const HUB_IN: Dictionary = {&"saloon_new": 0.035, &"pickup_new": 0.05}
+const HUB_IN: Dictionary = {&"saloon_new": 0.045, &"pickup_new": 0.05}
 
 var wheels: Array[Node3D] = [] ## in the order of Car.wheels
 var headlamps: bool = false ## headlamps and tail lamps
