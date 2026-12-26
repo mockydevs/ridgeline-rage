@@ -68,6 +68,8 @@ some clips sped up.
 | wait_road.res, wait_watch.res | 40_10 |
 | wait_late.res, wait_scratch.res | 40_11 |
 | wait_stretch.res | 56_02 |
+| talk_a.res, talk_b.res, talk_c.res | 19_08 |
+| talk_d.res | 18_08 |
 | fight_stand.res, fight_jab.res, fight_jab_b.res, fight_cross.res, fight_cross_b.res, fight_hook.res, fight_body.res, fight_body_left.res, fight_duck.res, fight_lean.res | 13_17 |
 | fight_hook_left.res | 14_01 |
 | fight_chop.res | 80_71 |

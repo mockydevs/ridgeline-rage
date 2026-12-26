@@ -6,9 +6,13 @@ extends Node3D
 const SPEED: float = 1.6 ## m/s
 const ROUND: float = 45.0 ## m, half the length of a round
 
+const NEAR: float = 160.0 ## m
+const RARELY: int = 8 ## physics steps between two of a boat further off
+
 var boats: Array[AnimatableBody3D] = []
 var _middles: PackedVector3Array = []
 var _turns: PackedFloat32Array = []
+var _tick: int = 0
 
 
 func setup(grounds: Array) -> void:
@@ -41,7 +45,14 @@ func setup(grounds: Array) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	_tick += 1
+	var camera: Camera3D = get_viewport().get_camera_3d() if is_inside_tree() else null
 	for i: int in boats.size():
+		# Whoever is far off sees no difference, and everything aboard moves with the boat.
+		if delta > 0.0 and camera != null and camera.global_position.distance_squared_to(boats[i].global_position) > NEAR * NEAR:
+			if (_tick + i) % RARELY != 0:
+				continue
+			_turns[i] += delta * (RARELY - 1) * SPEED / ROUND
 		_turns[i] += delta * SPEED / ROUND
 		var a: float = _turns[i]
 		var way := Vector3(-sin(a), 0.0, cos(a) * 0.6).normalized()
