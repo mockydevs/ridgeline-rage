@@ -466,6 +466,10 @@ func _load_place(id: StringName) -> void:
 		at.append(spot.at)
 	folk.setup(id, at, Landings.ALL[id]["stand"], known)
 	folk.arrange(company, walker)
+	folk.around = town.around if town != null else null
+	folk.height = map.height_at
+	folk.dry = func(at: Vector3) -> bool: return map.water_depth(at) <= 0.0
+	folk.ran_down.connect(_ran_down_folk)
 	walker.depth_at = map.water_depth
 	if _club_front != null:
 		_club_front.free()
@@ -636,6 +640,12 @@ func _keep_dry() -> void:
 		var ahead: Vector3 = -vehicle.global_basis.z * Vector3(1.0, 0.0, 1.0)
 		if _dry.is_empty() or _dry[0].distance_to(at) > 6.0:
 			_dry = [at, ahead.normalized()]
+
+
+## Somebody who stood about was knocked over: the player's doing if it was their ride.
+func _ran_down_folk(person: Person, by: int) -> void:
+	if town != null and parked != null and parked.session != null and parked.riding and parked.body().get_instance_id() == by:
+		town.offended.emit(person.global_position, town.witness(person.global_position, person.global_position), true)
 
 
 ## The club's door, looking out to the street that goes down to the pier.
