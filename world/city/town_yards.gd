@@ -518,6 +518,31 @@ func _show_stalls(first: int) -> void:
 		var stall: StaticBody3D = MarketStall.make(MarketStall.sells(n), (n * 3 + n / 4) % MarketStall.CLOTHS.size())
 		add_child(stall)
 		stall.transform = stalls[n]
+		_footing(stall)
+
+
+## Where the ground falls away under a stall, laid stone carries what stands on it: the crates under
+## the table, and the full sack at the back corner. Between, the seller stands on the ground.
+func _footing(stall: Node3D) -> void:
+	for under: Rect2 in [Rect2(-1.25, -0.75, 2.5, 1.2), Rect2(0.88, 0.58, 0.44, 0.44)]:
+		var low: float = stall.position.y
+		for corner: Vector2 in [under.position, under.end, Vector2(under.position.x, under.end.y), Vector2(under.end.x, under.position.y)]:
+			var at: Vector3 = stall.transform * Vector3(corner.x, 0.0, corner.y)
+			low = minf(low, _on_ground(Vector2(at.x, at.z)).y)
+		var drop: float = stall.position.y - low
+		if drop < 0.1:
+			continue
+		var block := BoxMesh.new()
+		block.size = Vector3(under.size.x, drop + 0.1, under.size.y)
+		var stone := StandardMaterial3D.new()
+		stone.albedo_color = Color(0.46, 0.41, 0.34)
+		stone.roughness = 1.0
+		block.material = stone
+		var shown := MeshInstance3D.new()
+		shown.mesh = block
+		shown.position = Vector3(under.get_center().x, -0.005 - block.size.y * 0.5, under.get_center().y)
+		shown.visibility_range_end = MarketStall.SEEN
+		stall.add_child(shown)
 
 
 ## The floor of the veranda, or one step of it: a solid from the ground up to `top`.

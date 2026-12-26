@@ -102,6 +102,13 @@ func _meal(picks: Dictionary) -> void:
 	var tables := _lake.map.get_node("EatingPlace") as EatingPlace
 	check(tables.has_seat(), "a seat is kept for the player")
 	check(story.hud.line.text.begins_with("Sit down and eat"), "told to sit down: %s" % story.hud.line.text)
+	# Round the tables to behind the bench, as somebody does who sees them.
+	var behind: Vector3 = story._seat * Vector3(0.0, 0.0, 1.1)
+	for n: int in int(40.0 / DT):
+		if Vector2(behind.x - walker.global_position.x, behind.z - walker.global_position.z).length() < 0.6:
+			break
+		_walk_to(behind)
+		await tree.physics_frame
 	for n: int in int(40.0 / DT):
 		if story.sits():
 			break

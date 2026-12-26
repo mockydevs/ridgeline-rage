@@ -587,9 +587,9 @@ func frames(camera: Camera3D, delta: float) -> bool:
 		return false
 	_sits_for += delta
 	var side: float = signf((_seat.affine_inverse() * _beside_seat()).x)
-	var drift: float = sin(_sits_for * 0.23) * 0.16
-	var eye: Vector3 = _seat * Vector3(-side * (0.6 + drift), 1.6 + drift * 0.2, 0.98)
-	var at: Vector3 = _seat * Vector3(side * 0.28, 0.92, -0.62)
+	var drift: float = sin(_sits_for * 0.23) * 0.07
+	var eye: Vector3 = _seat * Vector3(side * (0.6 + drift), 1.74 + drift * 0.5, 0.72)
+	var at: Vector3 = _seat * Vector3(side * 0.24, 0.92, -0.55)
 	var to := Transform3D(Basis.looking_at(at - eye), eye)
 	camera.fov = 60.0
 	camera.global_transform = _from.interpolate_with(to, smoothstep(0.0, SITTING, _sits_for))
