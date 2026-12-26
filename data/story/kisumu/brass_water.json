@@ -1,0 +1,218 @@
+{
+	"id": "brass_water",
+	"title": "When the Lake Turns Brass",
+	"needs": ["six_oclock_note"],
+	"pay": 600,
+	"start": "go_pier",
+	"steps": {
+		"go_pier": {
+			"kind": "go",
+			"at": "pier_head",
+			"within": 4.0,
+			"by": "any",
+			"goal": "Meet the Crossing Hand at the pier",
+			"next": "wait_brass"
+		},
+		"wait_brass": {
+			"kind": "wait",
+			"hour": "dusk",
+			"goal": "Rest until the evening light turns brass",
+			"next": "pier_open"
+		},
+		"pier_open": {
+			"kind": "talk",
+			"who": "crossing_hand",
+			"lines": [
+				["crossing_hand", "No engines shouting tonight. Just us and the brass water."],
+				["crossing_hand", "Look who came down to see you off before we cast loose."]
+			],
+			"next": "branch_mama"
+		},
+		"branch_mama": {
+			"kind": "branch",
+			"ways": [
+				{"needs": {"paid_mama": true}, "next": "cb_mama_paid"},
+				{"needs": {"paid_mama": false}, "next": "cb_mama_owed"}
+			],
+			"next": "step_down_pier"
+		},
+		"cb_mama_paid": {
+			"kind": "talk",
+			"who": "margin_writer",
+			"lines": [
+				["margin_writer", "Paid clean and carried clean. Take extra lime tonight."]
+			],
+			"next": "step_down_pier"
+		},
+		"cb_mama_owed": {
+			"kind": "talk",
+			"who": "margin_writer",
+			"lines": [
+				["margin_writer", "Still owe me for the plate, eh? Still—good crossing."]
+			],
+			"next": "step_down_pier"
+		},
+		"step_down_pier": {
+			"kind": "wait",
+			"seconds": 2,
+			"goal": "Walk along the pier to the berth",
+			"next": "branch_tuner"
+		},
+		"branch_tuner": {
+			"kind": "branch",
+			"ways": [
+				{"needs": {"boda_gentle": true}, "next": "cb_tuner_ok"},
+				{"needs": {"boda_gentle": false}, "next": "cb_tuner_hard"}
+			],
+			"next": "branch_auma"
+		},
+		"cb_tuner_ok": {
+			"kind": "talk",
+			"who": "tuner",
+			"lines": [
+				["tuner", "Kept that engine sweet all evening. Good manners, rider."]
+			],
+			"next": "branch_auma"
+		},
+		"cb_tuner_hard": {
+			"kind": "talk",
+			"who": "tuner",
+			"lines": [
+				["tuner", "She coughed twice by the tower. Listen earlier next time."]
+			],
+			"next": "branch_auma"
+		},
+		"branch_auma": {
+			"kind": "branch",
+			"ways": [
+				{"needs": {"refused_fare": true}, "next": "cb_auma_kind"}
+			],
+			"next": "branch_thief"
+		},
+		"cb_auma_kind": {
+			"kind": "talk",
+			"who": "expectant_mother",
+			"lines": [
+				["expectant_mother", "Refused my fare and saved my nerves. Go well on the lake!"]
+			],
+			"next": "branch_thief"
+		},
+		"branch_thief": {
+			"kind": "branch",
+			"ways": [
+				{"needs": {"thief_freed": true}, "next": "cb_thief_free"},
+				{"needs": {"thief_freed": false}, "next": "cb_officer"}
+			],
+			"next": "untie_line"
+		},
+		"cb_thief_free": {
+			"kind": "talk",
+			"who": "thief",
+			"lines": [
+				["thief", "Paid my sister's card hauling sacks. Not running anymore."]
+			],
+			"next": "untie_line"
+		},
+		"cb_officer": {
+			"kind": "talk",
+			"who": "officer",
+			"lines": [
+				["officer", "Quiet evening at the pier. Good work on that bag."]
+			],
+			"next": "untie_line"
+		},
+		"untie_line": {
+			"kind": "wait",
+			"seconds": 2,
+			"goal": "Untie the bow line and step aboard",
+			"next": "launch_talk"
+		},
+		"launch_talk": {
+			"kind": "talk",
+			"who": "crossing_hand",
+			"lines": [
+				["crossing_hand", "Three slow taps on the hull. There she comes—no fare shout."],
+				["crossing_hand", "Stay two boat lengths back. Keep our wake gentle."],
+				["songkeeper", "Heard the brass note carry all the way from the jetty.", {"companion": "songkeeper"}],
+				["tuner", "That outboard purrs right. No wrench needed tonight.", {"companion": "tuner"}],
+				["margin_writer", "Closed the stall early for this. Bring that letter dry.", {"companion": "margin_writer"}]
+			],
+			"next": "follow_boat"
+		},
+		"follow_boat": {
+			"kind": "follow",
+			"save": true,
+			"who": "green_boat",
+			"near": 8.0,
+			"far": 32.0,
+			"lost_s": 12.0,
+			"route": ["bay_buoy_1", "bay_buoy_2", "island_channel"],
+			"goal": "Follow the green letter boat softly across the bay",
+			"limit_s": 360,
+			"lose": "lost_boat",
+			"next": "handoff"
+		},
+		"handoff": {
+			"kind": "talk",
+			"who": "crossing_hand",
+			"save": true,
+			"lines": [
+				["crossing_hand", "No stamp, no wax. Just paper passed when nobody rushes."],
+				["crossing_hand", "Turn home easy. Beatrice has waited long enough."]
+			],
+			"next": "return_pier"
+		},
+		"return_pier": {
+			"kind": "go",
+			"at": "pier_head",
+			"within": 4.0,
+			"by": "boat",
+			"goal": "Bring the recipe back to the pier",
+			"next": "read_recipe"
+		},
+		"read_recipe": {
+			"kind": "talk",
+			"who": "grandmother",
+			"lines": [
+				["grandmother", "Black pepper... ginger... not too much lime..."],
+				["grandmother", "Never fry fish when you are angry. Still true."],
+				["grandmother", "Last line of the book: who stayed when you stopped hurrying?"]
+			],
+			"answers": [
+				{"say": "Write: All of Kisumu by the pier.", "next": "done_town", "remember": {"last_page": "town"}},
+				{"say": "Write: Desta stayed on the lake.", "next": "done_friend", "needs": {"companion": "songkeeper"}, "remember": {"last_page": "companion"}},
+				{"say": "Write: Njoroge stayed on the lake.", "next": "done_friend", "needs": {"companion": "tuner"}, "remember": {"last_page": "companion"}},
+				{"say": "Write: Mama Akinyi stayed on the lake.", "next": "done_friend", "needs": {"companion": "margin_writer"}, "remember": {"last_page": "companion"}},
+				{"say": "Write: My grandmother, still ahead.", "next": "done_shosh", "remember": {"last_page": "shosh"}}
+			]
+		},
+		"done_town": {
+			"kind": "end",
+			"result": "won",
+			"lines": [
+				["grandmother", "Good answer. Kind towns outlast fast roads."]
+			]
+		},
+		"done_friend": {
+			"kind": "end",
+			"result": "won",
+			"lines": [
+				["grandmother", "Keep that name dry. Good ink lasts longer than iron."]
+			]
+		},
+		"done_shosh": {
+			"kind": "end",
+			"result": "won",
+			"lines": [
+				["grandmother", "Then ride gently. She will wave when she hears you."]
+			]
+		},
+		"lost_boat": {
+			"kind": "end",
+			"result": "lost",
+			"lines": [
+				["crossing_hand", "Lost her in the glare. Take a breath and push off again."]
+			]
+		}
+	}
+}
