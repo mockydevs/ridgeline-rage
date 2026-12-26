@@ -91,7 +91,7 @@ COLOURS = {
     "white": (0.88, 0.88, 0.86), "tint": (0.02, 0.10, 0.09), "glare": (0.55, 0.57, 0.62), "grille": (0.16, 0.165, 0.175), "perf": (0.42, 0.245, 0.155), "black": (0.03, 0.03, 0.03), "yellow": (0.92, 0.68, 0.08),
     "skin": (1.0, 1.0, 1.0), "nail": (1.0, 0.94, 0.92), "sleeve": (0.16, 0.27, 0.42), "cuff": (0.20, 0.33, 0.50), "trouser": (0.40, 0.345, 0.27), "shoe": (0.13, 0.13, 0.14), "sole": (0.80, 0.78, 0.74),
     "pk_dash": (0.205, 0.20, 0.19), "pk_seat": (0.25, 0.23, 0.19), "pk_cloth": (0.34, 0.31, 0.25),
-    "water": (0.45, 0.68, 0.80), "dust": (0.55, 0.36, 0.23), "ext_dark": (0.06, 0.062, 0.07),
+    "water": (0.30, 0.43, 0.49), "ambient": (0.6, 0.6, 0.6), "lit": (0.88, 0.88, 0.86), "dust": (0.55, 0.36, 0.23), "ext_dark": (0.06, 0.062, 0.07),
     "ext_grey": (0.20, 0.21, 0.22), "ext_red": (0.55, 0.03, 0.03), "ext_amber": (0.85, 0.45, 0.02),
     "paint": (1.0, 1.0, 1.0), "glass": (1.0, 1.0, 1.0),
 }
@@ -840,6 +840,10 @@ def dashboard(m, shell):
     # a metal blade under the band, from door to door
     tube(m, [(-half + 0.03, ly - 0.105, lz - 0.014), (-0.20, ly - 0.105, lz - 0.012), (0.12, ly - 0.105, lz - 0.012)],
          0.006 if not rough else 0.011, gloss("steel" if rough else "alloy"), 6)
+    # the strip of light under it, on either side of the wheel; the game lights it after dark
+    for x0, x1 in ((-half + 0.03, 0.12), (wx + 0.25, half - 0.05)):
+        n = 8
+        tube(m, [(x0 + (x1 - x0) * i / n, ly - (0.1225 if rough else 0.1165), lz - (0.0165 if rough else 0.0145)) for i in range(n + 1)], 0.0034 if rough else 0.0028, gloss("ambient"), 6)
     # the vents
     for x in (-half + 0.11, half - 0.085, -0.19, 0.19 if wx > 0.3 else -0.19):
         if abs(x - 0.19) < 0.01:
@@ -939,6 +943,7 @@ def screen_and_stack(m, shell):
         m.put(q, V(x, y, lz - 0.014))
     for x in (-0.05, -0.02, 0.01, 0.04):
         slab(m, (x + 0.005, y, lz - 0.016), 0.022, 0.014, 0.012, 0.005, gloss("alloy" if x != 0.01 else "red"))
+        tube(m, [(x - 0.001, y - 0.0115, lz - 0.0185), (x + 0.011, y - 0.0115, lz - 0.0185)], 0.0011, gloss("lit"), 6)
 
 
 def steering_column(m, shell):
@@ -1458,6 +1463,8 @@ def doors(m, shell):
             for a, b in zip(zs, zs[1:]):
                 stitches(m, near(a, arm + 0.068, 0.0015), near(b, arm + 0.068, 0.0015), soft("stitch"))
                 stitches(m, near(a, belt - 0.095, 0.0015), near(b, belt - 0.095, 0.0015), soft("stitch"))
+            # the strip of light goes on from the dash along the foot of the band
+            tube(m, [tuple(near(z, arm + 0.0535, 0.0015)) for z in zs[1:-1]], 0.0026, gloss("ambient"), 6)
             if not front:
                 continue
             # the pull handle in its recess
@@ -1471,6 +1478,8 @@ def doors(m, shell):
             for k in range(2):
                 for dx in (-0.012, 0.012):
                     pillow(m, tuple(plate + V(dx, 0.010, -0.035 + k * 0.035)), (0.0075, 0.0055, 0.012), gloss("gun"), 0.45, 10, 6)
+                    top_ = plate + V(dx, 0.0158, -0.035 + k * 0.035)
+                    tube(m, [tuple(top_ - V(0, 0, 0.004)), tuple(top_ + V(0, 0, 0.004))], 0.0009, gloss("lit"), 6)
             # the speaker: a grille in a bezel
             sp_z, sp_y = z0 + 0.13, lip + 0.02
             centre = near(sp_z, sp_y, 0.006)
@@ -1779,7 +1788,7 @@ def steering_wheel(spec):
         slab(m, (side * 0.098, 0.001, 0.0005), 0.046, 0.034, 0.007, 0.011, gloss("piano"))
         for dy in (-0.0085, 0.0085):
             slab(m, (side * 0.092, 0.001 + dy, 0.0045), 0.026, 0.0105, 0.0042, 0.004, soft("rubber"))
-            tube(m, [(side * 0.092 - 0.0028, 0.001 + dy, 0.0060), (side * 0.092 + 0.0028, 0.001 + dy, 0.0060)], 0.0007, soft("white"), 6)
+            tube(m, [(side * 0.092 - 0.0028, 0.001 + dy, 0.0060), (side * 0.092 + 0.0028, 0.001 + dy, 0.0060)], 0.0008, gloss("lit"), 6)
         rod(m, [(side * 0.1135, 0.001, 0.002), (side * 0.1135, 0.001, 0.0065)], 0.0048, metal, 14)
         # the lower arm, in two
         spoke(m, [((side * 0.022, -0.045, -0.008), (1, 0, 0), 0.011, 0.007), ((side * 0.026, -0.095, -0.006), (1, 0, 0), 0.0085, 0.006),
@@ -1962,7 +1971,7 @@ SURFACES = {
     "leather": "Leather", "hide": "Leather", "leather_dark": "Leather", "wheel": "Leather", "perf": "Perforated",
     "seat": "Cloth", "cloth": "Cloth", "pk_seat": "Cloth", "pk_cloth": "Cloth", "sleeve": "Cloth", "cuff": "Cloth", "trouser": "Cloth", "shoe": "Leather", "sole": "SoftPlastic",
     "head": "Headlining", "pillar": "Headlining", "carpet": "Carpet", "grille": "Grille",
-    "tint": "Tint", "glare": "Tint",
+    "tint": "Tint", "glare": "Tint", "ambient": "Ambient", "lit": "Backlight",
 }
 
 

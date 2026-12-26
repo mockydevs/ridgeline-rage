@@ -422,3 +422,27 @@ func test_the_cabin_is_built_once_and_goes_with_the_car() -> void:
 	await _done(drive)
 	check(not is_instance_valid(first), "the waiting cabin goes with the car")
 	check(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT) <= orphans, "nothing is left behind")
+
+
+## The strips and the marks on the switches shine after dark and are plain trim by day.
+func test_the_cabin_lights_up_after_dark_only() -> void:
+	for id: StringName in CARS:
+		for time: StringName in [TimeOfDay.DAY, TimeOfDay.NIGHT]:
+			var drive := DriveSession.new()
+			drive.car_id = id
+			drive.start_map = MapCatalog.TEST_PARK
+			drive.start_time = time
+			tree.root.add_child(drive)
+			await physics_steps(3)
+			await _to(drive, DriveSession.View.INSIDE)
+			var found: Dictionary = {}
+			for node: Node in drive.view_car.cabin.find_children("*", "MeshInstance3D", true, false):
+				var mesh := node as MeshInstance3D
+				for i: int in mesh.mesh.get_surface_count():
+					var label: String = mesh.mesh.surface_get_material(i).resource_name
+					if label in ["Ambient", "Backlight"]:
+						found[label] = (mesh.get_surface_override_material(i) as StandardMaterial3D).emission_enabled
+			check(found.size() == 2, "%s: only %s" % [id, found.keys()])
+			for label: String in found:
+				check(found[label] == (time == TimeOfDay.NIGHT), "%s, %s: %s" % [id, time, label])
+			await _done(drive)
