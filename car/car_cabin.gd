@@ -15,6 +15,12 @@ const WHEEL_FOLLOW: float = 18.0 ## per second
 const HAND_REACH: float = 1.5708 ## rad the hands go round with the wheel before they shift
 const HAND_SHIFT: float = 1.0472 ## rad they come back over the rim before taking hold again
 const HAND_REST: float = 0.21 ## rad above three and nine o'clock
+const PEDAL_DOWN: float = 0.20 ## rad a pedal swings when it is pressed right down
+const PEDAL_FOLLOW: float = 16.0 ## per second
+const FOOT_ACROSS: float = 5.5 ## changes from one pedal to the other per second
+const FOOT_LIFT: float = 0.028 ## m the foot rises on its way across
+const SOLE: float = 0.088 ## m from the ankle down to the underside of the shoe
+const HEEL: float = 0.045 ## m from the ankle back to where the heel stands
 const LOOK_MOST: float = 1.7453 ## rad: 100 degrees
 const LOOK_RATE: float = 3.8 ## rad/s
 const HEAD_MOST: float = 0.04 ## m
@@ -45,6 +51,8 @@ var lit_right: bool = false
 var lit_high: bool = false
 var lit_hazards: bool = false
 var lit_handbrake: bool = false
+var foot_over: float = 0.0 ## the right foot: 0 on the accelerator to 1 on the brake
+var pressed: Vector2 = Vector2.ZERO ## how far down accelerator and brake are, 0..1
 var mirrors: Array[SubViewport] = [] ## centre, outer right
 
 var _car: Car
@@ -132,7 +140,7 @@ func build(car: Car, lamps: CarLamps, skin: Color, body: String = "man") -> void
 	add_child(model)
 	for label: String in ["SteeringWheel", "NeedleSpeed", "NeedleRevs", "StalkLeft", "StalkRight", "GearLever",
 			"Handbrake", "MirrorCentre", "MirrorLeft", "MirrorRight", "Screen", "Cluster", "Cabin", "Fittings", "Outer", "Glass", "DoorCabin", "DoorFittings", "DoorOuter",
-			"ArmUpperL", "ArmUpperR", "Beads"]:
+			"ArmUpperL", "ArmUpperR", "Beads", "PedalGas", "PedalBrake", "ThighL", "ThighR", "ShinL", "ShinR", "ShoeL", "ShoeR"]:
 		var part: Node3D = model.find_child(label, true, false) as Node3D
 		_parts[label] = part
 		# as seen from the car, also for what hangs on the door
@@ -214,7 +222,7 @@ func _paint(skin: Color) -> void:
 			var material: StandardMaterial3D = made[label] if made.has(label) else CabinSurfaces.material(label)
 			mesh.set_surface_override_material(i, material)
 	# What the driver cannot see from outside the car has no business in its shadow.
-	for label: String in ["Glass", "HandL", "HandR", "Cluster", "Screen", "MirrorCentre", "MirrorLeft", "MirrorRight"]:
+	for label: String in ["Glass", "HandL", "HandR", "ThighL", "ThighR", "ShinL", "ShinR", "ShoeL", "ShoeR", "Cluster", "Screen", "MirrorCentre", "MirrorLeft", "MirrorRight"]:
 		(_parts[label] as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
@@ -257,9 +265,13 @@ func _build_instruments() -> void:
 		needle.albedo_color = Color(0.9, 0.12, 0.06)
 		needle.emission_enabled = true
 		needle.emission = Color(0.8, 0.1, 0.04)
-		needle.emission_energy_multiplier = 0.55
-		(_parts["NeedleSpeed"] as MeshInstance3D).material_override = needle
-		(_parts["NeedleRevs"] as MeshInstance3D).material_override = needle
+		needle.emission_energy_multiplier = 0.9
+		# only the pointer is lit, not the cap it turns on
+		for label: String in ["NeedleSpeed", "NeedleRevs"]:
+			var mesh := _parts[label] as MeshInstance3D
+			for i: int in mesh.mesh.get_surface_count():
+				if mesh.mesh.surface_get_material(i).resource_name != "Metal":
+					mesh.set_surface_override_material(i, needle)
 
 
 func _build_mirrors() -> void:
@@ -377,6 +389,7 @@ func _process(delta: float) -> void:
 ## Shows the car as it is now.
 func update(delta: float) -> void:
 	_steer(delta)
+	_work_pedals(delta)
 	_dials()
 	_controls()
 	_move_head(delta)
@@ -411,19 +424,67 @@ func _arm(label: String, side: int, hand: Transform3D) -> void:
 	var wrist: Vector3 = hand * Vector3(_wrist.x * side, _wrist.y, _wrist.z)
 	var upper: float = info["arm"][0]
 	var fore: float = info["arm"][1]
-	var span: Vector3 = wrist - shoulder
-	var length: float = span.length()
-	var stretch: float = maxf(length / (upper + fore - 0.004), 1.0)
-	var a: float = upper * stretch
-	var b: float = fore * stretch
-	var way: Vector3 = span / length
-	var along: float = (a * a - b * b + length * length) / (2.0 * length)
-	var down := Vector3(0.75 * side, -1.0, 0.1)
-	var pole: Vector3 = (down - way * down.dot(way)).normalized()
-	var elbow: Vector3 = shoulder + way * along + pole * sqrt(maxf(a * a - along * along, 0.0))
+	var elbow: Vector3 = _joint(shoulder, wrist, upper, fore, Vector3(0.75 * side, -1.0, 0.1))
 	_bone("ArmUpper" + label, shoulder, elbow, upper)
 	# Rolled so that the back of the forearm runs on into the back of the hand.
 	_bone("ArmFore" + label, elbow, wrist, fore, hand.basis * Vector3(0.766 * side, 0.0, 0.643))
+
+
+## Where two bones from one point to another meet, bent towards `pole`; both stretch if they must.
+func _joint(from: Vector3, to: Vector3, first: float, second: float, pole: Vector3) -> Vector3:
+	var span: Vector3 = to - from
+	var length: float = span.length()
+	var stretch: float = maxf(length / (first + second - 0.004), 1.0)
+	var a: float = first * stretch
+	var b: float = second * stretch
+	var way: Vector3 = span / length
+	var along: float = (a * a - b * b + length * length) / (2.0 * length)
+	return from + way * along + (pole - way * pole.dot(way)).normalized() * sqrt(maxf(a * a - along * along, 0.0))
+
+
+## The pedals as the gearbox understands them, so that in reverse too the right one goes down. The
+## right foot works both, the left one rests.
+func _work_pedals(delta: float) -> void:
+	var gas: float = clampf(_car.drivetrain.drive_pedal, 0.0, 1.0)
+	var brake: float = clampf(_car.drivetrain.brake_pedal, 0.0, 1.0)
+	var goal: float = 1.0 if brake > 0.02 else (0.0 if gas > 0.02 else foot_over)
+	var follow: float = 1.0
+	if delta <= 0.0:
+		foot_over = goal
+	else:
+		foot_over = move_toward(foot_over, goal, FOOT_ACROSS * delta)
+		follow = 1.0 - exp(-PEDAL_FOLLOW * delta)
+	# a pedal goes down only under the foot
+	pressed.x = lerpf(pressed.x, gas if foot_over < 0.1 else 0.0, follow)
+	pressed.y = lerpf(pressed.y, brake if foot_over > 0.9 else 0.0, follow)
+	_tip("PedalGas", Vector3.RIGHT, pressed.x * PEDAL_DOWN)
+	_tip("PedalBrake", Vector3.RIGHT, pressed.y * PEDAL_DOWN)
+	var feet: Dictionary = info["feet"]
+	var across: float = smoothstep(0.0, 1.0, foot_over)
+	_leg("R", 1, lerpf(feet["gas"], feet["brake"], across), maxf(pressed.x, pressed.y), sin(foot_over * PI) * FOOT_LIFT, -0.10)
+	_leg("L", -1, feet["rest"], 0.0, 0.0, 0.12)
+
+
+## One leg from the hip to a shoe whose heel stands on the floor and whose sole lies on a pedal.
+func _leg(label: String, side: int, x: float, down: float, lift: float, toe_out: float) -> void:
+	var feet: Dictionary = info["feet"]
+	var swing := Basis(Vector3.RIGHT, down * PEDAL_DOWN)
+	var hang: float = feet["hang"]
+	var hinge := Vector3(x, float(feet["pad"][0]) + hang, feet["pad"][1])
+	var face: Vector3 = swing * Basis(Vector3.RIGHT, -float(feet["lean"])) * Vector3.BACK
+	var touch: Vector3 = hinge + swing * Vector3(0.0, -hang, 0.0) + face * 0.011
+	var heel := Vector3(x, float(feet["floor"]) + lift, hinge.z + 0.150)
+	var pitch: float = atan2(touch.y + lift * 1.6 - heel.y, heel.z - touch.z)
+	var stand: Basis = Basis(Vector3.UP, toe_out) * Basis(Vector3.RIGHT, pitch)
+	var ankle: Vector3 = heel - stand * Vector3(0.0, -SOLE, HEEL)
+	(_parts["Shoe" + label] as Node3D).transform = Transform3D(stand, ankle)
+	var hip := Vector3(float(info["eye"][0]) + float(feet["hip"][0]) * side, feet["hip"][1], feet["hip"][2])
+	var shin_end: Vector3 = ankle + stand * Vector3(0.0, 0.018, 0.004)
+	var thigh: float = feet["leg"][0]
+	var shin: float = feet["leg"][1]
+	var knee: Vector3 = _joint(hip, shin_end, thigh, shin, Vector3(float(feet["splay"]) * side, 1.0, 0.0))
+	_bone("Thigh" + label, hip, knee, thigh)
+	_bone("Shin" + label, knee, shin_end, shin)
 
 
 func _bone(label: String, from: Vector3, to: Vector3, length: float, up: Vector3 = Vector3.UP) -> void:
