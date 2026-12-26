@@ -2,8 +2,8 @@ class_name RoadsidePlaces
 extends Node3D
 ## Places the RoadsideDetail props along the roads and tracks of country maps:
 ## mileposts beside tarmac, culvert guards at dips, brown roadbook signs before
-## viewpoints/gates/track junctions, benches looking at views, and a few props
-## tucked beside roadside buildings (never in a doorway). All deterministic.
+## viewpoints/gates/track junctions and benches looking at views. All deterministic.
+## Nothing for house yards: the country maps draw no houses yet.
 
 const SEED: int = 202607
 const CELL: float = 32.0
@@ -27,7 +27,6 @@ const ROAD_HALF: Dictionary = {
 }
 const PAVED_KINDS: Array[StringName] = [&"trunk", &"trunk_link", &"primary", &"secondary", &"tertiary"]
 const COUNTRY_KINDS: Array[StringName] = [&"trunk", &"trunk_link", &"primary", &"secondary", &"tertiary", &"unclassified", &"track"]
-const BUILDING_ROAD_KINDS: Array[StringName] = [&"trunk", &"trunk_link", &"primary", &"secondary", &"tertiary", &"unclassified", &"track", &"residential", &"service"]
 
 const FOOTPRINT_RADIUS: Dictionary = {
 	&"bench": 1.05,
@@ -55,7 +54,7 @@ const TILT_FACTOR: Dictionary = {
 	&"bench": 1.0,
 	&"plastic_chair": 1.0,
 	&"milepost": 0.0,
-	&"culvert": 0.85,
+	&"culvert": 0.0,
 	&"tyre_stack": 1.0,
 	&"water_tank": 0.75,
 	&"handcart": 1.0,
@@ -86,10 +85,9 @@ const SIGN_MAX: int = 10
 const VIEW_GAP: float = 200.0
 const VIEW_MAX: int = 4
 const BUILDING_CLEAR: float = 5.4 ## m from any building centre
-const BUILDING_GROUP_GAP: float = 160.0
-const BUILDING_MAX_GROUPS: int = 8
 const GATE_CLEAR: float = 26.0 ## leaves room for ParkGate's own yard
 const CORNER_TOLERANCE: float = 0.11 ## m max vertical mismatch at base corners
+const CULVERT_FOOT: float = 0.24 ## the same for a culvert guard, whose foot goes into the slope
 const VIEW_ZONE_WORDS: Array[String] = ["rim", "view", "overlook", "shelf", "scarp", "dam", "pools"]
 
 var placed: Array[Dictionary] = [] ## entries: {kind, transform, role, ...}
@@ -169,7 +167,6 @@ func _populate(map: Node3D) -> void:
 	_place_gate_sign()
 	_place_viewpoints()
 	_place_junction_signs()
-	_place_building_props()
 
 	place_ms = float(Time.get_ticks_usec() - start_us) / 1000.0
 	if not placed.is_empty():
@@ -593,7 +590,8 @@ func _try_place(kind: StringName, pos: Vector2, front_xz: Vector2, role: StringN
 	var basis: Basis = _make_basis(front_xz, n, float(TILT_FACTOR[kind]))
 	var y: float = _height(pos)
 	# Ensure none of the four base corners overlaps a road or floats across a sharp cut bank.
-	var corner_tol: float = CORNER_TOLERANCE if kind != &"water_tank" else 0.20
+	var corner_tol: float = CULVERT_FOOT if kind == &"culvert" else CORNER_TOLERANCE
+	var lowest: float = 0.0
 	for sx: float in [-1.0, 1.0]:
 		for sz: float in [-1.0, 1.0]:
 			var local_corner := Vector3(sx * base.x, 0.0, sz * base.y)
@@ -601,8 +599,12 @@ func _try_place(kind: StringName, pos: Vector2, front_xz: Vector2, role: StringN
 			var c2 := Vector2(world_corner.x, world_corner.z)
 			if _near_any_road(c2, 0.12):
 				return false
-			if absf(_height(c2) - world_corner.y) > corner_tol:
+			var off: float = _height(c2) - world_corner.y
+			if absf(off) > corner_tol:
 				return false
+			lowest = minf(lowest, off)
+	if kind == &"culvert":
+		y += lowest # poured upright: the lower side stands on the ground, the upper one is in it
 	var origin := Vector3(pos.x, y - FOOT_SINK, pos.y)
 	var xf := Transform3D(basis, origin)
 	var entry: Dictionary = {
@@ -811,7 +813,7 @@ func _can_place_culvert(pos: Vector2, front_xz: Vector2) -> bool:
 		for sz: float in [-1.0, 1.0]:
 			var wc: Vector3 = basis * Vector3(sx * base.x, 0.0, sz * base.y) + Vector3(pos.x, y, pos.y)
 			var c2 := Vector2(wc.x, wc.z)
-			if _near_any_road(c2, 0.12) or absf(_height(c2) - wc.y) > CORNER_TOLERANCE:
+			if _near_any_road(c2, 0.12) or absf(_height(c2) - wc.y) > CULVERT_FOOT:
 				return false
 	return true
 
@@ -1089,89 +1091,6 @@ func _place_junction_signs() -> void:
 				&"dist_before": SIGN_BEFORE,
 			}):
 				break
-
-
-# ---- 6. Props beside a few buildings (never in a doorway) ----
-
-func _place_building_props() -> void:
-	if _buildings.is_empty():
-		return
-	var indices: Array[int] = []
-	indices.resize(_buildings.size())
-	for i: int in _buildings.size():
-		indices[i] = i
-	# Deterministic Fisher-Yates shuffle.
-	for i: int in range(indices.size() - 1, 0, -1):
-		var j: int = _rng.randi_range(0, i)
-		var tmp: int = indices[i]
-		indices[i] = indices[j]
-		indices[j] = tmp
-	var group_spots: PackedVector2Array = PackedVector2Array()
-	for idx: int in indices:
-		if group_spots.size() >= BUILDING_MAX_GROUPS:
-			break
-		var bp: Vector2 = _buildings[idx]
-		if not _inside_bounds(bp) or _near_gate(bp, GATE_CLEAR + 12.0) or _in_water(bp, 4.0):
-			continue
-		var too_close: bool = false
-		for prev: Vector2 in group_spots:
-			if bp.distance_to(prev) < BUILDING_GROUP_GAP:
-				too_close = true
-				break
-		if too_close:
-			continue
-		var road_info: Dictionary = _nearest_road_dist(bp, BUILDING_ROAD_KINDS)
-		if int(road_info[&"rid"]) < 0:
-			continue
-		var dist_road: float = float(road_info[&"dist"])
-		var half: float = float(road_info[&"half"])
-		if dist_road < half + 7.5 or dist_road > half + 30.0:
-			continue
-		var to_road: Vector2 = ((road_info[&"pos"] as Vector2) - bp).normalized()
-		# Keep props to the side wall (perpendicular to doorway-to-road axis).
-		var side_sign: float = -1.0 if _rng.randf() < 0.5 else 1.0
-		var side: Vector2 = _left_of(to_road) * side_sign
-		var pattern: int = group_spots.size() % 5
-		var added: bool = _place_building_pattern(bp, to_road, side, pattern)
-		if added:
-			group_spots.append(bp)
-
-
-func _place_building_pattern(bp: Vector2, to_road: Vector2, side: Vector2, pattern: int) -> bool:
-	var placed_any: bool = false
-	var extra: Dictionary = {&"building": bp, &"to_road": to_road}
-	match pattern:
-		0:
-			var p: Vector2 = bp + side * 6.5 - to_road * 0.8
-			if _away_from_door(p, bp, to_road):
-				placed_any = _try_place(&"water_tank", p, to_road, &"building_yard", 0.5, false, extra)
-		1:
-			var p1: Vector2 = bp + side * 6.0 - to_road * 0.5
-			var p2: Vector2 = bp + side * 7.2 - to_road * 0.9
-			if _away_from_door(p1, bp, to_road) and _away_from_door(p2, bp, to_road):
-				var a: bool = _try_place(&"plastic_chair", p1, (to_road + side * 0.6).normalized(), &"building_yard", 0.4, false, extra)
-				var b: bool = _try_place(&"plastic_chair", p2, (to_road - side * 0.6).normalized(), &"building_yard", 0.4, false, extra)
-				placed_any = a or b
-		2:
-			var p: Vector2 = bp + side * 6.4 - to_road * 0.6
-			if _away_from_door(p, bp, to_road):
-				placed_any = _try_place(&"handcart", p, side, &"building_yard", 0.45, false, extra)
-		3:
-			var p: Vector2 = bp + side * 6.0 - to_road * 1.0
-			if _away_from_door(p, bp, to_road):
-				placed_any = _try_place(&"tyre_stack", p, to_road, &"building_yard", 0.4, false, extra)
-		_:
-			var pt: Vector2 = bp + side * 6.6 - to_road * 1.0
-			var py: Vector2 = bp + side * 8.4 - to_road * 1.6
-			if _away_from_door(pt, bp, to_road):
-				placed_any = _try_place(&"water_tank", pt, to_road, &"building_yard", 0.5, false, extra)
-			if _away_from_door(py, bp, to_road):
-				placed_any = _try_place(&"tyre_stack", py, side, &"building_yard", 0.4, false, extra) or placed_any
-	return placed_any
-
-
-static func _away_from_door(p: Vector2, bp: Vector2, to_road: Vector2) -> bool:
-	return (p - bp).normalized().dot(to_road) <= 0.35
 
 
 func _clear_plants() -> void:

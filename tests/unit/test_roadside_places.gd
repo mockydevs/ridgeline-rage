@@ -64,7 +64,7 @@ func _buildings_of(map: Node3D) -> Array:
 	return []
 
 
-func _check_map(label: String, map: Node3D, expect_mileposts: bool, expect_gate_sign: bool, expect_buildings: bool) -> void:
+func _check_map(label: String, map: Node3D, expect_mileposts: bool, expect_gate_sign: bool) -> void:
 	var rp := map.get_node_or_null(^"RoadsidePlaces") as RoadsidePlaces
 	check(rp != null, "%s has RoadsidePlaces node" % label)
 	if rp == null:
@@ -105,12 +105,10 @@ func _check_map(label: String, map: Node3D, expect_mileposts: bool, expect_gate_
 	var min_road_edge: float = INF
 	var min_building_dist: float = INF
 	var water_hits: int = 0
-	var doorway_hits: int = 0
 
 	var milepost_chains: Dictionary = {}
 	var culvert_pairs: Dictionary = {}
 	var bench_count: int = 0
-	var building_prop_count: int = 0
 	var gate_sign_count: int = 0
 
 	for entry: Dictionary in rp.placed:
@@ -121,7 +119,12 @@ func _check_map(label: String, map: Node3D, expect_mileposts: bool, expect_gate_
 		var ground_y: float = float(map.call(&"height_at", xf.origin))
 		var ground_n: Vector3 = map.call(&"normal_at", xf.origin)
 		var foot_err: float = absf(xf.origin.y - ground_y)
-		max_foot_err = maxf(max_foot_err, foot_err)
+		if kind == &"culvert":
+			# Poured upright into the slope: never above the ground, and not buried.
+			check(xf.origin.y <= ground_y and foot_err <= 0.3, "%s culvert guard %.2f m into the ground" % [label, ground_y - xf.origin.y])
+			check(xf.basis.y.is_equal_approx(Vector3.UP), "%s culvert guard leans" % label)
+		else:
+			max_foot_err = maxf(max_foot_err, foot_err)
 		var prop_tilt: float = acos(clampf(xf.basis.y.normalized().y, -1.0, 1.0))
 		var ground_tilt: float = acos(clampf(ground_n.normalized().y, -1.0, 1.0))
 		worst_tilt_over = maxf(worst_tilt_over, prop_tilt - ground_tilt)
@@ -170,13 +173,6 @@ func _check_map(label: String, map: Node3D, expect_mileposts: bool, expect_gate_
 		if role == &"sign_gate":
 			gate_sign_count += 1
 
-		if role == &"building_yard":
-			building_prop_count += 1
-			var bp: Vector2 = entry[&"building"]
-			var to_road: Vector2 = entry[&"to_road"]
-			if (pos2 - bp).normalized().dot(to_road) > 0.35:
-				doorway_hits += 1
-
 		check(RoadsideDetail.KINDS.has(kind), "%s valid prop kind %s" % [label, kind])
 
 	check(max_foot_err <= 0.05, "%s feet within 5 cm of ground (worst=%.4f m)" % [label, max_foot_err])
@@ -185,7 +181,6 @@ func _check_map(label: String, map: Node3D, expect_mileposts: bool, expect_gate_
 	if not buildings.is_empty():
 		check(min_building_dist >= 5.0, "%s nothing on buildings (closest=%.2f m)" % [label, min_building_dist])
 	check(water_hits == 0, "%s nothing in water (%d hits)" % [label, water_hits])
-	check(doorway_hits == 0, "%s no building props in doorway (%d hits)" % [label, doorway_hits])
 
 	if expect_mileposts:
 		check(not milepost_chains.is_empty(), "%s has mileposts" % label)
@@ -206,11 +201,10 @@ func _check_map(label: String, map: Node3D, expect_mileposts: bool, expect_gate_
 		if pair.size() == 2:
 			check(int(pair[0][&"side"]) * int(pair[1][&"side"]) == -1, "%s culvert pair sits on opposite sides" % label)
 
+	check(culvert_pairs.size() >= 2, "%s has only %d pairs of culvert guards" % [label, culvert_pairs.size()])
 	check(bench_count >= 1, "%s has at least 1 viewpoint bench (got %d)" % [label, bench_count])
 	if expect_gate_sign:
 		check(gate_sign_count == 1, "%s has 1 brown sign 60 m before park gate" % label)
-	if expect_buildings:
-		check(building_prop_count >= 1, "%s has props beside roadside buildings (got %d)" % [label, building_prop_count])
 
 	# Determinism: placing a second time produces identical kinds and transforms.
 	var second := RoadsidePlaces.new()
@@ -253,20 +247,20 @@ func _tarmac_half_at(map: Node3D, p: Vector2) -> float:
 
 func test_mai_mahiu_roadside_places() -> void:
 	var map: MaiMahiu = await _load_mai_mahiu()
-	_check_map("mai_mahiu", map, true, false, true)
+	_check_map("mai_mahiu", map, true, false)
 	map.free()
 	await physics_steps(2)
 
 
 func test_hells_gate_roadside_places() -> void:
 	var map: RegionMap = await _load_region(&"hells_gate")
-	_check_map("hells_gate", map, true, false, true)
+	_check_map("hells_gate", map, true, false)
 	map.free()
 	await physics_steps(2)
 
 
 func test_nairobi_park_roadside_places() -> void:
 	var map: RegionMap = await _load_region(&"nairobi_park")
-	_check_map("nairobi_park", map, false, true, false)
+	_check_map("nairobi_park", map, false, true)
 	map.free()
 	await physics_steps(2)
