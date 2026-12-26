@@ -58,6 +58,9 @@ const LIMIT: int = 24 ## vehicles at once at the usual amount
 const LIMIT_BUSY: int = 56
 const FIRST_TRIES: int = 24 ## places looked at in the first filling, times the amount
 const SIDE_ROADS_MOST: float = 1.5 ## a busy highway does not fill the tracks beside it as well
+const GONE_BUSY: float = 700.0 ## m: a busy road is filled from further off, so that it is full on arrival
+const AWAY_SKIPPED: float = 0.85 ## of the far places in lanes leading away from the player are passed over
+const AWAY_SKIPPED_BUSY: float = 0.3 ## fewer on a busy road: there is somebody to catch up with
 const PASSED: float = 220.0 ## m behind everybody at which a busy road lets go of what was passed
 
 ## 1 is the usual; at 0 there is nothing on the roads and nothing is done.
@@ -136,6 +139,8 @@ static func for_map(map: RideMap, share: float = 1.0, seed_value: int = 1, race:
 	traffic.name = "Traffic"
 	traffic.amount = share
 	traffic.limit = clampi(roundi(LIMIT * share), LIMIT, LIMIT_BUSY)
+	if traffic.is_busy():
+		traffic.gone = GONE_BUSY
 	# Bound to the map's node: a Callable would not keep the RideMap itself alive.
 	traffic.racing = race
 	var lines: Array[Curve3D] = [map.trail()]
@@ -432,7 +437,7 @@ func _populate() -> void:
 				var at: Vector3 = place["at"]
 				var lane: RoadNet.Lane = net.lanes[place["lane"]]
 				# Far off, only those coming this way: the others would leave without being met.
-				if _primed and lane.heading(place["s"]).dot(centres[c] - at) < 0.0 and _rng.randf() < 0.85:
+				if _primed and lane.heading(place["s"]).dot(centres[c] - at) < 0.0 and _rng.randf() < (AWAY_SKIPPED_BUSY if is_busy() else AWAY_SKIPPED):
 					continue
 				if _primed and _left_behind(at):
 					continue
@@ -448,6 +453,11 @@ func _populate() -> void:
 	_primed = true
 
 
+## Whether the highway was asked to be fuller than the roads beside it can be.
+func is_busy() -> bool:
+	return amount > SIDE_ROADS_MOST
+
+
 ## How many times its usual traffic a road has.
 func _fullness(road: StringName) -> float:
 	return amount if road == &"trunk" else minf(amount, SIDE_ROADS_MOST)
@@ -459,7 +469,7 @@ func _passed(v: TrafficVehicle) -> bool:
 
 
 func _left_behind(at: Vector3) -> bool:
-	if amount <= SIDE_ROADS_MOST or _bikes.is_empty() or _nearest_eye(at) < PASSED:
+	if not is_busy() or _bikes.is_empty() or _nearest_eye(at) < PASSED:
 		return false
 	for bike: Node3D in _bikes:
 		var going: Vector3 = _bike_velocity(bike)
@@ -539,9 +549,12 @@ func spawn(kind_id: StringName, lane_id: int, s: float, speed: float = -1.0) -> 
 	_extend(v)
 	_pose(v)
 	if speed < 0.0:
-		var room: float = maxf(24.0, v.speed * 2.2)
+		var busy: bool = is_busy()
+		var room: float = maxf(24.0, v.speed * (1.7 if busy else 2.2))
 		for other: TrafficVehicle in vehicles:
-			if other.position.distance_to(v.position) < room + other.back + v.front:
+			# On a busy road those coming the other way have their own lane and take no room in this one.
+			var apart: float = 4.0 if busy and other.forward().dot(v.forward()) < -0.5 else room
+			if other.position.distance_to(v.position) < apart + other.back + v.front:
 				return null
 	v.id = _next_id
 	_next_id += 1
