@@ -9,7 +9,7 @@ signal plate_empty(person: Person)
 const PLATE: float = 11.4 ## s from sitting down until it is empty: four mouthfuls and the hands put down
 ## Where there is one: its middle, how it is turned, its name (an invented one) and what stands there.
 const ALL: Dictionary = {
-	&"kisumu": {"at": Vector3(-800.6, 0.0, 471.0), "turn": 0.0, "board": "MAMA AKINYI", "says": "Samaki, ugali na mboga"}}
+	&"kisumu": {"at": Vector3(-780.0, 0.0, 464.0), "turn": 0.0, "board": "MAMA AKINYI", "says": "Samaki, ugali na mboga"}}
 const TABLES: Array[float] = [-1.08, 1.08] ## along X
 const TABLE := Vector3(1.55, 0.045, 0.70)
 const BENCH := Vector3(1.50, 0.045, 0.27)
