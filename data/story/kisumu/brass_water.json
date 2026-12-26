@@ -1,0 +1,180 @@
+{
+	"id": "brass_water",
+	"title": "When the Lake Turns Brass",
+	"needs": ["six_oclock_note"],
+	"pay": 600,
+	"start": "go_pier",
+	"steps": {
+		"go_pier": {
+			"kind": "go",
+			"at": "pier_head",
+			"within": 4.0,
+			"by": "any",
+			"goal": "Meet the Crossing Hand at the pier",
+			"next": "wait_brass"
+		},
+		"wait_brass": {
+			"kind": "wait",
+			"hour": "dusk",
+			"goal": "Wait for the evening light on the water",
+			"next": "pier_callbacks"
+		},
+		"pier_callbacks": {
+			"kind": "talk",
+			"who": "crossing_hand",
+			"lines": [
+				["crossing_hand", "No engines shouting tonight. Just us and the brass water."],
+				["crossing_hand", "Look who came down to see you off before we cast loose."]
+			],
+			"answers": [
+				{"say": "Nod to Mama Atieno.", "next": "cb_mama_paid", "needs": {"paid_mama": true}},
+				{"say": "Promise Mama her 250 soon.", "next": "cb_mama_owed", "needs": {"paid_mama": false}},
+				{"say": "Wave to Njoroge.", "next": "cb_tuner_ok", "needs": {"boda_gentle": true}},
+				{"say": "Hear Njoroge tease the idle.", "next": "cb_tuner_hard", "needs": {"boda_gentle": false}},
+				{"say": "Smile at Auma on the bench.", "next": "cb_auma_kind", "needs": {"refused_fare": true}},
+				{"say": "Thank Ochieng for stopping by.", "next": "cb_thief_free", "needs": {"thief_freed": true}},
+				{"say": "Nod to the officer on duty.", "next": "cb_officer", "needs": {"thief_freed": false}},
+				{"say": "Cast off when ready.", "next": "launch_talk"}
+			]
+		},
+		"cb_mama_paid": {
+			"kind": "talk",
+			"who": "margin_writer",
+			"lines": [
+				["margin_writer", "Paid clean and carried clean. Take extra lime tonight."]
+			],
+			"next": "launch_talk"
+		},
+		"cb_mama_owed": {
+			"kind": "talk",
+			"who": "margin_writer",
+			"lines": [
+				["margin_writer", "Still owe me for the plate, eh? Still—good crossing."]
+			],
+			"next": "launch_talk"
+		},
+		"cb_tuner_ok": {
+			"kind": "talk",
+			"who": "tuner",
+			"lines": [
+				["tuner", "Kept that engine sweet all evening. Good manners, rider."]
+			],
+			"next": "launch_talk"
+		},
+		"cb_tuner_hard": {
+			"kind": "talk",
+			"who": "tuner",
+			"lines": [
+				["tuner", "She coughed twice by the tower. Listen earlier next time."]
+			],
+			"next": "launch_talk"
+		},
+		"cb_auma_kind": {
+			"kind": "talk",
+			"who": "expectant_mother",
+			"lines": [
+				["expectant_mother", "Refused my fare and saved my nerves. Go well on the lake!"]
+			],
+			"next": "launch_talk"
+		},
+		"cb_thief_free": {
+			"kind": "talk",
+			"who": "thief",
+			"lines": [
+				["thief", "Paid my sister's card hauling sacks. Not running anymore."]
+			],
+			"next": "launch_talk"
+		},
+		"cb_officer": {
+			"kind": "talk",
+			"who": "officer",
+			"lines": [
+				["officer", "Quiet evening at the pier. Good work on that bag."]
+			],
+			"next": "launch_talk"
+		},
+		"launch_talk": {
+			"kind": "talk",
+			"who": "crossing_hand",
+			"lines": [
+				["crossing_hand", "Three slow taps on the hull. There she comes—no fare shout."],
+				["crossing_hand", "Stay two boat lengths back. Keep our wake gentle."]
+			],
+			"next": "follow_boat"
+		},
+		"follow_boat": {
+			"kind": "follow",
+			"save": true,
+			"who": "green_boat",
+			"near": 8.0,
+			"far": 32.0,
+			"lost_s": 12.0,
+			"route": ["bay_buoy_1", "bay_buoy_2", "island_channel"],
+			"goal": "Follow the green letter boat softly across the bay",
+			"limit_s": 360,
+			"lose": "lost_boat",
+			"next": "handoff"
+		},
+		"handoff": {
+			"kind": "talk",
+			"who": "crossing_hand",
+			"lines": [
+				["crossing_hand", "No stamp, no wax. Just paper passed when nobody rushes."],
+				["crossing_hand", "Turn home easy. Beatrice has waited long enough."]
+			],
+			"next": "return_pier"
+		},
+		"return_pier": {
+			"kind": "go",
+			"at": "pier_head",
+			"within": 4.0,
+			"by": "boat",
+			"goal": "Bring the recipe back to the pier",
+			"limit_s": 300,
+			"lose": "lost_boat",
+			"next": "read_recipe"
+		},
+		"read_recipe": {
+			"kind": "talk",
+			"who": "grandmother",
+			"lines": [
+				["grandmother", "Black pepper... ginger... not too much lime..."],
+				["grandmother", "Never fry fish when you are angry. Still true."],
+				["grandmother", "Last line of the book: who stayed when you stopped hurrying?"]
+			],
+			"answers": [
+				{"say": "Write: All of Kisumu by the pier.", "next": "done_town", "remember": {"last_page": "town"}},
+				{"say": "Write the name of who came along.", "next": "done_friend", "remember": {"last_page": "companion"}},
+				{"say": "Write: My grandmother, still ahead.", "next": "done_shosh", "remember": {"last_page": "shosh"}}
+			]
+		},
+		"done_town": {
+			"kind": "end",
+			"result": "won",
+			"lines": [
+				["grandmother", "Good answer. Kind towns outlast fast roads."]
+			]
+		},
+		"done_friend": {
+			"kind": "end",
+			"result": "won",
+			"lines": [
+				["grandmother", "Keep that name dry. Good ink lasts longer than iron."]
+			]
+		},
+		"done_shosh": {
+			"kind": "end",
+			"result": "won",
+			"lines": [
+				["grandmother", "Then ride gently. She will wave when she hears you."]
+			]
+		},
+		"lost_boat": {
+			"kind": "end",
+			"result": "lost",
+			"lines": [
+				["crossing_hand", "Lost her in the glare. Take a breath and push off again."]
+			]
+		}
+	}
+}

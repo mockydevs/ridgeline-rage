@@ -1,0 +1,104 @@
+{
+	"id": "six_oclock_note",
+	"title": "Six O'Clock Note",
+	"needs": ["the_bag"],
+	"pay": 350,
+	"start": "go_club",
+	"steps": {
+		"go_club": {
+			"kind": "go",
+			"at": "lake_club",
+			"within": 5.0,
+			"by": "any",
+			"goal": "Find the Songkeeper at the club by the lake",
+			"limit_s": 240,
+			"lose": "lost_late",
+			"next": "meet_desta"
+		},
+		"meet_desta": {
+			"kind": "talk",
+			"who": "songkeeper",
+			"lines": [
+				["songkeeper", "Listen. Every town hums one note at six o'clock."],
+				["songkeeper", "Frying onions, guitar, and one tired alternator."],
+				["songkeeper", "The green boat only answers the slow verse. Not the shout."]
+			],
+			"answers": [
+				{"say": "Step into the ring and dance.", "next": "danced", "remember": {"danced_club": true}},
+				{"say": "Sit by the door and only listen.", "next": "listened", "remember": {"danced_club": false}}
+			]
+		},
+		"danced": {
+			"kind": "talk",
+			"who": "songkeeper",
+			"lines": [
+				["songkeeper", "Haya basi! Your knees remember more than you pretend."]
+			],
+			"next": "wait_dusk"
+		},
+		"listened": {
+			"kind": "talk",
+			"who": "songkeeper",
+			"lines": [
+				["songkeeper", "Smart. Some songs belong in your chest before your feet."]
+			],
+			"next": "wait_dusk"
+		},
+		"wait_dusk": {
+			"kind": "wait",
+			"save": true,
+			"hour": "dusk",
+			"goal": "Stay until the lake turns toward dusk",
+			"next": "pick_companion"
+		},
+		"pick_companion": {
+			"kind": "talk",
+			"who": "songkeeper",
+			"lines": [
+				["songkeeper", "Tell Omondi: three slow taps on the hull before dark."],
+				["songkeeper", "Who comes with you down to the pier for the last crossing?"]
+			],
+			"answers": [
+				{"say": "Bring Desta along.", "next": "done_desta", "remember": {"companion": "songkeeper"}},
+				{"say": "Bring Njoroge along.", "next": "done_tuner", "remember": {"companion": "tuner"}},
+				{"say": "Bring Mama Atieno along.", "next": "done_mama", "remember": {"companion": "margin_writer"}},
+				{"say": "Go down to the pier alone.", "next": "done_alone", "remember": {"companion": "alone"}}
+			]
+		},
+		"done_desta": {
+			"kind": "end",
+			"result": "won",
+			"lines": [
+				["songkeeper", "Two years since I watched dusk from the water. Let us go."]
+			]
+		},
+		"done_tuner": {
+			"kind": "end",
+			"result": "won",
+			"lines": [
+				["tuner", "Fine—only because I refuse to let an outboard win alone."]
+			]
+		},
+		"done_mama": {
+			"kind": "end",
+			"result": "won",
+			"lines": [
+				["margin_writer", "Closed the stall early for once. Bring warm chai."]
+			]
+		},
+		"done_alone": {
+			"kind": "end",
+			"result": "won",
+			"lines": [
+				["songkeeper", "Go well. Quiet water is good company too."]
+			]
+		},
+		"lost_late": {
+			"kind": "end",
+			"result": "lost",
+			"lines": [
+				["songkeeper", "The band already packed up. Come back before dusk again."]
+			]
+		}
+	}
+}

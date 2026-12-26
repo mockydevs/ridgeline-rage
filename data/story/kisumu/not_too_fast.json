@@ -1,0 +1,79 @@
+{
+	"id": "not_too_fast",
+	"title": "Not Too Fast",
+	"needs": ["polite_knock"],
+	"pay": 300,
+	"start": "go_stage",
+	"steps": {
+		"go_stage": {
+			"kind": "go",
+			"at": "boda_stage",
+			"within": 4.0,
+			"by": "any",
+			"goal": "Meet the waiting passenger at the boda stage",
+			"limit_s": 180,
+			"lose": "lost_rough",
+			"next": "greet_auma"
+		},
+		"greet_auma": {
+			"kind": "talk",
+			"who": "expectant_mother",
+			"lines": [
+				["expectant_mother", "Do you know the smooth line to the hospital gate?"],
+				["expectant_mother", "No heroes today, please. The baby is already impatient."]
+			],
+			"answers": [
+				{"say": "I will take every corner gently.", "next": "carry_auma"},
+				{"say": "Hold easy—I know the clean road.", "next": "carry_auma"}
+			]
+		},
+		"carry_auma": {
+			"kind": "ride_with",
+			"save": true,
+			"who": "expectant_mother",
+			"at": "hospital_gate",
+			"within": 5.0,
+			"least": 0.35,
+			"goal": "Ride smoothly to the hospital gate",
+			"limit_s": 360,
+			"lose": "lost_rough",
+			"lines": [
+				["expectant_mother", "Easy on the bumps, boss. Take the wide line past the mats."]
+			],
+			"next": "fare_choice"
+		},
+		"fare_choice": {
+			"kind": "talk",
+			"who": "expectant_mother",
+			"lines": [
+				["expectant_mother", "Smooth as warm porridge. You saved both of us a fright."],
+				["expectant_mother", "Here—three hundred shillings for the ride."]
+			],
+			"answers": [
+				{"say": "Keep it. Wish you both well.", "next": "done_refused", "remember": {"refused_fare": true}},
+				{"say": "Take the fare. Asante sana.", "next": "done_paid", "money": 300, "remember": {"refused_fare": false}}
+			]
+		},
+		"done_refused": {
+			"kind": "end",
+			"result": "won",
+			"lines": [
+				["expectant_mother", "Are you sure? I will name the stubborn one after your bike."]
+			]
+		},
+		"done_paid": {
+			"kind": "end",
+			"result": "won",
+			"lines": [
+				["expectant_mother", "Asante sana. Fair work deserves fair coin. Go well."]
+			]
+		},
+		"lost_rough": {
+			"kind": "end",
+			"result": "lost",
+			"lines": [
+				["expectant_mother", "Let us stop a moment and begin again, gentler this time."]
+			]
+		}
+	}
+}
