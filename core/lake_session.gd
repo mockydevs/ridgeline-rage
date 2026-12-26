@@ -97,6 +97,7 @@ var _counter := Vector3.ZERO # where the player is served
 var _steps_up: float = 0.0 # s left to get there
 var _buying: StringName = &"" # paid for, and still on the table
 var _paid: bool = false # the money has gone over the table
+var _owes_clothes: bool = false # bought, and not yet put on
 var outfit: String = "" ## or "_b", the other clothes, bought at a stall
 var _customer: Dictionary = {} # place and stall -> how often the player bought there
 var date: BoatDate ## somebody comes along in the hired boat, or null
@@ -1149,6 +1150,7 @@ func _free_side() -> float:
 
 
 func _change_clothes() -> void:
+	_owes_clothes = false
 	var facing: float = walker.rotation.y
 	play_as(plays)
 	walker.rotation.y = facing
@@ -1247,6 +1249,7 @@ func _go_on_trading(delta: float) -> void:
 			_paid = false
 		if trade.dresses:
 			outfit = "" if outfit != "" else "_b" # worn once it is in the hand
+			_owes_clothes = true
 		_keep_market()
 	_show_trade()
 
@@ -1311,6 +1314,21 @@ func _leave_club() -> void:
 	walker.wish = Vector3.ZERO
 	_black_text.text = ""
 	await _fade(1.0)
+	_out_of_club()
+	var door: Transform3D = club_door()
+	walker.place(door * Vector3(0.0, 0.1, -1.6), -door.basis.z)
+	_yaw = walker.rotation.y
+	mode = Mode.WALK
+	await _fade(0.0)
+
+
+## From whichever club the player is in, if any.
+func _out_of_club() -> void:
+	if club == null:
+		return
+	if club == _beach:
+		_leave_beach()
+		return
 	_keep()
 	folk = _outside
 	_outside = null
@@ -1318,11 +1336,6 @@ func _leave_club() -> void:
 	club = null
 	_show_lake(true)
 	_camera.environment = null
-	var door: Transform3D = club_door()
-	walker.place(door * Vector3(0.0, 0.1, -1.6), -door.basis.z)
-	_yaw = walker.rotation.y
-	mode = Mode.WALK
-	await _fade(0.0)
 
 
 ## Nothing outside is seen or lights the room while the player is in the club.
@@ -1440,10 +1453,16 @@ func _stop_dancing() -> void:
 	var well: float = dance.score()
 	_acquaintance(n).danced(well)
 	_keep()
+	_end_dance()
+	mode = Mode.WALK
+	say("%s: %s" % [folk.name_of(n), "Where did you learn that? Again, later!" if well > 0.7 else ("That was fun. Thank you!" if well > 0.3 else "My poor feet! But thank you for asking.")])
+
+
+func _end_dance() -> void:
 	_partners[0].let_go()
 	_partners[0].on = false
 	_partners[0].queue_free()
-	if n < club.dancing():
+	if _spoken_to < club.dancing():
 		_partners[1].energy = 0.9
 	else:
 		_partners[1].on = false
@@ -1452,8 +1471,6 @@ func _stop_dancing() -> void:
 	dance = null
 	_ring.visible = false
 	walker.held = false
-	mode = Mode.WALK
-	say("%s: %s" % [folk.name_of(n), "Where did you learn that? Again, later!" if well > 0.7 else ("That was fun. Thank you!" if well > 0.3 else "My poor feet! But thank you for asking.")])
 
 
 ## Into the boat with somebody, from wherever on the landing the two were talking.
@@ -1581,8 +1598,11 @@ func _come_home() -> void:
 	TimeOfDay.current = TimeOfDay.DAY
 	_load_place(place)
 	_stand_on_pier()
-	await get_tree().create_timer(1.2).timeout
+	mode = Mode.BUSY # nobody walks about in the black
+	walker.wish = Vector3.ZERO
+	await _wait(1.2)
 	await _fade(0.0)
+	mode = Mode.WALK
 	say("%s: thank you for today." % called)
 
 
@@ -1680,7 +1700,7 @@ func _travel(to: StringName, by_taxi: bool) -> void:
 	await _fade(1.0)
 	var boat: Boat = taxi if by_taxi else hire
 	boat.freeze = true
-	await get_tree().process_frame
+	await _wait(0.02)
 	_load_place(to)
 	var at: Transform3D = Landings.arrival(to)
 	at.origin.y = -0.16
@@ -1701,9 +1721,15 @@ func _travel(to: StringName, by_taxi: bool) -> void:
 	else:
 		mode = Mode.DRIVE
 		say("%s. The pier is ahead." % Landings.title(to))
-	for n: int in 3:
-		await get_tree().physics_frame
+	await _wait(0.05)
 	await _fade(0.0)
+
+
+## A wait that is the session's own: it rests while the session does, and is gone with it.
+func _wait(seconds: float) -> void:
+	var tween: Tween = create_tween()
+	tween.tween_interval(seconds)
+	await tween.finished
 
 
 func _fade(to: float) -> void:
@@ -2112,7 +2138,7 @@ func _arrested() -> void:
 		_give_back()
 		hire.throttle = 0.0
 		hire.steer = 0.0
-		await get_tree().create_timer(ARREST).timeout
+		await _wait(ARREST)
 		_carried_home("The police took you to the station", "You paid a fine of %d shillings.", fine)
 
 
@@ -2207,19 +2233,7 @@ func _carried_home(words: String, bill: String = "The clinic cost %d shillings."
 	var from: Vector3 = police.at() if police != null else walker.global_position
 	var rode: bool = mode == Mode.ROAD
 	mode = Mode.BUSY
-	_let_go()
-	_wound = 0.0
-	life.watch(null, null)
-	Panga.forget(walker.person)
-	if gun != null:
-		gun.lose()
-	if is_instance_valid(_fists):
-		_fists.let_go()
-		_fists = null
-	if police != null:
-		police.stand_down()
-	if medics != null:
-		medics.stand_down()
+	_end_everything()
 	var paid: int = mini(cost, money)
 	money -= paid
 	# Whoever is hurt wakes up at the nearest public hospital, where the town has one.
@@ -2230,9 +2244,14 @@ func _carried_home(words: String, bill: String = "The clinic cost %d shillings."
 		bill = "The hospital cost %d shillings."
 	_black_text.text = words
 	await _fade(1.0)
+	_out_of_club()
+	_spoil_date()
 	if rode:
 		# Their bike or car was brought back to where it always stands.
 		_show_parked()
+	(map.get_node("Yards") as TownYards).plants.set_bikes([walker])
+	_status.visible = true
+	_help.visible = true
 	_moor(hire, "hire")
 	vitals.restore()
 	Wounded.clear(walker.person)
@@ -2240,9 +2259,79 @@ func _carried_home(words: String, bill: String = "The clinic cost %d shillings."
 	_stand_on_pier()
 	if not ward.is_empty():
 		walker.place(map.to_global(ward["door"]) + Vector3.UP * 0.05, ward["out"])
+	mode = Mode.BUSY # free once the picture is back
 	_red.modulate.a = 0.0
 	await _fade(0.0)
+	mode = Mode.WALK
 	say(bill % paid)
+
+
+## Whatever the player was saying, buying or dancing is over at once.
+func _break_off() -> void:
+	if talk != null:
+		if club != null and _spoken_to < club.dancing():
+			club.dancers[_spoken_to].on = true
+		_keep()
+		talk = null
+	if trade != null:
+		trade = null
+		Handing.stop(walker.person)
+		if town.busy >= 0:
+			Handing.stop(town.people[town.busy])
+		town.busy = -1
+		_buying = &""
+		_steps_up = 0.0
+		if _owes_clothes:
+			_change_clothes()
+	if dance != null:
+		_end_dance()
+	_box.close()
+	_box.aside = false
+	walker.wish = Vector3.ZERO
+
+
+## The one end of everything, for every way the player is taken home: nothing that was going on
+## goes on, and their hands are empty.
+func _end_everything() -> void:
+	_break_off()
+	choices.clear()
+	_let_go()
+	_wound = 0.0
+	_snatches = 0.0
+	_squares = 0.0
+	_blows.stop()
+	life.watch(null, null)
+	hire.throttle = 0.0
+	hire.steer = 0.0
+	Snack.stop(walker.person)
+	Loot.stop(walker.person)
+	Handing.stop(walker.person)
+	stolen = {}
+	if HandsUp.of(walker.person) != null:
+		HandsUp.of(walker.person).let_go()
+	Panga.forget(walker.person)
+	if gun != null:
+		gun.lose()
+	if is_instance_valid(_fists):
+		_fists.let_go()
+		_fists = null
+	if town != null:
+		town.settle()
+		for n: int in town._brawls.size():
+			if town._brawls[n] != null:
+				town._brawls[n].stop()
+				town._brawls[n] = null
+		for one: Binding in town._binds:
+			if one != null:
+				one.give_up()
+				one.over = true
+	if passers != null:
+		for look: int in passers._brawls.keys():
+			passers._end_brawl(look)
+	if police != null:
+		police.stand_down()
+	if medics != null:
+		medics.stand_down()
 
 
 ## The player has been cut: weaker by the minute, until somebody ties it up.

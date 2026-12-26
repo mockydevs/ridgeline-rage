@@ -1,0 +1,152 @@
+extends TestCase
+## The session in a town: every way home ends everything, nobody is hit who cannot be harmed, what
+## the player carries stays with them, and what nobody sees rests.
+
+
+static var _one: LakeSession # the town takes long to build: one for the whole file
+
+
+## As if just arrived.
+func _lake() -> LakeSession:
+	if not is_instance_valid(_one):
+		_one = LakeSession.new()
+		_one.sampling = false
+		tree.root.add_child(_one)
+		share(_one)
+		await physics_steps(20)
+		return _one
+	var lake: LakeSession = _one
+	lake.set_process(true)
+	await _until(func() -> bool: return lake._black.modulate.a == 0.0)
+	lake._end_everything()
+	lake._out_of_club()
+	lake._spoil_date()
+	lake.vitals.restore()
+	Wounded.clear(lake.walker.person)
+	lake.walker.pace = 1.0
+	lake.money = 200
+	lake.play_as("man")
+	lake._stand_on_pier()
+	await physics_steps(20)
+	return lake
+
+
+func _until(done: Callable, frames: int = 1200) -> bool:
+	for n: int in frames:
+		if done.call():
+			return true
+		await tree.physics_frame
+	return false
+
+
+## Home again, and the picture is back.
+func _home(lake: LakeSession) -> void:
+	check(await _until(func() -> bool: return lake.mode == LakeSession.Mode.WALK and lake._black.modulate.a == 0.0), "home and free")
+	await physics_steps(2)
+
+
+func _somebody(lake: LakeSession) -> int:
+	for n: int in lake.town.people.size():
+		if lake.town._at[n] >= 0 and lake.town.stall_of(n) < 0:
+			return n
+	return -1
+
+
+func _seller(lake: LakeSession) -> int:
+	for n: int in lake.town.people.size():
+		if lake.town.stall_of(n) >= 0:
+			return n
+	return -1
+
+
+## The player stands two steps before them.
+func _beside(lake: LakeSession, who: Person) -> void:
+	var at: Vector3 = who.global_position - who.global_basis.z * 2.0
+	lake.walker.place(at + Vector3.UP * 0.05, who.global_position - at)
+
+
+func _date(lake: LakeSession) -> void:
+	lake._go_out(0)
+	check(lake.date != null and lake.mode == LakeSession.Mode.DRIVE, "out with somebody")
+
+
+func test_the_wait_of_an_arrest_is_the_sessions_own() -> void:
+	var lake: LakeSession = await _lake()
+	lake.money = 1000
+	lake._arrested()
+	lake.process_mode = Node.PROCESS_MODE_DISABLED
+	await physics_steps(int(LakeSession.ARREST * 120.0) + 120)
+	check(lake.money == 1000, "nothing goes on while the session does not")
+	lake.process_mode = Node.PROCESS_MODE_INHERIT
+	await _home(lake)
+	check(lake.money == 1000 - LakeSession.FINES, "and then it does")
+
+
+func test_no_walking_in_the_black_after_a_date() -> void:
+	var lake: LakeSession = await _lake()
+	_date(lake)
+	lake.date.ending = BoatDate.Ending.HOME
+	lake._come_home()
+	await _until(func() -> bool: return lake._black.modulate.a > 0.99)
+	var early: bool = false
+	for n: int in 600:
+		await tree.physics_frame
+		early = early or lake.mode == LakeSession.Mode.WALK and lake._black.modulate.a > 0.05
+		if lake._black.modulate.a == 0.0:
+			break
+	check(not early, "not before the picture is back")
+	await _home(lake)
+
+
+func test_every_way_home_ends_everything() -> void:
+	var lake: LakeSession = await _lake()
+	var town: TownLife = lake.town
+	var n: int = _somebody(lake)
+	_beside(lake, town.people[n])
+	lake._start_trading(_seller(lake))
+	lake._offer_places()
+	town._brawls[n] = Brawler.begin(town.reactions[n], lake.walker, n)
+	town.mug(n)
+	var passer: Reaction = lake.passers._reactions[0]
+	lake.passers._brawls[0] = Brawler.begin(passer, lake.walker, 1)
+	HandsUp.raise(lake.walker.person)
+	lake.stolen = {"what": &"tomato", "name": "a tomato", "health": 5}
+	Loot.grab(lake.walker.person, &"tomato", lake.walker.global_position)
+	Snack.eat(lake.walker.person, &"tomato")
+	# As after the road.
+	lake._status.visible = false
+	lake._help.visible = false
+	lake._carried_home("Home")
+	await _home(lake)
+	check(lake.trade == null and lake.talk == null and town.busy == -1, "no trade")
+	check(lake.choices.is_empty() and not lake._box.visible, "no choices")
+	check(town.mugger == null and town._brawls.all(func(one: Brawler) -> bool: return one == null) and lake.passers._brawls.is_empty(), "nobody fights on")
+	check(HandsUp.of(lake.walker.person) == null or HandsUp.of(lake.walker.person)._ends, "hands down")
+	check(lake.stolen.is_empty() and Loot.of(lake.walker.person) == null and Snack.of(lake.walker.person) == null, "empty hands")
+	check(lake._status.visible and lake._help.visible, "money and help are shown")
+	lake.wish.change = true
+	await physics_steps(3)
+	check(lake.plays == "woman", "and can do things again")
+
+
+func test_taken_away_during_a_date() -> void:
+	var lake: LakeSession = await _lake()
+	_date(lake)
+	lake._arrested()
+	await _home(lake)
+	check(lake.date == null and lake._guest == null and lake._people_in(lake.hire) == 0, "nobody stays in the boat")
+	check(lake.folk.people[0].visible, "they are back on the pier")
+
+
+func _cut(lake: LakeSession) -> Wounded:
+	var who: Person = lake.walker.person
+	var at: Vector3 = who.global_transform * ((who.joint("LeftUpperArm") + who.joint("LeftLowerArm")) * 0.5)
+	return Wounded.cut(who, at, -who.global_basis.x, 30.0)
+
+
+func _refused(lake: LakeSession, why: String) -> void:
+	var was: String = lake.plays
+	lake._message.text = ""
+	lake.wish.change = true
+	await physics_steps(2)
+	check(lake.plays == was and lake._message.text != "", "no other person " + why)
