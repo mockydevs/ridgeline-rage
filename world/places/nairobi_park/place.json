@@ -53,15 +53,16 @@
 		"valley_floor": {"height": [5000, 5100], "slope_deg": [12, 24]},
 		"rock": {"surfaces": ["dry_rock"], "slope_deg": [38, 50], "boulders_below_deg": 40, "on_the_floor": 0.0015},
 		"bush": {
-			"kinds": ["bush_croton", "bush_searsia", "bush_wild_olive", "thorn_scrub"],
+			"kinds": ["thorn_scrub", "bush_searsia", "bush_sand_olive", "thorn_scrub"],
 			"dull": ["leleshwa_a", "leleshwa_b"],
-			"greens": [[1.0, 1.0, 0.9], [1.08, 1.06, 0.82], [1.0, 1.0, 0.78], [0.92, 0.98, 0.86]]
+			"greens": [[0.74, 0.68, 0.5], [0.82, 0.74, 0.54], [0.66, 0.65, 0.5], [0.78, 0.7, 0.5]]
 		},
 		"trees": {
 			"escarpment": {"acacia_b": 0.05, "tree_lone": 0.03},
 			"floor": {"acacia_a": 0.006, "acacia_b": 0.007, "acacia_c": 0.005, "dead_tree": 0.002}
 		},
-		"floor_shrubs": {"whistling_thorn": 0.13, "bush_searsia": 0.1, "bush_croton": 0.08, "leleshwa_a": 0.03},
+		"floor_shrubs": {"thorn_scrub": 0.12, "leleshwa_a": 0.07, "bush_sand_olive": 0.07, "bush_searsia": 0.05, "whistling_thorn": 0.03},
+		"shrub_tints": [[0.82, 0.86, 0.6], [0.92, 0.92, 0.66], [0.74, 0.8, 0.56]],
 		"boulders": ["boulder_b", "boulder_c", "boulder_d", "boulder_d", "boulder_e", "rock_slab"],
 		"grass": {
 			"dense": 0.95, "tall": 1.12,
