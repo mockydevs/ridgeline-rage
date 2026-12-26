@@ -139,17 +139,19 @@ func enter(map: CityMap, place: StringName, yards: TownYards) -> void:
 	_lay(_first_spot())
 
 
-## The nearest fish stall to the landing is Mama's: found by what it sells, not by its number.
+## Mama's is the stall where the story's places put it, whatever the town's numbering would sell
+## there: found by what it sells it moved across the water when the town's stalls were laid anew.
 func _claim_stall(yards: TownYards) -> void:
-	var stand: Vector3 = Landings.ALL[String(_map.id)]["stand"]
+	var spot: Vector2 = data.spot("fish_stall")
 	var best: int = -1
 	for n: int in yards.stalls.size():
-		if MarketStall.sells(n) == FISH and (best < 0 or yards.stalls[n].origin.distance_to(stand) < yards.stalls[best].origin.distance_to(stand)):
+		if best < 0 or _off(yards.stalls[n], spot) < _off(yards.stalls[best], spot):
 			best = n
 	if best < 0:
-		push_warning("Story: no fish stall")
+		push_warning("Story: no stall")
 		return
 	_stall = yards.stalls[best]
+	_sell_fish(yards, best)
 	for n: int in range(yards.posts.size() - 1, -1, -1):
 		if yards.posts[n].get("stall", -1) == best or yards.posts[n].get("buys", -1) == best:
 			yards.posts.remove_at(n)
@@ -158,6 +160,23 @@ func _claim_stall(yards: TownYards) -> void:
 	var seller: Vector3 = _stall * SELLS_AT
 	data.places["fish_stall"] = {"at": [counter.x, counter.z], "face": [seller.x, seller.z]}
 	data.places["fish_seller"] = {"at": [seller.x, seller.z], "face": [counter.x, counter.z]}
+
+
+func _off(stall: Transform3D, spot: Vector2) -> float:
+	return Vector2(stall.origin.x, stall.origin.z).distance_to(spot)
+
+
+func _sell_fish(yards: TownYards, n: int) -> void:
+	if MarketStall.sells(n) == FISH:
+		return
+	for child: Node in yards.get_children():
+		if child is StaticBody3D and (child as StaticBody3D).position.distance_to(_stall.origin) < 0.1:
+			var fish: StaticBody3D = MarketStall.make(FISH, (n * 3 + n / 4) % MarketStall.CLOTHS.size())
+			yards.add_child(fish)
+			fish.transform = _stall
+			yards.remove_child(child)
+			child.queue_free()
+			return
 
 
 ## Those of the missions that are won, and of the next one.
