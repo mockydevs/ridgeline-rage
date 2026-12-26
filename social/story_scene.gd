@@ -5,6 +5,10 @@ extends Node3D
 
 const FOLDER: String = "res://data/story/kisumu"
 const PLAYABLE: Array[String] = ["eat_first"] ## the missions the game can play so far
+const DRESS: Dictionary = {"margin_writer": "market", "crossing_hand": "boatman"}
+const CALLS: float = 15.0 ## m at which Mama sees somebody coming, waves and calls
+const KEYS: String = "W A S D  walk     Shift  run     Mouse  look     F  talk and take     Esc  pause"
+const BESIDE := Vector3(0.6, 0.0, -0.15) ## of Omondi: where the crate is set down
 const BEGINS: float = 4.0 ## s ashore before the first one begins
 const FISH: int = 3 ## the MarketStall kind of a fish seller
 const COUNTER_REACH: float = 0.3 ## m from the counter at which a talk at the stall is held
@@ -39,6 +43,10 @@ var _talked: float = 0.0 # s since this talk was opened
 var _last_talk: String = ""
 var _since_talk: float = INF
 var _ends: float = 0.0 # s the last goal line stays
+var _mark: Label3D # over the head of whom the story wants
+var _called: bool = false # Mama has waved at this coming
+var _farewell: bool = false # Omondi has waved
+var _keys: String = "" # the session's own lines of keys
 var _town: StoryCommotion
 var _played: String = "" # the step whose act has been done
 var _again_button: Button
@@ -100,6 +108,16 @@ func enter(map: CityMap, place: StringName, yards: TownYards) -> void:
 	_map = map
 	_claim_stall(yards)
 	_fill_people()
+	_mark = Label3D.new()
+	_mark.text = "▼"
+	_mark.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_mark.fixed_size = true
+	_mark.pixel_size = 0.001
+	_mark.font_size = 34
+	_mark.outline_size = 10
+	_mark.modulate = Color(1.0, 0.82, 0.2)
+	_mark.visible = false
+	map.add_child(_mark)
 	crate = StoryCrate.new()
 	map.add_child(crate)
 	crate.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
@@ -145,7 +163,7 @@ func _stand(who: String) -> void:
 	var face: Array = home.get("face", [at.x, at.z - 1.0])
 	var one := NamedPerson.new()
 	_map.add_child(one)
-	one.setup(data.people[who]["model"], at, atan2(-(float(face[0]) - at.x), -(float(face[1]) - at.z)))
+	one.setup(data.people[who]["model"], at, atan2(-(float(face[0]) - at.x), -(float(face[1]) - at.z)), -1.0, DRESS.get(who, ""))
 	people[who] = one
 
 
@@ -183,7 +201,30 @@ func offer() -> Array:
 	if not asked.is_empty() and runner.current().get("kind") == "carry" and runner.holding == "" \
 			and Vector2(_lies.origin.x - session.walker.global_position.x, _lies.origin.z - session.walker.global_position.z).length() > PICKS:
 		return []
+	if not asked.is_empty() and runner.current().get("kind") == "carry" and runner.holding != "" \
+			and _flat_from_player(_drop_spot().origin) > PICKS + 0.3:
+		return []
 	return asked
+
+
+func _flat_from_player(at: Vector3) -> float:
+	return Vector2(at.x - session.walker.global_position.x, at.z - session.walker.global_position.z).length()
+
+
+## On the ground beside Omondi.
+func _drop_spot() -> Transform3D:
+	var at := Vector3.ZERO
+	var turn := Basis(Vector3.UP, 0.3)
+	if people.has("crossing_hand"):
+		var omondi: NamedPerson = people["crossing_hand"]
+		var stands := Basis(Vector3.UP, omondi.home_heading)
+		at = omondi.person.global_position + stands * BESIDE
+		turn = stands
+	else:
+		var head: Vector2 = data.spot("pier_head")
+		at = Vector3(head.x - 0.2, 0.0, head.y - 0.9)
+	at.y = _map.height_at(_map.to_global(at))
+	return Transform3D(turn, at)
 
 
 ## Both hands are full: nothing else can be done with them.
@@ -224,7 +265,7 @@ func _show_talk() -> void:
 	if not runner.talking:
 		return
 	session._box.aside = true
-	session._box.open(runner.name_of(runner.speaker), runner.words, runner.answers())
+	session._box.open(runner.name_of(runner.speaker), runner.words, runner.answers(), runner.unaffordable())
 
 
 ## Mode.TALK while the story's person speaks: F goes on, a number answers.
@@ -274,6 +315,46 @@ func _person_at(who: String) -> Vector3:
 	return session.walker.global_position
 
 
+# What the story's people do.
+
+## Mama tends her stall; who speaks helps it with the hands.
+func _busy(delta: float) -> void:
+	var speaking: String = runner.speaker if runner.talking else ""
+	for id: String in people:
+		var person: Person = (people[id] as NamedPerson).person
+		if id == speaking and person.motion.pastime.playing == &"":
+			person.motion.pastime.talk(runner.words.length())
+		elif id != speaking:
+			person.motion.pastime.hush()
+	if not people.has("margin_writer"):
+		return
+	var mama: Person = (people["margin_writer"] as NamedPerson).person
+	var hands: StallHands = StallHands.of(mama)
+	if hands == null:
+		hands = StallHands.give_hands(mama, _stall, FISH, true, 5)
+	hands.free = speaking != "margin_writer" and Snack.of(mama) == null and mama.get_node_or_null(^"Waving") == null \
+			and mama.get_node_or_null(^"Handing") == null
+
+
+## A wave and a call to who comes, and Omondi's to who goes back.
+func _greet() -> void:
+	if people.has("margin_writer"):
+		var away: float = _flat_from_player((people["margin_writer"] as NamedPerson).person.global_position)
+		if away > CALLS * 1.6:
+			_called = false
+		elif away < CALLS and not _called and runner.state == ChapterRunner.State.ACTIVE \
+				and runner.step_id in ["arrive", "back", "report"] and not runner.talking:
+			_called = true
+			Waving.wave((people["margin_writer"] as NamedPerson).person)
+			session.say("Mama Akinyi: %s" % ("Karibu! Over here, the fish is hot!" if runner.step_id == "arrive" else "There you are!"))
+	if runner.step_id != "back":
+		_farewell = false
+	elif not _farewell and people.has("crossing_hand") and not runner.talking and runner.step_time > 0.8:
+		_farewell = true
+		Waving.wave((people["crossing_hand"] as NamedPerson).person)
+		session.say("Mzee Omondi: Greet Akinyi for me!")
+
+
 # Every step.
 
 func _physics_process(delta: float) -> void:
@@ -292,6 +373,7 @@ func _physics_process(delta: float) -> void:
 		_show_talk()
 	_since_talk += delta
 	_turn_to_crate(delta)
+	_greet()
 	_play_step()
 	_resume_talk()
 
@@ -369,7 +451,10 @@ func _process(delta: float) -> void:
 	if not here():
 		return
 	_watch()
+	_busy(delta)
 	_move_crate(delta)
+	_show_keys()
+	_point_out()
 	if runner.talking:
 		_show_talk()
 	_ends = maxf(_ends - delta, 0.0)
@@ -387,6 +472,9 @@ func _process(delta: float) -> void:
 		hud.line.text = ""
 	if on and runner.state == ChapterRunner.State.ACTIVE and target != Vector3.INF and not runner.talking:
 		hud.point_at(get_viewport().get_camera_3d(), target + Vector3.UP * 2.1, away)
+		# The mark over the head says it already, when it is in view.
+		if _mark.visible and hud.arrow.rotation == 0.0:
+			hud.arrow.visible = false
 	else:
 		hud.arrow.visible = false
 
@@ -402,9 +490,7 @@ func _target() -> Vector3:
 	if step["kind"] == "go":
 		place = step["at"]
 	elif step["kind"] == "carry":
-		if runner.holding.is_empty():
-			return _lies.origin
-		place = step["at"]
+		return _lies.origin if runner.holding.is_empty() else _drop_spot().origin
 	if place == "":
 		return Vector3.INF
 	var spot: Vector2 = data.spot(place)
@@ -416,12 +502,33 @@ func _target() -> Vector3:
 ## The story's people look at the player who comes close, and the player at who speaks.
 func _watch() -> void:
 	var head: Vector3 = session.walker.global_position + Vector3.UP * 1.6
-	for one: NamedPerson in people.values():
-		one.watched = head if one.person.global_position.distance_to(session.walker.global_position) < 3.5 else Vector3.INF
+	for id: String in people:
+		var one: NamedPerson = people[id]
+		one.speaking = runner.talking and runner.speaker == id
+		var near: bool = one.person.global_position.distance_to(session.walker.global_position) < 3.5
+		# Mama has her stall to mind and looks up when she speaks; the others look at who comes.
+		one.watched = head if one.speaking or near and id != "margin_writer" else Vector3.INF
 	if runner.talking and people.has(runner.speaker):
 		session.walker.person.motion.watch = (people[runner.speaker] as NamedPerson).person.global_position + Vector3.UP * 1.55
 	elif session.mode == LakeSession.Mode.WALK:
 		session.walker.person.motion.watch = Vector3.INF
+
+
+## A mark over the head of whom the story wants, seen from across the market.
+func _point_out() -> void:
+	var step: Dictionary = runner.current()
+	var who: String = step.get("who", "") if step.get("kind") == "talk" else ("margin_writer" if runner.step_id == "arrive" else "")
+	_mark.visible = people.has(who) and not runner.talking and hud.visible
+	if _mark.visible:
+		_mark.global_position = (people[who] as NamedPerson).person.global_position + Vector3.UP * 2.15
+
+
+## One line of keys while a mission runs, not three.
+func _show_keys() -> void:
+	if _keys == "":
+		_keys = session._help.text
+	var short: bool = runner.state != ChapterRunner.State.WON and not left
+	session._help.text = KEYS if short else _keys
 
 
 # The crate.
@@ -433,9 +540,7 @@ func _first_spot() -> Transform3D:
 	var at: Vector3 = _stall * (MarketStall.COUNTER + Vector3(-0.75, 0.0, -0.05))
 	var turn: Basis = _stall.basis
 	if save.is_won("eat_first"):
-		var head: Vector2 = data.spot("pier_head")
-		at = Vector3(head.x - 0.2, 0.0, head.y - 0.9)
-		turn = Basis(Vector3.UP, 0.3)
+		return _drop_spot()
 	at.y = _map.height_at(_map.to_global(at))
 	return Transform3D(turn, at)
 
@@ -455,10 +560,7 @@ func _on_taken(what: String) -> void:
 
 func _on_handed(what: String) -> void:
 	if what == "crate":
-		# Down where one stands, in front of the feet.
-		var at: Vector3 = session.walker.global_transform * DROPPED
-		at.y = _map.height_at(_map.to_global(at))
-		_lies = Transform3D(session.walker.global_basis.orthonormalized(), at)
+		_lies = _drop_spot()
 
 
 ## Dropped on the way, or the mission is over while it is carried.
@@ -499,9 +601,10 @@ func _move_crate(delta: float) -> void:
 	hands.grips = [frame * Vector3(-StoryCrate.SIZE.x * 0.5, 0.02, 0.02), frame * Vector3(StoryCrate.SIZE.x * 0.5, 0.02, 0.02)]
 
 
-## Who picks it up faces it and steps to where the hands reach it.
+## Who picks it up or sets it down faces the place and steps to where the hands reach it.
 func _turn_to_crate(delta: float) -> void:
-	if runner.holding != "crate" or _lift >= 0.5:
+	var up: bool = runner.holding == "crate"
+	if crate == null or (up and _lift >= 0.5) or (not up and (_lift <= 0.3 or session.mode != LakeSession.Mode.WALK)):
 		return
 	var way: Vector3 = _lies.origin - session.walker.global_position
 	way.y = 0.0

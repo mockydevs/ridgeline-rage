@@ -180,8 +180,17 @@ func answers() -> PackedStringArray:
 	var texts: PackedStringArray = []
 	for value: Dictionary in _offered:
 		var short: bool = not can_pay(texts.size())
-		texts.append("%s (not enough money)" % value["say"] if short else value["say"])
+		texts.append("%s (not enough money: you have %d)" % [value["say"], purse + given - taken] if short else value["say"])
 	return texts
+
+
+## Which of the answers, from 0, cannot be picked.
+func unaffordable() -> PackedInt32Array:
+	var off: PackedInt32Array = []
+	for n: int in _offered.size():
+		if not can_pay(n):
+			off.append(n)
+	return off
 
 
 ## For the talk panel, whose picks count from 1. Without answers any pick goes on to the next line.

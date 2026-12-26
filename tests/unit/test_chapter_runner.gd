@@ -282,7 +282,8 @@ func test_branch_lines_with_needs_and_an_empty_purse() -> void:
 	runner.act()
 	check(runner.words == "Karibu.", "a line whose needs are not met is left out: %s" % runner.words)
 	runner.act()
-	check(runner.answers() == PackedStringArray(["Buy. (not enough money)", "No."]), "shown: %s" % runner.answers())
+	check(runner.answers() == PackedStringArray(["Buy. (not enough money: you have 20)", "No."]), "shown: %s" % runner.answers())
+	check(runner.unaffordable() == PackedInt32Array([0]), "greyed")
 	check(not runner.pick(1) and runner.state == ChapterRunner.State.ACTIVE, "but not picked")
 	runner.purse = 50
 	check(runner.pick(1), "with the money it is")

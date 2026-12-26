@@ -9,12 +9,25 @@ const TURN: float = 2.6 ## rad/s
 var person: Person
 var home_heading: float = 0.0
 var watched := Vector3.INF ## who is looked at, in the world; INF, nobody
+var speaking: bool = false ## the hands may help to say something
 
 
-func setup(look: String, at: Vector3, heading: float, seat: float = -1.0) -> void:
+## dress: see MarketDress; empty, as the figure comes.
+func setup(look: String, at: Vector3, heading: float, seat: float = -1.0, dress: String = "") -> void:
 	person = Person.new()
 	add_child(person)
 	person.setup_as(look)
+	if dress != "":
+		MarketDress.dress(person, dress)
+	var body := StaticBody3D.new()
+	var shape := CollisionShape3D.new()
+	var capsule := CapsuleShape3D.new()
+	capsule.radius = 0.36
+	capsule.height = 1.7
+	shape.shape = capsule
+	shape.position.y = 0.85
+	body.add_child(shape)
+	person.add_child(body)
 	person.motion.starts(float(absi(hash(look)) % 97))
 	person.global_position = at
 	person.rotation.y = heading
@@ -29,7 +42,8 @@ func setup(look: String, at: Vector3, heading: float, seat: float = -1.0) -> voi
 func _process(delta: float) -> void:
 	var near: bool = watched != Vector3.INF
 	person.motion.watch = watched
-	if near:
+	# Standing about for its own sake waits, but not the hands of who speaks.
+	if near and not speaking:
 		person.motion.pastime.pause(1.5)
 	if person.sitting:
 		return
