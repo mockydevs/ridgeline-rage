@@ -340,17 +340,26 @@ func _fish(u: float, v: float, fried: bool) -> Color:
 	var scales: float = scale_edge * float(x > -0.46 and x < 0.66)
 	var c: Color
 	if fried:
-		c = Color(0.62, 0.36, 0.07).lerp(Color(0.86, 0.60, 0.16), n2(x * 5.0, y * 4.0))
-		c = c.lerp(Color(0.30, 0.13, 0.03), smoothstep(0.52, 0.75, n2(x * 9.0 + 4.0, y * 7.0)))
-		c = c.lerp(Color(0.33, 0.17, 0.04), smoothstep(0.4, 1.0, r) * 0.7)
-		c = c.darkened(scales * 0.2)
-		gloss = 0.26 + 0.3 * n2(x * 20.0, y * 14.0)
-		high = scales * -1.5 + n2(x * 22.0, y * 16.0) * 5.0
-		for cut: float in [-0.20, 0.08, 0.36]:
-			var off: float = absf(x - cut - y * 0.13)
-			if off < 0.032 and absf(r) < 0.72:
-				c = Color(0.90, 0.78, 0.52).lerp(c, smoothstep(0.014, 0.032, off))
-				high -= 4.0
+		# Deep fried: scaled before, so none are left; a dry crackled crust, darkest at the edges.
+		var crust: float = n2(x * 5.0, y * 4.0)
+		c = Color(0.40, 0.18, 0.035).lerp(Color(0.63, 0.34, 0.075), crust)
+		c = c.lerp(Color(0.19, 0.07, 0.015), smoothstep(0.50, 0.78, n2(x * 9.0 + 4.0, y * 7.0)) * 0.8)
+		c = c.lerp(Color(0.17, 0.065, 0.015), smoothstep(0.45, 1.0, absf(r)) * 0.75)
+		c = c.lerp(Color(0.24, 0.10, 0.02), smoothstep(-0.52, -0.72, x) * 0.55)
+		var blister: float = n2(x * 34.0, y * 24.0)
+		c = c.lerp(Color(0.74, 0.45, 0.13), smoothstep(0.62, 0.85, blister) * 0.45)
+		gloss = 0.34 + 0.34 * n2(x * 20.0, y * 14.0)
+		high = blister * 5.0 + n2(x * 70.0, y * 50.0) * 2.0
+		for cut: float in Atlas.CUTS:
+			# Slashed to the bone, open in the heat: pale flesh inside a dark crisp lip.
+			var off: float = absf(x - cut - y * 0.13) + 0.010 * (n2(y * 9.0 + cut * 40.0, 3.0) - 0.5)
+			var wide: float = 0.030 * sqrt(maxf(1.0 - pow(r / 0.78, 2.0), 0.0))
+			if off < wide + 0.026 and absf(r) < 0.80:
+				c = c.lerp(Color(0.16, 0.06, 0.015), (1.0 - smoothstep(wide, wide + 0.026, off)) * 0.85)
+				if off < wide:
+					c = Color(0.88, 0.76, 0.55).lerp(Color(0.62, 0.36, 0.12), smoothstep(0.35, 1.0, off / wide)).darkened(0.18 * n2(x * 60.0, y * 26.0))
+					gloss = 0.62
+				high -= 9.0 * (1.0 - smoothstep(wide * 0.4, wide + 0.012, off))
 	else:
 		c = Color(0.60, 0.65, 0.66).lerp(Color(0.86, 0.87, 0.82), smoothstep(0.0, -0.7, r))
 		c = c.lerp(Color(0.12, 0.17, 0.14), smoothstep(0.05, 0.80, r))
@@ -370,7 +379,7 @@ func _fish(u: float, v: float, fried: bool) -> Color:
 	var eye: float = Vector2((x + 0.77) * 1.0, (y - 0.22) * 0.37).length()
 	if eye < 0.075:
 		if fried:
-			c = Color(0.92, 0.88, 0.76) if eye < 0.050 else Color(0.28, 0.14, 0.04)
+			c = Color(0.66, 0.56, 0.42) if eye < 0.036 else Color(0.15, 0.06, 0.02)
 		else:
 			c = Color(0.04, 0.04, 0.04) if eye < 0.042 else Color(0.82, 0.70, 0.30)
 		gloss = 0.08
@@ -378,7 +387,7 @@ func _fish(u: float, v: float, fried: bool) -> Color:
 	if absf(r) > 1.0 or x > 0.66:
 		# Fins and tail: rays.
 		var ray: float = 0.5 + 0.5 * sin((atan2(y, x - 0.45) if x > 0.6 else x * 2.2 + absf(y) * 0.9) * 46.0)
-		c = (Color(0.55, 0.30, 0.06) if fried else Color(0.30, 0.34, 0.32)).darkened(0.35 * ray)
+		c = (Color(0.27, 0.11, 0.025) if fried else Color(0.30, 0.34, 0.32)).darkened(0.35 * ray)
 		gloss = 0.35
 		high = ray * 2.0
 	return c
