@@ -921,8 +921,6 @@ func floor_of(index: int) -> float:
 	return maxf(front_high + PLINTH, corner_high - MAX_BURY)
 
 
-## Best side for a shop door: front_of() if its step fits within [-0.35, 1.2] m and steps have room,
-## otherwise another side with bays that fits; -1 if no side fits.
 ## The room to be left free round the town's shops and its landmark, see keep_clear.gd.
 func keep_clear() -> RefCounted:
 	if _keep == null:
@@ -930,6 +928,8 @@ func keep_clear() -> RefCounted:
 	return _keep
 
 
+## Best side for a shop door: front_of() if its step fits within [-0.35, 1.2] m and steps have room,
+## otherwise another side with bays that fits; -1 if no side fits. No house may stand close before it.
 func shop_side(index: int) -> int:
 	if _shop_sides.has(index):
 		return _shop_sides[index]
