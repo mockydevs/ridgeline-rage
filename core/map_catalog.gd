@@ -8,6 +8,9 @@ const TEST_PARK: StringName = &"test_park"
 const MAI_MAHIU: StringName = &"mai_mahiu"
 const HELLS_GATE: StringName = &"hells_gate"
 const NAIROBI_PARK: StringName = &"nairobi_park"
+const MAI_MAHIU_TOWN: StringName = &"mai_mahiu_town"
+const LONGONOT: StringName = &"longonot"
+const NAIVASHA: StringName = &"naivasha"
 const KISUMU: StringName = &"kisumu"
 const MBITA: StringName = &"mbita"
 const HOMA_BAY: StringName = &"homa_bay"
@@ -45,6 +48,10 @@ static func every() -> Array[Info]:
 		_add_place(HELLS_GATE, "Hell's Gate gorge", 2048.0, true)
 		# Nobody races through a national park.
 		_add_place(NAIROBI_PARK, "Nairobi National Park", 2048.0, true, false)
+		# The road from Mai Mahiu to Naivasha: people live along it, so nobody races there either.
+		_add_place(MAI_MAHIU_TOWN, "Mai Mahiu town", 2048.0, true, false)
+		_add_place(LONGONOT, "Mount Longonot", 2048.0, true, false)
+		_add_place(NAIVASHA, "Lake Naivasha", 2048.0, true, false)
 		_maps.append(Info.new(TEST_PARK, "Test park", 256.0, false, func() -> Node3D: return TestPark.new()))
 		_add_city(KISUMU, "Kisumu")
 		_add_city(MBITA, "Mbita and Rusinga")

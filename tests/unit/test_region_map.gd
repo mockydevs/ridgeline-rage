@@ -1,8 +1,8 @@
 extends TestCase
 ## Every place in world/places passes the same checks. One map of each is shared by all tests.
 
-const BYTES: int = 8_000_000
-const APPROVED: Array[StringName] = [&"hells_gate", &"nairobi_park"] ## judged by its pictures, so on the start screen
+const BYTES: int = 9_000_000 ## a town has many roads, and each is kept to the metre
+const APPROVED: Array[StringName] = [&"hells_gate", &"nairobi_park", &"mai_mahiu_town", &"longonot", &"naivasha"] ## judged by its pictures, so on the start screen
 ## Flat survey posts read straight from the SRTM tile, not through the bake (x, metres above sea level, z).
 const SURVEY: Dictionary = {
 	&"hells_gate": [
@@ -15,8 +15,18 @@ const SURVEY: Dictionary = {
 		Vector3(670.8, 1648, -258.2), Vector3(-1648.4, 1651, 387.0), Vector3(-164.1, 1641, 479.2),
 		Vector3(763.5, 1632, 755.7), Vector3(-999.0, 1638, 1216.6),
 	],
+	&"mai_mahiu_town": [
+		Vector3(1027.7, 1837, -159.4), Vector3(-1291.4, 1805, 700.8), Vector3(-580.2, 1802, 1130.8), Vector3(-703.9, 1826, -528.0), Vector3(1491.6, 1838, 762.2), Vector3(-1693.4, 1824, -435.9), Vector3(-1848.0, 1795, 1714.5), Vector3(-1353.3, 1834, -1142.4),
+	],
+	&"longonot": [
+		Vector3(1781.3, 2101, 245.8), Vector3(1626.6, 2145, -1382.3), Vector3(-1434.6, 2144, -952.2), Vector3(760.8, 2118, 338.0), Vector3(-105.0, 2132, -1720.2), Vector3(1224.7, 2070, 1290.3), Vector3(-1032.7, 2122, -1812.4), Vector3(420.7, 2125, -952.2),
+	],
+	&"naivasha": [
+		Vector3(-439.0, 1902, -1050.4), Vector3(767.0, 1924, 331.9), Vector3(-841.0, 1914, 1652.8), Vector3(-964.6, 1890, -5.9), Vector3(-222.5, 1907, 424.1), Vector3(1230.8, 1950, 1284.2), Vector3(365.0, 1901, -773.9), Vector3(241.3, 1932, 1376.4),
+	],
 }
-const CENTRES: Dictionary = {&"hells_gate": Vector2(-0.92307, 36.32011), &"nairobi_park": Vector2(-1.35983, 36.84147)} ## latitude, longitude
+const CENTRES: Dictionary = {&"hells_gate": Vector2(-0.92307, 36.32011), &"nairobi_park": Vector2(-1.35983, 36.84147),
+	&"mai_mahiu_town": Vector2(-0.98394, 36.574655), &"longonot": Vector2(-0.895, 36.484), &"naivasha": Vector2(-0.757, 36.437)} ## latitude, longitude
 ## Somewhere the ground beside the trail must stand as a cliff: metres of climb within 330 m.
 const WALLS: Dictionary = {&"hells_gate": [[&"narrows", 110.0], [&"red_walls", 140.0]]}
 
@@ -47,7 +57,7 @@ func _map(id: StringName) -> RegionMap:
 func _ray(map: RegionMap, x: float, z: float) -> float:
 	var query := PhysicsRayQueryParameters3D.create(Vector3(x, 4000.0, z), Vector3(x, -500.0, z), 1)
 	var space: PhysicsDirectSpaceState3D = map.get_world_3d().direct_space_state
-	for attempt: int in 8:
+	for attempt: int in 60: # all the places lie on top of one another here
 		var hit: Dictionary = space.intersect_ray(query)
 		if hit.is_empty():
 			return NAN
@@ -265,3 +275,72 @@ func test_water_stays_in_the_dams() -> void:
 		for point: Vector2 in outer:
 			dry += 1 if map.height_at(Vector3(point.x, 0.0, point.y)) > pond["level"] else 0
 		check(dry >= outer.size() * 0.98, "%d of %d posts round it are dry" % [dry, outer.size()])
+
+
+## Houses stand clear of whatever wheels use and out of the water, and a car cannot drive through one.
+func test_houses_stand_beside_the_roads() -> void:
+	for id: StringName in [&"mai_mahiu_town", &"longonot", &"naivasha"]:
+		var map: RegionMap = await _map(id)
+		var made: RegionHouses = map.get_node("Houses")
+		check(made.houses.size() == map.houses().size() and made.houses.size() > 1000, "%s: %d houses" % [id, made.houses.size()])
+		var on_road: int = 0
+		var wet: int = 0
+		var shops: int = 0
+		for house: RegionHouses.House in made.houses:
+			shops += 1 if house.shop else 0
+			for corner: Vector2 in house.corners():
+				var at := Vector3(corner.x, 0.0, corner.y)
+				on_road += 1 if map.surface_at(at).id == &"tarmac" else 0
+				for pond: Dictionary in map.ponds():
+					wet += 1 if map.height_at(at) < pond["level"] and Geometry2D.is_point_in_polygon(corner, pond["ring"]) else 0
+			check(house.inside > house.low and house.inside - house.low < 9.0, "%s: floor over the ground at %s" % [id, house.at])
+		check(on_road == 0 and wet == 0, "%s: %d corners on tarmac, %d in water" % [id, on_road, wet])
+		check(shops > 50, "%s: %d shops" % [id, shops])
+		var space: PhysicsDirectSpaceState3D = map.get_world_3d().direct_space_state
+		for n: int in range(0, made.houses.size(), 97):
+			var house: RegionHouses.House = made.houses[n]
+			var middle := Vector3(house.at.x, house.inside + 1.0, house.at.y)
+			var out := Vector3(house.out.x, 0.0, house.out.y) * (house.deep * 0.5 + 0.9)
+			var hit: Dictionary = space.intersect_ray(PhysicsRayQueryParameters3D.create(middle + out, middle, 1))
+			check(not hit.is_empty() and absf((hit["position"] as Vector3).distance_to(middle + out) - 0.9) < 0.1, "%s: a wall at %s" % [id, house.at])
+
+
+## The lake lies level with its shore and goes on past the edge of the place.
+func test_lake_naivasha() -> void:
+	var map: RegionMap = await _map(&"naivasha")
+	var lakes: Array[Dictionary] = map.ponds().filter(func(pond: Dictionary) -> bool: return pond["lake"])
+	check(lakes.size() == 1, "one lake")
+	var lake: Dictionary = lakes[0]
+	check(Geometry2D.triangulate_polygon(lake["ring"]).size() > 0, "it can be drawn")
+	check(Geometry2D.is_point_in_polygon(Vector2(-6000.0, -1000.0), lake["ring"]), "far out it is water still")
+	for at: Vector2 in [Vector2(-1700.0, -1000.0), Vector2(-1900.0, 0.0), Vector2(-2000.0, 600.0)]:
+		check(map.height_at(Vector3(at.x, 0.0, at.y)) < lake["level"] - 1.0, "deep at %s" % at)
+	check(map.height_far(-6000.0, -1000.0) < lake["level"], "and the country out there lies under it")
+	var trail: Curve3D = map.trail()
+	for s: int in range(0, int(trail.get_baked_length()), 10):
+		check(trail.sample_baked(s).y > lake["level"], "the trail is dry at %d m" % s)
+
+
+## The town's map meets the escarpment's: the road crosses from one to the other at one place and height.
+func test_the_town_meets_the_escarpment() -> void:
+	var town: RegionMap = await _map(&"mai_mahiu_town")
+	var above := MaiMahiu.new()
+	tree.root.add_child(above)
+	var east: float = town.height_at(Vector3(2046.0, 0.0, 489.0))
+	var west: float = above.height_at(Vector3(-2046.0, 0.0, 490.0))
+	print("     town %.1f m, escarpment %.1f m" % [east + 1160.0, west + 1750.0])
+	check_near(east + 1160.0, west + 1750.0, 4.0, "the same height above the sea")
+	above.free()
+
+
+func test_traffic_on_the_new_roads() -> void:
+	for id: StringName in [&"mai_mahiu_town", &"longonot", &"naivasha"]:
+		var traffic: Traffic = Traffic.for_map(RideMap.new(id, await _map(id)), 0.0)
+		check(traffic != null, "%s has traffic" % id)
+		if traffic != null:
+			var trunk: float = 0.0
+			for lane: RoadNet.Lane in traffic.net.lanes:
+				trunk += lane.length if lane.kind == &"trunk" else 0.0
+			check(trunk > 4000.0, "%s: %.0f m of highway lanes" % [id, trunk])
+			traffic.free()
+	check(Traffic.for_map(RideMap.new(&"nairobi_park", await _map(&"nairobi_park"))) == null, "none in the park")

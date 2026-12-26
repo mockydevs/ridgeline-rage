@@ -140,13 +140,17 @@ class Block extends RefCounted:
 static func for_map(map: RideMap, share: float = 1.0, seed_value: int = 1, race: bool = false) -> Traffic:
 	if map.node is CityMap:
 		return _for_city(map.node as CityMap, share, seed_value)
-	if not map.node is MaiMahiu:
+	var roads: Array = []
+	if map.node is RegionMap and (map.node as RegionMap).has_traffic():
+		roads = (map.node as RegionMap).roads()
+	elif map.node is MaiMahiu:
+		var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(MaiMahiu.DATA_DIR.path_join("map.json")))
+		if not (parsed is Dictionary):
+			push_error("Traffic: failed to parse Mai Mahiu map.json")
+			return null
+		roads = parsed["roads"]
+	else:
 		return null
-	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(MaiMahiu.DATA_DIR.path_join("map.json")))
-	if not (parsed is Dictionary):
-		push_error("Traffic: failed to parse Mai Mahiu map.json")
-		return null
-	var data: Dictionary = parsed
 	var traffic := Traffic.new()
 	traffic.name = "Traffic"
 	traffic.amount = share
@@ -157,7 +161,6 @@ static func for_map(map: RideMap, share: float = 1.0, seed_value: int = 1, race:
 	traffic.racing = race
 	var lines: Array[Curve3D] = [map.trail()]
 	lines.append_array(map.shortcuts())
-	var roads: Array = data["roads"]
 	if race:
 		for line: Curve3D in lines:
 			roads = RoadNet.clear_of(roads, line.get_baked_points())

@@ -45,13 +45,20 @@ def path(a,b):
     o=[e]
     while o[-1]!=s: o.append(P[o[-1]])
     return [list(q) for q in o[::-1]]
-PL={'mai_mahiu':(36.59,-.98),'hells_gate':(36.31,-.90),'nairobi_park':(36.80,-1.35),'kisumu':(34.75,-.10)}
-W={'mai_mahiu-kisumu':['mai_mahiu',(35.87,-1.09),(35.34,-.78),(35.28,-.37),'kisumu'],'mai_mahiu-nairobi_park':['mai_mahiu',(36.65,-1.11),'nairobi_park']}
+PL={'mai_mahiu':(36.62,-.985),'mai_mahiu_town':(36.565,-.975),'hells_gate':(36.31,-.90),'nairobi_park':(36.80,-1.35),'kisumu':(34.75,-.10)}
+W={'mai_mahiu_town-kisumu':['mai_mahiu_town',(35.87,-1.09),(35.34,-.78),(35.28,-.37),'kisumu'],'mai_mahiu-nairobi_park':['mai_mahiu',(36.65,-1.11),'nairobi_park']}
 res['ways']={}
 for n,v in W.items():
     v=[PL.get(x,x) for x in v]; o=[list(v[0])]
     for a,b in zip(v,v[1:]): o+=path(a,b)
     o.append(list(v[-1])); print(n,round(sum(dist(a,b) for a,b in zip(o,o[1:]))),'km',len(o)); res['ways'][n]=r(simple(o,.006))
-res['ways']['mai_mahiu-hells_gate']=[[36.59,-.98],[36.555,-.915],[36.51,-.85],[36.46,-.78],[36.43,-.735],[36.39,-.775],[36.36,-.83],[36.33,-.87],[36.31,-.9]]
+# drawn by hand: too small for that data
+res['ways'].update({
+	'mai_mahiu-mai_mahiu_town':[[36.62,-0.985],[36.6,-0.99],[36.585,-0.982],[36.565,-0.975]],
+	'mai_mahiu_town-longonot':[[36.565,-0.975],[36.535,-0.94],[36.505,-0.905],[36.485,-0.89]],
+	'longonot-naivasha':[[36.485,-0.89],[36.475,-0.86],[36.46,-0.8],[36.445,-0.765],[36.435,-0.745]],
+	'mai_mahiu-naivasha':[[36.62,-0.985],[36.625,-0.94],[36.565,-0.875],[36.565,-0.82],[36.51,-0.77],[36.47,-0.74],[36.435,-0.72],[36.435,-0.745]],
+	'naivasha-hells_gate':[[36.435,-0.745],[36.41,-0.79],[36.37,-0.818],[36.335,-0.83],[36.33,-0.87],[36.31,-0.9]],
+})
 json.dump(res,open(out,'w'),separators=(',',':'))
 print({k:len(v) for k,v in res.items()})

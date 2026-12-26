@@ -35,6 +35,7 @@ function sample(grid, x, z) {
 	const gx = clamp(x + HX, 0, W - 1.001), gz = clamp(z + HZ, 0, D - 1.001), c = gx | 0, r = gz | 0, u = gx - c, v = gz - r, i = r * W + c;
 	return lerp(lerp(grid[i], grid[i + 1], u), lerp(grid[i + W], grid[i + W + 1], u), v);
 }
+const r2 = v => Math.round(v * 100) / 100;
 const inside = (x, z) => Math.abs(x) < HX && Math.abs(z) < HZ;
 
 // Nearest line to every post within reach: distance, side, and where along it.
@@ -76,11 +77,44 @@ for (const i of beds.touched) {
 }
 // --- dams: a hollow with a bank all round it, so that the water stands level ---
 const ponds = geo.ways.filter(w => w.pond && (place.ground.ponds || 0) > 0 && w.points.every(p => inside(p[0], p[1]))).map(w => ({ points: resample([...w.points], 3).map(p => ({ x: p[0], z: p[1] })) }));
-const within = (ring, x, z) => { let odd = false; for (let i = 0, k = ring.length - 1; i < ring.length; k = i++) if (ring[i].z > z !== ring[k].z > z && x < (ring[k].x - ring[i].x) * (z - ring[i].z) / (ring[k].z - ring[i].z) + ring[i].x) odd = !odd; return odd; };
-const BANK = 26, shores = corridor(ponds, BANK), shore = new Float32Array(W * D).fill(99); // m from the water's edge, below 0 in it
+// --- a lake that goes on beyond the place: its shore is followed closely here and roughly further out ---
+const FAR = { step: 60, reach: 11400 };
+// The part of a ring of [x, z] between these limits.
+function clipped(ring, x0, x1, z0, z1) {
+	for (const [k, limit, sign] of [[0, x0, 1], [0, x1, -1], [1, z0, 1], [1, z1, -1]]) {
+		const kept = [];
+		ring.forEach((b, n) => {
+			const a = ring[(n + ring.length - 1) % ring.length], p = (a[k] - limit) * sign, q = (b[k] - limit) * sign;
+			if ((p < 0) !== (q < 0)) kept.push([0, 1].map(j => a[j] + (b[j] - a[j]) * p / (p - q)));
+			if (q >= 0) kept.push(b);
+		});
+		ring = kept;
+	}
+	return ring;
+}
+const near = (p, by) => Math.abs(p[0]) < HX + by && Math.abs(p[1]) < HZ + by;
+for (const lake of geo.lakes) {
+	const ring = clipped(lake, -HX - FAR.reach + 120, HX + FAR.reach - 120, -HZ - FAR.reach + 120, HZ + FAR.reach - 120), points = [];
+	ring.forEach((a, n) => {
+		const b = ring[(n + 1) % ring.length], steps = near(a, 300) || near(b, 300) ? Math.max(1, Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) / 4)) : 1;
+		for (let k = 0; k < steps; k++) points.push({ x: lerp(a[0], b[0], k / steps), z: lerp(a[1], b[1], k / steps) });
+	});
+	if (points.length) ponds.push({ points, lake: true, level: place.lake.level });
+}
+// Whether a point lies inside a ring. The crossings of a row are kept: callers go row by row.
+const within = (ring, x, z) => {
+	if (within.ring !== ring || within.z !== z) {
+		Object.assign(within, { ring, z, cuts: [] });
+		for (let i = 0, k = ring.length - 1; i < ring.length; k = i++) if (ring[i].z > z !== ring[k].z > z) within.cuts.push((ring[k].x - ring[i].x) * (z - ring[i].z) / (ring[k].z - ring[i].z) + ring[i].x);
+	}
+	let odd = false;
+	for (const cut of within.cuts) if (x < cut) odd = !odd;
+	return odd;
+};
+const BANK = 26, shores = corridor(ponds.map(p => ({ points: [...p.points, p.points[0]] })), BANK), shore = new Float32Array(W * D).fill(99); // m from the water's edge, below 0 in it
 for (const pond of ponds) {
-	const rim = pond.points.map(p => base[(row(p.z) >> 1) * (W / 2) + (col(p.x) >> 1)]).sort((a, b) => a - b);
-	pond.level = Math.round(rim[(rim.length * 0.35) | 0] * 4) / 4;
+	const rim = pond.points.filter(p => inside(p.x, p.z)).map(p => base[(row(p.z) >> 1) * (W / 2) + (col(p.x) >> 1)]).sort((a, b) => a - b);
+	pond.level ??= Math.round(rim[(rim.length * 0.35) | 0] * 4) / 4;
 	const xs = pond.points.map(p => p.x), zs = pond.points.map(p => p.z);
 	for (let z = row(Math.min(...zs) - BANK) & ~1; z <= row(Math.max(...zs) + BANK); z += 2) for (let x = col(Math.min(...xs) - BANK) & ~1; x <= col(Math.max(...xs) + BANK); x += 2) {
 		const i = z * W + x, j = (z >> 1) * (W / 2) + (x >> 1), wet = within(pond.points, x - HX, z - HZ), d = Math.min(shores.dist[i], BANK);
@@ -108,7 +142,7 @@ const steepness = i => {
 	return Math.hypot(plain[z * W + Math.min(x + 1, W - 1)] - plain[z * W + Math.max(x - 1, 0)], plain[Math.min(z + 1, D - 1) * W + x] - plain[Math.max(z - 1, 0) * W + x]) / 2;
 };
 const slope = new Float32Array(W * D);
-const cover = Buffer.alloc(W * D * 4), clearOf = new Float32Array(W * D).fill(99), dirtEdge = new Float32Array(W * D).fill(99), tarEdge = new Float32Array(W * D).fill(99);
+const cover = Buffer.alloc(W * D * 4), clearOf = new Float32Array(W * D).fill(99), dirtEdge = new Float32Array(W * D).fill(99), tarEdge = new Float32Array(W * D).fill(99), yard = new Float32Array(W * D).fill(99);
 const look = place.ground, soilA = SLOT[look.soil[0]], soilB = SLOT[look.soil[1]];
 const streamside = look.riverine ? corridor(streams, 50) : null;
 const patches = field((x, z) => fbm(x / 60, z / 60, seed + 20)), thickets = field((x, z) => fbm(x / 70, z / 70, seed + 22)), mottle = field((x, z) => noise(x / 13, z / 13, seed + 21));
@@ -168,7 +202,7 @@ for (const half of [...new Set(roads.map(r => r.spec.half))].sort((a, b) => a - 
 log(`${roads.length} roads, ${streams.length} streams`);
 
 // --- the trail ---
-const grid = buildGrid(geo, size);
+const grid = buildGrid(geo, size, place.trail.clear);
 // The shortest way by road through some points, as [x, z] every 4 m.
 function along(through) {
 	const nodes = new Map(), key = p => Math.round(p[0] * 2) + ',' + Math.round(p[1] * 2);
@@ -230,6 +264,64 @@ function carve(lines) {
 }
 if (shortcuts.length) carve(shortcuts);
 carve([main]);
+
+// --- houses: the real footprints as rectangles, their fronts to the road ---
+// Each is [x, z, turn, length, depth, floors, shop]: turn is the angle of its front side, which looks towards +z when that is 0.
+const houses = [];
+if (place.houses) {
+	const H = place.houses, streets = corridor(roads.filter(r => r.spec.kind), 45), taken = new Uint8Array(W * D);
+	for (const way of geo.ways) {
+		if (!way.building || way.points.length < 4) continue;
+		const ring = way.points;
+		let best = null;
+		for (let n = 0; n + 1 < ring.length; n++) {
+			const long = Math.hypot(ring[n + 1][0] - ring[n][0], ring[n + 1][1] - ring[n][1]);
+			if (long < 0.5) continue;
+			const ux = (ring[n + 1][0] - ring[n][0]) / long, uz = (ring[n + 1][1] - ring[n][1]) / long;
+			let a0 = Infinity, a1 = -Infinity, b0 = Infinity, b1 = -Infinity;
+			for (const [x, z] of ring) { const a = x * ux + z * uz, b = -x * uz + z * ux; a0 = Math.min(a0, a); a1 = Math.max(a1, a); b0 = Math.min(b0, b); b1 = Math.max(b1, b); }
+			const area = (a1 - a0) * (b1 - b0), a = (a0 + a1) / 2, b = (b0 + b1) / 2;
+			if (!best || area < best.area) best = { area, x: a * ux - b * uz, z: a * uz + b * ux, ux, uz, long: a1 - a0, deep: b1 - b0 };
+		}
+		if (!best || !near([best.x, best.z], -30) || Math.min(best.long, best.deep) < 2.6 || Math.max(best.long, best.deep) > 70) continue;
+		// Every post under it and a step round it must be free.
+		const under = [], { x, z, ux, uz, long, deep } = best;
+		let free = true;
+		for (let a = -long / 2 - 1; a <= long / 2 + 1 && free; a += 1) for (let b = -deep / 2 - 1; b <= deep / 2 + 1; b += 1) {
+			const i = postAt(x + a * ux - b * uz, z + a * uz + b * ux);
+			if (clearOf[i] < 0.8 || tarEdge[i] < 3 || shore[i] < 8 || taken[i]) { free = false; break; }
+			under.push(i);
+		}
+		if (!free) continue;
+		for (const i of under) taken[i] = 1;
+		// The front is the side nearest a road.
+		let front = 0, least = Infinity;
+		for (let s = 0; s < 4; s++) {
+			const out = (s % 2 ? long : deep) / 2 + 3, nx = [-uz, ux, uz, -ux][s], nz = [ux, uz, -ux, -uz][s];
+			const d = Math.min(streets.dist[postAt(x + nx * out, z + nz * out)], 60) - (s % 2 ? 0 : 2);
+			if (d < least) { least = d; front = s; }
+		}
+		const nx = [-uz, ux, uz, -ux][front], nz = [ux, uz, -ux, -uz][front], face = front % 2 ? deep : long, back = front % 2 ? long : deep;
+		const roll = noise(x * 1.7, z * 1.3, seed + 60) * 0.5 + 0.5, shop = least < (H.shops ?? 14) + 4.5 && face > 3.5 && back < 26;
+		let tar = 99;
+		for (let out = 1; out < 22; out += 2) tar = Math.min(tar, tarEdge[postAt(x + nx * (back / 2 + out), z + nz * (back / 2 + out))]);
+		const floors = face > 9 && back > 7 && roll > (tar < 9 ? 0.45 : 0.86) ? 2 : 1;
+		houses.push([r2(x), r2(z), Math.round(Math.atan2(nx, nz) * 1000) / 1000, r2(face), r2(back), floors, shop && (tar < 9 || roll > 0.6) ? 1 : 0]);
+	}
+	// The yard round a house is swept: bare earth, nothing grows against the wall.
+	for (const [x, z, turn, long, deep] of houses) {
+		const c = Math.cos(turn), s = Math.sin(turn), reach = Math.hypot(long, deep) / 2 + 5;
+		for (let b = row(z - reach); b <= row(z + reach); b++) for (let a = col(x - reach); a <= col(x + reach); a++) {
+			const wx = a - HX - x, wz = b - HZ - z, i = b * W + a;
+			const d = Math.hypot(Math.max(Math.abs(wx * c - wz * s) - long / 2, 0), Math.max(Math.abs(wx * s + wz * c) - deep / 2, 0));
+			if (d > 5) continue;
+			yard[i] = Math.min(yard[i], d - 1.2);
+			if (d < 3) cover[i * 4] = 0;
+			if (clearOf[i] > 1 && d < 2 + 2.5 * noise(a / 5, b / 5, seed + 61)) setGround(i, DUST, soilB === HARD ? GRAVEL : soilB, 0.25 + 0.3 * noise(a / 7, b / 7, seed + 62));
+		}
+	}
+	log(`${houses.length} houses`);
+}
 log(`trail ${main.length} m, ${shortcuts.length} shortcuts, deepest cut or fill ${deepest.toFixed(1)} m`);
 
 // --- files ---
@@ -237,7 +329,7 @@ for (let i = 0; i < W * D; i++) {
 	height[i] = Math.round(height[i] / STEP) * STEP;
 	const edge = d => Math.round(clamp((d + 4) * 32, 0, 255));
 	if (clearOf[i] < 2.4) cover[i * 4] = 0;
-	cover[i * 4 + 2] = edge(dirtEdge[i]);
+	cover[i * 4 + 2] = edge(Math.min(dirtEdge[i], yard[i]));
 	cover[i * 4 + 3] = edge(tarEdge[i]);
 }
 fs.mkdirSync(OUT, { recursive: true });
@@ -288,12 +380,16 @@ for (let z = 0; z < th; z++) for (let x = 0; x < tw; x++) {
 }
 write('tint.bin', tw, th, tint);
 
-const FAR = { step: 60, reach: 11400 }, fw = Math.floor(2 * (HX + FAR.reach) / FAR.step) + 1, fd = Math.floor(2 * (HZ + FAR.reach) / FAR.step) + 1;
+const fw = Math.floor(2 * (HX + FAR.reach) / FAR.step) + 1, fd = Math.floor(2 * (HZ + FAR.reach) / FAR.step) + 1;
 const far = new Float32Array(fw * fd);
 for (let z = 0; z < fd; z++) for (let x = 0; x < fw; x++) far[z * fw + x] = Math.round(geo.elevation(x * FAR.step - HX - FAR.reach, z * FAR.step - HZ - FAR.reach) * 4) / 4;
+// The far country is drawn coarsely: under a lake it is kept well below the water, on its shore a little above.
+for (const pond of ponds.filter(p => p.lake)) for (let z = 0; z < fd; z++) for (let x = 0; x < fw; x++) {
+	const i = z * fw + x;
+	if (Math.abs(far[i] - pond.level) < 12) far[i] = within(pond.points, x * FAR.step - HX - FAR.reach, z * FAR.step - HZ - FAR.reach) ? pond.level - 6 : Math.max(far[i], pond.level + 0.75);
+}
 write('far.bin', fw, fd, floats(far));
 
-const r2 = v => Math.round(v * 100) / 100;
 const path3 = t => t.map(p => [r2(p.x), r2(sample(height, p.x, p.z)), r2(p.z), r2(p.w)]);
 const lengthTo = (points, n) => { let s = 0; for (let i = 1; i <= n; i++) s += Math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1], points[i][2] - points[i - 1][2]); return Math.round(s * 10) / 10; };
 const trail = path3(main), length = lengthTo(trail, trail.length - 1), zones = { start: 10 };
@@ -308,14 +404,16 @@ for (const r of roads) if (r.spec.kind) {
 		else { if (part.length > 1) whole.push({ kind: r.spec.kind, points: part }); part = []; }
 	}
 }
+if (place.traffic) log(`${require('./lonely.js').settle(whole)} roads without a join are tracks`);
 const middle = w => [0, 1].map(k => Math.round(w.points.reduce((s, p) => s + p[k], 0) / w.points.length));
 fs.writeFileSync(path.join(OUT, 'map.json'), JSON.stringify({
 	size, offset: geo.centre, surfaces: SURFACES,
 	block: BLOCK, across: ACROSS, blocks, far: { ...FAR, columns: fw, rows: fd },
 	zones, trail, shortcuts: shortcuts.map((t, n) => ({ from: cuts[n][0], to: cuts[n][1], points: path3(t) })),
 	jumps: extras.jumps.map(j => ({ s: lengthTo(trail, j.s), height: j.height })), dips: extras.dips.map(s => lengthTo(trail, s)),
-	...(ponds.length ? { ponds: ponds.map(p => ({ level: p.level, points: p.points.map(q => [r2(q.x), r2(q.z)]) })) } : {}),
-	roads: whole, buildings: geo.ways.filter(w => w.building).map(middle).filter(p => inside(p[0], p[1])),
+	...(ponds.length ? { ponds: ponds.map(p => ({ level: p.level, ...(p.lake ? { lake: true } : {}), points: p.points.map(q => [r2(q.x), r2(q.z)]) })) } : {}),
+	roads: whole, buildings: houses.length ? [] : geo.ways.filter(w => w.building).map(middle).filter(p => inside(p[0], p[1])),
+	...(houses.length ? { houses } : {}),
 }) + '\n');
 run(pictures);
 let total = 0;
@@ -338,6 +436,8 @@ if (picture) {
 	const dots = (points, c) => { for (const p of points) for (let a = 0; a < 2; a++) for (let b = 0; b < 2; b++) { const x = Math.round((p.x + HX) / S) + a, z = Math.round((p.z + HZ) / S) + b; if (x >= 0 && z >= 0 && x < w && z < d) c.forEach((v, k) => img[(z * w + x) * 3 + k] = v); } };
 	for (const r of roads) dots(r.points, r.spec.tar ? [70, 74, 82] : [235, 225, 205]);
 	for (const s of shortcuts) dots(s, [255, 150, 40]);
+	for (const [x, z] of houses) dots([{ x, z }], [120, 50, 60]);
+	for (const p of ponds) dots(p.points, [60, 120, 230]);
 	dots(main, [255, 240, 90]);
 	fs.mkdirSync(path.dirname(picture), { recursive: true });
 	fs.writeFileSync(picture, png.encode(w, d, img, 3));

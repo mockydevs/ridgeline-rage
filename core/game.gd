@@ -217,6 +217,8 @@ func _lead(rides: Node3D, guidance: RouteGuidance) -> void:
 	var map: RideMap = rides.get(&"map")
 	var to: StringName = Journeys.HARBOUR if Journeys.by_boat(profile.trip_to) else profile.trip_to
 	var at: Vector3 = map.spawn_transform().origin
+	if Journeys.GOALS.has(to):
+		at = map.node.to_global(Vector3(Journeys.GOALS[to].x, 0.0, Journeys.GOALS[to].y))
 	_next = &""
 	var hud: GuidanceHud = rides.get(&"guidance_hud")
 	hud.beyond = ""

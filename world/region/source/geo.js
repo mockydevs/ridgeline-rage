@@ -38,14 +38,33 @@ function read(folder, place, heightsOnly) {
 		return cubic(row[0], row[1], row[2], row[3], v) - place.zero;
 	}
 	if (heightsOnly) return { elevation, centre: [cx, cz] };
-	const ways = JSON.parse(fs.readFileSync(path.join(folder, place.osm))).elements
+	const elements = JSON.parse(fs.readFileSync(path.join(folder, place.osm))).elements;
+	const ways = elements
 		.filter(e => e.type === 'way' && e.geometry && e.tags)
 		// Only what the bake uses is kept: no name ever gets past this line.
 		.map(e => ({
 			road: e.tags.highway, rail: e.tags.railway, water: e.tags.waterway, pond: e.tags.natural === 'water', building: !!e.tags.building,
 			points: e.geometry.map(p => { const c = toCountry(p.lat, p.lon); return [c[0] - cx, c[1] - cz]; }),
 		}));
-	return { elevation, ways, centre: [cx, cz] };
+	const local = p => { const c = toCountry(p.lat, p.lon); return [c[0] - cx, c[1] - cz]; };
+	const lakes = place.lake ? elements.filter(e => e.type === 'relation' && e.members && e.tags && e.tags.natural === 'water')
+		.map(e => ring(e.members.filter(m => m.role === 'outer' && m.geometry).map(m => m.geometry.map(local)))) : [];
+	return { elevation, ways, lakes, centre: [cx, cz] };
+}
+
+// The shore of a lake comes in pieces, in any order and direction: laid end to end.
+function ring(pieces) {
+	const line = pieces.shift(), gap = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+	while (pieces.length) {
+		const end = line[line.length - 1];
+		let best = 0, back = false, least = Infinity;
+		pieces.forEach((p, n) => { for (const flip of [false, true]) { const d = gap(end, p[flip ? p.length - 1 : 0]); if (d < least) { least = d; best = n; back = flip; } } });
+		const [next] = pieces.splice(best, 1);
+		if (least > 5) throw new Error('the shore of the lake has a gap of ' + least.toFixed(0) + ' m');
+		line.push(...(back ? next.reverse() : next).slice(1));
+	}
+	if (gap(line[0], line[line.length - 1]) < 1) line.pop();
+	return line;
 }
 
 module.exports = { open };

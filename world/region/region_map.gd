@@ -86,6 +86,12 @@ func _ready() -> void:
 	_build_ponds()
 	build_sky(self, _place["look"])
 	_build_plants()
+	if _info.has("houses"):
+		var houses := RegionHouses.new()
+		houses.setup(_info["houses"], ground())
+		add_child(houses)
+	if has_traffic() and DisplayServer.get_name() != "headless":
+		add_child(RoadMarkings.build(roads(), ground()))
 	RoadsidePlaces.put_on(self)
 
 
@@ -307,14 +313,14 @@ func height_far(x: float, z: float) -> float:
 	return lerpf(lerpf(_far_posts[k], _far_posts[k + 1], u), lerpf(_far_posts[k + width], _far_posts[k + width + 1], u), at.y - int(at.y))
 
 
-## The dams: {level: height of the water, ring: its shore, x and z}.
+## The dams: {level: height of the water, ring: its shore, x and z, lake: whether it goes on beyond the place}.
 func ponds() -> Array[Dictionary]:
 	var result: Array[Dictionary] = []
 	for pond: Dictionary in _info.get("ponds", []):
 		var ring: PackedVector2Array = []
 		for point: Array in pond["points"]:
 			ring.append(Vector2(point[0], point[1]))
-		result.append({"level": float(pond["level"]), "ring": ring})
+		result.append({"level": float(pond["level"]), "ring": ring, "lake": pond.get("lake", false)})
 	return result
 
 
@@ -323,9 +329,19 @@ func roads() -> Array:
 	return _info["roads"]
 
 
-## Middles of the real buildings, x and z. Nothing stands there yet.
+## Middles of the real buildings, x and z. Only where houses() has any does something stand there.
 func buildings() -> Array:
-	return _info["buildings"]
+	return _info["buildings"] if houses().is_empty() else houses().map(func(house: Array) -> Array: return [house[0], house[1]])
+
+
+## The houses that stand here: [x, z, turn, length, depth, floors, shop], see RegionHouses.
+func houses() -> Array:
+	return _info.get("houses", [])
+
+
+## Whether cars and lorries are about.
+func has_traffic() -> bool:
+	return _place.has("traffic")
 
 
 ## Where the middle of this place is in the frame shared by all of Kenya (see source/country.js):

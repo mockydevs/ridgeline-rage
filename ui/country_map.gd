@@ -404,7 +404,7 @@ func _button(text: String, font: int, height: float, color: Color = MapScreen.BT
 
 
 class Canvas extends Control:
-	const LEFT_NAMES: Array[StringName] = [&"hells_gate", &"mbita"] ## written left of the place, clear of the next one
+	const LEFT_NAMES: Array[StringName] = [&"hells_gate", &"mbita", &"mai_mahiu_town", &"longonot"] ## written left of the place, clear of the next one
 
 	var screen: CountryMap
 

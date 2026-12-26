@@ -14,10 +14,28 @@ const START: StringName = &"mai_mahiu"
 
 ## by: the way by which one arrives. side: the part of the place it leaves from, where a place has parts.
 const WAYS: Dictionary = {
-	&"mai_mahiu_west": {"from": &"mai_mahiu", "end": Vector2(-2047.0, 490.0), "side": &"low", "to": &"kisumu", "by": &"kisumu_road",
+	&"mai_mahiu_west": {"from": &"mai_mahiu", "end": Vector2(-2047.0, 490.0), "side": &"low", "to": &"mai_mahiu_town", "by": &"mai_mahiu_town_east",
+		"road": "The road into Mai Mahiu town", "km": 1},
+	# plain: the quick way, past everything there is to see.
+	&"mai_mahiu_north": {"from": &"mai_mahiu", "end": Vector2(1658.0, -2048.0), "side": &"high", "plain": true, "to": &"naivasha", "by": &"naivasha_north",
+		"road": "The highway to Naivasha", "km": 38},
+	# The town lies against the western edge of the escarpment's map: the road goes straight on.
+	&"mai_mahiu_town_east": {"from": &"mai_mahiu_town", "end": Vector2(2048.0, 489.5), "to": &"mai_mahiu", "by": &"mai_mahiu_west",
+		"road": "The road to the escarpment", "km": 1},
+	&"mai_mahiu_town_west": {"from": &"mai_mahiu_town", "end": Vector2(-2048.0, 1163.7), "to": &"kisumu", "by": &"kisumu_road",
 		"road": "The road to Narok and Kisumu", "km": 290},
-	&"mai_mahiu_north": {"from": &"mai_mahiu", "end": Vector2(1658.0, -2048.0), "side": &"high", "to": &"hells_gate", "by": &"hells_gate_east",
-		"road": "The highway to Naivasha and Hell's Gate", "km": 50},
+	&"mai_mahiu_town_north": {"from": &"mai_mahiu_town", "end": Vector2(-1053.5, -2048.0), "to": &"longonot", "by": &"longonot_east",
+		"road": "The lower road to Longonot and Naivasha", "km": 10},
+	&"longonot_east": {"from": &"longonot", "end": Vector2(2048.0, -490.0), "to": &"mai_mahiu_town", "by": &"mai_mahiu_town_north",
+		"road": "The lower road to Mai Mahiu", "km": 10},
+	&"longonot_north": {"from": &"longonot", "end": Vector2(378.3, -2048.0), "to": &"naivasha", "by": &"naivasha_south",
+		"road": "The lower road to Naivasha", "km": 11},
+	&"naivasha_south": {"from": &"naivasha", "end": Vector2(1679.5, 2048.0), "to": &"longonot", "by": &"longonot_north",
+		"road": "The lower road to Longonot and Mai Mahiu", "km": 11},
+	&"naivasha_north": {"from": &"naivasha", "end": Vector2(106.5, -2048.0), "plain": true, "to": &"mai_mahiu", "by": &"mai_mahiu_north",
+		"road": "The highway to the top of the escarpment", "km": 38},
+	&"naivasha_lake": {"from": &"naivasha", "end": Vector2(-957.0, 2048.0), "to": &"hells_gate", "by": &"hells_gate_east",
+		"road": "The lake road to Hell's Gate", "km": 20},
 	&"mai_mahiu_east": {"from": &"mai_mahiu", "end": Vector2(2047.0, 40.0), "side": &"high", "to": &"nairobi_park", "by": &"nairobi_park_gate",
 		"road": "The highway to Nairobi and its national park", "km": 65},
 	# From the top of the escarpment to its foot and back: round by the highway, or down the trail and by the village road.
@@ -33,22 +51,24 @@ const WAYS: Dictionary = {
 	# One comes in short of the gate, so that it stands ahead.
 	&"nairobi_park_gate": {"from": &"nairobi_park", "end": Vector2(2047.0, -596.0), "inward": 70.0, "to": &"mai_mahiu", "by": &"mai_mahiu_east",
 		"road": "The highway to Limuru and Mai Mahiu", "km": 65},
-	&"hells_gate_east": {"from": &"hells_gate", "end": Vector2(2047.0, -809.0), "inward": 80.0, "to": &"mai_mahiu", "by": &"mai_mahiu_north",
-		"road": "The road to Naivasha and the escarpment", "km": 50},
+	&"hells_gate_east": {"from": &"hells_gate", "end": Vector2(2047.0, -809.0), "inward": 80.0, "to": &"naivasha", "by": &"naivasha_lake",
+		"road": "The lake road to Naivasha", "km": 20},
 	# A dual carriageway: one comes in on the other side of it, from the first point of "in" towards the second.
-	&"kisumu_road": {"from": &"kisumu", "end": Vector2(1024.0, 371.0), "in": [Vector2(947.5, 293.0), Vector2(924.4, 265.0)], "to": &"mai_mahiu", "by": &"mai_mahiu_west",
+	&"kisumu_road": {"from": &"kisumu", "end": Vector2(1024.0, 371.0), "in": [Vector2(947.5, 293.0), Vector2(924.4, 265.0)], "to": &"mai_mahiu_town", "by": &"mai_mahiu_town_west",
 		"road": "The road to Narok and Mai Mahiu", "km": 290},
 }
-const TITLES: Dictionary = {&"mai_mahiu": "Mai Mahiu", &"hells_gate": "Hell's Gate", &"nairobi_park": "Nairobi National Park",
+const TITLES: Dictionary = {&"mai_mahiu": "Mai Mahiu", &"mai_mahiu_town": "Mai Mahiu town", &"longonot": "Mount Longonot", &"naivasha": "Lake Naivasha", &"hells_gate": "Hell's Gate", &"nairobi_park": "Nairobi National Park",
 	&"kisumu": "Kisumu",
 	&"homa_bay": "Homa Bay", &"mbita": "Mbita"}
 
 ## Longitude and latitude, for the map of the country.
-const WHERE: Dictionary = {&"mai_mahiu": Vector2(36.59, -0.98), &"hells_gate": Vector2(36.31, -0.90), &"nairobi_park": Vector2(36.80, -1.35),
+const WHERE: Dictionary = {&"mai_mahiu": Vector2(36.62, -0.985), &"mai_mahiu_town": Vector2(36.565, -0.975), &"longonot": Vector2(36.485, -0.89), &"naivasha": Vector2(36.435, -0.745), &"hells_gate": Vector2(36.31, -0.90), &"nairobi_park": Vector2(36.80, -1.35),
 	&"kisumu": Vector2(34.75, -0.10), &"homa_bay": Vector2(34.46, -0.52), &"mbita": Vector2(34.21, -0.42)}
 ## Places still being made: shown on the map of the country, but nobody can go there yet.
-const COMING: Dictionary = {"Naivasha": Vector2(36.37, -0.72), "Longonot": Vector2(36.45, -0.91), "Magadi": Vector2(36.28, -1.88),
+const COMING: Dictionary = {"Magadi": Vector2(36.28, -1.88),
 	"Ngong Hills": Vector2(36.64, -1.39), "Karura": Vector2(36.83, -1.24), "Kericho": Vector2(35.28, -0.37)}
+## Where a journey to a place ends, x and z on its map; elsewhere at the start of its trail.
+const GOALS: Dictionary = {&"mai_mahiu_town": Vector2(1200.0, -190.0), &"longonot": Vector2(-1010.0, -690.0), &"naivasha": Vector2(-1130.0, -760.0)}
 const HARBOUR: StringName = &"kisumu" ## where the boats to the places without a road leave
 
 
@@ -105,6 +125,8 @@ static func plan(from: StringName, to: StringName, side: StringName = &"", mode:
 ## The kilometres of a way as they count for a choice of roads.
 static func _dear(way: StringName, mode: Route.Mode) -> int:
 	var km: int = WAYS[way]["km"]
+	if WAYS[way].has("plain") and mode in [Route.Mode.SCENIC, Route.Mode.OFF_ROAD]:
+		km += 60
 	if not WAYS[way].has("dirt"):
 		return km
 	if mode == Route.Mode.OFF_ROAD:
