@@ -71,6 +71,8 @@ func _process(delta: float) -> void:
 
 
 func _ensure_built() -> void:
+	# Each flash and streak is somewhere else than the last: never drawn on the way between the two.
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	if _built:
 		return
 	_built = true

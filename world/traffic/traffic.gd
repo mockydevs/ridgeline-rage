@@ -33,6 +33,9 @@ const DENSITY: Dictionary = {&"trunk": 16.0, &"tertiary": 6.0, &"unclassified": 
 		&"high_street": 42.0, &"street": 16.0, &"alley": 6.0} ## per km of road
 const SPAWN_EVERY: float = 20.0 ## m between the places a vehicle may start from
 const CRAB: float = 0.65 ## m sideways per m forward, at most
+const HEARS: float = 48.0 ## m at which a siren behind or ahead is heard, and room is made for it
+const ASIDE: float = 0.75 ## m to the left of where it drives
+const CREEPS: float = 4.0 ## m/s meanwhile
 const SWERVE: float = 0.8 ## m towards the verge at most, to clear somebody without stopping
 const COLOURS: int = 8
 const OVER_HITCH: float = 1.2 ## m of trailer ahead of its hitch
@@ -85,6 +88,7 @@ var _occupants: Array[Array] = [] # by lane: the vehicles with any part on it
 var _blocks: Dictionary = {} # lane -> Array of Block: bikes and fallen riders
 var _holds: Dictionary = {} # junction -> Array of [vehicle, connector]
 var _queues: Dictionary = {} # junction -> Array of [vehicle, connector]
+var _sirens: Array[TrafficVehicle] = []
 var _places: Array[Dictionary] = [] ## {lane, s, at, weight}
 var _eyes: PackedVector3Array = PackedVector3Array()
 var _next_id: int = 0
@@ -696,6 +700,10 @@ func _think(v: TrafficVehicle, since: float) -> void:
 		var bend: float = TrafficDriver.wanted(kind, there.kind, there.radius_at(at), there.grade_at(at))
 		wanted = minf(wanted, sqrt(bend * bend + 2.4 * ahead))
 	wanted = maxf(wanted * v.eagerness, 2.5)
+	var makes_room: bool = _hears_siren(v)
+	# But nobody dawdles in a junction or just before one: that would hold up the siren too.
+	if makes_room and v.holds.is_empty() and lane.node < 0 and lane.length - v.s > 35.0:
+		wanted = minf(wanted, CREEPS)
 	var passing: bool = v.passing_left > 0.0
 	if passing:
 		wanted = minf(wanted, 4.5)
@@ -720,11 +728,11 @@ func _think(v: TrafficVehicle, since: float) -> void:
 			if span.is_empty():
 				continue
 			# A slower boda ahead or alongside: out a little to the right, if that is enough.
-			if may_swerve and other.kind.group == &"boda" and kind.group != &"boda" \
+			if may_swerve and (v.siren and not other.siren or other.kind.group == &"boda" and kind.group != &"boda") \
 					and offset + span[0] - v.front < 45.0 and offset + span[1] > -v.back \
 					and (v.swerving or other.speed < wanted - 1.0):
 				var shift: float = span[2] + (kind.width + span[3]) * 0.5 + 0.35
-				if shift > 0.0 and shift <= SWERVE:
+				if shift > 0.0 and shift <= (lane.offset + 0.7 if v.siren else SWERVE):
 					wide = maxf(wide, shift)
 			if offset + (span[0] + span[1]) * 0.5 <= 0.0:
 				continue
@@ -784,6 +792,13 @@ func _think(v: TrafficVehicle, since: float) -> void:
 		v.lateral_target = v.home
 	if kind.group == &"boda":
 		_keep_left(v)
+	elif makes_room and may_swerve and not v.swerving and v.goal < 0:
+		v.yields = true
+		v.lateral_target = v.home - ASIDE
+	elif v.yields:
+		v.yields = false
+		if v.passing_left <= 0.0 and not v.swerving:
+			v.lateral_target = v.home
 	a = minf(a, _junctions(v, wanted, look))
 	a = minf(a, _crossings(v, wanted, since))
 	a = minf(a, _passengers(v, wanted, since))
@@ -800,6 +815,32 @@ func _think(v: TrafficVehicle, since: float) -> void:
 		_sound(v, 1.0)
 	if v.blocked > 4.0 and v.halt <= 0.0 and v.passing_left <= 0.0:
 		_start_passing(v, obstacle)
+
+
+## Whether one with its siren on is near on this road, behind or coming: then everybody keeps to the left.
+func _hears_siren(v: TrafficVehicle) -> bool:
+	if v.siren or _sirens.is_empty():
+		return false
+	for n: int in range(_sirens.size() - 1, -1, -1):
+		var other: TrafficVehicle = _sirens[n]
+		if not other.siren or not vehicles.has(other):
+			_sirens.remove_at(n)
+			continue
+		var apart: Vector3 = other.position - v.position
+		if apart.length_squared() > HEARS * HEARS:
+			continue
+		var along: float = apart.dot(v.forward())
+		var same: float = other.forward().dot(v.forward())
+		if absf(same) > 0.7 and absf(apart.dot(v.basis.x)) < 9.0 and (along < 4.0 if same > 0.0 else along > -4.0):
+			return true
+	return false
+
+
+## One of them drives with lights and siren from now on, or no longer.
+func set_siren(v: TrafficVehicle, on: bool) -> void:
+	v.siren = on
+	if on and not _sirens.has(v):
+		_sirens.append(v)
 
 
 ## Whoever has somewhere to be draws over to the left there and stays, where others can pass.
@@ -928,7 +969,7 @@ func _junctions(v: TrafficVehicle, wanted: float, look: float) -> float:
 		var lane: RoadNet.Lane = net.lanes[v.route[k]]
 		if lane.node >= 0 and k > 0 and not v.holds.has(lane.id):
 			var room: float = offset - v.front
-			if room > minf(look, v.speed * v.speed / 4.0 + 14.0):
+			if room > minf(look, v.speed * v.speed / 4.0 + (40.0 if v.siren else 14.0)):
 				break
 			if not _request(v, k):
 				if net.town and _think_again(v, k):
@@ -964,6 +1005,10 @@ func _request(v: TrafficVehicle, k: int) -> bool:
 		mine = [v, connector.id, chain[-1].id]
 		queue.append(mine)
 	mine[2] = chain[-1].id
+	if queue[0] != mine and (v.siren or not (queue[0][0] as TrafficVehicle).siren and _hears_siren(v)):
+		# Everybody lets them through first, and whoever stands in their way before that.
+		queue.erase(mine)
+		queue.push_front(mine)
 	if not _room_beyond(v, chain[-1]):
 		return false
 	for link: RoadNet.Lane in chain:
