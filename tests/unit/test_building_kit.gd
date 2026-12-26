@@ -16,6 +16,20 @@ func test_kisumu_shop_fronts() -> void:
 	check(kit.count >= 10 and kit.bays_built >= 40, "both street sections have shop fronts")
 	check(kit.get_child_count() < 100, "parts batched across buildings")
 	check(kit.batches == repeat.batches, "same poses, parts and colours on rebuild")
+	check(kit.openings*5 >= kit.bays_built*2,"two fifths of the bays are open")
+	check(kit.parts["Room"].get_aabb().position.z < -1.0,"room back is recessed")
+	check(kit.advert_placed,"painted side advertisement")
+	var stock_count: int = 0
+	var sign_count: int = 0
+	for key: String in kit.batches:
+		var group: Array = kit.batches[key]
+		if key.get_slice("/",0) in ["Pantry","Fabric","Parts","Bottles","Footwear"]:
+			stock_count += group.size()
+		if key.begins_with("Sign/"):
+			sign_count += group.size()
+	check(stock_count == kit.openings, "every open bay has stock")
+	check(sign_count == kit.signs.size()+1, "unique fascia per shop and a single mural advertisement")
+	print("Shop kit: %d shops, %d open bays of %d" % [kit.signs.size(),kit.openings,kit.bays_built])
 	var doors := 0
 	for key: String in kit.batches:
 		if not key.begins_with("Display/"):

@@ -715,6 +715,7 @@ func _build_dashes() -> void:
 ## Houses with the real footprints and heights, their walls drawn by a shader, until the building kits stand there.
 func show_blocks() -> void:
 	const ShopKit = preload("res://world/city/building_kit.gd")
+	var shop_planes := PackedVector3Array()
 	var walls := SurfaceTool.new()
 	var decks := SurfaceTool.new()
 	var iron := SurfaceTool.new()
@@ -740,9 +741,10 @@ func show_blocks() -> void:
 		var floors: float = float(building["floors"])
 		var inside: float = high + PLINTH
 		var roof: float = inside + FLOOR * floors
-		if id == &"kisumu" and trades and building["kind"] == "shops" and floors <= 3.0:
-			if ShopKit.selected(ring[front], ring[(front + 1) % ring.size()]):
-				roof += 0.6
+		var fitted: bool = id == &"kisumu" and trades and ShopKit.serves(building,ring[front],ring[(front+1)%ring.size()])
+		if fitted:
+			inside = floor_of(index)
+			roof = inside + ShopKit.GROUND + FLOOR * (floors - 1.0)
 		var paint: Color = PAINTS[number % PAINTS.size()]
 		paint = paint.darkened(float(number / 7 % 10) * 0.022)
 		# Small houses have a roof of iron sheets, the others a flat one behind a low wall.
@@ -768,7 +770,10 @@ func show_blocks() -> void:
 			for corner: Vector3 in [Vector3(b.x, top, b.y), Vector3(a.x, top, a.y), Vector3(a.x, low - 0.3, a.y),
 					Vector3(b.x, top, b.y), Vector3(a.x, low - 0.3, a.y), Vector3(b.x, low - 0.3, b.y)]:
 				walls.set_uv(Vector2(gone + (long if corner.x == b.x and corner.z == b.y else 0.0), corner.y - inside))
-				walls.add_vertex(corner)
+				if fitted and i == front:
+					shop_planes.append(corner)
+				else:
+					walls.add_vertex(corner)
 			if hut:
 				gone += long
 		decks.set_normal(Vector3.UP)
@@ -800,6 +805,15 @@ func show_blocks() -> void:
 	instance.mesh = mesh
 	add_child(instance)
 	instance.create_trimesh_collision()
+	# Preserve the original collision planes at the recessed shop counters.
+	if not shop_planes.is_empty():
+		var barrier := StaticBody3D.new()
+		var shape := CollisionShape3D.new()
+		var planes := ConcavePolygonShape3D.new()
+		planes.set_faces(shop_planes)
+		shape.shape = planes
+		barrier.add_child(shape)
+		instance.add_child(barrier)
 	iron.generate_tangents()
 	var roofs := MeshInstance3D.new()
 	roofs.name = "Roofs"

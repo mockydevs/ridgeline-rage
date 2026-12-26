@@ -18,6 +18,11 @@ void fragment(){
  float damp=grain(p*vec2(6.,1.4))*.44+grain(p*2.)*.5;
  float foot=1.-smoothstep(.02,.12+damp*.59,height);
  float grit=grain(p*80.);
- ALBEDO=paint*(.89+.12*grit+.08*damp)*(1.-foot*.48);
+ float aged=smoothstep(.61,.76,grain(p*1.34)*.84+grit*.16);
+ float drip=pow(grain(p*vec2(27.,1.2)),4.)*(1.-smoothstep(.05,.74,mod(.76-height,3.2)));
+ vec3 base=mix(paint,vec3(.72,.57,.39),.16*aged);
+ float flakes=step(.82,grain(p*13.)*.69+grit*.31)*step(.57,damp);
+ base=mix(base,vec3(.32,.245,.18),flakes*.78);
+ ALBEDO=mix(base,vec3(.29,.105,.046),foot*.42)*(.89+.12*grit+.08*damp)*(1.-.45*drip);
  ROUGHNESS=.92;
 }

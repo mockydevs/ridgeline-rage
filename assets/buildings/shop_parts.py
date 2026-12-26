@@ -1,5 +1,5 @@
 """Blender 5.3 --background --factory-startup --python assets/buildings/shop_parts.py"""
-import bpy, json
+import bpy
 from pathlib import Path
 root = Path(__file__).resolve().parent
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -113,7 +113,100 @@ for style in ('Bars','Louvre','Balcony'):
 
 box(0,0,0,1,1,1,'ffffff')
 part('Plaster')
-for i,name in enumerate(json.loads((root.parents[1]/'data/names/kisumu_shops.json').read_text())+['K I S U M U']):
+# Open bay. The counter stops short of the folded leaf, leaving a clear passage.
+from math import cos, sin, tau
+def vessel(x,y,z,r,h,col,ratio=1.):
+    start=len(verts)
+    for dy,f in [(0,1),(h,ratio)]:
+        for i in range(10):
+            t=tau*i/10
+            verts.append((x+r*f*cos(t),-z+r*f*sin(t),y+dy))
+    for i in range(10):
+        j=(i+1)%10
+        faces.append([start+i,start+j,start+10+j,start+10+i])
+    faces.append(list(range(start+10,start+20)))
+    colors.extend([col]*20)
+
+box(0,1.26,-1.32,3,2.55,.075,'bc8956')
+for side in (-1,1):
+    box(1.41*side,1.25,-.64,.16,2.52,1.35,'c1905d')
+    box(1.32*side,1.22,-.42,.072,2.42,.86,'386461')
+    for k in range(6):
+        box(1.272*side,1.22,-.085-.14*k,.03,2.39,.022,'243735')
+    box(1.252*side,1.15,-.75,.07,.24,.04,'d5b271')
+box(0,2.47,-.65,3,.12,1.36,'825336')
+box(0,.016,-.66,3,.043,1.42,'ab8f72')
+box(0,2.395,-.41,1.31,.043,.13,'fff2ac')
+box(.43,.49,-.29,1.52,.92,.52,'81462a')
+for i in range(13):
+    box(-.27+i*.115,.48,-.015,.095,.8,.042,'ac6030')
+box(.43,.952,-.29,1.64,.08,.62,'e5ab61')
+box(.96,1.091,-.35,.32,.22,.25,'26292e')
+box(.96,1.12,-.213,.25,.078,.032,'76ad9f')
+for y in (.38,.86,1.34,1.82):
+    box(0,y,-1.13,2.54,.045,.33,'482d23')
+for x in (-1.24,0,1.24):
+    box(x,1.23,-1.11,.04,2.32,.32,'563025')
+part('Room')
+
+palette=['ac4330','e5ad39','3c8689','e4d3aa','42608a','ba6752','789755']
+for trade in ('Pantry','Fabric','Footwear','Parts','Bottles'):
+    for j in range(4):
+        y=.403+j*.48
+        for side in (-1,1):
+            for k in range(4):
+                x=(.175+.288*k)*side
+                c=palette[(k*3+j*2+side)%7]
+                h=.21+.05*((k+j+side)%4)
+                if trade=='Fabric':
+                    for n in range(3+(k+j)%2):
+                        box(x,y+.04+.084*n,-1.088,.27,.08,.262,palette[(k+j+n+side)%7])
+                elif trade=='Footwear':
+                    box(x,y+.022,-1.058,.255,.044,.138,'efe0bc')
+                    box(x,y+.077,-1.058,.245,.075,.131,c)
+                    box(x-.066,y+.13,-1.058,.1,.057,.135,c)
+                elif trade=='Parts':
+                    box(x,y+.082,-1.069,.23,.165,.201,'394048')
+                    box(x,y+.12,-.96,.18,.039,.026,'d8932b')
+                    vessel(x,y+.16,-1.07,.071,.126,'979492')
+                elif trade=='Bottles':
+                    vessel(x,y,-1.056,.073,h*.78,c)
+                    vessel(x,y+h*.78,-1.056,.043,.065,'f3dcba')
+                else:
+                    box(x,y+h/2,-1.1,.203,h,.21,c)
+                    box(x,y+h*.58,-.988,.19,.079,.025,'f5e2af')
+    part(trade)
+
+for i in range(3):
+    vessel(0,.165*i,0,.176,.21,palette[1+i],1.45)
+    vessel(0,.165*i+.19,0,.262,.036,'b45036' if i==2 else '228f95')
+part('Basins')
+for x in (-.18,.16):
+    vessel(x,0,0,.16,.47,'d6ba82',1.13)
+    vessel(x,.47,0,.18,.17,'d6ba82',.48)
+    vessel(x,.64,0,.082,.05,'794829')
+    vessel(x,.69,0,.075,.065,'d6ba82',1.46)
+part('Sacks')
+for i in (-1,1):
+    box(i*.145,.212,0,.255,.42,.282,'da9321')
+    box(i*.145,.464,0,.18,.05,.06,'f2b832')
+    vessel(i*.145,.42,.091,.04,.052,'af3221')
+part('Cans')
+for i in range(3):
+    box(0,.1+i*.19,0,.68,.18,.6,palette[i+2])
+    box(0,.1+i*.19,.302,.68,.018,.01,'efe6dc')
+part('Pads')
+for x in (-.26,.26):
+    box(x,.36,0,.04,.72,.35,steel)
+box(0,.75,0,.7,.055,.42,'9b5739')
+box(.15,.92,0,.105,.31,.14,steel)
+box(0,1.03,0,.44,.099,.13,steel)
+box(-.16,.963,0,.096,.14,.12,steel)
+box(-.16,.85,0,.012,.13,.012,'b6bdbd')
+part('Sewing')
+
+
+for i,name in [(12,'K I S U M U')]:
     font=bpy.data.curves.new('Letters','FONT')
     font.body=name
     font.align_x='CENTER'
