@@ -91,7 +91,7 @@ COLOURS = {
     "white": (0.88, 0.88, 0.86), "tint": (0.02, 0.10, 0.09), "glare": (0.55, 0.57, 0.62), "grille": (0.16, 0.165, 0.175), "perf": (0.42, 0.245, 0.155), "black": (0.03, 0.03, 0.03), "yellow": (0.92, 0.68, 0.08),
     "skin": (1.0, 1.0, 1.0), "nail": (1.0, 0.94, 0.92), "sleeve": (0.16, 0.27, 0.42), "cuff": (0.20, 0.33, 0.50), "trouser": (0.40, 0.345, 0.27), "shoe": (0.13, 0.13, 0.14), "sole": (0.80, 0.78, 0.74),
     "pk_dash": (0.205, 0.20, 0.19), "pk_seat": (0.25, 0.23, 0.19), "pk_cloth": (0.34, 0.31, 0.25),
-    "water": (0.30, 0.43, 0.49), "ambient": (0.6, 0.6, 0.6), "lit": (0.88, 0.88, 0.86), "dust": (0.55, 0.36, 0.23), "ext_dark": (0.06, 0.062, 0.07),
+    "water": (0.30, 0.43, 0.49), "ambient": (0.6, 0.6, 0.6), "lit": (0.88, 0.88, 0.86), "dust": (0.55, 0.36, 0.23), "bead_black": (0.035, 0.035, 0.04), "bead_white": (0.93, 0.92, 0.88), "bead_red": (0.733, 0.02, 0.02), "bead_green": (0.0, 0.42, 0.20), "dust_soil": (0.34, 0.235, 0.165), "ext_dark": (0.06, 0.062, 0.07),
     "ext_grey": (0.20, 0.21, 0.22), "ext_red": (0.55, 0.03, 0.03), "ext_amber": (0.85, 0.45, 0.02),
     "paint": (1.0, 1.0, 1.0), "glass": (1.0, 1.0, 1.0),
 }
@@ -720,7 +720,9 @@ def pillars(m, shell):
     y = table(c["belt"], z) + 0.004
     for side in (1, -1):
         on, _ = shell.b.hit("side", z, y - 0.03, side)
-        pillow(m, (on.x - side * 0.075, y - 0.028, z + 0.01), (0.088, 0.056, 0.20), soft("pk_dash" if spec["rough"] else "dash"),
+        # on the pickup the dash comes further back: a slimmer end, clear of the vent
+        wide = 0.052 if spec["rough"] else 0.088
+        pillow(m, (on.x - side * (wide - 0.013), y - 0.028, z + 0.01), (wide, 0.056 if wide > 0.06 else 0.046, 0.20), soft("pk_dash" if spec["rough"] else "dash"),
                0.7, 32, 16, ry(side * 0.42))
         for k in range(3):
             at = V(on.x - side * (0.082 + 0.004 * k), y + 0.010, z - 0.03 + 0.03 * k)
@@ -834,6 +836,18 @@ def dashboard(m, shell):
 
     xs = sorted({-half + 2 * half * i / 16 for i in range(17)} | {wx - 0.23, wx - 0.19, wx + 0.19, wx + 0.23})
     sweep(m, xs, profile, finish)
+    # beyond its straight end the dash goes on as far as the bodyside, so that no slit is left at the door
+    for side in (1, -1):
+        end = [V(side * half, y, z) for y, z in profile(side * half)]
+        wall = [V(side * max(half + 0.004, shell.half_width(p.y, p.z, 0.05)), p.y, p.z) for p in end]
+        near, far = [m.v(p) for p in end], [m.v(p) for p in wall]
+        middle = sum(end, V(0, 0, 0)) / len(end)
+        for j in range(len(end)):
+            k = (j + 1) % len(end)
+            flat = (end[k] - end[j]).cross(V(side, 0, 0))
+            m.face([near[j], far[j], far[k], near[k]], finish(j), none, out=flat if flat.dot((end[j] + end[k]) / 2 - middle) > 0 else -flat)
+        m.face(near, soft("dash_low"), none, out=V(-side, 0, 0))
+        m.face(far, soft("dash_low"), none, out=V(side, 0, 0))
     lz, ly = d["lip"]
     for x0, x1 in ((-half + 0.04, wx - 0.24), (wx + 0.24, half - 0.04)):
         stitches(m, (x0, ly - 0.012, lz + 0.011), (x1, ly - 0.012, lz + 0.011), soft("stitch"))
@@ -845,7 +859,7 @@ def dashboard(m, shell):
         n = 8
         tube(m, [(x0 + (x1 - x0) * i / n, ly - (0.1225 if rough else 0.1165), lz - (0.0165 if rough else 0.0145)) for i in range(n + 1)], 0.0034 if rough else 0.0028, gloss("ambient"), 6)
     # the vents
-    for x in (-half + 0.11, half - 0.085, -0.19, 0.19 if wx > 0.3 else -0.19):
+    for x in (-half + 0.11, half - (0.122 if rough else 0.085), -0.19, 0.19 if wx > 0.3 else -0.19):
         if abs(x - 0.19) < 0.01:
             continue
         vent(m, (x, ly - 0.055, lz + 0.006), rough)
@@ -880,6 +894,7 @@ def dashboard(m, shell):
 def vent(m, at, rough, w=0.13):
     x, y, z = at
     if rough:
+        z += 0.011  # clear of the leaning face
         ring(m, (x, y, z), 0.038, 0.009, gloss("gun"), around=12, sides=4)
         slab(m, (x, y, z - 0.012), 0.066, 0.066, 0.01, 0.032, soft("black"))
         for dy in (-0.016, 0.004, 0.024):
@@ -934,16 +949,23 @@ def screen_and_stack(m, shell):
     rod(m, [(at.x, at.y - h * 0.45, at.z - 0.03), (at.x, at.y - h * 0.75, at.z - 0.075)], 0.016, gloss("gun"))
     # the row of switches and the two dials below the middle vents
     lz, ly = spec["dash"]["lip"]
-    y = ly - 0.185
-    slab(m, (0, y, lz - 0.03), 0.30, 0.055, 0.02, 0.022, gloss("piano"))
-    for x in (-0.105, 0.105):
-        q = Part()
-        ring(q, (0, 0, 0), 0.015, 0.006, gloss("alloy"), around=16, sides=6)
-        slab(q, (0, 0, 0.0), 0.028, 0.028, 0.016, 0.013, gloss("gun"))
-        m.put(q, V(x, y, lz - 0.014))
-    for x in (-0.05, -0.02, 0.01, 0.04):
-        slab(m, (x + 0.005, y, lz - 0.016), 0.022, 0.014, 0.012, 0.005, gloss("alloy" if x != 0.01 else "red"))
-        tube(m, [(x - 0.001, y - 0.0115, lz - 0.0185), (x + 0.011, y - 0.0115, lz - 0.0185)], 0.0011, gloss("lit"), 6)
+    y = ly - 0.188
+    # laid on the face of the dash as it is there, not where it was once thought to be
+    face = BVHTree.FromPolygons(m.verts, [f[0] for f in m.faces if ":dash" in f[1] or ":pk_dash" in f[1]])
+    at, normal, _, _ = face.ray_cast(V(-0.09, y, lz + 0.3), V(0, 0, -1))
+    row = Part()
+    slab(row, (0, 0, 0.001), 0.30, 0.050, 0.014, 0.022, gloss("piano"))
+    for x in (-0.115, 0.115):
+        ring(row, (x, 0, 0.0085), 0.0165, 0.0022, gloss("alloy"), around=28, sides=6)
+        slab(row, (x, 0, 0.0125), 0.029, 0.029, 0.020, 0.0144, soft("rubber"), None, 7)
+        ring(row, (x, 0, 0.0205), 0.0128, 0.0010, gloss("alloy"), around=28, sides=6)
+        tube(row, [(x, 0.0045, 0.0228), (x, 0.0110, 0.0228)], 0.0010, gloss("lit"), 6)
+    for i, x in enumerate((-0.072, -0.036, 0.0, 0.036, 0.072)):
+        slab(row, (x, 0.002, 0.0085), 0.030, 0.026, 0.008, 0.005, gloss("red" if i == 2 else "gun"), rx(-0.10))
+        tube(row, [(x - 0.006, -0.0165, 0.0083), (x + 0.006, -0.0165, 0.0083)], 0.0010, gloss("lit"), 6)
+    # the triangle of the hazard lamps on the red one
+    tube(row, [(0.0, 0.0095, 0.0132), (-0.0085, -0.0045, 0.0118), (0.0085, -0.0045, 0.0118), (0.0, 0.0095, 0.0132)], 0.0009, gloss("lit"), 6)
+    m.put(row, V(0, y, at.z), rx(-math.asin(normal.y)))
 
 
 def steering_column(m, shell):
@@ -985,6 +1007,19 @@ def console(m, shell):
         tube(m, [(bx, by + 0.15, bz), (bx, by + 0.19, bz)], [0.031, 0.013], gloss("water"), 12)
         tube(m, [(bx, by + 0.19, bz), (bx, by + 0.215, bz)], 0.0145, soft("green"), 10)
         tube(m, [(bx, by + 0.065, bz), (bx, by + 0.11, bz)], 0.0318, soft("white"), 12)
+    # a telephone left on the console before the lever, screen up, and in the saloon a cup of coffee
+    under = BVHTree.FromPolygons(m.verts, [f[0] for f in m.faces])
+    px, pz = 0.02, lz - 0.17
+    hit, up, _, _ = under.ray_cast(V(px, ly + 0.4, pz), V(0, -1, 0))
+    if hit is not None and hit.y < ly + 0.05:
+        turn = rx(-math.pi / 2 + math.atan2(up.z, up.y)) @ rz(0.22)
+        slab(m, tuple(hit + up * 0.005), 0.074, 0.150, 0.0085, 0.011, gloss("gun"), turn, 4)
+        slab(m, tuple(hit + up * 0.0094), 0.069, 0.145, 0.0012, 0.009, gloss("piano"), turn, 4)
+    if not rough:
+        cx, cy, cz = 0.048, ly - 0.016, lz + 0.17
+        rod(m, [(cx, cy, cz), (cx, cy + 0.095, cz)], [0.0265, 0.0345], soft("white"), 24)
+        rod(m, [(cx, cy + 0.030, cz), (cx, cy + 0.070, cz)], [0.0302, 0.0334], soft("leather"), 24)
+        rod(m, [(cx, cy + 0.094, cz), (cx, cy + 0.101, cz), (cx, cy + 0.110, cz)], [0.0370, 0.0365, 0.0310], soft("ext_dark"), 24)
     # the handbrake's gate
     hx, hy, hz = spec["handbrake"]
     pillow(m, (hx, hy - 0.012, hz + 0.02), (0.028, 0.018, 0.065), soft("rubber"), 0.5, 12, 6)
@@ -992,6 +1027,28 @@ def console(m, shell):
 
 PEDAL_LEAN = 0.92  # how far the pads lie back
 PEDAL_HANG = 0.17  # from a pedal's hinge down to its pad
+
+
+def mats(m, shell):
+    """Ribbed rubber mats before both front seats, with the red soil that shoes bring in."""
+    spec = shell.spec
+    rng = random.Random(19)
+    y = spec["floor"]
+    z0, z1 = spec["firewall"] + 0.30, spec["seat"][2] - 0.28
+    for side in (1, -1):
+        x = side * spec["seat"][0]
+        wide, long_ = 0.42, z1 - z0
+        slab(m, (x, y + 0.001, (z0 + z1) / 2), wide, long_, 0.010, 0.05, soft("rubber"), rx(-math.pi / 2), 5)
+        for k in range(9):
+            at = x - wide / 2 + 0.05 + (wide - 0.10) * k / 8
+            tube(m, [(at, y + 0.006, z0 + 0.05), (at, y + 0.006, z1 - 0.05)], 0.0022, soft("rubber"), 5)
+        for _ in range(420 if spec["rough"] else 110):
+            # thickest where the heels stand
+            r = rng.uniform(0.0007, 0.0021)
+            at = V(x + max(-0.19, min(0.19, rng.gauss(0.0, 0.10))), y + 0.0087, max(z0 + 0.02, min(z1 - 0.02, rng.gauss((z0 + z1) / 2, long_ * 0.24))))
+            q = Part()
+            q.face([q.v((math.cos(a) * r, 0, math.sin(a) * r * 1.4)) for a in (0.3, 1.5, 2.6, 3.9, 5.2)], soft("dust_soil"), none, out=V(0, 1, 0))
+            m.put(q, at, ry(rng.random() * 6.0))
 
 
 def feet(spec):
@@ -1402,6 +1459,7 @@ def doors(m, shell):
     eye = spec["eye"]
     hide = "pk_cloth" if rough else "leather"
     pad = "rubber" if rough else "hide"
+    low_hide = "pk_seat" if rough else "leather_dark"
     plastic = "pk_dash" if rough else "dash"
     firewall = spec["firewall"]
     bottom = spec["floor"] + 0.05
@@ -1428,6 +1486,11 @@ def doors(m, shell):
             v -= 0.008 * band(y, belt - 0.078, belt - 0.068, 0.008)
             # the arm rest stands out
             v += 0.075 * band(y, arm - 0.038, arm + 0.016, 0.022) * band(z, rest0, rest1, 0.09)
+            # the scuff strip along the foot of the card: three ribs
+            for k in range(3):
+                v += 0.004 * band(y, bottom + 0.004 + 0.011 * k, bottom + 0.009 + 0.011 * k, 0.003)
+            # a padded panel let into the plastic between pocket and arm rest
+            v += 0.010 * band(y, lip + 0.034, arm - 0.052, 0.014) * band(z, z0 + (0.27 if front else 0.05), z1 - 0.06, 0.03)
             # the pocket: a lip that stands out, the panel drawn back above it
             v += 0.048 * band(y, bottom + 0.035, lip, 0.018) * band(z, pocket[0], pocket[1], 0.06)
             v -= 0.016 * band(y, lip + 0.008, lip + 0.075, 0.016) * band(z, pocket[0], pocket[1], 0.06)
@@ -1449,9 +1512,14 @@ def doors(m, shell):
                 return gloss("piano")
             if abs(y - arm) < 0.04 and rest0 + 0.02 < z < rest1:
                 return soft(pad)
+            if lip + 0.030 < y < arm - 0.048 and z0 + (0.26 if front else 0.04) < z < z1 - 0.05:
+                return soft(low_hide)
+            if y < bottom + 0.036:
+                return soft("rubber")
             return soft(plastic if y > lip + 0.01 else "dash_low")
 
-        ys = steps(bottom, top, (lip, lip + 0.075, arm - 0.038, arm + 0.016, arm + 0.036, arm + 0.040, arm + 0.049, arm + 0.053, hy - 0.03, hy + 0.028,
+        ys = steps(bottom, top, (*(bottom + v for v in (0.003, 0.007, 0.011, 0.014, 0.018, 0.022, 0.025, 0.029, 0.033, 0.036)), lip + 0.022, lip + 0.030, lip + 0.046,
+                                 arm - 0.064, arm - 0.048, lip, lip + 0.075, arm - 0.038, arm + 0.016, arm + 0.036, arm + 0.040, arm + 0.049, arm + 0.053, hy - 0.03, hy + 0.028,
                                  belt - 0.085, belt - 0.068, belt - 0.062), 0.026 if front else 0.05)
         zs = steps(z0, z1, (rest0, rest1, pocket[0], pocket[1], hz - 0.075, hz + 0.070), 0.04 if front else 0.12)
         for side in (1, -1):
@@ -1463,6 +1531,13 @@ def doors(m, shell):
             for a, b in zip(zs, zs[1:]):
                 stitches(m, near(a, arm + 0.068, 0.0015), near(b, arm + 0.068, 0.0015), soft("stitch"))
                 stitches(m, near(a, belt - 0.095, 0.0015), near(b, belt - 0.095, 0.0015), soft("stitch"))
+            # the panel's own seam, all the way round
+            zi = [z for z in zs if z0 + (0.29 if front else 0.07) < z < z1 - 0.075]
+            for y in (lip + 0.044, arm - 0.062):
+                for a, b in zip(zi, zi[1:]):
+                    stitches(m, near(a, y, 0.0015), near(b, y, 0.0015), soft("stitch"))
+            # a red reflector at the door's rear edge, for whoever comes up behind it open
+            slab(m, tuple(near(z1 - 0.045, bottom + 0.075, 0.003)), 0.055, 0.018, 0.006, 0.004, gloss("red"), ry(-side * math.pi / 2))
             # the strip of light goes on from the dash along the foot of the band
             tube(m, [tuple(near(z, arm + 0.0535, 0.0015)) for z in zs[1:-1]], 0.0026, gloss("ambient"), 6)
             if not front:
@@ -1470,6 +1545,10 @@ def doors(m, shell):
             # the pull handle in its recess
             rod(m, [tuple(near(hz - 0.045, hy, 0.006)), tuple(near(hz - 0.02, hy, 0.022)), tuple(near(hz + 0.048, hy - 0.002, 0.020))],
                 0.0095, gloss("steel" if rough else "alloy"), 12)
+            # what is carried in the pocket: papers
+            pz = (pocket[0] + pocket[1]) / 2
+            for k, (dz, tall, colour) in enumerate(((-0.05, 0.050, "white"), (-0.035, 0.038, "yellow" if side > 0 else "white"))):
+                slab(m, tuple(near(pz + dz, lip + 0.010 + tall * 0.2, 0.006 + 0.007 * k)), 0.150, tall + 0.05, 0.003, 0.002, soft(colour), ry(-side * math.pi / 2) @ rx(-0.10) @ rz(0.05 - 0.09 * k))
             # the window switches on a gloss plate in the arm rest
             sz = rest0 + 0.20
             top_of = arm + 0.020
@@ -1699,6 +1778,7 @@ def furniture(shell):
     steering_column(m, shell)
     console(m, shell)
     pedals(m, shell)
+    mats(m, shell)
     for side in (1, -1):
         seat(m, shell, side)
     rear_seat(m, shell)
@@ -1984,7 +2064,7 @@ def surface(mat):
     return SURFACES.get(colour, "GlossBlack" if finish == "gloss" else "SoftPlastic")
 
 
-def to_object(name, part, tree, spec, at=(0, 0, 0), rot=(0.0, 0.0), ao=0.55):
+def to_object(name, part, tree, spec, at=(0, 0, 0), rot=(0.0, 0.0), ao=0.55, blend=None):
     data = bpy.data.meshes.new(name)
     used = sorted({i for f in part.faces for i in f[0]})
     index = {old: new for new, old in enumerate(used)}
@@ -2002,6 +2082,10 @@ def to_object(name, part, tree, spec, at=(0, 0, 0), rot=(0.0, 0.0), ao=0.55):
         for u, v in uvs:
             flat += [u, v]
     uv.data.foreach_set("uv", flat)
+    if blend is not None:
+        # how far each point goes with the second of two bones
+        second = data.uv_layers.new(name="Blend")
+        second.data.foreach_set("uv", [v for idx, _, _ in part.faces for i in idx for v in (blend[i], 0.0)])
     data.update()
     data.set_sharp_from_angle(angle=math.radians(55))
     normals = [V(0, 0, 0) for _ in part.verts]

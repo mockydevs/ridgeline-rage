@@ -58,6 +58,7 @@ var mirrors: Array[SubViewport] = [] ## centre, outer right
 var _car: Car
 var _lamps: CarLamps
 var _wrist: Vector3
+var _wrists: Dictionary[String, Skeleton3D] = {} ## the two bones each hand's skin hangs on
 var _hand_picture: Texture2D
 var _parts: Dictionary = {} # name -> Node3D
 var _rest: Dictionary = {} # name -> Transform3D
@@ -195,10 +196,52 @@ func _build_hands(body: String) -> void:
 			_rest[pair[0] + side] = Transform3D.IDENTITY
 	all.free()
 	var made: Dictionary = CarCabin.hands_info()
-	var wrists: Variant = made.get("wrist")
+	var wrists: Variant = made.get("joint")
 	var at: Array = wrists.get(kind.to_lower(), [0.0, 0.0, 0.0]) if wrists is Dictionary else [0.0, 0.0, 0.0]
 	_wrist = Vector3(at[0], at[1], at[2])
 	_hand_picture = load(DIR.path_join("skin_%s.jpg" % kind.to_lower()))
+	var rows: Array = made["bind"][kind.to_lower()]
+	var bind := Transform3D(Basis(_vector(rows[0]), _vector(rows[1]), _vector(rows[2])), _vector(rows[3]))
+	var mirror := Transform3D(Basis.from_scale(Vector3(-1.0, 1.0, 1.0)), Vector3.ZERO)
+	for side: String in ["L", "R"]:
+		_join(side, bind if side == "R" else mirror * bind * mirror)
+
+
+static func _vector(of: Array) -> Vector3:
+	return Vector3(of[0], of[1], of[2])
+
+
+## Hangs the skin of a hand and its forearm on two bones, so that it bends at the wrist without a seam.
+func _join(side: String, bind: Transform3D) -> void:
+	var hand := _parts["Hand" + side] as MeshInstance3D
+	var arrays: Array = hand.mesh.surface_get_arrays(0)
+	var share: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV2]
+	var bones := PackedInt32Array()
+	var weights := PackedFloat32Array()
+	bones.resize(share.size() * 4)
+	weights.resize(share.size() * 4)
+	for i: int in share.size():
+		bones[i * 4 + 1] = 1
+		weights[i * 4] = share[i].x
+		weights[i * 4 + 1] = 1.0 - share[i].x
+	arrays[Mesh.ARRAY_BONES] = bones
+	arrays[Mesh.ARRAY_WEIGHTS] = weights
+	arrays[Mesh.ARRAY_TEX_UV2] = null
+	var joined := ArrayMesh.new()
+	joined.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	joined.surface_set_material(0, hand.mesh.surface_get_material(0))
+	hand.mesh = joined
+	var skeleton := Skeleton3D.new()
+	skeleton.name = "Wrist"
+	skeleton.add_bone("hand")
+	skeleton.add_bone("forearm")
+	hand.add_child(skeleton)
+	var skin := Skin.new()
+	skin.add_bind(0, Transform3D.IDENTITY)
+	skin.add_bind(1, bind)
+	hand.skin = skin
+	hand.skeleton = hand.get_path_to(skeleton)
+	_wrists[side] = skeleton
 
 
 func _paint(skin: Color) -> void:
@@ -474,6 +517,7 @@ func _arm(label: String, side: int, hand: Transform3D) -> void:
 	_bone("ArmUpper" + label, shoulder, elbow, upper)
 	# Rolled so that the back of the forearm runs on into the back of the hand.
 	_bone("ArmFore" + label, elbow, wrist, fore, hand.basis * Vector3(0.766 * side, 0.0, 0.643))
+	_wrists[label].set_bone_global_pose(1, hand.affine_inverse() * (_parts["ArmFore" + label] as Node3D).transform)
 
 
 ## Where two bones from one point to another meet, bent towards `pole`; both stretch if they must.
