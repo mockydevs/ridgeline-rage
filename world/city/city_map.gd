@@ -13,6 +13,7 @@ const APRON: float = 12.0 ## times as far out as the land reaches
 const KERB: float = 0.12 ## m the pavements stand over the road
 const SLABS_TO: float = 420.0 ## m the slabs are drawn to; the ground is painted like them beyond
 const DECK: float = 1.1 ## m the piers stand over the lake
+const PIER_THICK: float = 0.2 ## m the land stays under their top
 const DECK_LIFT: float = 0.02 ## m the road of a bridge lies over the land at its ends
 const BEAM: float = 0.9 ## m from the road of a bridge down to its underside
 const GAUGE: float = 1.0 ## m between the rails
@@ -85,6 +86,8 @@ func _ready() -> void:
 	_step = _info["step"]
 	_half = float(_info["land"]) * 0.5
 	_heights = PackedFloat32Array(_info["heights"])
+	if _place.has("lake"):
+		_read_piers()
 	var picture := Image.new()
 	var error: Error = picture.load_png_from_buffer(FileAccess.get_file_as_bytes(_path("map_data/fields.bin")))
 	assert(error == OK, "fields.bin of %s is missing or damaged; is Git LFS installed?" % id)
@@ -518,6 +521,23 @@ func _build_rails() -> void:
 		add_child(instance)
 
 
+## Where the piers are. The land under them stays under them: the measured heights know banks and buildings
+## that would stand through the concrete.
+func _read_piers() -> void:
+	for shape: Array in _info["piers"]:
+		var ring: PackedVector2Array = []
+		for corner: Array in shape:
+			ring.append(Vector2(corner[0], corner[1]))
+		_piers.append(ring)
+		var room := Rect2(ring[0], Vector2.ZERO)
+		for corner: Vector2 in ring:
+			room = room.expand(corner)
+		for j: int in range(maxi(ceili((room.position.y + _half) / _step), 0), mini(floori((room.end.y + _half) / _step), _columns - 1) + 1):
+			for i: int in range(maxi(ceili((room.position.x + _half) / _step), 0), mini(floori((room.end.x + _half) / _step), _columns - 1) + 1):
+				if Geometry2D.is_point_in_polygon(Vector2(i, j) * _step - Vector2(_half, _half), ring):
+					_heights[j * _columns + i] = minf(_heights[j * _columns + i], DECK - PIER_THICK)
+
+
 ## The lake at height zero, out to the horizon: all land stands over it. And its piers.
 func _build_lake() -> void:
 	var plane := PlaneMesh.new()
@@ -531,10 +551,8 @@ func _build_lake() -> void:
 	lake.material_override = water
 	lake.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(lake)
-	for shape: Array in _info["piers"]:
-		var ring: PackedVector2Array = []
-		for corner: Array in shape:
-			ring.append(Vector2(corner[0], corner[1]))
+	for n_pier: int in _piers.size():
+		var ring: PackedVector2Array = _piers[n_pier]
 		var concrete := ShaderMaterial.new()
 		concrete.shader = preload("res://world/city/pier.gdshader")
 		var longest := Vector2.ZERO
@@ -543,7 +561,6 @@ func _build_lake() -> void:
 			if side.length() > longest.length():
 				longest = side
 		concrete.set_shader_parameter(&"along", longest.normalized())
-		_piers.append(ring)
 		var vertices: PackedVector3Array = []
 		var normals: PackedVector3Array = []
 		for i: int in Geometry2D.triangulate_polygon(ring):
@@ -561,7 +578,7 @@ func _build_lake() -> void:
 			vertices.append_array([b, a, a + down, b, a + down, b + down])
 			for corner: int in 6:
 				normals.append(Vector3(b.z - a.z, 0.0, a.x - b.x).normalized())
-		_add_piece("Pier_%d" % _piers.size(), vertices, normals, _places(vertices), [], vertices, concrete)
+		_add_piece("Pier_%d" % (n_pier + 1), vertices, normals, _places(vertices), [], vertices, concrete)
 
 
 ## Looks only: plain country from the edge of the land out into the haze.

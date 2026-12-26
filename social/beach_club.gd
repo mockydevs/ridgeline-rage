@@ -31,6 +31,8 @@ const PLACES: Array[Vector3] = [
 const SITS: int = 11 ## the last ones
 const STOOLS: int = 3 ## of these, the last ones, on the stools of the bar
 const HEARD: float = 130.0 ## m
+const SHADES: float = 45.0 ## m to which small things have shadows
+const DANCES: float = 80.0 ## m to which they move; further off they keep still
 const SEEN: float = 150.0 ## m to which the guests are there
 
 const DECKING: String = "
@@ -100,6 +102,8 @@ var _tools: Dictionary = {} ## material -> SurfaceTool
 var _lamps: Array[Light3D] = [] ## that burn after dark only
 var _songs: bool
 var _far: float = 0.0
+var _small_shades: bool = true
+var _small: Array[MeshInstance3D] = [] # what has no shadow from far off
 var _look: float = 0.0
 
 
@@ -227,6 +231,7 @@ func _process(delta: float) -> void:
 		if folk.visible != there:
 			folk.visible = there
 			folk.process_mode = Node.PROCESS_MODE_INHERIT if there else Node.PROCESS_MODE_DISABLED
+		_shade_small(_far < SHADES)
 		if _songs and _music.stream_paused != (_far > HEARD):
 			_music.stream_paused = _far > HEARD
 	_music.volume_db = lerpf(-9.0, -44.0, pow(clampf((_far - 8.0) / HEARD, 0.0, 1.0), 0.6))
@@ -242,17 +247,31 @@ func _process(delta: float) -> void:
 		_washes[n].light_energy = 3.4 + 3.4 * hit * float((floori(_beats) + n) % 2 == 0)
 
 
+## Glasses, stools and lamps have shadows only for those who are near enough to see them.
+func _shade_small(shaded: bool) -> void:
+	if shaded == _small_shades:
+		return
+	_small_shades = shaded
+	if _small.is_empty():
+		for thing: Node in find_children("*", "MeshInstance3D", true, false):
+			var shown := thing as MeshInstance3D
+			if not folk.is_ancestor_of(shown) and shown.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_ON and (shown.global_transform.basis * shown.get_aabb().size).length() < 3.0:
+				_small.append(shown)
+	for shown: MeshInstance3D in _small:
+		shown.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shaded else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
 ## Whoever is well outside the picture keeps still until somebody looks.
 func _rest_unseen(camera: Camera3D) -> void:
 	var eye: Vector3 = camera.global_position
-	var ahead: Vector3 = -camera.global_basis.z
 	for person: Person in folk.people:
 		var off: Vector3 = person.global_position + Vector3.UP - eye
-		var away: float = off.length()
-		var seen: bool = away < 4.0 or off.dot(ahead) > away * 0.3
+		var seen: bool = _far < DANCES and (off.length_squared() < 16.0 or Sight.covers(camera, person.global_position + Vector3.UP * 0.9, 2.5))
 		var wanted: Node.ProcessMode = Node.PROCESS_MODE_INHERIT if seen else Node.PROCESS_MODE_DISABLED
 		if person.process_mode != wanted:
 			person.process_mode = wanted
+		if not seen:
+			person.shade(INF if _far >= DANCES else off.length())
 
 
 # Building. Everything of one material becomes one mesh.

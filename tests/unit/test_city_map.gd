@@ -289,3 +289,20 @@ func test_mbita_boat_passes_under_the_bridge() -> void:
 	check(through, "comes out on the other side, at %s" % boat.global_position)
 	check(boat.global_basis.y.y > 0.95, "upright")
 	boat.free()
+
+
+func test_no_land_stands_through_a_pier() -> void:
+	var map := CityMap.new(&"kisumu")
+	tree.root.add_child(map)
+	check(map._piers.size() == 3, "three piers")
+	for ring: PackedVector2Array in map._piers:
+		var room := Rect2(ring[0], Vector2.ZERO)
+		for corner: Vector2 in ring:
+			room = room.expand(corner)
+		var most: float = -INF
+		for n: int in 6000:
+			var at: Vector2 = room.position + Vector2(fmod(n * 0.7548776662, 1.0), fmod(n * 0.5698402910, 1.0)) * room.size
+			if Geometry2D.is_point_in_polygon(at, ring):
+				most = maxf(most, map._land(at.x, at.y))
+		check(most <= CityMap.DECK + 0.02, "land under the concrete, highest %.2f" % most)
+	map.free()

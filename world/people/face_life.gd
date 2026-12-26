@@ -86,12 +86,17 @@ func is_speaking() -> bool:
 func _process(delta: float) -> void:
 	# From further away nobody sees an eye move.
 	_late += delta
-	var camera: Camera3D = get_viewport().get_camera_3d()
-	if _late < 0.1 and camera != null and camera.global_position.distance_squared_to(person.global_position) > 225.0:
-		return
+	_speaks = maxf(_speaks - delta, 0.0)
+	var camera: Camera3D = Sight.camera(self)
+	if camera != null and _late < 1.0:
+		var here: Vector3 = person.global_position
+		var away: float = camera.global_position.distance_squared_to(here)
+		if _late < 0.1 and away > Person.NEAR * Person.NEAR:
+			return
+		if away > 900.0 or not Sight.covers(camera, here + Vector3.UP * 0.9, 1.2):
+			return
 	delta = _late
 	_late = 0.0
-	_speaks = maxf(_speaks - delta, 0.0)
 	_syllable -= delta
 	if _syllable <= 0.0:
 		_syllable = randf_range(0.07, 0.17)
