@@ -233,8 +233,10 @@ func update(pos: Vector3, heading: Vector3, now_s: float) -> void:
 	var wrong_long: bool = _wrong_way_since >= 0.0 and (now_s - _wrong_way_since) >= WRONG_WAY_REROUTE_S
 	var cooldown_ok: bool = (now_s - _last_search_s) >= MIN_REROUTE_INTERVAL_S
 
-	# Beside every road, after a fall for one: the line stays where it is, to be found again.
-	if off_long and cooldown_ok and prog.off_route_distance < LOST_M \
+	# On trails and tracks, beside every road, after a fall for one: the line stays where it is, to be found again.
+	var rough: bool = mode == Route.Mode.OFF_ROAD or prog.segment_index >= 0 and prog.segment_index < route.segments.size() \
+			and NavNet.SMALL.has(route.segments[prog.segment_index].kind)
+	if rough and off_long and cooldown_ok and prog.off_route_distance < LOST_M \
 			and finder.snap(pos, Vector3.ZERO, mode, OFF_ROUTE_M).is_empty():
 		off_long = false
 		wrong_long = false
