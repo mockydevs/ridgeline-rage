@@ -80,6 +80,7 @@ func _ready() -> void:
 	_build_far()
 	scenery.finish_rocks()
 	_build_sky()
+	RoadsidePlaces.put_on(self)
 	if DisplayServer.get_name() != "headless":
 		# Out to where the far canopy takes over; the rest streams in within a second or two.
 		_plants.prime(spawn_transform().origin, PRIMED)

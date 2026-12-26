@@ -85,6 +85,11 @@ static func clips() -> Array[Dictionary]:
 		{"name": &"wait_late", "file": "40_11", "from": 15.4, "to": 24.6, "contacts": false},
 		{"name": &"wait_scratch", "file": "40_11", "from": 25.0, "to": 30.4, "contacts": false},
 		{"name": &"wait_stretch", "file": "56_02", "from": 20.1, "to": 22.9, "contacts": false},
+		# Two who explain something to each other, with their hands: above the hips only, see Pastime.
+		{"name": &"talk_a", "file": "19_08", "from": 0.6, "to": 5.4, "contacts": false},
+		{"name": &"talk_b", "file": "19_08", "from": 9.2, "to": 13.8, "contacts": false},
+		{"name": &"talk_c", "file": "19_08", "from": 13.2, "to": 17.2, "contacts": false},
+		{"name": &"talk_d", "file": "18_08", "from": 9.6, "to": 15.2, "contacts": false},
 		# Boxers: "hit" is when the fist is out, and that way is then straight ahead. "side": 0 left, 1 right.
 		{"name": &"fight_stand", "file": "13_17", "from": 22.4, "to": 28.0, "loop": Vector2(3.2, 5.0), "hands": &"fist", "turned": 22.0},
 		{"name": &"fight_jab", "file": "13_17", "from": 36.53, "to": 37.78, "hit": 37.03, "side": 0, "hands": &"fist"},

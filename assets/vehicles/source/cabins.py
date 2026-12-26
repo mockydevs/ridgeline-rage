@@ -25,6 +25,7 @@ import door  # noqa: E402
 import kit  # noqa: E402
 import modern  # noqa: E402
 import modern_cars  # noqa: E402
+import saloon  # noqa: E402
 import windows  # noqa: E402
 from kit import Mesh, V, table  # noqa: E402
 
@@ -34,10 +35,13 @@ RIM = 0.0165  # the radius of the wheel's rim tube
 # ---------------------------------------------------------------- the tables, one per model
 
 SALOON = dict(
-    body=modern_cars.SEDAN, rough=False,
+    body=dict(saloon.SALOON, density=0.6), rough=False,
     eye=(0.40, 1.17, 0.10), floor=0.30,
     firewall=-0.93, rear=1.30, back_of_glass=1.72,
-    cowl=0.08, slim=0.045,
+    cowl=0.08, slim=0.045, headlining_from=-0.10, trim_inside=0.016,
+    # the foot and head of the screen's posts, inside this body's glass
+    posts=(((.722, .905, -.93), (.757, .905, -.87)), ((.532, 1.355, -.24), (.580, 1.358, -.19))),
+    slim_top=0.37,
     # the dashboard: (z, y) of its top from the screen back to the driver, then down the face
     dash=dict(front=(-1.07, 0.905), crest=(-0.74, 0.945), lip=(-0.655, 0.915), knee=(-0.66, 0.68), foot=(-0.80, 0.55), half=0.80),
     wheel=dict(at=(0.40, 0.795, -0.42), radius=0.178, tilt=0.38),
@@ -292,7 +296,7 @@ class Shell:
         self.c = dict(spec["body"])
         self.spec = spec
         c = self.c
-        self.b = b = modern.Body(c, 0)
+        self.b = b = c.get("body_class", modern.Body)(c, 0)
         self.detail = Mesh()
         style, cap = modern_cars.car_style(c)
         b.build(self.detail, style, cap)
@@ -303,7 +307,7 @@ class Shell:
             low_front, high_front = c["windows"][0][:2]
             y0, y1 = b.section(low_front)[7][1], b.section(high_front)[9][1]
             b.cut("side", [(low_front - spec["slim"], y0 + 0.02), (low_front + 0.02, y0 + 0.02), (high_front + 0.02, y1 - 0.01),
-                           (high_front - spec["slim"], y1 - 0.01)], "glass", sides=(1, -1))
+                           (high_front - spec.get("slim_top", spec["slim"]), y1 - 0.01)], "glass", sides=(1, -1))
         if spec["cowl"] > 0.0:
             # the foot of the screen a little further forward, so that the cowl hides less road
             foot = c["screen"][0]
@@ -389,8 +393,9 @@ def outer(shell):
 
     extra = Mesh()
     b.mesh = extra
-    modern_cars.arch_band(b, c, c.get("arch_width", 0.075), c.get("arch_tag", "lower"))
-    modern_cars.shut_lines(b, c)
+    if c.get("arch_tag", "lower") is not None:
+        modern_cars.arch_band(b, c, c.get("arch_width", 0.075), c.get("arch_tag", "lower"))
+    c.get("shut_lines", modern_cars.shut_lines)(b, c)
     # at rest along the foot of the screen, lying flat, out of the way of the road
     base = c["screen"][0]
     for x0, _, x1, _ in c.get("wipers", ()):
@@ -580,7 +585,8 @@ def lining(into, shell):
         polys = [r for q in polys for r in keep_above(q, spec["rear"], 1, lambda p, n: p.y - belt(p) - 0.06)]
         polys = [r for q in polys for r in outside_of(q, windows.keeps(sides))]
         for q in polys:
-            head, rest, cut_ = split(q, lambda p, n: min(p.y - belt(p) - 0.22, (n.y - 0.72) * 0.4))
+            roof_from = spec.get("headlining_from", -9.0)
+            head, rest, cut_ = split(q, lambda p, n: min(p.y - belt(p) - 0.22, (n.y - 0.72) * 0.4, p.z - roof_from))
             if len(cut_) == 2 and not windows.inside_glass(sides, (cut_[0][0] + cut_[1][0]) / 2):
                 edge.append(tuple(inward(p, n) - n * 0.004 for p, n in cut_))
             if head:
@@ -611,6 +617,7 @@ def front_posts(m, shell, lip):
     else:
         bottom = ((.747, .896, -.89), (.787, .896, -.699))
         top = ((.558, 1.39, -.119), (.61, 1.395, -.083))
+    bottom, top = shell.spec.get("posts", (bottom, top))
     for s in (-1, 1):
         def pair(row):
             return [V(x*s,y,z) for x,y,z in row]
@@ -640,7 +647,11 @@ def front_posts(m, shell, lip):
             return [a+o, a+o*.15, a+d, b-d, b+o*.15, b+o]
         windows.sweep(m, [section(a, b, o) for (a, b), o in zip(bend, outs)], soft("pillar"))
         # the screen's rubber runs on up past the bend into the headlining
-        tube(m,[lower[0]+out*.15,upper[0]+out*.15,upper[0]+out*.15+V(s*.012,.03,.02)],.007,soft("rubber"))
+        run = [lower[0]+out*.15,upper[0]+out*.15,upper[0]+out*.15+V(s*.012,.03,.02)]
+        if "posts" in shell.spec:
+            # round with the moulding: run straight on, it stands off it as a second post
+            run = [row[0]+o*.15 for row, o in zip(bend[:9], outs)]
+        tube(m,run,.007,soft("rubber"))
         # A moulded triangular sail closes the lower corner against the door top.
         a = lower[1]
         c = a.lerp(upper[1], .31)
@@ -1378,6 +1389,27 @@ def windscreen(shell):
     return m
 
 
+def keep_inside(shell, *parts):
+    """Pulls in whatever of the window trim has come out through the skin or stands on it."""
+    depth = shell.spec.get("trim_inside")
+    if depth is None:
+        return
+    belt = shell.c["belt"]
+    screen = shell.c["screen"]
+    for part in parts:
+        for i, v in enumerate(part.verts):
+            # the screen and its posts: above the sill, from the cowl to the roof
+            if not (screen[0] - 0.1 < v.z < screen[1] + 0.25 and v.y > table(belt, v.z) - 0.04):
+                continue
+            eye = V(0.0, 0.80, v.z + 0.12)
+            way = v - eye
+            far = way.length
+            way.normalize()
+            hit = shell.b.tree.ray_cast(eye, way)[0]
+            if hit is not None and (hit - eye).length - depth < far:
+                part.verts[i] = eye + way * ((hit - eye).length - depth)
+
+
 def furniture(shell):
     """(sheets, fittings, rubber): the lining and floor are open sheets; every fitting is a closed
     solid; the rubber round the panes is apart so that the door can take its share."""
@@ -1389,6 +1421,7 @@ def furniture(shell):
     posts, lip = Part(), Part()
     frames(rubber, shell, posts, lip)
     side_trim(posts, lip, shell)
+    keep_inside(shell, posts, rubber, sheets)
     pillars(m, shell)
     dashboard(m, shell)
     instruments(m, shell)

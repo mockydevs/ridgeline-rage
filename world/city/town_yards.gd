@@ -348,6 +348,11 @@ static func _flat(tool: SurfaceTool, ring: Array, top: float) -> void:
 		tool.add_vertex(Vector3(ring[i].x, top, ring[i].y))
 
 
+## Only the matching front receives a shop kit. Keep the stalls on the same grid.
+func trading_fronts() -> Array[Array]:
+	return _fronts
+
+
 ## A painted board over the shutters, and for some shops a veranda of iron sheets on posts.
 func _shop(sheets: SurfaceTool, stone: SurfaceTool, boards: SurfaceTool, index: int) -> void:
 	var ring: PackedVector2Array = _rings[index]
@@ -383,6 +388,9 @@ func _shop(sheets: SurfaceTool, stone: SurfaceTool, boards: SurfaceTool, index: 
 		var middle: Vector2 = a + along * (0.4 + (bay + 0.5) * wide) + stands
 		var half: Vector2 = along * minf(wide * 0.46, 1.12)
 		var number: int = _random.randi() % 16
+		# Consume the same random choices so other verandas stay put.
+		if _map.id == &"kisumu" and preload("res://world/city/building_kit.gd").serves(_houses[index],a,b):
+			continue
 		var corner := Vector2(number % 4, number / 4) * 0.25
 		var low: float = inside + (2.24 if roofed else 2.55)
 		_board(boards, middle - half, middle + half, low, low + half.length() * 0.42, corner, out)
@@ -496,7 +504,7 @@ func _show_stalls(first: int) -> void:
 func _block(tool: SurfaceTool, a: Vector2, b: Vector2, out: Vector2, near: float, far: float, top: float) -> void:
 	var ring: Array[Vector2] = [a + out * near, b + out * near, b + out * far, a + out * far]
 	var foot: float = minf(_map.ground_at(ring[2]), _map.ground_at(ring[3])) - 0.4
-	tool.set_color(Color(0.56, 0.54, 0.50))
+	tool.set_color(Color(0.56, 0.54, 0.50, 0.0)) # Cast cement, not exposed blocks.
 	for i: int in range(1, 4):
 		_face(tool, ring[(i + 1) % 4], ring[i], foot, top, Vector2(0.0, 1.0))
 	_flat(tool, ring, top)
