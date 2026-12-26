@@ -6,6 +6,7 @@ extends StaticBody3D
 const KINDS: Array[StringName] = [&"fish", &"sacks", &"drums", &"cargo", &"net", &"fish", &"cargo"]
 const APART: float = 4.6 ## m from one heap to the next
 const EDGE: float = 1.5 ## m from the water
+const ASIDE: float = 1.5 ## m the middle of a heap keeps from the vehicles' way and from the tables
 const PATH: float = 2.6 ## m each side of the way out along the pier
 const DRIVE: float = 6.5 ## m each side of the way in from the land, where bikes and cars come and are parked
 const ROOM: float = 6.0 ## m round where the boats and those who wait for them are
@@ -40,7 +41,8 @@ func setup(place: StringName, rings: Array[PackedVector2Array], deck: float, sta
 			if spots.size() >= MOST:
 				break
 			var at := Vector2(_random.randf_range(box.position.x, box.end.x), _random.randf_range(box.position.y, box.end.y))
-			if not Geometry2D.is_point_in_polygon(at, ring) or not _is_clear(at, ring, Vector2(stand.x, stand.z), along, keep):
+			if not Geometry2D.is_point_in_polygon(at, ring) or not _is_clear(at, ring, Vector2(stand.x, stand.z), along, keep) \
+					or not Landings.may_stand(place, Vector3(at.x, deck, at.y), ASIDE):
 				continue
 			_heap(KINDS[spots.size() % KINDS.size()], Vector3(at.x, deck, at.y), along.angle())
 	if spots.is_empty():

@@ -134,3 +134,22 @@ func test_nothing_solid_stands_in_the_road() -> void:
 				check(false, "%s of %s stands %.2f m in the road" % [half * 2.0, shape.global_position, -room])
 				break
 	l.free()
+
+
+func test_the_pier_is_clean_and_its_way_free() -> void:
+	var l: LakeSession = _make_kisumu()
+	await physics_steps(4)
+	check(l._goods.spots.size() > 6, "goods lie on the pier, %d" % l._goods.spots.size())
+	for spot: Vector3 in l._goods.spots:
+		check(Landings.may_stand(&"kisumu", spot, 1.4), "goods at %s stand in the way" % spot)
+	var grass: TownGrass = l.map.find_children("*", "TownGrass", true, false)[0]
+	var tufts: int = 0
+	var on_pier: int = 0
+	for x: int in range(-110, -90):
+		for z: int in range(55, 62):
+			for list: Array in grass.tufts_of(Vector2i(x, z)):
+				for tuft: Transform3D in list:
+					tufts += 1
+					on_pier += int(l.map._on_pier(tuft.origin))
+	check(tufts > 20 and on_pier == 0, "%d of %d tufts grow on the concrete" % [on_pier, tufts])
+	l.free()
