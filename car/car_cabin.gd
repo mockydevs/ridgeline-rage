@@ -231,7 +231,7 @@ func _paint(skin: Color) -> void:
 	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	glass.cull_mode = BaseMaterial3D.CULL_DISABLED
 	glass.albedo_color = Color(0.4, 0.4, 0.4) if TimeOfDay.is_dark() else Color.WHITE
-	var made: Dictionary = {"paint": painted, "skin": flesh, "Tint": glass}
+	var made: Dictionary = {"paint": painted, "skin": flesh, "Tint": glass, "Ambient": _strip(ambient(), 1.5), "Backlight": _strip(Color(0.9, 0.93, 1.0), 0.8)}
 	for node: Node in model.find_children("*", "MeshInstance3D", true, false):
 		var mesh := node as MeshInstance3D
 		for i: int in mesh.mesh.get_surface_count():
@@ -241,6 +241,24 @@ func _paint(skin: Color) -> void:
 	# What the driver cannot see from outside the car has no business in its shadow.
 	for label: String in ["Glass", "HandL", "HandR", "ThighL", "ThighR", "ShinL", "ShinR", "ShoeL", "ShoeR", "Cluster", "Screen", "MirrorCentre", "MirrorLeft", "MirrorRight"]:
 		(_parts[label] as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+## The colour of this car's light strips and footwells.
+func ambient() -> Color:
+	return Color(1.0, 0.62, 0.30) if _car.spec.model.begins_with("pickup") else Color(0.22, 0.62, 1.0)
+
+
+## A strip or mark that is lit from behind after dark and a plain pale one by day.
+func _strip(colour: Color, energy: float) -> StandardMaterial3D:
+	var material := StandardMaterial3D.new()
+	material.albedo_color = Color(0.42, 0.43, 0.45)
+	material.roughness = 0.4
+	if TimeOfDay.is_dark():
+		material.albedo_color = colour.darkened(0.6)
+		material.emission_enabled = true
+		material.emission = colour
+		material.emission_energy_multiplier = energy * (1.0 if TimeOfDay.current == TimeOfDay.NIGHT else 0.7)
+	return material
 
 
 func _viewport(size: Vector2i) -> SubViewport:
@@ -378,6 +396,17 @@ func _build_light() -> void:
 	var eye: Vector3 = eye_at()
 	lamp.position = eye + Vector3(-0.25, 0.02, -0.35)
 	add_child(lamp)
+	if not TimeOfDay.is_dark():
+		return
+	# What the strips throw on their surroundings: into both footwells and along the dash.
+	for at: Vector3 in [Vector3(0.0, -0.52, -0.62), Vector3(-eye.x * 2.0, -0.52, -0.62), Vector3(-eye.x, -0.22, -0.42)]:
+		var well := OmniLight3D.new()
+		well.light_color = ambient()
+		well.light_energy = 0.10 if _car.spec.model.begins_with("pickup") else 0.16
+		well.light_specular = 0.2
+		well.omni_range = 0.75
+		well.position = eye + at
+		add_child(well)
 
 
 func eye_at() -> Vector3:
