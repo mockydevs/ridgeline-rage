@@ -1,0 +1,9 @@
+{
+	"margin_writer": {"name": "Mama Akinyi", "role": "fish seller", "model": "woman3", "home": "fish_seller", "age": 52},
+	"tuner": {"name": "Njoroge", "role": "mechanic", "model": "man5", "home": "mechanic_yard", "age": 44},
+	"auma": {"name": "Auma", "role": "mother to be", "model": "woman2", "home": "stage_wait", "age": 29},
+	"ochieng": {"name": "Ochieng", "role": "young man in trouble", "model": "man2", "home": "stage_alley", "age": 21},
+	"songkeeper": {"name": "Desta", "role": "singer at the club", "model": "woman4", "home": "club_floor", "age": 34},
+	"crossing_hand": {"name": "Mzee Omondi", "role": "boatman", "model": "man7", "home": "boatman_spot", "age": 63},
+	"grandmother": {"name": "Nyanya Beatrice", "role": "grandmother", "model": "woman6", "home": "pier_bench", "age": 74}
+}
