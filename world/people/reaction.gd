@@ -1,5 +1,5 @@
 class_name Reaction
-extends RefCounted
+extends Gazer
 ## Somebody in the street who notices what goes on: walks where they are told to, goes out of the way of
 ## whatever comes at them, looks where a noise was, runs from what frightens them, and catches their
 ## balance when pushed. It moves its Person; call step() once a frame, with where they would like to go.
@@ -28,7 +28,6 @@ const SHOTS: Vector2 = Vector2(45.0, 85.0) ## m at which shots still make one ru
 const LIMIT: float = 1.0 ## fright at which one runs
 const REELS: float = 0.013 ## m/s that one goes back for each point of a blow, times ten
 
-var person: Person
 var mood: Mood = Mood.CALM
 var fright: float = 0.0
 var steady: float = 1.0 ## 0.7 easily frightened to 1.4 not at all

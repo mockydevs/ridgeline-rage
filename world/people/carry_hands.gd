@@ -6,7 +6,7 @@ const SACK: StringName = &"sack" ## on the right shoulder
 const BASIN: StringName = &"basin" ## on the head
 
 ## Where the load is for one of the many, in their space.
-const HOLDS: Dictionary = {SACK: Vector3(0.145, 1.555, -0.02), BASIN: Vector3(0.0, 1.72, -0.012)}
+const HOLDS: Dictionary = {SACK: Vector3(0.145, 1.555, -0.02), BASIN: Vector3(0.0, 1.74, -0.012)}
 const JUTE: Array[Color] = [Color(0.50, 0.40, 0.25), Color(0.57, 0.48, 0.33), Color(0.66, 0.63, 0.56)]
 const PLASTIC: Array[Color] = [Color(0.10, 0.24, 0.50), Color(0.55, 0.12, 0.10), Color(0.13, 0.36, 0.20), Color(0.55, 0.42, 0.10)]
 
@@ -42,6 +42,16 @@ static func thing(what_: StringName, number: int) -> Node3D:
 	var inside: MeshInstance3D = kit.part(KitShapes.look(0.6))
 	inside.visibility_range_end = 60.0
 	basin.add_child(inside)
+	# A ring of rolled cloth between the head and the basin.
+	var ring := PackedVector3Array()
+	for n: int in 17:
+		var a: float = TAU * n / 16.0
+		ring.append(Vector3(cos(a) * 0.066, -0.016 + 0.003 * sin(a * 5.0), sin(a) * 0.066))
+	var cloth := KitShapes.new()
+	cloth.tube(ring, 0.024, [Color(0.55, 0.30, 0.10), Color(0.20, 0.25, 0.45), Color(0.50, 0.12, 0.15)][number % 3], 9)
+	var kata: MeshInstance3D = cloth.part(KitShapes.look(0.95))
+	kata.visibility_range_end = 40.0
+	basin.add_child(kata)
 	return basin
 
 
@@ -133,7 +143,7 @@ func _process(_delta: float) -> void:
 		place = Transform3D(Basis(Vector3.UP, 0.10), shoulder + Vector3(-0.045, 0.135, -0.02))
 	else:
 		var head: Transform3D = _whole["Head"]
-		place.origin = head.origin + Vector3(0.0, crown() + 0.018, -0.012)
+		place.origin = head.origin + Vector3(0.0, crown() + 0.040, -0.012)
 	load_.global_transform = person.global_transform * place
 	var hold: Vector3 = place * (Vector3(0.09, -0.09, -0.27) if sack else Vector3(0.205, 0.05, -0.05))
 	reach(ARMS[1], hold - (Vector3(-0.35, 0.55, 0.1) if sack else Vector3(-0.1, 1.0, 0.0)).normalized() * GRIP, Vector3(1.0, -0.5, -0.45 if sack else 0.2))
