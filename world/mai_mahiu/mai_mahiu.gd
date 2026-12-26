@@ -570,6 +570,8 @@ func _build_sky() -> void:
 	environment.sky = sky
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	environment.ambient_light_energy = 0.95
+	environment.ambient_light_color = RegionMap.SUNNY_GROUND
+	environment.ambient_light_sky_contribution = RegionMap.SKY_SHARE
 	environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	environment.tonemap_white = 6.0
 	environment.fog_enabled = true

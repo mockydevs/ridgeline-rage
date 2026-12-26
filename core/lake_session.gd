@@ -42,7 +42,7 @@ const SODA: int = 50 ## shillings
 const PARKED_AT: StringName = &"kisumu" ## the only one of the places here with a road to the rest of the world
 const SINKS: float = -0.55 ## m; a vehicle lower than this is in the lake
 const COMES: float = 0.7 ## s for the view to come over from the road
-const HELP: String = "W A S D: walk or steer     Shift: run     Mouse: look round     F: get in, get out, talk     Left mouse or E: hit     G: grab without paying\n1 to 5: choose     T: skip the taxi ride     C: man or woman     Esc: pause     F1: show or hide this"
+const HELP: String = "W A S D: walk or steer     Shift: run     Mouse: look round     F: get in, get out, talk     Left mouse or E: hit     G: grab without paying\nWith a gun: right mouse: aim     Left mouse: shoot     R: reload     Q: take it out or hide it     X: the other gun\n1 to 5: choose     T: skip the taxi ride     C: man or woman     Esc: pause     F1: show or hide this"
 
 ## What the player asks for in one physics step. Tests fill it themselves with `sampling` off.
 class Wish extends RefCounted:
@@ -54,6 +54,11 @@ class Wish extends RefCounted:
 	var change: bool = false ## play the other person
 	var grab: bool = false ## take something without paying
 	var pick: int = 0 ## 1 to 9 on the press
+	var aim: bool = false ## the gun, if there is one
+	var fire: bool = false ## as long as it is held
+	var reload: bool = false
+	var draw: bool = false ## takes it out, or hides it
+	var other: bool = false ## the other gun
 	var look := Vector2.ZERO ## rad
 
 var place: StringName = &"kisumu"
@@ -78,6 +83,7 @@ var vitals := Vitals.new()
 var life: LakeLife
 var folk: Townsfolk
 var roads: Traffic ## what drives in a town the player came to by water; the own bike or car brings its own
+var accident: AccidentScene ## who gathers round somebody hurt
 var medics: Medics ## who comes when somebody is badly hurt; goes with the map
 var police: Police ## who comes when somebody has been hit; goes with the map
 var passers: Passers ## who only walks by; goes with the map
@@ -117,6 +123,7 @@ var _wound: float = 0.0 ## s the player still leaves blood in the water
 var _shake: float = 0.0
 var _blows := Melee.new() # of the player, on foot in a town
 var _fists: Fists
+var gun: TownGun ## what was taken from the police
 var _told_blood: bool = false
 var _squares: float = 0.0 # s the fists stay up
 var _wanted: Label
@@ -151,6 +158,7 @@ var _message: Label
 var _box: ChoiceBox
 var _spoken_to: int = -1
 var _pair: Array[Together] = []
+var _goods: PierGoods # goes with the map
 var _outside: Townsfolk ## the people on the pier while the player is in the club
 var _club_front: Node3D
 var _hour: StringName = TimeOfDay.DAY ## what the player has waited for
@@ -254,6 +262,14 @@ func _new_boat(paint: int) -> Boat:
 	return boat
 
 
+## For good: a boat of the police that nobody needs any more.
+func _end_boat(boat: Boat) -> void:
+	(_wakes[boat] as Node).queue_free()
+	for of_boat: Dictionary in [_models, _wakes, _sounds, _bows]:
+		of_boat.erase(boat)
+	boat.queue_free()
+
+
 func _water(at: Vector3) -> float:
 	if map == null or map.water_depth(at) <= 0.0:
 		return -INF
@@ -325,6 +341,9 @@ func _load_place(id: StringName) -> void:
 	if roads != null:
 		roads.free()
 		roads = null
+	var hunted: bool = police != null and is_instance_valid(police) and police.hunted
+	if police != null and is_instance_valid(police):
+		police.pursuit.end()
 	if map != null:
 		remove_child(map)
 		map.free()
@@ -345,6 +364,7 @@ func _load_place(id: StringName) -> void:
 	var way: Vector3 = Landings.ALL[id]["way"]
 	var door: Vector3 = club_door().origin
 	yards.open_market(way, PackedVector3Array([Vector3(door.x - CLUB_FACES.x * 8.0, door.z - CLUB_FACES.z * 8.0, 15.0)] if id == CLUB_AT else []))
+	_load_pier(id, yards)
 	_leave_beach()
 	town = TownLife.new()
 	map.add_child(town)
@@ -356,9 +376,17 @@ func _load_place(id: StringName) -> void:
 	police.player = walker
 	police.town = town
 	police.streets = streets
+	police.hunted = hunted # their face is known all round the lake
+	police.pursuit.new_boat = _new_boat.bind(BoatModel.POLICE)
+	police.pursuit.end_boat = _end_boat
+	police.pursuit.depth = map.water_depth
 	town.offended.connect(police.report)
 	town.draws.connect(func() -> void: say("They have a panga! Get away, or keep out of its reach."))
 	town.ways = police.ways
+	police.public = _in_street
+	police.shot.connect(_shot_at)
+	police.bang.connect(_gunfire)
+	police.recognised.connect(say.bind("Somebody knows your face, and is phoning. Get away from here!"))
 	town.killed.connect(police.report_death)
 	town.killed.connect(func(_at: Vector3, _seen: int) -> void: say("They do not get up any more."))
 	town.told.connect(police.call_in)
@@ -368,7 +396,7 @@ func _load_place(id: StringName) -> void:
 	town.shouts.connect(say)
 	police.hits.connect(_hit_back)
 	police.called.connect(say.bind("Somebody is calling the police."))
-	police.arrived.connect(say.bind("Police! Stand still, or get out of their sight."))
+	police.arrived.connect(func() -> void: say("Armed police! They shoot. Take cover, or get away." if police.hunted else "Police! Stand still, or get out of their sight."))
 	police.lost.connect(say.bind("They have lost you."))
 	police.caught.connect(_arrested)
 	town.gather(Landings.ALL[id]["stand"], true)
@@ -397,6 +425,18 @@ func _load_place(id: StringName) -> void:
 	medics.tells.connect(say)
 	medics.called.connect(say.bind("Somebody has called an ambulance."))
 	medics.arrived.connect(say.bind("The ambulance is here."))
+	accident = AccidentScene.new()
+	accident.town = town
+	accident.passers = passers
+	accident.medics = medics
+	accident.player = walker
+	accident.streets = streets
+	accident.place = map.title() if map.has_method(&"title") else String(place).capitalize()
+	accident.unsafe = func() -> bool: return police.gun_out or accident.is_on() and _is_fighting(accident.at)
+	accident.tells.connect(say)
+	town.offended.connect(func(_at: Vector3, _seen: int, down: bool) -> void: accident.by_vehicle = down and mode != Mode.WALK)
+	passers.offended.connect(func(_at: Vector3, _seen: int, down: bool) -> void: accident.by_vehicle = down and mode != Mode.WALK)
+	map.add_child(accident)
 	_fishers = FishingBoats.new()
 	add_child(_fishers)
 	_fishers.setup(Landings.ALL[id]["fishers"])
@@ -473,6 +513,7 @@ func _show_parked() -> void:
 			var nose: Vector3 = (-way - up * -way.dot(up)).normalized()
 			parked.stand(RideMap.new(place, map), Transform3D(Basis(nose.cross(up), up, -nose), at), plays)
 			town.own = parked
+			passers.own = parked
 			if roads != null and parked.traffic() != null:
 				roads.free()
 				roads = null
@@ -605,19 +646,34 @@ func _standing_spots() -> PackedVector3Array:
 		for aside: float in [1.6, -1.8, 6.0, -6.5, 12.0, -12.0, 20.0, -20.0]:
 			var at: Vector3 = stand - way * (back + absf(aside) * 0.2) + side * aside
 			var high: float = map.height_at(at)
-			if map.water_depth(at) > 0.0 or high < 0.25 or high > 7.0 or spots.size() >= 6:
+			if map.water_depth(at) > 0.0 or high < 0.25 or high > 7.0 or spots.size() >= 11:
 				continue
 			at.y = high
 			var clear: bool = true
 			for other: Vector3 in spots:
-				clear = clear and other.distance_to(at) > 4.5
+				clear = clear and other.distance_to(at) > 3.2
 			if clear and _open_ground(at):
 				spots.append(at)
 	return spots
 
 
+## Cargo stands on the pier, but not where boats lie, people wait or somebody sells.
+func _load_pier(id: StringName, yards: TownYards) -> void:
+	var landing: Dictionary = Landings.ALL[id]
+	var keep := PackedVector3Array([Vector3(landing["stand"].x, landing["stand"].z, 4.0)])
+	for called: String in ["hire", "taxi", "waiting"]:
+		keep.append(Vector3(landing[called].x, landing[called].z, PierGoods.ROOM))
+	for stall: Transform3D in yards.stalls:
+		keep.append(Vector3(stall.origin.x, stall.origin.z, 4.5))
+	_goods = PierGoods.new()
+	_goods.setup(id, map._piers, CityMap.DECK, landing["stand"], landing["way"], keep)
+	map.add_child(_goods)
+
+
 ## No house within a step and no stall near.
 func _open_ground(at: Vector3) -> bool:
+	if is_instance_valid(_goods) and not _goods.is_free(at):
+		return false
 	for stall: Transform3D in (map.get_node("Yards") as TownYards).stalls:
 		if stall.origin.distance_to(at) < 3.0:
 			return false
@@ -800,6 +856,8 @@ func offer() -> Array:
 				return [&"medic", "F: let the medics see to the wound"]
 			if cut != null and cut.bleeds() and not walker.swimming and not town.is_healing() and town.healer_near(at) >= 0:
 				return [&"heal", "F: ask for help with the wound"]
+			if not walker.swimming and police.gun_near(at) != null:
+				return [&"gun", "F: take the gun     Armed police will hunt you, and shoot"]
 			if not walker.swimming and Panga.of(walker.person) == null and Panga.near(at, get_tree()) != null:
 				return [&"panga", "F: pick up the panga"]
 			var seller: int = town.seller_near(at) if not walker.swimming else -1
@@ -919,6 +977,8 @@ func act() -> void:
 			_see_doctor()
 		&"panga":
 			_pick_up_panga()
+		&"gun":
+			_take_gun()
 		&"stolen":
 			_use_stolen()
 		&"trade":
@@ -1591,6 +1651,8 @@ func _physics_process(delta: float) -> void:
 	elif wish.act:
 		act()
 	life.watch(walker if in_the_water() and not vitals.is_down() else null, hire if mode == Mode.DRIVE else null)
+	if _go_on_shooting(delta):
+		wish.hit = false
 	if wish.hit:
 		strike()
 	if wish.grab:
@@ -1614,6 +1676,8 @@ func _physics_process(delta: float) -> void:
 			_snatches -= delta
 			walker.wish = way if _snatches <= 0.0 else Vector3.ZERO
 			walker.running = wish.run
+			if gun != null and gun.is_out() and wish.aim:
+				walker.wish = Vector3.ZERO
 			_go_on_boxing(delta)
 			_be_threatened()
 			_visit_beach()
@@ -1640,6 +1704,9 @@ func _physics_process(delta: float) -> void:
 	wish.change = false
 	wish.grab = false
 	wish.pick = 0
+	wish.reload = false
+	wish.draw = false
+	wish.other = false
 
 
 func _drive() -> void:
@@ -1956,11 +2023,13 @@ func _before(reach: float, wide: float) -> Person:
 
 
 func _arrested() -> void:
-	if mode == Mode.WALK:
+	if mode == Mode.WALK or mode == Mode.DRIVE:
 		mode = Mode.BUSY
 		var fine: int = FINES * maxi(police.alarm.level, 1)
 		say("You are under arrest." if stolen.is_empty() else "You are under arrest. What you took goes back.")
 		_give_back()
+		hire.throttle = 0.0
+		hire.steer = 0.0
 		await get_tree().create_timer(ARREST).timeout
 		_carried_home("The police took you to the station", "You paid a fine of %d shillings.", fine)
 
@@ -2053,11 +2122,15 @@ func _see_doctor() -> void:
 
 
 func _carried_home(words: String, bill: String = "The clinic cost %d shillings.", cost: int = CARE) -> void:
+	var from: Vector3 = police.at() if police != null else walker.global_position
+	var rode: bool = mode == Mode.ROAD
 	mode = Mode.BUSY
 	_let_go()
 	_wound = 0.0
 	life.watch(null, null)
 	Panga.forget(walker.person)
+	if gun != null:
+		gun.lose()
 	if is_instance_valid(_fists):
 		_fists.let_go()
 		_fists = null
@@ -2069,12 +2142,15 @@ func _carried_home(words: String, bill: String = "The clinic cost %d shillings."
 	money -= paid
 	# Whoever is hurt wakes up at the nearest public hospital, where the town has one.
 	var services := map.get_node_or_null(^"Services") as TownServices
-	var ward: Dictionary = services.nearest("hospital", map.to_local(walker.global_position), "public") if services != null and bill.begins_with("The clinic") else {}
+	var ward: Dictionary = services.nearest("hospital", map.to_local(from), "public") if services != null and bill.begins_with("The clinic") else {}
 	if not ward.is_empty():
 		words += ".\n%s" % ward["title"]
 		bill = "The hospital cost %d shillings."
 	_black_text.text = words
 	await _fade(1.0)
+	if rode:
+		# Their bike or car was brought back to where it always stands.
+		_show_parked()
 	_moor(hire, "hire")
 	vitals.restore()
 	Wounded.clear(walker.person)
@@ -2157,6 +2233,107 @@ func _ask_for_help(n: int) -> void:
 	walker.rotation.y = atan2(-way.x, -way.z)
 
 
+## Everybody of the town who can be seen now, but for the police.
+func _in_street() -> Array[Person]:
+	var all: Array[Person] = []
+	for n: int in town.people.size():
+		if town._at[n] >= 0 and town.people[n].visible and town.reactions[n].mood != Reaction.Mood.DOWN:
+			all.append(town.people[n])
+	for look: int in passers._reactions.size():
+		if passers._used[look] >= 0 and passers._reactions[look].mood != Reaction.Mood.DOWN:
+			all.append(passers._reactions[look].person)
+	return all
+
+
+func _gunfire(at: Vector3) -> void:
+	town.gunfire(at)
+	passers.gunfire(at)
+	if folk != null and club == null:
+		folk.gunfire(at)
+
+
+func _take_gun() -> void:
+	var officer: Police.Officer = police.gun_near(walker.global_position)
+	if officer == null:
+		return
+	if is_instance_valid(_fists):
+		_fists.let_go()
+		_fists = null
+	if gun == null:
+		gun = TownGun.new(walker, _camera)
+		add_child(gun)
+		gun.people = func() -> Array[Person]: return _in_street() + police.in_street()
+		gun.meets = _bullet_meets
+		gun.bangs = func(at: Vector3) -> void:
+			_gunfire(at)
+			police.hears_shot(walker.global_position)
+	var which: StringName = police.take_gun(officer)
+	gun.take(which, 24 if which == &"service_pistol" else 60)
+	say("You have a police gun. A special unit is coming, and they will shoot. Run, swim, ride, or find a boat.")
+
+
+## The gun in the hand, once a physics step. Whether there is one.
+func _go_on_shooting(delta: float) -> bool:
+	police.gun_out = gun != null and gun.is_out() and mode == Mode.WALK
+	if gun == null or not gun.has_one():
+		return false
+	var may: bool = mode == Mode.WALK and not walker.swimming and holder == null and club == null and date == null and _snatches <= 0.0
+	if gun.is_out() and not may:
+		gun.hide_it()
+	elif may and wish.draw:
+		if gun.is_out():
+			gun.hide_it()
+		else:
+			if is_instance_valid(_fists):
+				_fists.let_go()
+				_fists = null
+			gun.draw()
+	if not gun.is_out():
+		return false
+	if wish.reload:
+		gun.controller.reload()
+	if wish.other:
+		gun.change()
+	gun.step(delta, wish.aim, wish.fire, wish.hit, _yaw, _pitch)
+	return true
+
+
+func _bullet_meets(who: Person, from: Vector3, way: Vector3, damage: float) -> void:
+	Blood.throw_up(self, who.global_position + Vector3.UP * 1.2, 0.3)
+	if police.take_shot(who, from, damage):
+		return
+	var flat := Vector3(way.x, 0.0, way.z).normalized()
+	var near: Vector3 = who.global_position - flat * 0.4
+	near.y = from.y
+	if not town.take_blow(near, flat, 0.6, damage, 0.0, true):
+		passers.take_blow(near, flat, 0.6, damage, 0.0, true)
+	for one: Reaction in town.reactions + passers._reactions:
+		if one != null and one.person == who and one.mood == Reaction.Mood.DOWN and not one.dead:
+			one._break_leg(true) # they stay down until the ambulance takes them
+
+
+## A bullet of the special unit.
+func _shot_at(damage: float, from: Vector3) -> void:
+	if not mode in [Mode.WALK, Mode.DRIVE, Mode.ROAD] or vitals.is_down():
+		return
+	if mode == Mode.ROAD and parked.called() == "car":
+		damage *= 0.45 # most of it stays in the doors
+	vitals.hit(damage)
+	_bruises += damage * 0.5
+	_red.modulate.a = 0.34
+	_shake = 0.6
+	if mode != Mode.WALK:
+		if vitals.is_down():
+			_carried_home("You were shot. They took the gun, and brought you to a doctor", "The clinic cost %d shillings.", CARE)
+		return
+	var way: Vector3 = walker.global_position - from
+	way.y = 0.0
+	var here: Vector3 = walker.global_basis.orthonormalized().inverse() * way.normalized()
+	walker.person.motion.life.shoved(Vector2(-here.z, -here.x) * 1.2)
+	if vitals.is_down():
+		_carried_home("You were shot. They took the gun, and brought you to a doctor", "The clinic cost %d shillings.", CARE)
+
+
 func _pick_up_panga() -> void:
 	var fallen: Node3D = Panga.near(walker.global_position, get_tree())
 	if fallen == null:
@@ -2184,6 +2361,7 @@ func _process(delta: float) -> void:
 	wish.look = Vector2.ZERO
 	_clock += delta
 	police.active = mode == Mode.WALK and not walker.swimming
+	police.ride = hire if mode == Mode.DRIVE else (parked.body() if mode == Mode.ROAD and parked.riding else null)
 	_wanted.visible = police.alarm.level > 0
 	_wanted.text = "Wanted  " + "★".repeat(police.alarm.level) + "☆".repeat(Alarm.MOST - police.alarm.level)
 	if mode != Mode.ROAD:
@@ -2271,6 +2449,14 @@ func _place_camera(delta: float) -> void:
 	if _shake > 0.0:
 		var beat: float = Time.get_ticks_msec() * 0.001
 		way *= Basis.from_euler(Vector3(sin(beat * 47.0), sin(beat * 39.0 + 1.0), sin(beat * 31.0 + 2.0)) * 0.022 * _shake)
+	if gun != null and gun.is_out() and mode == Mode.WALK:
+		# Over the right shoulder, closer while aiming.
+		var near: float = smoothstep(0.0, 1.0, gun.aiming())
+		on += way * Vector3(lerpf(0.3, TownGun.AIMS.x, near), TownGun.AIMS.y, 0.0)
+		back = lerpf(2.7, TownGun.AIMS.z, near)
+		lens = lerpf(lens, TownGun.LENS, near)
+		var kick: WeaponEffects.CameraKick = gun.controller.effects.kick
+		way *= Basis(Vector3.RIGHT, deg_to_rad(kick.pitch_deg)) * Basis(Vector3.UP, deg_to_rad(kick.yaw_deg))
 	var eye: Vector3 = on + way * Vector3(0.0, 0.0, back)
 	var query := PhysicsRayQueryParameters3D.create(on, eye, 1, [hire.get_rid(), taxi.get_rid()])
 	var hit: Dictionary = get_world_3d().direct_space_state.intersect_ray(query)
@@ -2340,6 +2526,13 @@ func _sample() -> void:
 	wish.change = _pressed(&"change", Input.is_physical_key_pressed(KEY_C) or Input.is_joy_button_pressed(0, JOY_BUTTON_DPAD_UP))
 	wish.grab = _pressed(&"grab", Input.is_physical_key_pressed(KEY_G) or Input.is_joy_button_pressed(0, JOY_BUTTON_LEFT_SHOULDER))
 	wish.hit = _pressed(&"hit", Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) or Input.is_physical_key_pressed(KEY_E) or Input.is_joy_button_pressed(0, JOY_BUTTON_B))
+	wish.aim = Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) or Input.get_joy_axis(0, JOY_AXIS_TRIGGER_LEFT) > 0.4
+	var trigger: bool = Input.get_joy_axis(0, JOY_AXIS_TRIGGER_RIGHT) > 0.4
+	wish.fire = Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) or trigger
+	wish.hit = _pressed(&"trigger", trigger) or wish.hit
+	wish.reload = _pressed(&"reload", Input.is_physical_key_pressed(KEY_R) or Input.is_joy_button_pressed(0, JOY_BUTTON_DPAD_DOWN))
+	wish.draw = _pressed(&"draw", Input.is_physical_key_pressed(KEY_Q) or Input.is_joy_button_pressed(0, JOY_BUTTON_DPAD_LEFT))
+	wish.other = _pressed(&"other", Input.is_physical_key_pressed(KEY_X) or Input.is_joy_button_pressed(0, JOY_BUTTON_DPAD_RIGHT))
 	wish.pick = 0
 	for n: int in range(1, 6):
 		if _pressed(StringName("pick%d" % n), Input.is_physical_key_pressed((KEY_0 + n) as Key)):

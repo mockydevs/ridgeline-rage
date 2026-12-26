@@ -96,9 +96,10 @@ func _joints(line: PackedVector3Array, roads: Array) -> PackedVector3Array:
 		var i: int = clampi(run.bsearch(s), 1, line.size() - 1)
 		return line[i - 1].lerp(line[i], clampf((s - run[i - 1]) / maxf(run[i] - run[i - 1], 0.001), 0.0, 1.0))
 	var clear: float = ROAD_CLEAR + FOOT.length() * 0.5
+	var sorted: Dictionary = ParkMesh.sort_lines(roads, clear)
 	var free := func(s: float) -> bool:
 		var point: Vector3 = at.call(s)
-		return ParkMesh.to_lines(Vector2(point.x, point.z), roads) >= clear
+		return not ParkMesh.is_near(Vector2(point.x, point.z), sorted, clear)
 	var count: int = maxi(roundi(total / SPAN), 1)
 	var step: float = total / count
 	var joints := PackedVector3Array()

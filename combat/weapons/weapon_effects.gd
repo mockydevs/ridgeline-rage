@@ -71,6 +71,8 @@ func _process(delta: float) -> void:
 
 
 func _ensure_built() -> void:
+	# Each flash and streak is somewhere else than the last: never drawn on the way between the two.
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	if _built:
 		return
 	_built = true
@@ -83,18 +85,16 @@ func _ensure_built() -> void:
 	_flash_light.light_energy = 2.6
 	add_child(_flash_light)
 
-	var flash_box := SphereMesh.new()
-	flash_box.radius = 0.09
-	flash_box.height = 0.22
-	flash_box.radial_segments = 8
-	flash_box.rings = 4
 	_flash_mat = StandardMaterial3D.new()
 	_flash_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_flash_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_flash_mat.albedo_color = Color(1.0, 0.78, 0.35, 0.9)
+	_flash_mat.vertex_color_use_as_albedo = true
+	_flash_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	_flash_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	_flash_mesh = MeshInstance3D.new()
 	_flash_mesh.name = "MuzzleFlash"
-	_flash_mesh.mesh = flash_box
+	_flash_mesh.mesh = _flame()
 	_flash_mesh.material_override = _flash_mat
 	_flash_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_flash_mesh.visible = false
@@ -167,9 +167,32 @@ func spawn_muzzle(def: WeaponDef, muzzle_pos: Vector3, direction: Vector3, shot:
 	_flash_left = FLASH_LIFE_S
 	if is_inside_tree():
 		_flash_light.global_position = muzzle_pos + dir * 0.12
-		_flash_mesh.global_transform = Transform3D(Basis.looking_at(dir, Vector3.UP if absf(dir.y) < 0.98 else Vector3.RIGHT), muzzle_pos + dir * 0.10)
+		_flash_mesh.global_transform = Transform3D(Basis.looking_at(dir, Vector3.UP if absf(dir.y) < 0.98 else Vector3.RIGHT) * Basis(Vector3.BACK, randf() * TAU) * Basis.from_scale(_flash_mesh.scale * randf_range(0.8, 1.2)), muzzle_pos)
 	_flash_light.visible = true
 	_flash_mesh.visible = true
+
+
+## Fire from a barrel: a white heart, a tongue ahead (-z) and shorter ones round it, all gone at their ends.
+static func _flame() -> ArrayMesh:
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var tongues: Array[Array] = [[Vector3(0.0, 0.0, -0.34), 0.050]]
+	for n: int in 5:
+		var a: float = TAU * n / 5.0
+		tongues.append([Vector3(cos(a) * 0.13, sin(a) * 0.13, -0.10 - 0.03 * (n % 2)), 0.030])
+	for tongue: Array in tongues:
+		var tip: Vector3 = tongue[0]
+		var way: Vector3 = tip.normalized()
+		var across: Vector3 = way.cross(Vector3.UP if absf(way.y) < 0.9 else Vector3.RIGHT).normalized()
+		for turn: int in 2:
+			var side: Vector3 = across.rotated(way, PI * 0.5 * turn) * float(tongue[1])
+			var middle: Vector3 = tip * 0.32
+			for corner: Array in [[Vector3.ZERO, 1.0], [middle + side, 0.0], [middle, 1.0], [Vector3.ZERO, 1.0], [middle, 1.0], [middle - side, 0.0],
+					[middle, 1.0], [middle + side, 0.0], [tip, 0.0], [middle, 1.0], [tip, 0.0], [middle - side, 0.0]]:
+				var heat: float = corner[1]
+				tool.set_color(Color(1.0, lerpf(0.55, 1.0, heat), lerpf(0.25, 0.9, heat), heat))
+				tool.add_vertex(corner[0])
+	return tool.commit()
 
 
 ## Draws a brief tracer streak between `from_pos` and `to_pos`. Flares stay bright longer.
@@ -207,7 +230,7 @@ func spawn_impact(hit_pos: Vector3, normal: Vector3, material: StringName) -> vo
 	var scale_val: float = 1.0
 	var speed: float = 1.2
 	match material:
-		&"sheet_metal":
+		&"sheet_metal", &"steel":
 			color = Color(1.0, 0.84, 0.40, 0.88); scale_val = 0.62; speed = 2.6
 		&"glass":
 			color = Color(0.84, 0.94, 1.0, 0.72); scale_val = 0.85; speed = 1.8

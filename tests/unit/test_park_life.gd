@@ -1,5 +1,5 @@
 extends TestCase
-## Lions and zebra of the park on a small sloping ground: feet, turning, room, and what they do about
+## The animals of the park on a small sloping ground: feet, turning, room, and what they do about
 ## cars and people.
 
 const STEP: float = 1.0 / 120.0 ## as the game steps
@@ -48,8 +48,8 @@ func _run(seconds: float, each: Callable = Callable()) -> void:
 			each.call()
 
 
-func _herd(count: int = 10) -> Array:
-	return [{"kind": "zebra", "at": [0.0, 0.0], "roam": 40.0, "count": count}]
+func _herd(count: int = 10, kind: String = "zebra") -> Array:
+	return [{"kind": kind, "at": [0.0, 0.0], "roam": 40.0, "count": count}]
 
 
 func _pride() -> Array:
@@ -150,6 +150,36 @@ func test_fast_car_drives_zebra_off_one_after_another() -> void:
 	check(_animals().all(func(a: WildAnimal) -> bool: return a.speed == 0.0 or a.speed < 2.0), "and settle")
 	judge.verdict(self)
 	_end()
+
+
+## Every other herd grazes with room between its members, stays put by a slow car, and leaves when somebody
+## walks up to it, further off for the shy ones than for the buffalo.
+func _herd_life(kind: String, count: int) -> void:
+	_make(_herd(count, kind))
+	check(_animals().size() == count, "all %s built" % kind)
+	var judge := Judge.new()
+	var row: Dictionary = WildGroup.HERDS[kind]
+	_visitors = _car(Vector2(0.0, 48.0), 3.0)
+	_run(40.0, func() -> void: judge.look(_animals()))
+	var start: Vector2 = _park.groups[0].centre()
+	check(start.length() < 15.0, "%s stay by a slow car: %.1f m" % [kind, start.length()])
+	_visitors = _car(start + Vector2(0.0, float(row["foot"][1]) * 0.6), 1.5, true)
+	_run(5.0, func() -> void: judge.look(_animals()))
+	_visitors = []
+	_run(45.0, func() -> void: judge.look(_animals()))
+	var went: float = _park.groups[0].centre().distance_to(start)
+	check_between(went, float(row["far"][0]) * 0.75, float(row["far"][1]) * 1.25, "m the %s run" % kind)
+	check(_animals().all(func(a: WildAnimal) -> bool: return a.speed < 2.0), "and settle")
+	judge.verdict(self)
+	_end()
+
+
+func test_giraffe_live_as_a_loose_herd() -> void:
+	_herd_life("giraffe", 5)
+
+
+func test_buffalo_live_as_a_close_herd() -> void:
+	_herd_life("buffalo", 12)
 
 
 func test_lions_lie_near_a_standing_car_and_move_off_a_close_one() -> void:

@@ -42,7 +42,7 @@ A second sex or age is another `<kind>.py` that imports the first and changes wh
     blender --background --factory-startup --python assets/animals/source/checks.py -- <kind>
     godot --path . --script res://assets/animals/source/studio.gd -- <out folder> <kind> side head group
 
-A kind's model, images and json may weigh 6 MB together (checked). Two optional values help: `JPEG_QUALITY`
+A kind's model, images and json may weigh 12 MB together (checked). Two optional values help: `JPEG_QUALITY`
 (93 if absent) and `KEY_STEP`, `{clip: n}`, which keeps every n-th of the 120 keys a second in a slow clip.
 Fast gaits need them all, or the feet slide or dip; the checks show it.
 

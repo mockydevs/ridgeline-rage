@@ -73,6 +73,8 @@ def skin(animal):
     verts, faces = kit.mesh_field(f, origin, step)
     verts, faces = kit.largest_shell(verts, faces)
     verts = kit.relax(verts, kit.adjacency(faces), animal.RELAX, (0.55, -0.57))
+    if hasattr(animal, "refine"):
+        verts = animal.refine(verts, faces)
     global FIELD
     FIELD = (f, origin, step)
     return verts, faces

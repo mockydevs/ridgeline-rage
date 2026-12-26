@@ -14,6 +14,7 @@ const NEAR: float = 2.4 ## m at which one can talk
 var looks: Array[String] = LOOKS
 var people: Array[Person] = []
 var _numbers: Array[int] = []
+var _hiding: Dictionary = {} # number of the person -> [TakeCover or null, s until they go down, s they stay there]
 
 
 ## spots: where they stand, soles on the ground. known: number -> Acquaintance, filled here.
@@ -39,10 +40,36 @@ func near(at: Vector3) -> int:
 	var least: float = NEAR
 	for n: int in people.size():
 		var away: float = Vector2(people[n].global_position.x - at.x, people[n].global_position.z - at.z).length()
-		if away < least:
+		if away < least and not _hiding.has(n):
 			least = away
 			best = n
 	return best
+
+
+## Shots: they go down where they are, and get up again when it has been quiet.
+func gunfire(at: Vector3) -> void:
+	for n: int in people.size():
+		if not people[n].visible or people[n].sitting or people[n].global_position.distance_to(at) > Reaction.SHOTS.y:
+			continue
+		if _hiding.has(n):
+			_hiding[n][2] = maxf(_hiding[n][2], randf_range(4.0, 9.0))
+		else:
+			_hiding[n] = [null, randf_range(0.1, 0.8), randf_range(6.0, 12.0)]
+
+
+func _process(delta: float) -> void:
+	for n: int in _hiding.keys():
+		var one: Array = _hiding[n]
+		if one[0] == null:
+			one[1] -= delta
+			if one[1] <= 0.0:
+				one[0] = TakeCover.begin(people[n], randf() < 0.6)
+			continue
+		one[2] -= delta
+		if not is_instance_valid(one[0]) or (one[0] as TakeCover).over:
+			_hiding.erase(n)
+		elif one[2] <= 0.0 or not people[n].visible:
+			(one[0] as TakeCover).let_go()
 
 
 func number(n: int) -> int:

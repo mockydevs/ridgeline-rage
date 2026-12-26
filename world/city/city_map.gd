@@ -525,13 +525,18 @@ func _build_lake() -> void:
 	lake.material_override = water
 	lake.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(lake)
-	var concrete := StandardMaterial3D.new()
-	concrete.albedo_color = Color(0.45, 0.43, 0.39)
-	concrete.roughness = 0.95
 	for shape: Array in _info["piers"]:
 		var ring: PackedVector2Array = []
 		for corner: Array in shape:
 			ring.append(Vector2(corner[0], corner[1]))
+		var concrete := ShaderMaterial.new()
+		concrete.shader = preload("res://world/city/pier.gdshader")
+		var longest := Vector2.ZERO
+		for n: int in ring.size():
+			var side: Vector2 = ring[(n + 1) % ring.size()] - ring[n]
+			if side.length() > longest.length():
+				longest = side
+		concrete.set_shader_parameter(&"along", longest.normalized())
 		_piers.append(ring)
 		var vertices: PackedVector3Array = []
 		var normals: PackedVector3Array = []

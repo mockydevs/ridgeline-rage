@@ -10,6 +10,7 @@ const RIDGE: float = 7.6
 const PILLARS_AT: float = 6.0 ## m before the middle of the roof, where the wall runs too
 const WALL: float = 25.0 ## m of stone to each side
 const FENCE: float = 250.0 ## m of wire beyond the wall
+const ROOM: float = 5.0 ## m from the middle of a road that wall and fence leave free
 const WOOD := Color(0.36, 0.24, 0.15)
 const PLASTER := Color(0.80, 0.70, 0.52)
 const GREEN := Color(0.07, 0.25, 0.13)
@@ -20,7 +21,7 @@ const STONES: Array[Color] = [Color(0.55, 0.47, 0.38), Color(0.62, 0.55, 0.45), 
 var gap: float = 3.5 ## m from the road's middle to the nearest thing beside it
 var _random := RandomNumberGenerator.new()
 var _ground: Callable
-var _keep_clear: Array = []
+var _keep_clear: Dictionary = {} ## the roads, from ParkMesh.sort_lines()
 var _solid: StaticBody3D
 var _fine := SurfaceTool.new() # seen near by
 var _plain := SurfaceTool.new() # seen from anywhere
@@ -35,7 +36,7 @@ var _thatch := SurfaceTool.new()
 func build(at: Vector3, heading: Vector3, half_road: float, ground: Callable = Callable(), keep_clear: Array = []) -> void:
 	_random.seed = 1946
 	_ground = ground
-	_keep_clear = keep_clear
+	_keep_clear = ParkMesh.sort_lines(keep_clear, ROOM)
 	gap = maxf(half_road, 2.0) + 1.0
 	transform = Transform3D(Basis.looking_at(Vector3(heading.x, 0.0, heading.z).normalized()), at)
 	_solid = StaticBody3D.new()
@@ -48,6 +49,7 @@ func build(at: Vector3, heading: Vector3, half_road: float, ground: Callable = C
 	_office()
 	_barrier(half_road)
 	_boards()
+	_things()
 	for side: float in [-1.0, 1.0]:
 		_wall(side)
 		_fence(side)
@@ -255,6 +257,23 @@ func _barrier(half_road: float) -> void:
 	ParkMesh.box(_plain, pivot - way * 0.75, Vector3(0.3, 0.45, 0.14), DARK)
 
 
+## What stands about where rangers spend their days: the water tank behind the office, chairs in its
+## shade, a bench for visitors across the road, a handcart, a sign to the tracks and a milepost.
+func _things() -> void:
+	var items: Array[Dictionary] = []
+	for thing: Array in [[&"water_tank", gap + 7.0, -0.6, 0.4], [&"plastic_chair", gap + 2.0, -3.3, -1.1],
+			[&"plastic_chair", gap + 3.1, -3.5, -0.3], [&"handcart", gap + 6.4, -4.6, 2.5], [&"tyre_stack", gap + 4.9, -4.0, 0.0],
+			[&"bench", -gap - 2.4, -4.2, PI * 0.5], [&"roadbook_sign", -gap - 0.8, -10.0, 0.0], [&"milepost", gap + 0.7, 16.0, 0.0]]:
+		var foot := Vector3(thing[1], _low(thing[1], thing[2]) - 0.02, thing[2])
+		items.append({&"kind": thing[0], &"transform": Transform3D(Basis(Vector3.UP, thing[3]), foot)})
+	var tank: Vector3 = items[0][&"transform"].origin
+	_collide(tank + Vector3(0.0, 1.1, 0.0), Vector3(1.9, 2.2, 1.9))
+	var things := RoadsideDetail.new()
+	things.name = "Things"
+	add_child(things)
+	things.build_props(items)
+
+
 func _boards() -> void:
 	_name_board(Vector3(-gap - 4.3, 0.0, PILLARS_AT + 0.95))
 	_rules_board(Vector3(gap + 3.0, 0.0, PILLARS_AT + 0.95))
@@ -334,7 +353,7 @@ func _rules_board(at: Vector3) -> void:
 
 func _through(x: float, z: float) -> bool:
 	var there: Vector3 = transform * Vector3(x, 0.0, z)
-	return ParkMesh.to_lines(Vector2(there.x, there.z), _keep_clear) < 5.0
+	return ParkMesh.is_near(Vector2(there.x, there.z), _keep_clear, ROOM)
 
 
 func _wall(side: float) -> void:
