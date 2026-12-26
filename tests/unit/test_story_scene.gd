@@ -195,6 +195,62 @@ func test_eat_first_paying_later() -> void:
 	await _run_whole(false)
 
 
+func test_blows_and_a_way_home_in_the_middle_of_it() -> void:
+	await _ashore()
+	var story: StoryScene = _lake.chapter
+	var runner: ChapterRunner = story.runner
+	var walker: Walker = _lake.walker
+	var behind := func() -> Vector3: return walker.global_position + walker.global_basis.z
+	await physics_steps(int(4.2 / DT))
+	await _play({}, "greet")
+	for n: int in 50:
+		if runner.talking:
+			break
+		await _play({}, "", 0.4)
+	check(runner.talking and _lake.mode == LakeSession.Mode.TALK, "she speaks")
+	_lake._hit_back(2.0, behind.call())
+	check(not runner.talking and not story.talking() and _lake.mode == LakeSession.Mode.WALK, "a blow ends her talk")
+	await physics_steps(60)
+	check(_lake.mode == LakeSession.Mode.WALK and not _lake._box.visible and runner.step_id == "greet", "and it stays ended")
+	await _play({"greet": 1}, "boat")
+	check(runner.step_id == "boat", "it is had again: %s" % runner.step_id)
+	# At the table.
+	walker.place(story._seat.origin, -story._seat.basis.z)
+	await physics_steps(2)
+	story.act()
+	await physics_steps(60)
+	check(story.sits() and walker.held, "sits")
+	_lake._hit_back(2.0, behind.call())
+	check(not story.sits() and not walker.held and not walker.person.sitting and _lake.mode == LakeSession.Mode.WALK, "a blow gets the player up")
+	check(runner.step_id == "boat" and story.offer().size() == 2 and story.offer()[1] == "F: sit down", "and the meal waits")
+	story.act()
+	check(story.sits(), "sits again")
+	await _play({"plate": 1}, "carry", 60.0)
+	check(runner.step_id == "carry" and not walker.held, "ate and paid: %s" % runner.step_id)
+	# With the crate, beside which they are put: the way to it is walked in the tests above.
+	walker.place(story._lies.origin + Vector3(0.0, 0.1, 0.9), Vector3.FORWARD)
+	for n: int in 100:
+		if runner.holding != "":
+			break
+		await _play({}, "", 0.4)
+	await physics_steps(150)
+	check(story.carrying(), "carries the crate")
+	_lake.wish.change = true
+	await physics_steps(4)
+	check(story.carrying() and _lake.plays == "man", "nobody else with the crate in their arms")
+	var fell: Vector3 = walker.global_position
+	_lake._carried_home("Test")
+	check(runner.holding == "" and _lake.mode == LakeSession.Mode.BUSY, "the crate is let go")
+	for n: int in int(12.0 / DT):
+		if _lake.mode == LakeSession.Mode.WALK:
+			break
+		await tree.physics_frame
+	await physics_steps(60)
+	check(_lake.mode == LakeSession.Mode.WALK and runner.step_id == "carry" and not story.carrying(), "home with empty hands")
+	check(Vector2(runner.lies_at.x - fell.x, runner.lies_at.z - fell.z).length() < 1.0, "it lies where it fell: %s, not %s" % [runner.lies_at, fell])
+	_leave_shore()
+
+
 func test_too_late_and_tried_again_and_left() -> void:
 	await _ashore()
 	var story: StoryScene = _lake.chapter
