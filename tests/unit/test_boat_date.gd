@@ -39,7 +39,9 @@ func test_out_on_the_lake_and_home() -> void:
 	await tree.physics_frame
 	var them: Vector3 = l.folk.people[0].global_position
 	l.known[l.folk.number(0)] = _somebody(90.0)
-	l.walker.place(them + Vector3(1.2, 0.05, 0.0), Vector3.LEFT)
+	# From behind: the others of the group stand in front of them.
+	var behind: Vector3 = l.folk.people[0].global_basis.z
+	l.walker.place(them + behind * 1.2 + Vector3.UP * 0.05, -behind)
 	await _press(l, func() -> void: l.wish.act = true)
 	check(l.talk != null and "Invite them for a boat ride" in l.talk.answers(), "can be invited")
 	await _press(l, func() -> void: l.wish.pick = 4)
