@@ -166,6 +166,7 @@ class Kind extends RefCounted:
 
 
 static var _cache: Dictionary = {}
+static var _mixes: Dictionary = {} ## [road, hour] -> mix()
 static var _tallest: float = 0.0
 static var _hurried: Dictionary = {}
 
@@ -308,7 +309,11 @@ static func mix(road: StringName, kinds: Array = [], hour: StringName = TimeOfDa
 
 ## One of the kinds of a road, by weight.
 static func pick(road: StringName, rng: RandomNumberGenerator) -> Kind:
-	var weights: Dictionary = mix(road)
+	# Asked for every place a vehicle might appear at: worked out once for each road and hour.
+	var key: Array = [road, TimeOfDay.current]
+	if not _mixes.has(key):
+		_mixes[key] = mix(road)
+	var weights: Dictionary = _mixes[key]
 	var roll: float = rng.randf()
 	for id: StringName in weights:
 		roll -= weights[id]

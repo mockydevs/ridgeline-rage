@@ -24,7 +24,7 @@ const NEAR_STEP: float = 0.016 ## s between its moves; one with a body moves eve
 const FAR_STEP: float = 0.05 ## s between moves of the others
 const PARKED_LOOK: int = 10 ## frames between two looks at a parked vehicle
 const POPULATE: float = 0.25
-const SPARES: int = 2 ## hidden views kept ready of each model
+const SPARES: int = 2 ## hidden views kept ready of each model, at least
 const STAGE_BUDGET: int = 2000 ## us of a step spent on looking for stages
 static var _known_stages: Dictionary = {} ## id of a town -> its stages, once found
 ## How much the bodies are shaken on each kind of road.
@@ -613,10 +613,16 @@ func _park(view: VehicleView) -> void:
 func _make_spares() -> void:
 	if not drawing or not is_inside_tree():
 		return
-	var kinds: Dictionary = {}
+	TrafficAudio.warm()
+	var kinds: Dictionary = {} # id -> its largest share on any of these roads
+	var seen: Dictionary = {}
 	for lane: RoadNet.Lane in net.lanes:
-		for id: StringName in VehicleKinds.mix(lane.kind):
-			kinds[id] = true
+		if seen.has(lane.kind):
+			continue
+		seen[lane.kind] = true
+		var shares: Dictionary = VehicleKinds.mix(lane.kind)
+		for id: StringName in shares:
+			kinds[id] = maxf(kinds.get(id, 0.0), shares[id])
 	for id: StringName in kinds:
 		var kind: VehicleKinds.Kind = VehicleKinds.of(id)
 		var trailers: Array = [null]
@@ -624,8 +630,10 @@ func _make_spares() -> void:
 			trailers = []
 			for tow: StringName in kind.tows:
 				trailers.append(VehicleKinds.of(tow))
+		# The more there are of a model, the more its number goes up and down on the way.
+		var ready: int = maxi(SPARES, ceili(1.3 * sqrt(limit * float(kinds[id]) / trailers.size())))
 		for trailer: VehicleKinds.Kind in trailers:
-			while (_spare.get(VehicleView.key_of(kind, trailer), []) as Array).size() < SPARES:
+			while (_spare.get(VehicleView.key_of(kind, trailer), []) as Array).size() < ready:
 				var v := TrafficVehicle.new()
 				v.kind = kind
 				v.trailer = trailer

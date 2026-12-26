@@ -32,6 +32,11 @@ func test_a_vehicle_that_comes_while_riding_uses_a_view_already_made() -> void:
 	var views: Node = traffic.get_node(^"Views")
 	var ready: int = views.get_child_count()
 	check(ready > 0, "nothing was made ahead")
+	for id: StringName in VehicleKinds.TABLE:
+		var engine: StringName = VehicleKinds.of(id).engine
+		check(engine == &"" or TrafficAudio._streams.has(engine), "the sound of %s would be worked out while riding" % id)
+	for sound: StringName in [&"tyre", &"horn"]:
+		check(TrafficAudio._streams.has(sound), "%s would be worked out while riding" % sound)
 	for id: StringName in VehicleKinds.mix(&"trunk"):
 		var v: TrafficVehicle = traffic.spawn(id, 0, 100.0, 10.0)
 		var view: VehicleView = v.view
