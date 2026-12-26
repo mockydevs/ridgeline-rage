@@ -28,6 +28,8 @@ var stage: int = 0 ## a boda: 0 on the road, 1 waiting with its rider, 2 left st
 var front: float ## m from position to the foremost part
 var back: float ## m from position to the rearmost, trailer included
 
+var siren: bool = false ## with lights and siren on: others make room
+var yields: bool = false ## it does so now
 var eagerness: float = 1.0 ## of its desired speed
 var headway: float = 1.3 ## s kept to the one ahead
 var gap: float = INF ## clear road ahead when last looked, less what has been driven since
