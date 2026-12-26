@@ -498,6 +498,7 @@ func _thicket(out: _Tile) -> void:
 	var dull: Array = bush["dull"]
 	var greens: Array = bush["greens"]
 	var shrubs: Dictionary = _rules["floor_shrubs"]
+	var worn: Array = _rules.get("shrub_tints", []) # dry country wears its shrubs duller
 	var shrub_chance: float = _total(shrubs) * BUSH_STEP * BUSH_STEP / 100.0
 	for column: int in range(floori(out.area.position.x / BUSH_STEP), ceili(out.area.end.x / BUSH_STEP)):
 		for row: int in range(floori(out.area.position.y / BUSH_STEP), ceili(out.area.end.y / BUSH_STEP)):
@@ -531,6 +532,8 @@ func _thicket(out: _Tile) -> void:
 				kind = _index[_weighted(shrubs, rng.randf())]
 				group = SHRUB
 				size = rng.randf_range(0.65, 1.1)
+				if not worn.is_empty():
+					tint = _colour(worn[posmod(hash(Vector2i(column, row)), worn.size())])
 			else:
 				if rng.randf() > smoothstep(0.05, 0.45, thick) * bare:
 					continue
