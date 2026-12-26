@@ -992,7 +992,7 @@ def feet(spec):
     z = spec["firewall"] + 0.17
     seat_ = spec["seat"]
     return dict(floor=floor + 0.006, pad=[floor + 0.105, z], gas=x + 0.105, brake=x - 0.020, rest=x - 0.165, hang=PEDAL_HANG, lean=PEDAL_LEAN,
-                hip=[0.100, seat_[1] + 0.050, seat_[2] + (0.040 if spec["rough"] else 0.005)], splay=0.75 if spec["rough"] else 0.45,
+                hip=[0.108, seat_[1] + 0.052, seat_[2] + (0.040 if spec["rough"] else 0.005)], splay=0.75 if spec["rough"] else 0.45,
                 leg=[0.385, 0.36] if spec["rough"] else [0.40, 0.385])
 
 
@@ -1058,13 +1058,42 @@ def shoe(side):
     return m
 
 
-def trouser(length, r0, r1, bulge, hem=False):
+def trouser(length, sections, hem=False):
+    """A trouser leg along -Z, +Y its upper side when it lies on a seat. sections: (share of the length,
+    half width, height above the bone, depth below it)."""
     m = Part()
-    cloth(m, V(0, 0, 0), 0.0, -length, lambda t: r0 + (r1 - r0) * t + bulge * math.sin(math.pi * t) + (0.004 * ease((t - 0.93) / 0.05) if hem else 0.0),
-          "trouser", lambda t: 0.0010 + (0.0032 * ((2 * t - 1) ** 2)), around=36, rows=34, close=(True, True))
+    around, rows = 40, 40
+
+    def at(t, k):
+        a = 2 * math.pi * k / around
+        c, d = math.cos(a), math.sin(a)
+        wide, up, down = (table([(q[0], q[n]) for q in sections], t) for n in (1, 2, 3))
+        z = -length * t
+        # folds: across, deepest at both ends where the leg bends, and a pressed line along the top
+        deep = 0.0008 + 0.0034 * ((2 * t - 1) ** 2)
+        fold = math.sin(z * 150 + 1.7 * math.sin(a + 0.5)) * (0.55 + 0.45 * math.cos(a + 1.2)) + 0.6 * math.sin(z * 83 - 2.0 * math.cos(a + 2.0))
+        grow = deep * fold + 0.0016 * math.exp(-((a - math.pi / 2) / 0.10) ** 2) * math.sin(math.pi * t)
+        return V(c * (wide + grow), d * ((up if d > 0 else down) + grow), z)
+
+    m.rings([[at(i / rows, k) for k in range(around)] for i in range(rows + 1)], soft("trouser"), none, caps=False)
+    for t, sign in ((0.0, 1.0), (1.0, -1.0)):
+        # a rounded end with the outline of the leg there
+        edge = [at(t, k) for k in range(around)]
+        mid = V(0, 0, -length * t)
+        reach = table([(q[0], q[1]) for q in sections], t) * (0.35 if hem and t > 0 else 0.85)
+        loops = [edge] + [[mid + (p - mid) * math.cos(b) + V(0, 0, sign * reach * math.sin(b)) for p in edge]
+                          for b in (math.pi / 2 * n / 7 for n in range(1, 7))]
+        m.rings(loops, soft("trouser"), none, caps=True)
     if hem:
-        ring(m, (0, 0, -length * 0.985), r1 + 0.0035, 0.0035, soft("trouser"), None, 36, 8)
+        w, up, down = sections[-1][1:]
+        m.rings([[V(math.cos(a) * (w + g), math.sin(a) * ((up if math.sin(a) > 0 else down) + g), -length * f) for a in (2 * math.pi * k / 36 for k in range(36))]
+                 for f, g in ((0.945, 0.000), (0.95, 0.0035), (0.985, 0.0045), (0.995, 0.0010))], soft("trouser"), none, caps=True)
     return m
+
+
+THIGH = ((0.0, 0.090, 0.078, 0.070), (0.30, 0.086, 0.075, 0.066), (0.62, 0.075, 0.069, 0.064), (0.84, 0.066, 0.064, 0.060), (1.0, 0.064, 0.064, 0.058))
+# the kneecap stands out in front, the calf behind: +Y of the shin is its front
+SHIN = ((0.0, 0.064, 0.066, 0.058), (0.08, 0.063, 0.067, 0.058), (0.20, 0.059, 0.055, 0.062), (0.38, 0.060, 0.050, 0.070), (0.65, 0.054, 0.047, 0.060), (1.0, 0.050, 0.050, 0.054))
 
 
 def loop(m, pts, thick, mat, sides=6):
@@ -1883,8 +1912,8 @@ def moving(shell):
     for name, x, wide, high, bars in (("PedalGas", f["gas"], 0.050, 0.125, 6), ("PedalBrake", f["brake"], 0.092, 0.060, 3)):
         out[name] = (pedal(spec, wide, high, bars), (x, f["pad"][0] + PEDAL_HANG, f["pad"][1]), (0.0, 0.0))
     for name, side in (("R", 1), ("L", -1)):
-        out["Thigh" + name] = (trouser(f["leg"][0], 0.083, 0.063, 0.003), (0, 0, 0), (0.0, 0.0))
-        out["Shin" + name] = (trouser(f["leg"][1], 0.062, 0.046, 0.004, True), (0, 0, 0), (0.0, 0.0))
+        out["Thigh" + name] = (trouser(f["leg"][0], THIGH), (0, 0, 0), (0.0, 0.0))
+        out["Shin" + name] = (trouser(f["leg"][1], SHIN, True), (0, 0, 0), (0.0, 0.0))
         out["Shoe" + name] = (shoe(side), (0, 0, 0), (0.0, 0.0))
     string, top = beads(shell)
     out["Beads"] = (string, tuple(top), (0.0, 0.0))
