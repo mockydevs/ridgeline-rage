@@ -57,7 +57,7 @@ var lamps: CarLamps
 var audio: CarAudio
 var traffic: Traffic ## null on a map without roads
 var points: RoadPoints ## for driving well through traffic; null on a map without roads
-var park: ParkDress ## null outside the national parks
+var park: ParkDress ## null where no wild animals live
 var player_input: DriveInput
 var view: View = View.CHASE
 var respawns: int = 0
@@ -106,7 +106,7 @@ func _ready() -> void:
 		TimeOfDay.apply(map.node, start_time)
 		park = ParkDress.put_on(map)
 		if park != null:
-			park.life.watch = _seen_by_animals
+			park.watch(_seen_by_animals)
 			park.life.strikes.connect(_mauled)
 	player_input = DriveInput.new()
 	add_child(player_input)

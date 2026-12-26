@@ -28,6 +28,7 @@ const _SWARD: String = """
 			float drift = texture(noise_texture, v_vertex.xz * 0.0047).r;
 			vec3 straw = vec3(%.4f, %.4f, %.4f) * (0.5 + 0.45 * broad + 0.3 * fine + 0.25 * drift);
 			straw = mix(straw, straw * vec3(0.72, 0.86, 0.6), smoothstep(0.5, 0.75, drift) * 0.7);
+			straw = mix(straw, vec3(0.115, 0.15, 0.035) * (0.55 + 0.5 * broad + 0.3 * fine), (1.0 - smoothstep(%.1f, %.1f, v_vertex.y + 3.0 * drift)) * 0.85);
 			vec3 thatch = lum * vec3(1.45, 1.12, 0.66);
 			mat.albedo_height.rgb = mix(mat.albedo_height.rgb, thatch, 0.75 * open);
 			mat.albedo_height.rgb = mix(mat.albedo_height.rgb, straw / max(color_map.rgb, vec3(0.3)), open * smoothstep(25.0, 130.0, eye) * 0.92);
@@ -298,6 +299,16 @@ func park() -> Dictionary:
 	return _place.get("park", {})
 
 
+## The herds beside the roads of a place that is no park, as ParkLife takes them.
+func wild() -> Array:
+	return _place.get("wild", [])
+
+
+## What grows and lives along the water (see ShoreLife). Empty where nothing does.
+func shore() -> Dictionary:
+	return _place.get("shore", {})
+
+
 ## Height of the ground on the map and, more roughly, in the country round it.
 func height_far(x: float, z: float) -> float:
 	if absf(x) < _half.x - 1.0 and absf(z) < _half.y - 1.0:
@@ -479,7 +490,9 @@ func _fit_shader(material: Terrain3DMaterial) -> void:
 		return
 	if _place["look"].has("sward"):
 		var straw: Color = _colour(_place["look"]["sward"]).srgb_to_linear()
-		shader.code = shader.code.replace("		float away = smoothstep(canopy_range.x", _SWARD % [straw.r, straw.g, straw.b] + "		float away = smoothstep(canopy_range.x")
+		var wet: Dictionary = _place["plants"].get("shore", {"below": -9000.0, "fade": 1.0}) # green where the ground stays damp
+		var damp := Vector2(wet["below"], float(wet["below"]) + float(wet["fade"]))
+		shader.code = shader.code.replace("		float away = smoothstep(canopy_range.x", _SWARD % [straw.r, straw.g, straw.b, damp.x, damp.y] + "		float away = smoothstep(canopy_range.x")
 	if _size == Vector2i(4096, 4096):
 		material.shader_override = shader
 		return

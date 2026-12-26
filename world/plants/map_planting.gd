@@ -61,6 +61,7 @@ var clearings := PackedVector3Array()
 ## Ground where animals lie: x, z and radius. Grass is short and thin in the middle and as everywhere at
 ## the rim; nothing that hides them grows there. Set through PlantStreamer.wear_ground.
 var worn := PackedVector3Array()
+var _dry_above: float = -INF ## m: nothing of the land grows lower than this, in the lake
 var _species: FastNoiseLite = FastNoiseLite.new()
 var _patches: FastNoiseLite = FastNoiseLite.new()
 
@@ -77,6 +78,7 @@ func setup(data: Dictionary) -> void:
 	_half = _size >> 1
 	_rules = data["rules"]
 	_seed = int(_rules.get("seed", 1))
+	_dry_above = float((_rules.get("shore", {}) as Dictionary).get("water", -INF)) + 0.1
 	var ids: Array = data["surfaces"]
 	for slot: int in ids.size():
 		if String(ids[slot]) in _rules["rock"]["surfaces"]:
@@ -326,6 +328,8 @@ class _Tile:
 
 	func add(kind: int, group: int, x: float, y: float, z: float, size: Vector2, yaw: float,
 			align: float, tint: Color) -> void:
+		if y < planting._dry_above:
+			return
 		for spot: Vector3 in planting.clearings:
 			if Vector2(x - spot.x, z - spot.y).length_squared() < spot.z * spot.z:
 				return
@@ -406,6 +410,14 @@ func _floorness(y: float, slope: float) -> float:
 	return (1.0 - smoothstep(heights[0], heights[1], y)) * (1.0 - smoothstep(slopes[0], slopes[1], slope))
 
 
+## 1 on the damp ground by a lake, where the rules have a "shore": {water: its level, below, fade: m, trees, tree_tint, grass, grass_tint}.
+func _dampness(y: float) -> float:
+	var shore: Dictionary = _rules.get("shore", {})
+	if shore.is_empty():
+		return 0.0
+	return 1.0 - smoothstep(float(shore["below"]), float(shore["below"]) + float(shore["fade"]), y)
+
+
 ## 1 on bare rock and scree.
 func _rockiness(x: float, z: float, slope: float) -> float:
 	var word: int = _control[_post(x, z)]
@@ -479,6 +491,12 @@ func _trees(out: _Tile) -> void:
 			var table: Dictionary = floor_country if on_floor else bush_country
 			var chance: float = _total(table) * cell_area
 			var tint: Color = Color(1.1, 1.18, 0.85)
+			var damp: bool = on_floor and _dampness(y) > rng.randf() if _rules.has("shore") else false
+			if damp:
+				table = _rules["shore"]["trees"]
+				chance = _total(table) * cell_area
+				tint = _colour(_rules["shore"]["tree_tint"])
+				size *= 1.25
 			if not on_floor:
 				var hollow: float = _hollow(x, z)
 				chance *= clampf(0.9 + hollow * 0.6, 0.15, 1.8) * smoothstep(0.1, 0.5, _thickness(x, z))
@@ -642,6 +660,9 @@ func _grass(out: _Tile) -> void:
 			if on_floor:
 				names = dry[clampi(floori((_species.get_noise_2d(x, z) + 0.6) / 1.2 * dry.size()), 0, dry.size() - 1)]
 				tint = dry_tint
+				if _rules.has("shore") and _dampness(y) > rng.randf():
+					names = _rules["shore"]["grass"]
+					tint = _colour(_rules["shore"]["grass_tint"])
 			var name: String = names[rng.randi_range(0, names.size() - 1)]
 			var size: float = rng.randf_range(0.6, 1.15) * clampf(1.0 + patch * 0.6, 0.7, 1.3) * (tall if on_floor else 1.0)
 			out.add(_index[StringName(name)], GRASS, x, y - 0.02, z, Vector2(size, size), rng.randf() * TAU,

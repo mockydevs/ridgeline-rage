@@ -62,7 +62,7 @@ var weather: RideWeather ## null where another session has the world
 var ambience: WorldAmbience
 var jobs: RideJobs ## people with something to be carried; null in a race
 var story := StoryBook.new() ## what has been seen and heard on the way
-var park: ParkDress ## null outside the national parks
+var park: ParkDress ## null where no wild animals live
 var tracker: TrailTracker ## progress down the trail; null on a map without one
 var race: RivalRace ## null in a free ride
 var race_seed: int = RivalRace.SEED ## set before the race is made: the luck of its riders
@@ -233,7 +233,7 @@ func _ready() -> void:
 		TimeOfDay.apply(map.node, start_time)
 		park = ParkDress.put_on(map)
 		if park != null:
-			park.life.watch = _seen_by_animals
+			park.watch(_seen_by_animals)
 			park.life.strikes.connect(_mauled)
 	player_input = PlayerInput.new()
 	add_child(player_input)
