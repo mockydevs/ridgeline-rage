@@ -56,3 +56,31 @@ func test_pulling_from_side_to_side_frees() -> void:
 	check(l.walker.is_physics_processing() and not l.walker.held, "swims by itself again")
 	check(l.walker.global_basis.y.y > 0.99, "upright again")
 	l.free()
+
+
+func test_far_beasts_rest_cheaply_and_wake_at_once() -> void:
+	var water := Node3D.new()
+	tree.root.add_child(water)
+	var camera := Camera3D.new()
+	water.add_child(camera)
+	camera.make_current()
+	var beast := Beast.new()
+	water.add_child(beast)
+	beast.setup(&"hippo", Vector3(200.0, 0.0, 0.0), 30.0, 5)
+	beast.set_physics_process(false)
+	var moved: int = 0
+	var gone: float = 0.0
+	for n: int in 2400:
+		var was: Vector3 = beast.position
+		beast._physics_process(1.0 / 120.0)
+		moved += int(beast.position != was)
+		gone += beast.position.distance_to(was)
+	check(gone > 1.0 and gone < 11.0 and moved < 300, "swims %.1f m in 20 s, in %d of 2400 ticks" % [gone, moved])
+	var swimmer := Node3D.new()
+	water.add_child(swimmer)
+	swimmer.global_position = beast.global_position + Vector3(15.0, 0.0, 0.0)
+	beast.swimmer = swimmer
+	for n: int in 12:
+		beast._physics_process(1.0 / 120.0)
+	check(beast.state == Beast.State.WARN and beast._pause() == 1, "notices a swimmer within a tenth of a second")
+	water.free()

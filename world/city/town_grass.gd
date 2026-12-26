@@ -88,7 +88,7 @@ func tufts_of(cell: Vector2i) -> Array:
 		var luck: float = chance.randf()
 		var clear: float = _map.street_clearance(Vector3(at.x, 0.0, at.y))
 		# Worn thin where people walk.
-		if luck < (clear - 1.2) / 4.0 and _yards.is_free(at, 0.5, -1, true) and not _yards._in_yard(at) and not _before_shop(at, fronts) and not _is_excluded(at):
+		if luck < (clear - 1.2) / 4.0 and not _map._on_pier(Vector3(at.x, 0.0, at.y)) and _yards.is_free(at, 0.5, -1, true) and not _yards._in_yard(at) and not _before_shop(at, fronts) and not _is_excluded(at):
 			var stands := Basis(Vector3.UP, turn).scaled(Vector3.ONE * size)
 			(lists[n % 2] as Array).append(Transform3D(stands, Vector3(at.x, _map.ground_at(at) - 0.02, at.y)))
 	return lists
