@@ -728,10 +728,13 @@ func _show_keys() -> void:
 func _first_spot() -> Transform3D:
 	if _map == null:
 		return Transform3D.IDENTITY
-	var at: Vector3 = _stall * (MarketStall.COUNTER + Vector3(-0.75, 0.0, -0.05))
-	var turn: Basis = _stall.basis
 	if save.is_won("eat_first"):
 		return _drop_spot()
+	# At the end of the stall that one comes past from the tables, not across the counter from them.
+	var tables: Vector3 = EatingPlace.ALL[_map.id]["at"]
+	var side: float = signf((_stall.affine_inverse() * tables).x)
+	var at: Vector3 = _stall * Vector3(side * 1.75, 0.0, -0.3)
+	var turn: Basis = _stall.basis
 	at.y = _map.height_at(_map.to_global(at))
 	return Transform3D(turn, at)
 
