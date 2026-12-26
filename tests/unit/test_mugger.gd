@@ -170,3 +170,40 @@ func test_the_whole_robbery_in_the_town() -> void:
 	town.settle()
 	check(town.mugger == null and town._robs == -1, "it goes on after it has ended")
 	lake.free()
+
+
+## What he does in his own step can end the robbery: the police come, or the player goes down. And while
+## a mission holds the town off, nobody starts or goes on.
+func test_gone_within_his_own_step_and_held_off_by_a_mission() -> void:
+	var lake := LakeSession.new()
+	lake.sampling = false
+	tree.root.add_child(lake)
+	await physics_steps(60)
+	var town: TownLife = lake.town
+	var n: int = -1
+	for i: int in town.people.size():
+		if town._at[i] >= 0 and town.stall_of(i) < 0:
+			n = i
+	town.reactions[n].temper = 0.8
+	var there: Vector3 = town.people[n].global_position + town.people[n].global_basis.z * 2.5
+	there.y = lake.map.height_at(there) + 0.1
+	lake.walker.place(there, Vector3.FORWARD)
+	lake.money = 200
+	town.mug(n)
+	town.mugger._until = 0.2
+	town.mugger.shouts.connect(func(_words: String) -> void: town.settle())
+	for i: int in 60 * 20:
+		await tree.process_frame
+		if town.mugger == null:
+			break
+	check(town.mugger == null and town._robs == -1, "he is still there")
+	town.mug(n)
+	town.story_holds = true
+	for i: int in 4:
+		town._live(n, 1.0 / 60.0, there)
+	check(town.mugger == null, "comes all the same")
+	town.risk = 1000.0
+	town._calm_for = 0.0
+	town._tempt(1.0)
+	check(town._robs == -1, "a new one begins")
+	lake.free()

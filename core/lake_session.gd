@@ -177,6 +177,7 @@ var _pause_menu: RideSession.PauseMenu
 var weather: RideWeather
 var ambience: WorldAmbience
 var story := StoryBook.new() ## the roadbook
+var chapter := StoryScene.new() ## the story mission of this map
 var _air_left: float = 0.0
 var _night_button: CheckButton
 var _blood_button: CheckButton
@@ -195,6 +196,8 @@ func _ready() -> void:
 	add_child(_camera)
 	_camera.make_current()
 	_build_overlay()
+	add_child(chapter)
+	chapter.setup(self)
 	walker = Walker.new()
 	add_child(walker)
 	walker.setup(plays + outfit)
@@ -365,10 +368,12 @@ func _load_place(id: StringName) -> void:
 	var door: Vector3 = club_door().origin
 	yards.open_market(way, PackedVector3Array([Vector3(door.x - CLUB_FACES.x * 8.0, door.z - CLUB_FACES.z * 8.0, 15.0)] if id == CLUB_AT else []))
 	_load_pier(id, yards)
+	chapter.enter(map, id, yards)
 	_leave_beach()
 	town = TownLife.new()
 	map.add_child(town)
 	town.setup(map, yards.posts)
+	chapter.join(town)
 	town.player = walker
 	town.hits_back.connect(_hit_back)
 	police = Police.new()
@@ -460,7 +465,7 @@ func _load_place(id: StringName) -> void:
 	folk = Townsfolk.new()
 	EatingPlace.put_on(map, id)
 	add_child(folk)
-	var company: Array[Townsfolk.Spot] = _standing_spots()
+	var company: Array[Townsfolk.Spot] = chapter.clear_spots(_standing_spots())
 	var at := PackedVector3Array()
 	for spot: Townsfolk.Spot in company:
 		at.append(spot.at)
@@ -915,6 +920,9 @@ func _keep() -> void:
 func offer() -> Array:
 	if holder != null:
 		return []
+	var asked: Array = chapter.offer()
+	if not asked.is_empty() or chapter.carrying():
+		return asked
 	match mode:
 		Mode.WALK:
 			var at: Vector3 = walker.global_position
@@ -1015,6 +1023,8 @@ func act() -> void:
 	if now.is_empty():
 		return
 	match now[0]:
+		ChapterRunner.OFFER:
+			chapter.act()
 		&"drive":
 			_board_hire()
 		&"taxi":
@@ -1735,7 +1745,7 @@ func _physics_process(delta: float) -> void:
 	life.watch(walker if in_the_water() and not vitals.is_down() else null, hire if mode == Mode.DRIVE else null)
 	if _go_on_shooting(delta):
 		wish.hit = false
-	if wish.hit:
+	if wish.hit and not chapter.sits():
 		strike()
 	if wish.grab:
 		snatch()
@@ -1745,7 +1755,9 @@ func _physics_process(delta: float) -> void:
 		Snack.stop(walker.person)
 	match mode:
 		Mode.TALK:
-			if trade != null:
+			if chapter.talking():
+				chapter.go_on_talking(delta)
+			elif trade != null:
 				_go_on_trading(delta)
 			else:
 				_go_on_talking(delta)
@@ -2480,6 +2492,8 @@ func _process(delta: float) -> void:
 
 
 func _place_camera(delta: float) -> void:
+	if chapter.frames(_camera, delta):
+		return
 	var on: Vector3
 	var back: float = 3.4
 	var lens: float = 68.0
