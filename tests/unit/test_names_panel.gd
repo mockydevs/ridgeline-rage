@@ -154,6 +154,8 @@ func test_cancel_defaults_and_bad_input() -> void:
 	panel.rows[1].fields[&"last"].text = " %% "
 	panel.rows[1].fields[&"nickname"].text = ""
 	panel.rows[2].fields[&"last"].text = "Zuhura"
+	# The names were drawn by lot, and Otieno is among them: this rival must not have it too.
+	panel.rows[3].fields[&"last"].text = "Baraka"
 	_press(game, panel.apply_button)
 	await tree.process_frame
 	var names: CastNames = game.profile.names
