@@ -76,6 +76,7 @@ class Passer:
 
 var ways: Array[PackedVector3Array] = [] ## the middle of each pavement, with the height of the ground
 var walkers: Array[Passer] = []
+var _tables: EatingPlace ## whose people count among those there may be at a time
 var share: float = 1.0 ## of MOST; fewer at night
 var around: Commotion ## what the real ones mind
 var player: Walker
@@ -119,6 +120,7 @@ func setup(map: CityMap, yards: TownYards) -> void:
 				_walkway(street, side, yards, things)
 	_pier_from = ways.size()
 	_goods = map.get_node_or_null(^"PierGoods") as PierGoods
+	_tables = map.get_node_or_null(^"EatingPlace") as EatingPlace
 	for ring: PackedVector2Array in map._piers:
 		_along_pier(ring)
 	for slot: int in LOOKS.size() * 2:
@@ -260,7 +262,7 @@ func _pier_room(at: Vector3, margin: float) -> bool:
 	for step: Vector3 in [Vector3.LEFT, Vector3.RIGHT, Vector3.FORWARD, Vector3.BACK]:
 		if _map.water_depth(_map.to_global(at + step * (margin + 0.6))) > 0.0:
 			return false
-	if _goods != null and not _goods.is_free(at, margin):
+	if _goods != null and not _goods.is_free(at, margin) or EatingPlace.takes(_map.id, _map.to_global(at), margin):
 		return false
 	if not _map._on_pier(at):
 		return _yards._is_open(Vector2(at.x, at.z), margin * 0.5, true)
@@ -469,6 +471,8 @@ func _process(delta: float) -> void:
 		_again = AGAIN
 	_frame += 1
 	var persons: int = _used.size() - _used.count(-1)
+	if is_instance_valid(_tables):
+		persons += _tables.shown()
 	if persons != ENOUGH:
 		_reach = move_toward(_reach, NEARBY if persons > ENOUGH else REAL, 5.0 * delta)
 	var now: int = _frame % TURNS
