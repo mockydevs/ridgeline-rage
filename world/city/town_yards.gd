@@ -19,6 +19,7 @@ const BOARDS: String = "res://assets/signs/shop_signs.png"
 var plants: PlantField
 var stalls: Array[Transform3D] = []
 var posts: Array[Dictionary] = [] ## places for people, see TownLife
+var door_steps: Dictionary = {} ## house index -> number of built steps
 var _fronts: Array[Array] = [] # of shops: a, b, out, reach, floor, house
 var _trunks: Dictionary = {} # Vector2i -> PackedVector2Array
 var _map: CityMap
@@ -356,7 +357,9 @@ func trading_fronts() -> Array[Array]:
 ## A painted board over the shutters, and for some shops a veranda of iron sheets on posts.
 func _shop(sheets: SurfaceTool, stone: SurfaceTool, boards: SurfaceTool, index: int) -> void:
 	var ring: PackedVector2Array = _rings[index]
-	var i: int = _map.front_of(index)
+	var i: int = _map.shop_side(index)
+	if i < 0:
+		return
 	var a: Vector2 = ring[i]
 	var b: Vector2 = ring[(i + 1) % ring.size()]
 	var long: float = a.distance_to(b)
@@ -371,6 +374,12 @@ func _shop(sheets: SurfaceTool, stone: SurfaceTool, boards: SurfaceTool, index: 
 	for n: int in ceili(long / 2.0) + 1:
 		if roofed and not is_free(a.lerp(b, n / ceilf(long / 2.0)) + out * (reach + 0.1), 0.15, index):
 			roofed = false
+	var built_steps: int = 0
+	if roofed:
+		var mid: Vector2 = (a + b) * 0.5
+		var veranda_drop: float = inside - _surface_y(mid + out * (reach + 0.6))
+		if veranda_drop < -0.35 or veranda_drop > 1.2 or (veranda_drop > 0.35 and not _map._steps_fit(mid, out, reach, inside, index)):
+			roofed = false
 	if roofed:
 		sheets.set_color(CityMap.SHEETS[_random.randi() % CityMap.SHEETS.size()])
 		CityMap.slope(sheets, [_at(b + out * reach, inside + 2.62), _at(a + out * reach, inside + 2.62), _at(a, inside + 3.02), _at(b, inside + 3.02)])
@@ -378,7 +387,12 @@ func _shop(sheets: SurfaceTool, stone: SurfaceTool, boards: SurfaceTool, index: 
 			var at: Vector2 = a + along * lerpf(0.08, long - 0.08, float(n) / bays) + out * (reach - 0.12)
 			_post(stone, at, 0.0, 0.045, Color(0.30, 0.22, 0.16, 0.0), inside + 2.63)
 		_block(stone, a, b, out, 0.0, reach, inside)
-		_steps(stone, a, b, out, reach, inside, index)
+		built_steps = _steps(stone, a, b, out, reach, inside, index)
+	else:
+		var wall_drop: float = inside - _surface_y((a + b) * 0.5 + out * 0.6)
+		if wall_drop > 0.35:
+			built_steps = _steps(stone, a, b, out, 0.0, inside, index)
+	door_steps[index] = built_steps
 	_fronts.append([a, b, out, reach if roofed else 0.0, inside, index])
 	var wide: float = (long - 0.8) / bays
 	var stands: Vector2 = out * ((reach + 0.03) if roofed else 0.07)
@@ -516,17 +530,31 @@ func _block(tool: SurfaceTool, a: Vector2, b: Vector2, out: Vector2, near: float
 	_flat(tool, ring, top)
 
 
+## Height of the surface (ground or raised pavement kerb) at a map-local 2D point.
+func _surface_y(at: Vector2) -> float:
+	return _map.ground_at(at) + (CityMap.KERB if _map.on_pavement(_map.to_global(Vector3(at.x, 0.0, at.y))) else 0.0)
+
+
 ## Steps down to the ground in front of the middle, as many as it takes and there is room for.
-func _steps(tool: SurfaceTool, a: Vector2, b: Vector2, out: Vector2, reach: float, inside: float, own: int) -> void:
+func _steps(tool: SurfaceTool, a: Vector2, b: Vector2, out: Vector2, reach: float, inside: float, own: int) -> int:
 	var middle: Vector2 = (a + b) * 0.5
 	var half: Vector2 = (b - a).normalized() * minf(a.distance_to(b) * 0.4, 1.3)
+	var built: int = 0
 	for n: int in range(1, 13):
 		var far: float = reach + 0.3 * n
 		var top: float = inside - 0.18 * n
-		var ground: float = maxf(_map.ground_at(middle - half + out * far), _map.ground_at(middle + half + out * far))
-		if top < ground or not is_free(middle + out * far, 0.1, own):
-			return
+		var ahead: Vector2 = middle + out * far
+		var ground: float = _surface_y(ahead)
+		if top <= ground + 0.02:
+			break
+		if absf(ahead.x) > _half - 4.0 or absf(ahead.y) > _half - 4.0 or _map.ground_at(ahead) < 0.35:
+			break
+		# Steps may sit on the back of a pavement, never in the road or inside another building.
+		if _map.road_clearance(Vector3(ahead.x, 0.0, ahead.y)) < 0.45 or house_at(ahead, own) >= 0:
+			break
 		_block(tool, middle - half, middle + half, out, far - 0.3, far, top)
+		built = n
+	return built
 
 
 static func _at(at: Vector2, high: float) -> Vector3:
