@@ -62,6 +62,10 @@ const GONE_BUSY: float = 700.0 ## m: a busy road is filled from further off, so 
 const AWAY_SKIPPED: float = 0.85 ## of the far places in lanes leading away from the player are passed over
 const AWAY_SKIPPED_BUSY: float = 0.3 ## fewer on a busy road: there is somebody to catch up with
 const CRAWLERS: Array[StringName] = [&"lorry", &"tractor", &"coach", &"bus"]
+const FLASH_SECONDS: float = 0.7 ## for two flashes
+const FLASHES_AT: float = 70.0 ## m from somebody coming the wrong way
+const HELD_AT: float = 22.0 ## m behind somebody who holds it up,
+const HELD_BY: float = 4.0 ## m/s or more
 const CRAWL: float = 9.5 ## m/s under which one of them shows its hazard lamps uphill
 const TIGHT: float = 9.0 ## m radius of a bend that a boda and something bigger do not take side by side
 const PASSED: float = 220.0 ## m behind everybody at which a busy road lets go of what was passed
@@ -835,6 +839,10 @@ func _think(v: TrafficVehicle, since: float) -> void:
 			a = minf(a, response)
 			if response < -3.5 and v.horn_wait <= 0.0 and v.speed > 3.0:
 				_sound(v, 0.7)
+			if v.flash_wait <= 0.0 and v.speed > 3.0 and (block.speed < -3.0 and room < FLASHES_AT
+					or block.speed > 2.0 and room < HELD_AT and wanted > block.speed + HELD_BY):
+				v.flash = FLASH_SECONDS
+				v.flash_wait = _rng.randf_range(7.0, 14.0)
 			if block.speed < 0.5 and room < obstacle_room:
 				obstacle_room = room
 				obstacle = [centre + block.half, block.lateral, block.width * 2.0]
@@ -1323,6 +1331,8 @@ func _drive(v: TrafficVehicle, dt: float) -> void:
 	v.braking = v.accel < -0.9 or (v.speed < 0.3 and v.stopping <= 0.0)
 	v.halt = maxf(v.halt - dt, 0.0)
 	v.horn = maxf(v.horn - dt, 0.0)
+	v.flash = maxf(v.flash - dt, 0.0)
+	v.flash_wait -= dt
 	v.standing = v.standing + dt if v.speed < 0.2 else 0.0
 	v.odometer += ds
 	if v.stop_at > 0.0:

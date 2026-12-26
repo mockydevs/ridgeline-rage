@@ -526,7 +526,9 @@ func show_vehicle(v: TrafficVehicle, distance: float, shift: Vector3, delta: flo
 	if _trailer != null:
 		_trailer.transform = Transform3D(v.trailer_basis, v.trailer_position + shift)
 	if _headlights != null:
-		_headlights.visible = lamps_on(v.kind) and v.down < 0.0 and v.stage == 0
+		var up: bool = Headlights.flash_up(v.flash)
+		_headlights.visible = (lamps_on(v.kind) or up) and v.down < 0.0 and v.stage == 0
+		_headlights.flash(up)
 	var blink: bool = fmod(_time, 0.8) < 0.4
 	if v.kind.group == &"boda":
 		_show_boda(v, distance, blink, delta)
