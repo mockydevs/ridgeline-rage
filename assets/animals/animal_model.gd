@@ -1,8 +1,9 @@
 class_name AnimalModel
 extends RefCounted
 ## Puts a built animal (assets/animals/<kind>.glb, see source/build.py) into its coat: one material for
-## all four detail levels, each shown over its own range of distance, and every clip looping. A kind in
-## FUR also wears, on its near level, shells of short hair and wet eyes drawn over that material.
+## all four detail levels, each shown over its own range of distance, and every clip looping
+## but those its build says play `once`. A kind in FUR also wears, on its near level, shells of short
+## hair and wet eyes drawn over that material.
 
 const DIR: String = "res://assets/animals"
 ## Metres from the camera at which the near, middle, far and very far levels end.
@@ -20,6 +21,7 @@ const FUR: Dictionary = {
 	"zebra": {"length": 0.020, "cell": 0.001, "lie": 0.75, "shells": 8, "eyes": false},
 	"giraffe": {"length": 0.022, "cell": 0.001, "lie": 0.75, "shells": 8, "eyes": false},
 	"buffalo": {"length": 0.030, "cell": 0.0012, "lie": 0.82, "shells": 6, "eyes": false},
+	"warthog": {"length": 0.022, "cell": 0.0019, "lie": 0.74, "shells": 5, "eyes": false},
 }
 
 ## Metres from the camera by which each third of the shells has faded out (the last: all of them).
@@ -202,10 +204,12 @@ static func dress(model: Node3D, kind: String, coat: int, use: Material = null) 
 			thinner.kind = kind
 			thinner.coat = coat
 			model.add_child(thinner)
+	var clips: Dictionary = info(kind)["clips"]
 	for node: Node in model.find_children("*", "AnimationPlayer", true, false):
 		var player := node as AnimationPlayer
 		for clip: StringName in player.get_animation_list():
-			player.get_animation(clip).loop_mode = Animation.LOOP_LINEAR
+			var once: bool = clips.has(String(clip)) and bool(clips[String(clip)].get("once", false))
+			player.get_animation(clip).loop_mode = Animation.LOOP_NONE if once else Animation.LOOP_LINEAR
 
 
 static func make(kind: String = "zebra", coat: int = 0) -> Node3D:
