@@ -52,9 +52,14 @@ const BODA_LET_BY: float = 35.0 ## m behind within which something faster is let
 const PATIENCE: float = 8.0 ## s a driver in a town waits before looking for another way
 const KNOCK: float = 2.5 ## m/s of difference at which a bike knocks a boda over
 
-## 0 to 1; at 0 there is nothing on the roads and nothing is done.
+## How full the roads are, for the player to choose: times DENSITY.
+const LEVELS: Dictionary = {&"quiet": 0.45, &"normal": 1.0, &"busy": 3.6}
+const LIMIT: int = 24 ## vehicles at once at the usual amount
+const LIMIT_BUSY: int = 56
+
+## 1 is the usual; at 0 there is nothing on the roads and nothing is done.
 var amount: float = 1.0
-var limit: int = 24
+var limit: int = LIMIT
 ## How far off vehicles are taken away and may come in sight, m. A town has them close by.
 var gone: float = GONE
 var appear: float = APPEAR
@@ -127,6 +132,7 @@ static func for_map(map: RideMap, share: float = 1.0, seed_value: int = 1, race:
 	var traffic := Traffic.new()
 	traffic.name = "Traffic"
 	traffic.amount = share
+	traffic.limit = clampi(roundi(LIMIT * share), LIMIT, LIMIT_BUSY)
 	# Bound to the map's node: a Callable would not keep the RideMap itself alive.
 	traffic.racing = race
 	var lines: Array[Curve3D] = [map.trail()]

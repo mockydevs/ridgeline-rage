@@ -9,6 +9,7 @@ signal garage_requested
 signal quit_requested ## unheard when the session runs alone, which then quits by itself
 signal menu_requested ## back to the start screen; the pause menu offers it only when heard
 
+const BIKE_HALF := Vector2(0.42, 1.05) ## m: half of what a bike and its rider take up on the road
 const SAFE_SAMPLE_SECONDS: float = 0.25 ## how often an upright, grounded spot is remembered
 const SAFE_HISTORY: int = 80 ## samples kept: 20 s
 const SAFE_AGE: float = 1.0 ## a respawn spot must be at least this long before the crash
@@ -73,6 +74,8 @@ var _park: Node3D: ## the map's node
 		return map.node
 var _race_hud: RaceHud
 var _traffic: Traffic ## the road vehicles, or null
+var traffic_share: float = 1.0 ## of a free ride; a race has fewer
+var points: RoadPoints ## for riding well through traffic; null in a race and on a map without roads
 var _stuck_count: int = 0
 var _respawned_at: float = -INF ## progress of the last respawn on the trail
 var _visual: BikeVisual
@@ -254,10 +257,17 @@ func _ready() -> void:
 			_flash("New page in your roadbook: “%s”" % page)
 		jobs = RideJobs.new(self, story)
 		add_child(jobs)
-	var traffic: Traffic = Traffic.for_map(map, 0.5 if start_mode == &"race" else 1.0, 1, start_mode == &"race")
+	var traffic: Traffic = Traffic.for_map(map, 0.5 if start_mode == &"race" else traffic_share, 1, start_mode == &"race")
 	if traffic != null:
 		add_child(traffic)
 		_traffic = traffic
+		if start_mode != &"race":
+			points = RoadPoints.new(traffic)
+			points.name = "Points"
+			add_child(points)
+			if profile != null:
+				points.best = profile.best_run
+				points.banked.connect(func(_gained: int) -> void: profile.best_run = maxi(profile.best_run, points.best))
 		if race != null:
 			race.traffic = traffic
 
@@ -530,6 +540,10 @@ func _physics_process(delta: float) -> void:
 		return
 	if shooting != null and shooting.armed():
 		shooting.give_back()
+	if points != null:
+		if bike.is_crashed:
+			points.lose()
+		points.step(delta, bike.global_transform, bike.linear_velocity, BIKE_HALF, bike.body_contacts > 0, false)
 	_pose_previous = _pose_current
 	_pose_current = _pose_now()
 	# Sampled once, before this step's integration reads it.
@@ -840,6 +854,8 @@ func arrive(at: Vector3, heading: Vector3) -> void:
 
 ## Resets the bike to target and starts a fresh history, so no later respawn jumps back over it.
 func _place(target: Transform3D) -> void:
+	if points != null:
+		points.forget()
 	_let_go_of_bike()
 	bike.reset_to(target)
 	_spots.clear()

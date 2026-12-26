@@ -27,6 +27,8 @@ var time: StringName = TimeOfDay.DAY
 ## What to travel in: MOTORBIKE, or the id of a car.
 var vehicle: StringName = MOTORBIKE
 var car_view: int = 0 ## DriveSession.View last chosen
+var traffic: StringName = &"busy" ## one of Traffic.LEVELS
+var best_run: int = 0 ## RoadPoints
 var place: StringName = &"" ## where in the open world the player was last; empty before the first journey
 var has_ridden_choice: bool = false ## false until a map has been chosen: a menu then offers its own
 ## Where this profile was loaded from. Empty for one made in code, which screens then do not save.
@@ -92,6 +94,8 @@ func _to_data() -> Dictionary:
 		data["time"] = String(time)
 		data["vehicle"] = String(vehicle)
 		data["car_view"] = car_view
+		data["traffic"] = String(traffic)
+		data["best_run"] = best_run
 	return data
 
 
@@ -133,6 +137,12 @@ func _apply(data: Dictionary) -> void:
 	var seen: Variant = data.get("car_view")
 	if (seen is float or seen is int) and seen >= 0 and seen < DriveSession.View.size() and seen == floorf(seen):
 		car_view = int(seen)
+	var full: Variant = data.get("traffic")
+	if full is String and full.length() <= MAX_TEXT and Traffic.LEVELS.has(StringName(full)):
+		traffic = StringName(full)
+	var run: Variant = data.get("best_run")
+	if (run is float or run is int) and run >= 0 and run < 1.0e9:
+		best_run = int(run)
 	var looks: Variant = data.get("rider")
 	if looks is Dictionary:
 		rider = _clean(looks, 0)
