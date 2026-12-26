@@ -61,6 +61,7 @@ class Passer:
 	var real: int = -1 ## which of _pool they are now
 	var late: float = 0.0
 	var plain: bool = false
+	var hidden: bool = false ## nobody could see them at their last turn
 	var off := Vector3.ZERO ## m from where the way has them
 	var face: float = INF
 	var at := Vector3.ZERO
@@ -493,6 +494,12 @@ func _process(delta: float) -> void:
 		if walker.plain and not turn:
 			walker.late += delta
 			continue
+		if walker.hidden and walker.late < 0.25:
+			# Nobody sees them, unless whoever looks has just turned round.
+			var there: Vector3 = walker.at - eye
+			if there.dot(sees) < 0.0 and there.length_squared() > 400.0:
+				walker.late += delta
+				continue
 		if _troubled > 0.0:
 			_turn_back(walker)
 		_go(walker, walker.late + delta)
@@ -515,8 +522,10 @@ func _process(delta: float) -> void:
 			# Behind the viewer only those close by, for their shadows.
 			if away > 8.0 and (at - eye).dot(sees) < away * 0.35:
 				walker.plain = true
+				walker.hidden = true
 				continue
 			walker.plain = level == 1
+		walker.hidden = false
 		var many: MultiMesh = _drawn[look][level * 2]
 		var number: int = counts[look][level]
 		counts[look][level] += 1
