@@ -37,6 +37,11 @@ var alert: float = 0.0 ## 0 to 1: knees bent, ready to jump
 var acts: Callable ## (turn: see BodyLife.shape): lets somebody else have a last word on the pose
 var ground: Callable ## (Vector3) -> m, in the world; unset, the floor is flat
 var close: bool = true ## near enough to see the feet
+var near: bool = true: ## near enough to see fingers
+	set(value):
+		if value and not near:
+			hands.forget()
+		near = value
 var life := BodyLife.new() ## breath, weight and what swings
 var hands := HandLife.new()
 var pastime := Pastime.new() ## what somebody does who only stands about, if they are allowed to
@@ -184,7 +189,7 @@ func step(delta: float) -> void:
 	else:
 		_held = [false, false]
 		_twist.fill(0.0)
-	if close:
+	if close and near:
 		_move_hands(pose, delta)
 	for i: int in _moved:
 		_skeleton.set_bone_pose(i, pose[i])

@@ -31,6 +31,7 @@ const PLACES: Array[Vector3] = [
 const SITS: int = 11 ## the last ones
 const STOOLS: int = 3 ## of these, the last ones, on the stools of the bar
 const HEARD: float = 130.0 ## m
+const DANCES: float = 80.0 ## m to which they move; further off they keep still
 const SEEN: float = 150.0 ## m to which the guests are there
 
 const DECKING: String = "
@@ -245,11 +246,9 @@ func _process(delta: float) -> void:
 ## Whoever is well outside the picture keeps still until somebody looks.
 func _rest_unseen(camera: Camera3D) -> void:
 	var eye: Vector3 = camera.global_position
-	var ahead: Vector3 = -camera.global_basis.z
 	for person: Person in folk.people:
 		var off: Vector3 = person.global_position + Vector3.UP - eye
-		var away: float = off.length()
-		var seen: bool = away < 4.0 or off.dot(ahead) > away * 0.3
+		var seen: bool = _far < DANCES and (off.length_squared() < 16.0 or Sight.covers(camera, person.global_position + Vector3.UP * 0.9, 2.5))
 		var wanted: Node.ProcessMode = Node.PROCESS_MODE_INHERIT if seen else Node.PROCESS_MODE_DISABLED
 		if person.process_mode != wanted:
 			person.process_mode = wanted
