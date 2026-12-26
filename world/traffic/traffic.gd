@@ -61,6 +61,7 @@ const SIDE_ROADS_MOST: float = 1.5 ## a busy highway does not fill the tracks be
 const GONE_BUSY: float = 700.0 ## m: a busy road is filled from further off, so that it is full on arrival
 const AWAY_SKIPPED: float = 0.85 ## of the far places in lanes leading away from the player are passed over
 const AWAY_SKIPPED_BUSY: float = 0.3 ## fewer on a busy road: there is somebody to catch up with
+const TIGHT: float = 9.0 ## m radius of a bend that a boda and something bigger do not take side by side
 const PASSED: float = 220.0 ## m behind everybody at which a busy road lets go of what was passed
 
 ## 1 is the usual; at 0 there is nothing on the roads and nothing is done.
@@ -734,6 +735,7 @@ func _think(v: TrafficVehicle, since: float) -> void:
 	var lane: RoadNet.Lane = net.lanes[v.route[0]]
 	var look: float = maxf(70.0, v.speed * v.speed / 4.0 + 30.0)
 	var wanted: float = INF
+	var tight: bool = false
 	for ahead: float in [0.0, 7.0, 15.0, 25.0, 38.0, 55.0, 75.0]:
 		var index: int = 0
 		var at: float = v.s + ahead
@@ -741,6 +743,7 @@ func _think(v: TrafficVehicle, since: float) -> void:
 			at -= net.lanes[v.route[index]].length
 			index += 1
 		var there: RoadNet.Lane = net.lanes[v.route[index]]
+		tight = tight or ahead <= 25.0 and there.radius_at(at) < TIGHT
 		var bend: float = TrafficDriver.wanted(kind, there.kind, there.radius_at(at), there.grade_at(at))
 		wanted = minf(wanted, sqrt(bend * bend + 2.4 * ahead))
 	wanted = maxf(wanted * v.eagerness, 2.5)
@@ -778,11 +781,18 @@ func _think(v: TrafficVehicle, since: float) -> void:
 				var shift: float = span[2] + (kind.width + span[3]) * 0.5 + 0.35
 				if shift > 0.0 and shift <= (lane.offset + 0.7 if v.siren else SWERVE):
 					wide = maxf(wide, shift)
+			# Into a tight bend one after the other: who has his nose behind falls back.
+			var in_file: bool = tight and (kind.group == &"boda") != (other.kind.group == &"boda") and lane_id != other.twin \
+					and other.speed > 0.5 and other.passing_left <= 0.0 and not passing
+			if in_file and offset + span[0] < v.front and offset + span[1] > -v.back:
+				if offset + span[1] > v.front and v.speed > maxf(other.speed - 2.5, 1.0):
+					a = minf(a, -2.5)
+				continue
 			if offset + (span[0] + span[1]) * 0.5 <= 0.0:
 				continue
 			var room: float = offset + span[0] - v.front
 			var lat: float = v.lateral if room < 1.5 else v.lateral_target
-			var clear: bool = absf(span[2] - lat) >= (kind.width + span[3]) * 0.5 + 0.25
+			var clear: bool = absf(span[2] - lat) >= (kind.width + span[3]) * 0.5 + 0.25 and not in_file
 			var still: bool = other.stopping > 0.0 or other.halt > 0.0
 			# A boda does not go by on the inside of anything: it stays behind what is ahead, gently
 			# if it is off to one side of it. Not for what is stopped or working its way round
