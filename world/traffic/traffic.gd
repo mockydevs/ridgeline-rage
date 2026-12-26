@@ -30,7 +30,7 @@ static var _known_stages: Dictionary = {} ## id of a town -> its stages, once fo
 ## How much the bodies are shaken on each kind of road.
 const ROUGH: Dictionary = {&"trunk": 1.0, &"primary": 1.0, &"high_street": 1.2, &"tertiary": 2.2, &"street": 1.8, &"alley": 4.0, &"unclassified": 4.5}
 const DENSITY: Dictionary = {&"trunk": 16.0, &"tertiary": 6.0, &"unclassified": 3.0,
-		&"high_street": 24.0, &"street": 9.0, &"alley": 4.0} ## per km of road
+		&"high_street": 42.0, &"street": 16.0, &"alley": 6.0} ## per km of road
 const SPAWN_EVERY: float = 20.0 ## m between the places a vehicle may start from
 const CRAB: float = 0.65 ## m sideways per m forward, at most
 const SWERVE: float = 0.8 ## m towards the verge at most, to clear somebody without stopping
@@ -78,6 +78,7 @@ var bush: Callable ## (at) -> 0 to 1, how much bush is there; unset where the ma
 var _rng := RandomNumberGenerator.new()
 var _taxi := RandomNumberGenerator.new() ## which arrivals are bodas: apart, so the rest are as they were
 var _bikes: Array[Node3D] = []
+var standing: PackedVector3Array = [] ## where people lie or stand in the road; nobody drives into them
 var _ragdolls: Array[Node3D] = []
 var _was: Dictionary = {} # bike instance id -> where it was last step
 var _occupants: Array[Array] = [] # by lane: the vehicles with any part on it
@@ -155,9 +156,9 @@ static func _for_city(city: CityMap, share: float, seed_value: int) -> Traffic:
 	var traffic := Traffic.new()
 	traffic.name = "Traffic"
 	traffic.amount = share
-	traffic.gone = 280.0
-	traffic.appear = 190.0
-	traffic.limit = 30
+	traffic.gone = 230.0
+	traffic.appear = 165.0
+	traffic.limit = 48
 	traffic.edge = city.extent().x * 0.5 - 40.0
 	traffic._town = city.id
 	traffic.setup(city.roads(), Callable(city, &"height_at"), seed_value)
@@ -640,6 +641,8 @@ func _find_blocks() -> void:
 		# A car is long enough for it to matter which way it stands across a lane.
 		_add_block(bike.global_position, velocity, half.x, half.y, bike.get_instance_id(),
 				-bike.global_basis.z if bike is Car else Vector3.ZERO)
+	for n: int in standing.size():
+		_add_block(standing[n], Vector3.ZERO, 0.6, 0.45, -1 - n)
 	for i: int in range(_ragdolls.size() - 1, -1, -1):
 		if not is_instance_valid(_ragdolls[i]) or not _ragdolls[i].is_inside_tree():
 			_ragdolls.remove_at(i)
@@ -826,10 +829,11 @@ func _keep_left(v: TrafficVehicle) -> void:
 			continue
 		var span: Array = _span(other, v.route[0])
 		if not span.is_empty() and span[1] > v.s - v.back - BODA_LET_BY and span[0] < v.s + v.front + 1.0:
-			v.lateral_target = BODA_ASIDE.get(lane.kind, -1.1)
+			var aside: float = BODA_ASIDE.get(lane.kind, -1.1)
 			# A trailer or a long body cuts in on a bend: right off on to the shoulder for one.
 			if other.trailer != null or other.kind.length > 7.0:
-				v.lateral_target -= 0.7
+				aside -= 0.7
+			_move_over(v, aside) # not back into what it is just going round
 			return
 	_move_over(v, v.home)
 

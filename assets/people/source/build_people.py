@@ -63,14 +63,16 @@ ORIGINS = {
     "woman6": {"african": 0.0, "caucasian": 0.25, "asian": 0.75}, "woman7": {"african": 0.55, "caucasian": 0.35, "asian": 0.10},
 }
 # Further shaping: targets of MakeHuman and how much of each.
-# Of a man who works out, by how much: a broad back and chest, round shoulders, strong arms, a firm waist.
+# Of a man who works out, by how much: a broad back and chest, round shoulders, strong arms, a firm waist,
+# and hips and legs that carry it: much of it only above the belt made them stand on a narrow base.
 def built(much, waist=0.3, chest=1.0):
-    shapes = {"torso/torso-vshape-incr": 0.75 * much, "torso/torso-muscle-pectoral-incr": 0.8 * much * chest, "torso/torso-muscle-dorsi-incr": 0.7 * much,
-              "torso/measure-shoulder-dist-incr": 0.35 * much, "torso/measure-waist-circ-decr": waist, "neck/measure-neck-circ-incr": 0.35 * much,
-              "stomach/stomach-tone-incr": 0.7 * much, "buttocks/buttocks-volume-incr": 0.2 * much}
+    shapes = {"torso/torso-vshape-incr": 0.40 * much, "torso/torso-muscle-pectoral-incr": 0.8 * much * chest, "torso/torso-muscle-dorsi-incr": 0.7 * much,
+              "torso/measure-shoulder-dist-incr": 0.25 * much, "torso/measure-waist-circ-decr": 0.45 * waist, "hip/hip-scale-horiz-incr": 0.22 + 0.20 * much, "neck/measure-neck-circ-incr": 0.35 * much,
+              "stomach/stomach-tone-incr": 0.7 * much, "buttocks/buttocks-volume-incr": 0.45 * much, "legs/measure-thigh-circ-incr": 0.30 + 0.20 * much, "legs/measure-calf-circ-incr": 0.30 + 0.20 * much,
+              "legs/measure-knee-circ-incr": 0.25}
     for side in "lr":
         shapes.update({"arms/%s-upperarm-muscle-incr" % side: 0.9 * much, "arms/%s-upperarm-shoulder-muscle-incr" % side: 0.8 * much,
-                       "arms/%s-lowerarm-muscle-incr" % side: 0.6 * much, "legs/%s-upperleg-muscle-incr" % side: 0.5 * much, "legs/%s-lowerleg-muscle-incr" % side: 0.4 * much})
+                       "arms/%s-lowerarm-muscle-incr" % side: 0.6 * much, "legs/%s-upperleg-muscle-incr" % side: 0.9 * much, "legs/%s-lowerleg-muscle-incr" % side: 0.8 * much})
     return shapes
 
 
