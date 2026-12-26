@@ -241,8 +241,10 @@ func _process(delta: float) -> void:
 	if _far > SEEN:
 		return
 	_rests -= delta
-	if camera != null and (_rests <= 0.0 or _turned(camera.global_transform)):
-		_rests = RESTS
+	var turned: bool = camera != null and _turned(camera.global_transform)
+	if camera != null and (_rests <= 0.0 or turned):
+		# Once more in the next frame: the edges of the picture may still be those from before the turn.
+		_rests = 0.0 if turned else RESTS
 		_rested_from = camera.global_transform
 		_rest_unseen(camera)
 	var hit: float = exp(-fposmod(_beats, 1.0) * 3.0)

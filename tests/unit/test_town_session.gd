@@ -361,6 +361,7 @@ func test_guests_out_of_sight_rest() -> void:
 	camera.look_at(at * Vector3(0.0, 1.7, 1.0))
 	beach.set_process(false)
 	beach._process(0.5)
+	beach._process(0.01)
 	var guest: Person = beach.folk.people[1]
 	check(not guest.can_process() and not beach.dancers[1].can_process(), "behind the camera: they and their dance rest")
 	guest.process_mode = Node.PROCESS_MODE_INHERIT
