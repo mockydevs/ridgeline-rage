@@ -142,9 +142,9 @@ func test_the_road_ahead_is_not_covered() -> void:
 ## sides; through the middle of each side window there is nothing.
 func test_the_side_windows_have_pillars_and_a_roof_edge_round_them() -> void:
 	# Points in the car's space, right side; the left is the mirror image.
+	# The saloon's are read off its body's own windows: see _frames_of.
 	var solid_at: Dictionary = {
-		&"saloon": [Vector3(0.74, 1.03, 0.375), Vector3(0.68, 1.12, 0.375), Vector3(0.62, 1.22, 0.375),
-				Vector3(0.57, 1.33, 0.05), Vector3(0.56, 1.34, 0.65)],
+		&"saloon": _frames_of(&"saloon"),
 		&"pickup": [Vector3(0.80, 1.34, -0.09), Vector3(0.77, 1.47, -0.09), Vector3(0.73, 1.60, -0.09),
 				Vector3(0.69, 1.72, -0.40), Vector3(0.69, 1.72, 0.30)],
 	}
@@ -159,6 +159,7 @@ func test_the_side_windows_have_pillars_and_a_roof_edge_round_them() -> void:
 		var solid: Array = _triangles(drive, ["Cabin", "Fittings", "Outer", "DoorCabin", "DoorFittings", "DoorOuter"])
 		for right: Vector3 in solid_at[id]:
 			for side: float in [1.0, -1.0]:
+				# The pickup's are mirrored; the saloon's were measured on the right side of the body.
 				var point := Vector3(right.x * side, right.y, right.z)
 				var far: float = _cast(solid, eye, (point - eye).normalized())
 				check_near(far, eye.distance_to(point), 0.12, "%s: nothing to see at %s" % [id, point])
@@ -168,6 +169,62 @@ func test_the_side_windows_have_pillars_and_a_roof_edge_round_them() -> void:
 			var far: float = _cast(shell, eye, (point - eye).normalized())
 			check(far > eye.distance_to(point) + 0.15, "%s: the window at %s is covered at %.2f m" % [id, point, far])
 		await _done(drive)
+
+
+## Points on the skin, right side, where the body has no glass though there is glass next to them: up
+## the pillar between the two side windows, and just above each window along the roof. The cabin,
+## built apart from the body, has to show something there.
+func _frames_of(id: StringName) -> Array:
+	var root: Node3D = (load("res://assets/vehicles/hero/%s.glb" % id) as PackedScene).instantiate()
+	var glass := PackedVector3Array()
+	var rest := PackedVector3Array()
+	for label: String in ["Body", "Door_FR"]:
+		var node := root.find_child(label, true, false) as MeshInstance3D
+		for s: int in node.mesh.get_surface_count():
+			var arrays: Array = node.mesh.surface_get_arrays(s)
+			var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+			for index: int in arrays[Mesh.ARRAY_INDEX]:
+				if node.mesh.surface_get_name(s) == "glass":
+					glass.append(node.transform * vertices[index])
+				else:
+					rest.append(node.transform * vertices[index])
+	root.free()
+	var panes := TriangleMesh.new()
+	panes.create_from_faces(glass)
+	var skin := TriangleMesh.new()
+	skin.create_from_faces(rest)
+	var out: Array = []
+	for height: float in [1.03, 1.12, 1.22]:
+		# Backwards along the side: front window, pillar, rear window.
+		var from: float = INF
+		var to: float = INF
+		var z: float = 0.0
+		while z < 0.8 and to == INF:
+			var pane: bool = _side(panes, skin, height, z).x > 0.5
+			if not pane and from == INF and _side(panes, skin, height, z - 0.005).x > 0.5:
+				from = z
+			elif pane and from != INF:
+				to = z
+			z += 0.005
+		check(to - from > 0.03 and to - from < 0.2, "%s: a pillar between the windows at %.2f m" % [id, height])
+		out.append(Vector3(_side(panes, skin, height, (from + to) * 0.5).y, height, (from + to) * 0.5))
+	for z: float in [0.05, 0.65]:
+		var top: float = 1.46
+		while top > 1.0 and _side(panes, skin, top, z).x < 0.5:
+			top -= 0.005
+		check(top > 1.2, "%s: a window below the roof at z %.2f" % [id, z])
+		out.append(Vector3(_side(panes, skin, top + 0.025, z).y, top + 0.025, z))
+	return out
+
+
+## What a level ray from the right meets first: (1 if glass, how far from the middle).
+func _side(panes: TriangleMesh, skin: TriangleMesh, y: float, z: float) -> Vector2:
+	var from := Vector3(2.0, y, z)
+	var pane: Dictionary = panes.intersect_ray(from, Vector3.LEFT)
+	var other: Dictionary = skin.intersect_ray(from, Vector3.LEFT)
+	var pane_x: float = (pane["position"] as Vector3).x if not pane.is_empty() else -INF
+	var other_x: float = (other["position"] as Vector3).x if not other.is_empty() else -INF
+	return Vector2(1.0 if pane_x > other_x else 0.0, maxf(pane_x, other_x))
 
 
 ## What is near the eye is built of closed solids: a hole in one would show as a broken shape.
