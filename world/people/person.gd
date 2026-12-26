@@ -43,7 +43,7 @@ const HAIRDOS: Dictionary = {"afro": "dense_curls", "puffs": "dense_curls", "box
 ## Hair as it grows is nearly black; these have theirs lighter.
 const TINTS: Dictionary = {"woman": Color(1.7, 1.55, 1.5), "woman3": Color(1.15, 1.05, 1.0), "woman5": Color(2.3, 1.4, 0.95), "woman6": Color(1.9, 1.55, 1.35), "woman7": Color(1.45, 1.2, 1.1), "man3": Color(1.25, 1.1, 1.0), "man5": Color(2.3, 2.15, 2.0),
 	"woman_c": Color(0.8, 0.77, 0.77), "woman3_c": Color(2.3, 1.35, 0.85), "woman5_c": Color(3.2, 0.8, 0.7)}
-const SMALL: Dictionary = {&"Teeth": 9.0, &"Lashes": 9.0, &"Eyes": 30.0} ## part -> m to which it is drawn
+const SMALL: Dictionary = {&"Teeth": 9.0, &"Lashes": 9.0, &"Eyes": 30.0, &"Brows": 30.0} ## part -> m to which it is drawn
 const NEAR: float = 10.0 ## m within which fingers, eyes and hair have a life of their own
 const ROUND: float = 1.6 ## m round the middle of somebody that must be out of the picture
 const TURNS: int = 8 ## poses a frame, of people who are not close by
@@ -80,6 +80,7 @@ var _skeleton: Skeleton3D
 var _posed: bool = false
 var _wet: float = 0.0
 var _sitter: Sitter ## how they sit, once they have
+var _shows: Dictionary = {} # move -> how much of it the face shows
 var _face: Dictionary = {} # move -> [[part, its key], ...]
 var _hurt: float = 0.0
 var _bloody: ShaderMaterial
@@ -255,6 +256,9 @@ func face(move: StringName, amount: float) -> void:
 			for key: int in part.get_blend_shape_count():
 				var called: StringName = part.mesh.get_blend_shape_name(key)
 				_face[called] = _face.get(called, []) + [[part, key]]
+	if _shows.get(move, INF) == amount:
+		return
+	_shows[move] = amount
 	for place: Array in _face.get(move, []):
 		(place[0] as MeshInstance3D).set_blend_shape_value(place[1], amount)
 
