@@ -481,6 +481,11 @@ func open_market(way: Vector3, keep: PackedVector3Array) -> void:
 		if clear:
 			_set_stall(at, (_landing - at).normalized(), -1, true)
 	_show_stalls(first)
+	var old: Node = get_node_or_null(^"StallStones")
+	if old != null:
+		remove_child(old)
+		old.free()
+	_show_stones()
 
 
 func _on_ground(at: Vector2) -> Vector3:
@@ -519,9 +524,13 @@ func _set_stall(at: Vector2, face: Vector2, own: int, landing: bool) -> void:
 	if high - low > 0.75:
 		return
 	var stones: Array[Transform3D] = []
-	var seat: float = _map.ground_at(at) if landing else _keep.stall_seat(ring, at, face, stones)
+	# The market at the landing is where the story begins: there it is stall by stall on stones, over
+	# whatever fall the ground has, and none is given up for it.
+	var seat: float = _keep.stall_seat(ring, at, face, stones, 0.75) if landing else _keep.stall_seat(ring, at, face, stones)
 	if is_nan(seat):
-		return
+		if not landing:
+			return
+		seat = _map.ground_at(at)
 	for cell: Vector2i in _cells_of(ring, 0.0):
 		if not _yards.has(cell):
 			_yards[cell] = []

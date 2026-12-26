@@ -410,6 +410,9 @@ func _physics_process(delta: float) -> void:
 	_fill_world(walker)
 	runner.purse = session.money
 	_dine()
+	if is_instance_valid(session.town):
+		# Nothing of the town breaks in on a meal, a clock, or somebody with both hands full.
+		session.town.story_holds = _sat or runner.state == ChapterRunner.State.ACTIVE and (runner.current().has("limit_s") or runner.holding != "")
 	var was: bool = runner.talking
 	var before: String = runner.step_id
 	runner.step(delta, _world)
