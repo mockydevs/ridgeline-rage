@@ -28,14 +28,13 @@ static func attach(view: CarView, car: Car) -> void:
 	for label: String in ["Gaps", "Gaps_Door"]:
 		var found := scene.find_child(label, true, false) as MeshInstance3D
 		gaps.append(found.mesh if found != null else null)
+	# The far levels of detail of a reshaped body, so that it does not change shape at a distance.
+	for label: String in ["Body_LOD1", "Body_LOD2"]:
+		var far := scene.find_child(label, true, false) as MeshInstance3D
+		if far != null:
+			_swap(view.find_child(label, true, false) as MeshInstance3D, far.mesh)
 	scene.free()
-	var overrides: Array[Material] = []
-	for i in body.mesh.get_surface_count():
-		assert(body.mesh.surface_get_material(i).resource_name == replacement.surface_get_material(i).resource_name)
-		overrides.append(body.get_surface_override_material(i))
-	body.mesh = replacement
-	for i in overrides.size():
-		body.set_surface_override_material(i, overrides[i])
+	_swap(body, replacement)
 	for lamp: MeshInstance3D in view._reverse:
 		var side := signf(lamp.position.x)
 		lamp.position = Vector3(side * 0.67, 0.904, 2.724) if pickup else Vector3(side * 0.47, 0.948, 2.351)
@@ -115,6 +114,18 @@ static func _gaps(parent: Node3D, mesh: Mesh, at: Vector3, paint: Color) -> void
 		strips.visibility_range_end = GAPS_DARK_TO if i == 0 else CarView.LOD_NEAR
 		strips.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		parent.add_child(strips)
+
+
+## Another mesh with the same surfaces in the same order, keeping CarView's materials on them.
+static func _swap(node: MeshInstance3D, mesh: Mesh) -> void:
+	assert(node.mesh.get_surface_count() == mesh.get_surface_count())
+	var overrides: Array[Material] = []
+	for i in node.mesh.get_surface_count():
+		assert(node.mesh.surface_get_material(i).resource_name == mesh.surface_get_material(i).resource_name)
+		overrides.append(node.get_surface_override_material(i))
+	node.mesh = mesh
+	for i in overrides.size():
+		node.set_surface_override_material(i, overrides[i])
 
 
 static func _mount(parent: Node3D, tool: SurfaceTool, material: Material, label: String) -> void:

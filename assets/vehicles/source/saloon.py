@@ -509,6 +509,73 @@ def shader():
     return shade
 
 
+# Far off, the same outline lofted coarsely: the rows of the close profile that are kept, and stations.
+FAR_LOFTS = (
+    ((3, 4, 8, 12, 14, 16, 18, 20, 23, 26, 29),
+     (-2.28, -2.23, -2.10, -1.88, -1.788, -1.70, -1.55, -1.41, -1.27, -1.12, -1.032, -0.93, -0.55, -0.18,
+      0.33, 0.43, 0.98, 1.032, 1.12, 1.27, 1.41, 1.55, 1.70, 1.788, 2.0, 2.2, 2.34, 2.41)),
+    ((3, 14, 16, 20, 29), (-2.28, -2.10, -1.74, -1.41, -0.95, -0.25, 0.40, 1.10, 1.60, 2.15, 2.41)),
+)
+
+
+def far_levels(mesh_type):
+    """The two far levels of detail, with the surfaces the traffic model's have: (lod1, lod2)."""
+    b = Saloon(dict(SALOON), 0)
+    b.build(mesh_type())
+    out = []
+    for level, (rows, stations) in enumerate(FAR_LOFTS, 1):
+        m = mesh_type()
+        window = ("trim", modern.sw("window")) if level == 1 else ("paint", modern.flat("gloss"))
+        black = ("trim", modern.flat("gloss")) if level == 1 else ("paint", modern.flat("gloss"))
+        paint = modern.look("paint")
+        rings = [b.ring(z) for z in stations]
+        assert len(rings[0]) == 30
+        cols = [[[m.v(b.shaped(V(r[j].x * side, r[j].y, r[j].z))) for j in rows] for r in rings] for side in (1, -1)]
+
+        def face(ids, finish, side, out=None):
+            ids = [i for k, i in enumerate(ids) if (m.verts[i] - m.verts[ids[k - 1]]).length > 1e-4]
+            if len(ids) >= 3:
+                m.face(ids[::-1] if side < 0 else ids, finish[0], finish[1], out=out)
+
+        for side, grid in zip((1, -1), cols):
+            for i in range(len(stations) - 1):
+                z = (stations[i] + stations[i + 1]) / 2
+                for k in range(len(rows) - 1):
+                    low, high = rows[k], rows[k + 1]
+                    finish = paint
+                    if high <= 4:
+                        finish = black
+                    elif low >= 16 and high <= 20 and -0.80 < z < 1.30:
+                        finish = window
+                    elif low >= (23 if level == 1 else 20) and (-0.95 < z < -0.20 or 1.05 < z < 1.70):
+                        finish = window
+                    face([grid[i][k], grid[i][k + 1], grid[i + 1][k + 1], grid[i + 1][k]], finish, side)
+        for end, front_ in ((0, True), (-1, False)):
+            for k in range(len(rows) - 1):
+                quad = [cols[0][end][k], cols[1][end][k], cols[1][end][k + 1], cols[0][end][k + 1]]
+                face(quad, black if rows[k + 1] <= 4 else paint, 1, V(0, 0, -1 if front_ else 1))
+        if level == 1:
+            # the lamps, laid just off the skin
+            for upper, lower, view, mat in ((TAIL_UP, TAIL_LOW, "back", "light_brake"),
+                                            (HEAD_UP, HEAD_LOW, "front", "trim")):
+                tex = modern.look("light_brake")[1] if view == "back" else modern.flat("tint")
+                for side in (1, -1):
+                    got = b.patch(view, upper, lower, 3, 1, side)
+                    for i in range(3):
+                        quad = [got[0][i], got[0][i + 1], got[1][i + 1], got[1][i]]
+                        n = sum((q[1] for q in quad), V(0, 0, 0)).normalized()
+                        m.quad(*[q[0] + q[1] * 0.012 for q in quad], mat, tex, out=n)
+        else:
+            # the wheels are gone this far off: a dark shape stands for each
+            for az in AXLES:
+                for side in (1, -1):
+                    ring = [m.v(V(side * 0.86, WHEEL_Y + 0.33 * math.sin(a), az + 0.33 * math.cos(a)))
+                            for a in (math.tau * i / 8 for i in range(8))]
+                    m.face(ring, "paint", black[1], out=V(side, 0, 0))
+        out.append(m)
+    return out
+
+
 def off_ring(ring, p):
     best = 9.0
     for a, b in zip(ring, ring[1:] + ring[:1]):

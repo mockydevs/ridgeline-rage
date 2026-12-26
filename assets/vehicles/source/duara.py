@@ -121,6 +121,8 @@ if __name__ == "__main__":
             export.to_object("Covers", saloon.covers_mesh(kit.Mesh))
             for label, gaps in zip(("Gaps", "Gaps_Door"), saloon.GAPS):
                 export.to_object(label, gaps)
+            for label, far in zip(("Body_LOD1", "Body_LOD2"), saloon.far_levels(kit.Mesh)):
+                export.to_object(label, far)
         export.write(os.path.join(OUT,name+".glb"))
         for axis, label in ((-1, "front"), (1, "rear")):
             plate = [mesh.verts[i] for f in mesh.faces for i in f[0]]
