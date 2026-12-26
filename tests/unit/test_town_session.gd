@@ -334,3 +334,35 @@ func test_hulls_only_where_the_lake_is_seen() -> void:
 	await tree.process_frame
 	await tree.process_frame
 	check(water.get_shader_parameter(&"boat_count") > 1, "again outside")
+
+
+func test_guests_out_of_sight_rest() -> void:
+	var lake: LakeSession = await _lake()
+	var folk: Townsfolk = lake.folk
+	folk.people[0].process_mode = Node.PROCESS_MODE_DISABLED
+	_beside(lake, folk.people[0])
+	folk._greeted[0] = 0.0
+	folk._live(0.5)
+	check(folk._greeted[0] == 0.0, "who rests does not look up")
+	var beach: BeachClub = lake._beach
+	var camera := Camera3D.new()
+	tree.root.add_child(camera)
+	camera.make_current()
+	var at: Transform3D = BeachClub.at()
+	camera.global_position = at * Vector3(0.0, 1.7, -4.0)
+	camera.look_at(at * Vector3(0.0, 1.7, 1.0))
+	beach.set_process(false)
+	beach._process(0.5)
+	var guest: Person = beach.folk.people[1]
+	check(not guest.can_process() and not beach.dancers[1].can_process(), "behind the camera: they and their dance rest")
+	guest.process_mode = Node.PROCESS_MODE_INHERIT
+	beach._process(0.01)
+	check(guest.can_process(), "nobody is looked over in every frame")
+	beach._process(0.3)
+	check(not guest.can_process(), "but soon")
+	camera.look_at(at * Vector3(0.0, 1.7, -9.0))
+	for n: int in 2:
+		await tree.process_frame # a frame of its own: the edge of the picture is kept for one
+	beach._process(0.01)
+	check(guest.can_process(), "and at once when the view turns")
+	camera.free()

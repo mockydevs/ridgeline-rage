@@ -152,13 +152,14 @@ func _live(delta: float) -> void:
 	_find_vehicles()
 	for n: int in _spots.size():
 		var person: Person = people[n]
-		var busy: bool = _hiding.has(n) or not person.visible or not person.is_processing()
+		var busy: bool = _hiding.has(n) or not person.visible or not person.can_process()
+		if busy:
+			_arms[n].stands = false
+			continue
 		var away: float = _newcomer.global_position.distance_to(person.global_position) if is_instance_valid(_newcomer) and _newcomer.is_inside_tree() else INF
 		_greeted[n] = _greeted[n] + delta if away < NOTICES else 0.0
 		var greets: bool = away < CLOSE or _greeted[n] > 0.0 and _greeted[n] < GREETS
-		_arms[n].stands = not busy and not person.sitting and not person.motion.pastime.is_busy()
-		if busy:
-			continue
+		_arms[n].stands = not person.sitting and not person.motion.pastime.is_busy()
 		if not person.sitting and _steps_aside(n, delta):
 			_arms[n].stands = _arms[n].stands and _minds[n].is_calm() and person.gait < 0.05
 			continue
