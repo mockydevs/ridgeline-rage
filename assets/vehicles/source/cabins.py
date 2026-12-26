@@ -82,14 +82,14 @@ CABINS = {"saloon_cabin": SALOON, "pickup_cabin": PICKUP}
 # ---------------------------------------------------------------- colours (sRGB) and finishes
 
 COLOURS = {
-    "dash": (0.20, 0.205, 0.215), "dash_low": (0.20, 0.202, 0.21), "leather": (0.50, 0.30, 0.19),
-    "leather_dark": (0.30, 0.18, 0.12), "seat": (0.19, 0.19, 0.20), "cloth": (0.25, 0.255, 0.265),
+    "dash": (0.20, 0.205, 0.215), "dash_low": (0.20, 0.202, 0.21), "leather": (0.45, 0.26, 0.16),
+    "leather_dark": (0.30, 0.18, 0.12), "hide": (0.165, 0.165, 0.175), "seat": (0.19, 0.19, 0.20), "cloth": (0.25, 0.255, 0.265),
     "head": (0.72, 0.72, 0.70), "pillar": (0.34, 0.34, 0.345), "carpet": (0.13, 0.13, 0.135),
     "rubber": (0.09, 0.09, 0.095), "wheel": (0.11, 0.11, 0.115), "stitch": (0.78, 0.66, 0.48),
     "alloy": (0.70, 0.72, 0.74), "gun": (0.34, 0.35, 0.37), "piano": (0.045, 0.048, 0.055),
     "steel": (0.45, 0.46, 0.47), "red": (0.92, 0.12, 0.08), "green": (0.05, 0.40, 0.18),
-    "white": (0.88, 0.88, 0.86), "tint": (0.02, 0.10, 0.09), "glare": (0.55, 0.57, 0.62), "grille": (0.16, 0.165, 0.175), "perf": (0.46, 0.28, 0.18), "black": (0.03, 0.03, 0.03), "yellow": (0.92, 0.68, 0.08),
-    "skin": (1.0, 1.0, 1.0), "nail": (1.0, 0.94, 0.92), "sleeve": (0.16, 0.27, 0.42), "cuff": (0.20, 0.33, 0.50),
+    "white": (0.88, 0.88, 0.86), "tint": (0.02, 0.10, 0.09), "glare": (0.55, 0.57, 0.62), "grille": (0.16, 0.165, 0.175), "perf": (0.42, 0.245, 0.155), "black": (0.03, 0.03, 0.03), "yellow": (0.92, 0.68, 0.08),
+    "skin": (1.0, 1.0, 1.0), "nail": (1.0, 0.94, 0.92), "sleeve": (0.16, 0.27, 0.42), "cuff": (0.20, 0.33, 0.50), "trouser": (0.40, 0.345, 0.27), "shoe": (0.13, 0.13, 0.14), "sole": (0.80, 0.78, 0.74),
     "pk_dash": (0.205, 0.20, 0.19), "pk_seat": (0.25, 0.23, 0.19), "pk_cloth": (0.34, 0.31, 0.25),
     "water": (0.45, 0.68, 0.80), "dust": (0.55, 0.36, 0.23), "ext_dark": (0.06, 0.062, 0.07),
     "ext_grey": (0.20, 0.21, 0.22), "ext_red": (0.55, 0.03, 0.03), "ext_amber": (0.85, 0.45, 0.02),
@@ -982,17 +982,89 @@ def console(m, shell):
     pillow(m, (hx, hy - 0.012, hz + 0.02), (0.028, 0.018, 0.065), soft("rubber"), 0.5, 12, 6)
 
 
+PEDAL_LEAN = 0.92  # how far the pads lie back
+PEDAL_HANG = 0.17  # from a pedal's hinge down to its pad
+
+
+def feet(spec):
+    """Where the pedals and the driver's legs are, for the model and for the game alike."""
+    x, floor = spec["wheel"]["at"][0], spec["floor"]
+    z = spec["firewall"] + 0.17
+    seat_ = spec["seat"]
+    return dict(floor=floor + 0.006, pad=[floor + 0.105, z], gas=x + 0.105, brake=x - 0.020, rest=x - 0.165, hang=PEDAL_HANG, lean=PEDAL_LEAN,
+                hip=[0.100, seat_[1] + 0.050, seat_[2] + (0.040 if spec["rough"] else 0.005)], splay=0.75 if spec["rough"] else 0.45,
+                leg=[0.385, 0.36] if spec["rough"] else [0.40, 0.385])
+
+
+def pad(m, at, w, h, bars, mat="gun"):
+    """A pedal's face: a metal plate with rubber ribs standing on it."""
+    turn = rx(-PEDAL_LEAN)
+    slab(m, tuple(at), w, h, 0.012, 0.012, gloss(mat), turn)
+    for k in range(bars):
+        v = (k + 0.5) / bars - 0.5
+        rod(m, [tuple(at + turn @ V(u * w * 0.36, v * h * 0.86, 0.0065)) for u in (-1, 1)], 0.0036, soft("rubber"), 8)
+
+
+def pedal(spec, wide, high, bars):
+    """Hung from a hinge at the origin."""
+    m = Part()
+    face = V(0, -PEDAL_HANG, 0.0)
+    rod(m, [(-0.022, 0, 0), (0.022, 0, 0)], 0.011, gloss("gun"), 12)
+    rod(m, [(0, 0, 0), (0, -0.07, -0.022), (0, -PEDAL_HANG + 0.03, -0.028), (0, -PEDAL_HANG, -0.008)], 0.0075, gloss("gun"), 10)
+    pad(m, face, wide, high, bars)
+    return m
+
+
 def pedals(m, shell):
-    spec = shell.spec
-    floor = spec["floor"]
-    z = spec["firewall"] + 0.16
-    x = spec["wheel"]["at"][0]
-    for dx, w, h in ((-0.075, 0.075, 0.055), (0.085, 0.045, 0.14)):
-        slab(m, (x + dx, floor + 0.10, z), w, h, 0.022, 0.016, soft("rubber"), rx(-0.55))
-        for k in range(3):
-            tube(m, [(x + dx - w * 0.35, floor + 0.085 + k * 0.016, z + 0.022 - k * 0.011),
-                     (x + dx + w * 0.35, floor + 0.085 + k * 0.016, z + 0.022 - k * 0.011)], 0.004, gloss("steel"), 4)
-        rod(m, [(x + dx, floor + 0.11, z - 0.01), (x + dx, floor + 0.22, z - 0.13)], 0.009, gloss("gun"), 6)
+    """What stands still about them: the hinges' bracket and the rest for the left foot."""
+    f = feet(shell.spec)
+    y, z = f["pad"]
+    slab(m, ((f["gas"] + f["brake"]) / 2, y + PEDAL_HANG + 0.012, z - 0.028), 0.21, 0.045, 0.050, 0.012, soft("dash_low"))
+    pad(m, V(f["rest"], y, z), 0.078, 0.17, 6)
+    slab(m, (f["rest"], y - 0.022, z - 0.022), 0.084, 0.18, 0.034, 0.012, soft("dash_low"), rx(-PEDAL_LEAN))
+
+
+def shoe(side):
+    """A low trainer, the origin at the ankle, its toe along -Z; the sole's underside at y -0.088."""
+    m = Part()
+    # along the foot: (z, middle of the width, half width, top of the upper)
+    table_ = [(0.058, 0.000, 0.016, -0.030), (0.052, 0.000, 0.026, 0.004), (0.035, 0.000, 0.034, 0.018), (0.000, 0.000, 0.037, 0.020),
+              (-0.030, 0.001, 0.038, 0.012), (-0.060, 0.003, 0.040, -0.006), (-0.095, 0.005, 0.044, -0.024), (-0.130, 0.006, 0.047, -0.037),
+              (-0.160, 0.005, 0.046, -0.044), (-0.185, 0.002, 0.040, -0.049), (-0.203, -0.002, 0.030, -0.055), (-0.213, -0.004, 0.016, -0.064)]
+    loops, sole = [], []
+    for z, mid, half, top in table_:
+        mid *= side
+        low = -0.072
+        ring_, under = [], []
+        for k in range(28):
+            a = 2 * math.pi * k / 28
+            c, d = math.cos(a), math.sin(a)
+            h = (top - low) / 2
+            # narrower towards the top, as a foot is
+            w = half * (1.0 - 0.30 * max(0.0, d) ** 1.5 * min(1.0, h / 0.040))
+            ring_.append(V(mid + w * math.copysign(abs(c) ** 0.75, c), low + h + h * math.copysign(abs(d) ** 0.75, d), z))
+            spring = 0.010 * ease((-z - 0.15) / 0.07)  # the toe turns up a little
+            under.append(V(mid + (half + 0.0035) * math.copysign(abs(c) ** 0.6, c), -0.076 + spring + 0.012 * math.copysign(abs(d) ** 0.35, d), z * 1.012))
+        loops.append(ring_)
+        sole.append(under)
+    m.rings(loops, soft("shoe"), none, caps=True)
+    m.rings(sole, soft("sole"), none, caps=True)
+    # the tongue and the laces over it
+    rod(m, [(0, 0.022, -0.026), (0.002 * side, 0.002, -0.056), (0.005 * side, -0.019, -0.092)], [0.013, 0.014, 0.012], soft("shoe"), 12)
+    for z, y, w in ((-0.044, 0.018, 0.021), (-0.058, 0.009, 0.022), (-0.072, 0.001, 0.023), (-0.086, -0.006, 0.024)):
+        rod(m, [((0.003 * side) - w, y - 0.012, z), (0.003 * side, y + 0.003, z - 0.003), ((0.003 * side) + w, y - 0.012, z)], 0.0026, soft("sole"), 8)
+    # the padded collar and the sock in it
+    ring(m, (0, 0.017, 0.010), 0.036, 0.0075, soft("shoe"), rx(math.pi / 2), 28, 10)
+    return m
+
+
+def trouser(length, r0, r1, bulge, hem=False):
+    m = Part()
+    cloth(m, V(0, 0, 0), 0.0, -length, lambda t: r0 + (r1 - r0) * t + bulge * math.sin(math.pi * t) + (0.004 * ease((t - 0.93) / 0.05) if hem else 0.0),
+          "trouser", lambda t: 0.0010 + (0.0032 * ((2 * t - 1) ** 2)), around=36, rows=34, close=(True, True))
+    if hem:
+        ring(m, (0, 0, -length * 0.985), r1 + 0.0035, 0.0035, soft("trouser"), None, 36, 8)
+    return m
 
 
 def loop(m, pts, thick, mat, sides=6):
@@ -1045,61 +1117,205 @@ def rounded_path(w, h, r, n=6):
     return [p for i, p in enumerate(out) if math.hypot(p[0] - out[i - 1][0], p[1] - out[i - 1][1]) > 1e-4]
 
 
+def hump(v, at, wide):
+    return math.exp(-((v - at) / wide) ** 2)
+
+
+def rounded_off(u, from_):
+    """1 in the middle, falling like a quarter circle to 0 at the end."""
+    t = max(0.0, (abs(u) - from_) / (1.0 - from_))
+    return math.sqrt(max(0.0, 1.0 - t * t))
+
+
+def sculpt(m, us, vs, front, back, finish, hard):
+    """One closed upholstered body: front(u, v) and back(u, v) give its two faces, finish(u, v) the front's
+    material. Every face is turned the way its neighbours are, however deep the folds."""
+    near = [[m.v(front(u, v)) for v in vs] for u in us]
+    far = [[m.v(back(u, v)) for v in vs] for u in us]
+
+    def across(ids):
+        a, b, c, d = (m.verts[i] for i in ids)
+        return (c - a).cross(d - b)
+
+    middle = (len(us) // 2, len(vs) // 2)
+
+    def quad(grid, i, j):
+        return [grid[i][j], grid[i + 1][j], grid[i + 1][j + 1], grid[i][j + 1]]
+
+    away = m.verts[near[middle[0]][middle[1]]] - m.verts[far[middle[0]][middle[1]]]
+    turn = 1.0 if across(quad(near, *middle)).dot(away) > 0 else -1.0
+    for i in range(len(us) - 1):
+        for j in range(len(vs) - 1):
+            ids = quad(near, i, j)
+            m.face(ids, finish((us[i] + us[i + 1]) / 2, (vs[j] + vs[j + 1]) / 2), none, out=across(ids) * turn)
+            ids = quad(far, i, j)
+            m.face(ids, hard, none, out=across(ids) * -turn)
+    edge = [(i, 0) for i in range(len(us))] + [(len(us) - 1, j) for j in range(1, len(vs))]
+    edge += [(i, len(vs) - 1) for i in range(len(us) - 2, -1, -1)] + [(0, j) for j in range(len(vs) - 2, 0, -1)]
+    core = (m.verts[near[middle[0]][middle[1]]] + m.verts[far[middle[0]][middle[1]]]) / 2
+    for k, (i, j) in enumerate(edge):
+        q, w = edge[(k + 1) % len(edge)]
+        ids = [near[i][j], near[q][w], far[q][w], far[i][j]]
+        c = sum((m.verts[v] for v in ids), V(0, 0, 0)) / 4
+        m.face(ids, hard, none, out=c - core)
+
+
+ACROSS = sorted({s * v for s in (-1, 1) for v in (0.0, 0.12, 0.24, 0.36, 0.44, 0.475, 0.492, 0.508, 0.525, 0.56, 0.62, 0.68, 0.74, 0.80,
+                                                  0.85, 0.90, 0.94, 0.97, 0.99, 1.0)})
+SEAM = 0.50  # where the middle of a seat is sewn to its sides, as a share of half its width
+
+
+def along_seat(channels, wide):
+    """Lines from 0 to 1 that catch every sewn channel at its bottom and both its lips."""
+    marks = [0.0, 0.008, 0.025, 0.05, 0.09, 0.93, 0.965, 0.985, 0.996, 1.0]
+    for c in channels:
+        marks += [c - wide * 1.7, c - wide * 0.7, c, c + wide * 0.7, c + wide * 1.7]
+    return steps(0.0, 1.0, [v for v in marks if 0 <= v <= 1], 0.045)
+
+
+def seat_colours(rough):
+    """sides, middle, thread, shell"""
+    return ("pk_seat", "pk_cloth", "stitch", "pk_dash") if rough else ("hide", "perf", "leather", "rubber")
+
+
 def seat(m, shell, side):
     spec = shell.spec
     rough = spec["rough"]
     x, y, z = spec["seat"]
     x *= side
-    hide = "pk_seat" if rough else "leather"
-    cloth = "pk_cloth" if rough else "seat"
-    middle = "pk_cloth" if rough else "perf"
-    cord = soft("leather_dark")
-    # the cushion: a base, a sewn middle panel standing proud of it, and two side bolsters
-    padded(m, V(x, y - 0.072, z - 0.02), (0.175, 0.062, 0.245), soft(cloth), None, 0.45, ((-0.12, 0.05),))
-    padded(m, V(x, y - 0.022, z - 0.035), (0.118, 0.024, 0.200), soft(middle), None, 0.4, ((0.10, 0.06), (0.02, 0.035)))
-    loop(m, [V(x + px, y - 0.008, z - 0.035 + pz) for px, pz in rounded_path(0.226, 0.385, 0.05)], 0.0048, cord)
-    for dx in (-0.172, 0.172):
-        padded(m, V(x + dx, y - 0.038, z - 0.02), (0.056, 0.066, 0.25), soft(hide), None, 0.6, ((0.11, 0.05),), 20, 12)
-        rod(m, [(x + dx * 0.78, y + 0.004, z - 0.23), (x + dx * 0.76, y + 0.012, z - 0.02), (x + dx * 0.78, y + 0.004, z + 0.17)],
-            0.0046, cord, 6)
-    for dz in (-0.12, -0.03, 0.06):
-        stitches(m, (x - 0.09, y + 0.003, z + dz), (x + 0.09, y + 0.003, z + dz), soft("stitch"))
+    sides, middle, thread, hard = seat_colours(rough)
+    hug = 0.6 if rough else 1.0  # how far the sides stand out
+
+    def finish(u, v):
+        return soft(middle if abs(u) < SEAM else sides)
+
+    def relief(u, v, channels, wide, deep):
+        """The sewing: the seam down each side, and the channels across the middle between fuller rolls."""
+        d = -0.0065 * hump(abs(u), SEAM, 0.022)
+        if abs(u) < SEAM:
+            inside = ease((SEAM - abs(u)) / 0.05)
+            d += inside * sum(-deep * hump(v, c, wide * 0.75) for c in channels)
+            d += 0.004 * inside
+        return d
+
+    # ---- the cushion: v runs from the back forward
+    length = 0.515
+    cuts = (0.20, 0.36, 0.52, 0.68) if not rough else (0.30, 0.58)
+
+    def cushion(u, v, top):
+        w = (0.222 + 0.018 * v) * (1.0 if v < 0.9 else 1.0 - 0.10 * ((v - 0.9) / 0.1) ** 2)
+        pz = z + 0.225 - length * v
+        edge = rounded_off(u, 0.80) * rounded_off(max(0.0, v), 0.86)
+        if not top:
+            return V(x + u * w * 0.93, y - 0.125 + 0.022 * v, pz + (0.03 if v > 0.98 else 0.0))
+        lift = -0.030 + 0.030 * v
+        lift += hug * 0.040 * ease((abs(u) - SEAM) / 0.26) * (0.75 + 0.25 * math.sin(math.pi * v))
+        lift += relief(u, v, cuts, 0.016, 0.0065)
+        return V(x + u * w, y - 0.105 + (0.105 + lift) * edge, pz)
+
+    sculpt(m, ACROSS, along_seat(cuts, 0.016), lambda u, v: cushion(u, v, True), lambda u, v: cushion(u, v, False), finish, soft(hard))
+    # the frame it slides on, its cover and the lever at its side
+    pillow(m, (x, y - 0.150, z - 0.02), (0.195, 0.040, 0.215), soft(hard), 0.22, 24, 8)
+    for dx in (-0.15, 0.15):
+        slab(m, (x + dx, spec["floor"] + 0.022, z - 0.02), 0.040, 0.50, 0.030, 0.006, gloss("gun"), rx(math.pi / 2))
+    outer = side * 0.212
+    rod(m, [(x + outer, y - 0.128, z + 0.10), (x + outer * 1.03, y - 0.120, z - 0.06)], 0.0095, soft("black"), 10)
+
+    # ---- the back: v runs up
     lean = rx(0.20)
-    foot = V(x, y - 0.03, z + 0.22)
+    foot = V(x, y - 0.055, z + 0.200)
+    tall = 0.675
+    ribs = (0.22, 0.34, 0.46, 0.58, 0.70) if not rough else (0.30, 0.56)
 
-    def at(px, py, pz=0.0):
-        return foot + lean @ V(px, py, pz)
+    def half(v):
+        """Half the width: drawn in at the waist, full at the shoulders, tapering to the neck."""
+        return table([(0.0, 0.200), (0.15, 0.206), (0.35, 0.212), (0.60, 0.226), (0.76, 0.224), (0.88, 0.196), (0.96, 0.158), (1.0, 0.128)], v)
 
-    padded(m, at(0, 0.33, 0.008), (0.165, 0.30, 0.052), soft(cloth), lean, 0.45, ((-0.19, 0.08),))
-    padded(m, at(0, 0.29, -0.045), (0.112, 0.235, 0.022), soft(middle), lean, 0.4, ((-0.13, 0.05), (-0.17, 0.035)))
-    loop(m, [at(px, 0.29 + py, -0.060) for px, py in rounded_path(0.216, 0.455, 0.05)], 0.0048, cord)
-    for py in (0.20, 0.31, 0.42):
-        stitches(m, at(-0.085, py, -0.0665), at(0.085, py, -0.0665), soft("stitch"))
-    for dx in (-0.172, 0.172):
-        padded(m, at(dx, 0.29, -0.034), (0.052, 0.275, 0.068), soft(hide), lean, 0.6, ((-0.18, 0.07),), 20, 18)
-        rod(m, [at(dx * 0.80, 0.05, -0.088), at(dx * 0.76, 0.29, -0.100), at(dx * 0.80, 0.52, -0.080)], 0.0046, cord, 6)
-    padded(m, at(0, 0.578, -0.004), (0.20, 0.070, 0.062), soft(hide), lean, 0.55, (), 30, 10)
-    # the head rest on its two posts
-    for dx in (-0.052, 0.052):
-        tube(m, [at(dx, 0.62), at(dx, 0.70)], 0.0072, gloss("alloy"), 10)
-        tube(m, [at(dx, 0.642), at(dx, 0.655)], 0.013, gloss("piano"), 10)
-    padded(m, at(0, 0.755, -0.014), (0.115, 0.078, 0.052), soft(hide), lean, 0.55, ((-0.045, 0.05),), 26, 14)
-    loop(m, [at(px, 0.755 + py, -0.062) for px, py in rounded_path(0.150, 0.092, 0.035)], 0.0035, cord)
+    def rest(u, v, face):
+        edge = rounded_off(u, 0.80) * rounded_off(v, 0.90)
+        if not face:
+            return foot + lean @ V(u * half(v) * 0.955, tall * v, 0.004 + 0.050 * edge ** 0.6)
+        deep = 0.046 + 0.013 * hump(v, 0.30, 0.20) - 0.006 * hump(v, 0.62, 0.16)
+        strong = table([(0.0, 0.45), (0.14, 0.95), (0.50, 1.0), (0.70, 0.62), (0.86, 0.22), (1.0, 0.0)], v)
+        deep += hug * 0.062 * strong * ease((abs(u) - SEAM) / 0.27)
+        deep += relief(u, v, ribs, 0.012, 0.0065) * ease((0.93 - v) / 0.05)
+        return foot + lean @ V(u * half(v), tall * v, -deep * edge)
+
+    def back_finish(u, v):
+        return soft(middle if abs(u) < SEAM and v < 0.82 else sides)
+
+    sculpt(m, ACROSS, along_seat(ribs + (0.82,), 0.012), lambda u, v: rest(u, v, True), lambda u, v: rest(u, v, False), back_finish, soft(hard))
+
+    def sew(point, places, gap=0.0):
+        """Thread along a line of (u, v), lying on the leather."""
+        for a, b in zip(places, places[1:]):
+            stitches(m, point(*a), point(*b), soft(thread))
+
+    lines = [k / 16 for k in range(17)]
+    for s in (-1, 1):
+        for away in (0.045, ):
+            u = s * (SEAM + away)
+            sew(lambda u, v: cushion(u, v, True) + V(0, 0.0006, 0), [(u, 0.10 + 0.78 * t) for t in lines])
+            sew(lambda u, v: rest(u, v, True) + lean @ V(0, 0, -0.0006), [(u, 0.10 + 0.76 * t) for t in lines])
+
+    # ---- the head rest: a slim wedge close over the shoulders
+    neck = foot + lean @ V(0, tall + 0.004, -0.006)
+    for dx in (-0.050, 0.050):
+        tube(m, [neck + lean @ V(dx, -0.05, 0.004), neck + lean @ V(dx, 0.06, 0.004)], 0.0068, gloss("alloy"), 12)
+
+    def head(u, v, face):
+        w = table([(0.0, 0.106), (0.25, 0.118), (0.7, 0.113), (1.0, 0.086)], v)
+        edge = rounded_off(u, 0.62) * rounded_off(2 * v - 1, 0.55)
+        deep = (0.046 + 0.012 * hump(v, 0.55, 0.35) - 0.005 * hump(abs(u), 0.66, 0.035)) if face else -0.030
+        return neck + lean @ V(u * w, 0.018 + 0.150 * v, -deep * edge - 0.010 * v)
+
+    sculpt(m, ACROSS, steps(0.0, 1.0, (0.01, 0.04, 0.10, 0.18, 0.82, 0.90, 0.96, 0.99), 0.09), lambda u, v: head(u, v, True),
+           lambda u, v: head(u, v, False), lambda u, v: soft(middle if abs(u) < 0.66 else sides), soft(sides))
 
 
 def rear_seat(m, shell):
+    """A bench shaped for two, with a flatter place between them."""
     spec = shell.spec
     rough = spec["rough"]
     z0, z1 = spec["rear_seat"]
     y = spec["seat"][1]
     w = shell.half_width(y, z0, 0.14)
-    cloth = "pk_cloth" if rough else "seat"
-    pillow(m, (0, y - 0.08, z0 + 0.04), (w, 0.085, 0.24), soft(cloth), 0.2, 12, 6)
-    pillow(m, (0, y + 0.27, z1 - 0.04), (w, 0.31, 0.07), soft(cloth), 0.2, 12, 7, rx(0.14))
-    for x in (-0.38, 0.38):
-        pillow(m, (x, y + 0.62, z1 - 0.01), (0.11, 0.062, 0.045), soft("pk_seat" if rough else "leather"), 0.55, 10, 6, rx(0.14))
-    for x in (-w / 3, w / 3):
-        tube(m, [(x, y + 0.02, z0 - 0.16), (x, y + 0.0, z0 + 0.20)], 0.004, soft("black"), 4)
+    sides, middle, thread, hard = seat_colours(rough)
+    places = 0.52  # the middle of each place, as a share of half the bench
+    us = steps(-1.0, 1.0, [s * v for s in (-1, 1) for v in (0.17, 0.195, 0.21, 0.225, 0.25, 0.79, 0.815, 0.83, 0.845, 0.87, 0.96, 0.985)], 0.085)
+
+    def own(u):
+        """How far from the middle of a place, 1 at its seams."""
+        return abs(abs(u) - places) / 0.31
+
+    def finish(u, v):
+        return soft(middle if own(u) < 1.0 and 0.08 < v < 0.84 else sides)
+
+    def relief(u, v, cuts):
+        d = -0.006 * hump(own(u), 1.0, 0.05) + 0.026 * ease((own(u) - 0.9) / 0.5)
+        if own(u) < 1.0:
+            d += sum(-0.006 * hump(v, c, 0.012) for c in cuts) * ease((1.0 - own(u)) / 0.1)
+        return d
+
+    low, high = (0.30, 0.52), (0.26, 0.42, 0.58, 0.74)
+
+    def cushion(u, v, top):
+        edge = rounded_off(u, 0.93) * rounded_off(v, 0.86)
+        pz = z0 + 0.26 - 0.46 * v
+        if not top:
+            return V(u * w, y - 0.15, pz)
+        return V(u * w, y - 0.12 + (0.105 + 0.025 * v + relief(u, v, low)) * edge, pz)
+
+    lean = rx(0.16)
+
+    def rest(u, v, face):
+        edge = rounded_off(u, 0.93) * rounded_off(v, 0.90)
+        return V(0, y - 0.03, z1 - 0.07) + lean @ V(u * w, 0.60 * v, -(0.055 + 0.012 * hump(v, 0.3, 0.2) + relief(u, v, high)) * edge if face else 0.05 * edge)
+
+    sculpt(m, us, along_seat(low, 0.016), lambda u, v: cushion(u, v, True), lambda u, v: cushion(u, v, False), finish, soft(hard))
+    sculpt(m, us, along_seat(high + (0.84,), 0.012), lambda u, v: rest(u, v, True), lambda u, v: rest(u, v, False), finish, soft(hard))
+    for s in (-1, 1):
+        pillow(m, V(0, y - 0.03, z1 - 0.07) + lean @ V(s * places * w, 0.655, -0.012), (0.120, 0.062, 0.042), soft(sides), 0.5, 26, 12, lean)
 
 
 def ease(t):
@@ -1112,10 +1328,10 @@ def band(v, low, high, soft_=0.014):
     return ease((v - low) / soft_ + 0.5) * ease((high - v) / soft_ + 0.5)
 
 
-def moulded(m, zs, ys, x_of, mat_of, thick=0.012):
-    """A closed shell over a grid: the face at x_of(z, y), its back `thick` behind, edges joined."""
-    front = [[m.v(V(x_of(z, y), y, z)) for y in ys] for z in zs]
-    back = [[m.v(V(x_of(z, y) + math.copysign(thick, x_of(z, y)), y, z)) for y in ys] for z in zs]
+def moulded(m, zs, ys, x_of, mat_of, thick=0.012, y_of=lambda z, t: t):
+    """A closed shell over a grid: the face at x_of(z, t) and y_of(z, t), its back `thick` behind, edges joined."""
+    front = [[m.v(V(x_of(z, y), y_of(z, y), z)) for y in ys] for z in zs]
+    back = [[m.v(V(x_of(z, y) + math.copysign(thick, x_of(z, y)), y_of(z, y), z)) for y in ys] for z in zs]
     inward = V(-math.copysign(1.0, x_of(zs[0], ys[0])), 0, 0)
     for i in range(len(zs) - 1):
         for j in range(len(ys) - 1):
@@ -1125,7 +1341,7 @@ def moulded(m, zs, ys, x_of, mat_of, thick=0.012):
             m.face(ids, soft("dash_low"), none, out=-inward)
     edge = [(i, 0) for i in range(len(zs))] + [(len(zs) - 1, j) for j in range(1, len(ys))]
     edge += [(i, len(ys) - 1) for i in range(len(zs) - 2, -1, -1)] + [(0, j) for j in range(len(ys) - 2, 0, -1)]
-    mid = V(x_of(zs[len(zs) // 2], ys[len(ys) // 2]), ys[len(ys) // 2], zs[len(zs) // 2])
+    mid = V(x_of(zs[len(zs) // 2], ys[len(ys) // 2]), y_of(zs[len(zs) // 2], ys[len(ys) // 2]), zs[len(zs) // 2])
     for k, (i, j) in enumerate(edge):
         p, q = edge[(k + 1) % len(edge)]
         ids = [front[i][j], front[p][q], back[p][q], back[i][j]]
@@ -1148,6 +1364,7 @@ def doors(m, shell):
     rough = spec["rough"]
     eye = spec["eye"]
     hide = "pk_cloth" if rough else "leather"
+    pad = "rubber" if rough else "hide"
     plastic = "pk_dash" if rough else "dash"
     firewall = spec["firewall"]
     bottom = spec["floor"] + 0.05
@@ -1160,8 +1377,15 @@ def doors(m, shell):
         hz, hy = z0 + 0.17, belt - 0.115
         lip = bottom + 0.125
 
+        def y_of(z, t):
+            """The lines of the card sweep up towards the front, most at the arm rest."""
+            up = 0.052 * ease((z0 + 0.46 - z) / 0.42) if front else 0.0
+            return t + up * ease((t - bottom) / (arm - bottom)) * ease((belt - 0.06 - t) / (belt - 0.06 - arm))
+
         def inset(z, y):
             v = 0.040
+            # a bright line set into the card over the arm rest
+            v += 0.004 * band(y, arm + 0.040, arm + 0.049, 0.004)
             # the roll along the sill, the padded band under it and the groove between them
             v += 0.016 * band(y, belt - 0.062, top + 0.02, 0.02) + 0.014 * band(y, arm + 0.055, belt - 0.085, 0.022)
             v -= 0.008 * band(y, belt - 0.078, belt - 0.068, 0.008)
@@ -1175,30 +1399,32 @@ def doors(m, shell):
             return v
 
         def x_of(z, y, side=1):
-            return side * shell.half_width(y, z, inset(z, y))
+            return side * shell.half_width(y_of(z, y), z, inset(z, y))
 
         def finish(z, y):
             if y > belt - 0.062:
                 return soft("rubber")
             if y > arm + 0.05:
                 return soft(hide)
+            if arm + 0.040 < y < arm + 0.049:
+                return gloss("gun" if rough else "alloy")
             if front and band(y, hy - 0.030, hy + 0.028) * band(z, hz - 0.075, hz + 0.070) > 0.5:
                 return gloss("piano")
             if abs(y - arm) < 0.04 and rest0 + 0.02 < z < rest1:
-                return soft("leather_dark" if not rough else "rubber")
+                return soft(pad)
             return soft(plastic if y > lip + 0.01 else "dash_low")
 
-        ys = steps(bottom, top, (lip, lip + 0.075, arm - 0.038, arm + 0.016, arm + 0.055, hy - 0.03, hy + 0.028,
+        ys = steps(bottom, top, (lip, lip + 0.075, arm - 0.038, arm + 0.016, arm + 0.036, arm + 0.040, arm + 0.049, arm + 0.053, hy - 0.03, hy + 0.028,
                                  belt - 0.085, belt - 0.068, belt - 0.062), 0.026 if front else 0.05)
         zs = steps(z0, z1, (rest0, rest1, pocket[0], pocket[1], hz - 0.075, hz + 0.070), 0.04 if front else 0.12)
         for side in (1, -1):
-            moulded(m, zs, ys, lambda z, y: x_of(z, y, side), finish)
+            moulded(m, zs, ys, lambda z, y: x_of(z, y, side), finish, y_of=y_of)
 
             def near(z, y, out=0.0):
-                return V(x_of(z, y, side) - side * out, y, z)
+                return V(x_of(z, y, side) - side * out, y_of(z, y), z)
 
             for a, b in zip(zs, zs[1:]):
-                stitches(m, near(a, arm + 0.064, 0.0015), near(b, arm + 0.064, 0.0015), soft("stitch"))
+                stitches(m, near(a, arm + 0.068, 0.0015), near(b, arm + 0.068, 0.0015), soft("stitch"))
                 stitches(m, near(a, belt - 0.095, 0.0015), near(b, belt - 0.095, 0.0015), soft("stitch"))
             if not front:
                 continue
@@ -1206,7 +1432,7 @@ def doors(m, shell):
             rod(m, [tuple(near(hz - 0.045, hy, 0.006)), tuple(near(hz - 0.02, hy, 0.022)), tuple(near(hz + 0.048, hy - 0.002, 0.020))],
                 0.0095, gloss("steel" if rough else "alloy"), 12)
             # the window switches on a gloss plate in the arm rest
-            sz = rest0 + 0.13
+            sz = rest0 + 0.20
             top_of = arm + 0.020
             plate = near((sz), arm, 0.0) + V(-side * 0.004, 0.022, 0)
             pillow(m, tuple(plate), (0.030, 0.008, 0.075), gloss("piano"), 0.3, 18, 8)
@@ -1530,9 +1756,10 @@ def steering_wheel(spec):
     pillow(m, (0, -0.004, -0.010), (0.070, 0.060, 0.028), soft("rubber" if rough else "dash"), 0.42, 40, 16)
     pillow(m, (0, -0.002, 0.0095), (0.0585, 0.0475, 0.0125), soft("black"), 0.42, 40, 10)
     pillow(m, (0, -0.002, 0.0095), (0.0565, 0.0455, 0.0145), soft("pk_dash" if rough else "wheel"), 0.42, 40, 14)
-    rod(m, [(0, 0.004, 0.0215), (0, 0.004, 0.0250)], 0.0135, gloss("piano"), 28)
-    ring(m, (0, 0.004, 0.0248), 0.0130, 0.0020, gloss("alloy"), around=32, sides=8)
-    ring(m, (0, 0.004, 0.0250), 0.0062, 0.0014, gloss("alloy"), around=24, sides=6)
+    # our own mark, the V of the grilles, standing on the cover
+    for s in (-1, 1):
+        spoke(m, [((s * 0.0150, 0.0120, 0.0236), (1, 0, 0), 0.0036, 0.0020), ((s * 0.0082, 0.0005, 0.0240), (1, 0, 0), 0.0032, 0.0021),
+                  ((s * 0.0014, -0.0110, 0.0240), (1, 0, 0), 0.0028, 0.0020)], gloss("alloy"))
     return m
 
 
@@ -1540,8 +1767,8 @@ def needle(spec):
     """Pointing along +Y from the origin."""
     r = spec["cluster"]["dial"]
     m = Part()
-    tube(m, [(0, -0.012, 0), (0, 0.0, 0), (0, r * 0.93, 0)], [0.0035, 0.0032, 0.0016], gloss("red"), 6)
-    m.ball(V(0, 0, 0.003), (0.008, 0.008, 0.004), 12, 6, gloss("gun"), none)
+    tube(m, [(0, -0.012, 0), (0, 0.0, 0), (0, r * 0.93, 0)], [0.0028, 0.0026, 0.0013], gloss("red"), 8)
+    m.ball(V(0, 0, 0.003), (0.0075, 0.0075, 0.004), 20, 8, gloss("gun"), none)
     return m
 
 
@@ -1652,6 +1879,13 @@ def moving(shell):
     out["MirrorCentre"] = (rounded_glass(mi["size"][0], mi["size"][1], gloss("glass"), 0.024, True), mi["at"], (-mi["tilt"], mi["yaw"]))
     for name, (at, yaw) in mirror_places(shell).items():
         out[name] = (rounded_glass(0.165, 0.094, gloss("glass"), 0.014, True), tuple(at), (0.0, yaw))
+    f = feet(spec)
+    for name, x, wide, high, bars in (("PedalGas", f["gas"], 0.050, 0.125, 6), ("PedalBrake", f["brake"], 0.092, 0.060, 3)):
+        out[name] = (pedal(spec, wide, high, bars), (x, f["pad"][0] + PEDAL_HANG, f["pad"][1]), (0.0, 0.0))
+    for name, side in (("R", 1), ("L", -1)):
+        out["Thigh" + name] = (trouser(f["leg"][0], 0.083, 0.063, 0.003), (0, 0, 0), (0.0, 0.0))
+        out["Shin" + name] = (trouser(f["leg"][1], 0.062, 0.046, 0.004, True), (0, 0, 0), (0.0, 0.0))
+        out["Shoe" + name] = (shoe(side), (0, 0, 0), (0.0, 0.0))
     string, top = beads(shell)
     out["Beads"] = (string, tuple(top), (0.0, 0.0))
     up = spec["arm"][0]
@@ -1693,8 +1927,8 @@ def occlusion(tree, p, n):
 SURFACES = {
     "dash": "SoftPlastic", "dash_low": "SoftPlastic", "pk_dash": "SoftPlastic", "rubber": "SoftPlastic",
     "piano": "GlossBlack", "water": "GlossBlack", "alloy": "Metal", "gun": "Metal", "steel": "Metal",
-    "leather": "Leather", "leather_dark": "Leather", "wheel": "Leather", "perf": "Perforated",
-    "seat": "Cloth", "cloth": "Cloth", "pk_seat": "Cloth", "pk_cloth": "Cloth", "sleeve": "Cloth", "cuff": "Cloth",
+    "leather": "Leather", "hide": "Leather", "leather_dark": "Leather", "wheel": "Leather", "perf": "Perforated",
+    "seat": "Cloth", "cloth": "Cloth", "pk_seat": "Cloth", "pk_cloth": "Cloth", "sleeve": "Cloth", "cuff": "Cloth", "trouser": "Cloth", "shoe": "Leather", "sole": "SoftPlastic",
     "head": "Headlining", "pillar": "Headlining", "carpet": "Carpet", "grille": "Grille",
     "tint": "Tint", "glare": "Tint",
 }
@@ -1849,6 +2083,7 @@ def moved(part, by):
 
 def build(name, spec):
     kit.SHARED = True
+    kit.TINY = 1e-10  # what is this near the eye keeps its smallest faces
     clear()
     shell = Shell(spec)
     cabin, fittings, rubber, posts, lip = furniture(shell)
@@ -1877,7 +2112,7 @@ def build(name, spec):
                                       tuple(hinge), (0.0, 0.0), 0.0 if part_name == "DoorOuter" else 0.55)
         hang(part_name, hinge)
     for part_name, (part, at, rot) in parts_.items():
-        arm = part_name.startswith("Arm") or part_name.startswith(("Mirror", "Cluster", "Screen"))
+        arm = part_name.startswith(("Arm", "Thigh", "Shin", "Shoe", "Mirror", "Cluster", "Screen"))
         counts[part_name] = to_object(part_name, part, None if arm else tree, spec, at, rot, 0.55)
     hang("MirrorRight", V(*parts_["MirrorRight"][1]))
     path = os.path.join(OUT, name + ".glb")
@@ -1890,6 +2125,7 @@ def build(name, spec):
     ex = spec["eye"][0]
     return dict(eye=list(spec["eye"]), wheel=dict(at=list(wh["at"]), radius=wh["radius"], tilt=wh["tilt"]),
                 shoulders=[[ex - sx, sy, sz], [ex + sx, sy, sz]], arm=list(spec["arm"]),
+                feet=feet(spec),
                 cluster=dict(width=cl["width"], height=cl["height"], speed=list(cl["speed"]), revs=list(cl["revs"]), dial=cl["dial"]),
                 speed_max=spec["speed_max"], revs_max=spec["revs_max"], redline=spec["redline"])
 
