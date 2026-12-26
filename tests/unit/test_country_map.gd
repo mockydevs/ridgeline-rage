@@ -98,7 +98,8 @@ func test_every_leg_can_be_driven() -> void:
 				if Journeys.side_of(place, at) != Journeys.side_at(way):
 					continue
 				var dirt: Array[float] = []
-				var end := Vector3(Journeys.WAYS[way]["end"].x, 0.0, Journeys.WAYS[way]["end"].y)
+				var end: Vector3 = Journeys.exit(map, way)
+				check(Vector2(end.x, end.z).distance_to(Journeys.WAYS[way]["end"]) < 20.0, "%s: led to the end of its road" % way)
 				for mode: Route.Mode in [Route.Mode.FASTEST, Route.Mode.OFF_ROAD]:
 					var route: Route = finder.find_route(at, Vector3.ZERO, end, Vector3.ZERO, mode, RouteGuidance.START_SNAP_REACH)
 					check(route.valid, "%s: from %s to %s, mode %d" % [place, start, way, mode])

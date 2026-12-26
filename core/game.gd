@@ -229,8 +229,7 @@ func _lead(rides: Node3D, guidance: RouteGuidance) -> void:
 		_next = ways[0]
 		hud.beyond = Journeys.title(profile.trip_to)
 		hud.beyond_km = Journeys.km_of(ways)
-		var end: Vector2 = Journeys.WAYS[_next]["end"]
-		at = map.node.to_global(Vector3(end.x, 0.0, end.y))
+		at = Journeys.exit(map, _next)
 	elif to != profile.trip_to:
 		guidance.clear()
 		_tell(MapText.fmt(&"country_take_boat", [Journeys.title(profile.trip_to)]))

@@ -205,6 +205,18 @@ static func arrival(map: RideMap, way: StringName) -> Array[Vector3]:
 	return [spawn.origin, -spawn.basis.z]
 
 
+## Where one leaves by a way: just short of its end, in the lane that goes out. A line to the very end may
+## pick the lane that comes in, and lead round some village to get into it.
+static func exit(map: RideMap, way: StringName) -> Vector3:
+	var end: Vector2 = WAYS[way]["end"]
+	var line: PackedVector2Array = _road_at(map, end)
+	if line.size() > 1 and not WAYS[way].has("in"):
+		var at: Vector2 = line[mini(3, line.size() - 1)]
+		var out: Vector2 = (line[0] - at).normalized()
+		end = at + Vector2(out.y, -out.x) * LANE
+	return map.node.to_global(Vector3(end.x, 0.0, end.y))
+
+
 ## The road that ends there, from its end inwards.
 static func _road_at(map: RideMap, end: Vector2) -> PackedVector2Array:
 	var roads: Array = map.node.call(&"roads")

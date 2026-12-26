@@ -22,4 +22,25 @@ function settle(roads) {
 	return count;
 }
 
-module.exports = { settle };
+// A highway needs some length between its last junction and the edge of the place, or the lanes there
+// come out wrong. A side road that joins it later than that ends short of it instead.
+const LAST = 60, SHORT = 36; // m before the edge; m from the highway
+function clearEnds(roads, half) {
+	const highways = roads.filter(r => r.kind === 'trunk'), ends = [];
+	for (const r of highways) for (const line of [r.points, [...r.points].reverse()]) if (Math.max(...line[0].map(Math.abs)) > half - 5) {
+		const part = [line[0]];
+		for (let i = 1, s = 0; i < line.length && s < LAST; i++) { s += Math.hypot(line[i][0] - line[i - 1][0], line[i][1] - line[i - 1][1]); part.push(line[i]); }
+		ends.push(part);
+	}
+	const off = p => Math.min(...ends.map(part => Math.min(...part.map(q => Math.hypot(q[0] - p[0], q[1] - p[1])))));
+	let count = 0;
+	for (let n = roads.length - 1; n >= 0; n--) if (roads[n].kind !== 'trunk') {
+		const line = roads[n].points, before = line.length;
+		for (const [take, at] of [['shift', () => line[0]], ['pop', () => line[line.length - 1]]]) if (line.length && off(at()) < REACH + 3) while (line.length && off(at()) < SHORT) line[take]();
+		count += line.length < before ? 1 : 0;
+		if (line.length < 4 && line.length < before) roads.splice(n, 1);
+	}
+	return count;
+}
+
+module.exports = { settle, clearEnds };

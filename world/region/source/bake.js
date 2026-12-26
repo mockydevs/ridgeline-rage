@@ -169,6 +169,7 @@ log('surfaces');
 // kind: what the traffic calls it (see RoadNet); without one nobody drives there.
 const ROADS = {
 	trunk: { kind: 'trunk', half: 4.5, tar: true }, primary: { kind: 'trunk', half: 4.0, tar: true },
+	trunk_link: { kind: 'tertiary', half: 3.2, tar: true }, primary_link: { kind: 'tertiary', half: 3.2, tar: true },
 	secondary: { kind: 'tertiary', half: 3.4, tar: true }, tertiary: { kind: 'tertiary', half: 3.2, tar: true },
 	unclassified: { kind: 'unclassified', half: 2.8 }, residential: { kind: 'unclassified', half: 2.6 },
 	service: { kind: 'service', half: 2.0 }, track: { kind: 'track', half: 1.8 },
@@ -404,7 +405,10 @@ for (const r of roads) if (r.spec.kind) {
 		else { if (part.length > 1) whole.push({ kind: r.spec.kind, points: part }); part = []; }
 	}
 }
-if (place.traffic) log(`${require('./lonely.js').settle(whole)} roads without a join are tracks`);
+if (place.traffic) {
+	const { settle, clearEnds } = require('./lonely.js');
+	log(`${clearEnds(whole, Math.min(HX, HZ))} side roads end short of a highway at the edge, ${settle(whole)} without a join are tracks`);
+}
 const middle = w => [0, 1].map(k => Math.round(w.points.reduce((s, p) => s + p[k], 0) / w.points.length));
 fs.writeFileSync(path.join(OUT, 'map.json'), JSON.stringify({
 	size, offset: geo.centre, surfaces: SURFACES,
