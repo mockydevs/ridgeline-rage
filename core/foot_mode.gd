@@ -6,6 +6,10 @@ extends Node3D
 const BEHIND: float = 3.0 ## m from the shoulder to the camera
 const SHOULDER := Vector3(0.38, 1.55, 0.0) ## what the camera turns round, m from the feet
 const LENS: float = 0.22 ## m kept between the camera and a wall
+const MIRRORS: float = 0.5 ## m kept beside and before a vehicle on the road, whose mirrors stick out
+const FORESEES: float = 0.7 ## s of a vehicle's way that the camera keeps out of
+const DRAWS_IN: float = 7.0 ## m/s at which it comes closer for one
+const DRAWS_OUT: float = 2.5 ## and goes back again
 const LOWEST: float = -1.15 ## rad the view looks down at most
 const HIGHEST: float = 0.75
 const LEFT_ALONE: float = 1.6 ## s after which the view swings back behind who walks
@@ -32,6 +36,7 @@ var _good := Transform3D.IDENTITY ## the last place it stood on the map
 var _hurt_wait: float = 0.0
 var _came_from: Transform3D ## where the view was before
 var _comes: float = 1.0 ## how far it has come from there
+var _far: float = BEHIND ## m from the shoulder at which traffic lets the camera stand
 
 
 func setup(p_map: RideMap, p_traffic: Traffic, who: String, kit: RiderLook = null) -> void:
@@ -58,6 +63,7 @@ func begin(at: Vector3, face: Vector3, camera: Camera3D) -> void:
 	_camera = camera
 	_came_from = camera.global_transform
 	_comes = 0.0
+	_far = BEHIND
 	walker.process_mode = Node.PROCESS_MODE_INHERIT
 	walker.visible = true
 	walker.place(at, face)
@@ -126,12 +132,47 @@ func _look(delta: float) -> void:
 	var turn := Basis(Vector3.UP, _yaw) * Basis(Vector3.RIGHT, _pitch)
 	var neck: Vector3 = feet + Vector3.UP * SHOULDER.y
 	var shoulder: Vector3 = _reach(neck, neck + turn.x * SHOULDER.x)
-	var to := Transform3D(turn, _reach(shoulder, shoulder + turn.z * BEHIND))
+	var free: float = _free_of_traffic(shoulder, shoulder + turn.z * BEHIND) * BEHIND
+	_far = move_toward(_far, free, delta * (DRAWS_IN if free < _far else DRAWS_OUT))
+	var to := Transform3D(turn, _reach(shoulder, shoulder + turn.z * _far))
 	# It glides over; from further off it cuts.
 	if _comes < 1.0 and _came_from.origin.distance_to(to.origin) < 12.0:
 		_comes = minf(_comes + delta / 0.9, 1.0)
 		to = _came_from.interpolate_with(to, smoothstep(0.0, 1.0, _comes))
 	_camera.global_transform = to
+
+
+## The share of the way from one point to another that no vehicle on the road takes up, now or in a
+## moment: a ray alone lets the corner of a passing lorry sweep over the camera from the side.
+func _free_of_traffic(from: Vector3, to: Vector3) -> float:
+	var share: float = 1.0
+	if traffic == null:
+		return share
+	for v: TrafficVehicle in traffic.vehicles:
+		if v.position.distance_squared_to(from) > 3600.0:
+			continue
+		var half: float = v.size.z * 0.5
+		share = minf(share, free_share(from, to, Transform3D(v.basis, v.position), v.size,
+				-half - v.speed * FORESEES, half))
+		if v.trailer != null:
+			var middle: float = Traffic.trailer_middle(v.trailer)
+			var long: float = v.trailer.length * 0.5
+			share = minf(share, free_share(from, to, Transform3D(v.trailer_basis, v.trailer_position),
+					Vector3(v.trailer.width, v.trailer.height, v.trailer.length), middle - long, middle + long))
+	return share
+
+
+## The share of the way before it enters a box standing at `at`, from `front` to `back` along its
+## own z. 1 where it does not, or where it begins inside: then drawing in would help nothing.
+static func free_share(from: Vector3, to: Vector3, at: Transform3D, size: Vector3, front: float, back: float) -> float:
+	var box := AABB(Vector3(-size.x * 0.5 - MIRRORS, -1.0, front - MIRRORS),
+			Vector3(size.x + MIRRORS * 2.0, size.y + 1.0 + LENS, back - front + MIRRORS * 2.0))
+	var a: Vector3 = at.affine_inverse() * from
+	var b: Vector3 = at.affine_inverse() * to
+	if box.has_point(a):
+		return 1.0
+	var hit: Variant = box.intersects_segment(a, b)
+	return 1.0 if hit == null else a.distance_to(hit as Vector3) / maxf(a.distance_to(b), 0.001)
 
 
 ## As far from one point towards another as nothing is in the way.
