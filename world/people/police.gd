@@ -48,6 +48,7 @@ const DEEP: float = 0.072 ## m that the band sits below the top of the head
 const HUNTS: int = 4 ## the least level for whoever has a stolen gun
 const KNOWS: float = 14.0 ## m at which anybody in the street knows the hunted one
 const STARES: float = 2.5 ## s that they look before they are sure
+const SPOTTED: float = 4.0 ## m/s on wheels or in a boat up to which people see who it is
 const LEFT_BEHIND: float = 60.0 ## m at which one who was shot is taken away
 
 static var _cap_mesh: ArrayMesh
@@ -73,6 +74,8 @@ class Officer extends RefCounted:
 
 var alarm := Alarm.new()
 var player: Walker
+var ride: RigidBody3D ## the bike, car or boat that the player is in; null on foot
+var pursuit := Pursuit.new()
 var town: TownLife
 var ways := TownWays.new()
 var last_seen := Vector3.INF ## where one of them, or whoever phoned, saw the player last
@@ -108,6 +111,8 @@ var _random := RandomNumberGenerator.new()
 
 func _init() -> void:
 	alarm.forgets_after = FORGETS
+	pursuit.police = self
+	add_child(pursuit)
 	_random.seed = 41
 
 
@@ -204,7 +209,7 @@ func take_shot(who: Person, from: Vector3, damage: float) -> bool:
 	for officer: Officer in officers:
 		if officer.person != who or not officer.out or officer.one.mood == Reaction.Mood.DOWN:
 			continue
-		hunt(player.global_position, Alarm.MOST)
+		hunt(at(), Alarm.MOST)
 		_end_brawl(officer)
 		if officer.unit != null:
 			officer.unit.pinned = 1.6
@@ -231,7 +236,7 @@ func in_street() -> Array[Person]:
 
 ## Nobody looks for the hunted one just now, but anybody who knows the face phones.
 func _recognise(delta: float) -> void:
-	if not (hunted or gun_out) or alarm.level > 0 or _calls >= 0.0 or not public.is_valid() or not player.visible:
+	if not (hunted or gun_out) or alarm.level > 0 or _calls >= 0.0 or not public.is_valid() or not player.visible and (ride == null or pace() > SPOTTED):
 		_knows = 0.0
 		return
 	_looks_at -= delta
@@ -240,7 +245,7 @@ func _recognise(delta: float) -> void:
 	_looks_at = 0.5
 	var seen: bool = false
 	for who: Person in public.call() as Array[Person]:
-		if Errand.sees(who, player, KNOWS):
+		if Errand.sees(who, player, KNOWS) if ride == null else who.global_position.distance_to(at()) < KNOWS * 0.6:
 			seen = true
 			break
 	_knows = _knows + (1.0 if gun_out else 0.5) if seen else maxf(_knows - 0.25, 0.0)
@@ -248,7 +253,7 @@ func _recognise(delta: float) -> void:
 		_knows = 0.0
 		_worse = HUNTS
 		hunted = true
-		last_seen = player.global_position
+		last_seen = at()
 		_rings = true
 		_calls = _random.randf_range(PHONES.x, PHONES.y)
 		recognised.emit()
@@ -257,7 +262,7 @@ func _recognise(delta: float) -> void:
 ## One of the armed ones fights: from place to place, not more than half of them on the move at once.
 func _fight(officer: Officer, delta: float) -> void:
 	var here: Vector3 = officer.person.global_position
-	var to: Vector3 = player.global_position - here
+	var to: Vector3 = at() - here
 	to.y = 0.0
 	var far: float = to.length()
 	var unit: SpecialUnit = officer.unit
@@ -269,33 +274,37 @@ func _fight(officer: Officer, delta: float) -> void:
 			fighting += 1
 			moving += int(other.unit.does == SpecialUnit.Does.MOVES and other.unit.knows > 0.0)
 			places.append(other.unit.spot if other.unit.spot != Vector3.INF else other.person.global_position)
-	if unit.spot == Vector3.INF or unit.fights(player.global_position, moving * 2 < fighting + 1, delta):
-		unit.choose(player.global_position, places, ways.is_open if ways.is_ready() else Callable(), town.height_of if town != null else Callable())
+	if unit.spot == Vector3.INF or unit.fights(at(), moving * 2 < fighting + 1, delta):
+		unit.choose(at(), places, ways.is_open if ways.is_ready() else Callable(), town.height_of if town != null else Callable())
 	var runs: bool = unit.does == SpecialUnit.Does.MOVES
 	officer.one.sidles = not runs
 	if runs:
 		officer.one.step(delta, _apart(officer, _towards(officer, unit.spot, PACE.z if far > 14.0 else PACE.y * 1.15, delta)) if not unit.is_down() else Vector3.ZERO, null)
 	else:
 		officer.one.step(delta, Vector3.ZERO, null, atan2(-to.x, -to.z))
-	if not officer.sees or not unit.fires(player.global_position, delta):
+	if not officer.sees or not unit.fires(at(), delta):
 		return
 	var from: Vector3 = officer.unit.hands.muzzle()
-	var at: Vector3 = player.global_position + Vector3.UP * (0.2 if player.swimming else 1.15)
-	var hit: bool = officer.unit.hits(far, player.velocity.length(), player.swimming)
+	shoot(officer.unit.gun, from, officer.unit.hits(far, pace(), player.swimming), SpecialUnit.HURTS)
+
+
+## One bullet at the player, that hits or goes past.
+func shoot(gun: WeaponDef, from: Vector3, hit: bool, hurts: float) -> void:
+	var to: Vector3 = at() + Vector3.UP * (0.2 if player.swimming and ride == null else 1.15)
 	if not hit:
-		at += Vector3(_random.randf_range(-1.0, 1.0), _random.randf_range(-0.3, 0.8), _random.randf_range(-1.0, 1.0)).normalized() * _random.randf_range(0.5, 1.2)
-	var way: Vector3 = (at - from).normalized()
+		to += Vector3(_random.randf_range(-1.0, 1.0), _random.randf_range(-0.3, 0.8), _random.randf_range(-1.0, 1.0)).normalized() * _random.randf_range(0.5, 1.2)
+	var way: Vector3 = (to - from).normalized()
 	if _shots == null:
 		_shots = WeaponEffects.new()
 		_bangs = WeaponAudio.new()
 		add_child(_shots)
 		add_child(_bangs)
-	_bangs.play_fire(officer.unit.gun, from)
-	_shots.spawn_muzzle(officer.unit.gun, from, way)
-	_shots.spawn_tracer(from, at if hit else from + way * 45.0)
+	_bangs.play_fire(gun, from)
+	_shots.spawn_muzzle(gun, from, way)
+	_shots.spawn_tracer(from, to if hit else from + way * 45.0)
 	bang.emit(from)
 	if hit:
-		shot.emit(SpecialUnit.HURTS, from)
+		shot.emit(hurts, from)
 
 
 func _forget() -> void:
@@ -315,7 +324,7 @@ func take_blow(from: Vector3, ahead: Vector3, reach: float, damage: float, side:
 		if way.length() > reach or way.length() > 0.1 and way.angle_to(ahead) > 0.75 or officer.person.motion.fight.is_slipping():
 			continue
 		alarm.raise(1, 4 if armed else 2)
-		last_seen = player.global_position
+		last_seen = at()
 		if officer.one.struck(from, damage, side, body, edge):
 			_end_brawl(officer)
 		elif officer.unit != null:
@@ -355,6 +364,7 @@ func stand_down() -> void:
 	_holds = 0.0
 	_forget()
 	_send_off()
+	pursuit.end()
 	for officer: Officer in officers:
 		_dismiss(officer)
 
@@ -372,33 +382,42 @@ func _process(delta: float) -> void:
 			alarm.raise(0, _worse)
 	_recognise(delta)
 	var level: int = alarm.level
-	_drive(level, delta)
+	if ride != null and patrol != null and is_instance_valid(patrol) and level > 0:
+		# Those who came for somebody on foot drive after them.
+		patrol.arrived.disconnect(_get_out)
+		patrol.failed.disconnect(_send_off)
+		pursuit.adopt(patrol)
+		patrol = null
+		_aboard = 0
+	pursuit.step(delta, level)
+	if ride == null or patrol != null:
+		_drive(level, delta)
 	var nobody: bool = level == 0 and _out() == 0
 	if nobody and (town == null or not town.is_robbed()):
 		return
 	if town != null:
 		ways.dry = town.dry
 		ways.height = town.height_of
-	ways.keep(player.global_position if last_seen == Vector3.INF else last_seen, MOVED, get_world_3d().direct_space_state)
-	if nobody:
+	ways.keep(at() if last_seen == Vector3.INF else last_seen, MOVED, get_world_3d().direct_space_state)
+	if nobody and not pursuit.sees and pursuit.cars.is_empty() and pursuit.boats.is_empty():
 		return
 	_next -= delta
-	if ways.is_ready() and level > 0 and _next <= 0.0:
+	if ways.is_ready() and level > 0 and _next <= 0.0 and (ride == null or not ride is Boat and pace() < SPOTTED):
 		_next = 0.7
 		# While a car is on its way only the two who are near come on foot.
 		if _out() + _aboard < (COMING[1] if _is_coming() else COMING[level]):
 			_send(_spot())
 	_around.begin(delta)
-	if player.visible and not player.swimming:
+	if ride == null and player.visible and not player.swimming:
 		_around.add_walker(player)
-	var seen: bool = false
+	var seen: bool = pursuit.sees
 	for officer: Officer in officers:
 		if officer.out:
 			_look(officer, delta)
 			seen = seen or officer.sees
 	if seen:
-		last_seen = player.global_position
-		_went = player.velocity.limit_length(1.0)
+		last_seen = at()
+		_went = velocity().limit_length(1.0)
 		_there = true
 		_late = 0.0
 		if not _met and level > 0:
@@ -414,13 +433,60 @@ func _process(delta: float) -> void:
 	for officer: Officer in officers:
 		if officer.out:
 			near = maxi(near, _go(officer, delta))
-	if active and not hunted and level > 0 and (near == 2 or near == 1 and player.velocity.length() < STILL):
+	if active and not hunted and level > 0 and (near == 2 or near == 1 and pace() < STILL):
 		_holds += delta * near
 	else:
 		_holds = maxf(_holds - delta * 2.0, 0.0)
 	if _holds > HOLDS:
 		_holds = 0.0
 		caught.emit()
+
+
+## Where the player is, on foot or not.
+func at() -> Vector3:
+	return ride.global_position if ride != null else player.global_position
+
+
+func velocity() -> Vector3:
+	return ride.linear_velocity if ride != null else player.velocity
+
+
+func pace() -> float:
+	return velocity().length()
+
+
+func out() -> int:
+	return _out()
+
+
+## One more comes, from there: for whoever has brought them.
+func send(from: Vector3) -> void:
+	_send(from)
+
+
+## Somebody of theirs who sits or kneels in a boat, dressed as the others are.
+func recruit(to: Node3D, _shoots: bool) -> Person:
+	var person := Person.new()
+	to.add_child(person)
+	var who: String = LOOKS[_random.randi() % LOOKS.size()]
+	person.setup_as(who)
+	if hunted:
+		SpecialUnit.dress(person, who)
+	else:
+		_dress(person, who)
+	return person
+
+
+func _has_in_sight(who: Person) -> bool:
+	if ride == null:
+		return Errand.sees(who, player, SEES)
+	var from: Vector3 = who.global_position + Vector3.UP * 1.6
+	var way: Vector3 = at() + Vector3.UP - from
+	if way.length() > SEES * 1.3 or way.length() > Errand.NOTICES and way.angle_to(-who.global_basis.z) > Errand.WIDE:
+		return false
+	var query := PhysicsRayQueryParameters3D.create(from, from + way, 1)
+	query.exclude = [ride.get_rid()]
+	return who.get_world_3d().direct_space_state.intersect_ray(query).is_empty()
 
 
 func _out() -> int:
@@ -442,9 +508,9 @@ func _look(officer: Officer, delta: float) -> void:
 		return
 	officer.looks = _random.randf_range(0.16, 0.24)
 	var before: bool = officer.sees
-	officer.sees = officer.one.mood != Reaction.Mood.DOWN and Errand.sees(officer.person, player, SEES)
-	if officer.sees and not before and town != null and player.velocity.length() < BLENDS \
-			and Errand.flat(officer.person.global_position, player.global_position) > Errand.NOTICES and town.hides(player.global_position):
+	officer.sees = officer.one.mood != Reaction.Mood.DOWN and _has_in_sight(officer.person)
+	if officer.sees and not before and ride == null and town != null and pace() < BLENDS \
+			and Errand.flat(officer.person.global_position, at()) > Errand.NOTICES and town.hides(at()):
 		officer.sees = false
 
 
@@ -454,7 +520,7 @@ func _go(officer: Officer, delta: float) -> int:
 	var here: Vector3 = officer.person.global_position
 	if officer.fallen or officer.one.mood == Reaction.Mood.DOWN and officer.unit != null:
 		one.step(delta, Vector3.ZERO, null)
-		if Errand.flat(here, player.global_position) > LEFT_BEHIND:
+		if Errand.flat(here, at()) > LEFT_BEHIND:
 			_dismiss(officer)
 		return 0
 	if officer.unit != null:
@@ -464,6 +530,9 @@ func _go(officer: Officer, delta: float) -> int:
 			return 0
 		one.sidles = false
 		officer.unit.lower()
+	if ride != null and Errand.flat(here, at()) > LEFT_BEHIND:
+		_dismiss(officer) # the cars go on without them
+		return 0
 	if officer.brawl != null:
 		officer.brawl.step(delta)
 		if not officer.brawl.over:
@@ -480,7 +549,7 @@ func _go(officer: Officer, delta: float) -> int:
 				return 0
 			one.step(delta, _apart(officer, _towards(officer, door, 1.6, delta)), _around)
 			return 0
-		var off: Vector3 = here - player.global_position
+		var off: Vector3 = here - at()
 		off.y = 0.0
 		if off.length() > GONE:
 			_dismiss(officer)
@@ -488,22 +557,22 @@ func _go(officer: Officer, delta: float) -> int:
 		one.step(delta, _apart(officer, _towards(officer, here + off.normalized() * 14.0, 1.3, delta)), _around)
 		return 0
 	if officer.sees:
-		var to: Vector3 = player.global_position - here
+		var to: Vector3 = at() - here
 		to.y = 0.0
-		one.minds(player.global_position + Vector3.UP * 0.4, 0.4)
-		var flees: bool = player.velocity.length() > 2.4
+		one.minds(at() + Vector3.UP * 0.4, 0.4)
+		var flees: bool = pace() > 2.4
 		if to.length() < (HAS if flees else TAKES):
-			one.step(delta, player.velocity if flees else Vector3.ZERO, null, atan2(-to.x, -to.z))
+			one.step(delta, velocity() if flees else Vector3.ZERO, null, atan2(-to.x, -to.z))
 			return int(one.is_calm()) * (2 if flees else 1)
 		var pace: float = PACE.y
 		if alarm.level >= 2 or flees:
 			# As fast as anybody, until they are out of breath.
 			pace = PACE.z if officer.breath > 0.0 else PACE.y
 			officer.breath -= delta
-		elif to.length() < 6.0 and player.velocity.length() < STILL:
+		elif to.length() < 6.0 and pace() < STILL:
 			pace = PACE.x
 		officer.search = Vector3.INF
-		one.step(delta, _apart(officer, _towards(officer, player.global_position + _side(officer), pace, delta)), null)
+		one.step(delta, _apart(officer, _towards(officer, at() + _side(officer), pace, delta)), null)
 		return 0
 	officer.breath = minf(officer.breath + delta * 0.5, BREATH)
 	var goal: Vector3 = last_seen if officer.search == Vector3.INF else officer.search
