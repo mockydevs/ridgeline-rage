@@ -86,6 +86,7 @@ func _ready() -> void:
 	_build_ponds()
 	build_sky(self, _place["look"])
 	_build_plants()
+	RoadsidePlaces.put_on(self)
 
 
 func _read_json(file: String) -> Dictionary:

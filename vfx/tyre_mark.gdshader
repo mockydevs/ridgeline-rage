@@ -90,7 +90,7 @@ void fragment() {
 
 	float shown = pressed * (0.4 + 0.6 * print) + ridge * 0.65;
 	ALPHA = clamp(strength * fade * shown * (0.8 + fine * 0.45), 0.0, 0.94);
-	vec3 base = pow(COLOR.rgb, vec3(2.2));
+	vec3 base = pow(max(COLOR.rgb, vec3(0.0)), vec3(2.2));
 	// Pressed soil is darker, soil turned up beside the track lighter.
 	ALBEDO = base * (0.85 + fine * 0.3) * mix(1.0 - print * 0.3, 1.8, clamp(ridge * 1.5, 0.0, 1.0));
 	ROUGHNESS = mix(0.95, 0.35, wet * pressed);
