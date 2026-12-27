@@ -36,11 +36,34 @@ func setup(map: RideMap) -> void:
 	life.name = "Life"
 	add_child(life)
 	life.setup(map, herds, int(region.park().get("seed", 71)))
+	_put_up_signs(region, herds)
 	if not region.shore().is_empty():
 		shore = ShoreLife.new()
 		shore.name = "Shore"
 		add_child(shore)
 		shore.setup(map, region.shore())
+
+
+func _put_up_signs(region: RegionMap, herds: Array) -> void:
+	var ground: Callable = func(x: float, z: float) -> float: return region.height_far(x, z)
+	for herd: Dictionary in herds:
+		if not herd.has("crosses"):
+			continue
+		var middle: Vector2 = (Vector2(herd["at"][0], herd["at"][1]) + Vector2(herd["crosses"][0], herd["crosses"][1])) * 0.5
+		var best := PackedVector2Array()
+		var least: float = 30.0
+		for road: Dictionary in region.roads():
+			if road["kind"] != "trunk":
+				continue
+			var line: PackedVector2Array = []
+			for point: Array in road["points"]:
+				line.append(Vector2(point[0], point[1]))
+			for at: Vector2 in line:
+				if at.distance_to(middle) < least:
+					least = at.distance_to(middle)
+					best = line
+		if not best.is_empty():
+			HerdSign.put_up(self, best, middle, herd["kind"] == "elephant", ground)
 
 
 ## Who the animals and birds look out for.

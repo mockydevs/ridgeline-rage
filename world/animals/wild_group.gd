@@ -10,7 +10,7 @@ const THINK: float = 0.1
 ## when somebody comes along it, one behind the other, and stands on the other side until the next time.
 const CROSS_AT := Vector2(45.0, 260.0) ## m from the crossing at which somebody sets them going: not under his wheels
 const CROSS_AGAIN := Vector2(100.0, 200.0) ## s before they go back
-const CROSS_APART: float = 2.4 ## s between one and the next
+const CROSS_APART: float = 1.7 ## s between one and the next
 const IN_ROAD: float = 13.0 ## m before the middle of the road at which drivers must take one for being on it
 const OFF_ROAD: float = 7.5 ## m past the middle at which it is out of their way
 ## Per kind of herd: `count` fewest, most and usual number; `apart` metres between them at least and

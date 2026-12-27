@@ -12,6 +12,7 @@ const MAI_MAHIU_TOWN: StringName = &"mai_mahiu_town"
 const LONGONOT: StringName = &"longonot"
 const NAIVASHA: StringName = &"naivasha"
 const SALAMA_EMALI: StringName = &"salama_emali"
+const KIBWEZI_TSAVO: StringName = &"kibwezi_tsavo"
 const KISUMU: StringName = &"kisumu"
 const MBITA: StringName = &"mbita"
 const HOMA_BAY: StringName = &"homa_bay"
@@ -58,6 +59,7 @@ static func every() -> Array[Info]:
 		_add_place(NAIVASHA, "Lake Naivasha", 2048.0, true, false)
 		# The road to Mombasa: towns at their real size, the road between them made short (see source/strip.js).
 		_add_place(SALAMA_EMALI, "Salama to Emali", 6144.0, true, false, 2048.0)
+		_add_place(KIBWEZI_TSAVO, "Kibwezi to Tsavo", 6144.0, true, false, 2048.0)
 		_maps.append(Info.new(TEST_PARK, "Test park", 256.0, false, func() -> Node3D: return TestPark.new()))
 		_add_city(KISUMU, "Kisumu")
 		_add_city(MBITA, "Mbita and Rusinga")

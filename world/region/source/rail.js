@@ -60,7 +60,12 @@ function profile(line, ground, over, room, inside) {
 	const y = blur(lie, 40).map((v, i) => Math.max(v, lie[i] - CUT, crossed[i] === null ? -Infinity : crossed[i] + UNDER));
 	for (let i = 1; i < n; i++) y[i] = Math.max(y[i], y[i - 1] - GRADE * STEP);
 	for (let i = n - 2; i >= 0; i--) y[i] = Math.max(y[i], y[i + 1] - GRADE * STEP);
-	const level = blur(y, 6).map((v, i) => crossed[i] === null ? v : Math.max(v, crossed[i] + UNDER - 0.6));
+	const even = blur(y, 6);
+	// Rounding the top off took some of the room over the roads: given back over a long way, without a step.
+	const lack = even.map((v, i) => crossed[i] === null ? 0 : Math.max(0, crossed[i] + UNDER - 0.6 - v));
+	for (let i = 1; i < n; i++) lack[i] = Math.max(lack[i], lack[i - 1] - 0.01 * STEP);
+	for (let i = n - 2; i >= 0; i--) lack[i] = Math.max(lack[i], lack[i + 1] - 0.01 * STEP);
+	const level = even.map((v, i) => v + lack[i]);
 	const high = line.map((p, i) => {
 		const up = level[i] - lie[i];
 		return !inside(p[0], p[1]) || crossed[i] !== null || up > BANK || room(p[0], p[1]) < HALF + 1.5 + Math.abs(up) * 1.6;

@@ -57,18 +57,24 @@ const WAYS: Dictionary = {
 		"road": "The highway to Mombasa", "km": 75},
 	&"salama_north": {"from": &"salama_emali", "end": Vector2(1.1, -6143.0), "to": &"nairobi_park", "by": &"nairobi_park_mombasa",
 		"road": "The highway to Nairobi", "km": 75},
+	&"salama_south": {"from": &"salama_emali", "end": Vector2(13.3, 6143.0), "to": &"kibwezi_tsavo", "by": &"kibwezi_north",
+		"road": "The highway to Mombasa", "km": 62},
+	&"kibwezi_north": {"from": &"kibwezi_tsavo", "end": Vector2(-93.6, -6143.0), "to": &"salama_emali", "by": &"salama_south",
+		"road": "The highway to Nairobi", "km": 62},
 	# A dual carriageway: one comes in on the other side of it, from the first point of "in" towards the second.
 	&"kisumu_road": {"from": &"kisumu", "end": Vector2(1024.0, 371.0), "in": [Vector2(947.5, 293.0), Vector2(924.4, 265.0)], "to": &"mai_mahiu_town", "by": &"mai_mahiu_town_west",
 		"road": "The road to Narok and Mai Mahiu", "km": 290},
 }
 const TITLES: Dictionary = {&"mai_mahiu": "Mai Mahiu", &"mai_mahiu_town": "Mai Mahiu town", &"longonot": "Mount Longonot", &"naivasha": "Lake Naivasha", &"hells_gate": "Hell's Gate", &"nairobi_park": "Nairobi National Park",
 	&"salama_emali": "Salama to Emali",
+	&"kibwezi_tsavo": "Kibwezi to Tsavo",
 	&"kisumu": "Kisumu",
 	&"homa_bay": "Homa Bay", &"mbita": "Mbita"}
 
 ## Longitude and latitude, for the map of the country.
 const WHERE: Dictionary = {&"mai_mahiu": Vector2(36.62, -0.985), &"mai_mahiu_town": Vector2(36.565, -0.975), &"longonot": Vector2(36.485, -0.89), &"naivasha": Vector2(36.435, -0.745), &"hells_gate": Vector2(36.31, -0.90), &"nairobi_park": Vector2(36.80, -1.35),
 	&"salama_emali": Vector2(37.38, -1.99),
+	&"kibwezi_tsavo": Vector2(38.17, -2.69),
 	&"kisumu": Vector2(34.75, -0.10), &"homa_bay": Vector2(34.46, -0.52), &"mbita": Vector2(34.21, -0.42)}
 ## Places still being made: shown on the map of the country, but nobody can go there yet.
 const COMING: Dictionary = {"Magadi": Vector2(36.28, -1.88),

@@ -2,7 +2,7 @@ extends TestCase
 ## Every place in world/places passes the same checks. One map of each is shared by all tests.
 
 const BYTES: int = 9_000_000 ## for every 4 km of its length; a town has many roads, and each is kept to the metre
-const APPROVED: Array[StringName] = [&"hells_gate", &"nairobi_park", &"mai_mahiu_town", &"longonot", &"naivasha", &"salama_emali"] ## judged by its pictures, so on the start screen
+const APPROVED: Array[StringName] = [&"hells_gate", &"nairobi_park", &"mai_mahiu_town", &"longonot", &"naivasha", &"salama_emali", &"kibwezi_tsavo"] ## judged by its pictures, so on the start screen
 ## Flat survey posts read straight from the SRTM tile, not through the bake (x, metres above sea level, z).
 const SURVEY: Dictionary = {
 	&"hells_gate": [
@@ -27,9 +27,12 @@ const SURVEY: Dictionary = {
 	&"salama_emali": [
 		Vector3(1721.8, 1564, -4767.2), Vector3(-1208.6, 1451, -2241.8), Vector3(-1874.3, 1535, -5687.0), Vector3(1452.4, 1577, -2448.3), Vector3(-264.2, 1592, -4561.7), Vector3(-1789.7, 1478, -3938.7), Vector3(-54.3, 1550, -3257.0), Vector3(1574.6, 1545, -3563.4),
 	],
+	&"kibwezi_tsavo": [
+		Vector3(969.0, 906, -3987.7), Vector3(-1862.0, 947, -5906.6), Vector3(-1729.2, 961, -3350.6), Vector3(1738.5, 907, -5992.6), Vector3(-31.5, 931, -5850.5), Vector3(-526.5, 938, -4360.7), Vector3(-1894.5, 959, -4598.9), Vector3(867.5, 921, -5168.6),
+	],
 }
 const CENTRES: Dictionary = {&"hells_gate": Vector2(-0.92307, 36.32011), &"nairobi_park": Vector2(-1.35983, 36.84147),
-	&"mai_mahiu_town": Vector2(-0.98394, 36.574655), &"longonot": Vector2(-0.895, 36.484), &"naivasha": Vector2(-0.757, 36.437), &"salama_emali": Vector2(-2.02089, 37.37953)} ## latitude, longitude
+	&"mai_mahiu_town": Vector2(-0.98394, 36.574655), &"longonot": Vector2(-0.895, 36.484), &"naivasha": Vector2(-0.757, 36.437), &"salama_emali": Vector2(-2.02089, 37.37953), &"kibwezi_tsavo": Vector2(-2.6924, 38.16546)} ## latitude, longitude
 ## Somewhere the ground beside the trail must stand as a cliff: metres of climb within 330 m.
 const WALLS: Dictionary = {&"hells_gate": [[&"narrows", 110.0], [&"red_walls", 140.0]]}
 
@@ -283,7 +286,7 @@ func test_water_stays_in_the_dams() -> void:
 
 ## Houses stand clear of whatever wheels use and out of the water, and a car cannot drive through one.
 func test_houses_stand_beside_the_roads() -> void:
-	for id: StringName in [&"mai_mahiu_town", &"longonot", &"naivasha", &"salama_emali"]:
+	for id: StringName in [&"mai_mahiu_town", &"longonot", &"naivasha", &"kibwezi_tsavo", &"salama_emali"]:
 		var map: RegionMap = await _map(id)
 		var made: RegionHouses = map.get_node("Houses")
 		check(made.houses.size() == map.houses().size() and made.houses.size() > 1000, "%s: %d houses" % [id, made.houses.size()])
@@ -338,7 +341,7 @@ func test_the_town_meets_the_escarpment() -> void:
 
 
 func test_traffic_on_the_new_roads() -> void:
-	for id: StringName in [&"mai_mahiu_town", &"longonot", &"naivasha", &"salama_emali"]:
+	for id: StringName in [&"mai_mahiu_town", &"longonot", &"naivasha", &"kibwezi_tsavo", &"salama_emali"]:
 		var traffic: Traffic = Traffic.for_map(RideMap.new(id, await _map(id)), 0.0)
 		check(traffic != null, "%s has traffic" % id)
 		if traffic != null:
