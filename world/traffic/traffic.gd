@@ -80,6 +80,8 @@ const PASSED: float = 220.0 ## m behind everybody at which a busy road lets go o
 
 ## 1 is the usual; at 0 there is nothing on the roads and nothing is done.
 var amount: float = 1.0
+var quiet: float = 1.0 ## times that, the traffic of this place: a road to nowhere much has less than the highway
+var rare: Dictionary = {} ## group -> how often one of it comes this way against the usual highway, 0 to 1
 var limit: int = LIMIT
 ## How far off vehicles are taken away and may come in sight, m. A town has them close by.
 var gone: float = GONE
@@ -165,6 +167,9 @@ static func for_map(map: RideMap, share: float = 1.0, seed_value: int = 1, race:
 	traffic.limit = clampi(roundi(LIMIT * share), LIMIT, LIMIT_BUSY)
 	if traffic.is_busy():
 		traffic.gone = GONE_BUSY
+	if map.node is RegionMap:
+		traffic.quiet = (map.node as RegionMap).traffic_share()
+		traffic.rare = (map.node as RegionMap).traffic_rare()
 	# Bound to the map's node: a Callable would not keep the RideMap itself alive.
 	traffic.racing = race
 	if map.info != null:
@@ -478,7 +483,7 @@ func _populate() -> void:
 					continue
 				if not _may_appear(at):
 					continue
-				var what: StringName = VehicleKinds.pick(lane.kind, _rng).id
+				var what: StringName = _pick(lane.kind)
 				if _taxi.randf() < VehicleKinds.taxi_share(lane.kind) and not (drawing and BodaMeshes.baking()):
 					what = &"boda"
 				if spawn(what, lane.id, place["s"], -1.0) != null:
@@ -488,6 +493,16 @@ func _populate() -> void:
 	_primed = true
 
 
+## Who comes along a road here. One that is rare in this place is mostly drawn again.
+func _pick(road: StringName) -> StringName:
+	var kind: VehicleKinds.Kind = VehicleKinds.pick(road, _rng)
+	for again: int in 12 if not rare.is_empty() else 0:
+		if _rng.randf() < float(rare.get(String(kind.group), 1.0)):
+			break
+		kind = VehicleKinds.pick(road, _rng)
+	return kind.id
+
+
 ## Whether the highway was asked to be fuller than the roads beside it can be.
 func is_busy() -> bool:
 	return amount > SIDE_ROADS_MOST
@@ -495,7 +510,7 @@ func is_busy() -> bool:
 
 ## How many times its usual traffic a road has.
 func _fullness(road: StringName) -> float:
-	return amount if road == &"trunk" else minf(amount, SIDE_ROADS_MOST)
+	return quiet * (amount if road == &"trunk" else minf(amount, SIDE_ROADS_MOST))
 
 
 ## On a busy highway what lies well behind everybody driving on is let go, so that there are more ahead to meet.

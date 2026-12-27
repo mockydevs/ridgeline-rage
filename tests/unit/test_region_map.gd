@@ -409,5 +409,21 @@ func _traffic_on_the_new_roads() -> void:
 				trunk += lane.length if lane.kind == &"trunk" else 0.0
 			check(trunk > 4000.0, "%s: %.0f m of highway lanes" % [id, trunk])
 			traffic.free()
+	if _only in [&"ngong_hills", &"mombasa"]:
+		_who_comes(_only)
 	if _only == &"nairobi_park":
 		check(Traffic.for_map(RideMap.new(&"nairobi_park", await _map(&"nairobi_park"))) == null, "none in the park")
+
+
+## Container lorries go to the harbour, not over the hills to a soda lake.
+func _who_comes(id: StringName) -> void:
+	var traffic: Traffic = Traffic.for_map(RideMap.new(id, _built), 1.0)
+	var long: int = 0
+	for n: int in 1000:
+		long += 1 if not VehicleKinds.of(traffic._pick(&"trunk")).tows.is_empty() else 0
+	print("     %s: %d of 1000 are container lorries" % [id, long])
+	if id == &"mombasa":
+		check_between(long, 120, 350, "container lorries on the highway to the harbour")
+	else:
+		check(long < 25, "%d of 1000 are container lorries at %s" % [long, id])
+	traffic.free()

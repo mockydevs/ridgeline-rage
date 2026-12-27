@@ -12,6 +12,7 @@
 	"seed": 573,
 	"osm": "magadi.json",
 	"traffic": 0.35,
+	"rare": {"tractor": 0.05, "coach": 0.2, "lorry": 0.6},
 	"houses": {
 		"shops": 16
 	},
