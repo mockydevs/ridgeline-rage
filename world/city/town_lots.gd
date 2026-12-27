@@ -43,7 +43,7 @@ func setup(map: CityMap, yards: TownYards) -> void:
 	name = "Lots"
 	var streets: Array = map.streets()
 	for index: int in streets.size():
-		if not StreetLights.KINDS.has(String(streets[index]["kind"])) or bool(streets[index]["bridge"]):
+		if not StreetLights.KINDS.has(String(streets[index]["kind"])) or bool(streets[index]["bridge"]) or map.is_big():
 			continue
 		_random.seed = index * 6151 + 3
 		_line_plots(streets[index])
@@ -51,7 +51,8 @@ func setup(map: CityMap, yards: TownYards) -> void:
 		if not StreetLights.KINDS.has(String(streets[index]["kind"])) or bool(streets[index]["bridge"]):
 			continue
 		_random.seed = index * 4099 + 5
-		_line_poles(streets[index])
+		if not map.is_big(): # its wires lie under the pavements
+			_line_poles(streets[index])
 		_line_trees(streets[index])
 	_materials = [_plain(), CityMap.sheet_material(), _black(), _leaf()]
 	_crops = [LotParts.crop(true), LotParts.crop(false)]

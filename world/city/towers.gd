@@ -4,7 +4,7 @@ extends Node3D
 ## and on the roof what stands there: the head of the stairs and lifts, water tanks, masts on the highest.
 ## Everything is gathered in squares, each one mesh, so that what is out of sight costs nothing.
 
-const LEAST: int = 5 ## floors from which a building is one of these
+const LEAST: int = 2 ## floors from which a building is one of these
 const CELL: float = 240.0 ## m
 const GROUND: float = 4.4 ## m, the ground floor; the shader has the same
 const STOREY: float = 3.3 ## m, where nobody has measured
@@ -125,6 +125,8 @@ static func _style(building: Dictionary, number: int) -> int:
 	if building["kind"] == "flats":
 		return 4 if number % 3 > 0 else 0
 	var floors: int = building["floors"]
+	if floors < 5:
+		return [4, 4, 0, 1][number % 4]
 	return [0, 1, 2, 3, 1, 0, 3, 2][number % 8] if floors >= 12 else [0, 1, 4, 0, 2, 1, 4, 3][number % 8]
 
 
@@ -153,6 +155,8 @@ static func _on_the_roof(rest: SurfaceTool, ring: PackedVector2Array, at: Vector
 	var high: float = 3.0 if floors < 12 else 5.5
 	ParkMesh.box(rest, at + Vector3.UP * high * 0.5, Vector3(size * 0.8, high, size * 1.2), paint.darkened(0.08), turned)
 	ParkMesh.box(rest, at + Vector3.UP * (high + 0.1), Vector3(size * 0.8 + 0.5, 0.2, size * 1.2 + 0.5), paint.lightened(0.1), turned)
+	if floors < 4 and number % 3 > 0:
+		return
 	for n: int in 1 + number % 3:
 		var tank: Vector3 = at + turned * Vector3(size * 0.4 - 1.2 * n, high + 0.2, 0.0)
 		ParkMesh.post(rest, tank, 1.5, 0.62, 0.55, 10, Color(0.02, 0.02, 0.022))

@@ -143,6 +143,21 @@ func light_windows(part: float) -> void:
 		lamps.light_up(part > 0.0)
 
 
+## Whether this is the middle of a big city: paved between its buildings, with grass only on its lawns.
+func is_big() -> bool:
+	return _place.has("core")
+
+
+## Whether CityTowers draws this building.
+func is_tower(index: int) -> bool:
+	return is_big() and CityTowers.is_one(_info["buildings"][index])
+
+
+## Whether grass and trees may grow here: anywhere in a town, on the lawns of a big city.
+func is_green(at: Vector2) -> bool:
+	return not is_big() or _field(Vector3(at.x, 0.0, at.y), Field.GREEN) < -0.6
+
+
 ## Whether the ground here was made level for something that is built on it.
 func is_levelled(at: Vector2) -> bool:
 	for strip: Dictionary in _place.get("level", []):
@@ -325,6 +340,7 @@ func _ground_material(fields: Texture2D) -> ShaderMaterial:
 	material.set_shader_parameter(&"fields", fields)
 	material.set_shader_parameter(&"land", _half * 2.0)
 	material.set_shader_parameter(&"reach", _field_far)
+	material.set_shader_parameter(&"paved", 1.0 if is_big() else 0.0)
 	for texture: String in ["tarmac", "dust", "gravel", "litter"]:
 		material.set_shader_parameter(StringName(texture), load(TEXTURES.path_join(texture + "_albedo.webp")))
 	material.set_shader_parameter(&"tarmac_normal", load(TEXTURES.path_join("tarmac_normal.webp")))
@@ -755,7 +771,7 @@ func show_blocks() -> void:
 		tool.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for building: Dictionary in _info["buildings"]:
 		index += 1
-		if _place.has("core") and CityTowers.is_one(building):
+		if is_tower(index):
 			towers.append(index)
 			continue
 		var front: int = front_of(index)

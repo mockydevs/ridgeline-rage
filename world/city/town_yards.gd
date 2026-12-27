@@ -69,6 +69,8 @@ func setup(map: CityMap) -> void:
 		var kind: String = _houses[index]["kind"]
 		if named.has(index) and kind not in YARD_KINDS:
 			continue # a hospital or a bank is no market shop
+		if map.is_tower(index):
+			continue
 		if kind == "shops" or kind == "kiosk":
 			_shop(sheets, stone, boards, index)
 		elif kind in YARD_KINDS:
@@ -181,7 +183,7 @@ func _open_ground() -> void:
 		var roll: float = _random.randf()
 		var size: float = _random.randf_range(0.75, 1.15)
 		var kind: StringName = OPEN[_random.randi() % OPEN.size()]
-		if roll < 0.42 and is_free(at, 2.6) and not _in_yard(at) and not _map.is_levelled(at):
+		if roll < 0.42 and _map.is_green(at) and is_free(at, 2.6) and not _in_yard(at) and not _map.is_levelled(at):
 			_plant(kind, at, size)
 
 
