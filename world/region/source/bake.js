@@ -320,7 +320,7 @@ if (place.houses) {
 	const H = place.houses, streets = corridor(roads.filter(r => r.spec.kind), 45), taken = new Uint8Array(W * D);
 	// "fill": { from, to: z between which it holds, share of the plots built on, tall: most floors on tarmac }.
 	// Where nobody has drawn the houses of a town, some stand along its streets.
-	const more = [], F = H.fill;
+	const more = [], F = H.fill, left = { road: 0, tarmac: 0, water: 0, house: 0, steep: 0 };
 	// "near": metres from the highway beyond which no house stands, where a city has far too many to draw.
 	const highway = H.near ? corridor(roads.filter(r => r.spec === ROADS.trunk), H.near) : null;
 	if (F) roads.forEach((r, n) => {
@@ -352,14 +352,25 @@ if (place.houses) {
 		if (!best || !near([best.x, best.z], -30) || Math.min(best.long, best.deep) < 2.6 || Math.max(best.long, best.deep) > 70) continue;
 		if (highway && highway.which(postAt(best.x, best.z)) < 0) continue;
 		// Every post under it and a step round it must be free.
-		const under = [], { x, z, ux, uz, long, deep } = best;
-		let free = true, foot = Infinity, head = -Infinity;
-		for (let a = -long / 2 - 1; a <= long / 2 + 1 && free; a += 1) for (let b = -deep / 2 - 1; b <= deep / 2 + 1; b += 1) {
-			const i = postAt(x + a * ux - b * uz, z + a * uz + b * ux);
-			if (clearOf[i] < 0.8 || tarEdge[i] < 3 || shore[i] < 8 || taken[i]) { free = false; break; }
-			under.push(i);
-			foot = Math.min(foot, height[i]); head = Math.max(head, height[i]);
+		const CLOSE = 0.5, TRIMS = [0, 1, 2, 3.2]; // m that a house may reach into the next one: in a town they stand wall to wall
+		const { x, z, ux, uz } = best;
+		let under, free, foot, head, why, long, deep;
+		// Our lanes are wider than the narrowest real ones: a house that stands in one is built a little smaller.
+		for (const trim of TRIMS) {
+			[long, deep] = [best.long - trim, best.deep - trim];
+			if (trim && Math.min(long, deep) < 3.4) break;
+			under = []; free = true; foot = Infinity; head = -Infinity;
+			for (let a = -long / 2 - 1; a <= long / 2 + 1 && free; a += 1) for (let b = -deep / 2 - 1; b <= deep / 2 + 1; b += 1) {
+				const i = postAt(x + a * ux - b * uz, z + a * uz + b * ux), wall = Math.abs(a) < long / 2 - CLOSE && Math.abs(b) < deep / 2 - CLOSE;
+				why = clearOf[i] < 0.8 ? 'road' : tarEdge[i] < (H.kerb ?? 3) ? 'tarmac' : shore[i] < 8 ? 'water' : taken[i] && wall ? 'house' : null;
+				if (why) { free = false; break; }
+				if (wall) under.push(i);
+				foot = Math.min(foot, height[i]); head = Math.max(head, height[i]);
+			}
+			if (free || why === 'water') break;
 		}
+		if (!free) left[why]++;
+		if (free && head - foot > STEEP) left.steep++;
 		if (!free || head - foot > STEEP) continue;
 		for (const i of under) taken[i] = 1;
 		// The front is the side nearest a road.
@@ -388,7 +399,7 @@ if (place.houses) {
 			if (clearOf[i] > 1 && d < 2 + 2.5 * noise(a / 5, b / 5, seed + 61)) setGround(i, DUST, soilB === HARD ? GRAVEL : soilB, 0.25 + 0.3 * noise(a / 7, b / 7, seed + 62));
 		}
 	}
-	log(`${houses.length} houses, ${more.length} plots along the streets`);
+	log(`${houses.length} houses, ${more.length} plots along the streets; left out for ${JSON.stringify(left)}`);
 }
 log(`trail ${main.length} m, ${shortcuts.length} shortcuts, deepest cut or fill ${deepest.toFixed(1)} m`);
 
