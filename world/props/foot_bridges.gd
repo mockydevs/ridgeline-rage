@@ -5,8 +5,8 @@ extends Node3D
 ## road in map.json: [x, z] on its middle.
 
 const CLEAR: float = 5.9 ## m from the tarmac to the underside
-const WIDE: float = 2.6 ## m
-const VERGE: float = 3.4 ## m from the edge of the road to the middle of the stairs
+const WIDE: float = 2.4 ## m
+const VERGE: float = 2.5 ## m from the edge of the road to the middle of the stairs
 const RUN: float = 17.0 ## m that the stairs take along the road
 const STAGE: float = 27.0 ## m from the bridge back to the middle of the stage
 const RAIL: float = 1.25 ## m high
@@ -121,7 +121,7 @@ static func _stage(tool: SurfaceTool, body: StaticBody3D, x: float, z: float, si
 	for part: float in [-1.0, 0.0, 1.0]:
 		floor_ = maxf(floor_, low.call(x, z + part * 5.0))
 	floor_ += 0.16
-	_part(tool, body, Vector3(x, floor_ - 0.5, z), Vector3(WIDE + 0.6, 1.0, 14.0), CONCRETE.darkened(0.18))
+	_part(tool, body, Vector3(x, floor_ - 0.5, z), Vector3(WIDE, 1.0, 14.0), CONCRETE.darkened(0.18))
 	for post: float in [-3.6, 0.0, 3.6]:
 		_part(tool, body, Vector3(x + side * 1.2, floor_ + 1.25, z + post), Vector3(0.1, 2.5, 0.1), STEEL)
 	ParkMesh.box(tool, Vector3(x + side * 0.45, floor_ + 2.55, z), Vector3(2.3, 0.09, 8.4), ROOF, Basis(Vector3.BACK, side * 0.09))
