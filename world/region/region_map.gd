@@ -114,6 +114,7 @@ func _ready() -> void:
 	RoadParapets.put_on(self)
 	WideRoad.put_on(self)
 	RoadDecks.put_on(self)
+	FootBridges.put_on(self)
 	if _plants != null and DisplayServer.get_name() != "headless":
 		_plants.prime(_first_seen(), PRIMED)
 

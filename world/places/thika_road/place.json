@@ -50,6 +50,12 @@
 				"z": 3868,
 				"half": 68
 			}
+		],
+		"footbridges": [
+			-1874,
+			485,
+			2745,
+			5158
 		]
 	},
 	"zero": 1400,
@@ -61,7 +67,11 @@
 	"traffic": 1.1,
 	"houses": {
 		"shops": 16,
-		"kerb": 1.5
+		"kerb": 1.5,
+		"flats": {
+			"share": 0.4,
+			"tall": 6
+		}
 	},
 	"ground": {
 		"soil": [

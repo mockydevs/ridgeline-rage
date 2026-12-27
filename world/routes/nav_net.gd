@@ -40,7 +40,7 @@ func lead(roads: Array, trails: Array[Curve3D], height: Callable) -> void:
 		var line := PackedVector2Array()
 		for p: Array in road["points"]:
 			_put(line, Vector2(p[0], p[1]))
-		_take(lines, kind, line)
+		_take(lines, kind, line, road)
 	for trail: Curve3D in trails:
 		var line := PackedVector2Array()
 		var baked: PackedVector3Array = trail.get_baked_points()
@@ -58,9 +58,24 @@ static func _put(line: PackedVector2Array, at: Vector2) -> void:
 		line.append(at)
 
 
-static func _take(lines: Array, kind: StringName, line: PackedVector2Array) -> void:
-	if line.size() > 1:
-		lines.append([kind, line, float(OFFSETS.get(kind, SMALL.get(kind, 0.0))), false, 2.0])
+static func _take(lines: Array, kind: StringName, line: PackedVector2Array, road: Dictionary = {}) -> void:
+	if line.size() < 2:
+		return
+	var lanes: int = int(road.get("lanes", 0))
+	if lanes == 0:
+		lines.append([kind, line, float(OFFSETS.get(kind, SMALL.get(kind, 0.0))), false, 2.0, 0, 0.0, [], []])
+		return
+	# Of two carriageways each is one lane, down its middle: one joins and leaves it on the left only.
+	lines.append([kind, line, 0.0, false, half_of(road, 2.0), 1, float(road["gap"]) + LANE * (lanes - 1), road.get("decks", []), []])
+
+
+## Whether a highway is on a bridge there: what it meets goes under it.
+static func _over(entry: Array, at: Vector2) -> bool:
+	for deck: Array in entry[7]:
+		for n: int in deck.size() - 1:
+			if Geometry2D.get_closest_point_to_segment(at, Vector2(deck[n][0], deck[n][2]), Vector2(deck[n + 1][0], deck[n + 1][2])).distance_to(at) < 4.0:
+				return true
+	return false
 
 
 ## Cuts the lines at every place where two of them meet.
@@ -93,6 +108,8 @@ static func _joined(lines: Array) -> Array:
 				var hit: Variant = Geometry2D.segment_intersects_segment(p[i], p[i + 1], q[k], q[k + 1])
 				if hit != null:
 					var at: Vector2 = hit
+					if _over(lines[one >> 16], at) or _over(lines[two >> 16], at):
+						continue
 					cuts[one >> 16].append([i + _share(p[i], p[i + 1], at), at])
 					cuts[two >> 16].append([k + _share(q[k], q[k + 1], at), at])
 	# Ends that stop just short of another road.
@@ -110,7 +127,7 @@ static func _joined(lines: Array) -> Array:
 					var k: int = one & 0xFFFF
 					var near: Vector2 = Geometry2D.get_closest_point_to_segment(at, q[k], q[k + 1])
 					# best and least are kept in the array, for a lambda has its own copies of the others.
-					if near.distance_to(at) < (least if best.is_empty() else float(best[2])):
+					if near.distance_to(at) < (least if best.is_empty() else float(best[2])) and not _over(lines[one >> 16], near):
 						best.assign([one, near, near.distance_to(at)]))
 			if best.is_empty():
 				continue

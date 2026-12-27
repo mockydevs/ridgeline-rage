@@ -1470,6 +1470,14 @@ func _bike_coming(crossing: RoadNet.Crossing) -> bool:
 	return false
 
 
+## How far on a driver halts next: at a stage by the lane if one comes, else `anywhere`.
+func _to_a_stage(v: TrafficVehicle, anywhere: float) -> float:
+	for s: float in net.lanes[v.route[0]].halts:
+		if s - v.s > 60.0 and s - v.s < 900.0:
+			return s - v.s
+	return anywhere
+
+
 ## Matatus and minibuses pull in for passengers now and then.
 func _passengers(v: TrafficVehicle, wanted: float, since: float) -> float:
 	if v.stopping > 0.0:
@@ -1480,7 +1488,7 @@ func _passengers(v: TrafficVehicle, wanted: float, since: float) -> float:
 		if v.stopping <= 0.0:
 			v.stopping = 0.0
 			v.lateral_target = v.home
-			v.stop_at = _rng.randf_range(250.0, 800.0)
+			v.stop_at = _to_a_stage(v, _rng.randf_range(250.0, 800.0))
 			return INF
 		return -v.kind.brake
 	if v.stop_at < 0.0:

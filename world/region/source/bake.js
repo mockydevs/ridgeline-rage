@@ -190,7 +190,8 @@ if (place.alleys) {
 	log(`${alleys(geo.ways, place.alleys, w => ROADS[w.road])} alleys far from the highway left out`);
 }
 // A highway of two carriageways goes up to its bridges on banks: heights in y are raised, and it is said which points
-// are "deck", with nothing under them, and which "steep".
+// are "deck", with nothing under them, and which "steep":
+// between walls, so the ground drops at once beside them.
 const CLEAR = 6.7, CLIMB = 0.035; // m from the road below up to the tarmac of the bridge
 function raised(w, line, y) {
 	const over = DUAL && place.strip.over;
@@ -204,7 +205,7 @@ function raised(w, line, y) {
 		top += CLEAR;
 		for (let i = 0; i < line.length; i++) {
 			const d = Math.abs(s[i] - s[mid]) - o.half, h = d <= 0 ? top : top - CLIMB * Math.max(0, d - 6);
-			if (h > y[i]) { y[i] = h; marks[i] = d <= 0 ? 'deck' : 'steep'; }
+			if (h > y[i]) { y[i] = h; marks[i] = d <= 0 ? 'deck' : h - low[i] > 0.8 ? 'steep' : null; }
 		}
 	}
 	const soft = blur(y, 5);
@@ -235,7 +236,7 @@ for (const half of [...new Set(roads.map(r => r.spec.half))].sort((a, b) => a - 
 		if (spec.paint) continue;
 		if (a.deck && b.deck) { if (d <= half + 0.5 && Number.isNaN(onRoad[i])) setGround(i, TARMAC, TARMAC, 0); continue; }
 		const y = lerp(a.y, b.y, t);
-		if (d <= half + 0.6) { height[i] = y; onRoad[i] = y; } else if (Number.isNaN(onRoad[i])) height[i] = bench(height[i], y, d, half + 0.6 + Math.max(a.bank, b.bank), 1.0, a.steep || b.steep ? 2.6 : 0.8);
+		if (d <= half + 0.6) { height[i] = y; onRoad[i] = y; } else if (Number.isNaN(onRoad[i])) height[i] = bench(height[i], y, d, half + 0.6 + Math.max(a.bank, b.bank), 1.0, a.steep || b.steep ? 99 : 0.8);
 		if (d <= half + 0.5) setGround(i, spec.tar ? TARMAC : MURRAM, spec.tar ? TARMAC : HARD, spec.tar ? 0 : 0.4);
 	}
 }
@@ -407,7 +408,9 @@ if (place.houses) {
 		const roll = noise(x * 1.7, z * 1.3, seed + 60) * 0.5 + 0.5, shop = least < (H.shops ?? 14) + 4.5 && face > 3.5 && back < 26;
 		let tar = 99;
 		for (let out = 1; out < 22; out += 2) tar = Math.min(tar, tarEdge[postAt(x + nx * (back / 2 + out), z + nz * (back / 2 + out))]);
-		const floors = face > 9 && back > 7 && roll > (tar < 9 ? 0.45 : 0.86) ? (F && tar < 9 && z > F.from && z < F.to ? 2 + Math.floor(hash(Math.round(x), Math.round(z), seed + 80) ** 2 * ((F.tall ?? 2) - 1)) : 2) : 1;
+		// "flats": { share of the bigger houses that are blocks of flats, tall: their most floors }.
+		const flat = H.flats && face > 9 && back > 8 && face < 45 && hash(Math.round(x), Math.round(z), seed + 81) < H.flats.share;
+		const floors = flat ? 3 + Math.floor(hash(Math.round(x), Math.round(z), seed + 82) * (H.flats.tall - 2)) : face > 9 && back > 7 && roll > (tar < 9 ? 0.45 : 0.86) ? (F && tar < 9 && z > F.from && z < F.to ? 2 + Math.floor(hash(Math.round(x), Math.round(z), seed + 80) ** 2 * ((F.tall ?? 2) - 1)) : 2) : 1;
 		houses.push([r2(x), r2(z), Math.round(Math.atan2(nx, nz) * 1000) / 1000, r2(face), r2(back), floors, shop && (tar < 9 || roll > 0.6) ? 1 : 0]);
 	}
 	// The yard round a house is swept: bare earth, nothing grows against the wall.
@@ -501,11 +504,15 @@ const whole = [];
 for (const r of roads) if (r.spec.kind) {
 	// A road that leaves the place and comes back is two roads here.
 	let part = [];
-	const decks = [];
-	r.points.forEach((p, i) => { if (!p.deck || !inside(p.x, p.z)) return; if (!i || !r.points[i - 1].deck) decks.push([]); decks[decks.length - 1].push([r2(p.x), r2(p.y), r2(p.z)]); });
+	const runs = mark => {
+		const found = [];
+		r.points.forEach((p, i) => { if (!p[mark] || !inside(p.x, p.z)) return; if (!i || !r.points[i - 1][mark]) found.push([]); found[found.length - 1].push([r2(p.x), r2(p.y), r2(p.z)]); });
+		return found.filter(run => run.length > 1);
+	};
+	const decks = runs('deck'), walls = runs('steep');
 	for (const p of [...r.points, null]) {
 		if (p && inside(p.x, p.z)) part.push([r2(p.x), r2(p.z)]);
-		else { if (part.length > 1) whole.push({ kind: r.spec.kind, ...(DUAL && r.spec === ROADS.trunk ? { lanes: DUAL.lanes, gap: DUAL.gap, ...(decks.length ? { decks } : {}) } : {}), points: part }); part = []; }
+		else { if (part.length > 1) whole.push({ kind: r.spec.kind, ...(DUAL && r.spec === ROADS.trunk ? { lanes: DUAL.lanes, gap: DUAL.gap, ...(decks.length ? { decks, walls } : {}), ...(place.strip.footbridges ? { footbridges: place.strip.footbridges.map(z => r.points.reduce((a, b) => Math.abs(a.z - z) < Math.abs(b.z - z) ? a : b)).map(p => [r2(p.x), r2(p.z)]) } : {}) } : {}), points: part }); part = []; }
 	}
 }
 if (place.traffic) {

@@ -2,11 +2,12 @@ class_name RoadDecks
 extends Node3D
 ## Bridges that a highway of two carriageways crosses small roads on: a slab on piers with a wall at each side. The ground
 ## under them is left as it lies, so whoever drives or is drawn on such a road asks here how high it is. Told where by
-## "decks" of the road in map.json: lines of [x, y, z] along its middle.
+## "decks" of the road in map.json: lines of [x, y, z] along its middle. Up to them it runs between "walls".
 
 const THICK: float = 1.05 ## m
 const WALL: float = 0.95 ## m high
 const OVER: float = 2.0 ## m that a slab reaches on to the bank at each end
+const LEDGE: float = 2.4 ## m from the edge of the road out to the walls of its banks
 const PIERS: float = 18.0 ## m between two rows, about
 const CONCRETE := Color(0.60, 0.58, 0.54)
 const TARMAC := Color(0.215, 0.21, 0.20)
@@ -74,6 +75,11 @@ static func put_on(region: RegionMap) -> RoadDecks:
 			for p: Array in deck:
 				points.append(Vector3(p[0], p[1], p[2]))
 			made.build(_reaching(points), RoadNet.half_of(road, 4.6) + 0.45, region.ground())
+		for run: Array in road.get("walls", []):
+			var points := PackedVector3Array()
+			for p: Array in run:
+				points.append(Vector3(p[0], p[1], p[2]))
+			made.wall(points, RoadNet.half_of(road, 4.6), region.ground())
 	return made
 
 
@@ -111,11 +117,73 @@ func build(points: PackedVector3Array, half: float, ground: Callable) -> void:
 		body.shape_owner_add_shape(under, slab)
 	_piers(tool, body, points, home, half, ground)
 	body.position = home
+	_abutments(tool, points, home, half, ground)
+	_show(tool, home)
+
+
+## A wall across under each end, before the bank.
+func _abutments(tool: SurfaceTool, points: PackedVector3Array, home: Vector3, half: float, ground: Callable) -> void:
+	for last: bool in [false, true]:
+		var end: Vector3 = points[-1] if last else points[0]
+		var inward: Vector3 = ((points[-2] if last else points[1]) - end).normalized()
+		var right := Vector3(-inward.z, 0.0, inward.x).normalized()
+		var at: Vector3 = end + inward * (OVER + 2.6)
+		var wide: float = half + LEDGE
+		var low: float = INF
+		for part: float in [-1.0, -0.5, 0.0, 0.5, 1.0]:
+			low = minf(low, float(ground.call(at + inward * 2.0 + right * wide * part)))
+		var tall: float = at.y - THICK * 0.5 - low + 0.5
+		if tall > 0.5:
+			ParkMesh.box(tool, Vector3(at.x, at.y - THICK * 0.5 - tall * 0.5, at.z) - home, Vector3(wide * 2.0, tall, 0.5), CONCRETE.darkened(0.08), Basis.looking_at(Vector3(inward.x, 0.0, inward.z)))
+
+
+## The two walls of a bank, each with a ledge from the tarmac out to it and a parapet on top.
+func wall(points: PackedVector3Array, half: float, ground: Callable) -> void:
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var body := StaticBody3D.new()
+	var home: Vector3 = points[points.size() / 2]
+	body.position = home
+	add_child(body)
+	for side: float in [-1.0, 1.0]:
+		var rows: Array[PackedVector3Array] = [] # from the tarmac, the top of the wall, its foot
+		for n: int in points.size():
+			var out: Vector3 = WideRoad._side(points, n) * side
+			var top: Vector3 = points[n] + out * (half + LEDGE)
+			var foot: Vector3 = points[n] + out * (half + LEDGE + 2.2)
+			foot.y = minf(float(ground.call(foot)), top.y) - 0.6
+			rows.append(PackedVector3Array([points[n] + out * (half + 0.3) - home, top - home, Vector3(top.x, foot.y, top.z) - home]))
+		for n: int in points.size() - 1:
+			var a: PackedVector3Array = rows[n]
+			var b: PackedVector3Array = rows[n + 1]
+			var out: Vector3 = WideRoad._side(points, n) * side
+			var lift := Vector3.UP * 0.03
+			ParkMesh.quad(tool, a[0] + lift, b[0] + lift, b[1] + lift, a[1] + lift, Vector3.UP, CONCRETE.darkened(0.2))
+			ParkMesh.quad(tool, a[2], b[2], b[1], a[1], out, CONCRETE.darkened(0.04 if n % 2 == 0 else 0.10))
+			var along: Vector3 = b[1] - a[1]
+			var middle: Vector3 = (a[1] + b[1]) * 0.5
+			ParkMesh.box(tool, middle + Vector3.UP * WALL * 0.5, Vector3(0.3, WALL, along.length() + 0.05), CONCRETE, Basis.looking_at(along))
+			var tall: float = middle.y - minf(a[2].y, b[2].y)
+			_solid(body, Vector3(0.3, tall + WALL + 0.4, along.length() + 0.05), Basis.looking_at(along), middle + Vector3.UP * (WALL + 0.4 - tall) * 0.5)
+			var over: Vector3 = (a[0] + b[0] + a[1] + b[1]) * 0.25
+			_solid(body, Vector3(LEDGE, 0.4, along.length() + 0.05), Basis.looking_at(along), over + Vector3.DOWN * 0.18)
+	_show(tool, home)
+
+
+static func _solid(body: StaticBody3D, size: Vector3, turned: Basis, at: Vector3) -> void:
+	var box := BoxShape3D.new()
+	box.size = size
+	var shape: int = body.create_shape_owner(body)
+	body.shape_owner_set_transform(shape, Transform3D(turned, at))
+	body.shape_owner_add_shape(shape, box)
+
+
+func _show(tool: SurfaceTool, at: Vector3) -> void:
 	if DisplayServer.get_name() == "headless":
 		return
 	var shown := MeshInstance3D.new()
 	shown.mesh = tool.commit()
-	shown.position = home
+	shown.position = at
 	var look := StandardMaterial3D.new()
 	look.vertex_color_use_as_albedo = true
 	look.vertex_color_is_srgb = true
