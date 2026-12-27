@@ -215,3 +215,21 @@ func test_a_lorry_drives_on_with_a_car_against_its_trailer() -> void:
 	print("AGAINST A TRAILER: free after %.1f s" % gone)
 	check(gone > 3.0, "and drives on after a while: gone %.1f, halt %.1f" % [gone, lorry.halt])
 	await _done(drive)
+
+
+## Beside the edge of the map a driver who follows the route is not told to turn round; anybody else is.
+func test_the_route_along_the_edge_brings_no_warning() -> void:
+	var drive: DriveSession = await _drive(&"saloon")
+	check(drive.guidance != null, "the car is led on this map")
+	drive.car.global_position = Vector3(drive.map.info.half_size.x - 60.0, drive.car.global_position.y, drive.car.global_position.z)
+	drive.car.linear_velocity = Vector3(20.0, 0.0, 0.0)
+	check(drive.warns_of_edge(), "warned without a route")
+	drive.guidance.route = Route.new()
+	drive.guidance.route.valid = true
+	drive.guidance.progress = Route.Progress.new()
+	drive.guidance.progress.off_route = false
+	check(not drive.warns_of_edge(), "not warned on the route")
+	drive.guidance.progress.off_route = true
+	check(drive.warns_of_edge(), "warned once off it")
+	drive.guidance.clear()
+	await _done(drive)

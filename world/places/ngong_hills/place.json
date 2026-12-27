@@ -13,9 +13,7 @@
 	"osm": "ngong_hills.json",
 	"traffic": 0.9,
 	"rare": {"tractor": 0.05, "coach": 0.2, "lorry": 0.6},
-	"houses": {
-		"shops": 16
-	},
+	"houses": {"shops": 16, "fill": {"from": -2048, "to": 2048, "share": 0.35, "tall": 3}},
 	"ground": {
 		"soil": [
 			"grass",

@@ -680,7 +680,13 @@ func _watch_stuck(delta: float) -> void:
 		_stuck += delta
 	var helpless: bool = _rolled >= ROLLED_AFTER or _stuck >= STUCK_AFTER
 	_hint.text = HINT if helpless else EDGE_HINT
-	_hint.visible = helpless or (nearing_edge() and not way_ahead)
+	_hint.visible = helpless or warns_of_edge()
+
+
+## Not to somebody who follows their route: it bends away in time, or leads on to the next place.
+func warns_of_edge() -> bool:
+	var led: bool = guidance != null and guidance.has_route() and guidance.progress != null and not guidance.progress.off_route
+	return nearing_edge() and not way_ahead and not led
 
 
 ## Whether the car leaves the map within a few seconds if it goes on as it does.
