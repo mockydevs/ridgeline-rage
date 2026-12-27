@@ -1,0 +1,451 @@
+{
+	"title": "Salama to Emali",
+	"strip": {
+		"osm": [
+			"salama.json",
+			"sultan_hamud.json",
+			"emali.json"
+		],
+		"highway": [
+			[
+				-1.79,
+				37.217
+			],
+			[
+				-2.1123,
+				37.5232
+			]
+		],
+		"swing": 90,
+		"pieces": [
+			{
+				"at": [
+					-1.8501,
+					37.2577
+				],
+				"from": -6144,
+				"to": -2048,
+				"lift": 0
+			},
+			{
+				"at": [
+					-2.0211,
+					37.3794
+				],
+				"from": -750,
+				"to": 750,
+				"lift": 180
+			},
+			{
+				"at": [
+					-2.0795,
+					37.472
+				],
+				"from": 2048,
+				"to": 6144,
+				"lift": 210
+			}
+		],
+		"rail": {
+			"before": [
+				[
+					-2300,
+					-2700
+				],
+				[
+					-1500,
+					-1900
+				],
+				[
+					-900,
+					-1300
+				]
+			]
+		}
+	},
+	"zero": 900,
+	"regions": [
+		4,
+		12
+	],
+	"seed": 1850,
+	"traffic": 1.0,
+	"houses": {
+		"shops": 16
+	},
+	"ground": {
+		"soil": [
+			"murram",
+			"hardpack"
+		],
+		"tint": [
+			1.0,
+			0.93,
+			0.85
+		],
+		"bush": [
+			0.05,
+			0.32
+		],
+		"gully": 1.0,
+		"rough": 0.45,
+		"stream": 1.4,
+		"riverine": 0.6
+	},
+	"trail": {
+		"through": [
+			[
+				600,
+				-5900
+			],
+			[
+				650,
+				-4400
+			],
+			[
+				620,
+				-2900
+			],
+			[
+				480,
+				-1500
+			],
+			[
+				520,
+				0
+			],
+			[
+				430,
+				1500
+			],
+			[
+				-250,
+				2700
+			],
+			[
+				-450,
+				4000
+			],
+			[
+				-400,
+				5200
+			],
+			[
+				-560,
+				5950
+			]
+		],
+		"clear": 14,
+		"steep": 0.2,
+		"half": 2.1,
+		"down": 0.24,
+		"up": 0.2,
+		"jumps": 8,
+		"meander": 7,
+		"surface": [
+			"dust",
+			"gravel"
+		],
+		"zones": {
+			"kiu_side": 0.05,
+			"salama_foot": 0.27,
+			"thorn_plain": 0.42,
+			"sultan_fields": 0.55,
+			"emali_road": 0.72,
+			"emali_fields": 0.9
+		}
+	},
+	"look": {
+		"sward": [
+			0.56,
+			0.53,
+			0.33
+		],
+		"macro": [
+			[
+				1.0,
+				0.94,
+				0.86
+			],
+			[
+				0.9,
+				0.88,
+				0.86
+			]
+		],
+		"green_heights": [
+			5000,
+			5100
+		],
+		"sky": {
+			"top": [
+				0.2,
+				0.39,
+				0.7
+			],
+			"horizon": [
+				0.72,
+				0.75,
+				0.79
+			]
+		},
+		"haze": {
+			"colour": [
+				0.66,
+				0.68,
+				0.73
+			],
+			"begin": 1200,
+			"end": 26000
+		},
+		"sun": {
+			"towards": [
+				0.62,
+				-0.62,
+				-0.48
+			],
+			"colour": [
+				1.0,
+				0.91,
+				0.76
+			],
+			"energy": 1.9
+		},
+		"far": {
+			"grass": [
+				0.56,
+				0.49,
+				0.3
+			],
+			"soil": [
+				0.5,
+				0.38,
+				0.25
+			],
+			"rock": [
+				0.55,
+				0.4,
+				0.29
+			],
+			"bush": [
+				0.05,
+				0.42
+			]
+		}
+	},
+	"plants": {
+		"seed": 2776,
+		"valley_floor": {
+			"height": [
+				5000,
+				5100
+			],
+			"slope_deg": [
+				9,
+				20
+			]
+		},
+		"rock": {
+			"surfaces": [
+				"dry_rock"
+			],
+			"slope_deg": [
+				38,
+				50
+			],
+			"boulders_below_deg": 40,
+			"on_the_floor": 0.002
+		},
+		"bush": {
+			"kinds": [
+				"leleshwa_a",
+				"bush_searsia",
+				"leleshwa_b",
+				"thorn_scrub"
+			],
+			"dull": [
+				"leleshwa_a",
+				"leleshwa_b"
+			],
+			"greens": [
+				[
+					1.0,
+					1.0,
+					0.9
+				],
+				[
+					1.12,
+					1.06,
+					0.82
+				],
+				[
+					1.06,
+					0.98,
+					0.78
+				],
+				[
+					0.95,
+					0.96,
+					0.9
+				]
+			]
+		},
+		"trees": {
+			"escarpment": {
+				"acacia_b": 0.05,
+				"tree_lone": 0.04,
+				"euphorbia_a": 0.02
+			},
+			"floor": {
+				"acacia_a": 0.03,
+				"acacia_b": 0.035,
+				"acacia_c": 0.02,
+				"euphorbia_a": 0.006,
+				"dead_tree": 0.008
+			}
+		},
+		"floor_shrubs": {
+			"leleshwa_a": 0.45,
+			"leleshwa_b": 0.25,
+			"thorn_scrub": 0.25,
+			"whistling_thorn": 0.2,
+			"aloe": 0.05
+		},
+		"boulders": [
+			"boulder_b",
+			"boulder_c",
+			"boulder_d",
+			"boulder_d",
+			"boulder_e",
+			"rock_slab"
+		],
+		"grass": {
+			"green": [
+				"grass_tuft",
+				"grass_straw",
+				"grass_oat_pale"
+			],
+			"dry": [
+				[
+					"grass_red_oat",
+					"grass_oat_pale",
+					"grass_straw"
+				],
+				[
+					"grass_straw",
+					"grass_oat_pale",
+					"grass_dry"
+				],
+				[
+					"grass_grey",
+					"grass_dry",
+					"grass_tuft"
+				]
+			],
+			"verge": [
+				"grass_straw",
+				"grass_red_oat",
+				"grass_oat_pale"
+			],
+			"green_tint": [
+				0.92,
+				0.96,
+				0.72
+			],
+			"dry_tint": [
+				0.8,
+				0.88,
+				0.8
+			],
+			"bleached": 0.85,
+			"verge_tint": [
+				1.03,
+				1.0,
+				0.86
+			]
+		}
+	},
+	"wild": [
+		{
+			"kind": "goat",
+			"at": [
+				-35,
+				-4723
+			],
+			"roam": 20,
+			"count": 12
+		},
+		{
+			"kind": "cow",
+			"at": [
+				38,
+				-3407
+			],
+			"roam": 25,
+			"count": 9
+		},
+		{
+			"kind": "goat",
+			"at": [
+				334,
+				-2532
+			],
+			"roam": 20,
+			"count": 10
+		},
+		{
+			"kind": "cow",
+			"at": [
+				-1,
+				-1643
+			],
+			"roam": 30,
+			"count": 12
+		},
+		{
+			"kind": "cow",
+			"at": [
+				-105,
+				81
+			],
+			"roam": 28,
+			"count": 10
+		},
+		{
+			"kind": "goat",
+			"at": [
+				58,
+				509
+			],
+			"roam": 20,
+			"count": 12
+		},
+		{
+			"kind": "cow",
+			"at": [
+				112,
+				1388
+			],
+			"roam": 30,
+			"count": 14
+		},
+		{
+			"kind": "goat",
+			"at": [
+				74,
+				2266
+			],
+			"roam": 20,
+			"count": 10
+		},
+		{
+			"kind": "cow",
+			"at": [
+				270,
+				5424
+			],
+			"roam": 25,
+			"count": 9
+		}
+	]
+}

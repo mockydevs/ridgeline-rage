@@ -8,6 +8,7 @@ const { clamp, lerp, smooth, noise, fbm, resample, blur } = require('./util.js')
 const { natural, doubled } = require('./ground.js');
 const { buildGrid, route } = require('./route.js');
 const { meander, design, features } = require('./trail.js');
+const railway = require('./rail.js');
 const png = require('./png.js');
 const { run, shared } = require('./parallel.js');
 
@@ -270,6 +271,33 @@ function carve(lines) {
 if (shortcuts.length) carve(shortcuts);
 carve([main]);
 
+// --- the railway: banks and cuttings are part of the ground, its bridges are put up in the game ---
+const rail = geo.ways.filter(w => w.railway).map(w => {
+	const squares = new Map(), SQUARE = 32, key = (x, z) => Math.floor(x / SQUARE) + ',' + Math.floor(z / SQUARE);
+	const add = (p, half) => { const k = key(p.x, p.z); if (!squares.has(k)) squares.set(k, []); squares.get(k).push([p.x, p.z, p.y, half]); };
+	for (const r of roads) if (r.spec.kind) for (const p of r.points) add(p, r.spec.half);
+	for (const t of [main, ...shortcuts]) for (const p of t) add(p, p.w);
+	const around = (x, z) => [-1, 0, 1].flatMap(a => [-1, 0, 1].flatMap(b => squares.get(key(x + a * SQUARE, z + b * SQUARE)) || []));
+	const over = (x, z, reach) => around(x, z).reduce((h, p) => Math.hypot(p[0] - x, p[1] - z) - p[3] < reach ? Math.max(h ?? -Infinity, p[2]) : h, null);
+	const room = (x, z) => around(x, z).reduce((d, p) => Math.min(d, Math.hypot(p[0] - x, p[1] - z) - p[3]), 99);
+	const ground = (x, z) => inside(x, z) ? sample(height, x, z) : geo.elevation(x, z);
+	return railway.profile(w.points, ground, over, room, inside);
+});
+for (const { points, bridges } of rail) {
+	const raised = i => bridges.some(([a, b]) => i >= a && i < b), RAILS = 0.55; // m from the bed up to the top of the rails
+	const legs = points.slice(1).map((p, i) => ({ points: [points[i], p].map(q => ({ x: q[0], y: q[1] - RAILS, z: q[2] })), raised: raised(i) }));
+	const near = corridor(legs, 30);
+	for (const i of near.touched) {
+		const d = near.dist[i], { line: leg, a, b, t } = near.at(i);
+		clearOf[i] = Math.min(clearOf[i], d - (leg.raised ? 6 : 10));
+		if (leg.raised) continue;
+		height[i] = bench(height[i], lerp(a.y, b.y, t), d, railway.HALF, 1.0, 0.65);
+		dirtEdge[i] = Math.min(dirtEdge[i], d - railway.HALF);
+		if (d <= railway.HALF + 0.3) setGround(i, GRAVEL, GRAVEL, 0);
+	}
+	log(`railway ${((points.length - 1) * railway.STEP / 1000).toFixed(1)} km, ${bridges.length} bridges, ${Math.round(bridges.reduce((s, [a, b]) => s + b - a, 0) * railway.STEP)} m of them`);
+}
+
 // --- houses: the real footprints as rectangles, their fronts to the road ---
 // Each is [x, z, turn, length, depth, floors, shop]: turn is the angle of its front side, which looks towards +z when that is 0.
 const houses = [];
@@ -420,6 +448,7 @@ fs.writeFileSync(path.join(OUT, 'map.json'), JSON.stringify({
 	zones, trail, shortcuts: shortcuts.map((t, n) => ({ from: cuts[n][0], to: cuts[n][1], points: path3(t) })),
 	jumps: extras.jumps.map(j => ({ s: lengthTo(trail, j.s), height: j.height })), dips: extras.dips.map(s => lengthTo(trail, s)),
 	...(ponds.length ? { ponds: ponds.map(p => ({ level: p.level, ...(p.lake ? { lake: true } : {}), points: p.points.map(q => [r2(q.x), r2(q.z)]) })) } : {}),
+	...(rail.length ? { rail: rail.map(({ points, bridges }) => ({ points: points.map(p => p.map(r2)), bridges })) } : {}),
 	roads: whole, buildings: houses.length ? [] : geo.ways.filter(w => w.building).map(middle).filter(p => inside(p[0], p[1])),
 	...(houses.length ? { houses } : {}),
 }) + '\n');
@@ -446,6 +475,7 @@ if (picture) {
 	for (const s of shortcuts) dots(s, [255, 150, 40]);
 	for (const [x, z] of houses) dots([{ x, z }], [120, 50, 60]);
 	for (const p of ponds) dots(p.points, [60, 120, 230]);
+	for (const { points, bridges } of rail) points.forEach((p, i) => dots([{ x: p[0], z: p[2] }], bridges.some(([a, b]) => i >= a && i <= b) ? [230, 60, 200] : [90, 20, 110]));
 	dots(main, [255, 240, 90]);
 	fs.mkdirSync(path.dirname(picture), { recursive: true });
 	fs.writeFileSync(picture, png.encode(w, d, img, 3));

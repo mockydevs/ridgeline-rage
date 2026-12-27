@@ -12,6 +12,10 @@ const KINDS: Dictionary = {
 	"buffalo": {"width": 0.9, "radius": 2.2, "gaits": [&"walk", &"trot", &"gallop"], "lies": false},
 	"cow": {"width": 0.75, "radius": 1.8, "gaits": [&"walk", &"trot", &"gallop"], "lies": false, "size": 0.78},
 	"goat": {"width": 0.55, "radius": 1.2, "gaits": [&"walk", &"trot", &"gallop"], "lies": false, "size": 0.44},
+	# An elephant never trots: it walks, or walks very fast.
+	"elephant": {"width": 1.5, "radius": 3.2, "gaits": [&"walk", &"fast"], "lies": false},
+	"elephant_bull": {"width": 1.8, "radius": 3.6, "gaits": [&"walk", &"fast"], "lies": false},
+	"elephant_calf": {"width": 0.6, "radius": 1.6, "gaits": [&"walk", &"fast"], "lies": false, "size": 1.25},
 }
 const LEVELS: Dictionary = {&"sit": 1, &"lie": 2, &"yawn": 2, &"sleep": 3} ## others stand
 const LEVEL_CLIPS: Array[StringName] = [&"idle", &"sit", &"lie", &"sleep"]
@@ -123,8 +127,13 @@ func clip_speed() -> float:
 	return _speeds.get(clip, 0.0)
 
 
+## The gait it has for one that is asked for: its fastest where it has no such.
+func _own(asked: StringName) -> StringName:
+	return asked if _speeds.has(asked) else KINDS[kind]["gaits"][-1]
+
+
 func pace(of_gait: StringName) -> float:
-	return float(_speeds[of_gait]) * keen
+	return float(_speeds[_own(of_gait)]) * keen
 
 
 func forward() -> Vector2:
@@ -144,7 +153,7 @@ func go(to: Vector2, p_gait: StringName, arrive: float = 0.6, brake: float = 0.0
 	_to = to
 	_rest = &"idle"
 	_look = 0.0
-	gait = p_gait
+	gait = _own(p_gait)
 	_arrive = arrive
 	_brake = brake
 	_back = 0.0

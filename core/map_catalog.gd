@@ -11,6 +11,7 @@ const NAIROBI_PARK: StringName = &"nairobi_park"
 const MAI_MAHIU_TOWN: StringName = &"mai_mahiu_town"
 const LONGONOT: StringName = &"longonot"
 const NAIVASHA: StringName = &"naivasha"
+const SALAMA_EMALI: StringName = &"salama_emali"
 const KISUMU: StringName = &"kisumu"
 const MBITA: StringName = &"mbita"
 const HOMA_BAY: StringName = &"homa_bay"
@@ -20,6 +21,7 @@ class Info extends RefCounted:
 	var id: StringName
 	var title: String
 	var half_extent: float ## m from the origin to the map's edge, in x and in z
+	var half_size: Vector2 ## the same for each way, on a map that is longer than it is wide
 	var has_trail: bool
 	var make: Callable ## returns a new map node, not yet in the tree
 	var listed: bool = true ## whether players are offered it; others are still being built
@@ -29,6 +31,7 @@ class Info extends RefCounted:
 		id = p_id
 		title = p_title
 		half_extent = p_half_extent
+		half_size = Vector2(p_half_extent, p_half_extent)
 		has_trail = p_has_trail
 		make = p_make
 
@@ -53,6 +56,8 @@ static func every() -> Array[Info]:
 		_add_place(MAI_MAHIU_TOWN, "Mai Mahiu town", 2048.0, true, false)
 		_add_place(LONGONOT, "Mount Longonot", 2048.0, true, false)
 		_add_place(NAIVASHA, "Lake Naivasha", 2048.0, true, false)
+		# The road to Mombasa: towns at their real size, the road between them made short (see source/strip.js).
+		_add_place(SALAMA_EMALI, "Salama to Emali", 6144.0, true, false, 2048.0)
 		_maps.append(Info.new(TEST_PARK, "Test park", 256.0, false, func() -> Node3D: return TestPark.new()))
 		_add_city(KISUMU, "Kisumu")
 		_add_city(MBITA, "Mbita and Rusinga")
@@ -62,8 +67,9 @@ static func every() -> Array[Info]:
 
 ## A place from world/places, offered to players once it has been approved.
 static func _add_place(id: StringName, title: String, half_extent: float, approved: bool = false,
-		raced: bool = true) -> void:
+		raced: bool = true, half_width: float = half_extent) -> void:
 	var entry := Info.new(id, title, half_extent, raced, func() -> Node3D: return RegionMap.new(id))
+	entry.half_size.x = half_width
 	entry.listed = approved
 	entry.region = true
 	_maps.append(entry)

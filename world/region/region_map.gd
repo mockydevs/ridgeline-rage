@@ -153,8 +153,7 @@ func _first_seen() -> Vector3:
 
 
 func _plan_plants() -> Workers.Job:
-	# The planting works on a square.
-	if not _place.has("plants") or _size.x != _size.y:
+	if not _place.has("plants"):
 		return null
 	var lines: Array = []
 	var curves: Array[Curve3D] = [_trail]
@@ -178,7 +177,7 @@ func _plan_plants() -> Workers.Job:
 	# The models are loaded here, the worker only reads about them.
 	for kind: StringName in PlantLibrary.kinds():
 		PlantLibrary.scene_info(kind)
-	var about: Dictionary = {"heights": _heights, "cover": _cover, "control": _control, "surfaces": _info["surfaces"],
+	var about: Dictionary = {"heights": _heights, "across": _size.x, "cover": _cover, "control": _control, "surfaces": _info["surfaces"],
 			"lines": lines, "jumps": jumps_at, "rules": _place["plants"]}
 	return Workers.begin(func() -> MapPlanting:
 		var planting := MapPlanting.new()
@@ -502,6 +501,7 @@ func _build_terrain(heights: Image, control: Image, tint: Image) -> void:
 	terrain.assets = _assets()
 	terrain.material = _material()
 	add_child(terrain)
+	terrain.change_region_size(Terrain3D.SIZE_1024) # what is set before does not hold, and a long place needs it
 	_terrain = terrain
 	# Without this it complains until a camera exists.
 	terrain.set_clipmap_target(self)

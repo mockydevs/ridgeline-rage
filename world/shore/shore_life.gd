@@ -66,7 +66,7 @@ func depth(x: float, z: float) -> float:
 
 
 func _inside(x: float, z: float) -> bool:
-	return absf(x) < 2030.0 and absf(z) < 2030.0
+	return absf(x) < _region.extent().x * 0.5 - 18.0 and absf(z) < _region.extent().y * 0.5 - 18.0
 
 
 ## Places round a middle where the water is as deep as it should be.

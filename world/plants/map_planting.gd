@@ -43,8 +43,10 @@ const EDGE_FAR: float = 3.9
 var _heights: PackedFloat32Array
 var _cover: PackedByteArray
 var _control: PackedInt32Array
-var _size: int = 0
+var _size: int = 0 ## posts from west to east
+var _deep: int = 0 ## and from north to south
 var _half: int = 0
+var _half_deep: int = 0
 var _rules: Dictionary = {}
 var _seed: int = 0
 var _rock_slots: Dictionary = {}
@@ -74,8 +76,10 @@ func setup(data: Dictionary) -> void:
 	_heights = data["heights"]
 	_cover = data["cover"]
 	_control = data["control"]
-	_size = roundi(sqrt(float(_heights.size())))
+	_size = int(data.get("across", roundi(sqrt(float(_heights.size())))))
+	_deep = _heights.size() / _size
 	_half = _size >> 1
+	_half_deep = _deep >> 1
 	_rules = data["rules"]
 	_seed = int(_rules.get("seed", 1))
 	_dry_above = float((_rules.get("shore", {}) as Dictionary).get("water", -INF)) + 0.1
@@ -134,12 +138,17 @@ static func transforms(buffer: PackedFloat32Array) -> Array[Transform3D]:
 
 # Ground.
 
+## Whether a place, x and z, is on the ground there is.
+func covers(at: Vector2) -> bool:
+	return absf(at.x) < _half and absf(at.y) < _half_deep
+
+
 ## The same triangles as the map's collision.
 func height_at(x: float, z: float) -> float:
 	var gx: float = clampf(x + _half, 0.0, _size - 1)
-	var gz: float = clampf(z + _half, 0.0, _size - 1)
+	var gz: float = clampf(z + _half_deep, 0.0, _deep - 1)
 	var ix: int = mini(int(gx), _size - 2)
-	var iz: int = mini(int(gz), _size - 2)
+	var iz: int = mini(int(gz), _deep - 2)
 	var fx: float = gx - ix
 	var fz: float = gz - iz
 	var i: int = iz * _size + ix
@@ -153,12 +162,12 @@ func height_at(x: float, z: float) -> float:
 
 
 func _post(x: float, z: float) -> int:
-	return clampi(roundi(z + _half), 0, _size - 1) * _size + clampi(roundi(x + _half), 0, _size - 1)
+	return clampi(roundi(z + _half_deep), 0, _deep - 1) * _size + clampi(roundi(x + _half), 0, _size - 1)
 
 
 func _slope(x: float, z: float) -> float:
 	# Straight from the posts: this runs for every plant.
-	var i: int = clampi(roundi(z + _half), 1, _size - 2) * _size + clampi(roundi(x + _half), 1, _size - 2)
+	var i: int = clampi(roundi(z + _half_deep), 1, _deep - 2) * _size + clampi(roundi(x + _half), 1, _size - 2)
 	var dx: float = (_heights[i + 1] - _heights[i - 1]) * 0.5
 	var dz: float = (_heights[i + _size] - _heights[i - _size]) * 0.5
 	return rad_to_deg(atan(sqrt(dx * dx + dz * dz)))
@@ -325,8 +334,8 @@ class _Tile:
 	func _init(p_planting: MapPlanting, p_area: Rect2) -> void:
 		planting = p_planting
 		# Nothing is planted past the ground.
-		var limit: float = planting._half - 8.0
-		area = p_area.intersection(Rect2(-limit, -limit, limit * 2.0, limit * 2.0))
+		var limit := Vector2(planting._half - 8.0, planting._half_deep - 8.0)
+		area = p_area.intersection(Rect2(-limit, limit * 2.0))
 		for spot: Vector3 in planting.clearings:
 			if p_area.grow(spot.z + 4.0).has_point(Vector2(spot.x, spot.y)): # some stand a little outside
 				_bare.append(spot)
@@ -449,7 +458,7 @@ func _thickness(x: float, z: float) -> float:
 
 ## Positive in a gully, negative on a spur.
 func _hollow(x: float, z: float) -> float:
-	var i: int = clampi(roundi(z + _half), 8, _size - 9) * _size + clampi(roundi(x + _half), 8, _size - 9)
+	var i: int = clampi(roundi(z + _half_deep), 8, _deep - 9) * _size + clampi(roundi(x + _half), 8, _size - 9)
 	return (_heights[i + 8] + _heights[i - 8] + _heights[i + 8 * _size] + _heights[i - 8 * _size]) * 0.25 - _heights[i]
 
 

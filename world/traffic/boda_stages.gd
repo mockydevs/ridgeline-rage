@@ -326,7 +326,7 @@ static func candidates(traffic: Traffic) -> Array:
 				var out: Vector2 = Vector2(-along.y, along.x) * side
 				var centre: Vector2 = line[i] + out * (half + SETBACK)
 				# Past the detailed map there is neither verge nor plants, and the road breaks off.
-				if maxf(absf(centre.x), absf(centre.y)) > traffic.edge:
+				if absf(centre.x) > traffic.edge or absf(centre.y) > maxf(traffic.edge, traffic.edge_south):
 					continue
 				var bush: float = _bush_about(traffic, centre, -out)
 				if bush > BUSH_MOST:

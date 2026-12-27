@@ -10,7 +10,7 @@ const APART: float = 330.0 ## m between two markets
 const STALLS := Vector2i(3, 7) ## to a market, fewest and most
 const SPACE: float = 3.3 ## m from one stall to the next
 const BACK: float = 4.6 ## m from the edge of the tarmac to the middle of a stall
-const MARKETS: int = 10
+const MARKETS: int = 10 ## to every 4 km
 const LEVEL: float = 0.55 ## m of fall under a stall that is still level enough
 const TRODDEN: float = 48.0 ## m round a market where the path beside the road is bare earth
 const HERDED: Array[String] = ["cow", "goat"]
@@ -101,7 +101,7 @@ func plan(map: RegionMap, houses: Array[RegionHouses.House], stages: Array, trai
 	for n: int in range(0, trail.size(), 6):
 		_taken.append(Vector3(trail[n].x, trail[n].z, 6.0))
 	for road: Dictionary in map.roads():
-		if road["kind"] == "trunk" and markets.size() < MARKETS:
+		if road["kind"] == "trunk" and markets.size() < _most_markets():
 			_markets_along(RoadNet.centre_line(road["points"]))
 	for herd: Dictionary in map.wild():
 		if herd["kind"] in HERDED:
@@ -151,14 +151,18 @@ func _houses_near(at: Vector2, reach: float) -> Array:
 	return found
 
 
+func _most_markets() -> int:
+	return MARKETS * maxi(roundi(_map.extent().y / 4096.0), 1)
+
+
 ## Rows of stalls where houses stand along this highway, on the side with more of them.
 func _markets_along(line: PackedVector2Array) -> void:
 	var step: int = maxi(roundi(20.0 / RoadNet.STEP), 1)
 	for n: int in range(step, line.size() - step, step):
-		if markets.size() >= MARKETS:
+		if markets.size() >= _most_markets():
 			return
 		var at: Vector2 = line[n]
-		if absf(at.x) > 1960.0 or absf(at.y) > 1960.0:
+		if absf(at.x) > _map.extent().x * 0.5 - 88.0 or absf(at.y) > _map.extent().y * 0.5 - 88.0:
 			continue
 		if Array(markets).any(func(other: Vector2) -> bool: return other.distance_to(at) < APART):
 			continue

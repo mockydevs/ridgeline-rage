@@ -83,7 +83,7 @@ func _process(_delta: float) -> void:
 			_way = Journeys.ahead(map.info.id, map.node.to_local(ride.global_position), ride.linear_velocity)
 			if _way != &"" and _next != &"" and Journeys.WAYS[_next]["end"] == Journeys.WAYS[_way]["end"]:
 				_way = _next # the way of the journey, where two leave by one road
-			if _way != &"" and Journeys.leaves(_way, map.node.to_local(ride.global_position), map.info.half_extent):
+			if _way != &"" and Journeys.leaves(_way, map.node.to_local(ride.global_position), map.info.half_size):
 				travel(_way)
 				_way = &""
 	_look_ahead()

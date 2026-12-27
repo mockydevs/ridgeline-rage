@@ -3,17 +3,19 @@
 const fs = require('fs');
 const path = require('path');
 const { toCountry, toLatLon, LON0 } = require('./country.js');
+const strip = require('./strip.js');
 
 const N = 3601; // posts per degree tile, one arc second apart
 
 // Without the ways when only heights are wanted. Opened once per thread.
 const opened = {};
 function open(folder, place, heightsOnly = false) {
-	return opened[place.osm + heightsOnly] ??= read(folder, place, heightsOnly);
+	return opened[(place.osm || place.title) + heightsOnly] ??= read(folder, place, heightsOnly);
 }
 
 function read(folder, place, heightsOnly) {
-	const [cx, cz] = toCountry(place.centre[0], place.centre[1]).map(Math.round);
+	// A strip has its pieces' own middles.
+	const [cx, cz] = place.strip ? [0, 0] : toCountry(place.centre[0], place.centre[1]).map(Math.round);
 	const perMetre = toLatLon(1, 0)[1] - LON0;
 	const tiles = {};
 	const tile = (lat, lon) => {
@@ -45,6 +47,11 @@ function read(folder, place, heightsOnly) {
 		const row = [];
 		for (let i = -1; i <= 2; i++) row.push(cubic(post(r + i, q - 1), post(r + i, q), post(r + i, q + 1), post(r + i, q + 2), u));
 		return cubic(row[0], row[1], row[2], row[3], v) - place.zero;
+	}
+	if (place.strip) {
+		const frames = strip.framesOf(folder, place), centre = strip.toReal(frames[strip.between(frames, 0)[0]], 0, 0).map(Math.round);
+		const made = { elevation: strip.elevationOf(frames, elevation), centre, lakes: [], frames };
+		return heightsOnly ? made : { ...made, ways: strip.waysOf(folder, place) };
 	}
 	if (heightsOnly) return { elevation, centre: [cx, cz] };
 	const elements = JSON.parse(fs.readFileSync(path.join(folder, place.osm))).elements;

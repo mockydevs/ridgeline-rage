@@ -18,6 +18,8 @@ const HERDS: Dictionary = {
 	# Used to people and cars: they only step aside.
 	"cow": {"count": [3, 16, 9], "apart": [2.2, 2.8, 5.5], "foot": [4.0, 2.0], "fast": 9.0, "near": 6.5, "close": 3.5, "far": [16.0, 28.0]},
 	"goat": {"count": [4, 18, 10], "apart": [1.0, 1.5, 3.2], "foot": [3.0, 1.5], "fast": 8.0, "near": 5.5, "close": 3.0, "far": [14.0, 24.0]},
+	# A family: they close up round the calves, and are not to be hurried.
+	"elephant": {"count": [3, 11, 7], "apart": [3.6, 4.5, 9.0], "foot": [30.0, 16.0], "fast": 24.0, "near": 16.0, "close": 9.0, "far": [45.0, 80.0]},
 	"buffalo": {"count": [6, 16, 12], "apart": [2.6, 3.2, 5.5], "foot": [20.0, 11.0], "fast": 26.0, "near": 11.0, "close": 5.0, "far": [45.0, 70.0]},
 }
 
@@ -74,6 +76,8 @@ func setup(p_map: RideMap, p_def: Dictionary, p_seed: int) -> void:
 		var kind: String = def["kind"]
 		if pride:
 			kind = "lion" if i == 0 else "lioness"
+		elif kind == "elephant" and i > 0:
+			kind = "elephant_bull" if i == 1 else ("elephant_calf" if i % 3 == 0 else "elephant")
 		var pose: StringName = _pose() if pride else ([&"graze", &"graze", &"graze", &"idle"] as Array[StringName])[_rng.randi() % 4]
 		if not pride and i == 0:
 			pose = &"alert"
@@ -516,8 +520,9 @@ func _graze(mind: Mind) -> void:
 				else:
 					mind.left = 2.0
 			else:
-				animal.rest(&"idle" if roll < 0.87 else &"alert")
-				mind.left = _rng.randf_range(3.0, 7.0)
+				var dusty: bool = animal.kind.begins_with("elephant") and roll < 0.87 # red earth thrown over the back
+				animal.rest(&"dust" if dusty else (&"idle" if roll < 0.87 else &"alert"))
+				mind.left = 7.0 if dusty else _rng.randf_range(3.0, 7.0)
 
 
 func _free(at: Vector2, asking: Mind) -> bool:

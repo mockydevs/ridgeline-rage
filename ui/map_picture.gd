@@ -80,7 +80,7 @@ static func snapshot_for_map(map: RideMap) -> Dictionary:
 		return {
 			"kind": "region",
 			"id": String(region.id),
-			"half": region.extent().x * 0.5,
+			"half": maxf(region.extent().x, region.extent().y) * 0.5,
 			"data_dir": RegionMap.PLACES.path_join(region.id).path_join("map_data"),
 		}
 	return {"kind": "empty", "half": half}
@@ -325,6 +325,19 @@ static func _render_city(snapshot: Dictionary, size: int) -> Image:
 	return Image.create_from_data(size, size, false, Image.FORMAT_RGBA8, buf)
 
 
+## The heights of a long map in the middle of a square, no finer than the picture needs. Beside it the ground goes on level.
+static func _squared(posts: Image, size: int) -> Image:
+	var whole := Image.create_from_data(posts.get_width(), posts.get_height(), false, Image.FORMAT_RF, posts.get_data())
+	var most: int = maxi(whole.get_width(), whole.get_height())
+	var share: float = minf(1.0, size * 2.0 / most)
+	whole.resize(maxi(int(whole.get_width() * share), 1), maxi(int(whole.get_height() * share), 1), Image.INTERPOLATE_BILINEAR)
+	var side: int = maxi(whole.get_width(), whole.get_height())
+	var square := Image.create_empty(side, side, false, Image.FORMAT_RF)
+	square.fill(Color(whole.get_pixel(0, 0).r, 0.0, 0.0))
+	square.blit_rect(whole, Rect2i(Vector2i.ZERO, whole.get_size()), (square.get_size() - whole.get_size()) / 2)
+	return square
+
+
 static func _render_country(snapshot: Dictionary, size: int) -> Image:
 	var data_dir: String = String(snapshot.get("data_dir", ""))
 	var info: Dictionary = snapshot.get("info", {})
@@ -500,9 +513,10 @@ static func _render_region(snapshot: Dictionary, size: int) -> Image:
 			if raw_b.size() > 8 and raw_b[0] == 0x89 and raw_b[1] == 0x50 and posts.load_png_from_buffer(raw_b) == OK:
 				if posts.get_format() != Image.FORMAT_RGBA8:
 					posts.convert(Image.FORMAT_RGBA8)
-				if posts.get_width() == posts.get_height():
-					base_size = posts.get_width()
-					heights = posts.get_data().to_float32_array()
+				if posts.get_width() != posts.get_height():
+					posts = _squared(posts, size)
+				base_size = posts.get_width()
+				heights = posts.get_data().to_float32_array()
 			else:
 				var unpacked: PackedByteArray = raw_b.decompress(base_size * base_size * 4, FileAccess.COMPRESSION_DEFLATE)
 				if unpacked.size() == base_size * base_size * 4:

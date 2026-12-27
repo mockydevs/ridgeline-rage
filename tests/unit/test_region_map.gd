@@ -1,8 +1,8 @@
 extends TestCase
 ## Every place in world/places passes the same checks. One map of each is shared by all tests.
 
-const BYTES: int = 9_000_000 ## a town has many roads, and each is kept to the metre
-const APPROVED: Array[StringName] = [&"hells_gate", &"nairobi_park", &"mai_mahiu_town", &"longonot", &"naivasha"] ## judged by its pictures, so on the start screen
+const BYTES: int = 9_000_000 ## for every 4 km of its length; a town has many roads, and each is kept to the metre
+const APPROVED: Array[StringName] = [&"hells_gate", &"nairobi_park", &"mai_mahiu_town", &"longonot", &"naivasha", &"salama_emali"] ## judged by its pictures, so on the start screen
 ## Flat survey posts read straight from the SRTM tile, not through the bake (x, metres above sea level, z).
 const SURVEY: Dictionary = {
 	&"hells_gate": [
@@ -24,9 +24,12 @@ const SURVEY: Dictionary = {
 	&"naivasha": [
 		Vector3(-439.0, 1902, -1050.4), Vector3(767.0, 1924, 331.9), Vector3(-841.0, 1914, 1652.8), Vector3(-964.6, 1890, -5.9), Vector3(-222.5, 1907, 424.1), Vector3(1230.8, 1950, 1284.2), Vector3(365.0, 1901, -773.9), Vector3(241.3, 1932, 1376.4),
 	],
+	&"salama_emali": [
+		Vector3(1721.8, 1564, -4767.2), Vector3(-1208.6, 1451, -2241.8), Vector3(-1874.3, 1535, -5687.0), Vector3(1452.4, 1577, -2448.3), Vector3(-264.2, 1592, -4561.7), Vector3(-1789.7, 1478, -3938.7), Vector3(-54.3, 1550, -3257.0), Vector3(1574.6, 1545, -3563.4),
+	],
 }
 const CENTRES: Dictionary = {&"hells_gate": Vector2(-0.92307, 36.32011), &"nairobi_park": Vector2(-1.35983, 36.84147),
-	&"mai_mahiu_town": Vector2(-0.98394, 36.574655), &"longonot": Vector2(-0.895, 36.484), &"naivasha": Vector2(-0.757, 36.437)} ## latitude, longitude
+	&"mai_mahiu_town": Vector2(-0.98394, 36.574655), &"longonot": Vector2(-0.895, 36.484), &"naivasha": Vector2(-0.757, 36.437), &"salama_emali": Vector2(-2.02089, 37.37953)} ## latitude, longitude
 ## Somewhere the ground beside the trail must stand as a cliff: metres of climb within 330 m.
 const WALLS: Dictionary = {&"hells_gate": [[&"narrows", 110.0], [&"red_walls", 140.0]]}
 
@@ -132,7 +135,7 @@ func test_trail_can_be_ridden() -> void:
 		var map: RegionMap = await _map(id)
 		var trail: Curve3D = map.trail()
 		var length: float = trail.get_baked_length()
-		check_between(length, 3000.0, 9000.0, "%s: trail length" % id)
+		check_between(length, 3000.0, 9000.0 * maxf(map.extent().y / 4096.0, 1.0), "%s: trail length" % id)
 		var reach: Vector2 = map.extent() * 0.5
 		for s: int in range(0, int(length) - 10, 5):
 			var a: Vector3 = trail.sample_baked(s)
@@ -200,7 +203,8 @@ func test_small_enough_to_ship() -> void:
 		var total: int = 0
 		for file: String in DirAccess.get_files_at(folder):
 			total += FileAccess.get_file_as_bytes(folder.path_join(file)).size()
-		check_between(total, 1_000_000, BYTES, "%s: bytes of map data" % id)
+		var long: float = maxf(MapCatalog.info(id).half_size.y / 2048.0, 1.0)
+		check_between(total, 1_000_000, int(BYTES * long), "%s: bytes of map data" % id)
 
 
 ## A road may end up apart from the rest only when it leaves the place, where it goes on.
@@ -279,7 +283,7 @@ func test_water_stays_in_the_dams() -> void:
 
 ## Houses stand clear of whatever wheels use and out of the water, and a car cannot drive through one.
 func test_houses_stand_beside_the_roads() -> void:
-	for id: StringName in [&"mai_mahiu_town", &"longonot", &"naivasha"]:
+	for id: StringName in [&"mai_mahiu_town", &"longonot", &"naivasha", &"salama_emali"]:
 		var map: RegionMap = await _map(id)
 		var made: RegionHouses = map.get_node("Houses")
 		check(made.houses.size() == map.houses().size() and made.houses.size() > 1000, "%s: %d houses" % [id, made.houses.size()])
@@ -334,7 +338,7 @@ func test_the_town_meets_the_escarpment() -> void:
 
 
 func test_traffic_on_the_new_roads() -> void:
-	for id: StringName in [&"mai_mahiu_town", &"longonot", &"naivasha"]:
+	for id: StringName in [&"mai_mahiu_town", &"longonot", &"naivasha", &"salama_emali"]:
 		var traffic: Traffic = Traffic.for_map(RideMap.new(id, await _map(id)), 0.0)
 		check(traffic != null, "%s has traffic" % id)
 		if traffic != null:

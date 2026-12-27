@@ -53,22 +53,28 @@ const WAYS: Dictionary = {
 		"road": "The highway to Limuru and Mai Mahiu", "km": 65},
 	&"hells_gate_east": {"from": &"hells_gate", "end": Vector2(2047.0, -809.0), "inward": 80.0, "to": &"naivasha", "by": &"naivasha_lake",
 		"road": "The lake road to Naivasha", "km": 20},
+	&"nairobi_park_mombasa": {"from": &"nairobi_park", "end": Vector2(2047.0, -596.0), "inward": 70.0, "led": true, "to": &"salama_emali", "by": &"salama_north",
+		"road": "The highway to Mombasa", "km": 75},
+	&"salama_north": {"from": &"salama_emali", "end": Vector2(1.1, -6143.0), "to": &"nairobi_park", "by": &"nairobi_park_mombasa",
+		"road": "The highway to Nairobi", "km": 75},
 	# A dual carriageway: one comes in on the other side of it, from the first point of "in" towards the second.
 	&"kisumu_road": {"from": &"kisumu", "end": Vector2(1024.0, 371.0), "in": [Vector2(947.5, 293.0), Vector2(924.4, 265.0)], "to": &"mai_mahiu_town", "by": &"mai_mahiu_town_west",
 		"road": "The road to Narok and Mai Mahiu", "km": 290},
 }
 const TITLES: Dictionary = {&"mai_mahiu": "Mai Mahiu", &"mai_mahiu_town": "Mai Mahiu town", &"longonot": "Mount Longonot", &"naivasha": "Lake Naivasha", &"hells_gate": "Hell's Gate", &"nairobi_park": "Nairobi National Park",
+	&"salama_emali": "Salama to Emali",
 	&"kisumu": "Kisumu",
 	&"homa_bay": "Homa Bay", &"mbita": "Mbita"}
 
 ## Longitude and latitude, for the map of the country.
 const WHERE: Dictionary = {&"mai_mahiu": Vector2(36.62, -0.985), &"mai_mahiu_town": Vector2(36.565, -0.975), &"longonot": Vector2(36.485, -0.89), &"naivasha": Vector2(36.435, -0.745), &"hells_gate": Vector2(36.31, -0.90), &"nairobi_park": Vector2(36.80, -1.35),
+	&"salama_emali": Vector2(37.38, -1.99),
 	&"kisumu": Vector2(34.75, -0.10), &"homa_bay": Vector2(34.46, -0.52), &"mbita": Vector2(34.21, -0.42)}
 ## Places still being made: shown on the map of the country, but nobody can go there yet.
 const COMING: Dictionary = {"Magadi": Vector2(36.28, -1.88),
 	"Ngong Hills": Vector2(36.64, -1.39), "Karura": Vector2(36.83, -1.24), "Kericho": Vector2(35.28, -0.37)}
 ## Where a journey to a place ends, x and z on its map; elsewhere at the start of its trail.
-const GOALS: Dictionary = {&"mai_mahiu_town": Vector2(1200.0, -190.0), &"longonot": Vector2(-1010.0, -690.0), &"naivasha": Vector2(-1130.0, -760.0)}
+const GOALS: Dictionary = {&"salama_emali": Vector2(560.0, 4300.0), &"mai_mahiu_town": Vector2(1200.0, -190.0), &"longonot": Vector2(-1010.0, -690.0), &"naivasha": Vector2(-1130.0, -760.0)}
 const HARBOUR: StringName = &"kisumu" ## where the boats to the places without a road leave
 
 
@@ -171,11 +177,11 @@ static func ahead(place: StringName, at: Vector3, velocity: Vector3) -> StringNa
 
 
 ## Whether that one has come to the end of the road.
-static func leaves(way: StringName, at: Vector3, half_extent: float) -> bool:
+static func leaves(way: StringName, at: Vector3, half_size: Vector2) -> bool:
 	var end: Vector2 = WAYS[way]["end"]
 	var out: Vector2 = outward(end)
 	var flat := Vector2(at.x, at.z)
-	return flat.dot(out) > half_extent - EDGE and absf((flat - end).dot(out.orthogonal())) < REACH
+	return flat.dot(out) > absf(half_size.dot(out)) - EDGE and absf((flat - end).dot(out.orthogonal())) < REACH
 
 
 ## Straight off the map at the edge this end lies on.

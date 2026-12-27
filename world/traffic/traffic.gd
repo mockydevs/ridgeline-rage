@@ -92,6 +92,7 @@ var _staged: bool = false
 var _stage_search: BodaStages.Search ## going on in a town that is new
 var _town: StringName = &"" ## id of the CityMap, or empty
 var edge: float = BodaStages.EDGE ## m from the middle of the map within which bodas wait
+var edge_south: float = 0.0 ## the same from north to south, where that is further
 var stages: Array[Dictionary] = [] ## where bodas wait: BodaStages.places
 var trails: Array[PackedVector3Array] = [] ## racing lines, which no stage comes near
 var net: RoadNet = RoadNet.new()
@@ -159,6 +160,8 @@ static func for_map(map: RideMap, share: float = 1.0, seed_value: int = 1, race:
 		traffic.gone = GONE_BUSY
 	# Bound to the map's node: a Callable would not keep the RideMap itself alive.
 	traffic.racing = race
+	if map.info != null:
+		traffic.edge_south = map.info.half_size.y - 40.0
 	var lines: Array[Curve3D] = [map.trail()]
 	lines.append_array(map.shortcuts())
 	if race:
