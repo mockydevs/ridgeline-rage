@@ -82,8 +82,9 @@ var share: float = 1.0 ## of MOST; fewer at night
 var around: Commotion ## what the real ones mind
 var player: Walker
 var own: ParkedRide ## the player's bike or car, as TownLife.own
-var _map: CityMap
-var _yards: TownYards
+var room: float = ROOM ## m of way for each of them, at least
+var _map: Node3D # a CityMap or a CountryTown
+var _yards: Node3D # its TownYards, or the same CountryTown
 var _pier_from: int = 0 # the ways from here on are on a pier
 var _goods: PierGoods
 var _hands: Dictionary = {} # slot -> CarryHands
@@ -124,6 +125,21 @@ func setup(map: CityMap, yards: TownYards) -> void:
 	_tables = map.get_node_or_null(^"EatingPlace") as EatingPlace
 	for ring: PackedVector2Array in map._piers:
 		_along_pier(ring)
+	_get_drawn()
+
+
+## The same for people who walk along lines that are there already. yards: says where one may stand.
+func setup_along(map: Node3D, yards: Node3D, lines: Array[PackedVector3Array]) -> void:
+	_map = map
+	_yards = yards
+	_random.seed = 90210
+	for line: PackedVector3Array in lines:
+		_keep(line, true)
+	_pier_from = ways.size()
+	_get_drawn()
+
+
+func _get_drawn() -> void:
 	for slot: int in LOOKS.size() * 2:
 		_pool.append(null)
 		_reactions.append(null)
@@ -313,7 +329,7 @@ func gather(eye: Vector3, at_once: bool = false) -> void:
 			places.append_array(_cells.get(middle + Vector2i(x, z), []))
 	if places.is_empty():
 		return
-	wanted = mini(wanted, int(places.size() * STEP / ROOM))
+	wanted = mini(wanted, int(places.size() * STEP / room))
 	var on: PackedInt32Array = []
 	on.resize(ways.size())
 	for walker: Passer in walkers:

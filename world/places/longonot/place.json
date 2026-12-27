@@ -102,6 +102,6 @@
 		{"kind": "zebra", "at": [570, -1830], "roam": 45, "count": 10},
 		{"kind": "giraffe", "at": [1890, -600], "roam": 45, "count": 5},
 		{"kind": "buffalo", "at": [1080, -1410], "roam": 45, "count": 9},
-		{"kind": "zebra", "at": [1590, -990], "roam": 45, "count": 10}
+		{"kind": "cow", "at": [1590, -990], "roam": 25, "count": 9}
 	]
 }

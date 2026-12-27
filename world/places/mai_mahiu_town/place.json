@@ -66,5 +66,13 @@
 			"bleached": 0.85,
 			"verge_tint": [1.03, 1.0, 0.86]
 		}
-	}
+	},
+	"wild": [
+		{"kind": "goat", "at": [450, 500], "roam": 20, "count": 12},
+		{"kind": "goat", "at": [-1525, 1175], "roam": 20, "count": 10},
+		{"kind": "goat", "at": [-900, 925], "roam": 20, "count": 12},
+		{"kind": "cow", "at": [-180, 690], "roam": 35, "count": 12},
+		{"kind": "cow", "at": [-390, -1560], "roam": 35, "count": 10},
+		{"kind": "cow", "at": [-780, -1890], "roam": 30, "count": 8}
+	]
 }

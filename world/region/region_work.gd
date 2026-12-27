@@ -122,6 +122,8 @@ func _go_on(wait: bool) -> void:
 					var image: Image = _picture("tint.bin", false)
 					image.resize(size.x, size.y, Image.INTERPOLATE_BILINEAR)
 					return image)]
+		if early and info.has("houses") and DisplayServer.get_name() != "headless":
+			CountryTown.warm()
 		_done = 1
 	if _done == 1 and (wait or _grids.all(func(job: Workers.Job) -> bool: return job.is_done())):
 		heights = _grids[0].result()[0]

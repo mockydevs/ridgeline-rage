@@ -58,7 +58,7 @@ float plant_straw(vec3 colour, float bleached) {
 }
 
 vec3 plant_bleached(vec3 colour, float straw) {
-	return mix(colour, dot(colour, vec3(0.3, 0.6, 0.1)) * vec3(1.12, 0.94, 0.47), straw);
+	return mix(colour, dot(colour, vec3(0.3, 0.6, 0.1)) * vec3(0.98, 0.83, 0.42), straw);
 }
 
 vec3 plant_colour(vec3 albedo, vec4 tint, float height) {

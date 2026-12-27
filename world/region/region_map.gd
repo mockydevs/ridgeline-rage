@@ -57,6 +57,7 @@ var _plants: PlantStreamer
 var _ground: GroundTiles
 var _work: RegionWork
 var _roads: Dictionary = {}
+var _town: Workers.Job
 var _led: bool = false ## the net of the ways has been given away
 
 
@@ -99,6 +100,14 @@ func _ready() -> void:
 		add_child(houses)
 	if has_traffic() and DisplayServer.get_name() != "headless":
 		_roads = _work.take_roads()
+		if has_node(^"Houses"):
+			var town := CountryTown.new()
+			var homes: Array[RegionHouses.House] = (get_node(^"Houses") as RegionHouses).houses
+			var stages: Array = _roads["stages"]
+			var line: PackedVector3Array = _trail.get_baked_points()
+			_town = Workers.begin(func() -> CountryTown:
+				town.plan(self, homes, stages, line)
+				return town)
 		add_child(RoadMarkings.show_paint(_roads["paint"]))
 	RoadsidePlaces.put_on(self)
 	if _plants != null and DisplayServer.get_name() != "headless":
@@ -108,6 +117,9 @@ func _ready() -> void:
 func _exit_tree() -> void:
 	if _work != null:
 		_work.end()
+	var town: CountryTown = take_town()
+	if town != null:
+		town.free()
 
 
 ## The network of the roads for the traffic (see RegionWork.take_roads), for the first who asks and as long as
@@ -116,6 +128,13 @@ func take_roads() -> Dictionary:
 	var made: Dictionary = _roads
 	_roads = {}
 	return made if global_transform.is_equal_approx(Transform3D.IDENTITY) else {}
+
+
+## The town that has been planned here, for the first who asks, or null.
+func take_town() -> CountryTown:
+	var made: CountryTown = _town.result() if _town != null else null
+	_town = null
+	return made
 
 
 ## The roads and trails that lead somewhere, under the same terms, or null.
@@ -324,6 +343,14 @@ func height_far(x: float, z: float) -> float:
 	var k: int = int(at.y) * width + int(at.x)
 	var u: float = at.x - int(at.x)
 	return lerpf(lerpf(_far_posts[k], _far_posts[k + 1], u), lerpf(_far_posts[k + width], _far_posts[k + width + 1], u), at.y - int(at.y))
+
+
+## The places beside a road that are worth going past: the scenic way does.
+func sights() -> Array[Place]:
+	var result: Array[Place] = []
+	for sight: Dictionary in _place.get("sights", []):
+		result.append(Place.make(StringName(sight["name"]), sight["name"], Place.Kind.VIEW, Vector3(sight["at"][0], 0.0, sight["at"][1]), 0.0))
+	return result
 
 
 ## The dams: {level: height of the water, ring: its shore, x and z, lake: whether it goes on beyond the place}.

@@ -320,12 +320,16 @@ class _Tile:
 	var solids: Array = []
 	var low: float = INF
 	var high: float = -INF
+	var _bare := PackedVector3Array() # the planting's clearings that reach into this tile
 
 	func _init(p_planting: MapPlanting, p_area: Rect2) -> void:
 		planting = p_planting
 		# Nothing is planted past the ground.
 		var limit: float = planting._half - 8.0
 		area = p_area.intersection(Rect2(-limit, -limit, limit * 2.0, limit * 2.0))
+		for spot: Vector3 in planting.clearings:
+			if p_area.grow(spot.z + 4.0).has_point(Vector2(spot.x, spot.y)): # some stand a little outside
+				_bare.append(spot)
 
 	## Seeds the generator for one cell of one layer.
 	func seed_cell(column: int, row: int, layer: int) -> void:
@@ -335,7 +339,7 @@ class _Tile:
 			align: float, tint: Color) -> void:
 		if y < planting._dry_above:
 			return
-		for spot: Vector3 in planting.clearings:
+		for spot: Vector3 in _bare:
 			if Vector2(x - spot.x, z - spot.y).length_squared() < spot.z * spot.z:
 				return
 		for spot: Vector3 in planting.worn:

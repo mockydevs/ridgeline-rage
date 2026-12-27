@@ -109,7 +109,16 @@
 			"grass_tint": [0.74, 0.84, 0.62]
 		}
 	},
+	"sights": [
+		{"name": "the lake shore", "at": [-1168, 372]},
+		{"name": "the papyrus", "at": [-1200, -763]}
+	],
 	"wild": [
+		{"kind": "goat", "at": [1075, 500], "roam": 20, "count": 12},
+		{"kind": "goat", "at": [475, -775], "roam": 20, "count": 10},
+		{"kind": "cow", "at": [690, -150], "roam": 30, "count": 9},
+		{"kind": "cow", "at": [150, -150], "roam": 30, "count": 11},
+		{"kind": "cow", "at": [-600, 1200], "roam": 35, "count": 12},
 		{"kind": "zebra", "at": [480, -1200], "roam": 45, "count": 10},
 		{"kind": "giraffe", "at": [300, -1710], "roam": 45, "count": 5},
 		{"kind": "zebra", "at": [300, -510], "roam": 45, "count": 10},

@@ -15,6 +15,9 @@ const HERDS: Dictionary = {
 	# Loosely together, curious, and off at a slow-looking gallop when it gets too close.
 	"giraffe": {"count": [2, 8, 5], "apart": [5.0, 8.0, 15.0], "foot": [38.0, 20.0], "fast": 40.0, "near": 13.0, "close": 6.0, "far": [80.0, 120.0]},
 	# Close together, and hard to move: they stand and stare.
+	# Used to people and cars: they only step aside.
+	"cow": {"count": [3, 16, 9], "apart": [2.2, 2.8, 5.5], "foot": [4.0, 2.0], "fast": 9.0, "near": 6.5, "close": 3.5, "far": [16.0, 28.0]},
+	"goat": {"count": [4, 18, 10], "apart": [1.0, 1.5, 3.2], "foot": [3.0, 1.5], "fast": 8.0, "near": 5.5, "close": 3.0, "far": [14.0, 24.0]},
 	"buffalo": {"count": [6, 16, 12], "apart": [2.6, 3.2, 5.5], "foot": [20.0, 11.0], "fast": 26.0, "near": 11.0, "close": 5.0, "far": [45.0, 70.0]},
 }
 

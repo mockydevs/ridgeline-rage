@@ -57,6 +57,7 @@ var lamps: CarLamps
 var audio: CarAudio
 var traffic: Traffic ## null on a map without roads
 var points: RoadPoints ## for driving well through traffic; null on a map without roads
+var town: CountryTown ## null where nobody lives beside the road
 var park: ParkDress ## null where no wild animals live
 var player_input: DriveInput
 var view: View = View.CHASE
@@ -159,6 +160,10 @@ func _ready() -> void:
 	add_child(foot)
 	foot.setup(map, traffic, plays)
 	foot.vitals.down.connect(_knocked_down)
+	if over == null:
+		town = CountryTown.put_on(map, traffic)
+	if town != null:
+		town.life.vehicles = func() -> Array: return [traffic, car, not foot.active]
 	_setup_navigation()
 	_place(start_pose())
 	if profile != null:
@@ -267,6 +272,8 @@ func _free(at: Vector3, heading: Vector3) -> bool:
 ## Puts the car at a place, upright on the ground, as one that comes in from elsewhere.
 func arrive(at: Vector3, heading: Vector3) -> void:
 	_place(ground_pose(at, heading))
+	if town != null:
+		town.gather(at)
 
 
 func _keep_best(_gained: int) -> void:
@@ -363,6 +370,8 @@ func _setup_navigation() -> void:
 	if net == null:
 		return
 	guidance = RouteGuidance.new(net)
+	if map.node is RegionMap:
+		guidance.sights = (map.node as RegionMap).sights()
 	MapText.recall()
 	guidance_hud = GuidanceHud.new()
 	guidance_hud.name = "GuidanceHud"

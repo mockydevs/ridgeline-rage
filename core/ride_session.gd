@@ -62,6 +62,7 @@ var weather: RideWeather ## null where another session has the world
 var ambience: WorldAmbience
 var jobs: RideJobs ## people with something to be carried; null in a race
 var story := StoryBook.new() ## what has been seen and heard on the way
+var town: CountryTown ## null where nobody lives beside the road
 var park: ParkDress ## null where no wild animals live
 var tracker: TrailTracker ## progress down the trail; null on a map without one
 var race: RivalRace ## null in a free ride
@@ -281,6 +282,10 @@ func _ready() -> void:
 		if race != null:
 			race.traffic = traffic
 	if start_mode != &"race":
+		if over == null:
+			town = CountryTown.put_on(map, traffic)
+		if town != null:
+			town.life.vehicles = func() -> Array: return [_traffic, bike, not off.active]
 		_setup_navigation()
 
 
@@ -290,6 +295,8 @@ func _setup_navigation() -> void:
 	if net == null:
 		return
 	guidance = RouteGuidance.new(net)
+	if map.node is RegionMap:
+		guidance.sights = (map.node as RegionMap).sights()
 	MapText.recall()
 	guidance_hud = GuidanceHud.new()
 	guidance_hud.name = "GuidanceHud"
@@ -930,6 +937,8 @@ func _spot_before(time: float) -> SafeSpot:
 ## Puts the player on the bike at a place, upright on the ground, as somebody who comes in from elsewhere.
 func arrive(at: Vector3, heading: Vector3) -> void:
 	_place(_ground_pose(at, heading))
+	if town != null:
+		town.gather(at)
 
 
 ## Resets the bike to target and starts a fresh history, so no later respawn jumps back over it.
