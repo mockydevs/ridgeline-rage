@@ -13,7 +13,7 @@ uniform float vest_shift = 0.0;
 uniform float fill = 0.0; // a little light of their own, for those under a roof
 uniform vec3 dust_colour : source_color = vec3(0.55, 0.36, 0.22);
 
-instance uniform vec4 sway = vec4(0.0);
+instance uniform vec4 sway : instance_index(1) = vec4(0.0); // 0 is the lamps, on the same mesh
 
 varying flat int kind;
 

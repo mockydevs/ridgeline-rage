@@ -252,3 +252,19 @@ func test_a_bike_left_standing_leans_on_its_stand_with_its_wheel_turned_and_on_t
 					lowest = minf(lowest, (lean.transform * p).y)
 			check_near(lowest, 0.0, 0.01, "variant %d, leaning: the stand's foot" % variant)
 			view.free()
+
+
+## The surfaces of one mesh share its values by number, not by name: the lamps must not be read as something else.
+func test_no_two_values_of_a_mesh_share_a_number() -> void:
+	var find := RegEx.create_from_string("instance uniform \\w+ (\\w+)\\s*(?::[^=;]*instance_index\\((\\d+)\\))?")
+	for part: String in ["Body", "Mid", "Far"]:
+		var mesh: Mesh = BodaMeshes.look(0, BodaMeshes.State.RIDING)[part]
+		var names: Dictionary = {}
+		for i: int in mesh.get_surface_count():
+			var next: int = 0
+			for found: RegExMatch in find.search_all((mesh.surface_get_material(i) as ShaderMaterial).shader.code):
+				var number: int = int(found.get_string(2)) if found.get_string(2) != "" else next
+				next = number + 1
+				check(names.get(number, found.get_string(1)) == found.get_string(1),
+						"%s: %s and %s are both number %d" % [part, names.get(number, ""), found.get_string(1), number])
+				names[number] = found.get_string(1)
