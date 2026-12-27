@@ -515,6 +515,12 @@ for (const r of roads) if (r.spec.kind) {
 		else { if (part.length > 1) whole.push({ kind: r.spec.kind, ...(DUAL && r.spec === ROADS.trunk ? { lanes: DUAL.lanes, gap: DUAL.gap, ...(decks.length ? { decks, walls } : {}), ...(place.strip.footbridges ? { footbridges: place.strip.footbridges.map(z => r.points.reduce((a, b) => Math.abs(a.z - z) < Math.abs(b.z - z) ? a : b)).map(p => [r2(p.x), r2(p.z)]) } : {}) } : {}), points: part }); part = []; }
 	}
 }
+// Small roads that traffic leaves alone: loops that nobody gets out of. Told by a place on each.
+for (const [x, z] of place.tracks || []) {
+	const away = r => Math.min(...r.points.map(p => Math.hypot(p[0] - x, p[1] - z)));
+	const near = whole.filter(r => r.kind === 'tertiary' || r.kind === 'unclassified').reduce((a, b) => away(a) < away(b) ? a : b);
+	if (away(near) < 6) near.kind = 'track';
+}
 if (place.traffic) {
 	const { settle, clearEnds, gather } = require('./lonely.js');
 	log(`${gather(whole)} ends of roads drawn together, ${clearEnds(whole, Math.min(HX, HZ))} side roads end short of a highway at the edge, ${settle(whole)} without a join are tracks`);

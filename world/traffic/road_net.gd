@@ -351,6 +351,28 @@ func _make_lanes(lines: Array) -> void:
 				from.next.append(link.id)
 				made.append(link)
 				from_of.append(from.id)
+		# A small road from which nobody may turn into any other, as at the wrong end of a slip road: into the nearer of
+		# two carriageways if that is not going back on oneself, else they turn round.
+		if not town and node_degrees[node] > 1:
+			for from: Lane in incoming[node]:
+				if not from.next.is_empty() or from.rank >= 0:
+					continue
+				var to: Lane = null
+				for other: Lane in outgoing[node]:
+					if other.rank == 0 and other.id != from.twin and from.heading(from.length).dot(other.heading(0.0)) > -0.2 \
+							and (to == null or from.point(from.length).distance_to(other.point(0.0)) < from.point(from.length).distance_to(to.point(0.0))):
+						to = other
+				var round_again: bool = to == null
+				if round_again:
+					if from.twin < 0:
+						continue
+					to = lanes[from.twin]
+				var link: Lane = _connector(from, to, round_again)
+				link.node = node
+				link.next = PackedInt32Array([to.id])
+				from.next.append(link.id)
+				made.append(link)
+				from_of.append(from.id)
 		links.append(made)
 		froms.append(from_of)
 	if town:
