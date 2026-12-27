@@ -11,6 +11,7 @@
 // lift: metres its ground is raised, so that a short link need not fall as far as the long real road does.
 // dual: { lanes, gap } of a highway with a carriageway each way: lanes on each side and metres between the two. The
 // line of the highway is then the middle between its two real carriageways, and small roads end at it from their own side.
+// over: [{ z, half }] where such a highway runs on a bridge over the small roads: its middle, and half its length in metres.
 // rail: { before, after }, points [x, z] that the railway passes north and south of its real tracks, or false.
 const fs = require('fs');
 const path = require('path');
@@ -192,8 +193,23 @@ function beside(part, main, half) {
 
 const cache = {};
 // A small road that ends on a carriageway is led on to the middle: there the lanes are worked out from.
-function toMiddle(part, main, half) {
-	const line = part.slice();
+function crossings(part, main) {
+	const at = [];
+	for (let i = 1; i < part.length; i++) for (let j = 1; j < main.length; j++) {
+		const [a, b, c, d] = [part[i - 1], part[i], main[j - 1], main[j]];
+		if (Math.min(a[0], b[0]) > Math.max(c[0], d[0]) || Math.max(a[0], b[0]) < Math.min(c[0], d[0]) || Math.min(a[1], b[1]) > Math.max(c[1], d[1]) || Math.max(a[1], b[1]) < Math.min(c[1], d[1])) continue;
+		const side = (p, q, r) => (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);
+		if (side(a, b, c) * side(a, b, d) <= 0 && side(c, d, a) * side(c, d, b) <= 0) at.push(c[1]);
+	}
+	return at;
+}
+
+function toMiddle(part, main, half, raised = () => false) {
+	let line = part.slice();
+	if ([line[0], line[line.length - 1]].some(end => { const near = main.reduce((a, b) => far(a, end) < far(b, end) ? a : b); return far(near, end) <= half + 2 && raised(near[1]); })) {
+		const clear = resample(line, 3).filter(p => main.every(q => far(p, q) > half + 5));
+		return clear.length > 5 ? clear : line.slice(0, 1);
+	}
 	for (const last of [false, true]) {
 		const end = last ? line[line.length - 1] : line[0], near = main.reduce((a, b) => far(a, end) < far(b, end) ? a : b), d = far(near, end);
 		if (d > half + 2 || d < JOINED) continue;
@@ -234,6 +250,7 @@ function framesOf(folder, place) {
 
 function waysOf(folder, place) {
 	const half = place.strip.dual ? halfOf(place.strip.dual) : 0;
+	const bridged = (z, more = 0) => (place.strip.over || []).some(o => Math.abs(z - o.z) < o.half + more);
 	const frames = framesOf(folder, place), ways = [], roads = [], tracks = frames.map(() => []);
 	frames.forEach((f, n) => {
 		const elements = cache.elements[n], line = cache.lines[n];
@@ -253,7 +270,12 @@ function waysOf(folder, place) {
 				// Judged by what lies in this piece: a way may go on far outside it.
 				const even = way.road === 'trunk' ? resample(part, 10) : [];
 				if (even.filter(near).length * 2 > even.length) continue;
-				for (const free of way.road ? beside(part, main, half) : [part]) ways.push({ ...way, road: way.road === 'trunk' ? 'secondary' : way.road, points: half && way.road ? toMiddle(free, main, half) : free });
+				if (half && way.road && even.length === 0) {
+					// What goes under the highway stays whole; what would have joined it up there ends beside it.
+					const under = crossings(part, main).filter(z => bridged(z));
+					if (under.length) { ways.push({ ...way, points: part }); continue; }
+				}
+				for (const free of way.road ? beside(part, main, half) : [part]) ways.push({ ...way, road: way.road === 'trunk' ? 'secondary' : way.road, points: half && way.road ? toMiddle(free, main, half, z => bridged(z, 14)) : free });
 			}
 		}
 	});

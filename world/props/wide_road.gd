@@ -80,7 +80,7 @@ static func put_on(region: RegionMap) -> WideRoad:
 	made.name = "WideRoad"
 	region.add_child(made)
 	for road: Dictionary in wide:
-		made.build(RoadNet.centre_line(road["points"]), region.ground())
+		made.build(RoadNet.centre_line(road["points"]), RoadDecks.height_on(road, region.ground()))
 	return made
 
 
@@ -192,6 +192,7 @@ func _lamps(feet: PackedVector3Array) -> void:
 
 ## The lines of its lanes, as [name, strips], for RoadMarkings.
 static func gather(paint: Array, label: String, road: Dictionary, line: PackedVector2Array, mouths: Array, height: Callable) -> void:
+	height = RoadDecks.height_on(road, height)
 	var lanes: int = road["lanes"]
 	var from: float = float(road["gap"]) * 0.5
 	var even: PackedVector2Array = RoadMarkings._even(line, 4.0)

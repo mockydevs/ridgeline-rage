@@ -1789,8 +1789,16 @@ func _pose(v: TrafficVehicle) -> void:
 	# Lanes run straight between points two metres apart, over any kink in the ground. Close to a bike
 	# that would show as tyres in the road or above it.
 	if v.body != null:
-		nose.y = float(_height.call(nose))
-		tail.y = float(_height.call(tail))
+		var on_bridge: bool = net.lanes[v.route[0]].raised
+		for at: int in 2:
+			var ground: float = float(_height.call(nose if at == 0 else tail))
+			# On a bridge the ground is far below, and the lane says how high it is.
+			if on_bridge and (nose if at == 0 else tail).y > ground + 1.0:
+				continue
+			if at == 0:
+				nose.y = ground
+			else:
+				tail.y = ground
 	v.position = (nose + tail) * 0.5
 	var forward: Vector3 = (nose - tail).normalized()
 	if forward.length_squared() > 0.5:

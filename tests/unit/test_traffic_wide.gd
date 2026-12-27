@@ -105,3 +105,32 @@ func test_full_lanes_flow_without_touching() -> void:
 	check(changes > 5, "only %d changes of lane" % changes)
 	check(touches == 0, "%d touches" % touches)
 	rig.close()
+
+
+func test_the_highway_goes_over_a_small_road_on_its_bridge() -> void:
+	var road: Dictionary = _wide([0.0, 0.0], [1000.0, 0.0])
+	road["decks"] = [[[460.0, 6.7, 0.0], [500.0, 6.7, 0.0], [540.0, 6.7, 0.0]]]
+	var below: Dictionary = TrafficRig.road("tertiary", [[500.0, -300.0], [500.0, 300.0]])
+	var rig := TrafficRig.new(self, [road, below])
+	var there: Dictionary = rig.lane_at(440.0, -11.5, Vector3.RIGHT)
+	var above: TrafficVehicle = rig.traffic.spawn(&"saloon", there["lane"], there["s"], 12.0)
+	there = rig.lane_at(501.4, -60.0, Vector3.FORWARD)
+	if there.is_empty():
+		there = rig.lane_at(498.6, -60.0, Vector3.FORWARD)
+	var under: TrafficVehicle = rig.traffic.spawn(&"saloon", there["lane"], there["s"], 10.0)
+	above.stop_at = -1.0
+	under.stop_at = -1.0
+	rig.bike(Vector3(500.0, 0.0, -40.0))
+	for lane: RoadNet.Lane in rig.traffic.net.lanes:
+		check(lane.cuts.is_empty(), "roads one above the other are said to cross")
+	var high: float = 0.0
+	var low: float = 0.0
+	for step: int in 900:
+		rig.traffic.step(DT)
+		if absf(above.position.x - 500.0) < 30.0:
+			high = maxf(high, above.position.y)
+			check(above.position.y > 6.0, "fell through the bridge at %s" % above.position)
+		low = maxf(low, absf(under.position.y))
+	check(high > 6.6, "never on the bridge: %.1f m" % high)
+	check(low < 0.1, "the car below was lifted %.1f m" % low)
+	rig.close()

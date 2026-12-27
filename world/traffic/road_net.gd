@@ -50,6 +50,7 @@ class Lane extends RefCounted:
 	var inner: int = -1 ## the lane beside it towards the middle, the same way
 	var outer: int = -1 ## the lane beside it towards the verge
 	var node: int = -1 ## the junction a connector crosses; -1 for a lane of a road
+	var raised: bool = false ## some of it is on a bridge, over the ground that others ask about
 	var closed: bool = false ## leads nowhere: nothing may be put on it, and nothing gets to it
 	var short: bool = false ## too short to wait on: whoever enters the junction before it must be able to leave the one after
 	var turnback: bool = false ## a connector round the end of a road
@@ -105,7 +106,7 @@ var _cells: Dictionary = {} # Vector2i -> PackedInt32Array of lane id << 16 | po
 ## roads: [{"kind": String, "points": [[x, z], ...]}]. height: Callable(Vector3) -> float.
 func build(roads: Array, height: Callable) -> void:
 	_height = height
-	var lines: Array = [] # of [kind, PackedVector2Array, offset of its lanes, one way, half its width, lanes each way, gap]
+	var lines: Array = [] # of [kind, PackedVector2Array, offset of its lanes, one way, half its width, lanes each way, gap, its bridges]
 	town = roads.any(func(road: Dictionary) -> bool: return road.has("width"))
 	for road: Dictionary in roads:
 		var kind := StringName(road["kind"])
@@ -124,7 +125,7 @@ func build(roads: Array, height: Callable) -> void:
 				line.append(at)
 		if line.size() > 1:
 			lines.append([kind, line, (0.0 if one else width * 0.25) if town else float(OFFSETS[kind]), one, half_of(road, width * 0.5),
-					int(road.get("lanes", 0)), float(road.get("gap", 0.0))])
+					int(road.get("lanes", 0)), float(road.get("gap", 0.0)), road.get("decks", [])])
 	if town:
 		lines = _split_where_shared(lines)
 	else:
@@ -373,6 +374,8 @@ func _make_lanes(lines: Array) -> void:
 func _make_carriageways(kind: StringName, centre: PackedVector2Array, entry: Array, ends: Array, incoming: Array[Array],
 		outgoing: Array[Array]) -> void:
 	var count: int = entry[5]
+	var ground: Callable = _height
+	_height = RoadDecks.height_on({"lanes": entry[5], "gap": entry[6], "decks": entry[7]}, ground)
 	for dir: int in 2:
 		var along: PackedVector2Array = centre.duplicate()
 		if dir == 1:
@@ -382,11 +385,13 @@ func _make_carriageways(kind: StringName, centre: PackedVector2Array, entry: Arr
 			var lane: Lane = _add_lane(kind, _left_of(along, offset))
 			lane.offset = offset
 			lane.rank = rank
+			lane.raised = not (entry[7] as Array).is_empty() and Array(lane.points).any(func(p: Vector3) -> bool: return p.y > float(ground.call(p)) + 1.0)
 			if rank > 0:
 				lane.outer = lane.id - 1
 				lanes[lane.id - 1].inner = lane.id
 			outgoing[ends[dir]].append(lane)
 			incoming[ends[1 - dir]].append(lane)
+	_height = ground
 
 
 ## Whether one may drive on from a lane into another where a road of two carriageways has a part in it.

@@ -189,12 +189,34 @@ if (place.alleys) {
 	const { alleys } = require('./lonely.js');
 	log(`${alleys(geo.ways, place.alleys, w => ROADS[w.road])} alleys far from the highway left out`);
 }
+// A highway of two carriageways goes up to its bridges on banks: heights in y are raised, and it is said which points
+// are "deck", with nothing under them, and which "steep".
+const CLEAR = 6.7, CLIMB = 0.035; // m from the road below up to the tarmac of the bridge
+function raised(w, line, y) {
+	const over = DUAL && place.strip.over;
+	if (!over || w.road !== 'trunk') return null;
+	const marks = new Array(line.length).fill(null), low = y.slice(), s = [0];
+	for (let i = 1; i < line.length; i++) s.push(s[i - 1] + Math.hypot(line[i][0] - line[i - 1][0], line[i][1] - line[i - 1][1]));
+	for (const o of over) {
+		const mid = line.reduce((b, p, i) => Math.abs(p[1] - o.z) < Math.abs(line[b][1] - o.z) ? i : b, 0);
+		let top = -Infinity;
+		for (let i = 0; i < line.length; i++) if (Math.abs(s[i] - s[mid]) < o.half) top = Math.max(top, low[i]);
+		top += CLEAR;
+		for (let i = 0; i < line.length; i++) {
+			const d = Math.abs(s[i] - s[mid]) - o.half, h = d <= 0 ? top : top - CLIMB * Math.max(0, d - 6);
+			if (h > y[i]) { y[i] = h; marks[i] = d <= 0 ? 'deck' : 'steep'; }
+		}
+	}
+	const soft = blur(y, 5);
+	marks.forEach((m, i) => { if (marks.slice(Math.max(0, i - 6), i + 7).some(Boolean)) y[i] = soft[i]; });
+	return marks;
+}
 const roads = geo.ways.filter(w => ROADS[w.road]).map(w => {
 	const spec = ROADS[w.road], raw = resample(w.points, 3);
 	// Through a lake it runs on a causeway.
 	const dry = p => ponds.reduce((h, l) => l.lake && within(l.points, p[0], p[1]) ? Math.max(h, l.level + CAUSEWAY) : h, sample(plain, p[0], p[1]));
-	const y = blur(raw.map(dry), 6);
-	return { spec, points: raw.map((p, i) => ({ x: p[0], z: p[1], y: y[i], bank: BESIDE && !spec.paint && ponds.some(l => l.lake && within(l.points, p[0], p[1])) ? BESIDE : 0 })) };
+	const y = blur(raw.map(dry), 6), up = raised(w, raw, y);
+	return { spec, points: raw.map((p, i) => ({ x: p[0], z: p[1], y: y[i], ...(up && up[i] ? { [up[i]]: true } : {}), bank: BESIDE && !spec.paint && ponds.some(l => l.lake && within(l.points, p[0], p[1])) ? BESIDE : 0 })) };
 }).filter(r => r.points.some(p => inside(p.x, p.z)));
 // Ends that meet must meet at one height.
 for (const r of roads) for (const [k, inward] of [[0, 1], [r.points.length - 1, -1]]) {
@@ -211,8 +233,9 @@ for (const half of [...new Set(roads.map(r => r.spec.half))].sort((a, b) => a - 
 		clearOf[i] = Math.min(clearOf[i], d - half);
 		if (spec.tar) tarEdge[i] = Math.min(tarEdge[i], d - half); else dirtEdge[i] = Math.min(dirtEdge[i], d - half);
 		if (spec.paint) continue;
+		if (a.deck && b.deck) { if (d <= half + 0.5 && Number.isNaN(onRoad[i])) setGround(i, TARMAC, TARMAC, 0); continue; }
 		const y = lerp(a.y, b.y, t);
-		if (d <= half + 0.6) { height[i] = y; onRoad[i] = y; } else if (Number.isNaN(onRoad[i])) height[i] = bench(height[i], y, d, half + 0.6 + Math.max(a.bank, b.bank), 1.0, 0.8);
+		if (d <= half + 0.6) { height[i] = y; onRoad[i] = y; } else if (Number.isNaN(onRoad[i])) height[i] = bench(height[i], y, d, half + 0.6 + Math.max(a.bank, b.bank), 1.0, a.steep || b.steep ? 2.6 : 0.8);
 		if (d <= half + 0.5) setGround(i, spec.tar ? TARMAC : MURRAM, spec.tar ? TARMAC : HARD, spec.tar ? 0 : 0.4);
 	}
 }
@@ -478,9 +501,11 @@ const whole = [];
 for (const r of roads) if (r.spec.kind) {
 	// A road that leaves the place and comes back is two roads here.
 	let part = [];
+	const decks = [];
+	r.points.forEach((p, i) => { if (!p.deck || !inside(p.x, p.z)) return; if (!i || !r.points[i - 1].deck) decks.push([]); decks[decks.length - 1].push([r2(p.x), r2(p.y), r2(p.z)]); });
 	for (const p of [...r.points, null]) {
 		if (p && inside(p.x, p.z)) part.push([r2(p.x), r2(p.z)]);
-		else { if (part.length > 1) whole.push({ kind: r.spec.kind, ...(DUAL && r.spec === ROADS.trunk ? { lanes: DUAL.lanes, gap: DUAL.gap } : {}), points: part }); part = []; }
+		else { if (part.length > 1) whole.push({ kind: r.spec.kind, ...(DUAL && r.spec === ROADS.trunk ? { lanes: DUAL.lanes, gap: DUAL.gap, ...(decks.length ? { decks } : {}) } : {}), points: part }); part = []; }
 	}
 }
 if (place.traffic) {
