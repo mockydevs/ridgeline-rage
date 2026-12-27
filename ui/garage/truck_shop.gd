@@ -259,7 +259,7 @@ func _display(kind: StringName, colour: Color, trailer: StringName = &"") -> voi
 		for surface in mesh.mesh.get_surface_count():
 			var mat := mesh.mesh.surface_get_material(surface) as StandardMaterial3D
 			if mat != null and mat.resource_name == "paint":
-				var paint := mat.duplicate() as StandardMaterial3D
+				var paint := CarSpec.enamel(mat, colour) if selected in CarSpec.TRUCKS else mat.duplicate() as StandardMaterial3D
 				paint.albedo_color = colour
 				paint_materials.append(paint)
 				mesh.set_surface_override_material(surface, paint)

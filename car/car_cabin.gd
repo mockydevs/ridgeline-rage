@@ -58,6 +58,7 @@ var pressed: Vector2 = Vector2.ZERO ## how far down accelerator and brake are, 0
 var mirrors: Array[SubViewport] = [] ## centre, outer right
 
 var _truck := false
+var _selector: Node3D
 var _audio: AudioStreamPlayer
 var _track := ""
 var _car: Car
@@ -161,6 +162,7 @@ func build(car: Car, lamps: CarLamps, skin: Color, body: String = "man") -> void
 	_leaf = model.find_child("Door_FR", true, false) as Node3D
 	_beads = model.find_child("Beads", true, false) as Node3D
 	if _truck:
+		_selector = model.find_child("LightSelector", true, false) as Node3D
 		var sleeper := car.spec.id in CarSpec.HAULERS
 		model.find_child("DayBox", true, false).visible = not sleeper
 		for label in ["Sleeper", "Bolsters"]:
@@ -322,7 +324,12 @@ func _trim_material(label: String) -> StandardMaterial3D:
 	elif _car.spec.id == &"beba_240":
 		surface = "Leather"
 	var mat := CabinSurfaces.material(surface).duplicate() as StandardMaterial3D
-	mat.vertex_color_use_as_albedo = false
+	# Keep the baked occlusion in the vertex colours. Neutralise the
+	# upholstery dye used by the source mesh before tinting the leather.
+	var base := Color(.42, .245, .155) if label == "Perforated" else Color(.165, .165, .175)
+	mat.albedo_color /= base
+	mat.normal_scale = .72 if label == "Perforated" else .58
+	mat.metallic_specular = .31
 	mat.albedo_color *= tint if label == "Perforated" else tint.darkened(.45)
 	return mat
 
@@ -712,6 +719,8 @@ func _controls() -> void:
 		gear_text = text
 		lit_left = left
 		lit_right = right
+		if _selector != null:
+			_selector.rotation.z = -.61 if high else 0.0
 		lit_high = high
 		lit_hazards = hazards
 		lit_handbrake = held

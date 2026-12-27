@@ -116,3 +116,15 @@ static func trim_colour(truck: StringName, finish: int) -> Color:
 	if truck == &"city_180":
 		return Color("556575")
 	return Color("414953") if truck in [&"beba_240", &"nyati_460"] else Color("bc6337")
+
+
+static func enamel(source: StandardMaterial3D, colour: Color) -> StandardMaterial3D:
+	# Keep the atlas, including the baked occlusion and small recesses.
+	var paint := source.duplicate() as StandardMaterial3D
+	paint.albedo_color = colour
+	paint.metallic = .24
+	paint.roughness = .44
+	paint.clearcoat_enabled = true
+	paint.clearcoat = .76
+	paint.clearcoat_roughness = .17
+	return paint

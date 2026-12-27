@@ -83,8 +83,18 @@ func test_all_truck_instruments() -> void:
 		var view := CarView.new()
 		rig.car.add_child(view)
 		view.build(rig.car)
-		view.set_inside(true)
+		var lamps := CarLamps.new()
+		rig.car.add_child(lamps)
+		lamps.setup(rig.car, view)
+		view.set_inside(true, lamps)
 		var cab := view.cabin
+		var knob := cab.model.find_child("LightSelector", true, false) as Node3D
+		lamps.high_beam = true
+		cab.update(.016)
+		check(knob != null and knob.rotation.z < -.5, "selector turns with high beam")
+		lamps.high_beam = false
+		cab.update(.016)
+		check(is_zero_approx(knob.rotation.z), "selector returns with low beam")
 		var face := cab.part("Cluster")
 		rig.car.freeze = true
 		for fraction: float in [0.0, 0.5, 0.8]:

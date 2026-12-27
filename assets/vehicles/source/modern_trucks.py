@@ -61,6 +61,21 @@ NYATI = dict(KIFARU,
 )
 
 
+def pressed_panels(m, b, side, z0, z1, y, accent):
+    # Folded return on the door pressing. Four cross sections follow the
+    # actual cab side, tapering both ends into the skin beside the shut lines.
+    ribs = []
+    for t, lift in [(0, 0), (.13, .019), (.85, .019), (1, 0)]:
+        z = z0 + (z1-z0)*t
+        h = y + .032*t
+        p, _ = b.hit("side", z, h, side)
+        ribs.append([(p.x + side*(.004+d), h+v, z) for v,d in
+                     ((.035,0), (.009,lift), (-.006,lift), (-.028,0))])
+    for a, end in zip(ribs, ribs[1:]):
+        for i, tag in enumerate(("paint", accent, "gunmetal")):
+            m.quad(a[i], end[i], end[i+1], a[i+1], *look(tag), out=V(side,0,0))
+
+
 def cab_style(two_tone):
     def style(zl, zh, k):
         if k <= 1:
@@ -251,6 +266,12 @@ def tractor(lod, spec, two_tone, index):
                          for x, r in ((1.124, .58), (1.241, .58), (1.248, .616), (1.17, .64))])
         slab(m, edge, "gunmetal")
         if lod == 0:
+            pressed_panels(m, b, side, -2.61, -1.68, 1.63 if two_tone else 1.51,
+                           "alloy" if two_tone else "paint")
+            # Bright edge and shadow reveal of the service compartment.
+            for y, tag in ((1.376, "gunmetal"), (1.395, "paint")):
+                p, _ = b.hit("side", -1.195, y, side)
+                block(m, (p.x+side*.009, y, -1.195), (.014, .017, .535), tag)
             # Raised door pull and a second tread close to the front edge.
             block(m, (side*1.228, 2.02, -1.824), (.045, .024, .154), "alloy")
             for y in (.51, .735):
@@ -313,6 +334,8 @@ def tractor(lod, spec, two_tone, index):
         rings = [[(side * 1.225, lo, z), (side * 1.235, lo + 0.1, z), (side * 1.17, lo + 0.1, z), (side * 1.17, lo, z)] for z, lo, _ in prof]
         slab(m, rings, "lower")
         if lod == 0:
+            for z in (-.69, -.174, .343):
+                block(m, (side*1.245, .934, z), (.014, .021, .48), "gunmetal")
             for z in (-0.55, 0.2):
                 m.box((side * 1.249, 0.78, z), (0.006, 0.42, 0.012), *look("gloss"))
         cylinder_x(m, (side * 0.82, 0.70, -0.2), 0.34, 1.35, 18 if lod == 0 else 8, *look("alloy"), axis="z")
@@ -757,6 +780,7 @@ def fleet_detail(m, b, design):
         for y in (1.604, 2.202, 2.806, 3.154):
             block(m, (side*1.108, y, 3.626), (.126,.068,.037), "alloy")
         block(m, (side*1.16, 2.253, 3.624), (.034,1.954,.038), "gunmetal")
+        pressed_panels(m, b, side, -2.94, -2.08, 1.384, trim)
         # Coach line below the shoulder of the door on the two higher trims.
         if design:
             for y, tag in ((1.54, "navy"), (1.49, "orange" if design == 1 else "cyan")):

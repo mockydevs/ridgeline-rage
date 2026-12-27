@@ -95,8 +95,11 @@ func build(car: Car) -> void:
 			var label := StringName(material.resource_name if material != null else "")
 			if label == &"paint" and material is StandardMaterial3D:
 				if painted == null:
-					painted = material.duplicate() as StandardMaterial3D
-					painted.albedo_color = car.spec.paint
+					if car.spec.id in CarSpec.TRUCKS:
+						painted = CarSpec.enamel(material, car.spec.paint)
+					else:
+						painted = material.duplicate() as StandardMaterial3D
+						painted.albedo_color = car.spec.paint
 				mesh.set_surface_override_material(i, painted)
 			elif _lamps.has(label):
 				var dark: Material = VehicleView._lens(material) if car.spec.model in VehicleView.DULL_LAMPS else null
@@ -370,8 +373,7 @@ func _link_trailer() -> void:
 			_lamps[label].append([body, i, mat])
 			_levels.erase(label)
 		elif label == &"paint":
-			var paint := mat.duplicate() as StandardMaterial3D
-			paint.albedo_color = _car.spec.paint
+			var paint := CarSpec.enamel(mat, _car.spec.paint)
 			body.set_surface_override_material(i, paint)
 	for lamp in _reverse:
 		lamp.reparent(_car.trailer, false)

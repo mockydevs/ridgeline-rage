@@ -29,6 +29,41 @@ spec = dict(c.PICKUP, eye=(.61, 2.23, -2.31), floor=1.34, firewall=-3.32,
             speed_max=140, revs_max=3, redline=2.45)
 
 
+def dash_controls(m, upholstery, selector):
+    # Padded fascia above the switch bank with twin contrast seams.
+    hide, thread = soft("hide"), soft("stitch")
+    for a, b in [(.277,.414), (.809,.958)]:
+        slab(upholstery, ((a+b)*.5, 1.865, -3.157), b-a, .067, .074, .013, hide)
+        for y in (1.876,1.883):
+            c.stitches(upholstery, (a+.008,y,-3.119), (b-.008,y,-3.119), thread,
+                       length=.004, gap=.002)
+    for side in (-1, 1):
+        for y in (1.609, 1.616):
+            c.stitches(upholstery, (side*.956,y,-2.86), (side*.956,y,-2.21), thread)
+    # Rotary light selector with metal bezel, indexed detents and marks.
+    x,y,z = .912,1.756,-3.127
+    slab(m,(x,y,z-.028),.194,.123,.072,.016,soft("rubber"))
+    c.ring(m,(x,y,z+.013),.041,.003,gloss("steel"),around=32)
+    slab(selector,(0,0,.022),.069,.069,.035,.034,soft("wheel"),n=6)
+    for i in range(24):
+        a = math.tau*i/24
+        r = .034
+        px,py = r*math.cos(a),r*math.sin(a)
+        c.tube(selector,[(px,py,.014),(px,py,.033)],.0014,soft("rubber"),4)
+    for i in range(5):
+        a = .34+i*.61
+        c.tube(m,[(x+r*math.cos(a),y+r*math.sin(a),z+.009) for r in (.046,.052)],.0014,gloss("lit"),5)
+    c.tube(selector,[(0,.013,.04),(0,.03,.04)],.002,gloss("lit"),6)
+    # Switch pictograms are inlaid in the six rocker faces.
+    for i in range(6):
+        px = .314 + i*.039
+        for j in range(3):
+            yy = 1.754 + j*.004
+            c.tube(m,[(px-.008,yy,-3.136),(px-.002,yy,-3.136)],.0009,gloss("lit"),4)
+        c.tube(m,[(px+.001,1.751,-3.136),(px+.007,1.754,-3.136),
+                  (px+.007,1.761,-3.136),(px+.001,1.764,-3.136),(px+.001,1.751,-3.136)],.001,gloss("lit"),4)
+
+
 def build():
     c.kit.SHARED = True
     c.kit.TINY = 1e-10
@@ -49,6 +84,8 @@ def build():
     slab(m, (.167, 2.485, -3.083), .295, .14, .042, .019, dark, ry(mi["yaw"]) @ rx(-mi["tilt"]))
     mirrors = {}
     upholstery = Part()
+    selector = Part()
+    dash_controls(m, upholstery, selector)
     luxury = SimpleNamespace(spec=dict(spec, rough=False))
     # Matching stitched fascia and door pads. The shader's grain and colour
     # change with trim, while the mounting points are common to every cab.
@@ -104,6 +141,9 @@ def build():
     slab(berth, (0, 1.685, -1.23), 2.18, .84, .14, .064, soft("head"), rx(1.571))
     for i in range(9):
         x = (i-4)*.237
+        for dx in (-.088,.088):
+            c.stitches(bedding, (x+dx,1.82,-.858), (x+dx,2.37,-.858), soft("stitch"),
+                       length=.006, gap=.003)
         slab(bedding, (x, 2.074, -.806), .233, .68, .102, .038, soft("perf"))
     for side in [-1, 1]:
         slab(berth, (side*1.13, 2.09, -1.23), .092, 1.57, 1.0, .03, cloth)
@@ -142,6 +182,7 @@ def build():
     for label, part in [("Sleeper", berth), ("Bolsters", bedding)]:
         c.to_object(label, part, rear_tree, spec)
     moving = c.moving(shell, mirrors)
+    moving["LightSelector"] = (selector, (.912,1.756,-3.127), (0.,0.))
     for name, (at, yaw) in mirrors.items():
         moving[name] = (c.rounded_glass(.24, .422, gloss("glass"), .028, True), tuple(at), (0., yaw))
     tree = c.tree_of([trim, m, outer, upholstery])
