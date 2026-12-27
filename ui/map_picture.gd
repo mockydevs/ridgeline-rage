@@ -477,6 +477,9 @@ static func _render_country(snapshot: Dictionary, size: int) -> Image:
 			if pts.size() >= 2:
 				_draw_polyline(buf, size, half, pts, 0.85, TRAIL_COLOR, true)
 
+	for line: Dictionary in info.get("rail", []):
+		_draw_polyline(buf, size, half, line["points"], 1.2, RAIL_COLOR, false)
+
 	# Rail separately so roads sit cleanly over crossings.
 	var roads: Array = info.get("roads", [])
 	for r_raw: Variant in roads:

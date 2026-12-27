@@ -53,14 +53,34 @@ const WAYS: Dictionary = {
 		"road": "The highway to Limuru and Mai Mahiu", "km": 65},
 	&"hells_gate_east": {"from": &"hells_gate", "end": Vector2(2047.0, -809.0), "inward": 80.0, "to": &"naivasha", "by": &"naivasha_lake",
 		"road": "The lake road to Naivasha", "km": 20},
-	&"nairobi_park_mombasa": {"from": &"nairobi_park", "end": Vector2(2047.0, -596.0), "inward": 70.0, "led": true, "to": &"salama_emali", "by": &"salama_north",
-		"road": "The highway to Mombasa", "km": 75},
-	&"salama_north": {"from": &"salama_emali", "end": Vector2(1.1, -6143.0), "to": &"nairobi_park", "by": &"nairobi_park_mombasa",
-		"road": "The highway to Nairobi", "km": 75},
 	&"salama_south": {"from": &"salama_emali", "end": Vector2(13.3, 6143.0), "to": &"kibwezi_tsavo", "by": &"kibwezi_north",
 		"road": "The highway to Mombasa", "km": 62},
 	&"kibwezi_north": {"from": &"kibwezi_tsavo", "end": Vector2(-93.6, -6143.0), "to": &"salama_emali", "by": &"salama_south",
 		"road": "The highway to Nairobi", "km": 62},
+	&"tsavo_south": {"from": &"kibwezi_tsavo", "end": Vector2(-2.6, 6142.0), "to": &"voi_taru", "by": &"voi_north",
+		"road": "The highway to Mombasa", "km": 49},
+	&"voi_north": {"from": &"voi_taru", "end": Vector2(24.2, -6143.7), "to": &"kibwezi_tsavo", "by": &"tsavo_south",
+		"road": "The highway to Nairobi", "km": 49},
+	&"nairobi_park_mombasa": {"from": &"nairobi_park", "end": Vector2(2047.0, -596.0), "inward": 70.0, "led": true, "to": &"athi_river", "by": &"athi_north",
+		"road": "The highway to Mombasa", "km": 25},
+	&"athi_north": {"from": &"athi_river", "end": Vector2(0.0, -2046.8), "to": &"nairobi_park", "by": &"nairobi_park_mombasa",
+		"road": "The highway to Nairobi", "km": 25},
+	&"athi_south": {"from": &"athi_river", "end": Vector2(0.3, 2047.7), "to": &"salama_emali", "by": &"salama_north",
+		"road": "The highway to Mombasa", "km": 52},
+	&"salama_north": {"from": &"salama_emali", "end": Vector2(1.1, -6143.0), "to": &"athi_river", "by": &"athi_south",
+		"road": "The highway to Nairobi", "km": 52},
+	&"naivasha_nakuru": {"from": &"naivasha", "end": Vector2(106.5, -2048.0), "led": true, "to": &"salgaa", "by": &"salgaa_north",
+		"road": "The highway to Nakuru and Salgaa", "km": 93},
+	&"salgaa_north": {"from": &"salgaa", "end": Vector2(0.0, -2046.3), "to": &"naivasha", "by": &"naivasha_nakuru",
+		"road": "The highway to Nakuru and Naivasha", "km": 93},
+	&"salgaa_south": {"from": &"salgaa", "end": Vector2(-1.2, 2047.2), "to": &"kisumu", "by": &"kisumu_kericho",
+		"road": "The highway to Kericho and Kisumu", "km": 160},
+	&"kisumu_kericho": {"from": &"kisumu", "end": Vector2(1024.0, 371.0), "in": [Vector2(947.5, 293.0), Vector2(924.4, 265.0)], "led": true, "to": &"salgaa", "by": &"salgaa_south",
+		"road": "The road to Kericho and Salgaa", "km": 160},
+	&"nairobi_park_thika": {"from": &"nairobi_park", "end": Vector2(2047.0, -596.0), "inward": 70.0, "led": true, "to": &"meru_nithi", "by": &"nithi_south",
+		"road": "The highway to Thika, Embu and Meru", "km": 175},
+	&"nithi_south": {"from": &"meru_nithi", "end": Vector2(-703.0, 4095.5), "to": &"nairobi_park", "by": &"nairobi_park_thika",
+		"road": "The highway to Embu and Nairobi", "km": 175},
 	# A dual carriageway: one comes in on the other side of it, from the first point of "in" towards the second.
 	&"kisumu_road": {"from": &"kisumu", "end": Vector2(1024.0, 371.0), "in": [Vector2(947.5, 293.0), Vector2(924.4, 265.0)], "to": &"mai_mahiu_town", "by": &"mai_mahiu_town_west",
 		"road": "The road to Narok and Mai Mahiu", "km": 290},
@@ -68,6 +88,10 @@ const WAYS: Dictionary = {
 const TITLES: Dictionary = {&"mai_mahiu": "Mai Mahiu", &"mai_mahiu_town": "Mai Mahiu town", &"longonot": "Mount Longonot", &"naivasha": "Lake Naivasha", &"hells_gate": "Hell's Gate", &"nairobi_park": "Nairobi National Park",
 	&"salama_emali": "Salama to Emali",
 	&"kibwezi_tsavo": "Kibwezi to Tsavo",
+	&"voi_taru": "Voi to Taru",
+	&"athi_river": "Athi River",
+	&"salgaa": "Salgaa",
+	&"meru_nithi": "Meru and Nithi Bridge",
 	&"kisumu": "Kisumu",
 	&"homa_bay": "Homa Bay", &"mbita": "Mbita"}
 
@@ -75,12 +99,16 @@ const TITLES: Dictionary = {&"mai_mahiu": "Mai Mahiu", &"mai_mahiu_town": "Mai M
 const WHERE: Dictionary = {&"mai_mahiu": Vector2(36.62, -0.985), &"mai_mahiu_town": Vector2(36.565, -0.975), &"longonot": Vector2(36.485, -0.89), &"naivasha": Vector2(36.435, -0.745), &"hells_gate": Vector2(36.31, -0.90), &"nairobi_park": Vector2(36.80, -1.35),
 	&"salama_emali": Vector2(37.38, -1.99),
 	&"kibwezi_tsavo": Vector2(38.17, -2.69),
+	&"voi_taru": Vector2(38.57, -3.4),
+	&"athi_river": Vector2(36.98, -1.45),
+	&"salgaa": Vector2(35.85, -0.205),
+	&"meru_nithi": Vector2(37.655, -0.12),
 	&"kisumu": Vector2(34.75, -0.10), &"homa_bay": Vector2(34.46, -0.52), &"mbita": Vector2(34.21, -0.42)}
 ## Places still being made: shown on the map of the country, but nobody can go there yet.
 const COMING: Dictionary = {"Magadi": Vector2(36.28, -1.88),
 	"Ngong Hills": Vector2(36.64, -1.39), "Karura": Vector2(36.83, -1.24), "Kericho": Vector2(35.28, -0.37)}
 ## Where a journey to a place ends, x and z on its map; elsewhere at the start of its trail.
-const GOALS: Dictionary = {&"kibwezi_tsavo": Vector2(-277.0, 4980.0), &"salama_emali": Vector2(560.0, 4300.0), &"mai_mahiu_town": Vector2(1200.0, -190.0), &"longonot": Vector2(-1010.0, -690.0), &"naivasha": Vector2(-1130.0, -760.0)}
+const GOALS: Dictionary = {&"meru_nithi": Vector2(-4.5, -1650.2), &"salgaa": Vector2(-76.3, -419.0), &"athi_river": Vector2(46.1, -898.7), &"voi_taru": Vector2(-659.0, -5350.0), &"kibwezi_tsavo": Vector2(-277.0, 4980.0), &"salama_emali": Vector2(560.0, 4300.0), &"mai_mahiu_town": Vector2(1200.0, -190.0), &"longonot": Vector2(-1010.0, -690.0), &"naivasha": Vector2(-1130.0, -760.0)}
 const HARBOUR: StringName = &"kisumu" ## where the boats to the places without a road leave
 
 

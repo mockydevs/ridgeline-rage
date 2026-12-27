@@ -178,6 +178,12 @@ const ROADS = {
 	service: { kind: 'service', half: 2.0 }, track: { kind: 'track', half: 1.8 },
 	path: { half: 0.6, paint: true }, footway: { half: 0.6, paint: true },
 };
+// "alleys": m from the highway beyond which the dead ends of a town and its narrowest lanes are left out: nobody
+// sees them from the road, and every one costs ground and traffic.
+if (place.alleys) {
+	const { alleys } = require('./lonely.js');
+	log(`${alleys(geo.ways, place.alleys, w => ROADS[w.road])} alleys far from the highway left out`);
+}
 const roads = geo.ways.filter(w => ROADS[w.road]).map(w => {
 	const spec = ROADS[w.road], raw = resample(w.points, 3);
 	// Through a lake it runs on a causeway.
@@ -302,6 +308,7 @@ for (const { points, bridges } of rail) {
 // Each is [x, z, turn, length, depth, floors, shop]: turn is the angle of its front side, which looks towards +z when that is 0.
 const houses = [];
 if (place.houses) {
+	const STEEP = 6; // m of ground from the lowest to the highest under a house: nobody builds one over more
 	const H = place.houses, streets = corridor(roads.filter(r => r.spec.kind), 45), taken = new Uint8Array(W * D);
 	for (const way of geo.ways) {
 		if (!way.building || way.points.length < 4) continue;
@@ -319,13 +326,14 @@ if (place.houses) {
 		if (!best || !near([best.x, best.z], -30) || Math.min(best.long, best.deep) < 2.6 || Math.max(best.long, best.deep) > 70) continue;
 		// Every post under it and a step round it must be free.
 		const under = [], { x, z, ux, uz, long, deep } = best;
-		let free = true;
+		let free = true, foot = Infinity, head = -Infinity;
 		for (let a = -long / 2 - 1; a <= long / 2 + 1 && free; a += 1) for (let b = -deep / 2 - 1; b <= deep / 2 + 1; b += 1) {
 			const i = postAt(x + a * ux - b * uz, z + a * uz + b * ux);
 			if (clearOf[i] < 0.8 || tarEdge[i] < 3 || shore[i] < 8 || taken[i]) { free = false; break; }
 			under.push(i);
+			foot = Math.min(foot, height[i]); head = Math.max(head, height[i]);
 		}
-		if (!free) continue;
+		if (!free || head - foot > STEEP) continue;
 		for (const i of under) taken[i] = 1;
 		// The front is the side nearest a road.
 		let front = 0, least = Infinity;
@@ -438,8 +446,10 @@ for (const r of roads) if (r.spec.kind) {
 	}
 }
 if (place.traffic) {
-	const { settle, clearEnds } = require('./lonely.js');
-	log(`${clearEnds(whole, Math.min(HX, HZ))} side roads end short of a highway at the edge, ${settle(whole)} without a join are tracks`);
+	const { settle, clearEnds, gather } = require('./lonely.js');
+	log(`${gather(whole)} ends of roads drawn together, ${clearEnds(whole, Math.min(HX, HZ))} side roads end short of a highway at the edge, ${settle(whole)} without a join are tracks`);
+	// "tracks": first points of roads that traffic finds no way through, in a knot of junctions.
+	for (const [x, z] of place.tracks || []) for (const r of whole) if (r.kind !== 'trunk' && Math.hypot(r.points[0][0] - x, r.points[0][1] - z) < 3) r.kind = 'track';
 }
 const middle = w => [0, 1].map(k => Math.round(w.points.reduce((s, p) => s + p[k], 0) / w.points.length));
 fs.writeFileSync(path.join(OUT, 'map.json'), JSON.stringify({

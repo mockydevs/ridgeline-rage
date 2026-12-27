@@ -111,6 +111,7 @@ func _ready() -> void:
 		add_child(RoadMarkings.show_paint(_roads["paint"]))
 	RoadsidePlaces.put_on(self)
 	Railway.put_on(self)
+	RoadParapets.put_on(self)
 	if _plants != null and DisplayServer.get_name() != "headless":
 		_plants.prime(_first_seen(), PRIMED)
 
@@ -333,6 +334,11 @@ func park() -> Dictionary:
 ## The herds beside the roads of a place that is no park, as ParkLife takes them.
 func wild() -> Array:
 	return _place.get("wild", [])
+
+
+## Bridges of the highway with walls along them (see RoadParapets): {"at": [x, z], "long": m} of each.
+func bridges() -> Array:
+	return _place.get("bridges", [])
 
 
 ## Stretches of the highway known for their accidents: {"at": [x, z], "before": m} of each, to be warned of.

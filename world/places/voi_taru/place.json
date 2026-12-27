@@ -337,5 +337,108 @@
 			]
 		}
 	},
-	"wild": []
+	"wild": [
+		{
+			"kind": "elephant",
+			"at": [
+				-93,
+				-3734
+			],
+			"crosses": [
+				-143,
+				-3719
+			],
+			"roam": 14,
+			"count": 8
+		},
+		{
+			"kind": "elephant",
+			"at": [
+				24,
+				-2367
+			],
+			"crosses": [
+				-28,
+				-2359
+			],
+			"roam": 14,
+			"count": 10
+		},
+		{
+			"kind": "zebra",
+			"at": [
+				-13,
+				-1843
+			],
+			"crosses": [
+				-63,
+				-1858
+			],
+			"roam": 14,
+			"count": 11
+		},
+		{
+			"kind": "elephant",
+			"at": [
+				170,
+				-2950
+			],
+			"roam": 30,
+			"count": 9
+		},
+		{
+			"kind": "giraffe",
+			"at": [
+				-170,
+				-2700
+			],
+			"roam": 40,
+			"count": 5
+		},
+		{
+			"kind": "buffalo",
+			"at": [
+				170,
+				-2050
+			],
+			"roam": 30,
+			"count": 12
+		},
+		{
+			"kind": "goat",
+			"at": [
+				-90,
+				1700
+			],
+			"roam": 20,
+			"count": 12
+		},
+		{
+			"kind": "cow",
+			"at": [
+				120,
+				2350
+			],
+			"roam": 28,
+			"count": 11
+		},
+		{
+			"kind": "goat",
+			"at": [
+				110,
+				3300
+			],
+			"roam": 20,
+			"count": 12
+		},
+		{
+			"kind": "cow",
+			"at": [
+				-90,
+				4700
+			],
+			"roam": 28,
+			"count": 12
+		}
+	]
 }

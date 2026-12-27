@@ -1,7 +1,7 @@
 'use strict';
 // Roads that neither lead to a highway nor off the place: on the map they hang in the air, because
 // somebody has not drawn their join. They stay as tracks, which traffic leaves alone.
-const REACH = 5; // m between the end of one road and the line of another that count as a join
+const REACH = 3.9; // m between the end of one road and the line of another that count as a join: the traffic's own is 4 (RoadNet.JOIN)
 const DRIVEN = ['trunk', 'tertiary', 'unclassified'];
 
 function settle(roads) {
@@ -36,11 +36,46 @@ function clearEnds(roads, half) {
 	let count = 0;
 	for (let n = roads.length - 1; n >= 0; n--) if (roads[n].kind !== 'trunk') {
 		const line = roads[n].points, before = line.length;
-		for (const [take, at] of [['shift', () => line[0]], ['pop', () => line[line.length - 1]]]) if (line.length && off(at()) < REACH + 3) while (line.length && off(at()) < SHORT) line[take]();
+		for (const [take, at] of [['shift', () => line[0]], ['pop', () => line[line.length - 1]]]) if (line.length && off(at()) < 8) while (line.length && off(at()) < SHORT) line[take]();
 		count += line.length < before ? 1 : 0;
 		if (line.length < 4 && line.length < before) roads.splice(n, 1);
 	}
 	return count;
 }
 
-module.exports = { settle, clearEnds };
+// Ends of side roads that lie a few steps apart become one crossing: two so close have no room for a
+// car between them, and the traffic would find no way through.
+const APART = 8, LONG = 25; // m between the ends; m of road that may be bent to it
+function gather(roads) {
+	const ends = [], far = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+	for (const r of roads) if (DRIVEN.includes(r.kind) && r.kind !== 'trunk' && r.points.length > 3 && far(r.points[0], r.points[r.points.length - 1]) > LONG)
+		for (const at of [0, r.points.length - 1]) ends.push({ road: r, at });
+	let count = 0;
+	ends.forEach((e, n) => {
+		const p = e.road.points[e.at], to = ends.slice(0, n).find(o => o.road !== e.road && far(o.road.points[o.at], p) < APART);
+		if (!to || far(to.road.points[to.at], p) < 0.05) return;
+		e.road.points[e.at] = [...to.road.points[to.at]];
+		count++;
+	});
+	return count;
+}
+
+// Takes the dead ends out, and those that become dead ends by it, where they lie further than this from a highway.
+function alleys(ways, beyond, counts) {
+	const far = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]), cell = 200, key = p => Math.floor(p[0] / cell) + ',' + Math.floor(p[1] / cell), highway = new Map();
+	for (const w of ways) if (counts(w) && counts(w).kind === 'trunk') for (const p of w.points) { const k = key(p); if (!highway.has(k)) highway.set(k, []); highway.get(k).push(p); }
+	const reach = Math.ceil(beyond / cell), away = p => { for (let i = -reach; i <= reach; i++) for (let j = -reach; j <= reach; j++) for (const q of highway.get(key([p[0] + i * cell, p[1] + j * cell])) || []) if (far(p, q) < beyond) return false; return true; };
+	const open = new Set(ways.filter(w => counts(w) && counts(w).kind !== 'trunk' && w.points.every(away)));
+	let count = 0;
+	for (let more = true; more;) {
+		more = false;
+		const at = new Map(), spot = p => Math.round(p[0] / 3) + ',' + Math.round(p[1] / 3);
+		for (const w of ways) if (counts(w)) for (const k of new Set(w.points.map(spot))) at.set(k, (at.get(k) || 0) + 1);
+		for (const w of [...open]) if ([w.points[0], w.points[w.points.length - 1]].some(p => at.get(spot(p)) < 2)) {
+			ways.splice(ways.indexOf(w), 1); open.delete(w); count++; more = true;
+		}
+	}
+	return count;
+}
+
+module.exports = { settle, clearEnds, gather, alleys };

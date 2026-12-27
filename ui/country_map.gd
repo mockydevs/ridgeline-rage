@@ -160,7 +160,7 @@ func select(place: StringName) -> void:
 	if not Journeys.known(place):
 		return
 	selected = place
-	if canvas != null and not Rect2(Vector2.ZERO, canvas.size).grow(-30.0).has_point(to_canvas(Journeys.WHERE[place])):
+	if canvas != null and canvas.size.x > 90.0 and canvas.size.y > 90.0 and not Rect2(Vector2.ZERO, canvas.size).grow(-30.0).has_point(to_canvas(Journeys.WHERE[place])):
 		_show_both()
 		canvas.queue_redraw()
 	_tell()
