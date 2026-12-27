@@ -8,6 +8,10 @@ extends RefCounted
 ## A road that also gives its "width" is a street of a town, and then all of them must: lanes sit by
 ## the width, "one" makes a street one way along its points, streets meet wherever they share a
 ## point, and junctions are as small as the streets are narrow.
+##
+## A road that gives "lanes" and a "gap" has a carriageway each way with that many lanes on either side of
+## the gap. Its lanes know their neighbours, `inner` and `outer`; a small road meets only the outermost lane
+## of the side it comes from, and nobody crosses the gap.
 
 const STEP: float = 2.0 ## m between points, about: each lane divides its length evenly
 const DEAD_END: float = 250.0 ## m: nobody turns off into a side road that ends sooner
@@ -26,6 +30,9 @@ const TRIM: float = 11.0 ## m of road given over to the junction at each road th
 const CLEAR: float = 3.6 ## m between connector middles below which two may not be used at once
 const WIDEN: float = 0.7 ## m at most that a lane moves outwards in a tight bend, as real roads do
 const CELL: float = 8.0
+const LANE: float = 3.5 ## m: a lane of a road with two carriageways
+const SHOULDER: float = 1.5 ## m of tarmac beyond its outermost lane
+const APRON: float = 6.0 ## m beyond its edge in which a small road turns off
 
 
 class Lane extends RefCounted:
@@ -39,6 +46,9 @@ class Lane extends RefCounted:
 	var offset: float ## from the road's centre line
 	var next: PackedInt32Array = PackedInt32Array()
 	var twin: int = -1 ## the lane the other way on the same piece of road
+	var rank: int = -1 ## on a road of two carriageways: 0 the outermost lane, 1 the next; -1 on other roads
+	var inner: int = -1 ## the lane beside it towards the middle, the same way
+	var outer: int = -1 ## the lane beside it towards the verge
 	var node: int = -1 ## the junction a connector crosses; -1 for a lane of a road
 	var closed: bool = false ## leads nowhere: nothing may be put on it, and nothing gets to it
 	var short: bool = false ## too short to wait on: whoever enters the junction before it must be able to leave the one after
@@ -95,7 +105,7 @@ var _cells: Dictionary = {} # Vector2i -> PackedInt32Array of lane id << 16 | po
 ## roads: [{"kind": String, "points": [[x, z], ...]}]. height: Callable(Vector3) -> float.
 func build(roads: Array, height: Callable) -> void:
 	_height = height
-	var lines: Array = [] # of [kind, PackedVector2Array, offset of its lanes, one way, half its width]
+	var lines: Array = [] # of [kind, PackedVector2Array, offset of its lanes, one way, half its width, lanes each way, gap]
 	town = roads.any(func(road: Dictionary) -> bool: return road.has("width"))
 	for road: Dictionary in roads:
 		var kind := StringName(road["kind"])
@@ -113,7 +123,8 @@ func build(roads: Array, height: Callable) -> void:
 			if line.is_empty() or line[-1].distance_to(at) > 0.05:
 				line.append(at)
 		if line.size() > 1:
-			lines.append([kind, line, (0.0 if one else width * 0.25) if town else float(OFFSETS[kind]), one, width * 0.5])
+			lines.append([kind, line, (0.0 if one else width * 0.25) if town else float(OFFSETS[kind]), one, half_of(road, width * 0.5),
+					int(road.get("lanes", 0)), float(road.get("gap", 0.0))])
 	if town:
 		lines = _split_where_shared(lines)
 	else:
@@ -122,6 +133,11 @@ func build(roads: Array, height: Callable) -> void:
 	_index()
 	if not town:
 		_find_cuts()
+
+
+## Half the tarmac of a road with two carriageways, gap included; `other` for any other road.
+static func half_of(road: Dictionary, other: float) -> float:
+	return float(road["gap"]) * 0.5 + float(road["lanes"]) * LANE + SHOULDER if int(road.get("lanes", 0)) > 0 else other
 
 
 ## The roads without the stretches that run along a line: a race trail that follows a road for a
@@ -262,6 +278,10 @@ func _make_lanes(lines: Array) -> void:
 	room.resize(nodes.size())
 	room.fill(0.0 if town else TRIM)
 	for n: int in ends.size():
+		if lines[n][5] > 0:
+			for end: int in 2:
+				room[ends[n][end]] = maxf(room[ends[n][end]], float(lines[n][4]) + APRON)
+	for n: int in ends.size():
 		for end: int in 2:
 			node_degrees[ends[n][end]] += 1
 			if town:
@@ -277,6 +297,9 @@ func _make_lanes(lines: Array) -> void:
 		var kind: StringName = lines[n][0]
 		var centre: PackedVector2Array = _smoothed(lines[n][1])
 		pieces.append({"kind": kind, "points": centre, "ends": ends[n]})
+		if lines[n][5] > 0:
+			pieces[-1]["lanes"] = lines[n][5]
+			pieces[-1]["gap"] = lines[n][6]
 		var total: float = _length(centre)
 		var trims: Array[float] = [0.0, 0.0]
 		for end: int in 2:
@@ -285,6 +308,9 @@ func _make_lanes(lines: Array) -> void:
 		centre = _cut(centre, trims[0], total - trims[1])
 		var pair: Array[Lane] = []
 		var offset: float = lines[n][2]
+		if lines[n][5] > 0:
+			_make_carriageways(kind, centre, lines[n], ends[n], incoming, outgoing)
+			continue
 		for dir: int in 1 if lines[n][3] else 2:
 			var along: PackedVector2Array = centre.duplicate()
 			if dir == 1:
@@ -309,8 +335,10 @@ func _make_lanes(lines: Array) -> void:
 		for from: Lane in incoming[node]:
 			for to: Lane in outgoing[node]:
 				var back: bool = to.id == from.twin or outgoing[node].size() == 1 and to.point(0.0).distance_to(from.point(from.length)) > 0.5 \
-						and node_degrees[node] == 1
+						and node_degrees[node] == 1 or from.rank >= 0 and from.rank == to.rank and node_degrees[node] == 1
 				if back and node_degrees[node] > 1:
+					continue
+				if not back and (from.rank >= 0 or to.rank >= 0) and not _joins(from, to):
 					continue
 				# Nobody swings a lorry back round the point of a fork: there is another way.
 				if not back and node_degrees[node] > 2 and from.heading(from.length - look).dot(to.heading(look)) < sharpest:
@@ -335,9 +363,47 @@ func _make_lanes(lines: Array) -> void:
 			for j: int in i:
 				if made[j].closed:
 					continue
-				if made[i].next[0] == made[j].next[0] or from_of[i] == from_of[j] or _close(made[i], made[j]):
+				if made[i].next[0] == made[j].next[0] or from_of[i] == from_of[j] \
+						or not (made[i].rank >= 0 and made[j].rank >= 0) and _close(made[i], made[j]):
 					made[i].conflicts[made[j].id] = true
 					made[j].conflicts[made[i].id] = true
+
+
+## The lanes of a road with two carriageways, each beside the next.
+func _make_carriageways(kind: StringName, centre: PackedVector2Array, entry: Array, ends: Array, incoming: Array[Array],
+		outgoing: Array[Array]) -> void:
+	var count: int = entry[5]
+	for dir: int in 2:
+		var along: PackedVector2Array = centre.duplicate()
+		if dir == 1:
+			along.reverse()
+		for rank: int in count:
+			var offset: float = float(entry[6]) * 0.5 + LANE * (count - rank - 0.5)
+			var lane: Lane = _add_lane(kind, _left_of(along, offset))
+			lane.offset = offset
+			lane.rank = rank
+			if rank > 0:
+				lane.outer = lane.id - 1
+				lanes[lane.id - 1].inner = lane.id
+			outgoing[ends[dir]].append(lane)
+			incoming[ends[1 - dir]].append(lane)
+
+
+## Whether one may drive on from a lane into another where a road of two carriageways has a part in it.
+static func _joins(from: Lane, to: Lane) -> bool:
+	if from.rank >= 0 and to.rank >= 0:
+		return from.rank == to.rank and from.heading(from.length).dot(to.heading(0.0)) > 0.5
+	if maxi(from.rank, to.rank) > 0:
+		# From two carriageways to an ordinary road that goes on where they end, there is a way out of every lane.
+		return from.kind == to.kind and from.heading(from.length).dot(to.heading(0.0)) > 0.8
+	if from.kind == to.kind and from.heading(from.length).dot(to.heading(0.0)) > 0.8:
+		return true
+	# The small road has to lie on the near side of the big one.
+	var big: Lane = from if from.rank >= 0 else to
+	var at: float = big.length if from == big else 0.0
+	var there: Vector3 = (to.point(0.0) if from == big else from.point(from.length)) - big.point(at)
+	var forward: Vector3 = big.heading(at)
+	return there.dot(Vector3(-forward.z, 0.0, forward.x)) < 0.0
 
 
 ## A one-way street that runs off the map goes on in the nearest one that comes in, as the two sides
@@ -408,6 +474,8 @@ func _connector(from: Lane, to: Lane, back: bool) -> Lane:
 		line.append(Vector2(p.x, p.z))
 	var lane: Lane = _add_lane(from.kind if to.offset >= from.offset else to.kind, line)
 	lane.offset = minf(from.offset, to.offset)
+	if from.rank >= 0 and to.rank >= 0:
+		lane.rank = from.rank
 	lane.turnback = back
 	return lane
 

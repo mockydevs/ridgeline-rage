@@ -9,6 +9,8 @@
 // aside: metres the piece is moved over, east on the map, where a great bend would leave it at one side;
 // rail: false where its railway is not to be followed;
 // lift: metres its ground is raised, so that a short link need not fall as far as the long real road does.
+// dual: { lanes, gap } of a highway with a carriageway each way: lanes on each side and metres between the two. The
+// line of the highway is then the middle between its two real carriageways, and small roads end at it from their own side.
 // rail: { before, after }, points [x, z] that the railway passes north and south of its real tracks, or false.
 const fs = require('fs');
 const path = require('path');
@@ -19,6 +21,9 @@ const rail = require('./rail.js');
 const LINK_CLEAR = 20; // m from a link in which its pieces' small ways end
 const GAP = 500; // m
 const DOUBLE = 45; // m from the highway: its other carriageway, slip roads drawn as highway
+
+const LANE = 3.5, SHOULDER = 1.5; // m, of a highway with a carriageway each way
+const halfOf = dual => dual.gap / 2 + dual.lanes * LANE + SHOULDER;
 
 const far = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 
@@ -55,6 +60,30 @@ function highway(elements, ends) {
 	const line = [];
 	for (let n = goal; n; n = n.came) line.unshift(n.at);
 	return resample(line, 10);
+}
+
+// The middle between the carriageway that a line follows and the one the other way.
+function middleOf(line, elements) {
+	const pieces = elements.filter(e => e.tags.highway === 'trunk' && e.tags.oneway === 'yes').flatMap(e => {
+		const l = e.geometry.map(p => toCountry(p.lat, p.lon));
+		return l.slice(1).map((b, i) => { const a = l[i], d = far(a, b) || 1e-9; return { a, b, d, x: (b[0] - a[0]) / d, z: (b[1] - a[1]) / d }; });
+	});
+	const to = (p, s) => { const t = Math.max(0, Math.min(s.d, (p[0] - s.a[0]) * s.x + (p[1] - s.a[1]) * s.z)); return [s.a[0] + s.x * t - p[0], s.a[1] + s.z * t - p[1]]; };
+	const ways = line.map((p, i) => { const a = line[Math.max(0, i - 2)], b = line[Math.min(line.length - 1, i + 2)], d = far(a, b); return [(b[0] - a[0]) / d, (b[1] - a[1]) / d]; });
+	const off = line.map((p, i) => {
+		const [x, z] = ways[i];
+		let own = null, least = 2, best = null, nearest = 32;
+		const about = pieces.filter(s => Math.abs(s.a[0] - p[0]) < s.d + 40 && Math.abs(s.a[1] - p[1]) < s.d + 40);
+		for (const s of about) { const d = Math.hypot(...to(p, s)), dot = s.x * x + s.z * z; if (Math.abs(dot) > 0.9 && d < least) { least = d; own = Math.sign(dot); } }
+		if (!own) return NaN;
+		for (const s of about) { const v = to(p, s), d = Math.hypot(...v); if ((s.x * x + s.z * z) * own < -0.9 && d > 6 && d < nearest) { nearest = d; best = v[0] * -z + v[1] * x; } }
+		return best === null ? NaN : best / 2;
+	});
+	const known = off.map((d, i) => i).filter(i => !Number.isNaN(off[i]));
+	if (known.length * 2 < off.length) throw new Error('the highway has no second carriageway');
+	const full = off.map((d, i) => { if (!Number.isNaN(d)) return d; const k = known.reduce((a, b) => Math.abs(b - i) < Math.abs(a - i) ? b : a); return off[k]; });
+	const soft = full.map((d, i) => { let s = 0, n = 0; for (let k = Math.max(0, i - 12); k <= Math.min(full.length - 1, i + 12); k++) { s += full[k]; n++; } return s / n; });
+	return resample(line.map((p, i) => [p[0] - ways[i][1] * soft[i], p[1] + ways[i][0] * soft[i]]), 10);
 }
 
 // How each piece lies: its real middle, its turn, and the stretch of the highway on it.
@@ -123,8 +152,10 @@ function link(a, b, swing) {
 
 // What is left of a road once the stretches that lie on the highway itself are taken out: two on the same
 // ground would each have their own traffic, driving through one another. What goes off keeps its join.
-const SAME = 7, LEAST = 25, JOINED = 1; // m from the middle of the highway; m of it that count; m at which it meets it
-function beside(part, main) {
+const SAME_ONE = 7, LEAST = 25, JOINED = 1; // m from the middle of the highway; m of it that count; m at which it meets it
+const BACK = 45; // m that a small road is led back at most to meet a highway of two carriageways
+function beside(part, main, half) {
+	const SAME = half ? half + 2 : SAME_ONE, far_back = half ? Math.ceil(BACK / 3) : Infinity;
 	const line = resample(part, 3), off = line.map(p => {
 		let least = Infinity;
 		for (let i = 0; i + 1 < main.length; i++) {
@@ -150,8 +181,8 @@ function beside(part, main) {
 		if (!on[i]) {
 			// Back to where it meets the highway, or comes nearest to it, on the stretch taken out beside this one.
 			let from = i, to = k - 1;
-			for (let j = i - 1; j >= 0 && on[j] && off[from] > JOINED; j--) if (off[j] < off[from]) from = j;
-			for (let j = k; j < on.length && on[j] && off[to] > JOINED; j++) if (off[j] < off[to]) to = j;
+			for (let j = i - 1; j >= 0 && i - j < far_back && on[j] && off[from] > JOINED; j--) if (off[j] < off[from]) from = j;
+			for (let j = k; j < on.length && j - k < far_back && on[j] && off[to] > JOINED; j++) if (off[j] < off[to]) to = j;
 			if ((k - i) * 3 >= LEAST) parts.push(line.slice(from, to + 1));
 		}
 		i = k;
@@ -160,6 +191,17 @@ function beside(part, main) {
 }
 
 const cache = {};
+// A small road that ends on a carriageway is led on to the middle: there the lanes are worked out from.
+function toMiddle(part, main, half) {
+	const line = part.slice();
+	for (const last of [false, true]) {
+		const end = last ? line[line.length - 1] : line[0], near = main.reduce((a, b) => far(a, end) < far(b, end) ? a : b), d = far(near, end);
+		if (d > half + 2 || d < JOINED) continue;
+		if (last) line.push(near); else line.unshift(near);
+	}
+	return line;
+}
+
 function elementsOf(folder, files) {
 	const seen = new Map();
 	for (const file of files) for (const e of JSON.parse(fs.readFileSync(path.join(folder, file))).elements) if (e.type === 'way' && e.geometry && e.tags) seen.set(e.id, e);
@@ -183,6 +225,7 @@ function framesOf(folder, place) {
 		} else {
 			cache.elements = strip.pieces.map(piece => elementsOf(folder, [piece.osm]));
 			cache.lines = strip.pieces.map((piece, n) => highway(cache.elements[n], { towards: piece.towards || strip.towards, at: piece.at }));
+			if (strip.dual) cache.lines = cache.lines.map((line, n) => middleOf(line, cache.elements[n]));
 		}
 		strip.frames = lay(strip, cache.lines);
 	}
@@ -190,6 +233,7 @@ function framesOf(folder, place) {
 }
 
 function waysOf(folder, place) {
+	const half = place.strip.dual ? halfOf(place.strip.dual) : 0;
 	const frames = framesOf(folder, place), ways = [], roads = [], tracks = frames.map(() => []);
 	frames.forEach((f, n) => {
 		const elements = cache.elements[n], line = cache.lines[n];
@@ -209,7 +253,7 @@ function waysOf(folder, place) {
 				// Judged by what lies in this piece: a way may go on far outside it.
 				const even = way.road === 'trunk' ? resample(part, 10) : [];
 				if (even.filter(near).length * 2 > even.length) continue;
-				for (const free of way.road ? beside(part, main) : [part]) ways.push({ ...way, road: way.road === 'trunk' ? 'secondary' : way.road, points: free });
+				for (const free of way.road ? beside(part, main, half) : [part]) ways.push({ ...way, road: way.road === 'trunk' ? 'secondary' : way.road, points: half && way.road ? toMiddle(free, main, half) : free });
 			}
 		}
 	});
@@ -221,4 +265,4 @@ function waysOf(folder, place) {
 	return ways;
 }
 
-module.exports = { framesOf, waysOf, elevationOf, toReal, toMap, between };
+module.exports = { halfOf, framesOf, waysOf, elevationOf, toReal, toMap, between };

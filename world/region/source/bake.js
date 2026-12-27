@@ -180,6 +180,9 @@ const ROADS = {
 	service: { kind: 'service', half: 2.0 }, track: { kind: 'track', half: 1.8 },
 	path: { half: 0.6, paint: true }, footway: { half: 0.6, paint: true },
 };
+// Two carriageways: as wide as all their lanes, and what the game needs to know of them.
+const DUAL = place.strip && place.strip.dual;
+if (DUAL) ROADS.trunk.half = require('./strip.js').halfOf(DUAL);
 // "alleys": m from the highway beyond which the dead ends of a town and its narrowest lanes are left out: nobody
 // sees them from the road, and every one costs ground and traffic.
 if (place.alleys) {
@@ -460,7 +463,7 @@ for (const r of roads) if (r.spec.kind) {
 	let part = [];
 	for (const p of [...r.points, null]) {
 		if (p && inside(p.x, p.z)) part.push([r2(p.x), r2(p.z)]);
-		else { if (part.length > 1) whole.push({ kind: r.spec.kind, points: part }); part = []; }
+		else { if (part.length > 1) whole.push({ kind: r.spec.kind, ...(DUAL && r.spec === ROADS.trunk ? { lanes: DUAL.lanes, gap: DUAL.gap } : {}), points: part }); part = []; }
 	}
 }
 if (place.traffic) {

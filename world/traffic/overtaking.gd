@@ -126,6 +126,62 @@ func consider(t: Traffic, v: TrafficVehicle, wanted: float, since: float) -> voi
 	v.held = 0.0
 
 
+const KEEPS: float = 4.0 ## s in a lane before changing again
+const AHEAD: float = 6.0 ## s of clear road in the outer lane that make a driver go back to it
+const PULL_IN: float = 300.0 ## m before a halt for passengers from which a driver works his way out to the verge
+
+## On a road with several lanes each way: in past somebody slower, out again when there is room.
+func choose_lane(t: Traffic, v: TrafficVehicle, wanted: float, since: float) -> void:
+	v.settled += since
+	var lane: RoadNet.Lane = t.net.lanes[v.route[0]]
+	if lane.node >= 0 or v.settled < KEEPS or not v.past.is_empty() or not v.holds.is_empty() or v.signal_pull != 0 or v.goal >= 0 \
+			or v.leaving >= 0 or v.yields or v.swerving or v.stopping > 0.0 or v.halt > 0.0 or v.down >= 0.0 or v.passing_left > 0.0 \
+			or v.kind.group == &"boda" or v.s < v.back + 2.0 or v.s > lane.length - JUNCTION - v.speed * 3.0:
+		return
+	var stops: bool = v.stop_at > 0.0 and v.stop_at < PULL_IN
+	if lane.outer >= 0 and _room_in(t, v, lane.outer, wanted, 0.0 if stops else AHEAD):
+		t.change_lane(v, lane.outer)
+		v.held = 0.0
+		return
+	var slow: bool = v.gap < 16.0 + v.speed * 1.8 and wanted > v.gap_speed + SLOWER * 0.6
+	v.held = v.held + since if slow else 0.0
+	var most: int = 1 if v.trailer != null or v.kind.accel < LIVELY else 9
+	if v.held < HELD * 0.5 or stops or lane.inner < 0 or lane.rank >= most or v.gap < 4.0:
+		return
+	if _room_in(t, v, lane.inner, wanted, 0.0):
+		t.change_lane(v, lane.inner)
+		v.held = 0.0
+
+
+## Whether there is a gap beside v in another lane, with nobody coming up fast behind it, nobody much slower
+## just ahead, and for `clear` seconds nobody there who would hold it up.
+func _room_in(t: Traffic, v: TrafficVehicle, lane_id: int, wanted: float, clear: float) -> bool:
+	var s: float = v.s * t.net.lanes[lane_id].length / t.net.lanes[v.route[0]].length
+	var found: Array = [] # [rear, front, speed]
+	for other: TrafficVehicle in t._occupants[lane_id]:
+		if other == v:
+			continue
+		var span: Array = t._span(other, lane_id)
+		if not span.is_empty():
+			found.append([span[0], span[1], span[4]])
+	for block: Traffic.Block in t._blocks.get(lane_id, []):
+		found.append([block.s - block.half, block.s + block.half, block.speed])
+	for one: Array in found:
+		var ahead: float = float(one[0]) - s - v.front
+		var behind: float = s - v.back - float(one[1])
+		if ahead > 0.0:
+			if ahead < 5.0 + maxf(v.speed - float(one[2]), 0.0) * 3.0 + v.speed * 0.4:
+				return false
+			if float(one[2]) < wanted - 1.0 and ahead < clear * maxf(v.speed, 5.0):
+				return false
+			# In past somebody slower only where it is any quicker.
+			if clear <= 0.0 and lane_id == t.net.lanes[v.route[0]].inner and float(one[2]) < v.gap_speed + 1.0 and ahead < v.gap + 25.0:
+				return false
+		elif behind < 4.0 + maxf(float(one[2]) - v.speed, 0.0) * 3.5 + float(one[2]) * 0.3:
+			return false
+	return true
+
+
 ## While out: ends it, gives it up, or goes on. Returns the speed to aim for.
 func go_on(t: Traffic, v: TrafficVehicle, wanted: float) -> float:
 	var ahead: Array = _ahead(t, v) if _open.has(v.route[0]) else []

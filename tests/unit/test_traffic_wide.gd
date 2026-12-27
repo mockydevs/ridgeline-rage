@@ -1,0 +1,107 @@
+extends TestCase
+## A highway with a carriageway each way and three lanes on either: who may go where, and changing lanes.
+
+const DT: float = 1.0 / 60.0
+
+
+static func _wide(from: Array, to: Array) -> Dictionary:
+	var road: Dictionary = TrafficRig.road("trunk", [from, to])
+	road["lanes"] = 3
+	road["gap"] = 5.5
+	return road
+
+
+func test_three_lanes_each_way_beside_one_another() -> void:
+	var rig := TrafficRig.new(self, [_wide([0.0, 0.0], [1000.0, 0.0])])
+	var lanes: Array = rig.traffic.net.lanes.filter(func(l: RoadNet.Lane) -> bool: return l.node < 0)
+	check(lanes.size() == 6, "%d lanes" % lanes.size())
+	for lane: RoadNet.Lane in lanes:
+		var z: float = lane.point(500.0).z
+		var out: float = [11.5, 8.0, 4.5][lane.rank]
+		# East: left of travel is north, -z.
+		check(absf(z + out * signf(lane.heading(500.0).x)) < 0.05, "lane %d lies at %.2f" % [lane.id, z])
+		check((lane.inner < 0) == (lane.rank == 2) and (lane.outer < 0) == (lane.rank == 0), "neighbours of rank %d" % lane.rank)
+		if lane.inner >= 0:
+			check(rig.traffic.net.lanes[lane.inner].point(500.0).distance_to(lane.point(500.0)) < 3.6, "not beside it")
+	rig.close()
+
+
+func test_a_small_road_meets_only_its_own_side() -> void:
+	var side: Dictionary = TrafficRig.road("tertiary", [[500.0, -200.0], [500.0, 0.0]])
+	var rig := TrafficRig.new(self, [_wide([0.0, 0.0], [1000.0, 0.0]), side])
+	var net: RoadNet = rig.traffic.net
+	var joins: int = 0
+	for link: RoadNet.Lane in net.lanes:
+		if link.node < 0 or link.turnback:
+			continue
+		var from: Array = net.lanes.filter(func(l: RoadNet.Lane) -> bool: return l.next.has(link.id))
+		var to: RoadNet.Lane = net.lanes[link.next[0]]
+		if from[0].kind != to.kind:
+			joins += 1
+			for lane: RoadNet.Lane in [from[0], to]:
+				if lane.rank >= 0:
+					check(lane.rank == 0 and lane.heading(5.0).x > 0.9, "a side road from the north joined to lane %d" % lane.id)
+		else:
+			check(from[0].rank == to.rank and from[0].heading(0.0).dot(to.heading(0.0)) > 0.9, "straight on changes lane")
+	check(joins == 2, "%d ways between the side road and the highway, not one in and one out" % joins)
+	rig.close()
+
+
+func test_a_car_goes_past_a_lorry_in_the_next_lane_and_comes_back() -> void:
+	var rig := TrafficRig.new(self, [_wide([0.0, 0.0], [1600.0, 0.0])])
+	var there: Dictionary = rig.lane_at(95.0, -11.5, Vector3.RIGHT)
+	var lorry: TrafficVehicle = rig.traffic.spawn(&"lorry", there["lane"], there["s"], 6.0)
+	lorry.eagerness = 0.4
+	there = rig.lane_at(60.0, -11.5, Vector3.RIGHT)
+	var car: TrafficVehicle = rig.traffic.spawn(&"saloon", there["lane"], there["s"], 12.0)
+	lorry.stop_at = -1.0
+	car.stop_at = -1.0
+	var touched: bool = false
+	var inside: bool = false
+	var jump: float = 0.0
+	var before: Vector3 = car.position
+	var walker: Node3D = rig.bike(Vector3(60.0, 0.0, 30.0)) # somebody near, so that every step is taken
+	for step: int in 2400:
+		rig.traffic.step(DT)
+		touched = touched or TrafficRig.collide(car, lorry)
+		inside = inside or rig.traffic.net.lanes[car.route[0]].rank > 0
+		jump = maxf(jump, absf(car.position.z - before.z))
+		before = car.position
+		walker.global_position = car.position + Vector3(0.0, 0.0, 40.0)
+		if car.position.x > 1300.0:
+			break
+	check(inside, "never went in to pass")
+	check(not touched, "touched the lorry")
+	check(car.position.x > lorry.position.x + 10.0, "still behind it")
+	check(absf(car.position.z + 11.5) < 0.3, "not back in the outer lane: z %.1f" % car.position.z)
+	check(jump < 0.05, "jumped %.2f m sideways in one step" % jump)
+	rig.close()
+
+
+func test_full_lanes_flow_without_touching() -> void:
+	var rig := TrafficRig.new(self, [_wide([0.0, 0.0], [2400.0, 0.0])])
+	var all: Array[TrafficVehicle] = []
+	# Heavy ones only outside: they are never put in the innermost lane.
+	var kinds: Array = [&"lorry", &"matatu", &"saloon", &"coach", &"pickup", &"hatch"]
+	for n: int in 36:
+		var there: Dictionary = rig.lane_at(40.0 + (n / 3) * 42.0, [-11.5, -8.0, -4.5][n % 3], Vector3.RIGHT)
+		var v: TrafficVehicle = rig.traffic.spawn(kinds[n % 6], there["lane"], there["s"], 12.0)
+		check(v != null, "no room for %d" % n)
+		all.append(v)
+	var changes: int = 0
+	var touches: int = 0
+	var was: Array = all.map(func(v: TrafficVehicle) -> int: return v.route[0])
+	for step: int in 3000:
+		rig.traffic.step(DT)
+		for n: int in all.size():
+			if all[n].route[0] != was[n]:
+				changes += 1
+				was[n] = all[n].route[0]
+		if step % 6 == 0:
+			for i: int in all.size():
+				for j: int in i:
+					if all[i].position.distance_squared_to(all[j].position) < 400.0 and TrafficRig.collide(all[i], all[j]):
+						touches += 1
+	check(changes > 5, "only %d changes of lane" % changes)
+	check(touches == 0, "%d touches" % touches)
+	rig.close()

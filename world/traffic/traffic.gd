@@ -38,6 +38,7 @@ const DENSITY: Dictionary = {&"trunk": 16.0, &"tertiary": 6.0, &"unclassified": 
 const SPAWN_PASSING: float = 300.0 ## m from somebody overtaking within which nobody starts towards him
 const SPAWN_EVERY: float = 20.0 ## m between the places a vehicle may start from
 const CRAB: float = 0.65 ## m sideways per m forward, at most
+const CHANGES: float = 1.6 ## m/s sideways while changing lanes
 const HEARS: float = 48.0 ## m at which a siren behind or ahead is heard, and room is made for it
 const ASIDE: float = 0.75 ## m to the left of where it drives
 const CREEPS: float = 4.0 ## m/s meanwhile
@@ -587,6 +588,11 @@ func spawn(kind_id: StringName, lane_id: int, s: float, speed: float = -1.0) -> 
 		# From the tractor to the tail: the trailer runs from a little ahead of its hitch.
 		v.back = v.fifth.z + v.trailer.length - OVER_HITCH
 	v.id = -1
+	# Heavy ones and bodas keep to the outermost lane, or the one next to it.
+	while lane.rank > (0 if kind.group == &"boda" else 1 if kind.accel < TrafficOvertaking.LIVELY or v.trailer != null else lane.rank):
+		s *= net.lanes[lane.outer].length / lane.length
+		lane_id = lane.outer
+		lane = net.lanes[lane_id]
 	v.route = PackedInt32Array([lane_id])
 	v.s = s
 	v.speed = speed if speed >= 0.0 else TrafficDriver.wanted(kind, lane.kind, lane.radius_at(s), lane.grade_at(s)) \
@@ -605,6 +611,9 @@ func spawn(kind_id: StringName, lane_id: int, s: float, speed: float = -1.0) -> 
 		for other: TrafficVehicle in vehicles:
 			# On a busy road those coming the other way have their own lane and take no room in this one.
 			var apart: float = 4.0 if busy and other.forward().dot(v.forward()) < -0.5 else room
+			# In the lane beside this one there is only the vehicle itself to keep clear of.
+			if lane.rank >= 0 and absf((other.position - v.position).dot(v.basis.x)) > 2.6:
+				apart = 1.0
 			if other.position.distance_to(v.position) < apart + other.back + v.front:
 				return null
 			# Nor in the way of somebody who is out on this side to overtake.
@@ -697,6 +706,7 @@ func remove(v: TrafficVehicle) -> void:
 	if v.twin >= 0:
 		_occupants[v.twin].erase(v)
 		v.twin = -1
+	out_of_the_old(v)
 	for connector: int in v.holds:
 		_release(v, connector)
 	v.holds.clear()
@@ -939,7 +949,9 @@ func _think(v: TrafficVehicle, since: float) -> void:
 		v.yields = false
 		if v.passing_left <= 0.0 and not v.swerving:
 			v.lateral_target = v.home
-	if not v.over:
+	if lane.rank >= 0:
+		overtaking.choose_lane(self, v, wanted, since)
+	elif not v.over:
 		overtaking.consider(self, v, wanted, since)
 	a = minf(a, _junctions(v, wanted, look))
 	a = minf(a, _crossings(v, wanted, since))
@@ -1085,6 +1097,9 @@ func _span(v: TrafficVehicle, lane_id: int) -> Array:
 		var from: float = (lane.length - v.s - maxf(v.passing_left, 0.0) - v.front) * scale
 		var to: float = (lane.length - v.s + v.back) * scale
 		return [from, to, 2.0 * lane.offset - v.lateral, v.kind.width, 0.0]
+	if lane_id == v.leaving:
+		var on: float = v.s * net.lanes[lane_id].length / net.lanes[v.route[0]].length
+		return [on - v.back, on + v.front, v.lateral + v.leaving_by, v.size.x, v.speed]
 	var s: float = v.s
 	if lane_id != v.route[0]:
 		var index: int = v.past.find(lane_id)
@@ -1470,6 +1485,9 @@ func _passengers(v: TrafficVehicle, wanted: float, since: float) -> float:
 		return -v.kind.brake
 	if v.stop_at < 0.0:
 		return INF
+	if net.lanes[v.route[0]].rank > 0 or v.leaving >= 0:
+		v.stop_at = maxf(v.stop_at, 60.0) # not before it is at the verge
+		return INF
 	if v.stop_at > maxf(35.0, v.speed * v.speed / 3.0 + 10.0) or v.passing_left > 0.0:
 		return INF
 	var lane: RoadNet.Lane = net.lanes[v.route[0]]
@@ -1601,7 +1619,9 @@ func _drive(v: TrafficVehicle, dt: float) -> void:
 	v.odometer += ds
 	if v.stop_at > 0.0:
 		v.stop_at = maxf(v.stop_at - ds, 0.5)
-	var across: float = move_toward(v.lateral, v.lateral_target, ds * CRAB)
+	# From one lane to the next takes a couple of seconds, not the swing round something in the way.
+	var changes: bool = v.leaving >= 0 or v.settled < 3.0 and v.lateral_target == v.home and net.lanes[v.route[0]].rank >= 0
+	var across: float = move_toward(v.lateral, v.lateral_target, minf(ds * CRAB, dt * CHANGES) if changes else ds * CRAB)
 	# Whatever it has in mind, a boda never comes over into something beside it.
 	if v.kind.group != &"boda" or across <= v.lateral or not _beside(v, across):
 		v.lateral = across
@@ -1633,6 +1653,7 @@ func _drive(v: TrafficVehicle, dt: float) -> void:
 			v.speed = 0.0
 			break
 		v.s -= net.lanes[v.route[0]].length
+		out_of_the_old(v)
 		v.past.insert(0, v.route[0])
 		v.route.remove_at(0)
 		_extend(v)
@@ -1647,6 +1668,38 @@ func _drive(v: TrafficVehicle, dt: float) -> void:
 			break
 		covered += net.lanes[v.past[k]].length
 	_claim_other_lane(v)
+	if v.leaving >= 0 and absf(v.lateral - v.home) < 0.8:
+		out_of_the_old(v)
+
+
+## Puts a vehicle in the lane beside its own; it moves over as it drives on.
+func change_lane(v: TrafficVehicle, to: int) -> void:
+	var from: RoadNet.Lane = net.lanes[v.route[0]]
+	var inwards: bool = to == from.inner
+	out_of_the_old(v)
+	_leave_queues(v)
+	for lane_id: int in v.route:
+		if not v.past.has(lane_id):
+			_occupants[lane_id].erase(v)
+	v.s *= net.lanes[to].length / from.length
+	v.route = PackedInt32Array([to])
+	v.leaving = from.id
+	v.leaving_by = RoadNet.LANE if inwards else -RoadNet.LANE
+	v.lateral -= v.leaving_by
+	v.lateral_target = v.home
+	v.signal_pull = 1 if inwards else -1
+	v.swerving = false
+	v.settled = 0.0
+	for lane_id: int in [to, from.id]:
+		if not _occupants[lane_id].has(v):
+			_occupants[lane_id].append(v)
+	_extend(v)
+
+
+func out_of_the_old(v: TrafficVehicle) -> void:
+	if v.leaving >= 0 and not v.route.has(v.leaving) and not v.past.has(v.leaving):
+		_occupants[v.leaving].erase(v)
+	v.leaving = -1
 
 
 func _leave_lane(v: TrafficVehicle, lane_id: int) -> void:
