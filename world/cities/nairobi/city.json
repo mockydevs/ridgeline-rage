@@ -1,0 +1,9 @@
+{
+	"title": "Nairobi city centre",
+	"centre": [-1.2856, 36.8222],
+	"size": 1900,
+	"land": 2304,
+	"zero": 1600,
+	"seed": 254,
+	"osm": "nairobi.json"
+}
