@@ -641,10 +641,56 @@ def painted_name(m, side, words, z, y, height, tag):
         start += 5.6 * unit
 
 
+def fleet_detail(m, b, design):
+    """Details within a few metres of the driver, fitted after the base skin."""
+    trim = ("gunmetal", "gloss", "alloy")[design]
+    # Raised intake blades and a radiator visible in the gaps.
+    for y, half in ((1.302, .598), (1.45, .63), (1.577, .656)):
+        for side in (-1, 1):
+            p, _ = b.hit("front", side*half*.5, y)
+            block(m, (side*half*.5, y, p.z-.033), (half, .026, .049), trim, pitch=.23)
+    for i in range(-7, 8):
+        x = i*.076
+        p, _ = b.hit("front", x, 1.417)
+        block(m, (x, 1.417, p.z-.009), (.013, .347, .012), "gunmetal")
+    for side in (-1, 1):
+        # Two recessed reflector bowls inside the existing headlight bezel.
+        for x, y, r in ((.758, 1.094, .054), (.902, 1.129, .062)):
+            p, n = b.hit("front", side*x, y)
+            for offset, depth, size, material in ((.017, .009, r, "gloss"), (.026, .005, r*.83, "alloy"),
+                                                   (.031, .004, r*.67, "gunmetal"), (.035, .004, r*.47, "light_front")):
+                m.tube([p + n*offset, p + n*(offset+depth)], size, 12, *look(material))
+        # Lip around the tyre, step tread and door pull.
+        edge = []
+        for i in range(13):
+            a = math.radians(12 + i*13)
+            edge.append([(side*x, .52 + r*math.sin(a), -2.2 + r*math.cos(a))
+                         for x, r in ((1.083, .567), (1.183, .567), (1.19, .608), (1.14, .624))])
+        slab(m, edge, "gunmetal")
+        for level in (.536, .674):
+            block(m, (side*1.083, level, -2.868), (.23, .038, .292), "gunmetal")
+            block(m, (side*1.198, level+.01, -2.868), (.015, .023, .266), "alloy")
+        block(m, (side*1.167, 1.679, -2.148), (.045,.023,.154), trim)
+        for dz in (-.84,.94):
+            block(m, (side*1.08, .722, .5+dz), (.056,.625,.059), "gunmetal")
+        for z in (-.43, .21, .86, 1.47):
+            block(m, (side*1.151, .666, z), (.014,.046,.126), "orange")
+        for y in (1.604, 2.202, 2.806, 3.154):
+            block(m, (side*1.108, y, 3.626), (.126,.068,.037), "alloy")
+        block(m, (side*1.16, 2.253, 3.624), (.034,1.954,.038), "gunmetal")
+        # Coach line below the shoulder of the door on the two higher trims.
+        if design:
+            for y, tag in ((1.54, "navy"), (1.49, "orange" if design == 1 else "cyan")):
+                p, _ = b.hit("side", -2.52, y, side)
+                block(m, (p.x+side*.009, y, -2.52), (.013, .035, .942), tag)
+
+
 def box_truck(lod, design=0):
     m = Mesh()
     name, bands, ink = HAULIERS[design]
-    rigid_cab(m, BOX_CAB, lod, 5)
+    cab = rigid_cab(m, BOX_CAB, lod, 5)
+    if lod == 0:
+        fleet_detail(m, cab, design)
     z0, z1, y0, y1 = -1.45, 3.60, 1.18, 3.30
     mid = (z0 + z1) / 2
     white = ("trim", sw("white"))
@@ -717,7 +763,7 @@ def tipper(lod):
 def rigid_meta(length, height, mass, spec, lamp_y, axles, names, duals, exhaust):
     wheels = []
     for name, z, dual in zip(names, axles, duals):
-        wheels += [dict(w, style="truck") for w in pair(name, z, 2.14 if dual else 2.10, 0.52, 0.26 if dual else 0.275, 0.34, dual)]
+        wheels += [dict(w, style="fleet" if spec is BOX_CAB else "truck") for w in pair(name, z, 2.14 if dual else 2.10, 0.52, 0.26 if dual else 0.275, 0.34, dual)]
     half = (sum(z for n, z in zip(names, axles) if n.startswith("R")) / sum(n.startswith("R") for n in names) - axles[0]) / 2
     return dict(length=length, width=2.50, height=height, wheelbase=half * 2, track=2.10, wheel_radius=0.52, mass=mass,
                 axles=list(axles), wheels=wheels, headlights=[[-0.84, lamp_y, spec["z0"]], [0.84, lamp_y, spec["z0"]]], exhaust=exhaust, glass=0.82)

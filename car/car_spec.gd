@@ -9,8 +9,18 @@ const PRICES := {&"city_180": 2400000, &"beba_240": 3850000, &"rift_320": 590000
 const TRIMS := {&"city_180": "Work • woven cloth", &"beba_240": "Touring • graphite leather",
 	&"rift_320": "Executive • perforated saddle leather"}
 const FINISHES := ["Factory", "Ocean", "Merlot"]
-var cab_finish: int = 0
 const IDS: Array[StringName] = [&"saloon", &"pickup"]
+
+const PAINTS := [Color.WHITE, Color("#146477"), Color("#a52a22"), Color("#252f40"), Color("#e8aa2c")]
+const PARTS := [
+	["Stock bumper", "Chrome bar", "Ranch guard"],
+	["Stock lamps", "Round spots", "LED roof bar"],
+	["Stock horn", "Air trumpet", "Twin trumpets"],
+	["Stock trim", "Side rails", "Sun visor"],
+	["Factory", "Lagoon", "Oxide", "Midnight", "Acacia"],
+]
+var cab_finish: int = 0
+var equipment: Array = [0, 0, 0, 0, 0]
 
 @export var id: StringName = &"saloon"
 @export var display_name: String = "Saloon"

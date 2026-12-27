@@ -35,6 +35,8 @@ var _car: Car
 var _springs: BodySprings
 var _shaken: int = -1 ## the drawn frame that shake is for
 var _driven: float = 0.0 ## m
+const Equipment = preload("res://car/truck_equipment.gd")
+var equipment: Equipment
 var _model: Node3D
 var _rest: Array[Transform3D] = []
 var _lamps: Dictionary = {} # label -> Array of [mesh instance, surface, material when dark]
@@ -96,6 +98,10 @@ func build(car: Car) -> void:
 				var dark: Material = VehicleView._lens(material) if car.spec.model in VehicleView.DULL_LAMPS else null
 				mesh.set_surface_override_material(i, dark)
 				_lamps[label].append([mesh, i, dark])
+	if car.spec.equipment.slice(0, 4) != [0, 0, 0, 0]:
+		equipment = Equipment.new()
+		equipment.fit(car.spec.equipment)
+		model.add_child(equipment)
 	set_people(people)
 	_reverse.clear()
 	var at: Vector3 = REVERSE_LAMP.get(car.spec.model, Vector3(car.spec.width * 0.3, 0.8, car.spec.length * 0.5))
@@ -316,6 +322,8 @@ func _let_go() -> void:
 func set_inside(on: bool, lamps: CarLamps = null, skin: Color = Color(0.3, 0.2, 0.15),
 		body: String = "man") -> void:
 	on = on and CarCabin.has(_car.spec.model)
+	if equipment != null:
+		equipment.visible = not on
 	if on == (cabin != null):
 		return
 	for node: Node in _model.find_children("*", "MeshInstance3D", true, false):

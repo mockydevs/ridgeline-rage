@@ -116,6 +116,9 @@ func _ready() -> void:
 	if profile != null and profile.fleet.has(car_id):
 		selected = selected.duplicate() as CarSpec
 		selected.cab_finish = profile.fleet[car_id]
+		selected.equipment = profile.equipment.get(car_id, [0, 0, 0, 0, 0]).duplicate()
+		if selected.equipment[4] != 0:
+			selected.paint = CarSpec.PAINTS[selected.equipment[4]]
 	car.setup(selected)
 	car.ground = map
 	car.input = player_input.car_input

@@ -23,8 +23,9 @@ func test_rigid_trucks_pull_and_stop() -> void:
 
 func test_truck_menu_and_drive() -> void:
 	var path := "user://test_rigid_truck_profile.json"
-	if FileAccess.file_exists(path):
-		DirAccess.remove_absolute(path)
+	for suffix in ["", ".bak", ".tmp"]:
+		if FileAccess.file_exists(path + suffix):
+			DirAccess.remove_absolute(path + suffix)
 	var game: Game = (load("res://scenes/main.tscn") as PackedScene).instantiate()
 	game.profile_path = path
 	game.fade_seconds = 0.0
@@ -35,6 +36,17 @@ func test_truck_menu_and_drive() -> void:
 	for id: StringName in CarSpec.TRUCKS:
 		game.menu.vehicle_buttons[id].pressed.emit()
 		check(game.menu.vehicle == id, "truck menu %s" % id)
+	game.menu.garage_button.pressed.emit()
+	var shop = game.menu.get_child(-1)
+	for i in CarSpec.PARTS.size():
+		shop.cycle_part(i)
+		shop.cycle_part(i)
+	shop.buy.pressed.emit()
+	check(game.profile.fleet.is_empty(), "purchase needs confirmation")
+	shop.buy.pressed.emit()
+	check(game.profile.equipment.get(&"rift_320") == [2, 2, 2, 2, 2], "preview saved with purchase")
+	shop.drive.pressed.emit()
+	await tree.process_frame
 	game.menu.free_button.pressed.emit()
 	while game.busy:
 		await tree.process_frame
@@ -42,6 +54,15 @@ func test_truck_menu_and_drive() -> void:
 	check(game.drive != null and game.drive.car.spec.id == &"rift_320", "drive from main menu")
 	check(PlayerProfile.load_from(path).vehicle == &"rift_320", "save truck choice")
 	if game.drive != null:
+		var kit := game.drive.view_car.equipment
+		check(kit != null, "garage fittings on road")
+		game.drive.lamps.high_beam = true
+		game.drive.lamps.step(.016)
+		check(kit.lens.emission_energy_multiplier > 0.0, "auxiliary light on")
+		game.drive.lamps.high_beam = false
+		game.drive.lamps.step(.016)
+		check(kit.lens.emission_energy_multiplier == 0.0, "auxiliary light off")
+		check(CarSpec.of(&"rift_320").equipment == [0, 0, 0, 0, 0], "stock vehicle unchanged")
 		game.drive._set_view(DriveSession.View.BONNET)
 		game.drive._swing = PI
 		game.drive._pose_bonnet()
@@ -98,3 +119,10 @@ func test_fleet_budget_and_persistence() -> void:
 	check(saved.truck_balance() == PlayerProfile.TRUCK_BUDGET, "full refund")
 	check(saved.change_truck(&"rift_320", 1), "exchange for executive truck")
 	check(PlayerProfile.load_from(path).truck_balance() == 1600000, "trade persisted")
+
+	check(not saved.fit_parts(&"city_180", [1, 1, 1, 1, 1]), "only owned trucks may be fitted")
+	check(not saved.fit_parts(&"rift_320", [9, 1, 1, 1, 1]), "unknown parts rejected")
+	check(saved.fit_parts(&"rift_320", [1, 2, 2, 1, 4]), "install parts")
+	var restored := PlayerProfile.load_from(path)
+	check(restored.equipment.get(&"rift_320") == [1, 2, 2, 1, 4], "equipment survives restart")
+	check(restored.change_truck(&"rift_320", -1) and restored.equipment.is_empty(), "parts leave with truck")

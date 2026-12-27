@@ -29,6 +29,7 @@ var vehicle: StringName = MOTORBIKE
 # The truck budget is independent of bike builds. A trade returns the full
 # price, so derive the available balance from ownership instead of saving it twice.
 const TRUCK_BUDGET := 7500000
+var equipment: Dictionary[StringName, Array] = {}
 var fleet: Dictionary[StringName, int] = {} # owned truck -> interior finish
 var car_view: int = 0 ## DriveSession.View last chosen
 var place: StringName = &"" ## where in the open world the player was last; empty before the first journey
@@ -88,20 +89,43 @@ func truck_balance() -> int:
 	return balance
 
 
-func change_truck(id: StringName, finish: int) -> bool:
+func change_truck(id: StringName, finish: int, parts: Array = []) -> bool:
+	if not parts.is_empty() and not valid_parts(parts):
+		return false
 	if id not in CarSpec.TRUCKS or finish < -1 or finish >= CarSpec.FINISHES.size():
 		return false
 	var old := fleet.duplicate()
+	var prior := equipment.duplicate()
 	if finish == -1:
+		equipment.erase(id)
 		if not fleet.erase(id):
 			return false
 	else:
 		if not fleet.has(id) and truck_balance() < CarSpec.PRICES[id]:
 			return false
 		fleet[id] = finish
+		if not parts.is_empty():
+			equipment[id] = parts.duplicate()
 	if not path.is_empty() and not save_to(path):
 		fleet = old
+		equipment = prior
 		return false
+	return true
+
+
+func fit_parts(id: StringName, choices: Array) -> bool:
+	if not fleet.has(id) or not valid_parts(choices):
+		return false
+	return change_truck(id, fleet[id], choices)
+
+
+static func valid_parts(choices: Array) -> bool:
+	if choices.size() != CarSpec.PARTS.size():
+		return false
+	for i in choices.size():
+		var option: Variant = choices[i]
+		if not (option is int or option is float) or not (option >= 0 and option < CarSpec.PARTS[i].size() and option == int(option)):
+			return false
 	return true
 
 
@@ -113,6 +137,7 @@ func _to_data() -> Dictionary:
 			"rider": _clean(rider, 0), "builds": saved, "names": names.to_dict()}
 	if not fleet.is_empty():
 		data["fleet"] = fleet.duplicate()
+		data["equipment"] = equipment.duplicate(true)
 	if place != &"":
 		data["place"] = String(place)
 	if has_ridden_choice:
@@ -133,6 +158,12 @@ func _apply(data: Dictionary) -> void:
 			if (finish is int or finish is float) and finish >= 0 and finish < CarSpec.FINISHES.size() \
 					and finish == int(finish) and truck_balance() >= CarSpec.PRICES[id]:
 				fleet[id] = int(finish)
+	var kits: Variant = data.get("equipment")
+	if kits is Dictionary:
+		for id in fleet:
+			var values: Variant = kits.get(String(id))
+			if values is Array and valid_parts(values):
+				equipment[id] = values.map(func(v: Variant) -> int: return int(v))
 	var saved: Variant = data.get("builds")
 	if saved is Dictionary:
 		# Looked up by catalog id, so junk keys cost nothing.

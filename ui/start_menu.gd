@@ -33,6 +33,8 @@ var graphics_button: Button
 var names_button: Button
 var quit_button: Button
 
+var _backdrop := ColorRect.new()
+var _menu := CenterContainer.new()
 var _rivals: Array[Control] = []
 
 
@@ -40,17 +42,25 @@ var _rivals: Array[Control] = []
 func _ready() -> void:
 	layer = 20
 	Garage.add_pad_actions()
-	var dim := ColorRect.new()
-	dim.color = Color(0.0, 0.0, 0.0, 0.6)
+	var dim := _backdrop
+	dim.color = Color(0.015, 0.025, 0.035, 0.32)
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(dim)
-	var centre := CenterContainer.new()
+	var centre := _menu
 	centre.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	centre.anchor_left = .39
 	add_child(centre)
+	var panel := PanelContainer.new()
+	var surface := StyleBoxFlat.new()
+	surface.bg_color = Color("101c25f6")
+	surface.set_content_margin_all(34)
+	surface.set_corner_radius_all(16)
+	panel.add_theme_stylebox_override("panel", surface)
+	centre.add_child(panel)
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 14)
-	centre.add_child(column)
-	column.add_child(_heading("Ridgeline Rage", 56))
+	panel.add_child(column)
+	column.add_child(_heading("RIDGELINE RAGE", 46))
 	explore_button = _action(column, "Explore Kenya: %s" % Journeys.title(place))
 	explore_button.pressed.connect(func() -> void:
 		mode = PlayerProfile.EXPLORE
@@ -60,7 +70,7 @@ func _ready() -> void:
 	vehicles.alignment = BoxContainer.ALIGNMENT_CENTER
 	vehicles.add_theme_constant_override("separation", 14)
 	column.add_child(vehicles)
-	vehicles.add_child(_heading("Travel by", 24))
+	vehicles.add_child(_heading("Vehicle", 21))
 	var ways := ButtonGroup.new()
 	for id: StringName in VEHICLE_TITLES:
 		var button: Button = _toggle(VEHICLE_TITLES[id], ways, 128.0)
@@ -71,23 +81,26 @@ func _ready() -> void:
 		vehicles.add_child(button)
 		vehicle_buttons[id] = button
 
-	column.add_child(_heading("Or a quick ride", 24))
+	column.add_child(_heading("Quick drive    /    Route and time", 21))
 	var maps := HBoxContainer.new()
 	maps.alignment = BoxContainer.ALIGNMENT_CENTER
 	maps.add_theme_constant_override("separation", 14)
 	column.add_child(maps)
 	var group := ButtonGroup.new()
 	for info: MapCatalog.Info in MapCatalog.all():
-		var button: Button = _toggle(info.title, group, 320.0)
+		var button: Button = _toggle(info.title, group, 240.0)
 		button.pressed.connect(_choose_map.bind(info.id))
 		maps.add_child(button)
 		map_buttons[info.id] = button
-	maps.add_child(VSeparator.new())
+	var time_row := HBoxContainer.new()
+	time_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	time_row.add_theme_constant_override("separation", 12)
+	column.add_child(time_row)
 	var hours := ButtonGroup.new()
 	for id: StringName in TimeOfDay.TITLES:
 		var button: Button = _toggle(TimeOfDay.TITLES[id], hours, 120.0)
 		button.pressed.connect(func() -> void: time = id)
-		maps.add_child(button)
+		time_row.add_child(button)
 		time_buttons[id] = button
 
 	var rivals: Label = _heading("Rivals", 24)
@@ -104,13 +117,13 @@ func _ready() -> void:
 		skills.add_child(button)
 		skill_buttons[id] = button
 
-	column.add_child(_heading("", 8))
+	column.add_child(HSeparator.new())
 	free_button = _action(column, "Free ride")
 	free_button.pressed.connect(func() -> void:
 		_ride(&"free" if vehicle == PlayerProfile.MOTORBIKE or mode == PlayerProfile.EXPLORE else mode))
 	race_button = _action(column, "Race three rivals")
 	race_button.pressed.connect(_ride.bind(&"race"))
-	garage_button = _action(column, "Garage: choose your bike")
+	garage_button = _action(column, "Garage")
 	garage_button.pressed.connect(_open_garage)
 	names_button = _action(column, "Rider and names")
 	names_button.pressed.connect(func() -> void: names_requested.emit())
@@ -118,6 +131,26 @@ func _ready() -> void:
 	graphics_button.pressed.connect(func() -> void: graphics_requested.emit())
 	quit_button = _action(column, "Quit")
 	quit_button.pressed.connect(func() -> void: quit_requested.emit())
+	var primary := HBoxContainer.new()
+	primary.alignment = BoxContainer.ALIGNMENT_CENTER
+	primary.add_theme_constant_override("separation", 12)
+	column.add_child(primary)
+	for button in [free_button, race_button, garage_button]:
+		button.reparent(primary)
+		button.custom_minimum_size = Vector2(280, 58)
+		button.add_theme_stylebox_override("normal", _plate(Color("#bb591e") if button == free_button else Color("#245763")))
+	var footer := HBoxContainer.new()
+	footer.alignment = BoxContainer.ALIGNMENT_CENTER
+	column.add_child(footer)
+	for button in [names_button, graphics_button, quit_button]:
+		button.reparent(footer)
+		button.custom_minimum_size = Vector2(225, 46)
+		button.add_theme_font_size_override("font_size", 21)
+		button.add_theme_stylebox_override("normal", _plate(Color("#162832")))
+	for button: Button in skill_buttons.values():
+		button.focus_neighbor_bottom = button.get_path_to(free_button)
+		button.focus_neighbor_top = button.get_path_to(map_buttons[map_id] if map_buttons.has(map_id) else map_buttons[MapCatalog.MAI_MAHIU])
+
 
 	if not map_buttons.has(map_id):
 		map_id = MapCatalog.MAI_MAHIU
@@ -155,18 +188,19 @@ func _choose_map(id: StringName) -> void:
 		button.focus_mode = Control.FOCUS_ALL if trail else Control.FOCUS_NONE
 
 
-## A car only drives: no race, no rivals, and the garage holds bikes.
+## Racing is available on bikes. Every vehicle has access to the garage.
 func _choose_vehicle(id: StringName) -> void:
 	vehicle = id
 	var bike: bool = id == PlayerProfile.MOTORBIKE
 	for node: Control in _rivals:
 		node.visible = bike
 	race_button.visible = bike
-	garage_button.visible = bike or id in CarSpec.TRUCKS
-	garage_button.text = "Garage: choose your bike" if bike else "Truck shop & garage"
 	free_button.text = "Free ride" if bike else "Drive"
 	if id in CarSpec.TRUCKS and profile != null and not profile.fleet.has(id):
 		free_button.text = "Test drive"
+	for button: Button in time_buttons.values():
+		button.focus_neighbor_bottom = button.get_path_to(skill_buttons[skill] if bike and not race_button.disabled else free_button)
+	free_button.focus_neighbor_top = free_button.get_path_to(skill_buttons[skill] if bike and not race_button.disabled else time_buttons[time])
 	# By geometry alone the keys would jump over this row.
 	explore_button.focus_neighbor_bottom = explore_button.get_path_to(vehicle_buttons[id])
 	var row: Array[Button] = []
@@ -195,6 +229,9 @@ func _toggle(text: String, group: ButtonGroup, width: float) -> Button:
 	button.custom_minimum_size.x = width
 	button.toggle_mode = true
 	button.button_group = group
+	button.add_theme_font_size_override("font_size", 21)
+	button.custom_minimum_size.y = 48
+	button.add_theme_stylebox_override("normal", _plate(Color("#22343f")))
 	var chosen := StyleBoxFlat.new()
 	chosen.bg_color = Color(0.75, 0.38, 0.1)
 	chosen.set_corner_radius_all(4)
@@ -205,7 +242,8 @@ func _toggle(text: String, group: ButtonGroup, width: float) -> Button:
 
 func _action(column: VBoxContainer, text: String) -> Button:
 	var button: Button = RideSession.PauseMenu._button(text)
-	button.custom_minimum_size = Vector2(420.0, 56.0)
+	button.custom_minimum_size = Vector2(540.0, 56.0)
+	button.add_theme_stylebox_override("normal", _plate(Color("#254454")))
 	button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	column.add_child(button)
 	return button
@@ -218,9 +256,19 @@ func _open_garage() -> void:
 	if profile == null:
 		return
 	var shop := preload("res://ui/garage/truck_shop.gd").new()
+	_menu.hide()
+	_backdrop.color.a = .72
 	add_child(shop)
 	shop.chosen.connect(func(id: StringName) -> void:
+		_menu.show()
+		_backdrop.color.a = .32
 		vehicle_buttons[id].set_pressed_no_signal(true)
 		_choose_vehicle(id)
 		free_button.grab_focus())
 	shop.open_for(profile, vehicle)
+
+func _plate(colour: Color) -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = colour
+	style.set_corner_radius_all(6)
+	return style
