@@ -38,6 +38,8 @@ var _driven: float = 0.0 ## m
 const Equipment = preload("res://car/truck_equipment.gd")
 var equipment: Equipment
 var _model: Node3D
+var _rear_lamps := false
+var tandem: Array[Node3D] = []
 var _rest: Array[Transform3D] = []
 var _lamps: Dictionary = {} # label -> Array of [mesh instance, surface, material when dark]
 var _levels: Dictionary = {} # label -> level shown, as VehicleView has them
@@ -74,6 +76,8 @@ func build(car: Car) -> void:
 		rest.origin.x -= signf(rest.origin.x) * float(HUB_IN.get(car.spec.model, 0.0))
 		wheel.transform = rest
 		_rest.append(rest)
+	if car.spec.id in CarSpec.HAULERS:
+		tandem.assign([model.get_node("Wheel_R2L"), model.get_node("Wheel_R2R")])
 	var painted: StandardMaterial3D
 	for node: Node in model.find_children("*", "MeshInstance3D", true, false):
 		var mesh := node as MeshInstance3D
@@ -100,7 +104,7 @@ func build(car: Car) -> void:
 				_lamps[label].append([mesh, i, dark])
 	if car.spec.equipment.slice(0, 4) != [0, 0, 0, 0]:
 		equipment = Equipment.new()
-		equipment.fit(car.spec.equipment)
+		equipment.fit(car.spec.equipment, car.spec.id in CarSpec.HAULERS, car.spec.id == &"nyati_460")
 		model.add_child(equipment)
 	set_people(people)
 	_reverse.clear()
@@ -164,6 +168,10 @@ func refresh() -> void:
 		var turned := Basis(Vector3.UP, -_car.wheel_angles[i]) * Basis(Vector3.RIGHT, -probe.spin_angle + probe.spin * lag)
 		# The wheels stay on the road while the body moves over them.
 		wheels[i].transform = steady * Transform3D(turned * _rest[i].basis, _rest[i].origin + Vector3.UP * up)
+		if i >= 2 and not tandem.is_empty():
+			tandem[i-2].transform = wheels[i].transform.translated(steady.basis.z * 1.3)
+	if not _rear_lamps and _car.trailer != null:
+		_link_trailer()
 	braking = _car.braking
 	_light(&"light_front", 2 if headlamps else 0)
 	_light(&"light_brake", 2 if braking else (1 if headlamps else 0))
@@ -347,3 +355,21 @@ func set_inside(on: bool, lamps: CarLamps = null, skin: Color = Color(0.3, 0.2, 
 		_kept = cabin
 		cabin = null
 	set_people(people)
+
+
+func _link_trailer() -> void:
+	_rear_lamps = true
+	var body := _car.trailer.find_child("Body", true, false) as MeshInstance3D
+	for i in body.mesh.get_surface_count():
+		var mat := body.mesh.surface_get_material(i)
+		var label := StringName(mat.resource_name)
+		if _lamps.has(label):
+			_lamps[label].append([body, i, mat])
+			_levels.erase(label)
+		elif label == &"paint":
+			var paint := mat.duplicate() as StandardMaterial3D
+			paint.albedo_color = _car.spec.paint
+			body.set_surface_override_material(i, paint)
+	for lamp in _reverse:
+		lamp.reparent(_car.trailer, false)
+		lamp.position.z = 2.61

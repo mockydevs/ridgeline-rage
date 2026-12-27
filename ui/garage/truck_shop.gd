@@ -21,7 +21,7 @@ var rig: MeshInstance3D
 var near_view := false
 var angle := Button.new()
 var listen := Button.new()
-const HAULERS: Array[StringName] = [&"tractor_kifaru", &"tractor_nyati"]
+const HAULERS := CarSpec.HAULERS
 var camera := Camera3D.new()
 var part_column := VBoxContainer.new()
 var library := Button.new()
@@ -69,20 +69,12 @@ func open_for(owner: PlayerProfile, id: StringName) -> void:
 		car_tabs.append(car_tile)
 	for truck in CarSpec.TRUCKS:
 		var button := Button.new()
-		button.custom_minimum_size = Vector2(150, 68)
+		button.custom_minimum_size = Vector2(144, 68)
 		button.toggle_mode = true
 		button.button_group = group
 		button.pressed.connect(select_model.bind(truck))
 		row.add_child(button)
 		tabs.append(button)
-	for tractor in HAULERS:
-		var tile := Button.new()
-		tile.custom_minimum_size = Vector2(138, 68)
-		tile.toggle_mode = true
-		tile.button_group = group
-		tile.text = "Kifaru\nSleeper" if tractor == &"tractor_kifaru" else "Nyati\nSleeper"
-		tile.pressed.connect(show_hauler.bind(tractor))
-		row.add_child(tile)
 	for tab: Button in row.get_children():
 		_style(tab)
 	var layout := HBoxContainer.new()
@@ -148,14 +140,14 @@ func select_model(id: StringName) -> void:
 	var spec := CarSpec.of(id)
 	var owned := profile.fleet.has(id)
 	var credit := profile.truck_balance()
-	balance.text = "GARAGE     /     Fleet %d of 3     /     KSh %.2fM available" % [profile.fleet.size(), credit / 1e6]
+	balance.text = "GARAGE     /     Fleet %d of 5     /     KSh %.2fM available" % [profile.fleet.size(), credit / 1e6]
 	for i in tabs.size():
-		var truck := CarSpec.TRUCKS[i]
+		var truck: StringName = CarSpec.TRUCKS[i]
 		tabs[i].text = "%s\n%s" % [CarSpec.of(truck).display_name,
 			"In garage" if profile.fleet.has(truck) else "KSh %.2fM" % (CarSpec.PRICES[truck] / 1e6)]
 		tabs[i].set_pressed_no_signal(truck == id)
 	part_column.visible = id in CarSpec.TRUCKS
-	library.visible = id in [&"beba_240", &"rift_320"]
+	library.visible = id in CarSpec.TRUCKS and id != &"city_180"
 	if id in CarSpec.IDS:
 		buy.hide()
 		finish.hide()
@@ -169,13 +161,14 @@ func select_model(id: StringName) -> void:
 		studio.render_target_update_mode = SubViewport.UPDATE_ONCE
 		return
 	details.text = CarSpec.TRIMS[id]
-	equipment.text = "%d hp    /    %d Nm    /    %d gears    /    9 tonnes\n%s" % [
+	equipment.text = "%d hp    /    %d Nm    /    %d gears    /    %.1f t\n%s" % [
 		int(String(id).get_slice("_", 1)), roundi(spec.torque_curve[1].y), spec.gears.size(),
+		(spec.mass + (VehicleKinds.of(CarSpec.TRAILERS[id]).mass if id in HAULERS else 0.0)) / 1000.,
 		"Navigation and rear camera" if id == &"city_180" else "Navigation and local audio    •    K play / pause    Shift+K next"]
 	drive.text = "Select " + spec.display_name + " and return"
 	var finish_index: int = profile.fleet.get(id, 0)
 	swatch.color = CarSpec.trim_colour(id, finish_index)
-	_display(spec.model, spec.paint)
+	_display(spec.model, spec.paint, CarSpec.TRAILERS.get(id, &""))
 	_load_parts(id)
 	buy.disabled = not owned and credit < CarSpec.PRICES[id]
 	buy.text = ("Trade in" if owned else "Buy") + "    KSh %.2fM" % (CarSpec.PRICES[id] / 1e6)
@@ -244,22 +237,6 @@ func _showroom(column: VBoxContainer) -> void:
 	floor_mesh.material_override = finish_floor
 	studio.add_child(floor_mesh)
 
-func show_hauler(tractor: StringName) -> void:
-	part_column.show()
-	library.hide()
-	pending = false
-	buy.visible = false
-	finish.visible = false
-	var cold := tractor == &"tractor_kifaru"
-	details.text = "Kifaru   /   Lake Fresh refrigerated trailer" if cold else "Nyati   /   Curtain-side trailer"
-	equipment.text = "Sleeper cab    •    Tandem rear axles    •    12.4 m semi-trailer"
-	status.text = "Highway traffic preview    •    Choose a rigid truck above to drive"
-	drive.text = "Back to " + CarSpec.of(selected).display_name
-	swatch.color = Color("#207185") if cold else Color("#b04725")
-	_display(tractor, swatch.color, &"trailer_cold" if cold else &"trailer_curtain")
-	_load_parts(tractor)
-
-
 func _display(kind: StringName, colour: Color, trailer: StringName = &"") -> void:
 	if model != null and model.name == kind:
 		return
@@ -319,7 +296,7 @@ func _update_parts() -> void:
 		paint.albedo_color = original_colour if choices[4] == 0 else CarSpec.PAINTS[choices[4]]
 	if choices.slice(0, 4) != [0, 0, 0, 0]:
 		var parts := preload("res://car/truck_equipment.gd").new()
-		parts.fit(choices, active in HAULERS, active == &"tractor_nyati")
+		parts.fit(choices, active in HAULERS, active == &"nyati_460")
 		parts.light(true)
 		model.add_child(parts)
 		rig = parts

@@ -9,7 +9,7 @@ extends Node3D
 
 const DIR: String = "res://assets/vehicles/cabins"
 const MODELS: Dictionary = {&"saloon_new": "saloon_cabin", &"pickup_new": "pickup_cabin",
-	&"box_truck": "truck_cabin", &"box_truck_beba": "truck_cabin", &"box_truck_rift": "truck_cabin"}
+	&"tractor_kifaru": "truck_cabin", &"tractor_nyati": "truck_cabin", &"box_truck": "truck_cabin", &"box_truck_beba": "truck_cabin", &"box_truck_rift": "truck_cabin"}
 
 const WHEEL_TURN: float = 3.927 ## rad each way at full lock: 450 degrees lock to lock
 const WHEEL_FOLLOW: float = 18.0 ## per second
@@ -794,7 +794,14 @@ func _show_mirrors() -> void:
 			var side := 1.0 if i == 1 else -1.0
 			var origin := Vector3(0, 3.12, 3.66) if i == 0 else Vector3(side * 1.405, 2.17, -2.89)
 			var rotation := Basis(Vector3.UP, PI + (0.0 if i == 0 else side * .19)) * Basis(Vector3.RIGHT, -.26 if i == 0 else -.16)
-			_cameras[i].global_transform = Transform3D((body.basis * rotation).orthonormalized(), body * origin)
+			var mount := body
+			if _car.trailer != null:
+				if i == 0:
+					mount = _car.trailer.get_global_transform_interpolated()
+					origin = Vector3(0, 3.42, 2.69)
+				else:
+					origin.z += 0.31
+			_cameras[i].global_transform = Transform3D((mount.basis * rotation).orthonormalized(), mount * origin)
 			mirrors[i].render_target_update_mode = SubViewport.UPDATE_ONCE
 		return
 	if _frame % every != 0 and _frame > 1:

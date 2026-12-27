@@ -27,6 +27,8 @@ var input: CarInput
 var ground: Object ## anything with surface_at(Vector3) -> SurfaceSpec
 var speed_sensitive_steering: bool = true ## off, full steer is full lock at any speed
 
+const Semi = preload("res://car/semi.gd")
+var trailer: Semi
 var wheels: Array[CarWheel] = []
 var drivetrain: CarDrivetrain
 var steer_angle: float = 0.0 ## of the mean front wheel, rad, right positive
@@ -118,6 +120,11 @@ func place(at: Transform3D) -> void:
 	for i: int in 4:
 		wheels[i].clear()
 		wheels[i].compression = static_sag(i)
+	if spec.id in CarSpec.HAULERS:
+		if trailer == null:
+			trailer = Semi.new()
+			trailer.attach(self)
+		trailer.align()
 	reset_physics_interpolation()
 
 

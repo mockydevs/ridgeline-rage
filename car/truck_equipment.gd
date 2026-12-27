@@ -133,6 +133,10 @@ func _horns(kind: int) -> void:
 
 
 func _trim(kind: int) -> void:
+	if kind == 3:
+		_trim(1)
+		_trim(2)
+		return
 	if kind == 1:
 		for side in [-1.,1.]:
 			var x: float = side * 1.24

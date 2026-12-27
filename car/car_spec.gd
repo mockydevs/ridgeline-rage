@@ -3,21 +3,24 @@ extends Resource
 ## Everything that makes one car drive differently from another. SI units. Data only.
 
 const DIR: String = "res://data/cars"
-const TRUCKS: Array[StringName] = [&"city_180", &"beba_240", &"rift_320"]
+const RIGIDS: Array[StringName] = [&"city_180", &"beba_240", &"rift_320"]
+const HAULERS: Array[StringName] = [&"nyati_460", &"kifaru_540"]
+const TRUCKS := RIGIDS + HAULERS
+const TRAILERS := {&"nyati_460": &"trailer_curtain", &"kifaru_540": &"trailer_cold"}
 # Fictional showroom prices in Kenyan shillings. Each trim uses the same cab mounts.
-const PRICES := {&"city_180": 2400000, &"beba_240": 3850000, &"rift_320": 5900000}
-const TRIMS := {&"city_180": "Work • woven cloth", &"beba_240": "Touring • graphite leather",
+const PRICES := {&"city_180": 2400000, &"beba_240": 3850000, &"rift_320": 5900000, &"nyati_460": 6450000, &"kifaru_540": 7250000}
+const TRIMS := {&"nyati_460": "Sleeper / 12.4 m curtain-side", &"kifaru_540": "Sleeper / 12.4 m refrigerated", &"city_180": "Work • woven cloth", &"beba_240": "Touring • graphite leather",
 	&"rift_320": "Executive • perforated saddle leather"}
 const FINISHES := ["Factory", "Ocean", "Merlot"]
 const IDS: Array[StringName] = [&"saloon", &"pickup"]
 
-const PAINTS := [Color.WHITE, Color("#146477"), Color("#a52a22"), Color("#252f40"), Color("#e8aa2c")]
+const PAINTS := [Color.WHITE, Color("#146477"), Color("#a52a22"), Color("#252f40"), Color("#e8aa2c"), Color("#e4e6dd"), Color("#304d37"), Color("#354978")]
 const PARTS := [
 	["Stock bumper", "Chrome bar", "Ranch guard"],
 	["Stock lamps", "Round spots", "LED roof bar"],
 	["Stock horn", "Air trumpet", "Twin trumpets"],
-	["Stock trim", "Side rails", "Sun visor"],
-	["Factory", "Lagoon", "Oxide", "Midnight", "Acacia"],
+	["Stock trim", "Side rails", "Sun visor", "Rails + visor"],
+	["Factory", "Lagoon", "Oxide", "Midnight", "Acacia", "Pearl", "Forest", "Indigo"],
 ]
 var cab_finish: int = 0
 var equipment: Array = [0, 0, 0, 0, 0]
@@ -99,4 +102,4 @@ static func trim_colour(truck: StringName, finish: int) -> Color:
 		return Color("872f40")
 	if truck == &"city_180":
 		return Color("556575")
-	return Color("414953") if truck == &"beba_240" else Color("bc6337")
+	return Color("414953") if truck in [&"beba_240", &"nyati_460"] else Color("bc6337")

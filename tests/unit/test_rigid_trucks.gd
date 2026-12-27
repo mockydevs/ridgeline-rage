@@ -2,7 +2,7 @@ extends TestCase
 
 func test_rigid_trucks_pull_and_stop() -> void:
 	var previous := 0.0
-	for id: StringName in CarSpec.TRUCKS:
+	for id: StringName in CarSpec.RIGIDS:
 		var rig := CarRig.new(tree, id)
 		var view := CarView.new()
 		rig.car.add_child(view)
@@ -33,7 +33,7 @@ func test_truck_menu_and_drive() -> void:
 	while game.busy:
 		await tree.process_frame
 	await tree.physics_frame
-	for id: StringName in CarSpec.TRUCKS:
+	for id: StringName in CarSpec.RIGIDS:
 		game.menu.vehicle_buttons[id].pressed.emit()
 		check(game.menu.vehicle == id, "truck menu %s" % id)
 	game.menu.garage_button.pressed.emit()

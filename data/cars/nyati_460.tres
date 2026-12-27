@@ -1,0 +1,47 @@
+[gd_resource type="Resource" script_class="CarSpec" format=3]
+
+[ext_resource type="Script" path="res://car/car_spec.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"nyati_460"
+display_name = "Nyati 460"
+model = &"tractor_nyati"
+paint = Color(0.69, 0.28, 0.15, 1)
+mass = 8600
+length = 6.62
+width = 2.5
+height = 3.82
+wheelbase = 3.9
+track = 2.1
+wheel_radius = 0.52
+front_weight = 0.59
+com_height = 1.21
+clearance = 0.36
+drag_area = 5.1
+front_spring = 163000.0
+rear_spring = 420000
+bump_damping = 23000
+rebound_damping = 32000
+front_anti_roll = 46000.0
+rear_anti_roll = 31000.0
+travel = 0.32
+bump_stop_rate = 620000.0
+wheel_inertia = 12.0
+torque_curve = PackedVector2Array(600, 820, 1000, 2250, 1350, 2250, 1750, 1070, 2100, 1250)
+idle_rpm = 600
+stall_rpm = 1300.0
+redline_rpm = 2100
+gears = PackedFloat32Array(14.9,11.6,9.03,7.04,5.48,4.27,3.33,2.59,2.02,1.57,1.23,0.96)
+reverse_gear = 13.6
+reverse_top_speed = 4.5
+final_drive = 3.25
+engine_inertia = 0.92
+engine_brake_torque = 235.0
+shift_time = 0.42
+drive_front = 0.0
+brake_torque = 49000.0
+brake_bias = 0.43
+handbrake_torque = 18000.0
+steer_lock_deg = 39.0
+top_speed_kmh = 100

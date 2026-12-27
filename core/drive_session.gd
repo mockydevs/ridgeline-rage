@@ -812,6 +812,10 @@ func _set_view(to: View) -> void:
 	_camera.base_distance = CHASE[view].x + taller * 1.5
 	_camera.height = CHASE[view].y + taller
 	_camera.look_height = LOOK_HEIGHT + taller * 0.5
+	if car.trailer != null:
+		_camera.base_distance += 14.0
+		_camera.height += 5.0
+		_camera.look_height += 1.4
 	_camera.target = _focus
 	_camera.snap()
 
