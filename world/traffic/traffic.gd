@@ -1690,6 +1690,11 @@ func _extend(v: TrafficVehicle) -> void:
 			var highway: Array = Array(next).filter(func(id: int) -> bool: return net.lanes[net.lanes[id].next[0] if net.lanes[id].node >= 0 else id].kind == &"trunk")
 			if not highway.is_empty():
 				next = PackedInt32Array(highway)
+		if not net.town and next.size() > 1:
+			# Nobody turns off only to come straight back out: a queue would wait for each of them twice.
+			var onward: Array = Array(next).filter(func(id: int) -> bool: return not net.leads_nowhere(id))
+			if not onward.is_empty():
+				next = PackedInt32Array(onward)
 		var pick: int = next[_rng.randi_range(0, next.size() - 1)]
 		if not v.errand.is_empty():
 			pick = v.errand[0]

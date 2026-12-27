@@ -150,3 +150,28 @@ func test_nobody_waits_in_a_circle_at_a_junction() -> void:
 	check(rig.traffic._request(all[1], 1), "the car's turn has come")
 	check(not rig.traffic._request(all[2], 1), "the boda lets the car go first")
 	rig.close()
+
+
+func test_nobody_turns_off_into_a_short_dead_end() -> void:
+	var rig := TrafficRig.new(self, [TrafficRig.road("trunk", [[-600.0, 0.0], [600.0, 0.0]]),
+			TrafficRig.road("unclassified", [[-200.0, 0.0], [-200.0, 70.0]]),
+			TrafficRig.road("unclassified", [[200.0, 0.0], [200.0, 500.0]])])
+	var net: RoadNet = rig.traffic.net
+	var turned: int = 0
+	var far: int = 0
+	for n: int in 60:
+		var there: Dictionary = rig.lane_at(-500.0, -2.2, Vector3.RIGHT)
+		if there.is_empty():
+			there = rig.lane_at(-500.0, 2.2, Vector3.RIGHT)
+		var v: TrafficVehicle = rig.traffic.spawn(&"saloon", there["lane"], there["s"], 10.0)
+		while net.lanes[v.route[-1]].next.size() > 0 and v.route.size() < 6:
+			v.s += 200.0
+			rig.traffic._extend(v)
+		for id: int in v.route:
+			if net.lanes[id].node < 0 and net.lanes[id].kind == &"unclassified":
+				turned += int(net.lanes[id].length < 100.0)
+				far += int(net.lanes[id].length > 300.0)
+		rig.traffic.remove(v) if rig.traffic.has_method("remove") else rig.traffic.vehicles.erase(v)
+	check(turned == 0, "%d of 60 turned into a lane that goes nowhere" % turned)
+	check(far > 10, "only %d of 60 took the long side road" % far)
+	rig.close()

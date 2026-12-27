@@ -10,6 +10,7 @@ extends RefCounted
 ## point, and junctions are as small as the streets are narrow.
 
 const STEP: float = 2.0 ## m between points, about: each lane divides its length evenly
+const DEAD_END: float = 250.0 ## m: nobody turns off into a side road that ends sooner
 ## Distance of a lane's middle from the centre line, by kind of road. Other kinds get no lanes.
 const OFFSETS: Dictionary = {&"trunk": 2.2, &"tertiary": 1.4, &"unclassified": 1.4}
 ## What a map calls a street, and the kind of town street its lanes are. Others get no lanes.
@@ -679,3 +680,12 @@ func add_crossings(points: PackedVector3Array) -> void:
 					if Vector2(p.x - crossing.at.x, p.z - crossing.at.z).length() < 90.0:
 						crossing.line.append(p)
 				lane.crossings.append(crossing)
+
+
+## Whether a way over a junction leads into a short side road with nothing at its end but the way back.
+func leads_nowhere(connector: int) -> bool:
+	if lanes[connector].node < 0 or lanes[connector].turnback:
+		return false
+	var out: Lane = lanes[lanes[connector].next[0]]
+	return out.kind != &"trunk" and out.length < DEAD_END and not out.next.is_empty() \
+			and Array(out.next).all(func(id: int) -> bool: return lanes[id].turnback)
