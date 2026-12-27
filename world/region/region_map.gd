@@ -405,6 +405,15 @@ func has_traffic() -> bool:
 	return _place.has("traffic")
 
 
+## How full its roads are against the highway from Nairobi to Mombasa, and who seldom comes there.
+func traffic_share() -> float:
+	return float(_place.get("traffic", 1.0))
+
+
+func traffic_rare() -> Dictionary:
+	return _place.get("rare", {})
+
+
 ## Where the middle of this place is in the frame shared by all of Kenya (see source/country.js):
 ## metres east of 37 E and south of the equator.
 func offset() -> Vector2:

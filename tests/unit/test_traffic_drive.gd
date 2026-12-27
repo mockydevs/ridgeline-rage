@@ -207,3 +207,179 @@ func test_nobody_is_caught_between_two_junctions_close_together() -> void:
 	print("CLOSE JUNCTIONS: %d met, %d caught" % [met, caught])
 	check(met > 200, "%d vehicles met" % met)
 	check(caught == 0, "%d stand there for ever" % caught)
+
+
+## Tractors with a trailer belong on the highway: they do not turn into a lane while the highway goes on.
+func test_long_lorries_keep_to_the_highway() -> void:
+	var lanes: int = 0
+	var straight: int = 0
+	var small: int = 0
+	for trial: int in 40:
+		var rig := TrafficRig.new(self, [
+			TrafficRig.road("trunk", [[-300.0, 0.0], [0.0, 0.0]]), TrafficRig.road("trunk", [[0.0, 0.0], [300.0, 0.0]]),
+			TrafficRig.road("unclassified", [[0.0, 0.0], [0.0, 300.0]]),
+			TrafficRig.road("unclassified", [[0.0, 0.0], [0.0, -300.0]])], TrafficRig.flat, trial + 1)
+		var from: Dictionary = rig.lane_at(-60.0, 0.0, Vector3.RIGHT)
+		for id: StringName in [&"truck", &"saloon"]:
+			var v: TrafficVehicle = rig.traffic.spawn(id, from["lane"], from["s"], 0.0)
+			var kinds: Array = Array(v.route).map(func(k: int) -> StringName: return rig.traffic.net.lanes[k].kind if rig.traffic.net.lanes[k].node < 0 else &"trunk")
+			var turns: bool = kinds.any(func(kind: StringName) -> bool: return kind != &"trunk")
+			if id == &"truck":
+				lanes += 1 if turns else 0
+				straight += 1 if v.route.size() > 1 else 0
+			else:
+				small += 1 if turns else 0
+			rig.traffic.remove(v)
+		rig.close()
+	check(straight == 40, "%d of 40 lorries had a way on" % straight)
+	check(lanes == 0, "%d of 40 lorries turned into a lane" % lanes)
+	check(small > 5, "cars still turn off: %d of 40" % small)
+
+
+## At the end of the highway a trailer may take the lane there is: it does not stand there for ever.
+func test_a_long_lorry_takes_the_lane_where_there_is_nothing_better() -> void:
+	var rig := TrafficRig.new(self, [
+		TrafficRig.road("trunk", [[-300.0, 0.0], [0.0, 0.0]]), TrafficRig.road("unclassified", [[0.0, 0.0], [0.0, 300.0]]),
+		TrafficRig.road("unclassified", [[0.0, 0.0], [0.0, -300.0]])], TrafficRig.flat)
+	var from: Dictionary = rig.lane_at(-60.0, 0.0, Vector3.RIGHT)
+	var v: TrafficVehicle = rig.traffic.spawn(&"truck", from["lane"], from["s"], 0.0)
+	check(v.route.size() >= 3, "it has a way on: %s" % v.route)
+	rig.close()
+
+
+## A long lorry asks for two junctions at once where it has no room to wait between them; not for one that
+## a shorter vehicle in front of it, which does wait there, has yet to go through: neither would ever move.
+func test_a_long_lorry_leaves_the_junction_to_the_one_in_front_of_it() -> void:
+	var caught: int = 0
+	var met: int = 0
+	for trial: int in 40:
+		var apart: float = 20.0 + trial % 5 * 2.5
+		var rig := TrafficRig.new(self, [
+			TrafficRig.road("trunk", [[-260.0, 0.0], [0.0, 0.0]]), TrafficRig.road("trunk", [[0.0, 0.0], [apart, 0.0]]),
+			TrafficRig.road("trunk", [[apart, 0.0], [apart + 260.0, 0.0]]),
+			TrafficRig.road("unclassified", [[0.0, 0.0], [0.0, -260.0]]),
+			TrafficRig.road("unclassified", [[apart, 0.0], [apart, 260.0]])], TrafficRig.flat, trial + 1)
+		for way: float in [1.0, -1.0]:
+			var kinds: Array = [&"suv_4x4", &"truck", &"saloon", &"truck"]
+			for n: int in kinds.size():
+				var lane: Dictionary = rig.lane_at(-40.0 - n * 28.0 if way > 0.0 else apart + 40.0 + n * 28.0, 0.0, Vector3.RIGHT * way)
+				if rig.traffic.spawn(kinds[n], lane["lane"], lane["s"], 8.0) != null:
+					met += 1
+		for step: int in 1500:
+			rig.traffic.step(1.0 / 30.0)
+			for v: TrafficVehicle in rig.traffic.vehicles:
+				v.stop_at = -1.0
+		for v: TrafficVehicle in rig.traffic.vehicles:
+			caught += 1 if v.standing > 25.0 else 0
+		rig.close()
+	print("BEHIND ONE ANOTHER: %d met, %d caught" % [met, caught])
+	check(met > 200, "%d vehicles met" % met)
+	check(caught == 0, "%d stand there for ever" % caught)
+
+
+## A car that has asked for the junction while it was overtaking, and then fell back behind the lorry, gives
+## its turn to the lorry: in Salgaa both stood there for ever, and a hundred metres of others behind them.
+func test_a_turn_is_given_back_behind_somebody_without_one() -> void:
+	var rig := TrafficRig.new(self, [
+		TrafficRig.road("trunk", [[-260.0, 0.0], [0.0, 0.0]]), TrafficRig.road("trunk", [[0.0, 0.0], [260.0, 0.0]]),
+		TrafficRig.road("trunk", [[0.0, 0.0], [0.0, 260.0]]), TrafficRig.road("unclassified", [[0.0, 0.0], [0.0, -260.0]])],
+		TrafficRig.flat)
+	var net: RoadNet = rig.traffic.net
+	var front: Dictionary = rig.lane_at(-25.0, 0.0, Vector3.RIGHT)
+	var back: Dictionary = rig.lane_at(-50.0, 0.0, Vector3.RIGHT)
+	var lorry: TrafficVehicle = rig.traffic.spawn(&"truck", front["lane"], front["s"], 0.0)
+	var car: TrafficVehicle = rig.traffic.spawn(&"saloon", back["lane"], back["s"], 0.0)
+	var ways: Array = Array(net.lanes[front["lane"]].next)
+	var pair: Array = []
+	for a: int in ways:
+		for b: int in ways:
+			if a != b and net.lanes[a].conflicts.has(b) and pair.is_empty() and net.lanes[net.lanes[a].next[0]].kind == &"trunk":
+				pair = [a, b]
+	check(not pair.is_empty(), "two ways that cross")
+	for one: Array in [[lorry, pair[0]], [car, pair[1]]]:
+		var v: TrafficVehicle = one[0]
+		for lane: int in v.route.slice(1):
+			rig.traffic._occupants[lane].erase(v)
+		v.route = PackedInt32Array([front["lane"], one[1], net.lanes[one[1]].next[0]])
+		for lane: int in v.route.slice(1):
+			rig.traffic._occupants[lane].append(v)
+	rig.traffic._hold(car, net.lanes[pair[1]])
+	for step: int in 1800:
+		rig.traffic.step(1.0 / 60.0)
+	for v: TrafficVehicle in [lorry, car]:
+		check(not rig.traffic.vehicles.has(v) or v.route[0] != front["lane"], "%s is through after 30 s, stood %.0f s" % [v.kind.id, v.standing])
+	rig.close()
+
+
+## A side road that leaves the highway at a flat angle runs over its other lane just past the junction. Who waits
+## for the junction there leaves that place free, or whoever turns off waits for them and they for him.
+func test_nobody_waits_where_a_side_road_runs_over() -> void:
+	var caught: int = 0
+	var met: int = 0
+	var crossed: int = 0
+	for trial: int in 60:
+		var out: float = 9.0 + trial % 4 * 3.0
+		var rig := TrafficRig.new(self, [
+			TrafficRig.road("trunk", [[-260.0, 0.0], [0.0, 0.0]]), TrafficRig.road("trunk", [[0.0, 0.0], [260.0, 0.0]]),
+			TrafficRig.road("unclassified", [[0.0, 0.0], [40.0, out], [80.0, 90.0], [80.0, 300.0]])], TrafficRig.flat, trial + 1)
+		var lanes: Array = rig.traffic.net.lanes.filter(func(l: RoadNet.Lane) -> bool: return not l.cuts.is_empty())
+		crossed += 1 if not lanes.is_empty() else 0
+		for n: int in 4:
+			for from: Array in [[-50.0 - n * 28.0, Vector3.RIGHT], [50.0 + n * 28.0, Vector3.LEFT]]:
+				var lane: Dictionary = rig.lane_at(from[0], 0.0, from[1])
+				if rig.traffic.spawn([&"tipper", &"boda", &"saloon"][(trial + n) % 3], lane["lane"], lane["s"], 8.0) != null:
+					met += 1
+		for step: int in 1500:
+			rig.traffic.step(1.0 / 30.0)
+			for v: TrafficVehicle in rig.traffic.vehicles:
+				v.stop_at = -1.0
+		for v: TrafficVehicle in rig.traffic.vehicles:
+			caught += 1 if v.standing > 25.0 else 0
+		rig.close()
+	print("RUNS OVER: %d of 60 have such a place, %d met, %d caught" % [crossed, met, caught])
+	check(crossed >= 30 and met > 300, "%d places, %d vehicles" % [crossed, met])
+	check(caught == 0, "%d stand there for ever" % caught)
+
+
+## Whoever turns across the highway lets the player's car on it go by first, as they do for one another: at Voi
+## a box truck turned right in front of it, and saw it only when it stood in its lane.
+func test_nobody_turns_in_front_of_the_players_car() -> void:
+	var hit: int = 0
+	var through: int = 0
+	var met: int = 0
+	for trial: int in 48:
+		var rig := TrafficRig.new(self, [
+			TrafficRig.road("trunk", [[-300.0, 0.0], [0.0, 0.0]]), TrafficRig.road("trunk", [[0.0, 0.0], [300.0, 0.0]]),
+			TrafficRig.road("unclassified", [[0.0, 0.0], [0.0, 260.0]])], TrafficRig.flat, trial + 1)
+		var net: RoadNet = rig.traffic.net
+		var from_side: bool = trial % 2 == 1
+		# Right off the highway, or out of the side road and right onto it; both cross the lane the car is in.
+		var at: Dictionary = rig.lane_at(0.0, 70.0, Vector3.FORWARD) if from_side else rig.lane_at(-70.0, 0.0, Vector3.RIGHT)
+		var v: TrafficVehicle = rig.traffic.spawn([&"box_truck", &"saloon", &"tipper"][trial % 3], at["lane"], at["s"], 9.0)
+		for lane: int in v.route.slice(1):
+			rig.traffic._occupants[lane].erase(v)
+		for a: int in net.lanes[at["lane"]].next:
+			var on: RoadNet.Lane = net.lanes[net.lanes[a].next[0]]
+			if on.heading(on.length * 0.5).dot(Vector3.RIGHT if from_side else Vector3.BACK) > 0.7:
+				v.route = PackedInt32Array([at["lane"], a, on.id])
+		check(v.route.size() == 3, "a way that turns right")
+		for lane: int in v.route.slice(1):
+			rig.traffic._occupants[lane].append(v)
+		# The car comes along the lane they have to cross, and never brakes.
+		var speed: float = 12.0 + trial % 4 * 4.0
+		var car: RigidBody3D = rig.bike(Vector3(speed * (2.0 + trial / 4), 0.5, 2.2), true)
+		met += 1
+		var knocked: bool = false
+		for step: int in 2700:
+			car.global_position.x -= speed / 60.0
+			car.linear_velocity = Vector3(-speed, 0.0, 0.0)
+			rig.traffic.step(1.0 / 60.0)
+			if not rig.traffic.vehicles.has(v):
+				break
+			knocked = knocked or TrafficRig.hits(v, car.global_position, Vector2(2.4, 0.95))
+		hit += 1 if knocked else 0
+		through += 1 if not rig.traffic.vehicles.has(v) or v.route[0] != at["lane"] else 0
+		rig.close()
+	print("IN FRONT OF THE CAR: %d met, %d hit, %d through" % [met, hit, through])
+	check(hit == 0, "%d of %d drove in front of it" % [hit, met])
+	check(through == met, "%d of %d got through afterwards" % [through, met])

@@ -21,6 +21,7 @@ const THINK: float = 0.1 ## s between a driver's looks at the road
 const CUT_SEEN: float = 150.0 ## m before such a crossing at which it is looked at
 const LET_ACROSS: float = 15.0 ## s after which the highway lets somebody across
 const CUT_BACK: float = 7.0 ## m a side road waits short of the middle of the highway lane it crosses
+const CUT_CLEAR: float = 4.0 ## m short of such a crossing at which somebody waits who may not stand on it
 const STOP_BACK: float = 3.5 ## m a driver waits short of a junction, clear of anyone swinging through it
 const NEAR: float = 90.0 ## m from anybody within which a vehicle moves often
 const NEAR_STEP: float = 0.016 ## s between its moves; one with a body moves every step
@@ -80,6 +81,8 @@ const PASSED: float = 220.0 ## m behind everybody at which a busy road lets go o
 
 ## 1 is the usual; at 0 there is nothing on the roads and nothing is done.
 var amount: float = 1.0
+var quiet: float = 1.0 ## times that, the traffic of this place: a road to nowhere much has less than the highway
+var rare: Dictionary = {} ## group -> how often one of it comes this way against the usual highway, 0 to 1
 var limit: int = LIMIT
 ## How far off vehicles are taken away and may come in sight, m. A town has them close by.
 var gone: float = GONE
@@ -165,6 +168,9 @@ static func for_map(map: RideMap, share: float = 1.0, seed_value: int = 1, race:
 	traffic.limit = clampi(roundi(LIMIT * share), LIMIT, LIMIT_BUSY)
 	if traffic.is_busy():
 		traffic.gone = GONE_BUSY
+	if map.node is RegionMap:
+		traffic.quiet = (map.node as RegionMap).traffic_share()
+		traffic.rare = (map.node as RegionMap).traffic_rare()
 	# Bound to the map's node: a Callable would not keep the RideMap itself alive.
 	traffic.racing = race
 	if map.info != null:
@@ -478,7 +484,7 @@ func _populate() -> void:
 					continue
 				if not _may_appear(at):
 					continue
-				var what: StringName = VehicleKinds.pick(lane.kind, _rng).id
+				var what: StringName = _pick(lane.kind)
 				if _taxi.randf() < VehicleKinds.taxi_share(lane.kind) and not (drawing and BodaMeshes.baking()):
 					what = &"boda"
 				if spawn(what, lane.id, place["s"], -1.0) != null:
@@ -488,6 +494,16 @@ func _populate() -> void:
 	_primed = true
 
 
+## Who comes along a road here. One that is rare in this place is mostly drawn again.
+func _pick(road: StringName) -> StringName:
+	var kind: VehicleKinds.Kind = VehicleKinds.pick(road, _rng)
+	for again: int in 12 if not rare.is_empty() else 0:
+		if _rng.randf() < float(rare.get(String(kind.group), 1.0)):
+			break
+		kind = VehicleKinds.pick(road, _rng)
+	return kind.id
+
+
 ## Whether the highway was asked to be fuller than the roads beside it can be.
 func is_busy() -> bool:
 	return amount > SIDE_ROADS_MOST
@@ -495,7 +511,7 @@ func is_busy() -> bool:
 
 ## How many times its usual traffic a road has.
 func _fullness(road: StringName) -> float:
-	return amount if road == &"trunk" else minf(amount, SIDE_ROADS_MOST)
+	return quiet * (amount if road == &"trunk" else minf(amount, SIDE_ROADS_MOST))
 
 
 ## On a busy highway what lies well behind everybody driving on is let go, so that there are more ahead to meet.
@@ -1094,21 +1110,56 @@ func _junctions(v: TrafficVehicle, wanted: float, look: float) -> float:
 	var here: RoadNet.Lane = net.lanes[v.route[0]]
 	if not net.town and here.node >= 0 and not v.holds.has(here.id):
 		_hold(v, here) # slid into it: the others have to know
+	if not net.town and v.standing > 2.0 and v.route.size() > 1 and v.holds.has(v.route[1]) and _behind_one_waiting(v):
+		for lane_id: int in v.route.slice(1):
+			if v.holds.has(lane_id) and not v.past.has(lane_id):
+				v.holds.erase(lane_id)
+				_release(v, lane_id)
 	var offset: float = -v.s
 	for k: int in v.route.size():
 		var lane: RoadNet.Lane = net.lanes[v.route[k]]
+		if lane.node >= 0 and k > 0 and v.holds.has(lane.id) and not net.town:
+			# Its turn, but the player comes: it still stops if it can.
+			var left: float = offset - v.front
+			if left > 0.0 and left < 60.0 and v.speed * v.speed / (2.0 * maxf(left - 0.5, 0.5)) < v.kind.brake \
+					and _player_first(v, k, left):
+				return TrafficDriver.toward(v.speed, wanted, v.kind.accel, v.kind.brake, maxf(left - STOP_BACK, 0.0), 0.0, 0.3, 0.8)
 		if lane.node >= 0 and k > 0 and not v.holds.has(lane.id):
 			var room: float = offset - v.front
-			if room > minf(look, v.speed * v.speed / 4.0 + (40.0 if v.siren else 14.0)):
+			var back: float = _clear_of_cuts(v, net.lanes[v.route[k - 1]], room)
+			if room > minf(look, v.speed * v.speed / 4.0 + (40.0 if v.siren else 14.0) + back):
 				break
 			if not _request(v, k):
 				if net.town and _think_again(v, k):
 					break
-				return TrafficDriver.toward(v.speed, wanted, v.kind.accel, v.kind.brake, room - STOP_BACK, 0.0, 0.3, 0.8)
+				return TrafficDriver.toward(v.speed, wanted, v.kind.accel, v.kind.brake, room - STOP_BACK - back, 0.0, 0.3, 0.8)
 		offset += lane.length
 		if offset > look:
 			break
 	return INF
+
+
+## Metres further back than the line that somebody waits before a junction, where a side road runs over the lane
+## just there: whoever turns off into it could not get out of the junction.
+func _clear_of_cuts(v: TrafficVehicle, approach: RoadNet.Lane, room: float) -> float:
+	var back: float = 0.0
+	if net.town:
+		return back
+	for cut: RoadNet.Cut in approach.cuts:
+		var left: float = approach.length - cut.s # m of lane past it
+		var wants: float = left + CUT_CLEAR - STOP_BACK
+		if left < STOP_BACK + v.front + v.back + 2.5 and wants > back and room - STOP_BACK - wants > -0.5:
+			back = wants
+	return back
+
+
+## Whether somebody in front in the same lane has yet to get their turn at the junction this one has its own
+## for: it was ahead when it asked, or they came past at the line.
+func _behind_one_waiting(v: TrafficVehicle) -> bool:
+	var node: int = net.lanes[v.route[1]].node
+	return _occupants[v.route[0]].any(func(other: TrafficVehicle) -> bool:
+		return other != v and other.route[0] == v.route[0] and other.s > v.s and other.down < 0.0 \
+				and not other.holds.any(func(id: int) -> bool: return net.lanes[id].node == node))
 
 
 ## Asks for the junction at route[k], and with it for those that follow so closely that nobody can
@@ -1116,6 +1167,7 @@ func _junctions(v: TrafficVehicle, wanted: float, look: float) -> float:
 func _request(v: TrafficVehicle, k: int) -> bool:
 	var connector: RoadNet.Lane = net.lanes[v.route[k]]
 	var approach: int = v.route[k - 1]
+	var first: int = k
 	var chain: Array[RoadNet.Lane] = [connector]
 	while k + 2 < v.route.size() and _too_short(v, net.lanes[v.route[k + 1]]):
 		k += 2
@@ -1149,6 +1201,10 @@ func _request(v: TrafficVehicle, k: int) -> bool:
 		mine[3] = 0
 	if not _room_beyond(v, chain[-1]):
 		return false
+	if not net.town and _caught_behind(v, chain):
+		return false
+	if not net.town and _player_first(v, first, _way_to(v, first)):
+		return false
 	for link: RoadNet.Lane in chain:
 		for entry: Array in _holds.get_or_add(link.node, []):
 			if entry[0] != v and entry[1] != link.id and link.conflicts.has(entry[1]):
@@ -1170,6 +1226,72 @@ func _request(v: TrafficVehicle, k: int) -> bool:
 	for link: RoadNet.Lane in chain:
 		_hold(v, link)
 	return true
+
+
+## Metres from the front of a vehicle to where the lane at route[k] begins.
+func _way_to(v: TrafficVehicle, k: int) -> float:
+	var way: float = -v.s - v.front
+	for n: int in k:
+		way += net.lanes[v.route[n]].length
+	return way
+
+
+## Whether the player comes along a road that has the right of way over route[k], and would be there before
+## this one is across: those on the bigger road go first, and on the same road those who drive straight on.
+func _player_first(v: TrafficVehicle, k: int, room: float) -> bool:
+	var mine: RoadNet.Lane = net.lanes[v.route[k]]
+	var approach: RoadNet.Lane = net.lanes[v.route[k - 1]]
+	var across: float = (maxf(room, 0.0) + mine.length + v.back) / clampf(v.speed, 4.0, 9.0) + 1.5
+	for bike: Node3D in _bikes:
+		var velocity: Vector3 = _bike_velocity(bike)
+		velocity.y = 0.0
+		var speed: float = velocity.length()
+		if speed < 3.0 or bike.global_position.distance_to(mine.points[0]) > speed * across + 30.0:
+			continue
+		for found: Dictionary in net.near(bike.global_position, 3.0):
+			var lane: RoadNet.Lane = net.lanes[found["lane"]]
+			if lane.id == approach.id or lane.heading(found["s"]).dot(velocity) < speed * 0.8:
+				continue
+			if lane.node == mine.node:
+				if mine.conflicts.has(lane.id):
+					return true
+				continue
+			if lane.node >= 0 or lane.length - found["s"] > speed * across:
+				continue
+			var on: RoadNet.Lane = _straight_on(lane)
+			if on == null or on.node != mine.node or not mine.conflicts.has(on.id):
+				continue
+			var bigger: float = RoadNet.OFFSETS.get(lane.kind, 0.0) - RoadNet.OFFSETS.get(approach.kind, 0.0)
+			if bigger > 0.1 or bigger > -0.1 and _bend_of(mine) > _bend_of(on) + 0.3:
+				return true
+	return false
+
+
+## The way over the junction at the end of a lane that turns least.
+func _straight_on(lane: RoadNet.Lane) -> RoadNet.Lane:
+	var best: RoadNet.Lane = null
+	for id: int in lane.next:
+		if best == null or _bend_of(net.lanes[id]) < _bend_of(best):
+			best = net.lanes[id]
+	return best
+
+
+## How far a way over a junction turns: 0 straight on, 1 at a right angle, 2 back again.
+func _bend_of(connector: RoadNet.Lane) -> float:
+	return 1.0 - connector.heading(0.0).dot(connector.heading(connector.length))
+
+
+## Whether somebody shorter waits between two of these junctions, or is about to, with the next one still to
+## ask for. Taken from behind them, it would never be given back: neither could move.
+func _caught_behind(v: TrafficVehicle, chain: Array[RoadNet.Lane]) -> bool:
+	for n: int in range(1, chain.size()):
+		var between: int = chain[n - 1].next[0]
+		for other: TrafficVehicle in _occupants[between]:
+			if other == v or other.holds.any(func(id: int) -> bool: return net.lanes[id].node == chain[n].node):
+				continue
+			if other.route[0] == between or other.holds.any(func(id: int) -> bool: return net.lanes[id].next[0] == between):
+				return true
+	return false
 
 
 func _hold(v: TrafficVehicle, connector: RoadNet.Lane) -> void:
@@ -1563,6 +1685,11 @@ func _extend(v: TrafficVehicle) -> void:
 			var onward: Array = Array(next).filter(func(id: int) -> bool: return not v.route.has(net.lanes[id].next[0]) and not v.route.has(id))
 			if not onward.is_empty() and net.lanes[v.route[-1]].node < 0:
 				next = PackedInt32Array(onward)
+		elif v.trailer != null:
+			# A long lorry keeps to the highway while there is one to go on.
+			var highway: Array = Array(next).filter(func(id: int) -> bool: return net.lanes[net.lanes[id].next[0] if net.lanes[id].node >= 0 else id].kind == &"trunk")
+			if not highway.is_empty():
+				next = PackedInt32Array(highway)
 		var pick: int = next[_rng.randi_range(0, next.size() - 1)]
 		if not v.errand.is_empty():
 			pick = v.errand[0]
@@ -1667,8 +1794,8 @@ func _touching_bikes() -> void:
 				_touching_walker(v, bike as CharacterBody3D)
 				continue
 			var car: Car = bike as Car
-			if (_car_touches(v.basis, v.position, v.size, car) if car != null else _overlaps(v.basis, v.position, v.size, at)) \
-					or (v.trailer != null and (_car_touches if car != null else _overlaps).call(v.trailer_basis,
+			var itself: bool = _car_touches(v.basis, v.position, v.size, car) if car != null else _overlaps(v.basis, v.position, v.size, at)
+			if itself or (v.trailer != null and (_car_touches if car != null else _overlaps).call(v.trailer_basis,
 					v.trailer_position + v.trailer_basis.z * trailer_middle(v.trailer),
 					Vector3(v.trailer.width, v.trailer.height, v.trailer.length), car if car != null else at)):
 				if v.kind.group == &"boda":
@@ -1676,9 +1803,11 @@ func _touching_bikes() -> void:
 					if (v.velocity - theirs).length() > KNOCK:
 						knock_over(v)
 						continue
-				# Whoever only leans on it from behind, as in a queue, does not hold it up a second time.
-				var leans: bool = v.touched > 0.0 and (at - v.position).dot(v.forward()) < -v.back \
+				# Whoever only leans on it from behind, as in a queue, does not hold it up a second time; nor
+				# does whoever stands against its trailer, which draws away from them.
+				var leans: bool = v.touched > 0.0 and ((at - v.position).dot(v.forward()) < -v.back \
 						and (v.velocity - _bike_velocity(bike)).length() < LEANS
+						or not itself and _bike_velocity(bike).length() < LEANS)
 				v.touched = TOUCHED
 				if leans:
 					continue
