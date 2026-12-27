@@ -38,6 +38,15 @@ func test_truck_menu_and_drive() -> void:
 		check(game.menu.vehicle == id, "truck menu %s" % id)
 	game.menu.garage_button.pressed.emit()
 	var shop = game.menu.get_child(-1)
+	shop.select_model(&"nyati_460")
+	check(shop.model.find_child("Simba", true, false) == null, "regional tractor has its own grille")
+	shop.select_model(&"simba_660")
+	var trim := shop.model.find_child("Simba", true, false) as MeshInstance3D
+	check(trim != null and trim.mesh.get_faces().size() / 3 <= 700, "high-roof kit on shared chassis")
+	check(shop.equipment.text.contains("14 gears"), "heavy haul gearbox")
+	shop.select_model(&"nyati_460")
+	check(shop.model.find_child("Simba", true, false) == null, "no carried over high roof")
+	shop.select_model(&"rift_320")
 	for i in CarSpec.PARTS.size():
 		shop.cycle_part(i)
 		shop.cycle_part(i)

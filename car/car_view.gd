@@ -49,6 +49,16 @@ var _door: MeshInstance3D ## the driver's door, on its hinge, where the model ha
 var _grip: Vector3 ## its outer handle, in the door's own space
 
 
+static func fit_series(root: Node3D, id: StringName) -> void:
+	if id != &"simba_660":
+		return
+	var pack := load("res://assets/vehicles/simba_trim.glb") as PackedScene
+	var kit := pack.instantiate()
+	root.add_child(kit)
+	for part: MeshInstance3D in kit.find_children("*", "MeshInstance3D", true, false):
+		part.visibility_range_end = LOD_NEAR
+
+
 func build(car: Car) -> void:
 	_car = car
 	_springs = BodySprings.new(VehicleKinds.of(car.spec.model), 1)
@@ -63,6 +73,7 @@ func build(car: Car) -> void:
 	var model: Node3D = (load(path) as PackedScene).instantiate()
 	add_child(model)
 	_model = model
+	fit_series(model, car.spec.id)
 	wheels.clear()
 	_rest.clear()
 	_lamps = {&"light_front": [], &"light_brake": [], &"light_turn_L": [], &"light_turn_R": []}
@@ -341,7 +352,7 @@ func set_inside(on: bool, lamps: CarLamps = null, skin: Color = Color(0.3, 0.2, 
 	if on == (cabin != null):
 		return
 	for node: Node in _model.find_children("*", "MeshInstance3D", true, false):
-		if node.name == &"Body" or node == _door or String(node.name).begins_with("Body_LOD"):
+		if node.name in [&"Body", &"Simba"] or node == _door or String(node.name).begins_with("Body_LOD"):
 			(node as MeshInstance3D).visible = not on
 	if on:
 		if _kept != null and _kept_for == [lamps, skin, body]:

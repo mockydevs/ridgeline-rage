@@ -60,7 +60,7 @@ func open_for(owner: PlayerProfile, id: StringName) -> void:
 	var group := ButtonGroup.new()
 	for car_id in CarSpec.IDS:
 		var car_tile := Button.new()
-		car_tile.custom_minimum_size = Vector2(142, 68)
+		car_tile.custom_minimum_size = Vector2(126, 68)
 		car_tile.toggle_mode = true
 		car_tile.button_group = group
 		car_tile.text = CarSpec.of(car_id).display_name
@@ -69,7 +69,7 @@ func open_for(owner: PlayerProfile, id: StringName) -> void:
 		car_tabs.append(car_tile)
 	for truck in CarSpec.TRUCKS:
 		var button := Button.new()
-		button.custom_minimum_size = Vector2(144, 68)
+		button.custom_minimum_size = Vector2(126, 68)
 		button.toggle_mode = true
 		button.button_group = group
 		button.pressed.connect(select_model.bind(truck))
@@ -140,7 +140,7 @@ func select_model(id: StringName) -> void:
 	var spec := CarSpec.of(id)
 	var owned := profile.fleet.has(id)
 	var credit := profile.truck_balance()
-	balance.text = "GARAGE     /     Fleet %d of 5     /     KSh %.2fM available" % [profile.fleet.size(), credit / 1e6]
+	balance.text = "GARAGE     /     Fleet %d of %d     /     KSh %.2fM available" % [profile.fleet.size(), CarSpec.TRUCKS.size(), credit / 1e6]
 	for i in tabs.size():
 		var truck: StringName = CarSpec.TRUCKS[i]
 		tabs[i].text = "%s\n%s" % [CarSpec.of(truck).display_name,
@@ -238,12 +238,13 @@ func _showroom(column: VBoxContainer) -> void:
 	studio.add_child(floor_mesh)
 
 func _display(kind: StringName, colour: Color, trailer: StringName = &"") -> void:
-	if model != null and model.name == kind:
+	if model != null and model.name == selected:
 		return
 	if model != null:
 		model.free()
 	model = (load(VehicleKinds.DIR.path_join("%s.glb" % kind)) as PackedScene).instantiate()
-	model.name = kind
+	model.name = selected
+	CarView.fit_series(model, selected)
 	original_colour = colour
 	paint_materials.clear()
 	studio.add_child(model)
@@ -299,8 +300,8 @@ func _update_parts() -> void:
 			kits[i].text = ["Bumper", "Lamps", "Horn", "Trim", "Paint", "Cargo", "Cab light"][i] + "   /   " + options[i][choices[i]]
 	if active in HAULERS:
 		var spec := CarSpec.of(active)
-		equipment.text = "%d hp    /    %d Nm    /    12 gears    /    %.1f t gross\nT   Couple or detach when stopped      •      B   Sleeper view when parked" % [
-			int(String(active).get_slice("_", 1)), roundi(spec.torque_curve[1].y),
+		equipment.text = "%d hp    /    %d Nm    /    %d gears    /    %.1f t gross\nT   Couple or detach when stopped      •      B   Sleeper view when parked" % [
+			int(String(active).get_slice("_", 1)), roundi(spec.torque_curve[1].y), spec.gears.size(),
 			(spec.mass + CarSpec.trailer_mass(active, choices)) / 1000.0]
 	for paint in paint_materials:
 		paint.albedo_color = original_colour if choices[4] == 0 else CarSpec.PAINTS[choices[4]]

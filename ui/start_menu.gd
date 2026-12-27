@@ -12,7 +12,7 @@ signal quit_requested
 const SKILL_TITLES: Dictionary = {&"easy": "Easy", &"normal": "Normal", &"hard": "Hard"}
 const TRAFFIC_TITLES: Dictionary = {&"quiet": "Quiet", &"normal": "Normal", &"busy": "Busy"}
 const VEHICLE_TITLES: Dictionary = {PlayerProfile.MOTORBIKE: "Motorbike", &"saloon": "Saloon car", &"pickup": "Pickup",
-	&"city_180": "City 180", &"beba_240": "Beba 240", &"rift_320": "Rift 320", &"nyati_460": "Nyati 460", &"kifaru_540": "Kifaru 540"}
+	&"city_180": "City 180", &"beba_240": "Beba 240", &"rift_320": "Rift 320", &"nyati_460": "Nyati 460", &"kifaru_540": "Kifaru 540", &"simba_660": "Simba 660"}
 
 var map_id: StringName = MapCatalog.MAI_MAHIU
 var mode: StringName = &"free"
@@ -71,12 +71,13 @@ func _ready() -> void:
 
 	var vehicles := HBoxContainer.new()
 	vehicles.alignment = BoxContainer.ALIGNMENT_CENTER
-	vehicles.add_theme_constant_override("separation", 14)
+	vehicles.add_theme_constant_override("separation", 7)
 	column.add_child(vehicles)
 	vehicles.add_child(_heading("Vehicle", 21))
 	var ways := ButtonGroup.new()
 	for id: StringName in VEHICLE_TITLES:
-		var button: Button = _toggle(VEHICLE_TITLES[id], ways, 106.0)
+		var button: Button = _toggle(VEHICLE_TITLES[id], ways, 99.0)
+		button.add_theme_font_size_override("font_size", 18)
 		if id in CarSpec.TRUCKS:
 			var spec := CarSpec.of(id)
 			button.tooltip_text = "Diesel truck · %d Nm · %d speeds" % [roundi(spec.torque_curve[1].y), spec.gears.size()]
@@ -88,7 +89,13 @@ func _ready() -> void:
 	var maps := HBoxContainer.new()
 	maps.alignment = BoxContainer.ALIGNMENT_CENTER
 	maps.add_theme_constant_override("separation", 14)
-	column.add_child(maps)
+	# The expanded route catalogue must not set the width of the whole menu.
+	var routes := ScrollContainer.new()
+	routes.follow_focus = true
+	routes.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	routes.custom_minimum_size.y = 68
+	column.add_child(routes)
+	routes.add_child(maps)
 	var group := ButtonGroup.new()
 	for info: MapCatalog.Info in MapCatalog.all():
 		var button: Button = _toggle(info.title, group, 240.0)
@@ -181,6 +188,7 @@ func _ready() -> void:
 		vehicle = PlayerProfile.MOTORBIKE
 	vehicle_buttons[vehicle].set_pressed_no_signal(true)
 	map_buttons[map_id].set_pressed_no_signal(true)
+	routes.ensure_control_visible.call_deferred(map_buttons[map_id])
 	time_buttons[time].set_pressed_no_signal(true)
 	skill_buttons[skill].set_pressed_no_signal(true)
 	_choose_map(map_id)

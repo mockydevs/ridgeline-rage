@@ -4,12 +4,12 @@ extends Resource
 
 const DIR: String = "res://data/cars"
 const RIGIDS: Array[StringName] = [&"city_180", &"beba_240", &"rift_320"]
-const HAULERS: Array[StringName] = [&"nyati_460", &"kifaru_540"]
+const HAULERS: Array[StringName] = [&"nyati_460", &"kifaru_540", &"simba_660"]
 const TRUCKS := RIGIDS + HAULERS
-const TRAILERS := {&"nyati_460": &"trailer_curtain", &"kifaru_540": &"trailer_cold"}
+const TRAILERS := {&"simba_660": &"trailer_curtain", &"nyati_460": &"trailer_curtain", &"kifaru_540": &"trailer_cold"}
 # Fictional showroom prices in Kenyan shillings. Each trim uses the same cab mounts.
-const PRICES := {&"city_180": 2400000, &"beba_240": 3850000, &"rift_320": 5900000, &"nyati_460": 6450000, &"kifaru_540": 7250000}
-const TRIMS := {&"nyati_460": "Sleeper / 12.4 m curtain-side", &"kifaru_540": "Sleeper / 12.4 m refrigerated", &"city_180": "Work • woven cloth", &"beba_240": "Touring • graphite leather",
+const PRICES := {&"simba_660": 7480000, &"city_180": 2400000, &"beba_240": 3850000, &"rift_320": 5900000, &"nyati_460": 6450000, &"kifaru_540": 7250000}
+const TRIMS := {&"simba_660": "Simba • High roof / 12.4 m curtain-side", &"nyati_460": "Nyati • Regional / 12.4 m curtain-side", &"kifaru_540": "Kifaru • Long haul / 12.4 m refrigerated", &"city_180": "Work • woven cloth", &"beba_240": "Touring • graphite leather",
 	&"rift_320": "Executive • perforated saddle leather"}
 const FINISHES := ["Factory", "Ocean", "Merlot"]
 const IDS: Array[StringName] = [&"saloon", &"pickup"]
@@ -113,6 +113,8 @@ static func trim_colour(truck: StringName, finish: int) -> Color:
 		return Color("176574")
 	if finish == 2:
 		return Color("872f40")
+	if truck == &"simba_660":
+		return Color("365257")
 	if truck == &"city_180":
 		return Color("556575")
 	return Color("414953") if truck in [&"beba_240", &"nyati_460"] else Color("bc6337")

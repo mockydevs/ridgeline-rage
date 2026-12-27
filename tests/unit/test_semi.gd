@@ -1,5 +1,15 @@
 extends TestCase
 
+func test_rated_power() -> void:
+	for id in CarSpec.HAULERS:
+		var spec := CarSpec.of(id)
+		var drive := CarDrivetrain.new(spec)
+		var peak := 0.0
+		for rpm in range(600, 2101, 10):
+			peak = maxf(peak, drive.torque_at(rpm) * rpm * TAU / (60.0 * 745.7))
+		check_near(peak, float(String(id).get_slice("_", 1)), 3.0, "peak hp " + String(id))
+
+
 func test_coupled() -> void:
 	for id in CarSpec.HAULERS:
 		var rig := CarRig.new(tree, id)
