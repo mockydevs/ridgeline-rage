@@ -148,10 +148,11 @@ function beside(part, main) {
 		let k = i;
 		while (k < on.length && on[k] === on[i]) k++;
 		if (!on[i]) {
-			let from = i, to = k;
-			while (from > 0 && off[from] > JOINED) from--;
-			while (to < on.length && off[to - 1] > JOINED) to++;
-			if ((k - i) * 3 >= LEAST) parts.push(line.slice(from, to));
+			// Back to where it meets the highway, or comes nearest to it, on the stretch taken out beside this one.
+			let from = i, to = k - 1;
+			for (let j = i - 1; j >= 0 && on[j] && off[from] > JOINED; j--) if (off[j] < off[from]) from = j;
+			for (let j = k; j < on.length && on[j] && off[to] > JOINED; j++) if (off[j] < off[to]) to = j;
+			if ((k - i) * 3 >= LEAST) parts.push(line.slice(from, to + 1));
 		}
 		i = k;
 	}
