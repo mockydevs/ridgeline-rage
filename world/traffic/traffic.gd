@@ -1149,6 +1149,8 @@ func _request(v: TrafficVehicle, k: int) -> bool:
 		mine[3] = 0
 	if not _room_beyond(v, chain[-1]):
 		return false
+	if not net.town and _caught_behind(v, chain):
+		return false
 	for link: RoadNet.Lane in chain:
 		for entry: Array in _holds.get_or_add(link.node, []):
 			if entry[0] != v and entry[1] != link.id and link.conflicts.has(entry[1]):
@@ -1170,6 +1172,19 @@ func _request(v: TrafficVehicle, k: int) -> bool:
 	for link: RoadNet.Lane in chain:
 		_hold(v, link)
 	return true
+
+
+## Whether somebody shorter waits between two of these junctions, or is about to, with the next one still to
+## ask for. Taken from behind them, it would never be given back: neither could move.
+func _caught_behind(v: TrafficVehicle, chain: Array[RoadNet.Lane]) -> bool:
+	for n: int in range(1, chain.size()):
+		var between: int = chain[n - 1].next[0]
+		for other: TrafficVehicle in _occupants[between]:
+			if other == v or other.holds.any(func(id: int) -> bool: return net.lanes[id].node == chain[n].node):
+				continue
+			if other.route[0] == between or other.holds.any(func(id: int) -> bool: return net.lanes[id].next[0] == between):
+				return true
+	return false
 
 
 func _hold(v: TrafficVehicle, connector: RoadNet.Lane) -> void:

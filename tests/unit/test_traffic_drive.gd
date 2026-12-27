@@ -245,3 +245,33 @@ func test_a_long_lorry_takes_the_lane_where_there_is_nothing_better() -> void:
 	var v: TrafficVehicle = rig.traffic.spawn(&"truck", from["lane"], from["s"], 0.0)
 	check(v.route.size() >= 3, "it has a way on: %s" % v.route)
 	rig.close()
+
+
+## A long lorry asks for two junctions at once where it has no room to wait between them; not for one that
+## a shorter vehicle in front of it, which does wait there, has yet to go through: neither would ever move.
+func test_a_long_lorry_leaves_the_junction_to_the_one_in_front_of_it() -> void:
+	var caught: int = 0
+	var met: int = 0
+	for trial: int in 40:
+		var apart: float = 20.0 + trial % 5 * 2.5
+		var rig := TrafficRig.new(self, [
+			TrafficRig.road("trunk", [[-260.0, 0.0], [0.0, 0.0]]), TrafficRig.road("trunk", [[0.0, 0.0], [apart, 0.0]]),
+			TrafficRig.road("trunk", [[apart, 0.0], [apart + 260.0, 0.0]]),
+			TrafficRig.road("unclassified", [[0.0, 0.0], [0.0, -260.0]]),
+			TrafficRig.road("unclassified", [[apart, 0.0], [apart, 260.0]])], TrafficRig.flat, trial + 1)
+		for way: float in [1.0, -1.0]:
+			var kinds: Array = [&"suv_4x4", &"truck", &"saloon", &"truck"]
+			for n: int in kinds.size():
+				var lane: Dictionary = rig.lane_at(-40.0 - n * 28.0 if way > 0.0 else apart + 40.0 + n * 28.0, 0.0, Vector3.RIGHT * way)
+				if rig.traffic.spawn(kinds[n], lane["lane"], lane["s"], 8.0) != null:
+					met += 1
+		for step: int in 1500:
+			rig.traffic.step(1.0 / 30.0)
+			for v: TrafficVehicle in rig.traffic.vehicles:
+				v.stop_at = -1.0
+		for v: TrafficVehicle in rig.traffic.vehicles:
+			caught += 1 if v.standing > 25.0 else 0
+		rig.close()
+	print("BEHIND ONE ANOTHER: %d met, %d caught" % [met, caught])
+	check(met > 200, "%d vehicles met" % met)
+	check(caught == 0, "%d stand there for ever" % caught)
