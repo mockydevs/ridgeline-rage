@@ -57,13 +57,26 @@ const SURVEY: Dictionary = {
 }
 const CENTRES: Dictionary = {&"hells_gate": Vector2(-0.92307, 36.32011), &"nairobi_park": Vector2(-1.35983, 36.84147),
 	&"mai_mahiu_town": Vector2(-0.98394, 36.574655), &"longonot": Vector2(-0.895, 36.484), &"naivasha": Vector2(-0.757, 36.437), &"salama_emali": Vector2(-2.02089, 37.37953), &"kibwezi_tsavo": Vector2(-2.6924, 38.16546), &"voi_taru": Vector2(-3.55793, 38.75012), &"athi_river": Vector2(-1.44254, 36.98399), &"salgaa": Vector2(-0.20688, 35.84898), &"meru_nithi": Vector2(0.02656, 37.6608), &"mombasa": Vector2(-4.03048, 39.65114), &"ngong_hills": Vector2(-1.4453, 36.6497), &"magadi": Vector2(-1.891, 36.297), &"kericho": Vector2(-0.36515, 35.27088)} ## latitude, longitude
+## Places with streets of houses and with traffic.
+const HOUSES: Array[StringName] = [&"mai_mahiu_town", &"longonot", &"naivasha", &"kericho", &"mombasa", &"salgaa", &"voi_taru", &"kibwezi_tsavo", &"salama_emali"]
 ## Somewhere the ground beside the trail must stand as a cliff: metres of climb within 330 m.
 const WALLS: Dictionary = {&"hells_gate": [[&"narrows", 110.0], [&"red_walls", 140.0]]}
 
-static var shared: Dictionary = {}
+## Every check that needs a place built. They run place by place, so that never more than one is in memory:
+## each takes one to two gigabytes.
+const CHECKS: Array[StringName] = [&"_heights_follow_the_survey", &"_place_knows_where_it_is_in_kenya", &"_collision_matches_queries",
+		&"_trail_can_be_ridden", &"_zones_are_in_order_and_the_finish_is_at_the_end", &"_walls_stand_beside_the_trail",
+		&"_tint_stays_near_white", &"_cars_can_get_about", &"_surfaces",
+		&"_water_stays_in_the_dams", &"_houses_stand_beside_the_roads", &"_lake_naivasha",
+		&"_the_town_meets_the_escarpment", &"_traffic_on_the_new_roads"]
+
+var _only: StringName = &"" ## the place looked at now, or every one
+var _built: RegionMap
 
 
 func _places() -> Array[StringName]:
+	if _only != &"":
+		return [_only]
 	var result: Array[StringName] = []
 	for folder: String in DirAccess.get_directories_at(RegionMap.PLACES):
 		result.append(StringName(folder))
@@ -71,23 +84,19 @@ func _places() -> Array[StringName]:
 	return result
 
 
-func _map(id: StringName) -> RegionMap:
-	if not is_instance_valid(shared.get(id)):
-		var map := RegionMap.new(id)
-		var start: int = Time.get_ticks_msec()
-		tree.root.add_child(map)
-		share(map)
-		shared[id] = map
-		print("     %s load: %d ms" % [id, Time.get_ticks_msec() - start])
-		map.finish_collision()
-		await physics_steps(2)
-	return shared[id]
+## Those of these places that are looked at now.
+func _of(ids: Array) -> Array:
+	return ids.filter(func(id: StringName) -> bool: return id == _only)
+
+
+func _map(_id: StringName) -> RegionMap:
+	return _built
 
 
 func _ray(map: RegionMap, x: float, z: float) -> float:
 	var query := PhysicsRayQueryParameters3D.create(Vector3(x, 4000.0, z), Vector3(x, -500.0, z), 1)
 	var space: PhysicsDirectSpaceState3D = map.get_world_3d().direct_space_state
-	for attempt: int in 60: # all the places lie on top of one another here
+	for attempt: int in 60:
 		var hit: Dictionary = space.intersect_ray(query)
 		if hit.is_empty():
 			return NAN
@@ -99,6 +108,26 @@ func _ray(map: RegionMap, x: float, z: float) -> float:
 	return NAN
 
 
+func test_every_place() -> void:
+	var places: Array[StringName] = _places()
+	for list: Array in [WALLS.keys(), HOUSES]:
+		for id: StringName in list:
+			check(places.has(id), "%s is there" % id)
+	for id: StringName in places:
+		var start: int = Time.get_ticks_msec()
+		_built = RegionMap.new(id)
+		tree.root.add_child(_built)
+		print("     %s load: %d ms" % [id, Time.get_ticks_msec() - start])
+		_built.finish_collision()
+		await physics_steps(2)
+		_only = id
+		for what: StringName in CHECKS:
+			await call(what)
+		_only = &""
+		_built.free()
+		await physics_steps(1)
+
+
 func test_catalog_offers_only_approved_places() -> void:
 	for id: StringName in _places():
 		var entry: MapCatalog.Info = MapCatalog.info(id)
@@ -107,7 +136,7 @@ func test_catalog_offers_only_approved_places() -> void:
 	check(MapCatalog.all().size() == 2 + APPROVED.size(), "the menu has Mai Mahiu, the approved places and the test park")
 
 
-func test_heights_follow_the_survey() -> void:
+func _heights_follow_the_survey() -> void:
 	for id: StringName in _places():
 		var map: RegionMap = await _map(id)
 		var zero: float = JSON.parse_string(FileAccess.get_file_as_string(RegionMap.PLACES.path_join(id).path_join("place.json")))["zero"]
@@ -120,7 +149,7 @@ func test_heights_follow_the_survey() -> void:
 		check(total / SURVEY[id].size() < 3.0, "%s: mean difference %.2f m" % [id, total / SURVEY[id].size()])
 
 
-func test_place_knows_where_it_is_in_kenya() -> void:
+func _place_knows_where_it_is_in_kenya() -> void:
 	for id: StringName in _places():
 		var map: RegionMap = await _map(id)
 		var centre: Vector2 = CENTRES[id]
@@ -131,7 +160,7 @@ func test_place_knows_where_it_is_in_kenya() -> void:
 		check(int(extent.x) % 1024 == 0 and int(extent.y) % 1024 == 0, "%s measures whole regions" % id)
 
 
-func test_collision_matches_queries() -> void:
+func _collision_matches_queries() -> void:
 	for id: StringName in _places():
 		var map: RegionMap = await _map(id)
 		var rng := RandomNumberGenerator.new()
@@ -157,7 +186,7 @@ func test_collision_matches_queries() -> void:
 		check(worst < 0.05, "%s: worst difference anywhere %.4f m" % [id, worst])
 
 
-func test_trail_can_be_ridden() -> void:
+func _trail_can_be_ridden() -> void:
 	for id: StringName in _places():
 		var map: RegionMap = await _map(id)
 		var trail: Curve3D = map.trail()
@@ -176,7 +205,7 @@ func test_trail_can_be_ridden() -> void:
 			check(tilt < 0.3, "%s: tilts %.2f across at %d m" % [id, tilt, s])
 
 
-func test_zones_are_in_order_and_the_finish_is_at_the_end() -> void:
+func _zones_are_in_order_and_the_finish_is_at_the_end() -> void:
 	for id: StringName in _places():
 		var map: RegionMap = await _map(id)
 		var before: float = -1.0
@@ -193,8 +222,8 @@ func test_zones_are_in_order_and_the_finish_is_at_the_end() -> void:
 		check(spawn.basis.y.dot(Vector3.UP) > 0.999, "%s: upright" % id)
 
 
-func test_walls_stand_beside_the_trail() -> void:
-	for id: StringName in WALLS:
+func _walls_stand_beside_the_trail() -> void:
+	for id: StringName in _of(WALLS.keys()):
 		var map: RegionMap = await _map(id)
 		for wall: Array in WALLS[id]:
 			var at: Vector3 = map.zone_center(wall[0])
@@ -213,7 +242,7 @@ func test_walls_stand_beside_the_trail() -> void:
 
 
 ## The textures have their colour already: a strong tint is what made the first maps look painted.
-func test_tint_stays_near_white() -> void:
+func _tint_stays_near_white() -> void:
 	for id: StringName in _places():
 		var map: RegionMap = await _map(id)
 		var tint: PackedByteArray = map._work._picture("tint.bin", false).get_data()
@@ -235,7 +264,7 @@ func test_small_enough_to_ship() -> void:
 
 
 ## A road may end up apart from the rest only when it leaves the place, where it goes on.
-func test_cars_can_get_about() -> void:
+func _cars_can_get_about() -> void:
 	for id: StringName in _places():
 		var map: RegionMap = await _map(id)
 		var net := RoadNet.new()
@@ -274,7 +303,7 @@ func test_cars_can_get_about() -> void:
 		print("     %s: %d lanes, %d of them on roads joined only outside" % [id, net.lanes.size(), apart])
 
 
-func test_surfaces() -> void:
+func _surfaces() -> void:
 	for id: StringName in _places():
 		var map: RegionMap = await _map(id)
 		var trail: Curve3D = map.trail()
@@ -292,7 +321,9 @@ func test_surfaces() -> void:
 
 
 ## Dams hold their water: the ground lies under it inside the shore and over it all round.
-func test_water_stays_in_the_dams() -> void:
+func _water_stays_in_the_dams() -> void:
+	if _only != &"nairobi_park":
+		return
 	var map: RegionMap = await _map(&"nairobi_park")
 	check(map.ponds().size() == 3, "three dams")
 	for pond: Dictionary in map.ponds():
@@ -309,8 +340,8 @@ func test_water_stays_in_the_dams() -> void:
 
 
 ## Houses stand clear of whatever wheels use and out of the water, and a car cannot drive through one.
-func test_houses_stand_beside_the_roads() -> void:
-	for id: StringName in [&"mai_mahiu_town", &"longonot", &"naivasha", &"kericho", &"mombasa", &"salgaa", &"voi_taru", &"kibwezi_tsavo", &"salama_emali"]:
+func _houses_stand_beside_the_roads() -> void:
+	for id: StringName in _of(HOUSES):
 		var map: RegionMap = await _map(id)
 		var made: RegionHouses = map.get_node("Houses")
 		check(made.houses.size() == map.houses().size() and made.houses.size() > 800, "%s: %d houses" % [id, made.houses.size()])
@@ -337,7 +368,9 @@ func test_houses_stand_beside_the_roads() -> void:
 
 
 ## The lake lies level with its shore and goes on past the edge of the place.
-func test_lake_naivasha() -> void:
+func _lake_naivasha() -> void:
+	if _only != &"naivasha":
+		return
 	var map: RegionMap = await _map(&"naivasha")
 	var lakes: Array[Dictionary] = map.ponds().filter(func(pond: Dictionary) -> bool: return pond["lake"])
 	check(lakes.size() == 1, "one lake")
@@ -353,7 +386,9 @@ func test_lake_naivasha() -> void:
 
 
 ## The town's map meets the escarpment's: the road crosses from one to the other at one place and height.
-func test_the_town_meets_the_escarpment() -> void:
+func _the_town_meets_the_escarpment() -> void:
+	if _only != &"mai_mahiu_town":
+		return
 	var town: RegionMap = await _map(&"mai_mahiu_town")
 	var above := MaiMahiu.new()
 	tree.root.add_child(above)
@@ -364,8 +399,8 @@ func test_the_town_meets_the_escarpment() -> void:
 	above.free()
 
 
-func test_traffic_on_the_new_roads() -> void:
-	for id: StringName in [&"mai_mahiu_town", &"longonot", &"naivasha", &"kericho", &"mombasa", &"salgaa", &"voi_taru", &"kibwezi_tsavo", &"salama_emali"]:
+func _traffic_on_the_new_roads() -> void:
+	for id: StringName in _of(HOUSES):
 		var traffic: Traffic = Traffic.for_map(RideMap.new(id, await _map(id)), 0.0)
 		check(traffic != null, "%s has traffic" % id)
 		if traffic != null:
@@ -374,4 +409,5 @@ func test_traffic_on_the_new_roads() -> void:
 				trunk += lane.length if lane.kind == &"trunk" else 0.0
 			check(trunk > 4000.0, "%s: %.0f m of highway lanes" % [id, trunk])
 			traffic.free()
-	check(Traffic.for_map(RideMap.new(&"nairobi_park", await _map(&"nairobi_park"))) == null, "none in the park")
+	if _only == &"nairobi_park":
+		check(Traffic.for_map(RideMap.new(&"nairobi_park", await _map(&"nairobi_park"))) == null, "none in the park")
