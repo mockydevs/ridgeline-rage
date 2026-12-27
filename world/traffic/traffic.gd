@@ -1109,6 +1109,11 @@ func _junctions(v: TrafficVehicle, wanted: float, look: float) -> float:
 	var here: RoadNet.Lane = net.lanes[v.route[0]]
 	if not net.town and here.node >= 0 and not v.holds.has(here.id):
 		_hold(v, here) # slid into it: the others have to know
+	if not net.town and v.standing > 2.0 and v.route.size() > 1 and v.holds.has(v.route[1]) and _behind_one_waiting(v):
+		for lane_id: int in v.route.slice(1):
+			if v.holds.has(lane_id) and not v.past.has(lane_id):
+				v.holds.erase(lane_id)
+				_release(v, lane_id)
 	var offset: float = -v.s
 	for k: int in v.route.size():
 		var lane: RoadNet.Lane = net.lanes[v.route[k]]
@@ -1124,6 +1129,15 @@ func _junctions(v: TrafficVehicle, wanted: float, look: float) -> float:
 		if offset > look:
 			break
 	return INF
+
+
+## Whether somebody in front in the same lane has yet to get their turn at the junction this one has its own
+## for: it was ahead when it asked, or they came past at the line.
+func _behind_one_waiting(v: TrafficVehicle) -> bool:
+	var node: int = net.lanes[v.route[1]].node
+	return _occupants[v.route[0]].any(func(other: TrafficVehicle) -> bool:
+		return other != v and other.route[0] == v.route[0] and other.s > v.s and other.down < 0.0 \
+				and not other.holds.any(func(id: int) -> bool: return net.lanes[id].node == node))
 
 
 ## Asks for the junction at route[k], and with it for those that follow so closely that nobody can

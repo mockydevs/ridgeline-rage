@@ -288,13 +288,17 @@ func face_shorter(guided: RouteGuidance) -> bool:
 	var way: Vector3 = _car_forward()
 	for found: Dictionary in traffic.net.near(car.global_position, 9.0):
 		var lane: RoadNet.Lane = traffic.net.lanes[found["lane"]]
-		var heading: Vector3 = lane.heading(found["s"])
-		var at: Vector3 = lane.point(found["s"])
-		if lane.node >= 0 or heading.dot(way) > -0.8 or not _free(at, heading):
+		if lane.node >= 0 or lane.heading(found["s"]).dot(way) > -0.8:
 			continue
-		var other: Route = guided.finder.find_route(at, heading, guided.destination, Vector3.ZERO, guided.mode)
-		if other.valid and other.length + SHORTER < guided.route.length:
-			arrive(at, heading)
+		# Beside where it stands, or a little up or down the road when somebody comes just there.
+		for along: float in [0.0, 12.0, -12.0, 25.0, -25.0, 40.0, -40.0, 60.0, -60.0]:
+			var s: float = float(found["s"]) + along
+			if s < 4.0 or s > lane.length - 4.0 or not _free(lane.point(s), lane.heading(s)):
+				continue
+			var other: Route = guided.finder.find_route(lane.point(s), lane.heading(s), guided.destination, Vector3.ZERO, guided.mode)
+			if not other.valid or other.length + SHORTER > guided.route.length:
+				break
+			arrive(lane.point(s), lane.heading(s))
 			return true
 	return false
 

@@ -28,6 +28,11 @@ func test_a_trip_starts_the_right_way() -> void:
 	var car: Car = game.drive.car
 	game.drive.traffic.spawning = false
 	game.drive.traffic.clear()
+	# Somebody is just coming where the car would be put.
+	for found: Dictionary in game.drive.traffic.net.near(car.global_position, 9.0):
+		var lane: RoadNet.Lane = game.drive.traffic.net.lanes[found["lane"]]
+		if lane.node < 0 and lane.heading(found["s"]).dot(-car.global_basis.z) < -0.8:
+			check(game.drive.traffic.spawn(&"lorry", found["lane"], found["s"] - 8.0, 0.0) != null, "a lorry stands on the other side")
 	var lengths: Dictionary = {}
 	for to: StringName in [&"mombasa", &"kibwezi_tsavo"]:
 		var end: Vector2 = Journeys.WAYS[&"taru_south" if to == &"mombasa" else &"voi_north"]["end"]

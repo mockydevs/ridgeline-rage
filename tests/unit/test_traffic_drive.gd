@@ -275,3 +275,37 @@ func test_a_long_lorry_leaves_the_junction_to_the_one_in_front_of_it() -> void:
 	print("BEHIND ONE ANOTHER: %d met, %d caught" % [met, caught])
 	check(met > 200, "%d vehicles met" % met)
 	check(caught == 0, "%d stand there for ever" % caught)
+
+
+## A car that has asked for the junction while it was overtaking, and then fell back behind the lorry, gives
+## its turn to the lorry: in Salgaa both stood there for ever, and a hundred metres of others behind them.
+func test_a_turn_is_given_back_behind_somebody_without_one() -> void:
+	var rig := TrafficRig.new(self, [
+		TrafficRig.road("trunk", [[-260.0, 0.0], [0.0, 0.0]]), TrafficRig.road("trunk", [[0.0, 0.0], [260.0, 0.0]]),
+		TrafficRig.road("trunk", [[0.0, 0.0], [0.0, 260.0]]), TrafficRig.road("unclassified", [[0.0, 0.0], [0.0, -260.0]])],
+		TrafficRig.flat)
+	var net: RoadNet = rig.traffic.net
+	var front: Dictionary = rig.lane_at(-25.0, 0.0, Vector3.RIGHT)
+	var back: Dictionary = rig.lane_at(-50.0, 0.0, Vector3.RIGHT)
+	var lorry: TrafficVehicle = rig.traffic.spawn(&"truck", front["lane"], front["s"], 0.0)
+	var car: TrafficVehicle = rig.traffic.spawn(&"saloon", back["lane"], back["s"], 0.0)
+	var ways: Array = Array(net.lanes[front["lane"]].next)
+	var pair: Array = []
+	for a: int in ways:
+		for b: int in ways:
+			if a != b and net.lanes[a].conflicts.has(b) and pair.is_empty() and net.lanes[net.lanes[a].next[0]].kind == &"trunk":
+				pair = [a, b]
+	check(not pair.is_empty(), "two ways that cross")
+	for one: Array in [[lorry, pair[0]], [car, pair[1]]]:
+		var v: TrafficVehicle = one[0]
+		for lane: int in v.route.slice(1):
+			rig.traffic._occupants[lane].erase(v)
+		v.route = PackedInt32Array([front["lane"], one[1], net.lanes[one[1]].next[0]])
+		for lane: int in v.route.slice(1):
+			rig.traffic._occupants[lane].append(v)
+	rig.traffic._hold(car, net.lanes[pair[1]])
+	for step: int in 1800:
+		rig.traffic.step(1.0 / 60.0)
+	for v: TrafficVehicle in [lorry, car]:
+		check(not rig.traffic.vehicles.has(v) or v.route[0] != front["lane"], "%s is through after 30 s, stood %.0f s" % [v.kind.id, v.standing])
+	rig.close()
