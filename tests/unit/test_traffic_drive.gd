@@ -207,3 +207,41 @@ func test_nobody_is_caught_between_two_junctions_close_together() -> void:
 	print("CLOSE JUNCTIONS: %d met, %d caught" % [met, caught])
 	check(met > 200, "%d vehicles met" % met)
 	check(caught == 0, "%d stand there for ever" % caught)
+
+
+## Tractors with a trailer belong on the highway: they do not turn into a lane while the highway goes on.
+func test_long_lorries_keep_to_the_highway() -> void:
+	var lanes: int = 0
+	var straight: int = 0
+	var small: int = 0
+	for trial: int in 40:
+		var rig := TrafficRig.new(self, [
+			TrafficRig.road("trunk", [[-300.0, 0.0], [0.0, 0.0]]), TrafficRig.road("trunk", [[0.0, 0.0], [300.0, 0.0]]),
+			TrafficRig.road("unclassified", [[0.0, 0.0], [0.0, 300.0]]),
+			TrafficRig.road("unclassified", [[0.0, 0.0], [0.0, -300.0]])], TrafficRig.flat, trial + 1)
+		var from: Dictionary = rig.lane_at(-60.0, 0.0, Vector3.RIGHT)
+		for id: StringName in [&"truck", &"saloon"]:
+			var v: TrafficVehicle = rig.traffic.spawn(id, from["lane"], from["s"], 0.0)
+			var kinds: Array = Array(v.route).map(func(k: int) -> StringName: return rig.traffic.net.lanes[k].kind if rig.traffic.net.lanes[k].node < 0 else &"trunk")
+			var turns: bool = kinds.any(func(kind: StringName) -> bool: return kind != &"trunk")
+			if id == &"truck":
+				lanes += 1 if turns else 0
+				straight += 1 if v.route.size() > 1 else 0
+			else:
+				small += 1 if turns else 0
+			rig.traffic.remove(v)
+		rig.close()
+	check(straight == 40, "%d of 40 lorries had a way on" % straight)
+	check(lanes == 0, "%d of 40 lorries turned into a lane" % lanes)
+	check(small > 5, "cars still turn off: %d of 40" % small)
+
+
+## At the end of the highway a trailer may take the lane there is: it does not stand there for ever.
+func test_a_long_lorry_takes_the_lane_where_there_is_nothing_better() -> void:
+	var rig := TrafficRig.new(self, [
+		TrafficRig.road("trunk", [[-300.0, 0.0], [0.0, 0.0]]), TrafficRig.road("unclassified", [[0.0, 0.0], [0.0, 300.0]]),
+		TrafficRig.road("unclassified", [[0.0, 0.0], [0.0, -300.0]])], TrafficRig.flat)
+	var from: Dictionary = rig.lane_at(-60.0, 0.0, Vector3.RIGHT)
+	var v: TrafficVehicle = rig.traffic.spawn(&"truck", from["lane"], from["s"], 0.0)
+	check(v.route.size() >= 3, "it has a way on: %s" % v.route)
+	rig.close()

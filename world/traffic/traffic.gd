@@ -1563,6 +1563,11 @@ func _extend(v: TrafficVehicle) -> void:
 			var onward: Array = Array(next).filter(func(id: int) -> bool: return not v.route.has(net.lanes[id].next[0]) and not v.route.has(id))
 			if not onward.is_empty() and net.lanes[v.route[-1]].node < 0:
 				next = PackedInt32Array(onward)
+		elif v.trailer != null:
+			# A long lorry keeps to the highway while there is one to go on.
+			var highway: Array = Array(next).filter(func(id: int) -> bool: return net.lanes[net.lanes[id].next[0] if net.lanes[id].node >= 0 else id].kind == &"trunk")
+			if not highway.is_empty():
+				next = PackedInt32Array(highway)
 		var pick: int = next[_rng.randi_range(0, next.size() - 1)]
 		if not v.errand.is_empty():
 			pick = v.errand[0]
@@ -1667,8 +1672,8 @@ func _touching_bikes() -> void:
 				_touching_walker(v, bike as CharacterBody3D)
 				continue
 			var car: Car = bike as Car
-			if (_car_touches(v.basis, v.position, v.size, car) if car != null else _overlaps(v.basis, v.position, v.size, at)) \
-					or (v.trailer != null and (_car_touches if car != null else _overlaps).call(v.trailer_basis,
+			var itself: bool = _car_touches(v.basis, v.position, v.size, car) if car != null else _overlaps(v.basis, v.position, v.size, at)
+			if itself or (v.trailer != null and (_car_touches if car != null else _overlaps).call(v.trailer_basis,
 					v.trailer_position + v.trailer_basis.z * trailer_middle(v.trailer),
 					Vector3(v.trailer.width, v.trailer.height, v.trailer.length), car if car != null else at)):
 				if v.kind.group == &"boda":
@@ -1676,9 +1681,11 @@ func _touching_bikes() -> void:
 					if (v.velocity - theirs).length() > KNOCK:
 						knock_over(v)
 						continue
-				# Whoever only leans on it from behind, as in a queue, does not hold it up a second time.
-				var leans: bool = v.touched > 0.0 and (at - v.position).dot(v.forward()) < -v.back \
+				# Whoever only leans on it from behind, as in a queue, does not hold it up a second time; nor
+				# does whoever stands against its trailer, which draws away from them.
+				var leans: bool = v.touched > 0.0 and ((at - v.position).dot(v.forward()) < -v.back \
 						and (v.velocity - _bike_velocity(bike)).length() < LEANS
+						or not itself and _bike_velocity(bike).length() < LEANS)
 				v.touched = TOUCHED
 				if leans:
 					continue

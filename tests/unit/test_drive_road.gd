@@ -183,3 +183,35 @@ func test_a_queue_goes_on_with_a_car_against_the_one_before_it() -> void:
 		check(gone > 3.0, "%s: and goes on after a while: gone %.1f, %s" % [id, gone, lane.kind])
 		drive.traffic.remove(ahead)
 	await _done(drive)
+
+
+## A car that has run into the side of a trailer and rests there does not hold the lorry for ever.
+func test_a_lorry_drives_on_with_a_car_against_its_trailer() -> void:
+	var drive: DriveSession = await _drive(&"pickup", 1.0)
+	drive.traffic.spawning = false
+	drive.traffic.clear()
+	var here: Dictionary = _lane_here(drive)
+	var lorry: TrafficVehicle = drive.traffic.spawn(&"truck", here["lane"], here["s"] + 40.0, 0.0)
+	await physics_steps(2)
+	var car: Car = drive.car
+	var side: Vector3 = -lorry.trailer_basis.x
+	var tail: Vector3 = lorry.trailer_position
+	var at: Vector3 = tail + side * (lorry.trailer.width * 0.5 + car.spec.length * 0.5 + 0.05)
+	at.y = drive.map.height_at(at) + 0.3
+	car.global_transform = Transform3D(Basis.looking_at(-side), at)
+	car.linear_velocity = Vector3.ZERO
+	car.reset_physics_interpolation()
+	Input.action_press(&"drive_throttle", 0.4)
+	var from: Vector3 = lorry.position
+	var stopped: float = 0.0
+	var gone: float = -1.0
+	for step: int in roundi(30.0 / DT):
+		await physics_steps(1)
+		stopped = maxf(stopped, lorry.halt)
+		if gone < 0.0 and lorry.position.distance_to(from) > 15.0:
+			gone = step * DT
+			break
+	check(stopped > 3.0, "the driver stops when the trailer is touched")
+	print("AGAINST A TRAILER: free after %.1f s" % gone)
+	check(gone > 3.0, "and drives on after a while: gone %.1f, halt %.1f" % [gone, lorry.halt])
+	await _done(drive)
