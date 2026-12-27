@@ -80,7 +80,7 @@ const WHERE: Dictionary = {&"mai_mahiu": Vector2(36.62, -0.985), &"mai_mahiu_tow
 const COMING: Dictionary = {"Magadi": Vector2(36.28, -1.88),
 	"Ngong Hills": Vector2(36.64, -1.39), "Karura": Vector2(36.83, -1.24), "Kericho": Vector2(35.28, -0.37)}
 ## Where a journey to a place ends, x and z on its map; elsewhere at the start of its trail.
-const GOALS: Dictionary = {&"salama_emali": Vector2(560.0, 4300.0), &"mai_mahiu_town": Vector2(1200.0, -190.0), &"longonot": Vector2(-1010.0, -690.0), &"naivasha": Vector2(-1130.0, -760.0)}
+const GOALS: Dictionary = {&"kibwezi_tsavo": Vector2(-277.0, 4980.0), &"salama_emali": Vector2(560.0, 4300.0), &"mai_mahiu_town": Vector2(1200.0, -190.0), &"longonot": Vector2(-1010.0, -690.0), &"naivasha": Vector2(-1130.0, -760.0)}
 const HARBOUR: StringName = &"kisumu" ## where the boats to the places without a road leave
 
 

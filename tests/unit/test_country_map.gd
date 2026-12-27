@@ -61,6 +61,21 @@ func test_choosing_on_the_map() -> void:
 	map.free()
 
 
+func test_the_way_ahead_is_in_the_picture_when_it_opens() -> void:
+	for from: StringName in Journeys.WHERE:
+		for to: StringName in Journeys.WHERE:
+			if from == to:
+				continue
+			var map := CountryMap.new()
+			tree.root.add_child(map)
+			map.open(from, to, Route.Mode.FASTEST)
+			await tree.process_frame
+			await tree.process_frame
+			for id: StringName in [from, to]:
+				check(Rect2(Vector2.ZERO, map.canvas.size).has_point(map.to_canvas(Journeys.WHERE[id])), "%s is seen on the way from %s to %s" % [id, from, to])
+			map.free()
+
+
 func test_highway_or_trail_down_the_escarpment() -> void:
 	check(Array(Journeys.plan(&"mai_mahiu", &"kisumu", &"high", Route.Mode.FASTEST)) == [&"mai_mahiu_down", &"mai_mahiu_west", &"mai_mahiu_town_west"], "round by the highway")
 	check(Array(Journeys.plan(&"mai_mahiu", &"kisumu", &"high", Route.Mode.OFF_ROAD)) == [&"mai_mahiu_village", &"mai_mahiu_west", &"mai_mahiu_town_west"], "down the trail")
