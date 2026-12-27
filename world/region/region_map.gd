@@ -613,6 +613,10 @@ func _build_ponds() -> void:
 		var water := ShaderMaterial.new()
 		water.shader = load("res://world/city/city_water.gdshader")
 		water.set_shader_parameter(&"ripples", load(TEXTURE_DIR.path_join("dust_normal.webp")))
+		# "water" of the look: its colour close by and far off, and how much crust lies on it.
+		var look: Dictionary = _place["look"].get("water", {})
+		for part: String in look:
+			water.set_shader_parameter(part, Vector3(look[part][0], look[part][1], look[part][2]) if look[part] is Array else look[part])
 		var instance := MeshInstance3D.new()
 		instance.name = "Pond"
 		instance.mesh = mesh

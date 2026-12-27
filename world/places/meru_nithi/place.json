@@ -37,7 +37,13 @@
 	"seed": 2870,
 	"traffic": 1.0,
 	"houses": {
-		"shops": 16
+		"shops": 16,
+		"fill": {
+			"from": -4060,
+			"to": -700,
+			"share": 0.6,
+			"tall": 4
+		}
 	},
 	"ground": {
 		"soil": [

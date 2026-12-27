@@ -27,7 +27,13 @@
 	"seed": 1448,
 	"traffic": 1.0,
 	"houses": {
-		"shops": 16
+		"shops": 16,
+		"fill": {
+			"from": -2000,
+			"to": 2000,
+			"share": 0.3,
+			"tall": 4
+		}
 	},
 	"ground": {
 		"soil": [
@@ -337,5 +343,5 @@
 			"count": 13
 		}
 	],
-	"alleys": 450
+	"alleys": 340
 }

@@ -6,6 +6,7 @@
 // apart for one file, { towards: [x, z] of the way the road goes, pieces: [{ osm: file, ... }] }.
 // pieces: [{ at: [lat, lon], from, to, lift }];
 // at: a place on the highway that is to lie in the middle of the piece; from and to: z in metres on the map;
+// rail: false where its railway is not to be followed;
 // lift: metres its ground is raised, so that a short link need not fall as far as the long real road does.
 // rail: { before, after }, points [x, z] that the railway passes north and south of its real tracks, or false.
 const fs = require('fs');
@@ -122,7 +123,13 @@ const cache = {};
 function elementsOf(folder, files) {
 	const seen = new Map();
 	for (const file of files) for (const e of JSON.parse(fs.readFileSync(path.join(folder, file))).elements) if (e.type === 'way' && e.geometry && e.tags) seen.set(e.id, e);
-	return [...seen.values()];
+	// A way that leaves the box of its download and comes back has nothing between: two ways here.
+	return [...seen.values()].flatMap(e => {
+		if (!e.geometry.includes(null)) return [e];
+		const parts = [[]];
+		for (const p of e.geometry) if (p) parts[parts.length - 1].push(p); else parts.push([]);
+		return parts.filter(part => part.length > 1).map(geometry => ({ ...e, geometry }));
+	});
 }
 
 // Works out once how everything lies and leaves it with the place, for the other threads.
@@ -156,7 +163,7 @@ function waysOf(folder, place) {
 			const t = e.tags, way = { road: t.highway, rail: t.railway, water: t.waterway, pond: t.natural === 'water', building: !!t.building };
 			const points = e.geometry.map(p => toMap(f, toCountry(p.lat, p.lon)));
 			if (points.every(p => Math.abs(p[0]) > 4000)) continue;
-			if (t.railway === 'rail' && t.gauge === rail.GAUGE && !t.service) tracks[n].push(points);
+			if (t.railway === 'rail' && t.gauge === rail.GAUGE && !t.service && f.rail !== false) tracks[n].push(points);
 			if (way.building || way.pond) { if (points.every(p => p[1] > from + 8 && p[1] < to - 8)) ways.push({ ...way, points }); continue; }
 			if (way.road === 'trunk' && points.filter(near).length * 2 > points.length) continue;
 			if (way.road === 'trunk') way.road = 'secondary';

@@ -262,14 +262,14 @@
     "soil": 0.0,
     "more": [
      {
-      "slot": 45,
+      "slot": 46,
       "half": 1.767,
       "low": -0.3,
       "high": 2.565,
       "radius": 1.863
      },
      {
-      "slot": 46,
+      "slot": 47,
       "half": 1.837,
       "low": -0.3,
       "high": 2.514,
@@ -310,14 +310,14 @@
     "soil": 0.0,
     "more": [
      {
-      "slot": 47,
+      "slot": 48,
       "half": 2.659,
       "low": -0.3,
       "high": 3.78,
       "radius": 2.659
      },
      {
-      "slot": 48,
+      "slot": 49,
       "half": 2.563,
       "low": -0.3,
       "high": 3.715,
@@ -1180,14 +1180,14 @@
     "soil": 0.0,
     "more": [
      {
-      "slot": 49,
+      "slot": 50,
       "half": 1.664,
       "low": -0.188,
       "high": 2.816,
       "radius": 1.683
      },
      {
-      "slot": 50,
+      "slot": 51,
       "half": 1.858,
       "low": -0.3,
       "high": 2.614,
@@ -1228,14 +1228,14 @@
     "soil": 0.0,
     "more": [
      {
-      "slot": 51,
+      "slot": 52,
       "half": 2.09,
       "low": -0.3,
       "high": 3.581,
       "radius": 2.09
      },
      {
-      "slot": 52,
+      "slot": 53,
       "half": 2.234,
       "low": -0.3,
       "high": 3.187,
@@ -1276,14 +1276,14 @@
     "soil": 0.0,
     "more": [
      {
-      "slot": 53,
+      "slot": 54,
       "half": 1.878,
       "low": -0.3,
       "high": 2.022,
       "radius": 1.878
      },
      {
-      "slot": 54,
+      "slot": 55,
       "half": 2.307,
       "low": -0.3,
       "high": 1.905,
@@ -1324,14 +1324,14 @@
     "soil": 0.0,
     "more": [
      {
-      "slot": 55,
+      "slot": 56,
       "half": 2.249,
       "low": -0.3,
       "high": 4.087,
       "radius": 2.604
      },
      {
-      "slot": 56,
+      "slot": 57,
       "half": 2.689,
       "low": -0.3,
       "high": 3.83,
@@ -1372,14 +1372,14 @@
     "soil": 0.0,
     "more": [
      {
-      "slot": 57,
+      "slot": 58,
       "half": 2.356,
       "low": -0.3,
       "high": 1.903,
       "radius": 2.356
      },
      {
-      "slot": 58,
+      "slot": 59,
       "half": 2.435,
       "low": -0.3,
       "high": 1.82,
@@ -1422,14 +1422,14 @@
     "soil": 0.0,
     "more": [
      {
-      "slot": 59,
+      "slot": 60,
       "half": 4.599,
       "low": -0.232,
       "high": 7.939,
       "radius": 4.599
      },
      {
-      "slot": 60,
+      "slot": 61,
       "half": 3.998,
       "low": -0.191,
       "high": 7.857,
@@ -1472,14 +1472,14 @@
     "soil": 0.0,
     "more": [
      {
-      "slot": 61,
+      "slot": 62,
       "half": 5.033,
       "low": -0.281,
       "high": 10.639,
       "radius": 5.033
      },
      {
-      "slot": 62,
+      "slot": 63,
       "half": 4.588,
       "low": -0.225,
       "high": 10.274,
@@ -1587,6 +1587,40 @@
     "shrink": [
      68.0,
      97.0
+    ]
+   }
+  },
+  {
+   "kind": "palm",
+   "category": "tree",
+   "height": 11.901,
+   "radius": 4.76,
+   "triangles": [
+    1356,
+    590,
+    2
+   ],
+   "distances": [
+    45.0,
+    130.0,
+    900.0
+   ],
+   "density": 0.2,
+   "collision": {
+    "type": "cylinder",
+    "radius": 0.2,
+    "height": 6.0
+   },
+   "billboard": {
+    "slot": 45,
+    "half": 4.76,
+    "low": -0.3,
+    "high": 11.711,
+    "radius": 4.76,
+    "soil": 0.0,
+    "shrink": [
+     0.0,
+     0.0
     ]
    }
   },

@@ -51,7 +51,9 @@ function read(folder, place, heightsOnly) {
 	if (place.strip) {
 		const frames = strip.framesOf(folder, place), centre = strip.toReal(frames[strip.between(frames, 0)[0]], 0, 0).map(Math.round);
 		const made = { elevation: strip.elevationOf(frames, elevation), centre, lakes: [], frames };
-		return heightsOnly ? made : { ...made, ways: strip.waysOf(folder, place) };
+		if (heightsOnly) return made;
+		// The sea, or a lake, is what lies flat below a height.
+		return { ...made, ways: strip.waysOf(folder, place), lakes: place.lake && place.lake.bed ? beds(made.elevation, place.lake) : [] };
 	}
 	if (heightsOnly) return { elevation, centre: [cx, cz] };
 	const elements = JSON.parse(fs.readFileSync(path.join(folder, place.osm))).elements;
@@ -71,11 +73,11 @@ function read(folder, place, heightsOnly) {
 
 // A lake that nobody has drawn: the ground that lies flat below a height. Its bed is read from the
 // heights themselves, which over salt and water are full of noise and so are evened out first.
-function beds(elevation, { bed }) {
+function beds(elevation, { bed, even: rounds = 2 }) {
 	const step = 60, reach = 13380, n = 2 * reach / step + 1, at = k => k * step - reach;
 	let h = new Float64Array(n * n);
 	for (let z = 0; z < n; z++) for (let x = 0; x < n; x++) h[z * n + x] = elevation(at(x), at(z));
-	for (let round = 0; round < 2; round++) for (const by of [1, n]) {
+	for (let round = 0; round < rounds; round++) for (const by of [1, n]) {
 		const even = new Float64Array(n * n);
 		for (let z = 0; z < n; z++) for (let x = 0; x < n; x++) {
 			let sum = 0, count = 0;

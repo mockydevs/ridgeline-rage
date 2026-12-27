@@ -4,7 +4,7 @@
 // Heights: U.S. Geological Survey SRTM. Roads, streams, buildings: © OpenStreetMap contributors.
 const fs = require('fs');
 const path = require('path');
-const { clamp, lerp, smooth, noise, fbm, resample, blur } = require('./util.js');
+const { clamp, lerp, smooth, noise, fbm, resample, blur, hash } = require('./util.js');
 const { natural, doubled } = require('./ground.js');
 const { buildGrid, route } = require('./route.js');
 const { meander, design, features } = require('./trail.js');
@@ -168,7 +168,9 @@ for (const i of beds.touched) if (beds.dist[i] < 3.5 && slope[i] < 0.8) setGroun
 log('surfaces');
 
 // --- roads ---
-const CAUSEWAY = 1.1; // m above the water
+// m above the water, and m of level bank to each side: "causeway" of the lake. A narrow one goes to pieces
+// from far away, where the ground is drawn coarsely.
+const { up: CAUSEWAY, bank: BESIDE } = { up: 1.1, bank: 0, ...(place.lake || {}).causeway };
 // kind: what the traffic calls it (see RoadNet); without one nobody drives there.
 const ROADS = {
 	trunk: { kind: 'trunk', half: 4.5, tar: true }, primary: { kind: 'trunk', half: 4.0, tar: true },
@@ -189,7 +191,7 @@ const roads = geo.ways.filter(w => ROADS[w.road]).map(w => {
 	// Through a lake it runs on a causeway.
 	const dry = p => ponds.reduce((h, l) => l.lake && within(l.points, p[0], p[1]) ? Math.max(h, l.level + CAUSEWAY) : h, sample(plain, p[0], p[1]));
 	const y = blur(raw.map(dry), 6);
-	return { spec, points: raw.map((p, i) => ({ x: p[0], z: p[1], y: y[i] })) };
+	return { spec, points: raw.map((p, i) => ({ x: p[0], z: p[1], y: y[i], bank: BESIDE && !spec.paint && ponds.some(l => l.lake && within(l.points, p[0], p[1])) ? BESIDE : 0 })) };
 }).filter(r => r.points.some(p => inside(p.x, p.z)));
 // Ends that meet must meet at one height.
 for (const r of roads) for (const [k, inward] of [[0, 1], [r.points.length - 1, -1]]) {
@@ -200,14 +202,14 @@ for (const r of roads) for (const [k, inward] of [[0, 1], [r.points.length - 1, 
 }
 const onRoad = new Float32Array(W * D).fill(NaN);
 for (const half of [...new Set(roads.map(r => r.spec.half))].sort((a, b) => a - b)) {
-	const group = roads.filter(r => r.spec.half === half), { spec } = group[0], near = corridor(group, half + 12);
+	const group = roads.filter(r => r.spec.half === half), { spec } = group[0], near = corridor(group, half + 12 + BESIDE);
 	for (const i of near.touched) {
 		const d = near.dist[i], { a, b, t } = near.at(i);
 		clearOf[i] = Math.min(clearOf[i], d - half);
 		if (spec.tar) tarEdge[i] = Math.min(tarEdge[i], d - half); else dirtEdge[i] = Math.min(dirtEdge[i], d - half);
 		if (spec.paint) continue;
 		const y = lerp(a.y, b.y, t);
-		if (d <= half + 0.6) { height[i] = y; onRoad[i] = y; } else if (Number.isNaN(onRoad[i])) height[i] = bench(height[i], y, d, half + 0.6, 1.0, 0.8);
+		if (d <= half + 0.6) { height[i] = y; onRoad[i] = y; } else if (Number.isNaN(onRoad[i])) height[i] = bench(height[i], y, d, half + 0.6 + Math.max(a.bank, b.bank), 1.0, 0.8);
 		if (d <= half + 0.5) setGround(i, spec.tar ? TARMAC : MURRAM, spec.tar ? TARMAC : HARD, spec.tar ? 0 : 0.4);
 	}
 }
@@ -310,7 +312,23 @@ const houses = [];
 if (place.houses) {
 	const STEEP = 6; // m of ground from the lowest to the highest under a house: nobody builds one over more
 	const H = place.houses, streets = corridor(roads.filter(r => r.spec.kind), 45), taken = new Uint8Array(W * D);
-	for (const way of geo.ways) {
+	// "fill": { from, to: z between which it holds, share of the plots built on, tall: most floors on tarmac }.
+	// Where nobody has drawn the houses of a town, some stand along its streets.
+	const more = [], F = H.fill;
+	if (F) roads.forEach((r, n) => {
+		if (!r.spec.kind || r.spec.kind === 'track') return;
+		for (const side of [-1, 1]) for (let s = 4, k = 0; ; k++) {
+			const pick = m => hash(n * 2 + (side + 1) / 2, k, seed + 70 + m), long = 7 + 11 * pick(0) ** 1.5 + (r.spec.tar ? 5 : 0), deep = 7 + 6 * pick(1);
+			const i = Math.round((s + long / 2) / 3), a = r.points[i - 1], b = r.points[i + 1];
+			if (!a || !b) break;
+			s += long + 1.5 + 9 * pick(2) ** 2;
+			const l = Math.hypot(b.x - a.x, b.z - a.z);
+			if (l < 1 || pick(3) > (F.share ?? 0.8) || a.z < F.from || a.z > F.to) continue;
+			const ux = (b.x - a.x) / l, uz = (b.z - a.z) / l, off = side * (r.spec.half + (r.spec.tar ? 6 : 3.5) + 2 * pick(4) + deep / 2), x = r.points[i].x - uz * off, z = r.points[i].z + ux * off;
+			more.push({ building: true, points: [[-1, -1], [1, -1], [1, 1], [-1, 1], [-1, -1]].map(([p, q]) => [x + ux * p * long / 2 - uz * q * deep / 2, z + uz * p * long / 2 + ux * q * deep / 2]) });
+		}
+	});
+	for (const way of [...geo.ways, ...more]) {
 		if (!way.building || way.points.length < 4) continue;
 		const ring = way.points;
 		let best = null;
@@ -346,7 +364,7 @@ if (place.houses) {
 		const roll = noise(x * 1.7, z * 1.3, seed + 60) * 0.5 + 0.5, shop = least < (H.shops ?? 14) + 4.5 && face > 3.5 && back < 26;
 		let tar = 99;
 		for (let out = 1; out < 22; out += 2) tar = Math.min(tar, tarEdge[postAt(x + nx * (back / 2 + out), z + nz * (back / 2 + out))]);
-		const floors = face > 9 && back > 7 && roll > (tar < 9 ? 0.45 : 0.86) ? 2 : 1;
+		const floors = face > 9 && back > 7 && roll > (tar < 9 ? 0.45 : 0.86) ? (F && tar < 9 && z > F.from && z < F.to ? 2 + Math.floor(hash(Math.round(x), Math.round(z), seed + 80) ** 2 * ((F.tall ?? 2) - 1)) : 2) : 1;
 		houses.push([r2(x), r2(z), Math.round(Math.atan2(nx, nz) * 1000) / 1000, r2(face), r2(back), floors, shop && (tar < 9 || roll > 0.6) ? 1 : 0]);
 	}
 	// The yard round a house is swept: bare earth, nothing grows against the wall.
@@ -361,7 +379,7 @@ if (place.houses) {
 			if (clearOf[i] > 1 && d < 2 + 2.5 * noise(a / 5, b / 5, seed + 61)) setGround(i, DUST, soilB === HARD ? GRAVEL : soilB, 0.25 + 0.3 * noise(a / 7, b / 7, seed + 62));
 		}
 	}
-	log(`${houses.length} houses`);
+	log(`${houses.length} houses, ${more.length} plots along the streets`);
 }
 log(`trail ${main.length} m, ${shortcuts.length} shortcuts, deepest cut or fill ${deepest.toFixed(1)} m`);
 
