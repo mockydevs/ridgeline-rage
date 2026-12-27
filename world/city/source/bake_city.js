@@ -150,10 +150,20 @@ const made = buildings.map(b => {
 	// In grounds of its own, away from the main streets, people live.
 	if (!kind && main > 22 && b.size >= 30 && lawn(b.at)) kind = b.size > 260 ? 'flats' : 'house';
 	if (!kind) kind = b.size < 30 ? 'kiosk' : main < 22 ? (b.size > 900 && luck > 0.6 ? 'office' : 'shops') : any < 14 ? (b.size > 1600 ? 'godown' : 'shops') : b.size > 700 ? 'godown' : 'house';
-	const known = parseInt(t['building:levels'], 10);
-	const guess = { kiosk: 1, market: 1, godown: 1, house: 1, public: 2, flats: lawn(b.at) ? 2 : 4, office: 3 + Math.floor(luck * 4), shops: main < 22 ? 2 + (luck > 0.55) : 1 + (luck > 0.45) + (luck > 0.88) }[kind];
-	return { shape: b.shape.map(p => p.map(r2)), floors: known > 0 ? known : guess, known: known > 0, kind, seed: Math.floor(hash(b.id % 100003, 3, place.seed) * 65536) };
+	// What was read elsewhere about a building the map says too little of: {at, floors, high: m}.
+	const read = (place.known || []).find(k => contains(b.shape, k.at)) || {};
+	const tall = read.high || parseFloat(t.height) || 0, said = parseInt(t['building:levels'], 10);
+	const known = read.floors || said || (tall > 6 ? Math.max(1, Math.round(tall / 3.5)) : 0);
+	const guess = { kiosk: 1, market: 1, godown: 1, house: 1, public: 2, flats: lawn(b.at) ? 2 : 4, office: 3 + Math.floor(luck * 4), shops: main < 22 ? 2 + (luck > 0.55) : 1 + (luck > 0.45) + (luck > 0.88) }[kind]
+		// The middle of a big city: "core": { within: m of its centre, floors: the fewest and most of a big block }.
+		+ (place.core && /shops|office|flats/.test(kind) && b.size > 110 && Math.hypot(...b.at) < place.core.within ? Math.floor((b.size > 260 ? 1 : 0.5) * (place.core.floors[0] - 2 + luck * (place.core.floors[1] - place.core.floors[0]))) : 0);
+	const high = tall > 6 && Math.abs(tall / known - 3.2) > 0.15 && tall / known > 2.4 && tall / known < 7 ? { high: r2(tall) } : {}, paint = /^#[0-9a-f]{6}$/i.test(t['building:colour'] || '') ? { paint: t['building:colour'].slice(1).toLowerCase() } : {};
+	return { shape: b.shape.map(p => p.map(r2)), floors: known > 0 ? known : guess, known: known > 0, ...high, ...paint, kind, seed: Math.floor(hash(b.id % 100003, 3, place.seed) * 65536) };
 });
+
+// Roads on piers over the streets: each a line with its width, and at each end whether it comes down to the ground there.
+const viaducts = elements.filter(e => /^motorway/.test(e.tags.highway || '')).map(e => ({ link: /link/.test(e.tags.highway), up: !!e.tags.bridge, layer: parseInt(e.tags.layer, 10) || 0, line: local(e) })).filter(v => v.line.some(p => inside(p, LAND)))
+	.map(v => ({ ...v, width: v.link ? 5 : 9.4, line: v.line.map(p => p.map(r2)) }));
 
 const rails = elements.filter(e => /^(rail|narrow_gauge|disused)$/.test(e.tags.railway || '')).map(local).filter(l => l.some(p => inside(p, LAND)));
 
@@ -388,7 +398,7 @@ const rounded = l => l.map(p => p.map(r2));
 fs.writeFileSync(path.join(OUT, 'city_map.json'), JSON.stringify({
 	size: place.size, land: place.land, offset: [cx, cz], step: STEP, columns: n, heights,
 	streets: streets.map(s => ({ kind: s.kind, one: s.one, round: s.round, bridge: s.bridge, width: r2(s.width), walk: r2(s.walk), line: rounded(s.back ? [...s.line].reverse() : s.line) })),
-	walks: walks.map(w => ({ ...w, line: rounded(w.line) })), rails: rails.map(l => rounded(l.filter((q, i) => [q, l[i - 1], l[i + 1]].some(v => v && inside(v, LAND))))), areas, buildings: made, dashes, crossings, piers, decks,
+	walks: walks.map(w => ({ ...w, line: rounded(w.line) })), rails: rails.map(l => rounded(l.filter((q, i) => [q, l[i - 1], l[i + 1]].some(v => v && inside(v, LAND))))), areas, buildings: made, ...(viaducts.length ? { viaducts } : {}), dashes, crossings, piers, decks,
 	fields: { size: wide, step: FINE, far: FAR }, pavements: { tile: CHUNK, scale: SCALE, bytes: words.byteLength, tiles: tiles.map(t => [t.faces.length, t.kerbs.length]) },
 }) + '\n');
 const count = (l, k) => JSON.stringify(l.reduce((o, x) => (o[x[k]] = (o[x[k]] || 0) + 1, o), {}));

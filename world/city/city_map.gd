@@ -137,6 +137,7 @@ func height_at(world_position: Vector3) -> float:
 ## Which part of the rooms has a light on: 0 by day. The street lamps go by it too.
 func light_windows(part: float) -> void:
 	_walls.set_shader_parameter("evening", part)
+	CityTowers.light(part)
 	var lamps := get_node_or_null(^"StreetLights") as StreetLights
 	if lamps != null:
 		lamps.light_up(part > 0.0)
@@ -747,12 +748,16 @@ func show_blocks() -> void:
 	var iron := SurfaceTool.new()
 	var straw := SurfaceTool.new()
 	var tanks: Array[Transform3D] = []
+	var towers := PackedInt32Array()
 	var index: int = -1
 	var named: Dictionary = TownServices.houses(self)
 	for tool: SurfaceTool in [walls, decks, iron, straw]:
 		tool.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for building: Dictionary in _info["buildings"]:
 		index += 1
+		if _place.has("core") and CityTowers.is_one(building):
+			towers.append(index)
+			continue
 		var front: int = front_of(index)
 		var trades: bool = building["kind"] in ["shops", "kiosk"] and not named.has(index)
 		var door: int = shop_side(index) if trades else front
@@ -861,6 +866,10 @@ func show_blocks() -> void:
 		thatch.material_override = grass
 	add_child(thatch)
 	_show_tanks(tanks)
+	if not towers.is_empty():
+		var tall := CityTowers.new()
+		add_child(tall)
+		tall.build(self, towers)
 	var lamps := StreetLights.new()
 	lamps.setup(self)
 	add_child(lamps)
