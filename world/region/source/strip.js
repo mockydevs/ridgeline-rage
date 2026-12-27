@@ -121,6 +121,43 @@ function link(a, b, swing) {
 	return out;
 }
 
+// What is left of a road once the stretches that lie on the highway itself are taken out: two on the same
+// ground would each have their own traffic, driving through one another. What goes off keeps its join.
+const SAME = 7, LEAST = 25, JOINED = 1; // m from the middle of the highway; m of it that count; m at which it meets it
+function beside(part, main) {
+	const line = resample(part, 3), off = line.map(p => {
+		let least = Infinity;
+		for (let i = 0; i + 1 < main.length; i++) {
+			const a = main[i], b = main[i + 1];
+			if (Math.min(a[0], b[0]) - SAME > p[0] || Math.max(a[0], b[0]) + SAME < p[0] || Math.min(a[1], b[1]) - SAME > p[1] || Math.max(a[1], b[1]) + SAME < p[1]) continue;
+			const dx = b[0] - a[0], dz = b[1] - a[1], t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / (dx * dx + dz * dz || 1)));
+			least = Math.min(least, far([a[0] + dx * t, a[1] + dz * t], p));
+		}
+		return least;
+	});
+	const on = off.map(d => d < SAME);
+	for (let i = 0; i < on.length;) { // a road that only crosses or meets it is on it for a few steps
+		let k = i;
+		while (k < on.length && on[k] === on[i]) k++;
+		if (on[i] && (k - i) * 3 < LEAST) on.fill(false, i, k);
+		i = k;
+	}
+	if (!on.includes(true)) return [part];
+	const parts = [];
+	for (let i = 0; i < on.length;) {
+		let k = i;
+		while (k < on.length && on[k] === on[i]) k++;
+		if (!on[i]) {
+			let from = i, to = k;
+			while (from > 0 && off[from] > JOINED) from--;
+			while (to < on.length && off[to - 1] > JOINED) to++;
+			if ((k - i) * 3 >= LEAST) parts.push(line.slice(from, to));
+		}
+		i = k;
+	}
+	return parts;
+}
+
 const cache = {};
 function elementsOf(folder, files) {
 	const seen = new Map();
@@ -167,9 +204,12 @@ function waysOf(folder, place) {
 			if (points.every(p => Math.abs(p[0]) > 4000)) continue;
 			if (t.railway === 'rail' && t.gauge === rail.GAUGE && !t.service && f.rail !== false) tracks[n].push(points);
 			if (way.building || way.pond) { if (points.every(p => p[1] > from + 8 && p[1] < to - 8)) ways.push({ ...way, points }); continue; }
-			if (way.road === 'trunk' && points.filter(near).length * 2 > points.length) continue;
-			if (way.road === 'trunk') way.road = 'secondary';
-			for (const part of cut(points, from + (n ? LINK_CLEAR : 0), to - (n + 1 < frames.length ? LINK_CLEAR : 0))) ways.push({ ...way, points: part });
+			for (const part of cut(points, from + (n ? LINK_CLEAR : 0), to - (n + 1 < frames.length ? LINK_CLEAR : 0))) {
+				// Judged by what lies in this piece: a way may go on far outside it.
+				const even = way.road === 'trunk' ? resample(part, 10) : [];
+				if (even.filter(near).length * 2 > even.length) continue;
+				for (const free of way.road ? beside(part, main) : [part]) ways.push({ ...way, road: way.road === 'trunk' ? 'secondary' : way.road, points: free });
+			}
 		}
 	});
 	const whole = [...roads[0]];
