@@ -43,6 +43,8 @@ const CREEPS: float = 4.0 ## m/s meanwhile
 const SWERVE: float = 0.8 ## m towards the verge at most, to clear somebody without stopping
 const COLOURS: int = 8
 const OVER_HITCH: float = 1.2 ## m of trailer ahead of its hitch
+const HERD_ID: int = -1000000 ## of a Block that stands for an animal
+const HERD_WIDE: float = 15.0 ## m from an animal on the road to the middle of the lanes it closes
 const LAYER: int = 2 ## the bikes' layer, which they and thrown riders collide with
 const WARN: float = 140.0 ## m before a road that a racer is told of it
 const TURN_WARN: float = 45.0 ## m before a junction that a turn is signalled
@@ -106,6 +108,7 @@ var _rng := RandomNumberGenerator.new()
 var _taxi := RandomNumberGenerator.new() ## which arrivals are bodas: apart, so the rest are as they were
 var _bikes: Array[Node3D] = []
 var standing: PackedVector3Array = [] ## where people lie or stand in the road; nobody drives into them
+var wildlife: ParkLife ## whose animals the traffic lets across, or null
 var _ragdolls: Array[Node3D] = []
 var _was: Dictionary = {} # bike instance id -> where it was last step
 var _occupants: Array[Array] = [] # by lane: the vehicles with any part on it
@@ -135,6 +138,7 @@ class Block extends RefCounted:
 	var width: float
 	var speed: float ## along the lane
 	var id: int
+	var waits: bool = false ## for as long as it takes: nobody drives round it or hoots
 
 
 ## The traffic for a map that has roads, or null.
@@ -730,6 +734,19 @@ func _find_blocks() -> void:
 				-bike.global_basis.z if bike is Car else Vector3.ZERO)
 	for n: int in standing.size():
 		_add_block(standing[n], Vector3.ZERO, 0.6, 0.45, -1 - n)
+	if is_instance_valid(wildlife):
+		for at: Vector3 in wildlife.in_road:
+			for found: Dictionary in net.near(at, HERD_WIDE):
+				var block := Block.new()
+				block.s = found["s"]
+				block.half = 4.5
+				block.lateral = 0.0
+				block.width = 20.0
+				block.id = HERD_ID
+				block.waits = true
+				if not _blocks.has(found["lane"]):
+					_blocks[found["lane"]] = []
+				_blocks[found["lane"]].append(block)
 	for i: int in range(_ragdolls.size() - 1, -1, -1):
 		if not is_instance_valid(_ragdolls[i]) or not _ragdolls[i].is_inside_tree():
 			_ragdolls.remove_at(i)
@@ -875,6 +892,8 @@ func _think(v: TrafficVehicle, since: float) -> void:
 			var response: float = TrafficDriver.toward(v.speed, wanted, kind.accel, kind.brake, room, block.speed,
 					v.headway, 4.5)
 			a = minf(a, response)
+			if block.waits:
+				continue
 			if response < -3.5 and v.horn_wait <= 0.0 and v.speed > 3.0:
 				_sound(v, 0.7)
 			if v.flash_wait <= 0.0 and v.speed > 3.0 and (block.speed < -3.0 and room < FLASHES_AT

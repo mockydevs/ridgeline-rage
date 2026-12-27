@@ -272,6 +272,7 @@ func _ready() -> void:
 	if traffic != null:
 		add_child(traffic)
 		_traffic = traffic
+		traffic.wildlife = park.life if park != null else null
 		if start_mode != &"race":
 			points = RoadPoints.new(traffic)
 			points.name = "Points"

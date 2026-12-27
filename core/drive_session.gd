@@ -140,6 +140,7 @@ func _ready() -> void:
 	traffic = Traffic.for_map(map, traffic_share)
 	if traffic != null:
 		add_child(traffic)
+		traffic.wildlife = park.life if park != null else null
 		points = RoadPoints.new(traffic)
 		points.name = "Points"
 		add_child(points)

@@ -110,6 +110,7 @@ func _ready() -> void:
 				return town)
 		add_child(RoadMarkings.show_paint(_roads["paint"]))
 	RoadsidePlaces.put_on(self)
+	Railway.put_on(self)
 	if _plants != null and DisplayServer.get_name() != "headless":
 		_plants.prime(_first_seen(), PRIMED)
 
@@ -312,6 +313,16 @@ func jumps() -> PackedFloat32Array:
 	for jump: Dictionary in _info["jumps"]:
 		result.append(float(jump["s"]))
 	return result
+
+
+## The railways of the place (see Railway): {"points": [[x, y, z], ...], "bridges": [[from, to], ...]} of each.
+func rail() -> Array:
+	return _info.get("rail", [])
+
+
+## The trail in the map's own space, a point every step of its curve.
+func trail_points() -> PackedVector3Array:
+	return _trail.get_baked_points()
 
 
 ## What stands and lives in a national park (see ParkDress). Empty elsewhere.
