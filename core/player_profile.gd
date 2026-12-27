@@ -32,6 +32,10 @@ const TRUCK_BUDGET := 7500000
 var equipment: Dictionary[StringName, Array] = {}
 var fleet: Dictionary[StringName, int] = {} # owned truck -> interior finish
 var car_view: int = 0 ## DriveSession.View last chosen
+var traffic: StringName = &"busy" ## one of Traffic.LEVELS
+var best_run: int = 0 ## RoadPoints
+var trip_to: StringName = &"" ## where the player is travelling to in the open world; empty for nowhere
+var trip_mode: Route.Mode = Route.Mode.FASTEST ## the roads chosen for it
 var place: StringName = &"" ## where in the open world the player was last; empty before the first journey
 var has_ridden_choice: bool = false ## false until a map has been chosen: a menu then offers its own
 ## Where this profile was loaded from. Empty for one made in code, which screens then do not save.
@@ -140,6 +144,8 @@ func _to_data() -> Dictionary:
 		data["equipment"] = equipment.duplicate(true)
 	if place != &"":
 		data["place"] = String(place)
+	if trip_to != &"":
+		data["trip"] = {"to": String(trip_to), "mode": int(trip_mode)}
 	if has_ridden_choice:
 		data["map"] = String(map)
 		data["mode"] = String(mode)
@@ -147,6 +153,8 @@ func _to_data() -> Dictionary:
 		data["time"] = String(time)
 		data["vehicle"] = String(vehicle)
 		data["car_view"] = car_view
+		data["traffic"] = String(traffic)
+		data["best_run"] = best_run
 	return data
 
 
@@ -182,6 +190,14 @@ func _apply(data: Dictionary) -> void:
 	var last: Variant = data.get("place")
 	if last is String and last.length() <= MAX_TEXT and Journeys.known(StringName(last)):
 		place = StringName(last)
+	var trip: Variant = data.get("trip")
+	if trip is Dictionary:
+		var goal: Variant = (trip as Dictionary).get("to")
+		var how: Variant = (trip as Dictionary).get("mode")
+		if goal is String and goal.length() <= MAX_TEXT and Journeys.known(StringName(goal)):
+			trip_to = StringName(goal)
+			if (how is float or how is int) and int(how) in Route.Mode.values():
+				trip_mode = int(how) as Route.Mode
 	var ridden: Variant = data.get("map")
 	if ridden is String and ridden.length() <= MAX_TEXT and MapCatalog.info(StringName(ridden)) != null:
 		map = StringName(ridden)
@@ -201,6 +217,12 @@ func _apply(data: Dictionary) -> void:
 	var seen: Variant = data.get("car_view")
 	if (seen is float or seen is int) and seen >= 0 and seen < DriveSession.View.size() and seen == floorf(seen):
 		car_view = int(seen)
+	var full: Variant = data.get("traffic")
+	if full is String and full.length() <= MAX_TEXT and Traffic.LEVELS.has(StringName(full)):
+		traffic = StringName(full)
+	var run: Variant = data.get("best_run")
+	if (run is float or run is int) and run >= 0 and run < 1.0e9:
+		best_run = int(run)
 	var looks: Variant = data.get("rider")
 	if looks is Dictionary:
 		rider = _clean(looks, 0)

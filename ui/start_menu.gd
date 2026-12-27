@@ -10,6 +10,7 @@ signal names_requested
 signal quit_requested
 
 const SKILL_TITLES: Dictionary = {&"easy": "Easy", &"normal": "Normal", &"hard": "Hard"}
+const TRAFFIC_TITLES: Dictionary = {&"quiet": "Quiet", &"normal": "Normal", &"busy": "Busy"}
 const VEHICLE_TITLES: Dictionary = {PlayerProfile.MOTORBIKE: "Motorbike", &"saloon": "Saloon car", &"pickup": "Pickup",
 	&"city_180": "City 180", &"beba_240": "Beba 240", &"rift_320": "Rift 320"}
 
@@ -19,8 +20,10 @@ var skill: StringName = &"normal"
 var time: StringName = TimeOfDay.DAY
 var profile: PlayerProfile
 var vehicle: StringName = PlayerProfile.MOTORBIKE
+var traffic: StringName = &"busy" ## one of Traffic.LEVELS
 
 var vehicle_buttons: Dictionary[StringName, Button] = {}
+var traffic_buttons: Dictionary[StringName, Button] = {}
 var map_buttons: Dictionary[StringName, Button] = {}
 var skill_buttons: Dictionary[StringName, Button] = {}
 var time_buttons: Dictionary[StringName, Button] = {}
@@ -103,6 +106,16 @@ func _ready() -> void:
 		time_row.add_child(button)
 		time_buttons[id] = button
 
+	var roads := time_row
+	roads.add_child(VSeparator.new())
+	roads.add_child(_heading("Traffic", 24))
+	var fullness := ButtonGroup.new()
+	for id: StringName in TRAFFIC_TITLES:
+		var button: Button = _toggle(TRAFFIC_TITLES[id], fullness, 132.0)
+		button.pressed.connect(func() -> void: traffic = id)
+		roads.add_child(button)
+		traffic_buttons[id] = button
+
 	var rivals: Label = _heading("Rivals", 24)
 	column.add_child(rivals)
 	var skills := HBoxContainer.new()
@@ -149,7 +162,10 @@ func _ready() -> void:
 		button.add_theme_stylebox_override("normal", _plate(Color("#162832")))
 	for button: Button in skill_buttons.values():
 		button.focus_neighbor_bottom = button.get_path_to(free_button)
-		button.focus_neighbor_top = button.get_path_to(map_buttons[map_id] if map_buttons.has(map_id) else map_buttons[MapCatalog.MAI_MAHIU])
+		var lane := skill_buttons.values().find(button)
+		button.focus_neighbor_top = button.get_path_to(map_buttons.values()[mini(lane, map_buttons.size() - 1)])
+		if button == skill_buttons[&"hard"]:
+			button.focus_neighbor_bottom = button.get_path_to(race_button)
 
 
 	if not map_buttons.has(map_id):
@@ -158,6 +174,9 @@ func _ready() -> void:
 		skill = &"normal"
 	if not time_buttons.has(time):
 		time = TimeOfDay.DAY
+	if not traffic_buttons.has(traffic):
+		traffic = &"busy"
+	traffic_buttons[traffic].set_pressed_no_signal(true)
 	if not vehicle_buttons.has(vehicle):
 		vehicle = PlayerProfile.MOTORBIKE
 	vehicle_buttons[vehicle].set_pressed_no_signal(true)
@@ -165,7 +184,6 @@ func _ready() -> void:
 	time_buttons[time].set_pressed_no_signal(true)
 	skill_buttons[skill].set_pressed_no_signal(true)
 	_choose_map(map_id)
-	_choose_vehicle(vehicle)
 	if mode == PlayerProfile.EXPLORE:
 		explore_button.grab_focus()
 		return
@@ -186,6 +204,7 @@ func _choose_map(id: StringName) -> void:
 	for button: Button in skill_buttons.values():
 		button.disabled = not trail
 		button.focus_mode = Control.FOCUS_ALL if trail else Control.FOCUS_NONE
+	_choose_vehicle(vehicle)
 
 
 ## Racing is available on bikes. Every vehicle has access to the garage.
@@ -198,7 +217,7 @@ func _choose_vehicle(id: StringName) -> void:
 	free_button.text = "Free ride" if bike else "Drive"
 	if id in CarSpec.TRUCKS and profile != null and not profile.fleet.has(id):
 		free_button.text = "Test drive"
-	for button: Button in time_buttons.values():
+	for button: Button in time_buttons.values() + traffic_buttons.values():
 		button.focus_neighbor_bottom = button.get_path_to(skill_buttons[skill] if bike and not race_button.disabled else free_button)
 	free_button.focus_neighbor_top = free_button.get_path_to(skill_buttons[skill] if bike and not race_button.disabled else time_buttons[time])
 	# By geometry alone the keys would jump over this row.

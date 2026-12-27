@@ -150,4 +150,3 @@ func _trim(kind: int) -> void:
 		_box(at+Vector3(0,-.055,-.101), Vector3(2.19,.021,.018), CHROME)
 		for i in range(-2,3):
 			_box(at+Vector3(.484*i,.015,-.104),Vector3(.097,.036,.022), AMBER)
-

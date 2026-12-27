@@ -56,6 +56,7 @@ var view_car: CarView
 var lamps: CarLamps
 var audio: CarAudio
 var traffic: Traffic ## null on a map without roads
+var points: RoadPoints ## for driving well through traffic; null on a map without roads
 var park: ParkDress ## null outside the national parks
 var player_input: DriveInput
 var view: View = View.CHASE
@@ -145,6 +146,12 @@ func _ready() -> void:
 	traffic = Traffic.for_map(map, traffic_share)
 	if traffic != null:
 		add_child(traffic)
+		points = RoadPoints.new(traffic)
+		points.name = "Points"
+		add_child(points)
+		if profile != null:
+			points.best = profile.best_run
+			points.banked.connect(_keep_best)
 
 	_focus = Node3D.new()
 	_focus.name = "Focus"
@@ -269,7 +276,13 @@ func arrive(at: Vector3, heading: Vector3) -> void:
 	_place(ground_pose(at, heading))
 
 
+func _keep_best(_gained: int) -> void:
+	profile.best_run = maxi(profile.best_run, points.best)
+
+
 func _place(pose: Transform3D) -> void:
+	if points != null:
+		points.forget()
 	car.place(pose)
 	_went = Vector3(-pose.basis.z.x, 0.0, -pose.basis.z.z).normalized()
 	_parked = true
@@ -353,9 +366,10 @@ func _car_forward() -> Vector3:
 
 
 func _setup_navigation() -> void:
-	if traffic == null:
+	var net: RoadNet = NavNet.for_map(map, traffic)
+	if net == null:
 		return
-	guidance = RouteGuidance.new(traffic.net)
+	guidance = RouteGuidance.new(net)
 	MapText.recall()
 	guidance_hud = GuidanceHud.new()
 	guidance_hud.name = "GuidanceHud"
@@ -375,6 +389,8 @@ func _physics_process(delta: float) -> void:
 	if boarding != null:
 		_board(delta)
 		return
+	if points != null:
+		points.visible = not foot.active
 	if foot.active:
 		_on_foot(delta)
 		return
@@ -403,6 +419,9 @@ func _physics_process(delta: float) -> void:
 	var velocity: Vector3 = car.linear_velocity
 	if car.forward_speed() > 2.0 and not car.is_rolled_over():
 		_went = Vector3(velocity.x, 0.0, velocity.z).normalized()
+	if points != null:
+		points.step(delta, car.global_transform, velocity, Vector2(car.spec.width, car.spec.length) * 0.5,
+				car.body_contacts > 0, car.wheels_on_ground() > 2 and not car.is_rolled_over())
 	_feel_crash(delta)
 	_watch_stuck(delta)
 	var at: Vector3 = car.global_position

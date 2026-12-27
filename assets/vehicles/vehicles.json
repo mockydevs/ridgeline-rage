@@ -916,5 +916,26 @@
    1.25,
    -8.6
   ]
+ },
+ "trailer_covered": {
+  "length": 12.4,
+  "width": 2.5,
+  "height": 3.8,
+  "wheelbase": 8.6,
+  "track": 1.92,
+  "wheel_radius": 0.52,
+  "mass": 23000,
+  "axles": [
+   -1.33,
+   0.0,
+   1.33
+  ],
+  "headlights": [],
+  "exhaust": [],
+  "hitch": [
+   0.0,
+   1.25,
+   -8.6
+  ]
  }
 }

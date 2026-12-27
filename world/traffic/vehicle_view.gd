@@ -38,17 +38,19 @@ const GLOW_END: float = 300.0 ## m: how far off a lit lamp can still be picked o
 const GLOWING: Array[StringName] = [&"light_brake", &"light_turn_L", &"light_turn_R"]
 ## The windows of the traffic: so much of the model's tint is left, that who sits inside is seen. The
 ## windows of buses and coaches are darker than a car's, all alike: that much of them is left.
-const GLASS_TINT: float = 0.33
+const GLASS_TINT: float = 0.45
 const COACH_GLASS: float = 0.65
 ## Kinds whose models give the unlit lamps a flat colour: they are given a lens's shine.
 const DULL_LAMPS: Array[StringName] = [&"hatch_ev", &"saloon_new"]
 ## Bodas change mesh here: the whole one close by, then the middle one, then the far one.
 const BODA_NEAR: float = 20.0
 const BODA_MID: float = 60.0
+const BODA_LAMP := Vector3(0.0, 0.98, -0.72)
 const TYRE: float = 0.04 ## m: half the width of a boda's tyre
 const PAINT: Array[Color] = [Color(0.86, 0.86, 0.83), Color(0.70, 0.72, 0.74), Color(0.12, 0.13, 0.15),
 		Color(0.55, 0.07, 0.06), Color(0.08, 0.20, 0.48), Color(0.10, 0.35, 0.22), Color(0.85, 0.62, 0.06),
 		Color(0.80, 0.30, 0.06)]
+const DUSTY: Array[float] = [0.22, 0.12, 0.3, 0.1, 0.18, 0.4, 0.25, 0.35] ## of the murram in each: some are washed
 
 static var _materials: Dictionary = {}
 ## Held on to: loading a model again while driving would stall a frame.
@@ -79,6 +81,7 @@ var _time: float = 0.0
 var _lean: Node3D
 var _boda: Array[MeshInstance3D] = []
 var _lamp_levels := Vector4.ZERO
+var _headlights: Headlights ## null for one whose model shows no lamps in front
 var _fallen: Node3D
 var _parked_lean: float = 0.0 ## a boda left standing leans this far on its side stand
 
@@ -141,7 +144,24 @@ func build(v: TrafficVehicle) -> void:
 		add_child(_trailer)
 		_trailer_sprung = _model(v.trailer, _trailer, v.colour, _trailer_wheels)
 		_trailer_springs = BodySprings.new(v.trailer, v.id + 7)
+	_add_headlights()
 	_place(v)
+
+
+func _add_headlights() -> void:
+	var lamps := PackedVector3Array()
+	var on: Node3D = self
+	if is_boda():
+		lamps.append(BODA_LAMP)
+		on = _lean
+	elif not (_lamps[&"light_front"] as Array).is_empty():
+		var mesh: MeshInstance3D = _lamps[&"light_front"][0][0]
+		lamps = Headlights.lamps_of(mesh.mesh)
+	if lamps.is_empty():
+		return
+	_headlights = Headlights.new()
+	_headlights.build(lamps)
+	on.add_child(_headlights)
 
 
 func _place(v: TrafficVehicle) -> void:
@@ -334,6 +354,11 @@ func _model(kind: VehicleKinds.Kind, into: Node3D, colour: int, wheels: Array) -
 	else:
 		root = _stand_in(kind)
 	into.add_child(root)
+	var shade: MeshInstance3D = CarPaint.shade(kind.width, kind.length)
+	if kind.group == &"trailer":
+		shade.position.z = _middle(root)
+	_range(shade, 0.0, LOD_FAR, false)
+	into.add_child(shade)
 	var sprung := Node3D.new()
 	sprung.name = "Sprung"
 	root.add_child(sprung)
@@ -372,7 +397,16 @@ func _model(kind: VehicleKinds.Kind, into: Node3D, colour: int, wheels: Array) -
 				var unlit: Material = _lens(material) if kind.id in DULL_LAMPS else null
 				mesh.set_surface_override_material(i, unlit)
 				_lamps[label].append([mesh, i, unlit])
+	var marks: MeshInstance3D = SafetyMarks.of(kind.id)
+	if marks != null:
+		sprung.add_child(marks)
 	return sprung
+
+
+## Where the middle of a model's length is: a trailer is built round its axles.
+static func _middle(root: Node3D) -> float:
+	var body := root.find_child("Body", true, false) as MeshInstance3D
+	return 0.0 if body == null else (body.transform * body.get_aabb()).get_center().z
 
 
 static func _meshes(node: Node) -> Array[MeshInstance3D]:
@@ -395,8 +429,11 @@ static func _painted(base: Material, colour: int) -> Material:
 	var key: String = "paint_%s_%d" % [base.resource_path, colour]
 	if not _materials.has(key):
 		var material: Material = base.duplicate()
-		if material is BaseMaterial3D:
-			(material as BaseMaterial3D).albedo_color = PAINT[colour % PAINT.size()]
+		var which: int = colour % PAINT.size()
+		if base is BaseMaterial3D and (base as BaseMaterial3D).albedo_texture != null:
+			material = CarPaint.paint(base, PAINT[which], CarPaint.METALLIC[which], DUSTY[which])
+		elif material is BaseMaterial3D:
+			(material as BaseMaterial3D).albedo_color = PAINT[which]
 		_materials[key] = material
 	return _materials[key]
 
@@ -488,6 +525,10 @@ func show_vehicle(v: TrafficVehicle, distance: float, shift: Vector3, delta: flo
 		_seat_people(v)
 	if _trailer != null:
 		_trailer.transform = Transform3D(v.trailer_basis, v.trailer_position + shift)
+	if _headlights != null:
+		var up: bool = Headlights.flash_up(v.flash)
+		_headlights.visible = (lamps_on(v.kind) or up) and v.down < 0.0 and v.stage == 0
+		_headlights.flash(up)
 	var blink: bool = fmod(_time, 0.8) < 0.4
 	if v.kind.group == &"boda":
 		_show_boda(v, distance, blink, delta)
@@ -495,8 +536,8 @@ func show_vehicle(v: TrafficVehicle, distance: float, shift: Vector3, delta: flo
 	_light(&"light_front", 2 if lamps_on(v.kind) else 0)
 	# With the headlights lit the tail lamps are too, and brighten for braking.
 	_light(&"light_brake", 2 if v.braking else (1 if lamps_on(v.kind) else 0))
-	_light(&"light_turn_L", 2 if v.indicator < 0 and blink else 0)
-	_light(&"light_turn_R", 2 if v.indicator > 0 and blink else 0)
+	_light(&"light_turn_L", 2 if (v.indicator < 0 or v.hazards) and blink else 0)
+	_light(&"light_turn_R", 2 if (v.indicator > 0 or v.hazards) and blink else 0)
 	if distance > MOVING_PARTS:
 		return
 	var yaw: float = atan2(v.basis.z.x, v.basis.z.z)

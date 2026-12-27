@@ -44,6 +44,7 @@ class Lane extends RefCounted:
 	var turnback: bool = false ## a connector round the end of a road
 	var conflicts: Dictionary = {} ## connector id -> true: may not be held by two at once
 	var crossings: Array[Crossing] = []
+	var cuts: Array[Cut] = [] ## where a highway and a side road run over one another without a junction, by s
 
 	func point(s: float) -> Vector3:
 		var f: float = clampf(s / step, 0.0, points.size() - 1.001)
@@ -64,6 +65,14 @@ class Lane extends RefCounted:
 		return grade[clampi(roundi(s / step), 0, grade.size() - 1)]
 
 
+## Where this lane and another cross on the level and the map knows no junction.
+class Cut extends RefCounted:
+	var s: float
+	var lane: int ## the other one
+	var there: float ## s along it
+	var yields: bool ## this one gives way
+
+
 ## A place where somebody else's line, a trail for one, crosses a lane.
 class Crossing extends RefCounted:
 	var s: float
@@ -76,6 +85,7 @@ var node_positions: PackedVector3Array = PackedVector3Array()
 var node_degrees: PackedInt32Array = PackedInt32Array()
 ## Every road piece between junctions as it is driven: {kind, points (the smoothed middle, uncut), ends}.
 var pieces: Array[Dictionary] = []
+var sharpest: float = -0.5 ## cosine of the sharpest turn at a fork that is made at all
 var town: bool = false ## streets of a town rather than roads of the country
 var _height: Callable
 var _cells: Dictionary = {} # Vector2i -> PackedInt32Array of lane id << 16 | point
@@ -109,6 +119,8 @@ func build(roads: Array, height: Callable) -> void:
 		_split_at_ends(lines)
 	_make_lanes(lines)
 	_index()
+	if not town:
+		_find_cuts()
 
 
 ## The roads without the stretches that run along a line: a race trail that follows a road for a
@@ -288,7 +300,7 @@ func _make_lanes(lines: Array) -> void:
 				if back and node_degrees[node] > 1:
 					continue
 				# Nobody swings a lorry back round the point of a fork: there is another way.
-				if not back and node_degrees[node] > 2 and from.heading(from.length - look).dot(to.heading(look)) < -0.5:
+				if not back and node_degrees[node] > 2 and from.heading(from.length - look).dot(to.heading(look)) < sharpest:
 					continue
 				var link: Lane = _connector(from, to, back)
 				link.node = node
@@ -512,6 +524,46 @@ func _index() -> void:
 			var list: PackedInt32Array = _cells.get(cell, PackedInt32Array())
 			list.append(lane.id << 16 | i)
 			_cells[cell] = list
+
+
+func _find_cuts() -> void:
+	for side: Lane in lanes:
+		if side.kind == &"trunk" or side.node >= 0:
+			continue
+		for i: int in side.points.size() - 1:
+			var a := Vector2(side.points[i].x, side.points[i].z)
+			var b := Vector2(side.points[i + 1].x, side.points[i + 1].z)
+			var cell := Vector2i(floori(a.x / CELL), floori(a.y / CELL))
+			for x: int in range(-1, 2):
+				for z: int in range(-1, 2):
+					for code: int in _cells.get(cell + Vector2i(x, z), PackedInt32Array()):
+						var main: Lane = lanes[code >> 16]
+						var j: int = code & 0xffff
+						if main.kind != &"trunk" or main.node >= 0 or j >= main.points.size() - 1:
+							continue
+						var c := Vector2(main.points[j].x, main.points[j].z)
+						var hit: Variant = Geometry2D.segment_intersects_segment(a, b, c,
+								Vector2(main.points[j + 1].x, main.points[j + 1].z))
+						# A bridge or an underpass is no meeting.
+						if hit == null or absf(side.points[i].y - main.points[j].y) > 2.5:
+							continue
+						var s: float = i * side.step + a.distance_to(hit)
+						var there: float = j * main.step + c.distance_to(hit)
+						if side.cuts.any(func(known: Cut) -> bool: return known.lane == main.id and absf(known.s - s) < 4.0):
+							continue
+						_add_cut(side, s, main.id, there, true)
+						_add_cut(main, there, side.id, s, false)
+	for lane: Lane in lanes:
+		lane.cuts.sort_custom(func(p: Cut, q: Cut) -> bool: return p.s < q.s)
+
+
+static func _add_cut(lane: Lane, s: float, other: int, there: float, yields: bool) -> void:
+	var cut := Cut.new()
+	cut.s = s
+	cut.lane = other
+	cut.there = there
+	cut.yields = yields
+	lane.cuts.append(cut)
 
 
 ## Where a world position is beside each lane within reach: {lane, s, lateral, distance, rise},

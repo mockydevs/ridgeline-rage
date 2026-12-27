@@ -1,4 +1,4 @@
-extends PopupPanel
+extends CenterContainer
 ## Menu dealership. Profiles own a finish per truck and can freely trade it back.
 signal chosen(id: StringName)
 
@@ -45,10 +45,13 @@ func open_for(owner: PlayerProfile, id: StringName) -> void:
 	panel.bg_color = Color("#111c25")
 	panel.set_content_margin_all(22)
 	panel.set_corner_radius_all(12)
-	add_theme_stylebox_override("panel", panel)
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var surface := PanelContainer.new()
+	surface.add_theme_stylebox_override("panel", panel)
+	add_child(surface)
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 12)
-	add_child(column)
+	surface.add_child(column)
 	_label(column, balance, 21, Color("#71dcc3"))
 	var car_tabs: Array[Button] = []
 	var row := HBoxContainer.new()
@@ -86,6 +89,7 @@ func open_for(owner: PlayerProfile, id: StringName) -> void:
 	layout.add_theme_constant_override("separation", 20)
 	column.add_child(layout)
 	var left := VBoxContainer.new()
+	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	left.add_theme_constant_override("separation", 12)
 	layout.add_child(left)
 	layout.add_child(part_column)
@@ -123,17 +127,13 @@ func open_for(owner: PlayerProfile, id: StringName) -> void:
 	drive.add_theme_stylebox_override("normal", _plate(Color("#166457")))
 	buy.pressed.connect(_trade)
 	finish.pressed.connect(_finish)
-	drive.pressed.connect(hide)
+	drive.pressed.connect(_close)
 	library.text = "Open music folder   /   Add your MP3 or Ogg files"
 	library.pressed.connect(func() -> void:
 		DirAccess.make_dir_recursive_absolute("user://TruckRadio")
 		OS.shell_open(ProjectSettings.globalize_path("user://TruckRadio")))
 	column.add_child(library)
-	popup_hide.connect(func() -> void:
-		chosen.emit(selected)
-		queue_free())
 	select_model(id)
-	popup_centered()
 	if id in CarSpec.IDS:
 		car_tabs[CarSpec.IDS.find(id)].set_pressed_no_signal(true)
 		car_tabs[CarSpec.IDS.find(id)].grab_focus()
@@ -217,6 +217,7 @@ func _showroom(column: VBoxContainer) -> void:
 	var image := TextureRect.new()
 	image.texture = studio.get_texture()
 	image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	image.custom_minimum_size = Vector2(795, 314)
 	column.add_child(image)
 	camera.environment = Environment.new()
@@ -374,3 +375,15 @@ func _style(button: Button) -> void:
 	button.add_theme_stylebox_override("hover", _plate(Color("#335564")))
 	button.add_theme_stylebox_override("pressed", _plate(Color("#b1531b")))
 	button.add_theme_stylebox_override("hover_pressed", _plate(Color("#c56123")))
+
+func _input(event: InputEvent) -> void:
+	if event.is_action_pressed("ui_cancel"):
+		get_viewport().set_input_as_handled()
+		_close()
+
+
+func _close() -> void:
+	if is_queued_for_deletion():
+		return
+	chosen.emit(selected)
+	queue_free()

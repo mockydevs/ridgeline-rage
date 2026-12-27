@@ -1,11 +1,12 @@
 class_name MapScreen
 extends CanvasLayer
 ## Full-screen top-down map with route planning (destination, stops in best order, Fastest /
-## Scenic / Tarmac only), pan and zoom on mouse, keyboard and gamepad, and a worker-rendered map
+## Off-road / Scenic / Tarmac only), pan and zoom on mouse, keyboard and gamepad, and a worker-rendered map
 ## picture cached once per map. Matches the slate and burnt-orange menu style.
 
 signal closed
 signal language_changed
+signal country_requested ## the map of Kenya; offered only when heard
 signal picture_ready(texture: ImageTexture)
 
 const PANEL_BG := Color("#12202a")
@@ -52,6 +53,7 @@ var status_label: Label
 var hint_label: Label
 var clear_button: Button
 var close_button: Button
+var country_button: Button ## hidden outside the open world
 var drawing_label: Label
 
 var clock_fn: Callable = Callable() ## optional () -> float matching RouteGuidance.update()'s clock
@@ -145,6 +147,7 @@ func open(p_player_pos: Vector3, p_player_forward: Vector3) -> void:
 		zoom = 1.0
 	is_open = true
 	visible = true
+	country_button.visible = not country_requested.get_connections().is_empty()
 	_poll_picture()
 	_refresh_panel()
 	if canvas != null:
@@ -570,12 +573,12 @@ func _build_ui() -> void:
 
 	col.add_child(HSeparator.new())
 
-	# Three ways: fastest, scenic, tarmac only.
-	var mode_row := HBoxContainer.new()
-	mode_row.add_theme_constant_override("separation", 8)
+	# Four ways, two in a row.
+	var mode_row := GridContainer.new()
+	mode_row.columns = 2
 	col.add_child(mode_row)
 	var group := ButtonGroup.new()
-	for m: Route.Mode in [Route.Mode.FASTEST, Route.Mode.SCENIC, Route.Mode.TARMAC_ONLY]:
+	for m: Route.Mode in [Route.Mode.FASTEST, Route.Mode.OFF_ROAD, Route.Mode.SCENIC, Route.Mode.TARMAC_ONLY]:
 		var btn: Button = _mode_button(MapText.mode_label(m), group)
 		btn.pressed.connect(_set_mode.bind(m))
 		mode_row.add_child(btn)
@@ -603,6 +606,11 @@ func _build_ui() -> void:
 	_add_legend_item(_legend_box, Color("#e0c98e"), MapText.t(&"legend_main"))
 	_add_legend_item(_legend_box, Color("#758287"), MapText.t(&"legend_side"))
 	_add_legend_item(_legend_box, ROUTE_LINE, MapText.t(&"legend_route"))
+
+	country_button = _action_button(MapText.t(&"country_title"), BTN_NORMAL)
+	country_button.visible = not country_requested.get_connections().is_empty()
+	country_button.pressed.connect(func() -> void: country_requested.emit())
+	col.add_child(country_button)
 
 	var actions := HBoxContainer.new()
 	actions.add_theme_constant_override("separation", 10)
@@ -725,6 +733,9 @@ func _apply_scale() -> void:
 	if clear_button != null:
 		clear_button.custom_minimum_size.y = 50.0 * _scale
 		clear_button.add_theme_font_size_override("font_size", roundi(21.0 * _scale))
+	if country_button != null:
+		country_button.custom_minimum_size.y = 50.0 * _scale
+		country_button.add_theme_font_size_override("font_size", roundi(21.0 * _scale))
 	if close_button != null:
 		close_button.custom_minimum_size.y = 50.0 * _scale
 		close_button.add_theme_font_size_override("font_size", roundi(21.0 * _scale))

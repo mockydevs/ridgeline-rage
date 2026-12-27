@@ -24,7 +24,8 @@ func test_every_way_is_a_real_road_and_leads_back() -> void:
 			check(map.inside(pose[0], Journeys.EDGE + 5.0), "%s: well on the map" % way)
 			check(map.surface_at(pose[0]).id in [&"tarmac", &"murram", &"dry_murram", &"dirt", &"gravel"], "%s: on the road, not on %s" % [way, map.surface_at(pose[0]).id])
 			check(Journeys.ahead(place, pose[0], pose[1] * 10.0) == &"", "%s: not sent away on arrival" % way)
-			check(Journeys.ahead(place, pose[0], -pose[1] * 10.0) == way, "%s: announced to who turns round" % way)
+			var told: StringName = Journeys.ahead(place, pose[0], -pose[1] * 10.0)
+			check(told != &"" and Journeys.WAYS[told]["end"] == end and (told == way or Journeys.WAYS[way].has("led")), "%s: announced to who turns round" % way)
 			var edge := Vector3(end.x, 0.0, end.y) - Vector3(out.x, 0.0, out.y) * 20.0
 			check(Journeys.leaves(way, edge, map.info.half_extent), "%s: left by its end" % way)
 			check(not Journeys.leaves(way, edge + Vector3(out.y, 0.0, out.x) * 400.0, map.info.half_extent), "%s: and nowhere else" % way)

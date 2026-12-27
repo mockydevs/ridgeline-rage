@@ -144,3 +144,28 @@ func test_a_lit_lamp_can_be_seen_from_far_off_on_every_kind_that_drives() -> voi
 		check(seen.has("light_brake"), "%s: brake lamps not seen at 120 m" % id)
 		check(not seen.has("light_turn_L"), "%s: left indicator lit while turning right" % id)
 		view.free()
+
+
+## Somebody held up behind a slow rider flashes now and then, and so does one who meets a rider coming
+## the wrong way; nobody does with a free road.
+func test_flashes_to_pass_and_to_warn() -> void:
+	for row: Array in [["held up", 25.0, 6.0, 20.0], ["wrong way", 180.0, -9.0, 8.0], ["free road", 260.0, 14.0, 8.0]]:
+		var rig := TrafficRig.new(self, [TrafficRig.road("trunk", [[0.0, 0.0], [900.0, 0.0]])])
+		var lane: Dictionary = rig.lane_at(40.0, -2.2, Vector3.RIGHT)
+		var v: TrafficVehicle = rig.traffic.spawn(&"saloon_new", lane["lane"], lane["s"], 14.0)
+		v.flash_wait = 0.0
+		var bike: RigidBody3D = rig.bike(v.position + v.forward() * float(row[1]) + Vector3.UP * 0.6, true)
+		bike.freeze = true
+		var flashes: int = 0
+		var was: float = 0.0
+		for step: int in int(float(row[3]) / DT):
+			bike.linear_velocity = v.forward() * float(row[2])
+			bike.global_position += v.forward() * float(row[2]) * DT
+			rig.traffic.step(DT)
+			flashes += int(v.flash > was)
+			was = v.flash
+		if row[0] == "free road":
+			check(flashes == 0, "flashed %d times at nobody" % flashes)
+		else:
+			check(flashes >= 1 and flashes <= 4, "%s: flashed %d times" % [row[0], flashes])
+		rig.close()

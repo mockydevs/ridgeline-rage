@@ -41,13 +41,14 @@ const VEHICLES: Dictionary = {
 	"trailer_curtain": [12.4, 2.5, 3.9, 0.0, 25000],
 	"trailer_cold": [12.4, 2.5, 3.9, 0.0, 25000],
 	"trailer_flat": [12.4, 2.5, 3.9, 0.0, 25000],
+	"trailer_covered": [12.4, 2.5, 3.8, 0.0, 25000],
 }
 const MATERIALS: Array[String] = ["paint", "art", "trim", "glass", "metal", "rubber", "cargo", "light_front",
 	"light_brake", "light_turn_L", "light_turn_R", "interior"]
 const EIGHT: Array[String] = ["Wheel_FL", "Wheel_FR", "Wheel_F2L", "Wheel_F2R", "Wheel_RL", "Wheel_RR", "Wheel_R2L",
 	"Wheel_R2R"]
 const TRACTORS: Array[String] = ["truck", "tractor_kifaru", "tractor_nyati"]
-const TRAILERS: Array[String] = ["trailer_box", "trailer_tank", "trailer_curtain", "trailer_flat", "trailer_cold"]
+const TRAILERS: Array[String] = ["trailer_box", "trailer_tank", "trailer_curtain", "trailer_flat", "trailer_covered", "trailer_cold"]
 const LIVERIED: Array[String] = ["matatu", "minibus", "matatu_new"]
 const LODS: Array[String] = ["Body", "Body_LOD1", "Body_LOD2"]
 ## Models a player can drive: their people are nodes of their own, to be hidden.

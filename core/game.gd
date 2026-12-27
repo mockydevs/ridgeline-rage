@@ -26,6 +26,7 @@ var _from_menu: bool = false ## the garage was opened from the start screen, so 
 ## The ride in progress. Out of the tree while the garage is open from its pause menu.
 var session: RideSession
 var drive: DriveSession ## the drive in progress, when travelling by car instead
+var country: CountryMap ## opened with Tab in the open world
 var lake: LakeSession ## the walk and the boats, at the places by the lake
 var busy: bool = false ## true while changing screens
 
@@ -34,6 +35,12 @@ var _picture: TextureRect ## of the place the player travels to, while it loads
 var _sign: Label ## tells of the road ahead
 var _way: StringName = &"" ## of Journeys, the one the player is about to take
 var _loading: Label
+var _news: String = "" ## about the journey, shown for a while
+var _news_left: float = 0.0
+var _offered: int = 0 ## instance id of the ride or drive whose menus have the map of the country
+var _next: StringName = &"" ## of Journeys, the way of the journey that leaves this place
+var _led: RouteGuidance ## the one that has been told where the journey goes on
+var _mouse: Input.MouseMode = Input.MOUSE_MODE_VISIBLE ## before the map of the country was opened
 var _build_ms: Dictionary[StringName, float] = {} ## how long each screen took to build last time
 
 
@@ -45,6 +52,15 @@ func _ready() -> void:
 		graphics_path = ""
 	_apply_graphics(GraphicsSettings.load_from(graphics_path))
 	_build_fade()
+	country = CountryMap.new()
+	country.name = "CountryMap"
+	country.chosen.connect(_on_place_chosen)
+	country.cleared.connect(_end_trip)
+	country.closed.connect(_on_country_closed)
+	country.local_requested.connect(func() -> void:
+		country.close()
+		_rides().call(&"open_map"))
+	add_child(country)
 	profile = PlayerProfile.load_from(profile_path)
 	# Names drawn for the rivals are kept from the start.
 	if profile.names.fresh and not profile.path.is_empty():
@@ -65,6 +81,8 @@ func _process(_delta: float) -> void:
 			map = lake.parked.map
 		if ride != null:
 			_way = Journeys.ahead(map.info.id, map.node.to_local(ride.global_position), ride.linear_velocity)
+			if _way != &"" and _next != &"" and Journeys.WAYS[_next]["end"] == Journeys.WAYS[_way]["end"]:
+				_way = _next # the way of the journey, where two leave by one road
 			if _way != &"" and Journeys.leaves(_way, map.node.to_local(ride.global_position), map.info.half_extent):
 				travel(_way)
 				_way = &""
@@ -72,20 +90,189 @@ func _process(_delta: float) -> void:
 		drive.way_ahead = _way != &""
 	elif lake != null and lake.parked != null and lake.parked.session is DriveSession:
 		(lake.parked.session as DriveSession).way_ahead = _way != &""
-	_sign.visible = _way != &""
+	_news_left -= _delta
+	var rides: Node3D = _rides() if profile != null else null
+	if rides != null and rides.get_instance_id() != _offered:
+		_offered = rides.get_instance_id()
+		_offer_country(rides)
+	_follow_trip()
+	_sign.visible = _way != &"" or _news_left > 0.0
+	_sign.text = _news
 	if _way != &"":
 		_sign.text = "%s, %d km\nGo on to travel there, or turn round to stay" % [Journeys.WAYS[_way]["road"], Journeys.WAYS[_way]["km"]]
+
+
+## What the player rides or drives, a RideSession or DriveSession; null when they came on foot.
+func _rides() -> Node3D:
+	if session != null:
+		return session
+	if drive != null:
+		return drive
+	return lake.parked.session if lake != null and lake.parked != null else null
+
+
+## The map of Kenya, over the ride or drive that is going on.
+func open_country() -> void:
+	if busy or garage != null or country.is_open or profile == null or profile.mode != PlayerProfile.EXPLORE:
+		return
+	if session == null and drive == null and lake == null:
+		return
+	_mouse = Input.mouse_mode
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	get_tree().paused = true
+	var rides: Node3D = _rides()
+	country.has_local = rides != null and rides.get(&"map_screen") != null and (lake == null or lake.parked.riding)
+	var at: Vector3 = rides.call(&"_player_at") if rides != null else Vector3.ZERO
+	country.open(profile.place, profile.trip_to, profile.trip_mode, Journeys.side_of(profile.place, at))
+
+
+func _on_country_closed() -> void:
+	get_tree().paused = false
+	Input.mouse_mode = _mouse
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	var key: InputEventKey = event as InputEventKey
+	if key == null or not key.pressed or key.echo or key.keycode != KEY_TAB or get_tree().paused or busy:
+		return
+	if profile != null and profile.mode == PlayerProfile.EXPLORE:
+		open_country()
+	elif _rides() != null:
+		_rides().call(&"open_map")
+	get_viewport().set_input_as_handled()
+
+
+## Puts the map of the country into the pause menu and the map of a place.
+func _offer_country(world: Node3D) -> void:
+	if profile.mode != PlayerProfile.EXPLORE:
+		return
+	var menu_: RideSession.PauseMenu = world.get(&"_pause_menu")
+	menu_.map_requested.connect(func() -> void:
+		world.call(&"set_paused", false)
+		open_country())
+	var local: MapScreen = world.get(&"map_screen")
+	if local != null:
+		local.country_requested.connect(func() -> void:
+			local.close()
+			open_country())
+
+
+func _on_place_chosen(to: StringName, mode: Route.Mode) -> void:
+	country.close()
+	profile.trip_to = to
+	profile.trip_mode = mode
+	_led = null
+	_tell(MapText.fmt(&"country_set", [Journeys.title(to)]))
+	if not profile.path.is_empty():
+		profile.save_to(profile.path)
+
+
+func _end_trip() -> void:
+	_next = &""
+	profile.trip_to = &""
+	if _led != null:
+		_led.clear()
+	_led = null
+
+
+func _tell(news: String) -> void:
+	_news = news
+	_news_left = 6.0
+
+
+## Leads on in every place the journey passes, until the player is there.
+func _follow_trip() -> void:
+	if profile == null or profile.trip_to == &"" or profile.mode != PlayerProfile.EXPLORE or busy or garage != null:
+		return
+	if lake != null and lake.place == profile.trip_to and Journeys.by_boat(lake.place):
+		_arrived()
+		return
+	var rides: Node3D = _rides()
+	var guidance: RouteGuidance = rides.get(&"guidance") if rides != null else null
+	if guidance == null:
+		return
+	if guidance != _led:
+		_lead(rides, guidance)
+	elif guidance.has_destination:
+		if profile.trip_mode != guidance.mode: # changed on the map of the place
+			profile.trip_mode = guidance.mode
+			_led = null
+	elif guidance.status == &"arrived" and profile.place == profile.trip_to:
+		_arrived()
+	elif guidance.status != &"arrived" and not Journeys.by_boat(profile.trip_to):
+		_next = &""
+		profile.trip_to = &"" # cleared on the map of the place
+
+
+func _arrived() -> void:
+	_next = &""
+	_tell(MapText.fmt(&"country_arrived", [Journeys.title(profile.trip_to)]))
+	profile.trip_to = &""
+	_led = null
+
+
+## Sets the way through this place: to the road that goes on, or to the middle of it when this is the place.
+func _lead(rides: Node3D, guidance: RouteGuidance) -> void:
+	_led = guidance
+	var map: RideMap = rides.get(&"map")
+	var to: StringName = Journeys.HARBOUR if Journeys.by_boat(profile.trip_to) else profile.trip_to
+	var at: Vector3 = map.spawn_transform().origin
+	_next = &""
+	var hud: GuidanceHud = rides.get(&"guidance_hud")
+	hud.beyond = ""
+	if profile.place != to:
+		var ways: Array[StringName] = Journeys.plan(profile.place, to, Journeys.side_of(profile.place, rides.call(&"_player_at")), profile.trip_mode)
+		if ways.is_empty():
+			return
+		_next = ways[0]
+		hud.beyond = Journeys.title(profile.trip_to)
+		hud.beyond_km = Journeys.km_of(ways)
+		var end: Vector2 = Journeys.WAYS[_next]["end"]
+		at = map.node.to_global(Vector3(end.x, 0.0, end.y))
+	elif to != profile.trip_to:
+		guidance.clear()
+		_tell(MapText.fmt(&"country_take_boat", [Journeys.title(profile.trip_to)]))
+		return
+	guidance.clear()
+	guidance.mode = profile.trip_mode
+	var from: Vector3 = rides.call(&"_player_at")
+	var found: bool = guidance.set_destination_at(at, from, rides.call(&"_player_forward"), -1.0)
+	if profile.place == to and (not found or guidance.route.length < 60.0):
+		guidance.clear()
+		_arrived()
 
 
 ## Takes the player to the place at the other end of a way, on what they ride or drive.
 func travel(way: StringName) -> void:
 	if busy:
 		return
+	var km: int = Journeys.WAYS[way]["km"]
+	# Where the journey would only turn round at the edge and leave again, it goes on.
+	while profile.trip_to != &"" and Journeys.WAYS[way]["to"] != profile.trip_to:
+		var by: StringName = Journeys.WAYS[way]["by"]
+		var ways: Array[StringName] = CountryMap.ways(Journeys.WAYS[way]["to"], profile.trip_to, Journeys.side_at(by), profile.trip_mode)
+		if ways.is_empty() or Journeys.WAYS[ways[0]]["end"] != Journeys.WAYS[by]["end"]:
+			break
+		way = ways[0]
+		km += int(Journeys.WAYS[way]["km"])
+	_next = &""
+	_led = null
 	var to: StringName = Journeys.WAYS[way]["to"]
+	var words: String = "%s\n%d km on" % [Journeys.title(to), km]
+	if to == profile.place:
+		_change(&"journey", _come_in.bind(Journeys.WAYS[way]["by"]), words)
+		return
 	profile.place = to
 	if not profile.path.is_empty():
 		profile.save_to(profile.path)
-	_change(&"journey", _arrive.bind(Journeys.WAYS[way]["by"]), "%s\n%d km on" % [Journeys.title(to), Journeys.WAYS[way]["km"]])
+	_change(&"journey", _arrive.bind(Journeys.WAYS[way]["by"]), words)
+
+
+## Comes back into the same place by another of its roads.
+func _come_in(by: StringName) -> void:
+	var rides: Node3D = _rides()
+	var pose: Array[Vector3] = Journeys.arrival(rides.get(&"map"), by)
+	rides.call(&"arrive", pose[0], pose[1])
 
 
 func _arrive(by: StringName) -> void:
@@ -120,6 +307,7 @@ func _start_lake() -> void:
 	lake.menu_requested.connect(_on_menu_requested)
 	lake.quit_requested.connect(quit_game)
 	add_child(lake)
+	_offer_country(lake)
 	lake.park(ParkedRide.of(profile))
 	if graphics.adaptive or graphics.show_stats:
 		lake.add_child(GraphicsMonitor.new(graphics))
@@ -232,6 +420,7 @@ func _show_menu() -> void:
 	menu.time = profile.time
 	menu.profile = profile
 	menu.vehicle = profile.vehicle
+	menu.traffic = profile.traffic
 	if profile.place != &"":
 		menu.place = profile.place
 	menu.explore_chosen.connect(_on_menu_explore)
@@ -296,6 +485,7 @@ func _keep_choice() -> void:
 	profile.rival_skill = menu.skill
 	profile.time = menu.time
 	profile.vehicle = menu.vehicle
+	profile.traffic = menu.traffic
 	profile.has_ridden_choice = true
 	if not profile.path.is_empty():
 		profile.save_to(profile.path)
@@ -328,6 +518,7 @@ func _start_drive() -> void:
 	drive.car_id = profile.vehicle
 	drive.start_map = _ground()
 	drive.start_time = profile.time
+	drive.traffic_share = Traffic.LEVELS[profile.traffic]
 	drive.menu_requested.connect(_on_menu_requested)
 	drive.quit_requested.connect(quit_game)
 	add_child(drive)
@@ -461,6 +652,7 @@ func _start_ride(build: BikeBuild) -> void:
 	session.start_mode = profile.mode
 	session.rival_skill = profile.rival_skill
 	session.start_time = profile.time
+	session.traffic_share = Traffic.LEVELS[profile.traffic]
 	session.catch_up = true
 	session.menu_requested.connect(_on_menu_requested)
 	session.garage_requested.connect(_on_garage_requested)
