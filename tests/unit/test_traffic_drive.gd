@@ -60,7 +60,7 @@ func test_sounds_the_horn_and_creeps_round_when_the_other_lane_is_clear() -> voi
 	var rig: TrafficRig = _straight()
 	var lane: Dictionary = rig.lane_at(40.0, -2.2, Vector3.RIGHT)
 	var v: TrafficVehicle = rig.traffic.spawn(&"saloon", lane["lane"], lane["s"], 15.0)
-	var at := Vector3(150.0, 0.0, -2.2)
+	var at := Vector3(260.0, 0.0, -2.2)
 	rig.bike(at)
 	var stopped: bool = false
 	var horn: bool = false
@@ -177,3 +177,33 @@ func test_trailer_stays_by_its_lane_round_hairpins() -> void:
 			rig.traffic.remove(v)
 			check(worst < 1.0, "R %.0f: trailer %.2f m off its lane" % [radius, worst])
 		rig.close()
+
+
+## Two junctions with less road between them than a vehicle is long: whoever enters the one must be able to leave the
+## other, or two that come from both sides stand in each other's way for ever.
+func test_nobody_is_caught_between_two_junctions_close_together() -> void:
+	var caught: int = 0
+	var met: int = 0
+	for trial: int in 60:
+		var apart: float = 14.0 + trial % 5 * 3.0
+		var rig := TrafficRig.new(self, [
+			TrafficRig.road("trunk", [[-260.0, 0.0], [0.0, 0.0]]), TrafficRig.road("trunk", [[0.0, 0.0], [apart, 0.0]]),
+			TrafficRig.road("trunk", [[apart, 0.0], [apart + 260.0, 0.0]]),
+			TrafficRig.road("unclassified", [[0.0, 0.0], [0.0, -260.0]]),
+			TrafficRig.road("unclassified", [[apart, 0.0], [apart, 260.0]])], TrafficRig.flat, trial + 1)
+		var starts: Array = [[-120.0, 0.0, Vector3.RIGHT], [apart + 120.0, 0.0, Vector3.LEFT], [0.0, -90.0, Vector3.BACK], [apart, 90.0, Vector3.FORWARD]]
+		for from: Array in starts:
+			var lane: Dictionary = rig.lane_at(from[0], from[1], from[2])
+			var kind: StringName = [&"lorry", &"matatu", &"saloon"][(trial + met) % 3]
+			if not lane.is_empty() and rig.traffic.spawn(kind, lane["lane"], lane["s"]) != null:
+				met += 1
+		for step: int in 1500:
+			rig.traffic.step(1.0 / 30.0)
+			for v: TrafficVehicle in rig.traffic.vehicles:
+				v.stop_at = -1.0
+		for v: TrafficVehicle in rig.traffic.vehicles:
+			caught += 1 if v.standing > 25.0 else 0
+		rig.close()
+	print("CLOSE JUNCTIONS: %d met, %d caught" % [met, caught])
+	check(met > 200, "%d vehicles met" % met)
+	check(caught == 0, "%d stand there for ever" % caught)

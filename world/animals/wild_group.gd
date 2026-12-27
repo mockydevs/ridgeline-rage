@@ -462,13 +462,13 @@ func _think_crossing() -> bool:
 	if crossing():
 		for mind: Mind in minds:
 			if mind.task == &"to_cross" and mind.left <= 0.0:
-				_send(mind, &"cross", mind.goal, &"walk", 1.5)
+				_send(mind, &"cross", mind.goal, &"walk" if def["kind"] == "elephant" else &"trot", 1.5)
 			elif mind.task == &"cross" and not mind.animal.moving:
 				# Something stood in its way: on again, unless it is as good as there.
 				if mind.animal.spot.distance_to(mind.goal) < 6.0:
 					_settle(mind, &"graze", _rng.randf_range(5.0, 15.0))
 				else:
-					_send(mind, &"cross", mind.goal, &"walk", 1.5)
+					_send(mind, &"cross", mind.goal, &"walk" if def["kind"] == "elephant" else &"trot", 1.5)
 		return true
 	_again -= THINK
 	if _again > 0.0:

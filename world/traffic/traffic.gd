@@ -116,7 +116,8 @@ var _was: Dictionary = {} # bike instance id -> where it was last step
 var _occupants: Array[Array] = [] # by lane: the vehicles with any part on it
 var _blocks: Dictionary = {} # lane -> Array of Block: bikes and fallen riders
 var _holds: Dictionary = {} # junction -> Array of [vehicle, connector]
-var _queues: Dictionary = {} # junction -> Array of [vehicle, connector]
+var _queues: Dictionary = {} # junction -> Array of [vehicle, connector, last connector, number]
+var _asked: int = 0 ## numbers given out at the junctions: the lower goes first
 var _sirens: Array[TrafficVehicle] = []
 var _places: Array[Dictionary] = [] ## {lane, s, at, weight}
 var _eyes: PackedVector3Array = PackedVector3Array()
@@ -1090,6 +1091,9 @@ func _span_ahead(v: TrafficVehicle, lane_id: int) -> Array:
 
 ## Stops at a junction until it is this vehicle's turn.
 func _junctions(v: TrafficVehicle, wanted: float, look: float) -> float:
+	var here: RoadNet.Lane = net.lanes[v.route[0]]
+	if not net.town and here.node >= 0 and not v.holds.has(here.id):
+		_hold(v, here) # slid into it: the others have to know
 	var offset: float = -v.s
 	for k: int in v.route.size():
 		var lane: RoadNet.Lane = net.lanes[v.route[k]]
@@ -1113,7 +1117,7 @@ func _request(v: TrafficVehicle, k: int) -> bool:
 	var connector: RoadNet.Lane = net.lanes[v.route[k]]
 	var approach: int = v.route[k - 1]
 	var chain: Array[RoadNet.Lane] = [connector]
-	while k + 2 < v.route.size() and net.lanes[v.route[k + 1]].short:
+	while k + 2 < v.route.size() and _too_short(v, net.lanes[v.route[k + 1]]):
 		k += 2
 		chain.append(net.lanes[v.route[k]])
 	var node: int = connector.node
@@ -1133,31 +1137,55 @@ func _request(v: TrafficVehicle, k: int) -> bool:
 		if entry[0] == v:
 			mine = entry
 	if mine.is_empty():
-		mine = [v, connector.id, chain[-1].id]
+		_asked += 1
+		mine = [v, connector.id, chain[-1].id, _asked]
 		queue.append(mine)
+	mine[1] = connector.id
 	mine[2] = chain[-1].id
 	if queue[0] != mine and (v.siren or not (queue[0][0] as TrafficVehicle).siren and _hears_siren(v)):
 		# Everybody lets them through first, and whoever stands in their way before that.
 		queue.erase(mine)
 		queue.push_front(mine)
+		mine[3] = 0
 	if not _room_beyond(v, chain[-1]):
 		return false
 	for link: RoadNet.Lane in chain:
 		for entry: Array in _holds.get_or_add(link.node, []):
 			if entry[0] != v and entry[1] != link.id and link.conflicts.has(entry[1]):
 				return false
-	# First come, first served, or the highway would never let the side road in.
+	# First come, first served, or the highway would never let the side road in. But whoever stands in a junction
+	# already is let out of it; a town, where they look for another way instead, goes strictly by turns.
+	var inside: bool = not net.town and (net.lanes[v.route[0]].node >= 0 or _too_short(v, net.lanes[v.route[0]]))
 	for entry: Array in queue:
-		if entry == mine:
+		if inside or entry[0] == v:
 			break
 		if entry[1] != connector.id and connector.conflicts.has(entry[1]) and _room_beyond(entry[0], net.lanes[entry[2]]):
 			return false
-	queue.erase(mine)
+	# And at those it goes on through, whoever asked there before it.
+	for n: int in range(chain.size() if inside or net.town else 1, chain.size()):
+		for entry: Array in _queues.get(chain[n].node, []):
+			if entry[0] != v and entry[3] < mine[3] and entry[1] != chain[n].id and chain[n].conflicts.has(entry[1]) \
+					and _room_beyond(entry[0], net.lanes[entry[2]]):
+				return false
 	for link: RoadNet.Lane in chain:
-		if not v.holds.has(link.id):
-			_holds[link.node].append([v, link.id])
-			v.holds.append(link.id)
+		_hold(v, link)
 	return true
+
+
+func _hold(v: TrafficVehicle, connector: RoadNet.Lane) -> void:
+	var queue: Array = _queues.get(connector.node, [])
+	for n: int in range(queue.size() - 1, -1, -1):
+		if queue[n][0] == v:
+			queue.remove_at(n)
+	if not v.holds.has(connector.id):
+		_holds.get_or_add(connector.node, []).append([v, connector.id])
+		v.holds.append(connector.id)
+
+
+## Whether there is no room to wait on a lane between two junctions. In the country that depends on who asks: a
+## lorry with its trailer would still stand in the one behind.
+func _too_short(v: TrafficVehicle, lane: RoadNet.Lane) -> bool:
+	return lane.short or not net.town and lane.length < v.front + v.back + STOP_BACK + 1.0
 
 
 ## A driver in a town who has waited long at a junction takes another way through it.

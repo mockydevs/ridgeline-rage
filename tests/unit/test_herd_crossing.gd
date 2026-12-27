@@ -72,3 +72,22 @@ func test_traffic_waits_without_driving_round_or_hooting() -> void:
 		check(v.position.x > 215.0 or not v in rig.traffic.vehicles, "%s goes on, at %.0f m" % [kind, v.position.x])
 		rig.close()
 		life.free()
+
+
+## Seconds for which drivers have to wait: a sight worth stopping for, but not a jam.
+func test_the_road_is_free_again_before_long() -> void:
+	for herd: Array in [["zebra", 11, 40.0], ["cow", 11, 50.0], ["elephant", 10, 65.0]]:
+		var group: WildGroup = _group(herd[0], herd[1])
+		var near: Array = [{"at": Vector3(0.0, 0.0, 160.0), "speed": 15.0, "on_foot": false}]
+		var began: bool = false
+		var shut: float = 0.0
+		for n: int in 1800:
+			group.step(0.1, near, Vector3.ZERO)
+			shut += 0.0 if group.in_road().is_empty() else 0.1
+			began = began or group.crossing()
+			if began and not group.crossing():
+				break
+		print("HERD %s: %.0f s" % [herd[0], shut])
+		check_between(shut, 8.0, herd[2], "%s: seconds for which the road is shut" % herd[0])
+		group.free()
+		_ground.free()
