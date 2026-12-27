@@ -339,3 +339,47 @@ func test_nobody_waits_where_a_side_road_runs_over() -> void:
 	print("RUNS OVER: %d of 60 have such a place, %d met, %d caught" % [crossed, met, caught])
 	check(crossed >= 30 and met > 300, "%d places, %d vehicles" % [crossed, met])
 	check(caught == 0, "%d stand there for ever" % caught)
+
+
+## Whoever turns across the highway lets the player's car on it go by first, as they do for one another: at Voi
+## a box truck turned right in front of it, and saw it only when it stood in its lane.
+func test_nobody_turns_in_front_of_the_players_car() -> void:
+	var hit: int = 0
+	var through: int = 0
+	var met: int = 0
+	for trial: int in 48:
+		var rig := TrafficRig.new(self, [
+			TrafficRig.road("trunk", [[-300.0, 0.0], [0.0, 0.0]]), TrafficRig.road("trunk", [[0.0, 0.0], [300.0, 0.0]]),
+			TrafficRig.road("unclassified", [[0.0, 0.0], [0.0, 260.0]])], TrafficRig.flat, trial + 1)
+		var net: RoadNet = rig.traffic.net
+		var from_side: bool = trial % 2 == 1
+		# Right off the highway, or out of the side road and right onto it; both cross the lane the car is in.
+		var at: Dictionary = rig.lane_at(0.0, 70.0, Vector3.FORWARD) if from_side else rig.lane_at(-70.0, 0.0, Vector3.RIGHT)
+		var v: TrafficVehicle = rig.traffic.spawn([&"box_truck", &"saloon", &"tipper"][trial % 3], at["lane"], at["s"], 9.0)
+		for lane: int in v.route.slice(1):
+			rig.traffic._occupants[lane].erase(v)
+		for a: int in net.lanes[at["lane"]].next:
+			var on: RoadNet.Lane = net.lanes[net.lanes[a].next[0]]
+			if on.heading(on.length * 0.5).dot(Vector3.RIGHT if from_side else Vector3.BACK) > 0.7:
+				v.route = PackedInt32Array([at["lane"], a, on.id])
+		check(v.route.size() == 3, "a way that turns right")
+		for lane: int in v.route.slice(1):
+			rig.traffic._occupants[lane].append(v)
+		# The car comes along the lane they have to cross, and never brakes.
+		var speed: float = 12.0 + trial % 4 * 4.0
+		var car: RigidBody3D = rig.bike(Vector3(speed * (2.0 + trial / 4), 0.5, 2.2), true)
+		met += 1
+		var knocked: bool = false
+		for step: int in 2700:
+			car.global_position.x -= speed / 60.0
+			car.linear_velocity = Vector3(-speed, 0.0, 0.0)
+			rig.traffic.step(1.0 / 60.0)
+			if not rig.traffic.vehicles.has(v):
+				break
+			knocked = knocked or TrafficRig.hits(v, car.global_position, Vector2(2.4, 0.95))
+		hit += 1 if knocked else 0
+		through += 1 if not rig.traffic.vehicles.has(v) or v.route[0] != at["lane"] else 0
+		rig.close()
+	print("IN FRONT OF THE CAR: %d met, %d hit, %d through" % [met, hit, through])
+	check(hit == 0, "%d of %d drove in front of it" % [hit, met])
+	check(through == met, "%d of %d got through afterwards" % [through, met])

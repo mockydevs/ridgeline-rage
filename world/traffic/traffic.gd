@@ -1118,6 +1118,12 @@ func _junctions(v: TrafficVehicle, wanted: float, look: float) -> float:
 	var offset: float = -v.s
 	for k: int in v.route.size():
 		var lane: RoadNet.Lane = net.lanes[v.route[k]]
+		if lane.node >= 0 and k > 0 and v.holds.has(lane.id) and not net.town:
+			# Its turn, but the player comes: it still stops if it can.
+			var left: float = offset - v.front
+			if left > 0.0 and left < 60.0 and v.speed * v.speed / (2.0 * maxf(left - 0.5, 0.5)) < v.kind.brake \
+					and _player_first(v, k, left):
+				return TrafficDriver.toward(v.speed, wanted, v.kind.accel, v.kind.brake, maxf(left - STOP_BACK, 0.0), 0.0, 0.3, 0.8)
 		if lane.node >= 0 and k > 0 and not v.holds.has(lane.id):
 			var room: float = offset - v.front
 			var back: float = _clear_of_cuts(v, net.lanes[v.route[k - 1]], room)
@@ -1161,6 +1167,7 @@ func _behind_one_waiting(v: TrafficVehicle) -> bool:
 func _request(v: TrafficVehicle, k: int) -> bool:
 	var connector: RoadNet.Lane = net.lanes[v.route[k]]
 	var approach: int = v.route[k - 1]
+	var first: int = k
 	var chain: Array[RoadNet.Lane] = [connector]
 	while k + 2 < v.route.size() and _too_short(v, net.lanes[v.route[k + 1]]):
 		k += 2
@@ -1196,6 +1203,8 @@ func _request(v: TrafficVehicle, k: int) -> bool:
 		return false
 	if not net.town and _caught_behind(v, chain):
 		return false
+	if not net.town and _player_first(v, first, _way_to(v, first)):
+		return false
 	for link: RoadNet.Lane in chain:
 		for entry: Array in _holds.get_or_add(link.node, []):
 			if entry[0] != v and entry[1] != link.id and link.conflicts.has(entry[1]):
@@ -1217,6 +1226,59 @@ func _request(v: TrafficVehicle, k: int) -> bool:
 	for link: RoadNet.Lane in chain:
 		_hold(v, link)
 	return true
+
+
+## Metres from the front of a vehicle to where the lane at route[k] begins.
+func _way_to(v: TrafficVehicle, k: int) -> float:
+	var way: float = -v.s - v.front
+	for n: int in k:
+		way += net.lanes[v.route[n]].length
+	return way
+
+
+## Whether the player comes along a road that has the right of way over route[k], and would be there before
+## this one is across: those on the bigger road go first, and on the same road those who drive straight on.
+func _player_first(v: TrafficVehicle, k: int, room: float) -> bool:
+	var mine: RoadNet.Lane = net.lanes[v.route[k]]
+	var approach: RoadNet.Lane = net.lanes[v.route[k - 1]]
+	var across: float = (maxf(room, 0.0) + mine.length + v.back) / clampf(v.speed, 4.0, 9.0) + 1.5
+	for bike: Node3D in _bikes:
+		var velocity: Vector3 = _bike_velocity(bike)
+		velocity.y = 0.0
+		var speed: float = velocity.length()
+		if speed < 3.0 or bike.global_position.distance_to(mine.points[0]) > speed * across + 30.0:
+			continue
+		for found: Dictionary in net.near(bike.global_position, 3.0):
+			var lane: RoadNet.Lane = net.lanes[found["lane"]]
+			if lane.id == approach.id or lane.heading(found["s"]).dot(velocity) < speed * 0.8:
+				continue
+			if lane.node == mine.node:
+				if mine.conflicts.has(lane.id):
+					return true
+				continue
+			if lane.node >= 0 or lane.length - found["s"] > speed * across:
+				continue
+			var on: RoadNet.Lane = _straight_on(lane)
+			if on == null or on.node != mine.node or not mine.conflicts.has(on.id):
+				continue
+			var bigger: float = RoadNet.OFFSETS.get(lane.kind, 0.0) - RoadNet.OFFSETS.get(approach.kind, 0.0)
+			if bigger > 0.1 or bigger > -0.1 and _bend_of(mine) > _bend_of(on) + 0.3:
+				return true
+	return false
+
+
+## The way over the junction at the end of a lane that turns least.
+func _straight_on(lane: RoadNet.Lane) -> RoadNet.Lane:
+	var best: RoadNet.Lane = null
+	for id: int in lane.next:
+		if best == null or _bend_of(net.lanes[id]) < _bend_of(best):
+			best = net.lanes[id]
+	return best
+
+
+## How far a way over a junction turns: 0 straight on, 1 at a right angle, 2 back again.
+func _bend_of(connector: RoadNet.Lane) -> float:
+	return 1.0 - connector.heading(0.0).dot(connector.heading(connector.length))
 
 
 ## Whether somebody shorter waits between two of these junctions, or is about to, with the next one still to
