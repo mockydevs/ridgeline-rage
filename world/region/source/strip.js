@@ -3,7 +3,7 @@
 // south, with the road between them made short. Every piece is turned so that its highway comes in from the
 // piece before and leaves for the next. In a link the ground of one piece passes over into that of the other.
 // place.strip: { osm: [files], highway: [[lat, lon] of its two ends], pieces: ... }, or, where the pieces are too far
-// apart for one file, { towards: [x, z] of the way the road goes, pieces: [{ osm: file, ... }] }.
+// apart for one file, { towards: [x, z] of the way the road goes, pieces: [{ osm: file, ... }] }; a piece may give its own towards.
 // pieces: [{ at: [lat, lon], from, to, lift }];
 // at: a place on the highway that is to lie in the middle of the piece; from and to: z in metres on the map;
 // aside: metres the piece is moved over, east on the map, where a great bend would leave it at one side;
@@ -182,7 +182,7 @@ function framesOf(folder, place) {
 			cache.lines = strip.pieces.map(() => line);
 		} else {
 			cache.elements = strip.pieces.map(piece => elementsOf(folder, [piece.osm]));
-			cache.lines = strip.pieces.map((piece, n) => highway(cache.elements[n], { towards: strip.towards, at: piece.at }));
+			cache.lines = strip.pieces.map((piece, n) => highway(cache.elements[n], { towards: piece.towards || strip.towards, at: piece.at }));
 		}
 		strip.frames = lay(strip, cache.lines);
 	}
