@@ -335,6 +335,11 @@ func wild() -> Array:
 	return _place.get("wild", [])
 
 
+## Stretches of the highway known for their accidents: {"at": [x, z], "before": m} of each, to be warned of.
+func blackspots() -> Array:
+	return _place.get("blackspots", [])
+
+
 ## What grows and lives along the water (see ShoreLife). Empty where nothing does.
 func shore() -> Dictionary:
 	return _place.get("shore", {})

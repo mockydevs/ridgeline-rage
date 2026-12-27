@@ -18,7 +18,7 @@ static func of(map: RideMap) -> ParkDress:
 ## Puts everything up on a map that is in the tree. Does nothing on a place without a park or animals.
 static func put_on(map: RideMap) -> ParkDress:
 	var region := map.node as RegionMap
-	if region == null or region.park().is_empty() and region.wild().is_empty() and region.shore().is_empty():
+	if region == null or region.park().is_empty() and region.wild().is_empty() and region.shore().is_empty() and region.blackspots().is_empty():
 		return null
 	var dress := ParkDress.new()
 	dress.name = "ParkDress"
@@ -46,10 +46,14 @@ func setup(map: RideMap) -> void:
 
 func _put_up_signs(region: RegionMap, herds: Array) -> void:
 	var ground: Callable = func(x: float, z: float) -> float: return region.height_far(x, z)
+	var warned: Array = [] # [where, with an elephant, words, metres before it]
 	for herd: Dictionary in herds:
-		if not herd.has("crosses"):
-			continue
-		var middle: Vector2 = (Vector2(herd["at"][0], herd["at"][1]) + Vector2(herd["crosses"][0], herd["crosses"][1])) * 0.5
+		if herd.has("crosses"):
+			warned.append([(Vector2(herd["at"][0], herd["at"][1]) + Vector2(herd["crosses"][0], herd["crosses"][1])) * 0.5, herd["kind"] == "elephant", "", HerdSign.BEFORE])
+	for spot: Dictionary in region.blackspots():
+		warned.append([Vector2(spot["at"][0], spot["at"][1]), false, "BLACK SPOT\nSLOW DOWN", float(spot["before"])])
+	for one: Array in warned:
+		var middle: Vector2 = one[0]
 		var best := PackedVector2Array()
 		var least: float = 30.0
 		for road: Dictionary in region.roads():
@@ -63,7 +67,7 @@ func _put_up_signs(region: RegionMap, herds: Array) -> void:
 					least = at.distance_to(middle)
 					best = line
 		if not best.is_empty():
-			HerdSign.put_up(self, best, middle, herd["kind"] == "elephant", ground)
+			HerdSign.put_up(self, best, middle, one[1], ground, one[2], one[3])
 
 
 ## Who the animals and birds look out for.

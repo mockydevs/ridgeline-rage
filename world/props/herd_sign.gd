@@ -1,7 +1,7 @@
 class_name HerdSign
 extends RefCounted
-## The warning sign before a place where animals cross: a red-edged triangle on a post, with an elephant on
-## it, or a plain mark for other animals.
+## The warning sign before a place where animals cross, or before a stretch known for its accidents: a red-edged
+## triangle on a post, with an elephant on it or a plain mark, and words on a board under it where there are any.
 
 const BEFORE: float = 170.0 ## m from the crossing
 const ASIDE: float = 6.6 ## m from the middle of the road, on the left of who comes
@@ -17,7 +17,7 @@ static var _meshes: Dictionary = {}
 
 
 ## Puts one up on each side of a crossing. road: its line; ground: (x, z) -> m.
-static func put_up(under: Node3D, road: PackedVector2Array, crossing: Vector2, elephants: bool, ground: Callable) -> int:
+static func put_up(under: Node3D, road: PackedVector2Array, crossing: Vector2, elephants: bool, ground: Callable, words: String = "", before: float = BEFORE) -> int:
 	var middle: int = 0
 	for n: int in road.size():
 		if road[n].distance_squared_to(crossing) < road[middle].distance_squared_to(crossing):
@@ -26,10 +26,10 @@ static func put_up(under: Node3D, road: PackedVector2Array, crossing: Vector2, e
 	for way: int in [-1, 1]:
 		var n: int = middle
 		var gone: float = 0.0
-		while gone < BEFORE and n + way > 0 and n + way < road.size() - 1:
+		while gone < before and n + way > 0 and n + way < road.size() - 1:
 			gone += road[n].distance_to(road[n + way])
 			n += way
-		if gone < BEFORE:
+		if gone < before:
 			continue
 		var on: Vector2 = (road[n - way] - road[n]).normalized() # the way somebody drives who is coming to it
 		var at: Vector2 = road[n] + Vector2(on.y, -on.x) * ASIDE
@@ -37,9 +37,33 @@ static func put_up(under: Node3D, road: PackedVector2Array, crossing: Vector2, e
 		sign_.mesh = _mesh(elephants)
 		sign_.transform = Transform3D(Basis.looking_at(Vector3(on.x, 0.0, on.y)), Vector3(at.x, float(ground.call(at.x, at.y)), at.y))
 		sign_.visibility_range_end = 400.0
+		if words != "":
+			_board(sign_, words)
 		under.add_child(sign_)
 		up += 1
 	return up
+
+
+static func _board(sign_: MeshInstance3D, words: String) -> void:
+	var board := MeshInstance3D.new()
+	var plate := BoxMesh.new()
+	plate.size = Vector3(1.3, 0.56, 0.02)
+	var look := StandardMaterial3D.new()
+	look.albedo_color = Color(0.86, 0.62, 0.05)
+	look.roughness = 0.6
+	plate.material = look
+	board.mesh = plate
+	board.position = Vector3(0.0, HIGH - 0.66, 0.0)
+	sign_.add_child(board)
+	var text := Label3D.new()
+	text.text = words
+	text.font_size = 96
+	text.pixel_size = 0.0019
+	text.modulate = Color(0.03, 0.03, 0.03)
+	text.outline_size = 0
+	text.shaded = true
+	text.position = Vector3(0.0, HIGH - 0.66, 0.013)
+	sign_.add_child(text)
 
 
 ## The face looks towards +z, back to who comes along -z.
