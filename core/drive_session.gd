@@ -39,6 +39,7 @@ const REACH: float = 4.0 ## m from the side of the car at which one can get in
 const CONTROLS: String = "F1: all controls   V: view   M / D-pad right: map   F / LB: get out   L: lights   H: horn   Esc / Start: pause"
 const FOOT_CONTROLS: String = "W A S D: walk   Shift / A: run   Mouse / right stick: look round   M / D-pad right: map   F / LB: get in   Backspace / Back: back to the car   Esc / Start: pause"
 const LION: float = 17.0 ## m/s of a vehicle that would do as much harm as a lion's pounce
+const SHORTER: float = 300.0 ## m less to drive for which a car that sets off is turned round first
 const EDGE_WARNING_S: float = 6.0 ## s before the map's edge at which it is announced
 const EDGE_HINT: String = "The map ends ahead: turn round"
 const TURNED_ROUND: String = "The map ends here: you have been turned round"
@@ -86,6 +87,7 @@ var _swing: float = 0.0 ## rad the view has swung round to look back
 var _bend: float = 0.0
 var _height: float = 0.0
 var _went: Vector3 = Vector3.FORWARD ## the way it last drove
+var _put := Transform3D.IDENTITY ## where the car was last put down
 var way_ahead: bool = false ## the road leads on to another place: no warning of the map's edge
 var _stuck: float = 0.0
 var _rolled: float = 0.0
@@ -277,11 +279,32 @@ func arrive(at: Vector3, heading: Vector3) -> void:
 		town.gather(at)
 
 
+## Whoever sets off from where the car was put waits there facing the way they go: the car changes to the
+## other side of the road when the route is much shorter from there. Not once it has been driven.
+func face_shorter(guided: RouteGuidance) -> bool:
+	if traffic == null or not guided.has_route() or car.linear_velocity.length() > 1.0 \
+			or car.global_position.distance_to(_put.origin) > 3.0:
+		return false
+	var way: Vector3 = _car_forward()
+	for found: Dictionary in traffic.net.near(car.global_position, 9.0):
+		var lane: RoadNet.Lane = traffic.net.lanes[found["lane"]]
+		var heading: Vector3 = lane.heading(found["s"])
+		var at: Vector3 = lane.point(found["s"])
+		if lane.node >= 0 or heading.dot(way) > -0.8 or not _free(at, heading):
+			continue
+		var other: Route = guided.finder.find_route(at, heading, guided.destination, Vector3.ZERO, guided.mode)
+		if other.valid and other.length + SHORTER < guided.route.length:
+			arrive(at, heading)
+			return true
+	return false
+
+
 func _keep_best(_gained: int) -> void:
 	profile.best_run = maxi(profile.best_run, points.best)
 
 
 func _place(pose: Transform3D) -> void:
+	_put = pose
 	if points != null:
 		points.forget()
 	car.place(pose)
