@@ -22,6 +22,7 @@ const CUT_SEEN: float = 150.0 ## m before such a crossing at which it is looked 
 const LET_ACROSS: float = 15.0 ## s after which the highway lets somebody across
 const CUT_BACK: float = 7.0 ## m a side road waits short of the middle of the highway lane it crosses
 const CUT_CLEAR: float = 4.0 ## m short of such a crossing at which somebody waits who may not stand on it
+const DEADLOCK: float = 8.0 ## s that two have stood before one of them gives up its turn
 const STOP_BACK: float = 3.5 ## m a driver waits short of a junction, clear of anyone swinging through it
 const NEAR: float = 90.0 ## m from anybody within which a vehicle moves often
 const NEAR_STEP: float = 0.016 ## s between its moves; one with a body moves every step
@@ -1221,8 +1222,8 @@ func _request(v: TrafficVehicle, k: int) -> bool:
 	if not net.town and _player_first(v, first, _way_to(v, first)):
 		return false
 	for link: RoadNet.Lane in chain:
-		for entry: Array in _holds.get_or_add(link.node, []):
-			if entry[0] != v and entry[1] != link.id and link.conflicts.has(entry[1]):
+		for entry: Array in (_holds.get_or_add(link.node, []) as Array).duplicate():
+			if entry[0] != v and entry[1] != link.id and link.conflicts.has(entry[1]) and not _gives_up(entry[0], entry[1], v):
 				return false
 	# First come, first served, or the highway would never let the side road in. But whoever stands in a junction
 	# already is let out of it; a town, where they look for another way instead, goes strictly by turns.
@@ -1317,6 +1318,17 @@ func _hold(v: TrafficVehicle, connector: RoadNet.Lane) -> void:
 	if not v.holds.has(connector.id):
 		_holds.get_or_add(connector.node, []).append([v, connector.id])
 		v.holds.append(connector.id)
+
+
+## Two who stand and wait for each other: one inside a junction, the other with its turn for the next one, which it
+## has not reached. That turn goes to the one inside; the other asks for it again.
+func _gives_up(other: TrafficVehicle, lane_id: int, inside: TrafficVehicle) -> bool:
+	if net.town or net.lanes[inside.route[0]].node < 0 or inside.standing < DEADLOCK or other.standing < DEADLOCK \
+			or other.down >= 0.0 or other.route[0] == lane_id or other.past.has(lane_id) or not other.holds.has(lane_id):
+		return false
+	other.holds.erase(lane_id)
+	_release(other, lane_id)
+	return true
 
 
 ## Whether there is no room to wait on a lane between two junctions. In the country that depends on who asks: a
@@ -1470,12 +1482,15 @@ func _bike_coming(crossing: RoadNet.Crossing) -> bool:
 	return false
 
 
-## How far on a driver halts next: at a stage by the lane if one comes, else `anywhere`.
-func _to_a_stage(v: TrafficVehicle, anywhere: float) -> float:
-	for s: float in net.lanes[v.route[0]].halts:
-		if s - v.s > 60.0 and s - v.s < 900.0:
-			return s - v.s
-	return anywhere
+## How far it is to the next stage on the way of a driver who can still brake for it, INF without one.
+func _to_a_stage(v: TrafficVehicle) -> float:
+	var before: float = -v.s
+	for id: int in v.route:
+		for s: float in net.lanes[id].halts:
+			if before + s > maxf(v.speed * v.speed / 4.0, 3.0):
+				return before + s
+		before += net.lanes[id].length
+	return INF
 
 
 ## Matatus and minibuses pull in for passengers now and then.
@@ -1488,7 +1503,7 @@ func _passengers(v: TrafficVehicle, wanted: float, since: float) -> float:
 		if v.stopping <= 0.0:
 			v.stopping = 0.0
 			v.lateral_target = v.home
-			v.stop_at = _to_a_stage(v, _rng.randf_range(250.0, 800.0))
+			v.stop_at = _rng.randf_range(250.0, 800.0)
 			return INF
 		return -v.kind.brake
 	if v.stop_at < 0.0:
@@ -1496,9 +1511,17 @@ func _passengers(v: TrafficVehicle, wanted: float, since: float) -> float:
 	if net.lanes[v.route[0]].rank > 0 or v.leaving >= 0:
 		v.stop_at = maxf(v.stop_at, 60.0) # not before it is at the verge
 		return INF
-	if v.stop_at > maxf(35.0, v.speed * v.speed / 3.0 + 10.0) or v.passing_left > 0.0:
+	var soon: float = maxf(35.0, v.speed * v.speed / 3.0 + 10.0)
+	if v.stop_at > soon or v.passing_left > 0.0:
 		return INF
 	var lane: RoadNet.Lane = net.lanes[v.route[0]]
+	var staged: bool = net.has_stages and lane.kind == &"trunk" and v.kind.group != &"boda"
+	if staged and not v.pulls_in:
+		# Where a highway has stages, nobody stops for passengers anywhere else beside it.
+		v.stop_at = minf(_to_a_stage(v), soon + 60.0)
+		if v.stop_at > soon:
+			return INF
+	v.pulls_in = false
 	# Not in a junction, on a crossing or in a bend; a little further on will do.
 	if lane.node >= 0 or v.s < 25.0 or lane.length - v.s < v.stop_at + 25.0 or lane.radius_at(v.s + v.stop_at) < 60.0 \
 			or lane.crossings.any(func(c: RoadNet.Crossing) -> bool: return absf(c.s - v.s - v.stop_at) < 25.0) \
@@ -1513,11 +1536,13 @@ func _passengers(v: TrafficVehicle, wanted: float, since: float) -> float:
 		v.stop_at = 60.0
 		return INF
 	v.signal_pull = -1
+	v.pulls_in = true
 	v.lateral_target = -1.1 if lane.kind == &"trunk" else -0.8
 	if v.kind.group == &"boda":
 		# Right off onto the shoulder: a trailer going by cuts in.
 		v.lateral_target = BODA_ASIDE.get(lane.kind, -1.1) - 0.5
-	if v.stop_at < 2.0 and v.speed < 0.6:
+	if v.speed < 0.6 and v.stop_at < (16.0 if staged else 2.0): # or behind another one at the stage
+		v.pulls_in = false
 		v.stopping = _rng.randf_range(5.0, 11.0)
 		v.stop_at = -1.0
 		return -v.kind.brake

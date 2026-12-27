@@ -134,3 +134,43 @@ func test_the_highway_goes_over_a_small_road_on_its_bridge() -> void:
 	check(high > 6.6, "never on the bridge: %.1f m" % high)
 	check(low < 0.1, "the car below was lifted %.1f m" % low)
 	rig.close()
+
+
+func test_a_matatu_halts_at_the_stage_and_nowhere_else() -> void:
+	var road: Dictionary = _wide([0.0, 0.0], [1600.0, 0.0])
+	road["footbridges"] = [[900.0, 0.0]]
+	var rig := TrafficRig.new(self, [road])
+	check(rig.traffic.net.has_stages, "no stages")
+	var there: Dictionary = rig.lane_at(60.0, -11.5, Vector3.RIGHT)
+	var matatu: TrafficVehicle = rig.traffic.spawn(&"matatu", there["lane"], there["s"], 12.0)
+	matatu.stop_at = 150.0
+	var walker: Node3D = rig.bike(Vector3(60.0, 0.0, 40.0))
+	var halts: PackedFloat32Array = []
+	var before: float = 0.0
+	for step: int in 9000:
+		rig.traffic.step(DT)
+		walker.global_position = matatu.position + Vector3(0.0, 0.0, 40.0)
+		if matatu.stopping > 0.0 and before <= 0.0:
+			halts.append(matatu.position.x)
+		before = matatu.stopping
+		if matatu.position.x > 1300.0:
+			break
+	check(halts.size() == 1 and absf(halts[0] - (900.0 - FootBridges.STAGE)) < 5.0, "halted at %s" % halts)
+	rig.close()
+
+
+func test_who_waits_outside_gives_its_turn_to_who_stands_in_a_junction() -> void:
+	var rig := TrafficRig.new(self, [TrafficRig.road("tertiary", [[-300.0, 0.0], [300.0, 0.0]]), TrafficRig.road("tertiary", [[0.0, -300.0], [0.0, 0.0]])])
+	var net: RoadNet = rig.traffic.net
+	var link: RoadNet.Lane = net.lanes.filter(func(l: RoadNet.Lane) -> bool: return l.node >= 0 and not l.conflicts.is_empty())[0]
+	var into: Array = net.lanes.filter(func(l: RoadNet.Lane) -> bool: return l.node < 0 and not l.next.is_empty())
+	var outside: TrafficVehicle = rig.traffic.spawn(&"saloon", into[0].id, 50.0, 0.0)
+	var inside: TrafficVehicle = rig.traffic.spawn(&"boda", into[1].id, 50.0, 0.0)
+	inside.route = PackedInt32Array([link.id])
+	rig.traffic._hold(outside, link)
+	inside.standing = 20.0
+	check(not rig.traffic._gives_up(outside, link.id, inside), "gave up its turn without having stood")
+	outside.standing = 20.0
+	check(rig.traffic._gives_up(outside, link.id, inside), "keeps a turn it cannot use")
+	check(not outside.holds.has(link.id) and not rig.traffic._holds[link.node].any(func(e: Array) -> bool: return e[0] == outside), "its turn is still noted")
+	rig.close()

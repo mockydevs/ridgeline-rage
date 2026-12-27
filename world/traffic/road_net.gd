@@ -100,6 +100,7 @@ var node_degrees: PackedInt32Array = PackedInt32Array()
 var pieces: Array[Dictionary] = []
 var sharpest: float = -0.5 ## cosine of the sharpest turn at a fork that is made at all
 var town: bool = false ## streets of a town rather than roads of the country
+var has_stages: bool = false ## whether there are stages by a highway
 var _height: Callable
 var _cells: Dictionary = {} # Vector2i -> PackedInt32Array of lane id << 16 | point
 
@@ -418,6 +419,7 @@ func _make_carriageways(kind: StringName, centre: PackedVector2Array, entry: Arr
 					var s: float = lane.length * near / maxi(lane.points.size() - 1, 1)
 					if s > FootBridges.STAGE and lane.point(s).distance_to(Vector3(beside.x, lane.point(s).y, beside.y)) < absf(offset) + 3.0:
 						lane.halts.append(s - FootBridges.STAGE)
+						has_stages = true
 			lane.raised = not (entry[7] as Array).is_empty() and Array(lane.points).any(func(p: Vector3) -> bool: return p.y > float(ground.call(p)) + 1.0)
 			if rank > 0:
 				lane.outer = lane.id - 1

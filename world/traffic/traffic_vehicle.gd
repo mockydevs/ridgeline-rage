@@ -64,6 +64,7 @@ var hazards: bool = false ## both blink: heavy, and crawling up a hill
 var signal_pull: int = 0 ## for pulling in or out and passing
 var signal_turn: int = 0 ## for the turn coming at a junction
 var stop_at: float = -1.0 ## m of travel to the next halt for passengers
+var pulls_in: bool = false ## on its way to the roadside for that halt
 var stopping: float = 0.0 ## s left at the roadside
 var holds: Array[int] = [] ## connector lanes reserved
 var asked_at: float = -1.0
