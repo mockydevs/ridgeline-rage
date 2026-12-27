@@ -73,10 +73,6 @@ const WAYS: Dictionary = {
 		"road": "The highway to Nakuru and Salgaa", "km": 93},
 	&"salgaa_north": {"from": &"salgaa", "end": Vector2(0.0, -2046.3), "to": &"naivasha", "by": &"naivasha_nakuru",
 		"road": "The highway to Nakuru and Naivasha", "km": 93},
-	&"salgaa_south": {"from": &"salgaa", "end": Vector2(-1.2, 2047.2), "to": &"kisumu", "by": &"kisumu_kericho",
-		"road": "The highway to Kericho and Kisumu", "km": 160},
-	&"kisumu_kericho": {"from": &"kisumu", "end": Vector2(1024.0, 371.0), "in": [Vector2(947.5, 293.0), Vector2(924.4, 265.0)], "led": true, "to": &"salgaa", "by": &"salgaa_south",
-		"road": "The road to Kericho and Salgaa", "km": 160},
 	&"nairobi_park_thika": {"from": &"nairobi_park", "end": Vector2(2047.0, -596.0), "inward": 70.0, "led": true, "to": &"meru_nithi", "by": &"nithi_south",
 		"road": "The highway to Thika, Embu and Meru", "km": 175},
 	&"nithi_south": {"from": &"meru_nithi", "end": Vector2(-703.0, 4095.5), "to": &"nairobi_park", "by": &"nairobi_park_thika",
@@ -93,6 +89,14 @@ const WAYS: Dictionary = {
 		"road": "The road down to Lake Magadi", "km": 85},
 	&"magadi_north": {"from": &"magadi", "end": Vector2(1602.9, -2046.5), "to": &"ngong_hills", "by": &"ngong_west",
 		"road": "The road up to the Ngong Hills", "km": 85},
+	&"salgaa_south": {"from": &"salgaa", "end": Vector2(-1.2, 2047.2), "to": &"kericho", "by": &"kericho_north",
+		"road": "The highway to Kericho and Kisumu", "km": 78},
+	&"kericho_north": {"from": &"kericho", "end": Vector2(-1109.2, -3071.8), "to": &"salgaa", "by": &"salgaa_south",
+		"road": "The highway to Salgaa and Nakuru", "km": 78},
+	&"kericho_south": {"from": &"kericho", "end": Vector2(-1033.5, 3070.8), "to": &"kisumu", "by": &"kisumu_kericho",
+		"road": "The highway to Kisumu", "km": 82},
+	&"kisumu_kericho": {"from": &"kisumu", "end": Vector2(1024.0, 371.0), "in": [Vector2(947.5, 293.0), Vector2(924.4, 265.0)], "led": true, "to": &"kericho", "by": &"kericho_south",
+		"road": "The road to Kericho and Salgaa", "km": 82},
 	# A dual carriageway: one comes in on the other side of it, from the first point of "in" towards the second.
 	&"kisumu_road": {"from": &"kisumu", "end": Vector2(1024.0, 371.0), "in": [Vector2(947.5, 293.0), Vector2(924.4, 265.0)], "to": &"mai_mahiu_town", "by": &"mai_mahiu_town_west",
 		"road": "The road to Narok and Mai Mahiu", "km": 290},
@@ -107,6 +111,7 @@ const TITLES: Dictionary = {&"mai_mahiu": "Mai Mahiu", &"mai_mahiu_town": "Mai M
 	&"mombasa": "Mariakani and Mombasa",
 	&"ngong_hills": "Ngong Hills",
 	&"magadi": "Lake Magadi",
+	&"kericho": "Kericho",
 	&"kisumu": "Kisumu",
 	&"homa_bay": "Homa Bay", &"mbita": "Mbita"}
 
@@ -121,9 +126,10 @@ const WHERE: Dictionary = {&"mai_mahiu": Vector2(36.62, -0.985), &"mai_mahiu_tow
 	&"mombasa": Vector2(39.6, -4.02),
 	&"ngong_hills": Vector2(36.64, -1.41),
 	&"magadi": Vector2(36.28, -1.88),
+	&"kericho": Vector2(35.28, -0.37),
 	&"kisumu": Vector2(34.75, -0.10), &"homa_bay": Vector2(34.46, -0.52), &"mbita": Vector2(34.21, -0.42)}
 ## Places still being made: shown on the map of the country, but nobody can go there yet.
-const COMING: Dictionary = {"Karura": Vector2(36.83, -1.24), "Kericho": Vector2(35.28, -0.37)}
+const COMING: Dictionary = {"Karura": Vector2(36.83, -1.24)}
 ## Where a journey to a place ends, x and z on its map; elsewhere at the start of its trail.
 const GOALS: Dictionary = {&"magadi": Vector2(-934.7, 1148.8), &"mombasa": Vector2(571.8, 4800.8), &"meru_nithi": Vector2(-4.5, -1650.2), &"salgaa": Vector2(-76.3, -419.0), &"athi_river": Vector2(46.1, -898.7), &"voi_taru": Vector2(-659.0, -5350.0), &"kibwezi_tsavo": Vector2(-277.0, 4980.0), &"salama_emali": Vector2(560.0, 4300.0), &"mai_mahiu_town": Vector2(1200.0, -190.0), &"longonot": Vector2(-1010.0, -690.0), &"naivasha": Vector2(-1130.0, -760.0)}
 const HARBOUR: StringName = &"kisumu" ## where the boats to the places without a road leave

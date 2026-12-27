@@ -28,6 +28,12 @@ const ROCK_STEP: float = 10.0
 const GRASS_STEP: float = 0.9
 const VERGE_STEP: float = 0.62
 const GROUND_STEP: float = 1.55
+## Tea: how its rows lie, m between two rows and from bush to bush, and how they bend.
+const TEA_TURN: float = 0.45
+const TEA_ROW: float = 1.75
+const TEA_ALONG: float = 2.6
+const TEA_BEND: float = 9.0
+const TEA_WAVE: float = 0.024
 const LINE_CELL: float = 8.0
 const LINE_REACH: float = 8.0
 const LOW_CELL: float = 2.0
@@ -63,6 +69,7 @@ var clearings := PackedVector3Array()
 ## Ground where animals lie: x, z and radius. Grass is short and thin in the middle and as everywhere at
 ## the rim; nothing that hides them grows there. Set through PlantStreamer.wear_ground.
 var worn := PackedVector3Array()
+var _tea: Dictionary = {} ## the fields of tea, if any grows here: see _in_tea
 var _dry_above: float = -INF ## m: nothing of the land grows lower than this, in the lake
 var _species: FastNoiseLite = FastNoiseLite.new()
 var _patches: FastNoiseLite = FastNoiseLite.new()
@@ -82,6 +89,7 @@ func setup(data: Dictionary) -> void:
 	_half_deep = _deep >> 1
 	_rules = data["rules"]
 	_seed = int(_rules.get("seed", 1))
+	_tea = _rules.get("tea", {})
 	_dry_above = float((_rules.get("shore", {}) as Dictionary).get("water", -INF)) + 0.1
 	var ids: Array = data["surfaces"]
 	for slot: int in ids.size():
@@ -302,6 +310,8 @@ func big_tile(tile: Vector2i) -> Dictionary:
 	_trees(out)
 	_thicket(out)
 	_boulders(out)
+	if not _tea.is_empty():
+		_tea_rows(out)
 	return out.result()
 
 
@@ -462,6 +472,33 @@ func _hollow(x: float, z: float) -> float:
 	return (_heights[i + 8] + _heights[i - 8] + _heights[i + 8 * _size] + _heights[i - 8 * _size]) * 0.25 - _heights[i]
 
 
+## Where x, z lies among the tea, whose rows run along the first number; they bend a little, as rows on a hill do.
+func _tea_at(x: float, z: float) -> Vector2:
+	var at: Vector2 = Vector2(x, z).rotated(TEA_TURN)
+	return Vector2(at.x, at.y + TEA_BEND * sin(at.x * TEA_WAVE))
+
+
+## Whether tea grows there. The rules' "tea": {kinds, tints, share: of the fields that are tea, field: m from one to
+## the next, lane: m the pickers have between two, slope_deg: none grows on steeper ground, away: [[x, z, r]] where it
+## keeps out of a town}.
+func _in_tea(x: float, z: float) -> bool:
+	if _tea.is_empty():
+		return false
+	var at: Vector2 = _tea_at(x, z)
+	var field: float = _tea["field"]
+	var cell: Vector2i = Vector2i((at / field).floor())
+	if posmod(hash(Vector3i(cell.x, cell.y, _seed)), 1000) >= float(_tea["share"]) * 1000.0:
+		return false
+	var inside: Vector2 = at - Vector2(cell) * field
+	var lane: float = float(_tea["lane"]) * 0.5
+	if minf(minf(inside.x, inside.y), minf(field - inside.x, field - inside.y)) < lane:
+		return false
+	for town: Array in _tea["away"]:
+		if Vector2(x - town[0], z - town[1]).length_squared() < float(town[2]) * float(town[2]):
+			return false
+	return _slope(x, z) < float(_tea["slope_deg"])
+
+
 static func _colour(list: Array) -> Color:
 	return Color(list[0], list[1], list[2])
 
@@ -519,12 +556,38 @@ func _trees(out: _Tile) -> void:
 				var hollow: float = _hollow(x, z)
 				chance *= clampf(0.9 + hollow * 0.6, 0.15, 1.8) * smoothstep(0.1, 0.5, _thickness(x, z))
 				tint = _colour(greens[rng.randi_range(0, greens.size() - 1)])
-			if roll > chance or _rockiness(x, z, slope) > 0.7 or is_low(x, z):
+			if roll > chance or _rockiness(x, z, slope) > 0.7 or is_low(x, z) or pick > 0.12 and _in_tea(x, z):
 				continue
 			var kind: int = _index[_weighted(table, rng.randf())]
 			if not _solid_room(x, z, _solid[kind] * size) or clearance(x, z) < 2.2:
 				continue
 			out.add(kind, TREE, x, y - 0.03, z, Vector2(size, size), rng.randf() * TAU, 0.0, tint)
+
+
+## Tea in rows, each bush touching the next.
+func _tea_rows(out: _Tile) -> void:
+	var kinds: Array = _tea["kinds"]
+	var tints: Array = _tea["tints"]
+	var box := Rect2(out.area.position.rotated(TEA_TURN), Vector2.ZERO)
+	for corner: Vector2 in [Vector2(out.area.end.x, out.area.position.y), Vector2(out.area.position.x, out.area.end.y), out.area.end]:
+		box = box.expand(corner.rotated(TEA_TURN))
+	box = box.grow_individual(TEA_ALONG, TEA_BEND + TEA_ROW, TEA_ALONG, TEA_BEND + TEA_ROW)
+	for column: int in range(floori(box.position.x / TEA_ALONG), ceili(box.end.x / TEA_ALONG)):
+		var along: float = column * TEA_ALONG
+		var bend: float = TEA_BEND * sin(along * TEA_WAVE)
+		var yaw: float = TEA_TURN + atan(TEA_BEND * TEA_WAVE * cos(along * TEA_WAVE))
+		for row: int in range(floori(box.position.y / TEA_ROW), ceili(box.end.y / TEA_ROW)):
+			var at: Vector2 = Vector2(along, row * TEA_ROW - bend).rotated(-TEA_TURN)
+			if not out.area.has_point(at) or not _in_tea(at.x, at.y) or clearance(at.x, at.y) < 2.0:
+				continue
+			out.seed_cell(column, row, 7)
+			var size: float = out.rng.randf_range(0.94, 1.06)
+			var kind: int = _index[StringName(kinds[out.rng.randi_range(0, kinds.size() - 1)])]
+			# One field is plucked today, the next one next week: each has its own green.
+			var field: Vector2i = Vector2i((_tea_at(at.x, at.y) / float(_tea["field"])).floor())
+			var tint: Color = _colour(tints[posmod(hash(Vector2i(field.y, field.x)), tints.size())])
+			out.add(kind, SHRUB, at.x, height_at(at.x, at.y) - 0.03, at.y, Vector2(size, size),
+					yaw + (PI if out.rng.randf() < 0.5 else 0.0), 0.8, tint)
 
 
 func _thicket(out: _Tile) -> void:
@@ -547,7 +610,7 @@ func _thicket(out: _Tile) -> void:
 			if thick < 0.04:
 				continue
 			var clear: float = clearance(x, z)
-			if clear < 0.35:
+			if clear < 0.35 or _in_tea(x, z):
 				continue
 			var y: float = height_at(x, z)
 			var slope: float = _slope(x, z)
@@ -625,7 +688,7 @@ func _boulders(out: _Tile) -> void:
 				chance = loose
 			elif _hollow(cx, cz) < -0.5:
 				chance += 0.15
-			if roll > chance:
+			if roll > chance or _in_tea(cx, cz):
 				continue
 			for i: int in rng.randi_range(2, 6):
 				var x: float = cx + rng.randf_range(-4.5, 4.5)
@@ -660,7 +723,7 @@ func _grass(out: _Tile) -> void:
 			out.seed_cell(column, row, 4)
 			var x: float = (column + rng.randf()) * GRASS_STEP
 			var z: float = (row + rng.randf()) * GRASS_STEP
-			if not out.area.has_point(Vector2(x, z)) or clearance(x, z) < 0.3:
+			if not out.area.has_point(Vector2(x, z)) or clearance(x, z) < 0.3 or _in_tea(x, z):
 				continue
 			var thick: float = _thickness(x, z)
 			var y: float = height_at(x, z)
@@ -738,7 +801,7 @@ func _ground_cover(out: _Tile) -> void:
 			if not out.area.has_point(Vector2(x, z)):
 				continue
 			var roll: float = rng.randf()
-			if roll > clampf(0.45 + _patches.get_noise_2d(x, z), 0.05, 0.8) or clearance(x, z) < 0.8:
+			if roll > clampf(0.45 + _patches.get_noise_2d(x, z), 0.05, 0.8) or clearance(x, z) < 0.8 or _in_tea(x, z):
 				continue
 			var y: float = height_at(x, z)
 			if _floorness(y, _slope(x, z)) < 0.5 and _bush(x, z) > 0.75:

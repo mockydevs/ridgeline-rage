@@ -2,7 +2,7 @@ extends TestCase
 ## Every place in world/places passes the same checks. One map of each is shared by all tests.
 
 const BYTES: int = 9_000_000 ## for every 4 km of its length; a town has many roads, and each is kept to the metre
-const APPROVED: Array[StringName] = [&"hells_gate", &"nairobi_park", &"mai_mahiu_town", &"longonot", &"naivasha", &"salama_emali", &"kibwezi_tsavo", &"voi_taru", &"athi_river", &"salgaa", &"meru_nithi", &"mombasa", &"ngong_hills", &"magadi"] ## judged by its pictures, so on the start screen
+const APPROVED: Array[StringName] = [&"hells_gate", &"nairobi_park", &"mai_mahiu_town", &"longonot", &"naivasha", &"salama_emali", &"kibwezi_tsavo", &"voi_taru", &"athi_river", &"salgaa", &"meru_nithi", &"mombasa", &"ngong_hills", &"magadi", &"kericho"] ## judged by its pictures, so on the start screen
 ## Flat survey posts read straight from the SRTM tile, not through the bake (x, metres above sea level, z).
 const SURVEY: Dictionary = {
 	&"hells_gate": [
@@ -51,9 +51,12 @@ const SURVEY: Dictionary = {
 	&"magadi": [
 		Vector3(1200.2, 627, -79.5), Vector3(-1768.3, 609, 1303.5), Vector3(-1119.0, 609, -1554.6), Vector3(1849.5, 707, 1856.7), Vector3(1756.8, 670, -1831.2), Vector3(-5.8, 610, 1672.3), Vector3(-933.4, 611, 12.7), Vector3(87.0, 609, -909.2),
 	],
+	&"kericho": [
+		Vector3(516.7, 1997, -1182.1), Vector3(-1386.4, 2020, 2890.3), Vector3(1881.9, 1975, 2292.7), Vector3(-1896.2, 2026, -1907.5), Vector3(-1869.9, 2026, 520.1), Vector3(177.3, 1969, 1291.4), Vector3(1855.6, 1975, -134.8), Vector3(-411.3, 2024, -2654.9),
+	],
 }
 const CENTRES: Dictionary = {&"hells_gate": Vector2(-0.92307, 36.32011), &"nairobi_park": Vector2(-1.35983, 36.84147),
-	&"mai_mahiu_town": Vector2(-0.98394, 36.574655), &"longonot": Vector2(-0.895, 36.484), &"naivasha": Vector2(-0.757, 36.437), &"salama_emali": Vector2(-2.02089, 37.37953), &"kibwezi_tsavo": Vector2(-2.6924, 38.16546), &"voi_taru": Vector2(-3.55793, 38.75012), &"athi_river": Vector2(-1.44254, 36.98399), &"salgaa": Vector2(-0.20688, 35.84898), &"meru_nithi": Vector2(0.02656, 37.6608), &"mombasa": Vector2(-4.03048, 39.65114), &"ngong_hills": Vector2(-1.4453, 36.6497), &"magadi": Vector2(-1.891, 36.297)} ## latitude, longitude
+	&"mai_mahiu_town": Vector2(-0.98394, 36.574655), &"longonot": Vector2(-0.895, 36.484), &"naivasha": Vector2(-0.757, 36.437), &"salama_emali": Vector2(-2.02089, 37.37953), &"kibwezi_tsavo": Vector2(-2.6924, 38.16546), &"voi_taru": Vector2(-3.55793, 38.75012), &"athi_river": Vector2(-1.44254, 36.98399), &"salgaa": Vector2(-0.20688, 35.84898), &"meru_nithi": Vector2(0.02656, 37.6608), &"mombasa": Vector2(-4.03048, 39.65114), &"ngong_hills": Vector2(-1.4453, 36.6497), &"magadi": Vector2(-1.891, 36.297), &"kericho": Vector2(-0.36515, 35.27088)} ## latitude, longitude
 ## Somewhere the ground beside the trail must stand as a cliff: metres of climb within 330 m.
 const WALLS: Dictionary = {&"hells_gate": [[&"narrows", 110.0], [&"red_walls", 140.0]]}
 
@@ -307,7 +310,7 @@ func test_water_stays_in_the_dams() -> void:
 
 ## Houses stand clear of whatever wheels use and out of the water, and a car cannot drive through one.
 func test_houses_stand_beside_the_roads() -> void:
-	for id: StringName in [&"mai_mahiu_town", &"longonot", &"naivasha", &"mombasa", &"salgaa", &"voi_taru", &"kibwezi_tsavo", &"salama_emali"]:
+	for id: StringName in [&"mai_mahiu_town", &"longonot", &"naivasha", &"kericho", &"mombasa", &"salgaa", &"voi_taru", &"kibwezi_tsavo", &"salama_emali"]:
 		var map: RegionMap = await _map(id)
 		var made: RegionHouses = map.get_node("Houses")
 		check(made.houses.size() == map.houses().size() and made.houses.size() > 800, "%s: %d houses" % [id, made.houses.size()])
@@ -362,7 +365,7 @@ func test_the_town_meets_the_escarpment() -> void:
 
 
 func test_traffic_on_the_new_roads() -> void:
-	for id: StringName in [&"mai_mahiu_town", &"longonot", &"naivasha", &"mombasa", &"salgaa", &"voi_taru", &"kibwezi_tsavo", &"salama_emali"]:
+	for id: StringName in [&"mai_mahiu_town", &"longonot", &"naivasha", &"kericho", &"mombasa", &"salgaa", &"voi_taru", &"kibwezi_tsavo", &"salama_emali"]:
 		var traffic: Traffic = Traffic.for_map(RideMap.new(id, await _map(id)), 0.0)
 		check(traffic != null, "%s has traffic" % id)
 		if traffic != null:

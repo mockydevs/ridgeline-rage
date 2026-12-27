@@ -6,6 +6,7 @@
 // apart for one file, { towards: [x, z] of the way the road goes, pieces: [{ osm: file, ... }] }.
 // pieces: [{ at: [lat, lon], from, to, lift }];
 // at: a place on the highway that is to lie in the middle of the piece; from and to: z in metres on the map;
+// aside: metres the piece is moved over, east on the map, where a great bend would leave it at one side;
 // rail: false where its railway is not to be followed;
 // lift: metres its ground is raised, so that a short link need not fall as far as the long real road does.
 // rail: { before, after }, points [x, z] that the railway passes north and south of its real tracks, or false.
@@ -67,7 +68,8 @@ function lay(strip, lines) {
 		while (a > 0 && far(line[a], line[i]) < long / 2) a--;
 		while (b < line.length - 1 && far(line[b], line[i]) < long / 2) b++;
 		const dx = line[b][0] - line[a][0], dz = line[b][1] - line[a][1], l = Math.hypot(dx, dz);
-		return { ...piece, cos: dz / l, sin: dx / l, x: (line[a][0] + line[b][0]) / 2, z: (line[a][1] + line[b][1]) / 2, mid, i };
+		const aside = piece.aside || 0;
+		return { ...piece, cos: dz / l, sin: dx / l, x: (line[a][0] + line[b][0]) / 2 + aside * dz / l, z: (line[a][1] + line[b][1]) / 2 - aside * dx / l, mid, i };
 	});
 }
 const toReal = (f, x, z) => [f.x + x * f.cos + (z - f.mid) * f.sin, f.z - x * f.sin + (z - f.mid) * f.cos];
