@@ -43,6 +43,8 @@ const CREEPS: float = 4.0 ## m/s meanwhile
 const SWERVE: float = 0.8 ## m towards the verge at most, to clear somebody without stopping
 const COLOURS: int = 8
 const OVER_HITCH: float = 1.2 ## m of trailer ahead of its hitch
+const HERD_ID: int = -1000000 ## of a Block that stands for an animal
+const HERD_WIDE: float = 15.0 ## m from an animal on the road to the middle of the lanes it closes
 const LAYER: int = 2 ## the bikes' layer, which they and thrown riders collide with
 const WARN: float = 140.0 ## m before a road that a racer is told of it
 const TURN_WARN: float = 45.0 ## m before a junction that a turn is signalled
@@ -54,6 +56,8 @@ const BODA_ASIDE: Dictionary = {&"trunk": -2.0, &"tertiary": -1.5, &"unclassifie
 		&"high_street": -1.4, &"street": -0.9, &"alley": -0.5}
 const BODA_LET_BY: float = 35.0 ## m behind within which something faster is let by
 const PATIENCE: float = 8.0 ## s a driver in a town waits before looking for another way
+const LEANS: float = 1.5 ## m/s between a vehicle and who touches it from behind below which that is no new knock
+const TOUCHED: float = 0.5 ## s after the last touch at which the next is a new one
 const KNOCK: float = 2.5 ## m/s of difference at which a bike knocks a boda over
 
 ## How full the roads are, for the player to choose: times DENSITY.
@@ -92,6 +96,7 @@ var _staged: bool = false
 var _stage_search: BodaStages.Search ## going on in a town that is new
 var _town: StringName = &"" ## id of the CityMap, or empty
 var edge: float = BodaStages.EDGE ## m from the middle of the map within which bodas wait
+var edge_south: float = 0.0 ## the same from north to south, where that is further
 var stages: Array[Dictionary] = [] ## where bodas wait: BodaStages.places
 var trails: Array[PackedVector3Array] = [] ## racing lines, which no stage comes near
 var net: RoadNet = RoadNet.new()
@@ -105,12 +110,14 @@ var _rng := RandomNumberGenerator.new()
 var _taxi := RandomNumberGenerator.new() ## which arrivals are bodas: apart, so the rest are as they were
 var _bikes: Array[Node3D] = []
 var standing: PackedVector3Array = [] ## where people lie or stand in the road; nobody drives into them
+var wildlife: ParkLife ## whose animals the traffic lets across, or null
 var _ragdolls: Array[Node3D] = []
 var _was: Dictionary = {} # bike instance id -> where it was last step
 var _occupants: Array[Array] = [] # by lane: the vehicles with any part on it
 var _blocks: Dictionary = {} # lane -> Array of Block: bikes and fallen riders
 var _holds: Dictionary = {} # junction -> Array of [vehicle, connector]
-var _queues: Dictionary = {} # junction -> Array of [vehicle, connector]
+var _queues: Dictionary = {} # junction -> Array of [vehicle, connector, last connector, number]
+var _asked: int = 0 ## numbers given out at the junctions: the lower goes first
 var _sirens: Array[TrafficVehicle] = []
 var _places: Array[Dictionary] = [] ## {lane, s, at, weight}
 var _eyes: PackedVector3Array = PackedVector3Array()
@@ -134,19 +141,24 @@ class Block extends RefCounted:
 	var width: float
 	var speed: float ## along the lane
 	var id: int
+	var waits: bool = false ## for as long as it takes: nobody drives round it or hoots
 
 
 ## The traffic for a map that has roads, or null.
 static func for_map(map: RideMap, share: float = 1.0, seed_value: int = 1, race: bool = false) -> Traffic:
 	if map.node is CityMap:
 		return _for_city(map.node as CityMap, share, seed_value)
-	if not map.node is MaiMahiu:
+	var roads: Array = []
+	if map.node is RegionMap and (map.node as RegionMap).has_traffic():
+		roads = (map.node as RegionMap).roads()
+	elif map.node is MaiMahiu:
+		var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(MaiMahiu.DATA_DIR.path_join("map.json")))
+		if not (parsed is Dictionary):
+			push_error("Traffic: failed to parse Mai Mahiu map.json")
+			return null
+		roads = parsed["roads"]
+	else:
 		return null
-	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(MaiMahiu.DATA_DIR.path_join("map.json")))
-	if not (parsed is Dictionary):
-		push_error("Traffic: failed to parse Mai Mahiu map.json")
-		return null
-	var data: Dictionary = parsed
 	var traffic := Traffic.new()
 	traffic.name = "Traffic"
 	traffic.amount = share
@@ -155,20 +167,25 @@ static func for_map(map: RideMap, share: float = 1.0, seed_value: int = 1, race:
 		traffic.gone = GONE_BUSY
 	# Bound to the map's node: a Callable would not keep the RideMap itself alive.
 	traffic.racing = race
+	if map.info != null:
+		traffic.edge_south = map.info.half_size.y - 40.0
 	var lines: Array[Curve3D] = [map.trail()]
 	lines.append_array(map.shortcuts())
-	var roads: Array = data["roads"]
 	if race:
 		for line: Curve3D in lines:
 			roads = RoadNet.clear_of(roads, line.get_baked_points())
-	traffic.setup(roads, Callable(map.node, &"height_at"), seed_value)
+	var made: Dictionary = {} if race or not map.node is RegionMap else (map.node as RegionMap).take_roads()
+	traffic.setup(roads, Callable(map.node, &"height_at"), seed_value, made)
 	traffic.bush = Callable(map.node, &"bush_cover")
 	# Bodas and their stages appear once their meshes are baked, a few seconds into the ride.
 	if traffic.drawing:
 		BodaMeshes.warm_apart()
 		TrafficPeople.parts()
-	for line: Curve3D in lines:
-		traffic.net.add_crossings(line.get_baked_points())
+	if made.is_empty():
+		for line: Curve3D in lines:
+			traffic.net.add_crossings(line.get_baked_points())
+	else:
+		traffic.stages = made["stages"]
 	# The stages are laid out with the map, so that the grass is never seen to vanish from them.
 	for line: Curve3D in lines:
 		traffic.trails.append(line.get_baked_points())
@@ -218,12 +235,17 @@ func _find_stages() -> void:
 	_staged = true
 
 
-func setup(roads: Array, height: Callable, seed_value: int = 1) -> void:
+## made: the net and the overtaking for these roads, if they are there already (see RegionWork).
+func setup(roads: Array, height: Callable, seed_value: int = 1, made: Dictionary = {}) -> void:
 	_height = height
 	_rng.seed = seed_value
 	_taxi.seed = seed_value + 101
-	net.build(roads, height)
-	overtaking.setup(net, roads, height)
+	if made.is_empty():
+		net.build(roads, height)
+		overtaking.setup(net, roads, height)
+	else:
+		net = made["net"]
+		overtaking = made["overtaking"]
 	_occupants.clear()
 	for lane: RoadNet.Lane in net.lanes:
 		_occupants.append([])
@@ -721,6 +743,19 @@ func _find_blocks() -> void:
 					6.2, 1.25, semi.get_instance_id(), -semi.global_basis.z)
 	for n: int in standing.size():
 		_add_block(standing[n], Vector3.ZERO, 0.6, 0.45, -1 - n)
+	if is_instance_valid(wildlife):
+		for at: Vector3 in wildlife.in_road:
+			for found: Dictionary in net.near(at, HERD_WIDE):
+				var block := Block.new()
+				block.s = found["s"]
+				block.half = 4.5
+				block.lateral = 0.0
+				block.width = 20.0
+				block.id = HERD_ID
+				block.waits = true
+				if not _blocks.has(found["lane"]):
+					_blocks[found["lane"]] = []
+				_blocks[found["lane"]].append(block)
 	for i: int in range(_ragdolls.size() - 1, -1, -1):
 		if not is_instance_valid(_ragdolls[i]) or not _ragdolls[i].is_inside_tree():
 			_ragdolls.remove_at(i)
@@ -866,6 +901,8 @@ func _think(v: TrafficVehicle, since: float) -> void:
 			var response: float = TrafficDriver.toward(v.speed, wanted, kind.accel, kind.brake, room, block.speed,
 					v.headway, 4.5)
 			a = minf(a, response)
+			if block.waits:
+				continue
 			if response < -3.5 and v.horn_wait <= 0.0 and v.speed > 3.0:
 				_sound(v, 0.7)
 			if v.flash_wait <= 0.0 and v.speed > 3.0 and (block.speed < -3.0 and room < FLASHES_AT
@@ -1060,6 +1097,9 @@ func _span_ahead(v: TrafficVehicle, lane_id: int) -> Array:
 
 ## Stops at a junction until it is this vehicle's turn.
 func _junctions(v: TrafficVehicle, wanted: float, look: float) -> float:
+	var here: RoadNet.Lane = net.lanes[v.route[0]]
+	if not net.town and here.node >= 0 and not v.holds.has(here.id):
+		_hold(v, here) # slid into it: the others have to know
 	var offset: float = -v.s
 	for k: int in v.route.size():
 		var lane: RoadNet.Lane = net.lanes[v.route[k]]
@@ -1083,7 +1123,7 @@ func _request(v: TrafficVehicle, k: int) -> bool:
 	var connector: RoadNet.Lane = net.lanes[v.route[k]]
 	var approach: int = v.route[k - 1]
 	var chain: Array[RoadNet.Lane] = [connector]
-	while k + 2 < v.route.size() and net.lanes[v.route[k + 1]].short:
+	while k + 2 < v.route.size() and _too_short(v, net.lanes[v.route[k + 1]]):
 		k += 2
 		chain.append(net.lanes[v.route[k]])
 	var node: int = connector.node
@@ -1103,31 +1143,55 @@ func _request(v: TrafficVehicle, k: int) -> bool:
 		if entry[0] == v:
 			mine = entry
 	if mine.is_empty():
-		mine = [v, connector.id, chain[-1].id]
+		_asked += 1
+		mine = [v, connector.id, chain[-1].id, _asked]
 		queue.append(mine)
+	mine[1] = connector.id
 	mine[2] = chain[-1].id
 	if queue[0] != mine and (v.siren or not (queue[0][0] as TrafficVehicle).siren and _hears_siren(v)):
 		# Everybody lets them through first, and whoever stands in their way before that.
 		queue.erase(mine)
 		queue.push_front(mine)
+		mine[3] = 0
 	if not _room_beyond(v, chain[-1]):
 		return false
 	for link: RoadNet.Lane in chain:
 		for entry: Array in _holds.get_or_add(link.node, []):
 			if entry[0] != v and entry[1] != link.id and link.conflicts.has(entry[1]):
 				return false
-	# First come, first served, or the highway would never let the side road in.
+	# First come, first served, or the highway would never let the side road in. But whoever stands in a junction
+	# already is let out of it; a town, where they look for another way instead, goes strictly by turns.
+	var inside: bool = not net.town and (net.lanes[v.route[0]].node >= 0 or _too_short(v, net.lanes[v.route[0]]))
 	for entry: Array in queue:
-		if entry == mine:
+		if inside or entry[0] == v:
 			break
 		if entry[1] != connector.id and connector.conflicts.has(entry[1]) and _room_beyond(entry[0], net.lanes[entry[2]]):
 			return false
-	queue.erase(mine)
+	# And at those it goes on through, whoever asked there before it.
+	for n: int in range(chain.size() if inside or net.town else 1, chain.size()):
+		for entry: Array in _queues.get(chain[n].node, []):
+			if entry[0] != v and entry[3] < mine[3] and entry[1] != chain[n].id and chain[n].conflicts.has(entry[1]) \
+					and _room_beyond(entry[0], net.lanes[entry[2]]):
+				return false
 	for link: RoadNet.Lane in chain:
-		if not v.holds.has(link.id):
-			_holds[link.node].append([v, link.id])
-			v.holds.append(link.id)
+		_hold(v, link)
 	return true
+
+
+func _hold(v: TrafficVehicle, connector: RoadNet.Lane) -> void:
+	var queue: Array = _queues.get(connector.node, [])
+	for n: int in range(queue.size() - 1, -1, -1):
+		if queue[n][0] == v:
+			queue.remove_at(n)
+	if not v.holds.has(connector.id):
+		_holds.get_or_add(connector.node, []).append([v, connector.id])
+		v.holds.append(connector.id)
+
+
+## Whether there is no room to wait on a lane between two junctions. In the country that depends on who asks: a
+## lorry with its trailer would still stand in the one behind.
+func _too_short(v: TrafficVehicle, lane: RoadNet.Lane) -> bool:
+	return lane.short or not net.town and lane.length < v.front + v.back + STOP_BACK + 1.0
 
 
 ## A driver in a town who has waited long at a junction takes another way through it.
@@ -1413,6 +1477,7 @@ func _drive(v: TrafficVehicle, dt: float) -> void:
 		v.gap -= ds
 	v.braking = v.accel < -0.9 or (v.speed < 0.3 and v.stopping <= 0.0)
 	v.halt = maxf(v.halt - dt, 0.0)
+	v.touched = maxf(v.touched - dt, 0.0)
 	v.horn = maxf(v.horn - dt, 0.0)
 	v.flash = maxf(v.flash - dt, 0.0)
 	v.flash_wait -= dt
@@ -1617,6 +1682,12 @@ func _touching_bikes() -> void:
 					if (v.velocity - theirs).length() > KNOCK:
 						knock_over(v)
 						continue
+				# Whoever only leans on it from behind, as in a queue, does not hold it up a second time.
+				var leans: bool = v.touched > 0.0 and (at - v.position).dot(v.forward()) < -v.back \
+						and (v.velocity - _bike_velocity(bike)).length() < LEANS
+				v.touched = TOUCHED
+				if leans:
+					continue
 				if v.halt <= 0.0:
 					_sound(v, 1.2)
 					# A car is not thrown: its body and the vehicle's push each other as they are.

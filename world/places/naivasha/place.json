@@ -1,0 +1,265 @@
+{
+	"title": "Lake Naivasha",
+	"centre": [-0.757, 36.437],
+	"zero": 1160,
+	"regions": [4, 4],
+	"seed": 1884,
+	"osm": "a8_corridor.json",
+	"traffic": 0.9,
+	"houses": {"shops": 16},
+	"lake": {"level": 724},
+	"ground": {
+		"soil": ["grass", "hardpack"],
+		"tint": [0.94, 0.96, 0.86],
+		"bush": [0.02, 0.26],
+		"gully": 0.5,
+		"rough": 0.2,
+		"calm": 40,
+		"stream": 0.8,
+		"ponds": 1.4
+	},
+	"trail": {
+		"through": [
+			[1480, 1480],
+			[1000, 900],
+			[560, 560],
+			[100, 250],
+			[-480, 330],
+			[-1000, 200],
+			[-880, -250],
+			[-1120, -800],
+			[-900, -1250],
+			[-500, -1700],
+			[158, -1850]
+		],
+		"clear": 12,
+		"steep": 0.2,
+		"half": 2.0,
+		"down": 0.2,
+		"up": 0.18,
+		"jumps": 4,
+		"meander": 5,
+		"surface": ["murram", "dust"],
+		"zones": {"farm_track": 0.08, "flower_farms": 0.25, "lake_road": 0.42, "lake_shore": 0.56, "papyrus_bay": 0.7, "north_shore": 0.84}
+	},
+	"look": {
+		"macro": [[1.0, 0.94, 0.86], [0.9, 0.88, 0.86]],
+		"green_heights": [5000, 5100],
+		"sky": {
+			"top": [0.2, 0.39, 0.7],
+			"horizon": [0.72, 0.75, 0.79]
+		},
+		"haze": {
+			"colour": [0.66, 0.68, 0.73],
+			"begin": 1200,
+			"end": 26000
+		},
+		"sun": {
+			"towards": [0.62, -0.62, -0.48],
+			"colour": [1.0, 0.91, 0.76],
+			"energy": 1.9
+		},
+		"far": {
+			"grass": [0.5, 0.5, 0.29],
+			"soil": [0.5, 0.38, 0.25],
+			"rock": [0.55, 0.4, 0.29],
+			"bush": [0.06, 0.4]
+		},
+		"sward": [0.5, 0.52, 0.3]
+	},
+	"plants": {
+		"seed": 1884,
+		"valley_floor": {
+			"height": [5000, 5100],
+			"slope_deg": [9, 20]
+		},
+		"rock": {
+			"surfaces": ["dry_rock"],
+			"slope_deg": [38, 50],
+			"boulders_below_deg": 40,
+			"on_the_floor": 0.002
+		},
+		"bush": {
+			"kinds": ["leleshwa_a", "bush_searsia", "leleshwa_b", "thorn_scrub"],
+			"dull": ["leleshwa_a", "leleshwa_b"],
+			"greens": [[1.0, 1.0, 0.9], [1.12, 1.06, 0.82], [1.06, 0.98, 0.78], [0.95, 0.96, 0.9]]
+		},
+		"trees": {
+			"escarpment": {"acacia_b": 0.05, "tree_lone": 0.03},
+			"floor": {"acacia_a": 0.045, "acacia_b": 0.06, "acacia_c": 0.035, "dead_tree": 0.002}
+		},
+		"floor_shrubs": {"thorn_scrub": 0.12, "leleshwa_a": 0.15, "bush_sand_olive": 0.12, "bush_searsia": 0.1},
+		"boulders": ["boulder_b", "boulder_c", "boulder_d", "boulder_d", "boulder_e", "rock_slab"],
+		"grass": {
+			"green": ["grass_tuft", "grass_straw", "grass_oat_pale"],
+			"dry": [["grass_red_oat", "grass_oat_pale", "grass_straw"], ["grass_straw", "grass_oat_pale", "grass_dry"], ["grass_grey", "grass_dry", "grass_tuft"]],
+			"verge": ["grass_straw", "grass_red_oat", "grass_oat_pale"],
+			"green_tint": [0.86, 1.0, 0.66],
+			"dry_tint": [0.7, 0.86, 0.72],
+			"bleached": 0.85,
+			"verge_tint": [0.88, 1.0, 0.72]
+		},
+		"shore": {
+			"water": 724,
+			"below": 728,
+			"fade": 9,
+			"trees": {"acacia_c": 0.12, "acacia_a": 0.05, "acacia_b": 0.05},
+			"tree_tint": [1.2, 1.32, 0.72],
+			"grass": ["grass_tuft", "grass_verge_a", "grass_tuft", "grass_oat_pale"],
+			"grass_tint": [0.74, 0.84, 0.62]
+		}
+	},
+	"sights": [
+		{"name": "the lake shore", "at": [-1168, 372]},
+		{"name": "the papyrus", "at": [-1200, -763]}
+	],
+	"wild": [
+		{"kind": "goat", "at": [1075, 500], "roam": 20, "count": 12},
+		{"kind": "goat", "at": [475, -775], "roam": 20, "count": 10},
+		{"kind": "cow", "at": [690, -150], "roam": 30, "count": 9},
+		{"kind": "cow", "at": [150, -150], "roam": 30, "count": 11},
+		{"kind": "cow", "at": [-600, 1200], "roam": 35, "count": 12},
+		{"kind": "zebra", "at": [480, -1200], "roam": 45, "count": 10},
+		{"kind": "giraffe", "at": [300, -1710], "roam": 45, "count": 5},
+		{"kind": "zebra", "at": [300, -510], "roam": 45, "count": 10},
+		{"kind": "buffalo", "at": [1170, 810], "roam": 45, "count": 9},
+		{"kind": "giraffe", "at": [1650, 1830], "roam": 45, "count": 5}
+	],
+	"shore": {
+		"seed": 1884,
+		"papyrus": 0.7,
+		"open": [[-1250, -840, 22], [-1000, -20, 30], [-1140, -560, 18]],
+		"drowned": [
+			{
+				"at": [-1300, -760],
+				"spread": 70,
+				"count": 12
+			},
+			{
+				"at": [-1060, 20],
+				"spread": 60,
+				"count": 9
+			},
+			{
+				"at": [-1170, -560],
+				"spread": 60,
+				"count": 8
+			},
+			{
+				"at": [-1190, 330],
+				"spread": 70,
+				"count": 8
+			},
+			{
+				"at": [-1290, -1040],
+				"spread": 60,
+				"count": 8
+			}
+		],
+		"flocks": [
+			{
+				"kind": "flamingo",
+				"at": [-1238, -800],
+				"spread": 48,
+				"count": 70
+			},
+			{
+				"kind": "pelican",
+				"at": [-1275, -700],
+				"spread": 55,
+				"count": 16
+			},
+			{
+				"kind": "pelican",
+				"at": [-1055, 60],
+				"spread": 60,
+				"count": 22
+			},
+			{
+				"kind": "cormorant",
+				"at": [-1300, -760],
+				"spread": 80,
+				"count": 16
+			},
+			{
+				"kind": "cormorant",
+				"at": [-1060, 20],
+				"spread": 70,
+				"count": 12
+			},
+			{
+				"kind": "cormorant",
+				"at": [-1170, -560],
+				"spread": 70,
+				"count": 8
+			},
+			{
+				"kind": "fish_eagle",
+				"at": [-1060, 20],
+				"spread": 90,
+				"count": 1
+			},
+			{
+				"kind": "fish_eagle",
+				"at": [-1190, 330],
+				"spread": 90,
+				"count": 2
+			},
+			{
+				"kind": "fish_eagle",
+				"at": [-1290, -1040],
+				"spread": 90,
+				"count": 2
+			},
+			{
+				"kind": "egret",
+				"at": [-1000, -20],
+				"spread": 45,
+				"count": 12
+			},
+			{
+				"kind": "egret",
+				"at": [-1140, -600],
+				"spread": 50,
+				"count": 10
+			},
+			{
+				"kind": "flamingo",
+				"at": [-1200, 440],
+				"spread": 50,
+				"count": 36
+			},
+			{
+				"kind": "pelican",
+				"at": [-300, 300],
+				"spread": 1,
+				"count": 14,
+				"air": true
+			},
+			{
+				"kind": "pelican",
+				"at": [500, -900],
+				"spread": 1,
+				"count": 11,
+				"air": true
+			}
+		],
+		"hippos": [
+			{
+				"at": [-1035, -60],
+				"spread": 50,
+				"count": 7
+			},
+			{
+				"at": [-1250, -650],
+				"spread": 60,
+				"count": 8
+			},
+			{
+				"at": [-1330, -930],
+				"spread": 60,
+				"count": 6
+			}
+		]
+	}
+}

@@ -14,6 +14,8 @@ const OFF_ROUTE_REROUTE_S: float = 0.6 ## s off route before triggering a new se
 const WRONG_WAY_REROUTE_S: float = 0.9 ## s going the wrong way before triggering a new search
 const MIN_REROUTE_INTERVAL_S: float = 1.0 ## never more than one automatic search a second
 const ARRIVE_RADIUS_M: float = 18.0 ## m
+const SIGHT_VISIT_M: float = 60.0 ## m: a sight has been seen from there
+const SIGHT_DETOUR := Vector2(1.9, 3600.0) ## the scenic way may be so many times as long as without a sight, and m more
 const STOP_VISIT_RADIUS_M: float = 18.0 ## m: marks an intermediate stop visited automatically
 const LOCAL_WINDOW: int = 28 ## vertices searched before falling back to a full scan
 const FULL_SCAN_INTERVAL_S: float = 0.35 ## periodic sanity check on overlapping routes
@@ -23,6 +25,7 @@ var mode: Route.Mode = Route.Mode.FASTEST
 var has_destination: bool = false
 var destination: Vector3 = Vector3.ZERO
 var stops: Array[Vector3] = [] ## unordered picks; route.stop_order gives optimal order
+var sights: Array[Place] = [] ## places worth going past; the scenic way does where it is not too far
 var route: Route = null
 var progress: Route.Progress = null
 var status: StringName = &"" ## &"", &"off_road", &"no_route", &"no_tarmac", &"rerouting", &"arrived"
@@ -30,6 +33,7 @@ var reroute_count: int = 0
 var arrived_at_s: float = -100.0
 var last_update_usec: int = 0
 
+var _past: Array[Place] = [] ## the sights that this route goes past
 var _off_route_since: float = -1.0
 var _wrong_way_since: float = -1.0
 var _last_search_s: float = -10.0
@@ -127,8 +131,12 @@ func remove_ordered_stop(order_position: int, start_pos: Vector3, start_heading:
 
 
 func ordered_stop_indices() -> PackedInt32Array:
-	if route != null and route.valid and route.stop_order.size() == stops.size():
-		return route.stop_order
+	if route != null and route.valid and route.stop_order.size() == stops.size() + _past.size():
+		var own := PackedInt32Array()
+		for index: int in route.stop_order:
+			if index < stops.size(): # the others are sights on the way
+				own.append(index)
+		return own
 	var seq := PackedInt32Array()
 	for i: int in stops.size():
 		seq.append(i)
@@ -149,6 +157,7 @@ func clear() -> void:
 	has_destination = false
 	destination = Vector3.ZERO
 	stops.clear()
+	_past.clear()
 	route = null
 	progress = null
 	status = &""
@@ -202,6 +211,10 @@ func update(pos: Vector3, heading: Vector3, now_s: float) -> void:
 			route_changed.emit()
 			# Recompute only if we still have stops or a non-empty remainder; progress will keep tracking.
 
+	for i: int in range(_past.size() - 1, -1, -1):
+		if Vector2(pos.x - _past[i].position.x, pos.z - _past[i].position.z).length() < SIGHT_VISIT_M:
+			_past.remove_at(i)
+
 	var prog: Route.Progress = _fast_progress(pos, heading, now_s)
 	progress = prog
 
@@ -244,7 +257,7 @@ func update(pos: Vector3, heading: Vector3, now_s: float) -> void:
 		status = &"rerouting"
 		reroute_count += 1
 		_last_search_s = now_s
-		var new_route: Route = finder.reroute(pos, heading, destination, Vector3.ZERO, mode, stops, false,
+		var new_route: Route = finder.reroute(pos, heading, destination, Vector3.ZERO, mode, _with_stops(_past), false,
 				RouteFinder.REROUTE_SNAP_REACH)
 		if new_route != null and new_route.valid:
 			route = new_route
@@ -283,6 +296,9 @@ func _compute(start_pos: Vector3, start_heading: Vector3, now_s: float) -> bool:
 		# Try once without start heading constraint (e.g. parked sideways or reversing at spawn).
 		found = finder.find_route_with_stops(start_pos, Vector3.ZERO, stops, destination,
 				Vector3.ZERO, mode, false, START_SNAP_REACH)
+	_past.clear()
+	if found.valid and mode == Route.Mode.SCENIC:
+		found = _past_sights(found, start_pos, start_heading)
 	route = found
 	if found.valid:
 		status = &""
@@ -292,6 +308,31 @@ func _compute(start_pos: Vector3, start_heading: Vector3, now_s: float) -> bool:
 		status = &"no_tarmac" if mode == Route.Mode.TARMAC_ONLY else &"no_route"
 	route_changed.emit()
 	return found.valid
+
+
+## The same journey past as many of the sights as it can take in without going too far round.
+func _past_sights(plain: Route, start_pos: Vector3, start_heading: Vector3) -> Route:
+	var best: Route = plain
+	var most: float = minf(plain.length * SIGHT_DETOUR.x, plain.length + SIGHT_DETOUR.y)
+	for sight: Place in sights:
+		var at := Vector2(sight.position.x, sight.position.z)
+		if at.distance_to(Vector2(start_pos.x, start_pos.z)) < SIGHT_VISIT_M * 2.0 or at.distance_to(Vector2(destination.x, destination.z)) < SIGHT_VISIT_M:
+			continue
+		var with: Array[Place] = _past.duplicate()
+		with.append(sight)
+		var found: Route = finder.find_route_with_stops(start_pos, start_heading, _with_stops(with), destination,
+				Vector3.ZERO, mode, false, START_SNAP_REACH)
+		if found.valid and found.length <= most:
+			best = found
+			_past = with
+	return best
+
+
+func _with_stops(places: Array[Place]) -> Array:
+	var all: Array = []
+	all.append_array(stops)
+	all.append_array(places)
+	return all
 
 
 func _fast_progress(at: Vector3, heading: Vector3, now_s: float) -> Route.Progress:

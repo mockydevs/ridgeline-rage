@@ -330,8 +330,32 @@ func retell() -> void:
 class MinimapOverlay extends Control:
 	var hud: GuidanceHud
 
+	const PART: int = 32 ## points of a route looked at together
+	var _route: Route
+	var _parts: Array = [] ## [Rect2, first point, last point] of each stretch of that route
+
 	func _init(p_hud: GuidanceHud) -> void:
 		hud = p_hud
+
+	## The stretches of a route that come within reach of somewhere: a route may be many kilometres long,
+	## and the round map shows a few hundred metres.
+	func near_parts(route: Route, at: Vector2, reach: float) -> Array[Vector2i]:
+		if route != _route:
+			_route = route
+			_parts.clear()
+			var points: PackedVector3Array = route.points
+			for first: int in range(0, points.size() - 1, PART):
+				var last: int = mini(first + PART, points.size() - 1)
+				var box := Rect2(points[first].x, points[first].z, 0.0, 0.0)
+				for i: int in range(first + 1, last + 1):
+					box = box.expand(Vector2(points[i].x, points[i].z))
+				_parts.append([box, first, last])
+		var shown := Rect2(at, Vector2.ZERO).grow(reach)
+		var found: Array[Vector2i] = []
+		for part: Array in _parts:
+			if shown.intersects(part[0], true):
+				found.append(Vector2i(part[1], part[2]))
+		return found
 
 	func _draw() -> void:
 		if hud == null:
@@ -352,17 +376,18 @@ class MinimapOverlay extends Control:
 			if pts.size() >= 2:
 				var casing_w: float = 6.5 * hud._scale
 				var fill_w: float = 3.8 * hud._scale
-				var seg_a: Vector2 = GuidanceHud.world_to_minimap(Vector2(pts[0].x, pts[0].z), car_xz, fwd, d, hud.view_radius_m)
+				var near: Array[Vector2i] = near_parts(hud.guidance.route, car_xz, hud.view_radius_m * 1.6)
 				for pass_i: int in 2:
 					var col: Color = ROUTE_CASING if pass_i == 0 else ROUTE_COLOR
 					var w: float = casing_w if pass_i == 0 else fill_w
-					var p0: Vector2 = seg_a
-					for i: int in range(1, pts.size()):
-						var p1: Vector2 = GuidanceHud.world_to_minimap(Vector2(pts[i].x, pts[i].z), car_xz, fwd, d, hud.view_radius_m)
-						var clipped: PackedVector2Array = _clip_seg(p0, p1, center, rad - 2.0)
-						if clipped.size() == 2:
-							draw_line(clipped[0], clipped[1], col, w, true)
-						p0 = p1
+					for part: Vector2i in near:
+						var p0: Vector2 = GuidanceHud.world_to_minimap(Vector2(pts[part.x].x, pts[part.x].z), car_xz, fwd, d, hud.view_radius_m)
+						for i: int in range(part.x + 1, part.y + 1):
+							var p1: Vector2 = GuidanceHud.world_to_minimap(Vector2(pts[i].x, pts[i].z), car_xz, fwd, d, hud.view_radius_m)
+							var clipped: PackedVector2Array = _clip_seg(p0, p1, center, rad - 2.0)
+							if clipped.size() == 2:
+								draw_line(clipped[0], clipped[1], col, w, true)
+							p0 = p1
 
 			# Intermediate stops (clamped to rim if beyond the circle).
 			for sp: Vector3 in hud.guidance.stops:

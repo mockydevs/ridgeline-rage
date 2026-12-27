@@ -80,7 +80,7 @@ static func snapshot_for_map(map: RideMap) -> Dictionary:
 		return {
 			"kind": "region",
 			"id": String(region.id),
-			"half": region.extent().x * 0.5,
+			"half": maxf(region.extent().x, region.extent().y) * 0.5,
 			"data_dir": RegionMap.PLACES.path_join(region.id).path_join("map_data"),
 		}
 	return {"kind": "empty", "half": half}
@@ -325,6 +325,19 @@ static func _render_city(snapshot: Dictionary, size: int) -> Image:
 	return Image.create_from_data(size, size, false, Image.FORMAT_RGBA8, buf)
 
 
+## The heights of a long map in the middle of a square, no finer than the picture needs. Beside it the ground goes on level.
+static func _squared(posts: Image, size: int) -> Image:
+	var whole := Image.create_from_data(posts.get_width(), posts.get_height(), false, Image.FORMAT_RF, posts.get_data())
+	var most: int = maxi(whole.get_width(), whole.get_height())
+	var share: float = minf(1.0, size * 2.0 / most)
+	whole.resize(maxi(int(whole.get_width() * share), 1), maxi(int(whole.get_height() * share), 1), Image.INTERPOLATE_BILINEAR)
+	var side: int = maxi(whole.get_width(), whole.get_height())
+	var square := Image.create_empty(side, side, false, Image.FORMAT_RF)
+	square.fill(Color(whole.get_pixel(0, 0).r, 0.0, 0.0))
+	square.blit_rect(whole, Rect2i(Vector2i.ZERO, whole.get_size()), (square.get_size() - whole.get_size()) / 2)
+	return square
+
+
 static func _render_country(snapshot: Dictionary, size: int) -> Image:
 	var data_dir: String = String(snapshot.get("data_dir", ""))
 	var info: Dictionary = snapshot.get("info", {})
@@ -464,6 +477,9 @@ static func _render_country(snapshot: Dictionary, size: int) -> Image:
 			if pts.size() >= 2:
 				_draw_polyline(buf, size, half, pts, 0.85, TRAIL_COLOR, true)
 
+	for line: Dictionary in info.get("rail", []):
+		_draw_polyline(buf, size, half, line["points"], 1.2, RAIL_COLOR, false)
+
 	# Rail separately so roads sit cleanly over crossings.
 	var roads: Array = info.get("roads", [])
 	for r_raw: Variant in roads:
@@ -500,9 +516,10 @@ static func _render_region(snapshot: Dictionary, size: int) -> Image:
 			if raw_b.size() > 8 and raw_b[0] == 0x89 and raw_b[1] == 0x50 and posts.load_png_from_buffer(raw_b) == OK:
 				if posts.get_format() != Image.FORMAT_RGBA8:
 					posts.convert(Image.FORMAT_RGBA8)
-				if posts.get_width() == posts.get_height():
-					base_size = posts.get_width()
-					heights = posts.get_data().to_float32_array()
+				if posts.get_width() != posts.get_height():
+					posts = _squared(posts, size)
+				base_size = posts.get_width()
+				heights = posts.get_data().to_float32_array()
 			else:
 				var unpacked: PackedByteArray = raw_b.decompress(base_size * base_size * 4, FileAccess.COMPRESSION_DEFLATE)
 				if unpacked.size() == base_size * base_size * 4:
@@ -583,9 +600,13 @@ static func _render_region(snapshot: Dictionary, size: int) -> Image:
 			if pts.size() >= 2:
 				_draw_polyline(buf, size, half, pts, 1.4, WATER_SHORE, false)
 
+	for pond: Variant in info.get("ponds", []):
+		if pond is Dictionary:
+			_fill_water(buf, size, half, (pond as Dictionary).get("points", []))
+
 	# Quiet building dots.
 	var inv_span: float = float(size) / (half * 2.0)
-	for b_raw: Variant in info.get("buildings", []):
+	for b_raw: Variant in info.get("houses", info.get("buildings", [])):
 		if b_raw is Array and (b_raw as Array).size() >= 2:
 			var arr: Array = b_raw
 			_draw_disc(buf, size, int((float(arr[0]) + half) * inv_span), int((float(arr[1]) + half) * inv_span), 1.5, BUILDING_FILL)
@@ -602,6 +623,34 @@ static func _render_region(snapshot: Dictionary, size: int) -> Image:
 	var roads: Array = info.get("roads", [])
 	_draw_roads_layered(buf, size, half, roads, "points", false)
 	return Image.create_from_data(size, size, false, Image.FORMAT_RGBA8, buf)
+
+
+## Water inside a ring of [x, z], row by row, with its shore.
+static func _fill_water(buf: PackedByteArray, size: int, half: float, ring: Array) -> void:
+	var scale_by: float = float(size) / (half * 2.0)
+	var water := Color(0.21, 0.40, 0.52)
+	var cuts: Array[PackedFloat32Array] = []
+	cuts.resize(size)
+	for n: int in ring.size():
+		var a := Vector2(ring[n - 1][0] + half, ring[n - 1][1] + half) * scale_by
+		var b := Vector2(ring[n][0] + half, ring[n][1] + half) * scale_by
+		if a.y > b.y:
+			var c: Vector2 = a
+			a = b
+			b = c
+		for row: int in range(maxi(ceili(a.y), 0), mini(ceili(b.y), size)):
+			cuts[row].append(lerpf(a.x, b.x, (row - a.y) / (b.y - a.y)))
+	for row: int in size:
+		var line: PackedFloat32Array = cuts[row]
+		line.sort()
+		for n: int in range(0, line.size() - 1, 2):
+			for column: int in range(clampi(ceili(line[n]), 0, size), clampi(ceili(line[n + 1]), 0, size)):
+				var o: int = (row * size + column) * 4
+				buf[o] = roundi(water.r * 255.0)
+				buf[o + 1] = roundi(water.g * 255.0)
+				buf[o + 2] = roundi(water.b * 255.0)
+	if ring.size() > 2:
+		_draw_polyline(buf, size, half, ring, 1.2, WATER_SHORE, false)
 
 
 static func _draw_roads_layered(buf: PackedByteArray, size: int, half: float, roads: Array,

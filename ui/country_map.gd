@@ -11,7 +11,7 @@ signal local_requested ## the map of the place the player is in
 
 const DATA: String = "res://world/country/kenya.json"
 const KM: float = 111.2 ## in a degree; Kenya lies on the equator, so in both directions
-const SHOWN := Rect2(33.95, -2.25, 3.25, 2.6) ## degrees that must fit when it opens: every place there is so far
+const SHOWN := Rect2(33.95, -2.25, 3.25, 2.6) ## degrees it shows when it opens in the west and the middle of the country
 const ZOOMS := Vector2(0.28, 6.0)
 const NEAR: float = 26.0 ## px from a place that count as pointing at it
 const PANEL_W: float = 424.0
@@ -127,12 +127,25 @@ func open(p_here: StringName, p_goal: StringName, p_mode: Route.Mode, p_side: St
 	selected = goal
 	is_open = true
 	visible = true
-	middle = SHOWN.get_center()
-	zoom = 1.0
+	_show_both()
 	_rebuild()
 	var first: Button = place_buttons.get(selected if selected != &"" else here)
 	if first != null:
 		first.grab_focus()
+
+
+## Looks at where the player is and where he is going, further off where they are far apart.
+func _show_both() -> void:
+	var box := Rect2(Journeys.WHERE.get(here, SHOWN.get_center()), Vector2.ZERO)
+	if selected != &"":
+		box = box.expand(Journeys.WHERE[selected])
+	middle = SHOWN.get_center()
+	zoom = 1.0
+	if SHOWN.encloses(box):
+		return
+	box = box.grow(0.45)
+	middle = box.get_center()
+	zoom = clampf(minf(SHOWN.size.x / box.size.x, SHOWN.size.y / box.size.y), ZOOMS.x, 1.0)
 
 
 func close() -> void:
@@ -147,6 +160,9 @@ func select(place: StringName) -> void:
 	if not Journeys.known(place):
 		return
 	selected = place
+	if canvas != null and canvas.size.x > 90.0 and canvas.size.y > 90.0 and not Rect2(Vector2.ZERO, canvas.size).grow(-30.0).has_point(to_canvas(Journeys.WHERE[place])):
+		_show_both()
+		canvas.queue_redraw()
 	_tell()
 
 
@@ -404,7 +420,7 @@ func _button(text: String, font: int, height: float, color: Color = MapScreen.BT
 
 
 class Canvas extends Control:
-	const LEFT_NAMES: Array[StringName] = [&"hells_gate", &"mbita"] ## written left of the place, clear of the next one
+	const LEFT_NAMES: Array[StringName] = [&"hells_gate", &"mbita", &"mai_mahiu_town"] ## written left of the place, clear of the next one
 
 	var screen: CountryMap
 

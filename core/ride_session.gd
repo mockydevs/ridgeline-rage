@@ -62,7 +62,8 @@ var weather: RideWeather ## null where another session has the world
 var ambience: WorldAmbience
 var jobs: RideJobs ## people with something to be carried; null in a race
 var story := StoryBook.new() ## what has been seen and heard on the way
-var park: ParkDress ## null outside the national parks
+var town: CountryTown ## null where nobody lives beside the road
+var park: ParkDress ## null where no wild animals live
 var tracker: TrailTracker ## progress down the trail; null on a map without one
 var race: RivalRace ## null in a free ride
 var race_seed: int = RivalRace.SEED ## set before the race is made: the luck of its riders
@@ -233,7 +234,7 @@ func _ready() -> void:
 		TimeOfDay.apply(map.node, start_time)
 		park = ParkDress.put_on(map)
 		if park != null:
-			park.life.watch = _seen_by_animals
+			park.watch(_seen_by_animals)
 			park.life.strikes.connect(_mauled)
 	player_input = PlayerInput.new()
 	add_child(player_input)
@@ -271,6 +272,7 @@ func _ready() -> void:
 	if traffic != null:
 		add_child(traffic)
 		_traffic = traffic
+		traffic.wildlife = park.life if park != null else null
 		if start_mode != &"race":
 			points = RoadPoints.new(traffic)
 			points.name = "Points"
@@ -281,6 +283,10 @@ func _ready() -> void:
 		if race != null:
 			race.traffic = traffic
 	if start_mode != &"race":
+		if over == null:
+			town = CountryTown.put_on(map, traffic)
+		if town != null:
+			town.life.vehicles = func() -> Array: return [_traffic, bike, not off.active]
 		_setup_navigation()
 
 
@@ -290,6 +296,8 @@ func _setup_navigation() -> void:
 	if net == null:
 		return
 	guidance = RouteGuidance.new(net)
+	if map.node is RegionMap:
+		guidance.sights = (map.node as RegionMap).sights()
 	MapText.recall()
 	guidance_hud = GuidanceHud.new()
 	guidance_hud.name = "GuidanceHud"
@@ -930,6 +938,8 @@ func _spot_before(time: float) -> SafeSpot:
 ## Puts the player on the bike at a place, upright on the ground, as somebody who comes in from elsewhere.
 func arrive(at: Vector3, heading: Vector3) -> void:
 	_place(_ground_pose(at, heading))
+	if town != null:
+		town.gather(at)
 
 
 ## Resets the bike to target and starts a fresh history, so no later respawn jumps back over it.

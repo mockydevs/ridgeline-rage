@@ -12,6 +12,7 @@ const float SHEET_CELLS = 8.0;
 uniform sampler2D albedo_texture : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform float translucency = 0.4;
 uniform float coverage_boost = 0.45;
+uniform float bleached = 0.0;
 uniform vec3 soil_colour : source_color = vec3(0.50, 0.36, 0.25);
 uniform vec4 boxes[64]; // half width, bottom, top, depth radius
 uniform vec4 extras[64]; // shrink start, shrink end, soil blend height, first other crown shape
@@ -78,11 +79,13 @@ void fragment() {
 	ALPHA = texel.a * (1.0 + mip * coverage_boost);
 	ALPHA_SCISSOR_THRESHOLD = 0.45;
 	vec3 colour = plant_colour(texel.rgb, plant_tint, plant_height);
+	float straw = plant_straw(colour, bleached);
+	colour = plant_bleached(colour, straw);
 	if (soil_height > 0.0) {
 		colour = mix(soil_colour, colour, 0.45 + 0.55 * smoothstep(0.0, soil_height, plant_height));
 	}
 	ALBEDO = colour;
-	BACKLIGHT = colour * vec3(1.15, 1.0, 0.7) * translucency;
+	BACKLIGHT = colour * mix(vec3(1.15, 1.0, 0.7), vec3(0.75, 0.7, 0.5), straw) * translucency;
 	ROUGHNESS = 0.85;
 	SPECULAR = 0.15;
 }

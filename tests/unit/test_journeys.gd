@@ -10,7 +10,7 @@ func test_every_way_is_a_real_road_and_leads_back() -> void:
 		check(Journeys.WAYS[one["by"]]["by"] == way and Journeys.WAYS[one["by"]]["to"] == one["from"], "%s leads back" % way)
 	for place: StringName in Journeys.TITLES:
 		check(ResourceLoader.exists("res://assets/journeys/%s.jpg" % place), "a picture of %s" % place)
-	for place: StringName in [&"mai_mahiu", &"hells_gate", &"nairobi_park"]:
+	for place: StringName in [&"mai_mahiu", &"mai_mahiu_town", &"longonot", &"naivasha", &"hells_gate", &"nairobi_park", &"salama_emali"]:
 		var map := RideMap.new(place)
 		tree.root.add_child(map.node)
 		await tree.process_frame
@@ -27,8 +27,8 @@ func test_every_way_is_a_real_road_and_leads_back() -> void:
 			var told: StringName = Journeys.ahead(place, pose[0], -pose[1] * 10.0)
 			check(told != &"" and Journeys.WAYS[told]["end"] == end and (told == way or Journeys.WAYS[way].has("led")), "%s: announced to who turns round" % way)
 			var edge := Vector3(end.x, 0.0, end.y) - Vector3(out.x, 0.0, out.y) * 20.0
-			check(Journeys.leaves(way, edge, map.info.half_extent), "%s: left by its end" % way)
-			check(not Journeys.leaves(way, edge + Vector3(out.y, 0.0, out.x) * 400.0, map.info.half_extent), "%s: and nowhere else" % way)
+			check(Journeys.leaves(way, edge, map.info.half_size), "%s: left by its end" % way)
+			check(not Journeys.leaves(way, edge + Vector3(out.y, 0.0, out.x) * 400.0, map.info.half_size), "%s: and nowhere else" % way)
 		map.node.free()
 
 
@@ -47,17 +47,20 @@ func test_from_the_escarpment_to_the_lake_and_back() -> void:
 	game.menu.explore_button.pressed.emit()
 	await _ready_(game)
 	check(game.session != null and game.session.map.info.id == &"mai_mahiu" and game.menu == null, "on the escarpment")
-	# To the end of the lower road, on the bike and at speed.
+	game.travel(&"mai_mahiu_west")
+	await _ready_(game)
+	check(game.session != null and game.session.map.info.id == &"mai_mahiu_town", "in the town at the foot of it")
+	# To the end of the road west, on the bike and at speed.
 	var bike: Bike = game.session.bike
-	var pose: Array[Vector3] = Journeys.arrival(game.session.map, &"mai_mahiu_west")
+	var pose: Array[Vector3] = Journeys.arrival(game.session.map, &"mai_mahiu_town_west")
 	game.session._place(game.session._ground_pose(pose[0], -pose[1]))
 	bike.linear_velocity = -pose[1] * 15.0
 	await tree.physics_frame
 	await tree.process_frame
 	await tree.process_frame
 	check(game._sign.visible and game._sign.text.contains("Kisumu"), "the road ahead is named")
-	var out: Vector2 = Journeys.outward(Journeys.WAYS[&"mai_mahiu_west"]["end"])
-	var edge: Vector3 = Vector3(-2047.0, 0.0, 490.0) - Vector3(out.x, 0.0, out.y) * 30.0
+	var out: Vector2 = Journeys.outward(Journeys.WAYS[&"mai_mahiu_town_west"]["end"])
+	var edge: Vector3 = Vector3(-2048.0, 0.0, 1163.7) - Vector3(out.x, 0.0, out.y) * 30.0
 	game.session._place(game.session._ground_pose(edge, -pose[1]))
 	bike.linear_velocity = -pose[1] * 15.0
 	await _until(func() -> bool: return game.busy)
@@ -82,7 +85,7 @@ func test_from_the_escarpment_to_the_lake_and_back() -> void:
 	parked.body().linear_velocity = away * 15.0
 	await _until(func() -> bool: return game.busy)
 	await _ready_(game)
-	check(game.session != null and game.lake == null and game.session.map.info.id == &"mai_mahiu", "back on the escarpment")
+	check(game.session != null and game.lake == null and game.session.map.info.id == &"mai_mahiu_town", "back in Mai Mahiu")
 	if game.session != null:
 		check(game.session.bike.global_position.x < -1850.0, "where the road from the lake comes in: %s" % game.session.bike.global_position)
 		await tree.create_timer(1.0).timeout
@@ -158,7 +161,7 @@ func test_by_car_and_over_the_lake() -> void:
 		game.drive.set_paused(false)
 	game._on_menu_requested()
 	await _ready_(game)
-	check(game.menu != null and game.menu.place == &"mai_mahiu" and game.menu.explore_button.has_focus(), "Explore goes on from there")
+	check(game.menu != null and game.menu.place == &"mai_mahiu_town" and game.menu.explore_button.has_focus(), "Explore goes on from there")
 	game.free()
 	tree.paused = false
 

@@ -153,3 +153,33 @@ func test_starts_with_a_long_road_ahead_and_says_when_the_map_ends() -> void:
 	await physics_steps(1)
 	check(not drive.nearing_edge() and not drive._hint.visible, "warned when driving back")
 	await _done(drive)
+
+
+## A driver who has been touched stops and looks, but in a queue he is not held for as long as somebody leans on him.
+func test_a_queue_goes_on_with_a_car_against_the_one_before_it() -> void:
+	var drive: DriveSession = await _drive(&"saloon", 1.0)
+	drive.traffic.spawning = false
+	drive.traffic.clear()
+	var here: Dictionary = _lane_here(drive)
+	var lane: RoadNet.Lane = drive.traffic.net.lanes[here["lane"]]
+	for id: StringName in [&"saloon", &"lorry"]:
+		var ahead: TrafficVehicle = drive.traffic.spawn(id, here["lane"], here["s"] + 16.0, 0.0)
+		var car: Car = drive.car
+		var heading: Vector3 = ahead.forward()
+		var at: Vector3 = ahead.position - heading * (ahead.back + car.spec.length * 0.5 + 0.05)
+		at.y = drive.map.height_at(at) + 0.3
+		car.global_transform = Transform3D(Basis.looking_at(heading), at)
+		car.linear_velocity = Vector3.ZERO
+		car.reset_physics_interpolation()
+		var from: Vector3 = ahead.position
+		var stopped: float = 0.0
+		var gone: float = -1.0
+		for step: int in roundi(12.0 / DT):
+			await physics_steps(1)
+			stopped = maxf(stopped, ahead.halt)
+			if gone < 0.0 and ahead.position.distance_to(from) > 10.0:
+				gone = step * DT
+		check(stopped > 3.0, "%s: the driver stops when he is touched" % id)
+		check(gone > 3.0, "%s: and goes on after a while: gone %.1f, %s" % [id, gone, lane.kind])
+		drive.traffic.remove(ahead)
+	await _done(drive)

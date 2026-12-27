@@ -83,9 +83,10 @@ func _process(_delta: float) -> void:
 			_way = Journeys.ahead(map.info.id, map.node.to_local(ride.global_position), ride.linear_velocity)
 			if _way != &"" and _next != &"" and Journeys.WAYS[_next]["end"] == Journeys.WAYS[_way]["end"]:
 				_way = _next # the way of the journey, where two leave by one road
-			if _way != &"" and Journeys.leaves(_way, map.node.to_local(ride.global_position), map.info.half_extent):
+			if _way != &"" and Journeys.leaves(_way, map.node.to_local(ride.global_position), map.info.half_size):
 				travel(_way)
 				_way = &""
+	_look_ahead()
 	if drive != null:
 		drive.way_ahead = _way != &""
 	elif lake != null and lake.parked != null and lake.parked.session is DriveSession:
@@ -100,6 +101,17 @@ func _process(_delta: float) -> void:
 	_sign.text = _news
 	if _way != &"":
 		_sign.text = "%s, %d km\nGo on to travel there, or turn round to stay" % [Journeys.WAYS[_way]["road"], Journeys.WAYS[_way]["km"]]
+
+
+## Gets the place beyond the end of this road ready while the player still drives towards it.
+func _look_ahead() -> void:
+	if busy:
+		return
+	var to: StringName = Journeys.WAYS[_way]["to"] if _way != &"" else &""
+	if to != &"" and to != profile.place and MapCatalog.info(to) != null and MapCatalog.info(to).region:
+		RegionWork.expect(to)
+	elif to == &"":
+		RegionWork.let_go()
 
 
 ## What the player rides or drives, a RideSession or DriveSession; null when they came on foot.
@@ -217,6 +229,8 @@ func _lead(rides: Node3D, guidance: RouteGuidance) -> void:
 	var map: RideMap = rides.get(&"map")
 	var to: StringName = Journeys.HARBOUR if Journeys.by_boat(profile.trip_to) else profile.trip_to
 	var at: Vector3 = map.spawn_transform().origin
+	if Journeys.GOALS.has(to):
+		at = map.node.to_global(Vector3(Journeys.GOALS[to].x, 0.0, Journeys.GOALS[to].y))
 	_next = &""
 	var hud: GuidanceHud = rides.get(&"guidance_hud")
 	hud.beyond = ""
@@ -227,8 +241,7 @@ func _lead(rides: Node3D, guidance: RouteGuidance) -> void:
 		_next = ways[0]
 		hud.beyond = Journeys.title(profile.trip_to)
 		hud.beyond_km = Journeys.km_of(ways)
-		var end: Vector2 = Journeys.WAYS[_next]["end"]
-		at = map.node.to_global(Vector3(end.x, 0.0, end.y))
+		at = Journeys.exit(map, _next)
 	elif to != profile.trip_to:
 		guidance.clear()
 		_tell(MapText.fmt(&"country_take_boat", [Journeys.title(profile.trip_to)]))
@@ -277,6 +290,14 @@ func _come_in(by: StringName) -> void:
 
 func _arrive(by: StringName) -> void:
 	_leave_world()
+	if by != &"":
+		var end: Vector2 = Journeys.WAYS[by]["end"]
+		RegionMap.comes_in = end - Journeys.outward(end) * Journeys.INWARD
+	_enter(by)
+	RegionMap.comes_in = Vector2.INF
+
+
+func _enter(by: StringName) -> void:
 	if garage != null:
 		_close_garage()
 	if Journeys.by_the_lake(profile.place):
@@ -477,6 +498,7 @@ func _apply_graphics(options: GraphicsSettings) -> void:
 
 func _exit_tree() -> void:
 	Engine.max_fps = _original_limit
+	RegionWork.forget()
 
 
 func _keep_choice() -> void:

@@ -61,6 +61,7 @@ class _Record:
 
 func setup(p_planting: MapPlanting) -> void:
 	planting = p_planting
+	PlantLibrary.bleach(planting.bleached())
 	solids = PlantField.new()
 	solids.name = "Solids"
 	add_child(solids)
@@ -277,7 +278,7 @@ func _around(point: Vector3, reach: float, big: bool) -> Array[Vector2i]:
 	for x: int in range(floori((at.x - reach) / size), floori((at.x + reach) / size) + 1):
 		for z: int in range(floori((at.y - reach) / size), floori((at.y + reach) / size) + 1):
 			var rect: Rect2 = Rect2(x * size, z * size, size, size)
-			if _distance(rect, at) <= reach and absf(rect.get_center().x) < 2048.0 and absf(rect.get_center().y) < 2048.0:
+			if _distance(rect, at) <= reach and planting.covers(rect.get_center()):
 				found.append(Vector2i(x, z))
 	return found
 

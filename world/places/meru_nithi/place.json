@@ -1,0 +1,429 @@
+{
+	"title": "Meru and Nithi Bridge",
+	"strip": {
+		"towards": [
+			0,
+			1
+		],
+		"swing": 90,
+		"pieces": [
+			{
+				"osm": "meru.json",
+				"at": [
+					0.047,
+					37.652
+				],
+				"from": -4096,
+				"to": -700,
+				"lift": 0
+			},
+			{
+				"osm": "nithi.json",
+				"at": [
+					-0.284,
+					37.6655
+				],
+				"from": 600,
+				"to": 4096,
+				"lift": 0
+			}
+		]
+	},
+	"zero": 800,
+	"regions": [
+		4,
+		8
+	],
+	"seed": 2870,
+	"traffic": 1.0,
+	"houses": {
+		"shops": 16,
+		"fill": {
+			"from": -4060,
+			"to": -700,
+			"share": 0.6,
+			"tall": 4
+		}
+	},
+	"ground": {
+		"soil": [
+			"murram",
+			"grass"
+		],
+		"tint": [
+			0.96,
+			0.9,
+			0.8
+		],
+		"bush": [
+			0.08,
+			0.4
+		],
+		"gully": 0.9,
+		"rough": 0.25,
+		"calm": 24,
+		"stream": 0.8,
+		"ponds": 1.4
+	},
+	"trail": {
+		"through": [
+			[
+				-600,
+				-3950
+			],
+			[
+				-600,
+				-2600
+			],
+			[
+				-650,
+				-1300
+			],
+			[
+				-750,
+				0
+			],
+			[
+				-600,
+				1000
+			],
+			[
+				0,
+				1900
+			],
+			[
+				-100,
+				2700
+			],
+			[
+				0,
+				3600
+			]
+		],
+		"clear": 14,
+		"steep": 0.2,
+		"half": 2.1,
+		"down": 0.24,
+		"up": 0.2,
+		"jumps": 8,
+		"meander": 7,
+		"surface": [
+			"dust",
+			"gravel"
+		],
+		"zones": {
+			"meru_edge": 0.08,
+			"tea_side": 0.25,
+			"mount_view": 0.42,
+			"banana_farms": 0.58,
+			"nithi_rim": 0.75,
+			"nithi_floor": 0.92
+		}
+	},
+	"look": {
+		"macro": [
+			[
+				1.0,
+				0.94,
+				0.86
+			],
+			[
+				0.9,
+				0.88,
+				0.86
+			]
+		],
+		"green_heights": [
+			5000,
+			5100
+		],
+		"sky": {
+			"top": [
+				0.2,
+				0.39,
+				0.7
+			],
+			"horizon": [
+				0.72,
+				0.75,
+				0.79
+			]
+		},
+		"haze": {
+			"colour": [
+				0.66,
+				0.68,
+				0.73
+			],
+			"begin": 1200,
+			"end": 26000
+		},
+		"sun": {
+			"towards": [
+				0.62,
+				-0.62,
+				-0.48
+			],
+			"colour": [
+				1.0,
+				0.91,
+				0.76
+			],
+			"energy": 1.9
+		},
+		"far": {
+			"grass": [
+				0.36,
+				0.46,
+				0.22
+			],
+			"soil": [
+				0.5,
+				0.38,
+				0.25
+			],
+			"rock": [
+				0.55,
+				0.4,
+				0.29
+			],
+			"bush": [
+				0.06,
+				0.4
+			]
+		},
+		"sward": [
+			0.42,
+			0.5,
+			0.24
+		]
+	},
+	"plants": {
+		"seed": 1884,
+		"valley_floor": {
+			"height": [
+				5000,
+				5100
+			],
+			"slope_deg": [
+				9,
+				20
+			]
+		},
+		"rock": {
+			"surfaces": [
+				"dry_rock"
+			],
+			"slope_deg": [
+				38,
+				50
+			],
+			"boulders_below_deg": 40,
+			"on_the_floor": 0.002
+		},
+		"bush": {
+			"kinds": [
+				"leleshwa_a",
+				"bush_searsia",
+				"leleshwa_b",
+				"thorn_scrub"
+			],
+			"dull": [
+				"leleshwa_a",
+				"leleshwa_b"
+			],
+			"greens": [
+				[
+					1.0,
+					1.0,
+					0.9
+				],
+				[
+					1.12,
+					1.06,
+					0.82
+				],
+				[
+					1.06,
+					0.98,
+					0.78
+				],
+				[
+					0.95,
+					0.96,
+					0.9
+				]
+			]
+		},
+		"trees": {
+			"escarpment": {
+				"grevillea": 0.09,
+				"eucalyptus_a": 0.05,
+				"banana": 0.09,
+				"eucalyptus_b": 0.04
+			},
+			"floor": {
+				"grevillea": 0.09,
+				"eucalyptus_a": 0.05,
+				"banana": 0.09,
+				"eucalyptus_b": 0.04
+			}
+		},
+		"floor_shrubs": {
+			"bush_croton": 0.25,
+			"bush_wild_olive": 0.12,
+			"napier": 0.3,
+			"bush_searsia": 0.12
+		},
+		"boulders": [
+			"boulder_b",
+			"boulder_c",
+			"boulder_d",
+			"boulder_d",
+			"boulder_e",
+			"rock_slab"
+		],
+		"grass": {
+			"green": [
+				"grass_tuft",
+				"grass_straw",
+				"grass_oat_pale"
+			],
+			"dry": [
+				[
+					"grass_tuft",
+					"grass_verge_a",
+					"grass_oat_pale"
+				],
+				[
+					"grass_tuft",
+					"grass_verge_b",
+					"grass_red_oat"
+				],
+				[
+					"grass_tuft",
+					"grass_verge_a",
+					"grass_tuft"
+				]
+			],
+			"verge": [
+				"grass_straw",
+				"grass_red_oat",
+				"grass_oat_pale"
+			],
+			"green_tint": [
+				0.7,
+				0.95,
+				0.5
+			],
+			"dry_tint": [
+				0.72,
+				0.92,
+				0.55
+			],
+			"verge_tint": [
+				0.8,
+				1.0,
+				0.6
+			]
+		}
+	},
+	"wild": [
+		{
+			"kind": "cow",
+			"at": [
+				139,
+				-3633
+			],
+			"roam": 28,
+			"count": 11
+		},
+		{
+			"kind": "goat",
+			"at": [
+				566,
+				4033
+			],
+			"roam": 28,
+			"count": 13
+		},
+		{
+			"kind": "cow",
+			"at": [
+				-382,
+				241
+			],
+			"roam": 27,
+			"count": 11
+		},
+		{
+			"kind": "goat",
+			"at": [
+				768,
+				1968
+			],
+			"roam": 28,
+			"count": 13
+		},
+		{
+			"kind": "cow",
+			"at": [
+				77,
+				-1672
+			],
+			"roam": 28,
+			"count": 11
+		},
+		{
+			"kind": "goat",
+			"at": [
+				529,
+				2987
+			],
+			"roam": 28,
+			"count": 13
+		},
+		{
+			"kind": "cow",
+			"at": [
+				277,
+				1048
+			],
+			"roam": 28,
+			"count": 11
+		},
+		{
+			"kind": "goat",
+			"at": [
+				55,
+				-669
+			],
+			"roam": 28,
+			"count": 13
+		}
+	],
+	"blackspots": [
+		{
+			"at": [
+				394,
+				2548
+			],
+			"before": 800
+		}
+	],
+	"bridges": [
+		{
+			"at": [
+				394,
+				2548
+			],
+			"long": 72
+		}
+	],
+	"tracks": [
+		[
+			1016.54,
+			-1953.87
+		]
+	]
+}

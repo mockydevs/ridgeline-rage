@@ -1,0 +1,183 @@
+'use strict';
+// A long place along a highway: pieces of the real country at their real size, one behind the other from north to
+// south, with the road between them made short. Every piece is turned so that its highway comes in from the
+// piece before and leaves for the next. In a link the ground of one piece passes over into that of the other.
+// place.strip: { osm: [files], highway: [[lat, lon] of its two ends], pieces: ... }, or, where the pieces are too far
+// apart for one file, { towards: [x, z] of the way the road goes, pieces: [{ osm: file, ... }] }.
+// pieces: [{ at: [lat, lon], from, to, lift }];
+// at: a place on the highway that is to lie in the middle of the piece; from and to: z in metres on the map;
+// aside: metres the piece is moved over, east on the map, where a great bend would leave it at one side;
+// rail: false where its railway is not to be followed;
+// lift: metres its ground is raised, so that a short link need not fall as far as the long real road does.
+// rail: { before, after }, points [x, z] that the railway passes north and south of its real tracks, or false.
+const fs = require('fs');
+const path = require('path');
+const { toCountry } = require('./country.js');
+const { lerp, smooth, resample } = require('./util.js');
+const rail = require('./rail.js');
+
+const LINK_CLEAR = 20; // m from a link in which its pieces' small ways end
+const GAP = 500; // m
+const DOUBLE = 45; // m from the highway: its other carriageway, slip roads drawn as highway
+
+const far = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+
+// The one line of the highway from end to end, by the shortest way along everything that is highway.
+function highway(elements, ends) {
+	const nodes = new Map(), key = p => p[0].toFixed(1) + ',' + p[1].toFixed(1);
+	const node = p => { const k = key(p); if (!nodes.has(k)) nodes.set(k, { at: p, to: [], cost: Infinity, came: null, done: false }); return nodes.get(k); };
+	for (const e of elements) if (e.tags.highway === 'trunk') {
+		const line = e.geometry.map(p => toCountry(p.lat, p.lon));
+		for (let i = 0; i + 1 < line.length; i++) { const a = node(line[i]), b = node(line[i + 1]), d = far(line[i], line[i + 1]); a.to.push([b, d]); b.to.push([a, d]); }
+	}
+	// Where the road goes on outside every file its loose ends are joined, over a short gap only.
+	const loose = [...nodes.values()].filter(n => n.to.length === 1);
+	for (const n of loose) for (const m of loose) if (n !== m && far(n.at, m.at) < GAP) n.to.push([m, far(n.at, m.at) * 4]);
+	const all = [...nodes.values()], near = p => all.reduce((a, b) => far(a.at, p) < far(b.at, p) ? a : b);
+	let from, goal;
+	if (ends.towards) {
+		// From the place in the middle to the last of the road each way.
+		const [x, z] = ends.towards, along = n => n.at[0] * x + n.at[1] * z, start = near(toCountry(ends.at[0], ends.at[1])), reached = new Set([start]);
+		for (const n of reached) for (const [m] of n.to) reached.add(m);
+		from = [...reached].reduce((a, b) => along(a) < along(b) ? a : b);
+		goal = [...reached].reduce((a, b) => along(a) > along(b) ? a : b);
+	} else [from, goal] = ends.map(p => near(toCountry(p[0], p[1])));
+	from.cost = 0;
+	const open = new Set([from]);
+	while (open.size) {
+		let n = null;
+		for (const o of open) if (!n || o.cost < n.cost) n = o;
+		if (n === goal) break;
+		open.delete(n); n.done = true;
+		for (const [m, d] of n.to) if (!m.done && n.cost + d < m.cost) { m.cost = n.cost + d; m.came = n; open.add(m); }
+	}
+	if (goal.cost === Infinity) throw new Error('the highway has a gap');
+	const line = [];
+	for (let n = goal; n; n = n.came) line.unshift(n.at);
+	return resample(line, 10);
+}
+
+// How each piece lies: its real middle, its turn, and the stretch of the highway on it.
+function lay(strip, lines) {
+	return strip.pieces.map((piece, n) => {
+		const line = lines[n];
+		const at = toCountry(piece.at[0], piece.at[1]), long = piece.to - piece.from, mid = (piece.from + piece.to) / 2;
+		const i = line.reduce((best, p, k) => far(p, at) < far(line[best], at) ? k : best, 0);
+		// As far each way along the road as it takes to be half the piece away.
+		let a = i, b = i;
+		while (a > 0 && far(line[a], line[i]) < long / 2) a--;
+		while (b < line.length - 1 && far(line[b], line[i]) < long / 2) b++;
+		const dx = line[b][0] - line[a][0], dz = line[b][1] - line[a][1], l = Math.hypot(dx, dz);
+		const aside = piece.aside || 0;
+		return { ...piece, cos: dz / l, sin: dx / l, x: (line[a][0] + line[b][0]) / 2 + aside * dz / l, z: (line[a][1] + line[b][1]) / 2 - aside * dx / l, mid, i };
+	});
+}
+const toReal = (f, x, z) => [f.x + x * f.cos + (z - f.mid) * f.sin, f.z - x * f.sin + (z - f.mid) * f.cos];
+const toMap = (f, p) => { const x = p[0] - f.x, z = p[1] - f.z; return [x * f.cos - z * f.sin, x * f.sin + z * f.cos + f.mid]; };
+
+// Which two pieces the ground at z is made of, and how much of the second.
+function between(frames, z) {
+	for (let n = 0; n < frames.length; n++) {
+		if (z <= frames[n].to) return [n, n, 0];
+		if (n + 1 < frames.length && z < frames[n + 1].from) return [n, n + 1, smooth(frames[n].to, frames[n + 1].from, z)];
+	}
+	return [frames.length - 1, frames.length - 1, 0];
+}
+
+function elevationOf(frames, real) {
+	const one = (f, x, z) => { const [a, b] = toReal(f, x, z); return real(a, b) + (f.lift || 0); };
+	return (x, z) => {
+		const [a, b, t] = between(frames, z);
+		return a === b ? one(frames[a], x, z) : lerp(one(frames[a], x, z), one(frames[b], x, z), t);
+	};
+}
+
+// The parts of a line that lie between two z.
+function cut(points, from, to) {
+	const parts = [];
+	let part = [];
+	points.forEach((p, n) => {
+		const q = points[n - 1];
+		if (q) for (const limit of [from, to].sort((a, b) => (a - b) * (p[1] - q[1]))) if ((q[1] < limit) !== (p[1] < limit)) {
+			const t = (limit - q[1]) / (p[1] - q[1]), c = [q[0] + (p[0] - q[0]) * t, limit];
+			part.push(c);
+			if (part.length > 1 && !(p[1] >= from && p[1] <= to && !(q[1] >= from && q[1] <= to))) parts.push(part);
+			part = [c];
+		}
+		if (p[1] >= from && p[1] <= to) part.push(p); else part = [];
+	});
+	if (part.length > 1) parts.push(part);
+	return parts;
+}
+
+// From the end of one piece's road to the start of the next, swinging a little as roads do.
+function link(a, b, swing) {
+	const last = a[a.length - 1], before = a[Math.max(0, a.length - 8)], first = b[0], after = b[Math.min(b.length - 1, 7)], l = far(last, first);
+	const unit = (p, q) => { const d = far(p, q); return [(q[0] - p[0]) / d, (q[1] - p[1]) / d]; }, u = unit(before, last), v = unit(first, after), out = [];
+	for (let s = 10; s < l; s += 10) {
+		const t = s / l, h1 = 2 * t ** 3 - 3 * t ** 2 + 1, h2 = t ** 3 - 2 * t ** 2 + t, h3 = 1 - h1, h4 = t ** 3 - t ** 2;
+		out.push([h1 * last[0] + h2 * l * u[0] + h3 * first[0] + h4 * l * v[0] + swing * Math.sin(2 * Math.PI * t) * Math.sin(Math.PI * t), h1 * last[1] + h2 * l * u[1] + h3 * first[1] + h4 * l * v[1]]);
+	}
+	return out;
+}
+
+const cache = {};
+function elementsOf(folder, files) {
+	const seen = new Map();
+	for (const file of files) for (const e of JSON.parse(fs.readFileSync(path.join(folder, file))).elements) if (e.type === 'way' && e.geometry && e.tags) seen.set(e.id, e);
+	// A way that leaves the box of its download and comes back has nothing between: two ways here.
+	return [...seen.values()].flatMap(e => {
+		if (!e.geometry.includes(null)) return [e];
+		const parts = [[]];
+		for (const p of e.geometry) if (p) parts[parts.length - 1].push(p); else parts.push([]);
+		return parts.filter(part => part.length > 1).map(geometry => ({ ...e, geometry }));
+	});
+}
+
+// Works out once how everything lies and leaves it with the place, for the other threads.
+function framesOf(folder, place) {
+	const { strip } = place;
+	if (!strip.frames) {
+		if (strip.osm) {
+			const elements = elementsOf(folder, strip.osm), line = highway(elements, strip.highway);
+			cache.elements = strip.pieces.map(() => elements);
+			cache.lines = strip.pieces.map(() => line);
+		} else {
+			cache.elements = strip.pieces.map(piece => elementsOf(folder, [piece.osm]));
+			cache.lines = strip.pieces.map((piece, n) => highway(cache.elements[n], { towards: strip.towards, at: piece.at }));
+		}
+		strip.frames = lay(strip, cache.lines);
+	}
+	return strip.frames;
+}
+
+function waysOf(folder, place) {
+	const frames = framesOf(folder, place), ways = [], roads = [], tracks = frames.map(() => []);
+	frames.forEach((f, n) => {
+		const elements = cache.elements[n], line = cache.lines[n];
+		const from = n ? f.from : -1e9, to = n + 1 < frames.length ? f.to : 1e9;
+		const parts = cut(line.map(p => toMap(f, p)), n ? f.from : f.from - 400, n + 1 < frames.length ? f.to : f.to + 400);
+		// Only the stretch that goes through the middle; the road may come near again further on.
+		const main = parts.reduce((a, b) => b.length > a.length ? b : a);
+		roads.push(main);
+		const near = p => main.some(q => Math.abs(q[0] - p[0]) < DOUBLE && Math.abs(q[1] - p[1]) < DOUBLE);
+		for (const e of elements) {
+			const t = e.tags, way = { road: t.highway, rail: t.railway, water: t.waterway, pond: t.natural === 'water', building: !!t.building };
+			const points = e.geometry.map(p => toMap(f, toCountry(p.lat, p.lon)));
+			if (points.every(p => Math.abs(p[0]) > 4000)) continue;
+			if (t.railway === 'rail' && t.gauge === rail.GAUGE && !t.service && f.rail !== false) tracks[n].push(points);
+			if (way.building || way.pond) { if (points.every(p => p[1] > from + 8 && p[1] < to - 8)) ways.push({ ...way, points }); continue; }
+			if (way.road === 'trunk' && points.filter(near).length * 2 > points.length) continue;
+			if (way.road === 'trunk') way.road = 'secondary';
+			for (const part of cut(points, from + (n ? LINK_CLEAR : 0), to - (n + 1 < frames.length ? LINK_CLEAR : 0))) ways.push({ ...way, points: part });
+		}
+	});
+	const whole = [...roads[0]];
+	for (let n = 1; n < roads.length; n++) whole.push(...link(roads[n - 1], roads[n], place.strip.swing || 0), ...roads[n]);
+	ways.unshift({ road: 'trunk', points: whole });
+	const line = place.strip.rail === false ? [] : rail.alignment(tracks, frames, place.strip.rail);
+	if (line.length) ways.push({ railway: true, points: line });
+	return ways;
+}
+
+module.exports = { framesOf, waysOf, elevationOf, toReal, toMap, between };

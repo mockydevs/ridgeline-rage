@@ -62,4 +62,4 @@ func half_width(offset: float) -> float:
 ## Whether a position is over the map, at least margin metres inside its edge.
 func inside(at: Vector3, margin: float) -> bool:
 	var local: Vector3 = node.to_local(at)
-	return maxf(absf(local.x), absf(local.z)) < info.half_extent - margin
+	return absf(local.x) < info.half_size.x - margin and absf(local.z) < info.half_size.y - margin
