@@ -56,7 +56,7 @@ function corridor(lines, reach) {
 		const [line, a, b] = legs[which[i]], dx = b.x - a.x, dz = b.z - a.z;
 		return { line, a, b, t: clamp(((i % W - HX - a.x) * dx + (((i / W) | 0) - HZ - a.z) * dz) / (dx * dx + dz * dz || 1e-9), 0, 1) };
 	};
-	return { dist, side, touched, at };
+	return { dist, side, touched, at, which: i => which[i] };
 }
 // Something that changes slowly, worked out every 4 m and read between.
 function field(fn) {
@@ -223,10 +223,13 @@ const grid = buildGrid(geo, size, place.trail.clear);
 // The shortest way by road through some points, as [x, z] every 4 m.
 function along(through) {
 	const nodes = new Map(), key = p => Math.round(p[0] * 2) + ',' + Math.round(p[1] * 2);
+	// Only what lies about the points: a city has tens of thousands of corners.
+	const ABOUT = 900, x0 = Math.min(...through.map(p => p[0])) - ABOUT, x1 = Math.max(...through.map(p => p[0])) + ABOUT, z0 = Math.min(...through.map(p => p[1])) - ABOUT, z1 = Math.max(...through.map(p => p[1])) + ABOUT;
+	const about = p => p[0] > x0 && p[0] < x1 && p[1] > z0 && p[1] < z1;
 	const node = p => { const k = key(p); if (!nodes.has(k)) nodes.set(k, { at: p, to: [] }); return nodes.get(k); };
 	for (const w of geo.ways) if (ROADS[w.road] && !ROADS[w.road].paint) for (let i = 0; i + 1 < w.points.length; i++) {
 		const [a, b] = [w.points[i], w.points[i + 1]];
-		if (!inside(a[0], a[1]) || !inside(b[0], b[1])) continue;
+		if (!inside(a[0], a[1]) || !inside(b[0], b[1]) || !about(a) || !about(b)) continue;
 		const n = node(a), m = node(b), d = Math.hypot(a[0] - b[0], a[1] - b[1]);
 		n.to.push([m, d]); m.to.push([n, d]);
 	}
@@ -318,6 +321,8 @@ if (place.houses) {
 	// "fill": { from, to: z between which it holds, share of the plots built on, tall: most floors on tarmac }.
 	// Where nobody has drawn the houses of a town, some stand along its streets.
 	const more = [], F = H.fill;
+	// "near": metres from the highway beyond which no house stands, where a city has far too many to draw.
+	const highway = H.near ? corridor(roads.filter(r => r.spec === ROADS.trunk), H.near) : null;
 	if (F) roads.forEach((r, n) => {
 		if (!r.spec.kind || r.spec.kind === 'track') return;
 		for (const side of [-1, 1]) for (let s = 4, k = 0; ; k++) {
@@ -345,6 +350,7 @@ if (place.houses) {
 			if (!best || area < best.area) best = { area, x: a * ux - b * uz, z: a * uz + b * ux, ux, uz, long: a1 - a0, deep: b1 - b0 };
 		}
 		if (!best || !near([best.x, best.z], -30) || Math.min(best.long, best.deep) < 2.6 || Math.max(best.long, best.deep) > 70) continue;
+		if (highway && highway.which(postAt(best.x, best.z)) < 0) continue;
 		// Every post under it and a step round it must be free.
 		const under = [], { x, z, ux, uz, long, deep } = best;
 		let free = true, foot = Infinity, head = -Infinity;
