@@ -97,6 +97,7 @@ var _late: float = 0.0
 var _seen: bool = true ## in the picture, or fighting
 
 static var _looks: Dictionary = {}
+static var _asked: Dictionary = {} # path -> what was read from there, null while it is
 static var _skirts: Dictionary = {}
 static var _hairs: Dictionary = {}
 
@@ -280,6 +281,37 @@ func _relax_hands() -> void:
 func _bend(bone: int, by: Basis) -> void:
 	var above: Basis = _skeleton.get_bone_global_rest(_skeleton.get_bone_parent(bone)).basis.orthonormalized()
 	_skeleton.set_bone_pose_rotation(bone, (above.inverse() * by * _skeleton.get_bone_global_rest(bone).basis.orthonormalized()).get_rotation_quaternion())
+
+
+## Begins to read what somebody is made of, so that setup_as() need not wait for the disk. Call settle() once
+## they are there.
+static func ask(called: String) -> void:
+	var wears: Dictionary = worn(called)
+	var paths: PackedStringArray = [figure(called) + ".glb", "eyes.jpg", "pores_normal.jpg"]
+	if wears.has("ShoesOf"):
+		paths.append("hairdos/%s_shoes_of_%s.res" % [figure(called), wears["ShoesOf"]])
+	if HAIRDOS.has(wears.get("Hair", "")):
+		for ending: String in ["", "_curls"]:
+			paths.append("hairdos/%s_%s%s.res" % [figure(called), wears["Hair"], ending])
+	var names: Array = [called + "_clothes", called + "_skirt"]
+	for name: Variant in wears.values():
+		if name is String:
+			names.append(HAIRDOS.get(name, name))
+	for name: Variant in names:
+		if name is String:
+			for ending: String in [".jpg", ".png", "_normal.jpg", "_rough.jpg"]:
+				paths.append(name + ending)
+	for file: String in paths:
+		if not _asked.has(DIR + file) and ResourceLoader.exists(DIR + file):
+			_asked[DIR + file] = null
+			ResourceLoader.load_threaded_request(DIR + file)
+
+
+## Takes over what was asked for, and keeps it for the next who look like that.
+static func settle() -> void:
+	for path: String in _asked:
+		if _asked[path] == null:
+			_asked[path] = ResourceLoader.load_threaded_get(path)
 
 
 static func _skirt_look(called: String, part: String) -> ShaderMaterial:

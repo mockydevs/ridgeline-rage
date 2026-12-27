@@ -16,6 +16,10 @@ static func for_map(map: RideMap, traffic: Traffic) -> RoadNet:
 		return traffic.net if traffic != null else null
 	if not map.node.has_method(&"roads"):
 		return null
+	if map.node is RegionMap:
+		var made: NavNet = (map.node as RegionMap).take_lead()
+		if made != null:
+			return made if not made.lanes.is_empty() else null
 	var roads: Array = map.node.call(&"roads")
 	var trails: Array[Curve3D] = []
 	if map.has_trail():

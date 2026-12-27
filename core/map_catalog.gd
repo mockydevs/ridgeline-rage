@@ -8,6 +8,19 @@ const TEST_PARK: StringName = &"test_park"
 const MAI_MAHIU: StringName = &"mai_mahiu"
 const HELLS_GATE: StringName = &"hells_gate"
 const NAIROBI_PARK: StringName = &"nairobi_park"
+const MAI_MAHIU_TOWN: StringName = &"mai_mahiu_town"
+const LONGONOT: StringName = &"longonot"
+const NAIVASHA: StringName = &"naivasha"
+const SALAMA_EMALI: StringName = &"salama_emali"
+const KIBWEZI_TSAVO: StringName = &"kibwezi_tsavo"
+const VOI_TARU: StringName = &"voi_taru"
+const ATHI_RIVER: StringName = &"athi_river"
+const SALGAA: StringName = &"salgaa"
+const MERU_NITHI: StringName = &"meru_nithi"
+const MOMBASA: StringName = &"mombasa"
+const NGONG_HILLS: StringName = &"ngong_hills"
+const MAGADI: StringName = &"magadi"
+const KERICHO: StringName = &"kericho"
 const KISUMU: StringName = &"kisumu"
 const MBITA: StringName = &"mbita"
 const HOMA_BAY: StringName = &"homa_bay"
@@ -17,14 +30,17 @@ class Info extends RefCounted:
 	var id: StringName
 	var title: String
 	var half_extent: float ## m from the origin to the map's edge, in x and in z
+	var half_size: Vector2 ## the same for each way, on a map that is longer than it is wide
 	var has_trail: bool
 	var make: Callable ## returns a new map node, not yet in the tree
 	var listed: bool = true ## whether players are offered it; others are still being built
+	var region: bool = false ## a RegionMap, which can be made ready ahead (see RegionWork)
 
 	func _init(p_id: StringName, p_title: String, p_half_extent: float, p_has_trail: bool, p_make: Callable) -> void:
 		id = p_id
 		title = p_title
 		half_extent = p_half_extent
+		half_size = Vector2(p_half_extent, p_half_extent)
 		has_trail = p_has_trail
 		make = p_make
 
@@ -45,6 +61,21 @@ static func every() -> Array[Info]:
 		_add_place(HELLS_GATE, "Hell's Gate gorge", 2048.0, true)
 		# Nobody races through a national park.
 		_add_place(NAIROBI_PARK, "Nairobi National Park", 2048.0, true, false)
+		# The road from Mai Mahiu to Naivasha: people live along it, so nobody races there either.
+		_add_place(MAI_MAHIU_TOWN, "Mai Mahiu town", 2048.0, true, false)
+		_add_place(LONGONOT, "Mount Longonot", 2048.0, true, false)
+		_add_place(NAIVASHA, "Lake Naivasha", 2048.0, true, false)
+		# The road to Mombasa: towns at their real size, the road between them made short (see source/strip.js).
+		_add_place(SALAMA_EMALI, "Salama to Emali", 6144.0, true, false, 2048.0)
+		_add_place(KIBWEZI_TSAVO, "Kibwezi to Tsavo", 6144.0, true, false, 2048.0)
+		_add_place(VOI_TARU, "Voi to Taru", 6144.0, true, false, 2048.0)
+		_add_place(ATHI_RIVER, "Athi River", 2048.0, true, false)
+		_add_place(SALGAA, "Salgaa", 2048.0, true, false)
+		_add_place(MERU_NITHI, "Meru and Nithi Bridge", 4096.0, true, false, 2048.0)
+		_add_place(MOMBASA, "Mariakani and Mombasa", 6144.0, true, false, 2048.0)
+		_add_place(NGONG_HILLS, "Ngong Hills", 2048.0, true, false)
+		_add_place(MAGADI, "Lake Magadi", 2048.0, true, false)
+		_add_place(KERICHO, "Kericho", 3072.0, true, false, 2048.0)
 		_maps.append(Info.new(TEST_PARK, "Test park", 256.0, false, func() -> Node3D: return TestPark.new()))
 		_add_city(KISUMU, "Kisumu")
 		_add_city(MBITA, "Mbita and Rusinga")
@@ -54,9 +85,11 @@ static func every() -> Array[Info]:
 
 ## A place from world/places, offered to players once it has been approved.
 static func _add_place(id: StringName, title: String, half_extent: float, approved: bool = false,
-		raced: bool = true) -> void:
+		raced: bool = true, half_width: float = half_extent) -> void:
 	var entry := Info.new(id, title, half_extent, raced, func() -> Node3D: return RegionMap.new(id))
+	entry.half_size.x = half_width
 	entry.listed = approved
+	entry.region = true
 	_maps.append(entry)
 
 

@@ -1,8 +1,8 @@
 extends TestCase
 ## Every place in world/places passes the same checks. One map of each is shared by all tests.
 
-const BYTES: int = 8_000_000
-const APPROVED: Array[StringName] = [&"hells_gate", &"nairobi_park"] ## judged by its pictures, so on the start screen
+const BYTES: int = 9_000_000 ## for every 4 km of its length; a town has many roads, and each is kept to the metre
+const APPROVED: Array[StringName] = [&"hells_gate", &"nairobi_park", &"mai_mahiu_town", &"longonot", &"naivasha", &"salama_emali", &"kibwezi_tsavo", &"voi_taru", &"athi_river", &"salgaa", &"meru_nithi", &"mombasa", &"ngong_hills", &"magadi", &"kericho"] ## judged by its pictures, so on the start screen
 ## Flat survey posts read straight from the SRTM tile, not through the bake (x, metres above sea level, z).
 const SURVEY: Dictionary = {
 	&"hells_gate": [
@@ -15,15 +15,68 @@ const SURVEY: Dictionary = {
 		Vector3(670.8, 1648, -258.2), Vector3(-1648.4, 1651, 387.0), Vector3(-164.1, 1641, 479.2),
 		Vector3(763.5, 1632, 755.7), Vector3(-999.0, 1638, 1216.6),
 	],
+	&"mai_mahiu_town": [
+		Vector3(1027.7, 1837, -159.4), Vector3(-1291.4, 1805, 700.8), Vector3(-580.2, 1802, 1130.8), Vector3(-703.9, 1826, -528.0), Vector3(1491.6, 1838, 762.2), Vector3(-1693.4, 1824, -435.9), Vector3(-1848.0, 1795, 1714.5), Vector3(-1353.3, 1834, -1142.4),
+	],
+	&"longonot": [
+		Vector3(1781.3, 2101, 245.8), Vector3(1626.6, 2145, -1382.3), Vector3(-1434.6, 2144, -952.2), Vector3(760.8, 2118, 338.0), Vector3(-105.0, 2132, -1720.2), Vector3(1224.7, 2070, 1290.3), Vector3(-1032.7, 2122, -1812.4), Vector3(420.7, 2125, -952.2),
+	],
+	&"naivasha": [
+		Vector3(-439.0, 1902, -1050.4), Vector3(767.0, 1924, 331.9), Vector3(-841.0, 1914, 1652.8), Vector3(-964.6, 1890, -5.9), Vector3(-222.5, 1907, 424.1), Vector3(1230.8, 1950, 1284.2), Vector3(365.0, 1901, -773.9), Vector3(241.3, 1932, 1376.4),
+	],
+	&"salama_emali": [
+		Vector3(1721.8, 1564, -4767.2), Vector3(-1208.6, 1451, -2241.8), Vector3(-1874.3, 1535, -5687.0), Vector3(1452.4, 1577, -2448.3), Vector3(-264.2, 1592, -4561.7), Vector3(-1789.7, 1478, -3938.7), Vector3(-54.3, 1550, -3257.0), Vector3(1574.6, 1545, -3563.4),
+	],
+	&"kibwezi_tsavo": [
+		Vector3(969.0, 906, -3987.7), Vector3(-1862.0, 947, -5906.6), Vector3(-1729.2, 961, -3350.6), Vector3(1738.5, 907, -5992.6), Vector3(-31.5, 931, -5850.5), Vector3(-526.5, 938, -4360.7), Vector3(-1894.5, 959, -4598.9), Vector3(867.5, 921, -5168.6),
+	],
+	&"voi_taru": [
+		Vector3(377.8, 559, -4410.0), Vector3(-1872.4, 567, -5799.7), Vector3(1800.2, 543, -2949.2), Vector3(1470.3, 596, -5714.1), Vector3(144.7, 578, -2807.1), Vector3(-377.0, 564, -5648.7), Vector3(-1485.4, 583, -4529.4), Vector3(1573.4, 574, -4512.5),
+	],
+	&"athi_river": [
+		Vector3(548.7, 1493, -735.1), Vector3(-1794.1, 1529, 1706.3), Vector3(1639.4, 1502, 1840.1), Vector3(-1723.7, 1502, -1819.8), Vector3(-87.1, 1519, 985.9), Vector3(-1526.4, 1506, 80.6), Vector3(1745.3, 1486, 302.6), Vector3(-785.8, 1499, -1063.6),
+	],
+	&"salgaa": [
+		Vector3(1631.8, 1946, -190.0), Vector3(905.5, 1939, 1843.0), Vector3(1803.2, 1942, -1881.6), Vector3(1044.2, 1937, 772.0), Vector3(1115.8, 1937, -1381.8), Vector3(1844.3, 1950, -1090.7), Vector3(1842.1, 1964, 527.6), Vector3(1555.9, 1967, 1258.1),
+	],
+	&"meru_nithi": [
+		Vector3(-1371.0, 1688, -2483.4), Vector3(1845.6, 1506, -1690.5), Vector3(1162.8, 1602, -3410.8), Vector3(-706.6, 1718, -3914.1), Vector3(121.4, 1599, -2429.1), Vector3(949.4, 1503, -944.1), Vector3(-1725.2, 1748, -3676.2), Vector3(-1459.9, 1648, -1455.7),
+	],
+	&"mombasa": [
+		Vector3(1266.2, 29, 1037.5), Vector3(-1514.7, 17, 5406.5), Vector3(1862.5, 25, 4501.1), Vector3(-1879.9, 5, 1820.0), Vector3(-133.6, 22, 3412.3), Vector3(-668.0, 12, 64.0), Vector3(306.0, 20, 5476.7), Vector3(-1857.3, 6, 3661.2),
+	],
+	&"ngong_hills": [
+		Vector3(1672.0, 1930, 1841.2), Vector3(-554.3, 1997, 1749.1), Vector3(1393.7, 1927, 550.8), Vector3(651.6, 2004, 1841.2), Vector3(1393.7, 1936, 1472.5), Vector3(1672.0, 1932, 642.9), Vector3(1301.0, 1916, 827.3), Vector3(929.9, 1999, 1841.2),
+	],
+	&"magadi": [
+		Vector3(1200.2, 627, -79.5), Vector3(-1768.3, 609, 1303.5), Vector3(-1119.0, 609, -1554.6), Vector3(1849.5, 707, 1856.7), Vector3(1756.8, 670, -1831.2), Vector3(-5.8, 610, 1672.3), Vector3(-933.4, 611, 12.7), Vector3(87.0, 609, -909.2),
+	],
+	&"kericho": [
+		Vector3(516.7, 1997, -1182.1), Vector3(-1386.4, 2020, 2890.3), Vector3(1881.9, 1975, 2292.7), Vector3(-1896.2, 2026, -1907.5), Vector3(-1869.9, 2026, 520.1), Vector3(177.3, 1969, 1291.4), Vector3(1855.6, 1975, -134.8), Vector3(-411.3, 2024, -2654.9),
+	],
 }
-const CENTRES: Dictionary = {&"hells_gate": Vector2(-0.92307, 36.32011), &"nairobi_park": Vector2(-1.35983, 36.84147)} ## latitude, longitude
+const CENTRES: Dictionary = {&"hells_gate": Vector2(-0.92307, 36.32011), &"nairobi_park": Vector2(-1.35983, 36.84147),
+	&"mai_mahiu_town": Vector2(-0.98394, 36.574655), &"longonot": Vector2(-0.895, 36.484), &"naivasha": Vector2(-0.757, 36.437), &"salama_emali": Vector2(-2.02089, 37.37953), &"kibwezi_tsavo": Vector2(-2.6924, 38.16546), &"voi_taru": Vector2(-3.55793, 38.75012), &"athi_river": Vector2(-1.44254, 36.98399), &"salgaa": Vector2(-0.20688, 35.84898), &"meru_nithi": Vector2(0.02656, 37.6608), &"mombasa": Vector2(-4.03048, 39.65114), &"ngong_hills": Vector2(-1.4453, 36.6497), &"magadi": Vector2(-1.891, 36.297), &"kericho": Vector2(-0.36515, 35.27088)} ## latitude, longitude
+## Places with streets of houses and with traffic.
+const HOUSES: Array[StringName] = [&"mai_mahiu_town", &"longonot", &"naivasha", &"kericho", &"mombasa", &"salgaa", &"voi_taru", &"kibwezi_tsavo", &"salama_emali"]
 ## Somewhere the ground beside the trail must stand as a cliff: metres of climb within 330 m.
 const WALLS: Dictionary = {&"hells_gate": [[&"narrows", 110.0], [&"red_walls", 140.0]]}
 
-static var shared: Dictionary = {}
+## Every check that needs a place built. They run place by place, so that never more than one is in memory:
+## each takes one to two gigabytes.
+const CHECKS: Array[StringName] = [&"_heights_follow_the_survey", &"_place_knows_where_it_is_in_kenya", &"_collision_matches_queries",
+		&"_trail_can_be_ridden", &"_zones_are_in_order_and_the_finish_is_at_the_end", &"_walls_stand_beside_the_trail",
+		&"_tint_stays_near_white", &"_cars_can_get_about", &"_surfaces",
+		&"_water_stays_in_the_dams", &"_houses_stand_beside_the_roads", &"_lake_naivasha",
+		&"_the_town_meets_the_escarpment", &"_traffic_on_the_new_roads"]
+
+var _only: StringName = &"" ## the place looked at now, or every one
+var _built: RegionMap
 
 
 func _places() -> Array[StringName]:
+	if _only != &"":
+		return [_only]
 	var result: Array[StringName] = []
 	for folder: String in DirAccess.get_directories_at(RegionMap.PLACES):
 		result.append(StringName(folder))
@@ -31,23 +84,19 @@ func _places() -> Array[StringName]:
 	return result
 
 
-func _map(id: StringName) -> RegionMap:
-	if not is_instance_valid(shared.get(id)):
-		var map := RegionMap.new(id)
-		var start: int = Time.get_ticks_msec()
-		tree.root.add_child(map)
-		share(map)
-		shared[id] = map
-		print("     %s load: %d ms" % [id, Time.get_ticks_msec() - start])
-		map.finish_collision()
-		await physics_steps(2)
-	return shared[id]
+## Those of these places that are looked at now.
+func _of(ids: Array) -> Array:
+	return ids.filter(func(id: StringName) -> bool: return id == _only)
+
+
+func _map(_id: StringName) -> RegionMap:
+	return _built
 
 
 func _ray(map: RegionMap, x: float, z: float) -> float:
 	var query := PhysicsRayQueryParameters3D.create(Vector3(x, 4000.0, z), Vector3(x, -500.0, z), 1)
 	var space: PhysicsDirectSpaceState3D = map.get_world_3d().direct_space_state
-	for attempt: int in 8:
+	for attempt: int in 60:
 		var hit: Dictionary = space.intersect_ray(query)
 		if hit.is_empty():
 			return NAN
@@ -59,6 +108,26 @@ func _ray(map: RegionMap, x: float, z: float) -> float:
 	return NAN
 
 
+func test_every_place() -> void:
+	var places: Array[StringName] = _places()
+	for list: Array in [WALLS.keys(), HOUSES]:
+		for id: StringName in list:
+			check(places.has(id), "%s is there" % id)
+	for id: StringName in places:
+		var start: int = Time.get_ticks_msec()
+		_built = RegionMap.new(id)
+		tree.root.add_child(_built)
+		print("     %s load: %d ms" % [id, Time.get_ticks_msec() - start])
+		_built.finish_collision()
+		await physics_steps(2)
+		_only = id
+		for what: StringName in CHECKS:
+			await call(what)
+		_only = &""
+		_built.free()
+		await physics_steps(1)
+
+
 func test_catalog_offers_only_approved_places() -> void:
 	for id: StringName in _places():
 		var entry: MapCatalog.Info = MapCatalog.info(id)
@@ -67,7 +136,7 @@ func test_catalog_offers_only_approved_places() -> void:
 	check(MapCatalog.all().size() == 2 + APPROVED.size(), "the menu has Mai Mahiu, the approved places and the test park")
 
 
-func test_heights_follow_the_survey() -> void:
+func _heights_follow_the_survey() -> void:
 	for id: StringName in _places():
 		var map: RegionMap = await _map(id)
 		var zero: float = JSON.parse_string(FileAccess.get_file_as_string(RegionMap.PLACES.path_join(id).path_join("place.json")))["zero"]
@@ -80,7 +149,7 @@ func test_heights_follow_the_survey() -> void:
 		check(total / SURVEY[id].size() < 3.0, "%s: mean difference %.2f m" % [id, total / SURVEY[id].size()])
 
 
-func test_place_knows_where_it_is_in_kenya() -> void:
+func _place_knows_where_it_is_in_kenya() -> void:
 	for id: StringName in _places():
 		var map: RegionMap = await _map(id)
 		var centre: Vector2 = CENTRES[id]
@@ -91,7 +160,7 @@ func test_place_knows_where_it_is_in_kenya() -> void:
 		check(int(extent.x) % 1024 == 0 and int(extent.y) % 1024 == 0, "%s measures whole regions" % id)
 
 
-func test_collision_matches_queries() -> void:
+func _collision_matches_queries() -> void:
 	for id: StringName in _places():
 		var map: RegionMap = await _map(id)
 		var rng := RandomNumberGenerator.new()
@@ -117,12 +186,12 @@ func test_collision_matches_queries() -> void:
 		check(worst < 0.05, "%s: worst difference anywhere %.4f m" % [id, worst])
 
 
-func test_trail_can_be_ridden() -> void:
+func _trail_can_be_ridden() -> void:
 	for id: StringName in _places():
 		var map: RegionMap = await _map(id)
 		var trail: Curve3D = map.trail()
 		var length: float = trail.get_baked_length()
-		check_between(length, 3000.0, 9000.0, "%s: trail length" % id)
+		check_between(length, 3000.0, 9000.0 * maxf(map.extent().y / 4096.0, 1.0), "%s: trail length" % id)
 		var reach: Vector2 = map.extent() * 0.5
 		for s: int in range(0, int(length) - 10, 5):
 			var a: Vector3 = trail.sample_baked(s)
@@ -136,7 +205,7 @@ func test_trail_can_be_ridden() -> void:
 			check(tilt < 0.3, "%s: tilts %.2f across at %d m" % [id, tilt, s])
 
 
-func test_zones_are_in_order_and_the_finish_is_at_the_end() -> void:
+func _zones_are_in_order_and_the_finish_is_at_the_end() -> void:
 	for id: StringName in _places():
 		var map: RegionMap = await _map(id)
 		var before: float = -1.0
@@ -153,8 +222,8 @@ func test_zones_are_in_order_and_the_finish_is_at_the_end() -> void:
 		check(spawn.basis.y.dot(Vector3.UP) > 0.999, "%s: upright" % id)
 
 
-func test_walls_stand_beside_the_trail() -> void:
-	for id: StringName in WALLS:
+func _walls_stand_beside_the_trail() -> void:
+	for id: StringName in _of(WALLS.keys()):
 		var map: RegionMap = await _map(id)
 		for wall: Array in WALLS[id]:
 			var at: Vector3 = map.zone_center(wall[0])
@@ -173,10 +242,10 @@ func test_walls_stand_beside_the_trail() -> void:
 
 
 ## The textures have their colour already: a strong tint is what made the first maps look painted.
-func test_tint_stays_near_white() -> void:
+func _tint_stays_near_white() -> void:
 	for id: StringName in _places():
 		var map: RegionMap = await _map(id)
-		var tint: PackedByteArray = map._picture("tint.bin", false).get_data()
+		var tint: PackedByteArray = map._work._picture("tint.bin", false).get_data()
 		var low: int = 255
 		for i: int in tint.size():
 			if i % 4 != 3:
@@ -190,11 +259,12 @@ func test_small_enough_to_ship() -> void:
 		var total: int = 0
 		for file: String in DirAccess.get_files_at(folder):
 			total += FileAccess.get_file_as_bytes(folder.path_join(file)).size()
-		check_between(total, 1_000_000, BYTES, "%s: bytes of map data" % id)
+		var long: float = maxf(MapCatalog.info(id).half_size.y / 2048.0, 1.0)
+		check_between(total, 1_000_000, int(BYTES * long), "%s: bytes of map data" % id)
 
 
 ## A road may end up apart from the rest only when it leaves the place, where it goes on.
-func test_cars_can_get_about() -> void:
+func _cars_can_get_about() -> void:
 	for id: StringName in _places():
 		var map: RegionMap = await _map(id)
 		var net := RoadNet.new()
@@ -233,7 +303,7 @@ func test_cars_can_get_about() -> void:
 		print("     %s: %d lanes, %d of them on roads joined only outside" % [id, net.lanes.size(), apart])
 
 
-func test_surfaces() -> void:
+func _surfaces() -> void:
 	for id: StringName in _places():
 		var map: RegionMap = await _map(id)
 		var trail: Curve3D = map.trail()
@@ -251,7 +321,9 @@ func test_surfaces() -> void:
 
 
 ## Dams hold their water: the ground lies under it inside the shore and over it all round.
-func test_water_stays_in_the_dams() -> void:
+func _water_stays_in_the_dams() -> void:
+	if _only != &"nairobi_park":
+		return
 	var map: RegionMap = await _map(&"nairobi_park")
 	check(map.ponds().size() == 3, "three dams")
 	for pond: Dictionary in map.ponds():
@@ -265,3 +337,77 @@ func test_water_stays_in_the_dams() -> void:
 		for point: Vector2 in outer:
 			dry += 1 if map.height_at(Vector3(point.x, 0.0, point.y)) > pond["level"] else 0
 		check(dry >= outer.size() * 0.98, "%d of %d posts round it are dry" % [dry, outer.size()])
+
+
+## Houses stand clear of whatever wheels use and out of the water, and a car cannot drive through one.
+func _houses_stand_beside_the_roads() -> void:
+	for id: StringName in _of(HOUSES):
+		var map: RegionMap = await _map(id)
+		var made: RegionHouses = map.get_node("Houses")
+		check(made.houses.size() == map.houses().size() and made.houses.size() > 800, "%s: %d houses" % [id, made.houses.size()])
+		var on_road: int = 0
+		var wet: int = 0
+		var shops: int = 0
+		for house: RegionHouses.House in made.houses:
+			shops += 1 if house.shop else 0
+			for corner: Vector2 in house.corners():
+				var at := Vector3(corner.x, 0.0, corner.y)
+				on_road += 1 if map.surface_at(at).id == &"tarmac" else 0
+				for pond: Dictionary in map.ponds():
+					wet += 1 if map.height_at(at) < pond["level"] and Geometry2D.is_point_in_polygon(corner, pond["ring"]) else 0
+			check(house.inside > house.low and house.inside - house.low < 9.0, "%s: floor over the ground at %s" % [id, house.at])
+		check(on_road == 0 and wet == 0, "%s: %d corners on tarmac, %d in water" % [id, on_road, wet])
+		check(shops > 50, "%s: %d shops" % [id, shops])
+		var space: PhysicsDirectSpaceState3D = map.get_world_3d().direct_space_state
+		for n: int in range(0, made.houses.size(), 97):
+			var house: RegionHouses.House = made.houses[n]
+			var middle := Vector3(house.at.x, house.inside + 1.0, house.at.y)
+			var out := Vector3(house.out.x, 0.0, house.out.y) * (house.deep * 0.5 + 0.9)
+			var hit: Dictionary = space.intersect_ray(PhysicsRayQueryParameters3D.create(middle + out, middle, 1))
+			check(not hit.is_empty() and absf((hit["position"] as Vector3).distance_to(middle + out) - 0.9) < 0.1, "%s: a wall at %s" % [id, house.at])
+
+
+## The lake lies level with its shore and goes on past the edge of the place.
+func _lake_naivasha() -> void:
+	if _only != &"naivasha":
+		return
+	var map: RegionMap = await _map(&"naivasha")
+	var lakes: Array[Dictionary] = map.ponds().filter(func(pond: Dictionary) -> bool: return pond["lake"])
+	check(lakes.size() == 1, "one lake")
+	var lake: Dictionary = lakes[0]
+	check(Geometry2D.triangulate_polygon(lake["ring"]).size() > 0, "it can be drawn")
+	check(Geometry2D.is_point_in_polygon(Vector2(-6000.0, -1000.0), lake["ring"]), "far out it is water still")
+	for at: Vector2 in [Vector2(-1700.0, -1000.0), Vector2(-1900.0, 0.0), Vector2(-2000.0, 600.0)]:
+		check(map.height_at(Vector3(at.x, 0.0, at.y)) < lake["level"] - 1.0, "deep at %s" % at)
+	check(map.height_far(-6000.0, -1000.0) < lake["level"], "and the country out there lies under it")
+	var trail: Curve3D = map.trail()
+	for s: int in range(0, int(trail.get_baked_length()), 10):
+		check(trail.sample_baked(s).y > lake["level"], "the trail is dry at %d m" % s)
+
+
+## The town's map meets the escarpment's: the road crosses from one to the other at one place and height.
+func _the_town_meets_the_escarpment() -> void:
+	if _only != &"mai_mahiu_town":
+		return
+	var town: RegionMap = await _map(&"mai_mahiu_town")
+	var above := MaiMahiu.new()
+	tree.root.add_child(above)
+	var east: float = town.height_at(Vector3(2046.0, 0.0, 489.0))
+	var west: float = above.height_at(Vector3(-2046.0, 0.0, 490.0))
+	print("     town %.1f m, escarpment %.1f m" % [east + 1160.0, west + 1750.0])
+	check_near(east + 1160.0, west + 1750.0, 4.0, "the same height above the sea")
+	above.free()
+
+
+func _traffic_on_the_new_roads() -> void:
+	for id: StringName in _of(HOUSES):
+		var traffic: Traffic = Traffic.for_map(RideMap.new(id, await _map(id)), 0.0)
+		check(traffic != null, "%s has traffic" % id)
+		if traffic != null:
+			var trunk: float = 0.0
+			for lane: RoadNet.Lane in traffic.net.lanes:
+				trunk += lane.length if lane.kind == &"trunk" else 0.0
+			check(trunk > 4000.0, "%s: %.0f m of highway lanes" % [id, trunk])
+			traffic.free()
+	if _only == &"nairobi_park":
+		check(Traffic.for_map(RideMap.new(&"nairobi_park", await _map(&"nairobi_park"))) == null, "none in the park")

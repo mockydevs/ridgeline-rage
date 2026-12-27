@@ -75,7 +75,7 @@ func test_keyboard_chooses_the_map_and_free_ride() -> void:
 	# Up past the skills to the maps, then across to the test park.
 	_key(game, KEY_UP)
 	_key(game, KEY_UP)
-	for i: int in 2:
+	for i: int in menu.map_buttons.size():
 		if _focus(game) != menu.map_buttons[MapCatalog.TEST_PARK]:
 			_key(game, KEY_RIGHT)
 	_key(game, KEY_ENTER)

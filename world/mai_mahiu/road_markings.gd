@@ -192,23 +192,43 @@ static func _even(points: PackedVector2Array, step: float) -> PackedVector2Array
 	return result
 
 
+## Every highway of the list judged: number in the list -> what analyse() found, with its line.
+static func judge(roads: Array, height: Callable) -> Dictionary:
+	var result: Dictionary = {}
+	for n: int in roads.size():
+		if roads[n]["kind"] == "trunk":
+			var line: PackedVector2Array = RoadNet.centre_line(roads[n]["points"])
+			result[n] = analyse(line, height)
+			result[n]["line"] = line
+	return result
+
+
 ## The meshes of everything painted, under one node. roads: the map's list; height as above.
 static func build(roads: Array, height: Callable) -> Node3D:
-	var root := Node3D.new()
-	root.name = "RoadMarkings"
 	var net := RoadNet.new()
 	net.build(roads, height)
-	var material := _material()
+	return show_paint(gather(roads, height, net, judge(roads, height)))
+
+
+## All the paint, as [name, Strips]: can be done on another core. net and judged: made of the same roads.
+static func gather(roads: Array, height: Callable, net: RoadNet, judged: Dictionary) -> Array:
+	var paint: Array = []
 	var mouths: Array[Dictionary] = _mouths(net)
 	var n: int = 0
-	for road: Dictionary in roads:
-		if road["kind"] != "trunk":
-			continue
-		var line: PackedVector2Array = RoadNet.centre_line(road["points"])
-		var judged: Dictionary = analyse(line, height)
-		_ribbon(root, "Road%d" % n, line, judged, mouths, height, material)
+	for road: int in judged:
+		_ribbon(paint, "Road%d" % n, judged[road]["line"], judged[road], mouths, height)
 		n += 1
-	_bars(root, mouths, height, material)
+	_bars(paint, mouths, height)
+	return paint
+
+
+## What was gathered, to be seen.
+static func show_paint(paint: Array) -> Node3D:
+	var root := Node3D.new()
+	root.name = "RoadMarkings"
+	var material := _material()
+	for one: Array in paint:
+		(one[1] as Strips).add_to(root, one[0], material)
 	return root
 
 
@@ -260,8 +280,8 @@ static func _mouths(net: RoadNet) -> Array[Dictionary]:
 	return result
 
 
-static func _ribbon(root: Node3D, label: String, line: PackedVector2Array, judged: Dictionary,
-		mouths: Array[Dictionary], height: Callable, material: Material) -> void:
+static func _ribbon(paint: Array, label: String, line: PackedVector2Array, judged: Dictionary,
+		mouths: Array[Dictionary], height: Callable) -> void:
 	var even: PackedVector2Array = _even(line, STEP)
 	var at: PackedFloat32Array = judged["at"]
 	var solid: PackedByteArray = judged["solid"]
@@ -298,7 +318,7 @@ static func _ribbon(root: Node3D, label: String, line: PackedVector2Array, judge
 						colour, height)
 		previous = [row, here]
 		if here - begun >= CHUNK or n == sections.size() - 1:
-			strips.add_to(root, "%s_%d" % [label, part], material)
+			paint.append(["%s_%d" % [label, part], strips])
 			strips = Strips.new()
 			begun = here
 			part += 1
@@ -397,7 +417,7 @@ class Strips extends RefCounted:
 ## Stop lines where a tarmac road waits for the highway, give-way ticks where a gravel one does, and
 ## the start of a middle line on the tarmac side road. Traffic keeps left: the lane coming up to the
 ## junction is on the left of somebody driving towards it.
-static func _bars(root: Node3D, mouths: Array[Dictionary], height: Callable, material: Material) -> void:
+static func _bars(paint: Array, mouths: Array[Dictionary], height: Callable) -> void:
 	var n: int = 0
 	for mouth: Dictionary in mouths:
 		# A mesh to each junction: the draw distance is measured from the middle of a mesh.
@@ -421,7 +441,7 @@ static func _bars(root: Node3D, mouths: Array[Dictionary], height: Callable, mat
 		else:
 			for k: int in 4:
 				_bar(strips, at + left * (0.1 + k * 0.62), at + left * (0.5 + k * 0.62), out * 0.2, height)
-		strips.add_to(root, "Junction%d" % n, material)
+		paint.append(["Junction%d" % n, strips])
 		n += 1
 
 

@@ -34,6 +34,7 @@ signal shouts(words: String)
 signal paid_back(much: int) ## a robber was beaten down with the player's money on them
 signal draws ## somebody has a panga in the hand, and means the player
 
+var most: int = MOST
 var people: Array[Person] = []
 var busy: int = -1 ## who is talking to the player
 var customer := Vector3.INF ## where the player stands meanwhile
@@ -60,7 +61,8 @@ var _stares_at: PackedVector3Array = []
 var _fell: PackedFloat32Array = [] # s since each was knocked over, or -1
 var _feared := Vector3.INF # where the player last hit somebody
 var _angry: float = 0.0 # s since then that they are still minded
-var _map: CityMap
+var vehicles: Callable ## () -> [Traffic or null, the RigidBody3D the player has, whether they are on it]; instead of own
+var _map: Node3D # a CityMap or a CountryTown
 var _posts: Array[Dictionary] = []
 var _at: PackedInt32Array = [] # the place each has, or -1
 var _taken: Dictionary = {}
@@ -71,13 +73,13 @@ var _quiet: float = 2.0 # s until somebody may call again
 
 
 ## posts: {at: Vector3, face: Vector3, to: Vector3 for whoever walks there and back}.
-func setup(map: CityMap, posts: Array[Dictionary]) -> void:
+func setup(map: Node3D, posts: Array[Dictionary]) -> void:
 	_map = map
 	_posts = posts
 	Pastime.warm()
 	FightMoves.warm()
 	_behind.noises = around.noises
-	for n: int in mini(MOST, posts.size()):
+	for n: int in mini(most, posts.size()):
 		var person := Person.new()
 		add_child(person)
 		person.setup_as(LOOKS[n % LOOKS.size()])
@@ -219,15 +221,24 @@ func _process(delta: float) -> void:
 
 ## The player's own bike or car, and what else drives in the streets.
 func _add_vehicles(eye: Vector3) -> void:
+	if vehicles.is_valid():
+		var has: Array = vehicles.call()
+		if has[0] != null:
+			around.add_traffic(has[0], eye, 60.0)
+		_add_ride(has[1], has[2])
+		return
 	if not is_instance_valid(own) or own.session == null:
 		return
 	if own.traffic() != null:
 		around.add_traffic(own.traffic(), eye, 60.0)
-	var body: RigidBody3D = own.body()
+	_add_ride(own.body(), own.riding)
+
+
+func _add_ride(body: RigidBody3D, riding: bool) -> void:
 	var half := Vector2(0.38, 1.0)
 	if body is Car:
 		half = Vector2((body as Car).spec.width, (body as Car).spec.length) * 0.5
-	around.add(body.get_instance_id(), body.global_position, body.linear_velocity if own.riding else Vector3.ZERO, -body.global_basis.z, half)
+	around.add(body.get_instance_id(), body.global_position, body.linear_velocity if riding else Vector3.ZERO, -body.global_basis.z, half)
 
 
 ## Whoever was knocked over: the others turn to them, and one comes to help.

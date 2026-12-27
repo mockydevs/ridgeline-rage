@@ -10,6 +10,7 @@ uniform sampler2D albedo_texture : source_color, filter_linear_mipmap_anisotropi
 uniform float translucency = 0.55;
 uniform float occlusion_strength = 0.75;
 uniform float coverage_boost = 0.32;
+uniform float bleached = 0.0;
 // 1 = hide cards seen edge-on, which would read as loose blades. For bush and tree crowns.
 uniform float edge_fade = 0.0;
 // Low plants take the soil's colour where they meet it, so they do not end in a hard line.
@@ -60,12 +61,14 @@ void fragment() {
 	}
 	ALPHA_SCISSOR_THRESHOLD = 0.45;
 	vec3 colour = plant_colour(texel.rgb, plant_tint, plant_height);
+	float straw = plant_straw(colour, bleached);
+	colour = plant_bleached(colour, straw);
 	if (soil_height > 0.0) {
 		colour = mix(soil_colour, colour, 0.45 + 0.55 * smoothstep(0.0, soil_height, plant_height));
 	}
 	ALBEDO = colour * mix(1.0, occlusion, occlusion_strength);
 	// Light through a leaf comes out warm; without this the shaded side turns sky blue.
-	BACKLIGHT = colour * vec3(1.15, 1.0, 0.7) * translucency * occlusion;
+	BACKLIGHT = colour * mix(vec3(1.15, 1.0, 0.7), vec3(0.75, 0.7, 0.5), straw) * translucency * occlusion;
 	ROUGHNESS = 0.85;
 	SPECULAR = 0.15;
 }

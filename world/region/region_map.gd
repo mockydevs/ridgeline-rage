@@ -14,6 +14,7 @@ const PLACES: String = "res://world/places"
 const TEXTURE_DIR: String = "res://world/mai_mahiu/textures"
 const REGION: int = 1024 ## a place measures whole Terrain3D regions
 const SPAWN_AT: float = 10.0 ## metres along the trail
+const PRIMED: float = 300.0 ## m round the player where all grows before the place is seen
 
 ## Texture slot: name of the packed set and the metres one copy covers.
 const TEXTURES: Array[Array] = [
@@ -28,11 +29,14 @@ const _SWARD: String = """
 			float drift = texture(noise_texture, v_vertex.xz * 0.0047).r;
 			vec3 straw = vec3(%.4f, %.4f, %.4f) * (0.5 + 0.45 * broad + 0.3 * fine + 0.25 * drift);
 			straw = mix(straw, straw * vec3(0.72, 0.86, 0.6), smoothstep(0.5, 0.75, drift) * 0.7);
+			straw = mix(straw, vec3(0.115, 0.15, 0.035) * (0.55 + 0.5 * broad + 0.3 * fine), (1.0 - smoothstep(%.1f, %.1f, v_vertex.y + 3.0 * drift)) * 0.85);
 			vec3 thatch = lum * vec3(1.45, 1.12, 0.66);
 			mat.albedo_height.rgb = mix(mat.albedo_height.rgb, thatch, 0.75 * open);
 			mat.albedo_height.rgb = mix(mat.albedo_height.rgb, straw / max(color_map.rgb, vec3(0.3)), open * smoothstep(25.0, 130.0, eye) * 0.92);
 		}
 """
+
+static var comes_in: Vector2 = Vector2.INF ## where the player comes into the next place that is built, if known
 
 var id: StringName
 var _place: Dictionary = {}
@@ -51,6 +55,10 @@ var _camera: Camera3D
 var _far_posts: PackedFloat32Array = []
 var _plants: PlantStreamer
 var _ground: GroundTiles
+var _work: RegionWork
+var _roads: Dictionary = {}
+var _town: Workers.Job
+var _led: bool = false ## the net of the ways has been given away
 
 
 func _init(p_id: StringName) -> void:
@@ -61,82 +69,94 @@ func _init(p_id: StringName) -> void:
 func _ready() -> void:
 	if not _heights.is_empty():
 		return
-	_place = _read_json("place.json")
-	_info = _read_json("map_data/map.json")
-	_size = Vector2i(int(_info["size"][0]), int(_info["size"][1]))
+	_work = RegionWork.of(id)
+	_work.ground()
+	_place = _work.place
+	_info = _work.info
+	_size = _work.size
 	_half = Vector2(_size) * 0.5
 	for surface: String in _info["surfaces"]:
 		_surface_ids.append(StringName(surface))
-	var made: Array = Workers.together([
-			_full_grid.bind("base.bin", "fine_height.bin", Image.INTERPOLATE_BILINEAR, true),
-			_full_grid.bind("ground.bin", "fine_ground.bin", Image.INTERPOLATE_NEAREST, false),
-			_full_grid.bind("cover.bin", "fine_cover.bin", Image.INTERPOLATE_BILINEAR, false)])
-	var heights: Image = made[0]
-	var control: Image = made[1]
-	var cover: Image = made[2]
-	_heights = heights.get_data().to_float32_array()
-	_control = control.get_data().to_int32_array()
-	_cover = cover.get_data()
+	_heights = _work.posts
+	_control = _work.words
+	_cover = _work.cover
 	_trail = _curve(_info["trail"])
 	for shortcut: Dictionary in _info["shortcuts"]:
 		_shortcuts.append(_curve(shortcut["points"]))
-	_build_collision(heights)
-	_build_terrain(heights, control)
+	var planting: Workers.Job = _plan_plants()
+	_build_collision(_work.heights)
 	_build_far()
+	if planting != null:
+		_build_plants(planting.result())
+	_build_terrain(_work.heights, _work.control, _work.tint)
+	_work.heights = null
+	_work.control = null
+	_work.tint = null
 	_build_ponds()
 	build_sky(self, _place["look"])
-	_build_plants()
+	if _info.has("houses"):
+		var houses := RegionHouses.new()
+		houses.setup(_info["houses"], ground())
+		add_child(houses)
+	if has_traffic() and DisplayServer.get_name() != "headless":
+		_roads = _work.take_roads()
+		if has_node(^"Houses"):
+			var town := CountryTown.new()
+			var homes: Array[RegionHouses.House] = (get_node(^"Houses") as RegionHouses).houses
+			var stages: Array = _roads["stages"]
+			var line: PackedVector3Array = _trail.get_baked_points()
+			_town = Workers.begin(func() -> CountryTown:
+				town.plan(self, homes, stages, line)
+				return town)
+		add_child(RoadMarkings.show_paint(_roads["paint"]))
 	RoadsidePlaces.put_on(self)
+	Railway.put_on(self)
+	RoadParapets.put_on(self)
+	if _plants != null and DisplayServer.get_name() != "headless":
+		_plants.prime(_first_seen(), PRIMED)
 
 
-func _read_json(file: String) -> Dictionary:
-	var path: String = PLACES.path_join(id).path_join(file)
-	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
-	if not (parsed is Dictionary):
-		push_error("RegionMap: failed to parse JSON Dictionary from %s" % path)
-		return {}
-	return parsed
+func _exit_tree() -> void:
+	if _work != null:
+		_work.end()
+	var town: CountryTown = take_town()
+	if town != null:
+		town.free()
 
 
-## The baked grids are PNG pictures whose four colours are the four bytes of one post.
-func _picture(file: String, as_floats: bool) -> Image:
-	var image := Image.new()
-	var error: Error = image.load_png_from_buffer(
-			FileAccess.get_file_as_bytes(PLACES.path_join(id).path_join("map_data").path_join(file)))
-	if error != OK:
-		push_error("%s of %s is missing or damaged; is Git LFS installed?" % [file, id])
-	assert(error == OK, "%s of %s is missing or damaged; is Git LFS installed?" % [file, id])
-	if error != OK:
-		return image
-	if image.get_format() != Image.FORMAT_RGBA8:
-		image.convert(Image.FORMAT_RGBA8)
-	if as_floats:
-		return Image.create_from_data(image.get_width(), image.get_height(), false, Image.FORMAT_RF, image.get_data())
-	return image
+## The network of the roads for the traffic (see RegionWork.take_roads), for the first who asks and as long as
+## the place stands where it was made; empty for others.
+func take_roads() -> Dictionary:
+	var made: Dictionary = _roads
+	_roads = {}
+	return made if global_transform.is_equal_approx(Transform3D.IDENTITY) else {}
 
 
-## A coarse grid spread to one post a metre, with the exact blocks along the trail and roads laid over it.
-func _full_grid(coarse: String, fine: String, how: Image.Interpolation, as_floats: bool) -> Image:
-	var image: Image = _picture(coarse, as_floats)
-	image.resize(_size.x, _size.y, how)
-	var sheet: Image = _picture(fine, as_floats)
-	var block: int = _info["block"]
-	var across: int = _info["across"]
-	@warning_ignore("integer_division")
-	var columns: int = _size.x / block
-	var blocks: Array = _info["blocks"]
-	for n: int in blocks.size():
-		var at: int = int(blocks[n])
-		@warning_ignore("integer_division")
-		image.blit_rect(sheet, Rect2i(Vector2i(n % across, n / across) * block, Vector2i(block, block)),
-				Vector2i(at % columns, at / columns) * block)
-	return image
+## The town that has been planned here, for the first who asks, or null.
+func take_town() -> CountryTown:
+	var made: CountryTown = _town.result() if _town != null else null
+	_town = null
+	return made
 
 
-func _build_plants() -> void:
-	# The planting works on a square.
-	if not _place.has("plants") or _size.x != _size.y:
-		return
+## The roads and trails that lead somewhere, under the same terms, or null.
+func take_lead() -> NavNet:
+	if _led or not global_transform.is_equal_approx(Transform3D.IDENTITY):
+		return null
+	_led = true
+	return _work.take_lead()
+
+
+## Where the player will be first.
+func _first_seen() -> Vector3:
+	if comes_in == Vector2.INF:
+		return spawn_transform().origin
+	return to_global(Vector3(comes_in.x, _height_in(_heights, _size, comes_in.x, comes_in.y), comes_in.y))
+
+
+func _plan_plants() -> Workers.Job:
+	if not _place.has("plants"):
+		return null
 	var lines: Array = []
 	var curves: Array[Curve3D] = [_trail]
 	curves.append_array(_shortcuts)
@@ -156,15 +176,24 @@ func _build_plants() -> void:
 	var jumps_at: Array = []
 	for jump: Dictionary in _info["jumps"]:
 		jumps_at.append([0, float(jump["s"])])
-	var planting := MapPlanting.new()
-	planting.setup({"heights": _heights, "cover": _cover, "control": _control, "surfaces": _info["surfaces"],
-			"lines": lines, "jumps": jumps_at, "rules": _place["plants"]})
+	# The models are loaded here, the worker only reads about them.
+	for kind: StringName in PlantLibrary.kinds():
+		PlantLibrary.scene_info(kind)
+	var about: Dictionary = {"heights": _heights, "across": _size.x, "cover": _cover, "control": _control, "surfaces": _info["surfaces"],
+			"lines": lines, "jumps": jumps_at, "rules": _place["plants"]}
+	return Workers.begin(func() -> MapPlanting:
+		var planting := MapPlanting.new()
+		planting.setup(about)
+		return planting)
+
+
+func _build_plants(planting: MapPlanting) -> void:
 	_plants = PlantStreamer.new()
 	_plants.name = "Plants"
 	_plants.setup(planting)
 	add_child(_plants)
 	if DisplayServer.get_name() != "headless":
-		_plants.prime(spawn_transform().origin, 300.0)
+		_plants.prepare(_first_seen(), PRIMED)
 
 
 ## Bares some circles of ground (x, z, radius), as where people stand about all day.
@@ -287,9 +316,39 @@ func jumps() -> PackedFloat32Array:
 	return result
 
 
+## The railways of the place (see Railway): {"points": [[x, y, z], ...], "bridges": [[from, to], ...]} of each.
+func rail() -> Array:
+	return _info.get("rail", [])
+
+
+## The trail in the map's own space, a point every step of its curve.
+func trail_points() -> PackedVector3Array:
+	return _trail.get_baked_points()
+
+
 ## What stands and lives in a national park (see ParkDress). Empty elsewhere.
 func park() -> Dictionary:
 	return _place.get("park", {})
+
+
+## The herds beside the roads of a place that is no park, as ParkLife takes them.
+func wild() -> Array:
+	return _place.get("wild", [])
+
+
+## Bridges of the highway with walls along them (see RoadParapets): {"at": [x, z], "long": m} of each.
+func bridges() -> Array:
+	return _place.get("bridges", [])
+
+
+## Stretches of the highway known for their accidents: {"at": [x, z], "before": m} of each, to be warned of.
+func blackspots() -> Array:
+	return _place.get("blackspots", [])
+
+
+## What grows and lives along the water (see ShoreLife). Empty where nothing does.
+func shore() -> Dictionary:
+	return _place.get("shore", {})
 
 
 ## Height of the ground on the map and, more roughly, in the country round it.
@@ -298,7 +357,7 @@ func height_far(x: float, z: float) -> float:
 		return _height_in(_heights, _size, x, z)
 	var far: Dictionary = _info["far"]
 	if _far_posts.is_empty():
-		_far_posts = _picture("far.bin", true).get_data().to_float32_array()
+		_far_posts = _work._picture("far.bin", true).get_data().to_float32_array()
 	var width: int = int(far["columns"])
 	var at: Vector2 = (Vector2(x, z) + _half + Vector2.ONE * float(far["reach"])) / float(far["step"])
 	at = at.clamp(Vector2.ZERO, Vector2(width - 1.001, int(far["rows"]) - 1.001))
@@ -307,14 +366,22 @@ func height_far(x: float, z: float) -> float:
 	return lerpf(lerpf(_far_posts[k], _far_posts[k + 1], u), lerpf(_far_posts[k + width], _far_posts[k + width + 1], u), at.y - int(at.y))
 
 
-## The dams: {level: height of the water, ring: its shore, x and z}.
+## The places beside a road that are worth going past: the scenic way does.
+func sights() -> Array[Place]:
+	var result: Array[Place] = []
+	for sight: Dictionary in _place.get("sights", []):
+		result.append(Place.make(StringName(sight["name"]), sight["name"], Place.Kind.VIEW, Vector3(sight["at"][0], 0.0, sight["at"][1]), 0.0))
+	return result
+
+
+## The dams: {level: height of the water, ring: its shore, x and z, lake: whether it goes on beyond the place}.
 func ponds() -> Array[Dictionary]:
 	var result: Array[Dictionary] = []
 	for pond: Dictionary in _info.get("ponds", []):
 		var ring: PackedVector2Array = []
 		for point: Array in pond["points"]:
 			ring.append(Vector2(point[0], point[1]))
-		result.append({"level": float(pond["level"]), "ring": ring})
+		result.append({"level": float(pond["level"]), "ring": ring, "lake": pond.get("lake", false)})
 	return result
 
 
@@ -323,9 +390,19 @@ func roads() -> Array:
 	return _info["roads"]
 
 
-## Middles of the real buildings, x and z. Nothing stands there yet.
+## Middles of the real buildings, x and z. Only where houses() has any does something stand there.
 func buildings() -> Array:
-	return _info["buildings"]
+	return _info["buildings"] if houses().is_empty() else houses().map(func(house: Array) -> Array: return [house[0], house[1]])
+
+
+## The houses that stand here: [x, z, turn, length, depth, floors, shop], see RegionHouses.
+func houses() -> Array:
+	return _info.get("houses", [])
+
+
+## Whether cars and lorries are about.
+func has_traffic() -> bool:
+	return _place.has("traffic")
 
 
 ## Where the middle of this place is in the frame shared by all of Kenya (see source/country.js):
@@ -360,7 +437,11 @@ static func _slot(word: int) -> int:
 
 
 func _nearest(local: Vector3) -> int:
-	return clampi(roundi(local.z + _half.y), 0, _size.y - 1) * _size.x + clampi(roundi(local.x + _half.x), 0, _size.x - 1)
+	return _nearest_in(_size, local)
+
+
+static func _nearest_in(size: Vector2i, local: Vector3) -> int:
+	return clampi(roundi(local.z + size.y * 0.5), 0, size.y - 1) * size.x + clampi(roundi(local.x + size.x * 0.5), 0, size.x - 1)
 
 
 static func _height_in(heights: PackedFloat32Array, size: Vector2i, local_x: float, local_z: float) -> float:
@@ -431,7 +512,7 @@ func _physics_process(_delta: float) -> void:
 
 # Looks.
 
-func _build_terrain(heights: Image, control: Image) -> void:
+func _build_terrain(heights: Image, control: Image, tint: Image) -> void:
 	var terrain := Terrain3D.new()
 	terrain.name = "Terrain"
 	terrain.region_size = Terrain3D.SIZE_1024
@@ -442,12 +523,11 @@ func _build_terrain(heights: Image, control: Image) -> void:
 	terrain.assets = _assets()
 	terrain.material = _material()
 	add_child(terrain)
+	terrain.change_region_size(Terrain3D.SIZE_1024) # what is set before does not hold, and a long place needs it
 	_terrain = terrain
 	# Without this it complains until a camera exists.
 	terrain.set_clipmap_target(self)
 	var words: Image = Image.create_from_data(_size.x, _size.y, false, Image.FORMAT_RF, control.get_data())
-	var tint: Image = _picture("tint.bin", false)
-	tint.resize(_size.x, _size.y, Image.INTERPOLATE_BILINEAR)
 	var images: Array[Image] = [heights, words, tint]
 	# Terrain3D keeps its regions on a fixed grid; an odd number of them would not be centred on it.
 	terrain.data.import_images(images, Vector3(-_half.x, 0.0, -_half.y), 0.0, 1.0)
@@ -463,7 +543,9 @@ func _fit_shader(material: Terrain3DMaterial) -> void:
 		return
 	if _place["look"].has("sward"):
 		var straw: Color = _colour(_place["look"]["sward"]).srgb_to_linear()
-		shader.code = shader.code.replace("		float away = smoothstep(canopy_range.x", _SWARD % [straw.r, straw.g, straw.b] + "		float away = smoothstep(canopy_range.x")
+		var wet: Dictionary = _place["plants"].get("shore", {"below": -9000.0, "fade": 1.0}) # green where the ground stays damp
+		var damp := Vector2(wet["below"], float(wet["below"]) + float(wet["fade"]))
+		shader.code = shader.code.replace("		float away = smoothstep(canopy_range.x", _SWARD % [straw.r, straw.g, straw.b, damp.x, damp.y] + "		float away = smoothstep(canopy_range.x")
 	if _size == Vector2i(4096, 4096):
 		material.shader_override = shader
 		return
@@ -531,6 +613,10 @@ func _build_ponds() -> void:
 		var water := ShaderMaterial.new()
 		water.shader = load("res://world/city/city_water.gdshader")
 		water.set_shader_parameter(&"ripples", load(TEXTURE_DIR.path_join("dust_normal.webp")))
+		# "water" of the look: its colour close by and far off, and how much crust lies on it.
+		var look: Dictionary = _place["look"].get("water", {})
+		for part: String in look:
+			water.set_shader_parameter(part, Vector3(look[part][0], look[part][1], look[part][2]) if look[part] is Array else look[part])
 		var instance := MeshInstance3D.new()
 		instance.name = "Pond"
 		instance.mesh = mesh
@@ -542,7 +628,7 @@ func _build_ponds() -> void:
 ## Looks only: the country beyond the place.
 func _build_far() -> void:
 	var far: Dictionary = _info["far"]
-	var posts: Image = _picture("far.bin", true)
+	var posts: Image = _work._picture("far.bin", true)
 	var step: float = far["step"]
 	var origin: Vector2 = -_half - Vector2.ONE * float(far["reach"])
 	var last := Vector2(posts.get_width() - 1, posts.get_height() - 1)

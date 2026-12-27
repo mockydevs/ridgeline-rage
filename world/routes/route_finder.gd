@@ -15,7 +15,7 @@ const HEURISTIC_SAFETY_GAP_M: float = 6.0 ## covers lane-to-twin offset on junct
 var kind_speed_mps: Dictionary = {
 	&"trunk": 22.0,
 	&"tertiary": 15.0,
-	&"unclassified": 10.5,
+	&"unclassified": 7.5, ## earth, past houses and goats: the highway is worth a long way round
 	&"high_street": 11.5,
 	&"street": 8.0,
 	&"residential": 8.0,

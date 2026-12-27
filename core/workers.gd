@@ -18,6 +18,9 @@ class Job extends RefCounted:
 	var _task: int = -1
 	var _value: Variant
 
+	func is_done() -> bool:
+		return _task < 0 or WorkerThreadPool.is_task_completed(_task)
+
 	## What the work returned; waits for it if it is still going on.
 	func result() -> Variant:
 		if _task >= 0:

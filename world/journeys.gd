@@ -14,10 +14,28 @@ const START: StringName = &"mai_mahiu"
 
 ## by: the way by which one arrives. side: the part of the place it leaves from, where a place has parts.
 const WAYS: Dictionary = {
-	&"mai_mahiu_west": {"from": &"mai_mahiu", "end": Vector2(-2047.0, 490.0), "side": &"low", "to": &"kisumu", "by": &"kisumu_road",
+	&"mai_mahiu_west": {"from": &"mai_mahiu", "end": Vector2(-2047.0, 490.0), "side": &"low", "to": &"mai_mahiu_town", "by": &"mai_mahiu_town_east",
+		"road": "The road into Mai Mahiu town", "km": 1},
+	# plain: the quick way, past everything there is to see.
+	&"mai_mahiu_north": {"from": &"mai_mahiu", "end": Vector2(1658.0, -2048.0), "side": &"high", "plain": true, "to": &"naivasha", "by": &"naivasha_north",
+		"road": "The highway to Naivasha", "km": 38},
+	# The town lies against the western edge of the escarpment's map: the road goes straight on.
+	&"mai_mahiu_town_east": {"from": &"mai_mahiu_town", "end": Vector2(2048.0, 489.5), "to": &"mai_mahiu", "by": &"mai_mahiu_west",
+		"road": "The road to the escarpment", "km": 1},
+	&"mai_mahiu_town_west": {"from": &"mai_mahiu_town", "end": Vector2(-2048.0, 1163.7), "to": &"kisumu", "by": &"kisumu_road",
 		"road": "The road to Narok and Kisumu", "km": 290},
-	&"mai_mahiu_north": {"from": &"mai_mahiu", "end": Vector2(1658.0, -2048.0), "side": &"high", "to": &"hells_gate", "by": &"hells_gate_east",
-		"road": "The highway to Naivasha and Hell's Gate", "km": 50},
+	&"mai_mahiu_town_north": {"from": &"mai_mahiu_town", "end": Vector2(-1053.5, -2048.0), "to": &"longonot", "by": &"longonot_east",
+		"road": "The lower road to Longonot and Naivasha", "km": 10},
+	&"longonot_east": {"from": &"longonot", "end": Vector2(2048.0, -490.0), "to": &"mai_mahiu_town", "by": &"mai_mahiu_town_north",
+		"road": "The lower road to Mai Mahiu", "km": 10},
+	&"longonot_north": {"from": &"longonot", "end": Vector2(378.3, -2048.0), "to": &"naivasha", "by": &"naivasha_south",
+		"road": "The lower road to Naivasha", "km": 11},
+	&"naivasha_south": {"from": &"naivasha", "end": Vector2(1679.5, 2048.0), "to": &"longonot", "by": &"longonot_north",
+		"road": "The lower road to Longonot and Mai Mahiu", "km": 11},
+	&"naivasha_north": {"from": &"naivasha", "end": Vector2(106.5, -2048.0), "plain": true, "to": &"mai_mahiu", "by": &"mai_mahiu_north",
+		"road": "The highway to the top of the escarpment", "km": 38},
+	&"naivasha_lake": {"from": &"naivasha", "end": Vector2(-957.0, 2048.0), "to": &"hells_gate", "by": &"hells_gate_east",
+		"road": "The lake road to Hell's Gate", "km": 20},
 	&"mai_mahiu_east": {"from": &"mai_mahiu", "end": Vector2(2047.0, 40.0), "side": &"high", "to": &"nairobi_park", "by": &"nairobi_park_gate",
 		"road": "The highway to Nairobi and its national park", "km": 65},
 	# From the top of the escarpment to its foot and back: round by the highway, or down the trail and by the village road.
@@ -33,22 +51,87 @@ const WAYS: Dictionary = {
 	# One comes in short of the gate, so that it stands ahead.
 	&"nairobi_park_gate": {"from": &"nairobi_park", "end": Vector2(2047.0, -596.0), "inward": 70.0, "to": &"mai_mahiu", "by": &"mai_mahiu_east",
 		"road": "The highway to Limuru and Mai Mahiu", "km": 65},
-	&"hells_gate_east": {"from": &"hells_gate", "end": Vector2(2047.0, -809.0), "inward": 80.0, "to": &"mai_mahiu", "by": &"mai_mahiu_north",
-		"road": "The road to Naivasha and the escarpment", "km": 50},
+	&"hells_gate_east": {"from": &"hells_gate", "end": Vector2(2047.0, -809.0), "inward": 80.0, "to": &"naivasha", "by": &"naivasha_lake",
+		"road": "The lake road to Naivasha", "km": 20},
+	&"salama_south": {"from": &"salama_emali", "end": Vector2(13.3, 6143.0), "to": &"kibwezi_tsavo", "by": &"kibwezi_north",
+		"road": "The highway to Mombasa", "km": 62},
+	&"kibwezi_north": {"from": &"kibwezi_tsavo", "end": Vector2(-93.6, -6143.0), "to": &"salama_emali", "by": &"salama_south",
+		"road": "The highway to Nairobi", "km": 62},
+	&"tsavo_south": {"from": &"kibwezi_tsavo", "end": Vector2(-2.6, 6142.0), "to": &"voi_taru", "by": &"voi_north",
+		"road": "The highway to Mombasa", "km": 49},
+	&"voi_north": {"from": &"voi_taru", "end": Vector2(24.2, -6143.7), "to": &"kibwezi_tsavo", "by": &"tsavo_south",
+		"road": "The highway to Nairobi", "km": 49},
+	&"nairobi_park_mombasa": {"from": &"nairobi_park", "end": Vector2(2047.0, -596.0), "inward": 70.0, "led": true, "to": &"athi_river", "by": &"athi_north",
+		"road": "The highway to Mombasa", "km": 25},
+	&"athi_north": {"from": &"athi_river", "end": Vector2(0.0, -2046.8), "to": &"nairobi_park", "by": &"nairobi_park_mombasa",
+		"road": "The highway to Nairobi", "km": 25},
+	&"athi_south": {"from": &"athi_river", "end": Vector2(0.3, 2047.7), "to": &"salama_emali", "by": &"salama_north",
+		"road": "The highway to Mombasa", "km": 52},
+	&"salama_north": {"from": &"salama_emali", "end": Vector2(1.1, -6143.0), "to": &"athi_river", "by": &"athi_south",
+		"road": "The highway to Nairobi", "km": 52},
+	&"naivasha_nakuru": {"from": &"naivasha", "end": Vector2(106.5, -2048.0), "led": true, "to": &"salgaa", "by": &"salgaa_north",
+		"road": "The highway to Nakuru and Salgaa", "km": 93},
+	&"salgaa_north": {"from": &"salgaa", "end": Vector2(0.0, -2046.3), "to": &"naivasha", "by": &"naivasha_nakuru",
+		"road": "The highway to Nakuru and Naivasha", "km": 93},
+	&"nairobi_park_thika": {"from": &"nairobi_park", "end": Vector2(2047.0, -596.0), "inward": 70.0, "led": true, "to": &"meru_nithi", "by": &"nithi_south",
+		"road": "The highway to Thika, Embu and Meru", "km": 175},
+	&"nithi_south": {"from": &"meru_nithi", "end": Vector2(-703.0, 4095.5), "to": &"nairobi_park", "by": &"nairobi_park_thika",
+		"road": "The highway to Embu and Nairobi", "km": 175},
+	&"taru_south": {"from": &"voi_taru", "end": Vector2(0.3, 6142.6), "to": &"mombasa", "by": &"mariakani_north",
+		"road": "The highway to Mombasa", "km": 45},
+	&"mariakani_north": {"from": &"mombasa", "end": Vector2(1.5, -6142.0), "to": &"voi_taru", "by": &"taru_south",
+		"road": "The highway to Nairobi", "km": 45},
+	&"nairobi_park_ngong": {"from": &"nairobi_park", "end": Vector2(2047.0, -596.0), "inward": 70.0, "led": true, "to": &"ngong_hills", "by": &"ngong_east",
+		"road": "The road to the Ngong Hills and Magadi", "km": 30},
+	&"ngong_east": {"from": &"ngong_hills", "end": Vector2(2045.4, -314.2), "to": &"nairobi_park", "by": &"nairobi_park_ngong",
+		"road": "The road to Nairobi", "km": 30},
+	&"ngong_west": {"from": &"ngong_hills", "end": Vector2(-2047.4, 839.3), "to": &"magadi", "by": &"magadi_north",
+		"road": "The road down to Lake Magadi", "km": 85},
+	&"magadi_north": {"from": &"magadi", "end": Vector2(1602.9, -2046.5), "to": &"ngong_hills", "by": &"ngong_west",
+		"road": "The road up to the Ngong Hills", "km": 85},
+	&"salgaa_south": {"from": &"salgaa", "end": Vector2(-1.2, 2047.2), "to": &"kericho", "by": &"kericho_north",
+		"road": "The highway to Kericho and Kisumu", "km": 78},
+	&"kericho_north": {"from": &"kericho", "end": Vector2(-1109.2, -3071.8), "to": &"salgaa", "by": &"salgaa_south",
+		"road": "The highway to Salgaa and Nakuru", "km": 78},
+	&"kericho_south": {"from": &"kericho", "end": Vector2(-1033.5, 3070.8), "to": &"kisumu", "by": &"kisumu_kericho",
+		"road": "The highway to Kisumu", "km": 82},
+	&"kisumu_kericho": {"from": &"kisumu", "end": Vector2(1024.0, 371.0), "in": [Vector2(947.5, 293.0), Vector2(924.4, 265.0)], "led": true, "to": &"kericho", "by": &"kericho_south",
+		"road": "The road to Kericho and Salgaa", "km": 82},
 	# A dual carriageway: one comes in on the other side of it, from the first point of "in" towards the second.
-	&"kisumu_road": {"from": &"kisumu", "end": Vector2(1024.0, 371.0), "in": [Vector2(947.5, 293.0), Vector2(924.4, 265.0)], "to": &"mai_mahiu", "by": &"mai_mahiu_west",
+	&"kisumu_road": {"from": &"kisumu", "end": Vector2(1024.0, 371.0), "in": [Vector2(947.5, 293.0), Vector2(924.4, 265.0)], "to": &"mai_mahiu_town", "by": &"mai_mahiu_town_west",
 		"road": "The road to Narok and Mai Mahiu", "km": 290},
 }
-const TITLES: Dictionary = {&"mai_mahiu": "Mai Mahiu", &"hells_gate": "Hell's Gate", &"nairobi_park": "Nairobi National Park",
+const TITLES: Dictionary = {&"mai_mahiu": "Mai Mahiu", &"mai_mahiu_town": "Mai Mahiu town", &"longonot": "Mount Longonot", &"naivasha": "Lake Naivasha", &"hells_gate": "Hell's Gate", &"nairobi_park": "Nairobi National Park",
+	&"salama_emali": "Salama to Emali",
+	&"kibwezi_tsavo": "Kibwezi to Tsavo",
+	&"voi_taru": "Voi to Taru",
+	&"athi_river": "Athi River",
+	&"salgaa": "Salgaa",
+	&"meru_nithi": "Meru and Nithi Bridge",
+	&"mombasa": "Mariakani and Mombasa",
+	&"ngong_hills": "Ngong Hills",
+	&"magadi": "Lake Magadi",
+	&"kericho": "Kericho",
 	&"kisumu": "Kisumu",
 	&"homa_bay": "Homa Bay", &"mbita": "Mbita"}
 
 ## Longitude and latitude, for the map of the country.
-const WHERE: Dictionary = {&"mai_mahiu": Vector2(36.59, -0.98), &"hells_gate": Vector2(36.31, -0.90), &"nairobi_park": Vector2(36.80, -1.35),
+const WHERE: Dictionary = {&"mai_mahiu": Vector2(36.62, -0.985), &"mai_mahiu_town": Vector2(36.565, -0.975), &"longonot": Vector2(36.485, -0.89), &"naivasha": Vector2(36.435, -0.745), &"hells_gate": Vector2(36.31, -0.90), &"nairobi_park": Vector2(36.80, -1.35),
+	&"salama_emali": Vector2(37.38, -1.99),
+	&"kibwezi_tsavo": Vector2(38.17, -2.69),
+	&"voi_taru": Vector2(38.57, -3.4),
+	&"athi_river": Vector2(36.98, -1.45),
+	&"salgaa": Vector2(35.85, -0.205),
+	&"meru_nithi": Vector2(37.655, -0.12),
+	&"mombasa": Vector2(39.6, -4.02),
+	&"ngong_hills": Vector2(36.64, -1.41),
+	&"magadi": Vector2(36.28, -1.88),
+	&"kericho": Vector2(35.28, -0.37),
 	&"kisumu": Vector2(34.75, -0.10), &"homa_bay": Vector2(34.46, -0.52), &"mbita": Vector2(34.21, -0.42)}
 ## Places still being made: shown on the map of the country, but nobody can go there yet.
-const COMING: Dictionary = {"Naivasha": Vector2(36.37, -0.72), "Longonot": Vector2(36.45, -0.91), "Magadi": Vector2(36.28, -1.88),
-	"Ngong Hills": Vector2(36.64, -1.39), "Karura": Vector2(36.83, -1.24), "Kericho": Vector2(35.28, -0.37)}
+const COMING: Dictionary = {"Karura": Vector2(36.83, -1.24)}
+## Where a journey to a place ends, x and z on its map; elsewhere at the start of its trail.
+const GOALS: Dictionary = {&"magadi": Vector2(-934.7, 1148.8), &"mombasa": Vector2(571.8, 4800.8), &"meru_nithi": Vector2(-4.5, -1650.2), &"salgaa": Vector2(-76.3, -419.0), &"athi_river": Vector2(46.1, -898.7), &"voi_taru": Vector2(-659.0, -5350.0), &"kibwezi_tsavo": Vector2(-277.0, 4980.0), &"salama_emali": Vector2(560.0, 4300.0), &"mai_mahiu_town": Vector2(1200.0, -190.0), &"longonot": Vector2(-1010.0, -690.0), &"naivasha": Vector2(-1130.0, -760.0)}
 const HARBOUR: StringName = &"kisumu" ## where the boats to the places without a road leave
 
 
@@ -105,6 +188,8 @@ static func plan(from: StringName, to: StringName, side: StringName = &"", mode:
 ## The kilometres of a way as they count for a choice of roads.
 static func _dear(way: StringName, mode: Route.Mode) -> int:
 	var km: int = WAYS[way]["km"]
+	if WAYS[way].has("plain") and mode in [Route.Mode.SCENIC, Route.Mode.OFF_ROAD]:
+		km += 60
 	if not WAYS[way].has("dirt"):
 		return km
 	if mode == Route.Mode.OFF_ROAD:
@@ -149,11 +234,11 @@ static func ahead(place: StringName, at: Vector3, velocity: Vector3) -> StringNa
 
 
 ## Whether that one has come to the end of the road.
-static func leaves(way: StringName, at: Vector3, half_extent: float) -> bool:
+static func leaves(way: StringName, at: Vector3, half_size: Vector2) -> bool:
 	var end: Vector2 = WAYS[way]["end"]
 	var out: Vector2 = outward(end)
 	var flat := Vector2(at.x, at.z)
-	return flat.dot(out) > half_extent - EDGE and absf((flat - end).dot(out.orthogonal())) < REACH
+	return flat.dot(out) > absf(half_size.dot(out)) - EDGE and absf((flat - end).dot(out.orthogonal())) < REACH
 
 
 ## Straight off the map at the edge this end lies on.
@@ -181,6 +266,18 @@ static func arrival(map: RideMap, way: StringName) -> Array[Vector3]:
 		left -= step.length()
 	var spawn: Transform3D = map.spawn_transform()
 	return [spawn.origin, -spawn.basis.z]
+
+
+## Where one leaves by a way: just short of its end, in the lane that goes out. A line to the very end may
+## pick the lane that comes in, and lead round some village to get into it.
+static func exit(map: RideMap, way: StringName) -> Vector3:
+	var end: Vector2 = WAYS[way]["end"]
+	var line: PackedVector2Array = _road_at(map, end)
+	if line.size() > 1 and not WAYS[way].has("in"):
+		var at: Vector2 = line[mini(3, line.size() - 1)]
+		var out: Vector2 = (line[0] - at).normalized()
+		end = at + Vector2(out.y, -out.x) * LANE
+	return map.node.to_global(Vector3(end.x, 0.0, end.y))
 
 
 ## The road that ends there, from its end inwards.

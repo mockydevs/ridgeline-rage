@@ -10,7 +10,8 @@ const DIRS = [[1, 0], [2, 1], [1, 1], [1, 2], [0, 1], [-1, 2], [-1, 1], [-2, 1],
 const BUILDING_CLEARANCE = 68; // the rule is 60 m; the line is smoothed after the search
 
 // size: metres east-west and north-south.
-function buildGrid(geo, size) {
+// clear: metres kept from every building. In a town it is less, and no more than a wish: what still stands in the way is left out.
+function buildGrid(geo, size, clear = BUILDING_CLEARANCE) {
 	SIZE = (size[0] - 2 * EDGE) / CELL;
 	DEPTH = (size[1] - 2 * EDGE) / CELL;
 	HALF = size[0] / 2 - EDGE;
@@ -44,7 +45,7 @@ function buildGrid(geo, size) {
 	};
 	for (const way of geo.ways) {
 		if (way.building) {
-			for (const p of resample(way.points, 4)) disk(p[0], p[1], BUILDING_CLEARANCE, i => blocked[i] = 1);
+			for (const p of resample(way.points, 4)) disk(p[0], p[1], clear, i => { if (clear < BUILDING_CLEARANCE) busy[i] = 8; else blocked[i] = 1; });
 		} else if (way.road || way.rail) {
 			if (/path|footway/.test(way.road || '')) continue;
 			const big = /trunk|primary|secondary/.test(way.road || '') || way.rail;

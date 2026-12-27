@@ -199,6 +199,15 @@ static func ranged_mesh(mesh: Mesh, level_range: Vector3) -> ArrayMesh:
 	return copy
 
 
+## How pale dry grass is on the map that is built now, 0 to 1.
+static func bleach(share: float) -> void:
+	for name: String in ["grass", "far"]:
+		_material(name).set_shader_parameter(&"bleached", share)
+	for key: Array in _variants:
+		if key[0] in ["grass", "far"]:
+			(_variants[key] as ShaderMaterial).set_shader_parameter(&"bleached", share)
+
+
 static func _wind_materials() -> Array[ShaderMaterial]:
 	var materials: Array[ShaderMaterial] = [_material("foliage"), _material("leafy"), _material("grass"),
 			_material("solid")]

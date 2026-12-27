@@ -298,6 +298,14 @@ static func candidates(traffic: Traffic) -> Array:
 					return Vector2(a.x - crossing.at.x, a.y - crossing.at.z).length() < 60.0):
 				anchors.append(Vector3(crossing.at.x, crossing.at.z, MOUTH_REACH))
 				joins.append(0)
+	# Which of them reach into each square, in their order: a big map has hundreds.
+	var about: Dictionary = {}
+	for a: int in anchors.size():
+		var low := Vector2i(((Vector2(anchors[a].x, anchors[a].y) - Vector2.ONE * anchors[a].z) / REACH).floor())
+		var high := Vector2i(((Vector2(anchors[a].x, anchors[a].y) + Vector2.ONE * anchors[a].z) / REACH).floor())
+		for x: int in range(low.x, high.x + 1):
+			for y: int in range(low.y, high.y + 1):
+				(about.get_or_add(Vector2i(x, y), []) as Array).append(a)
 	var spots: Array = []
 	for n: int in net.pieces.size():
 		var piece: Dictionary = net.pieces[n]
@@ -306,7 +314,7 @@ static func candidates(traffic: Traffic) -> Array:
 		for i: int in range(4, line.size() - 4, 3):
 			var serves: int = -1
 			var away: float = 0.0
-			for a: int in anchors.size():
+			for a: int in about.get(Vector2i((line[i] / REACH).floor()), []):
 				away = Vector2(anchors[a].x, anchors[a].y).distance_to(line[i])
 				if away <= anchors[a].z:
 					serves = a
@@ -318,7 +326,7 @@ static func candidates(traffic: Traffic) -> Array:
 				var out: Vector2 = Vector2(-along.y, along.x) * side
 				var centre: Vector2 = line[i] + out * (half + SETBACK)
 				# Past the detailed map there is neither verge nor plants, and the road breaks off.
-				if maxf(absf(centre.x), absf(centre.y)) > traffic.edge:
+				if absf(centre.x) > traffic.edge or absf(centre.y) > maxf(traffic.edge, traffic.edge_south):
 					continue
 				var bush: float = _bush_about(traffic, centre, -out)
 				if bush > BUSH_MOST:
@@ -393,6 +401,13 @@ static func _free(traffic: Traffic, frame: Transform3D, half: float = PAVE_HALF)
 	var across: Array[float] = [-4.4, -2.9, -1.45, 0.0, 1.45, 2.9, 4.4, -half - 0.1, half + 0.1]
 	if half > PAVE_HALF:
 		across.append_array([-5.85, 5.85])
+	# Only the trail points that any part of the plot could be too near to.
+	var middle: Vector3 = frame.origin
+	var beside: PackedVector2Array = []
+	for trail: PackedVector3Array in traffic.trails:
+		for q: Vector3 in trail:
+			if absf(q.x - middle.x) < 20.0 and absf(q.z - middle.z) < 20.0:
+				beside.append(Vector2(q.x, q.z))
 	for x: float in across:
 		for z: float in [-2.2, -0.4, 1.0, 2.4, 3.6, SETBACK - 0.2]:
 			var p: Vector3 = frame * Vector3(x, 0.0, z)
@@ -402,10 +417,9 @@ static func _free(traffic: Traffic, frame: Transform3D, half: float = PAVE_HALF)
 			p.y = ground
 			if not traffic.net.near(p, CLEAR).is_empty():
 				return false
-			for trail: PackedVector3Array in traffic.trails:
-				for q: Vector3 in trail:
-					if Vector2(q.x - p.x, q.z - p.z).length_squared() < TRAIL_CLEAR * TRAIL_CLEAR:
-						return false
+			for q: Vector2 in beside:
+				if q.distance_squared_to(Vector2(p.x, p.z)) < TRAIL_CLEAR * TRAIL_CLEAR:
+					return false
 	var at: Vector3 = frame.origin
 	for lane: RoadNet.Lane in traffic.net.lanes:
 		for crossing: RoadNet.Crossing in lane.crossings:

@@ -48,8 +48,8 @@ static func profile(flat: Array, ground: Callable) -> PackedVector3Array:
 
 
 ## line: the deck, in order. ground: func(x: float, z: float) -> float. roads: lines that no pillar may
-## stand on, as in RegionMap.roads().
-func build(line: PackedVector3Array, ground: Callable, roads: Array = []) -> void:
+## stand on, as in RegionMap.roads(). solid: the deck can be stood on, where a bank leads up to it.
+func build(line: PackedVector3Array, ground: Callable, roads: Array = [], solid: bool = false) -> void:
 	_concrete = ShaderMaterial.new()
 	_concrete.shader = load("res://world/park/weathered.gdshader")
 	var joints: PackedVector3Array = _joints(line, roads)
@@ -84,6 +84,22 @@ func build(line: PackedVector3Array, ground: Callable, roads: Array = []) -> voi
 		body.add_child(shape)
 	_build_pillars(feet)
 	_build_spans(joints)
+	if solid:
+		_build_deck(body, joints)
+
+
+func _build_deck(body: StaticBody3D, joints: PackedVector3Array) -> void:
+	for n: int in joints.size() - 1:
+		var along: Vector3 = joints[n + 1] - joints[n]
+		for part: Array in [[Vector3(5.2, UNDER - 0.22, along.length()), Vector3(0.0, -(UNDER + 0.22) * 0.5, 0.0)],
+				[Vector3(0.18, 0.85, along.length()), Vector3(-2.52, 0.15, 0.0)], [Vector3(0.18, 0.85, along.length()), Vector3(2.52, 0.15, 0.0)]]:
+			var box := BoxShape3D.new()
+			box.size = part[0]
+			var shape := CollisionShape3D.new()
+			shape.shape = box
+			var turned: Basis = Basis.looking_at(along)
+			shape.transform = Transform3D(turned, (joints[n] + joints[n + 1]) * 0.5 + turned * (part[1] as Vector3))
+			body.add_child(shape)
 
 
 ## Where the spans meet and pillars stand: every SPAN along the line, moved aside from roads.

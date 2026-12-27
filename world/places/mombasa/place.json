@@ -1,0 +1,421 @@
+{
+	"title": "Mariakani and Mombasa",
+	"strip": {
+		"towards": [
+			1,
+			1
+		],
+		"swing": 60,
+		"pieces": [
+			{
+				"osm": "mariakani.json",
+				"at": [
+					-3.8703,
+					39.4795
+				],
+				"from": -6144,
+				"to": -2300,
+				"lift": -60
+			},
+			{
+				"osm": "mombasa.json",
+				"at": [
+					-4.0565,
+					39.6688
+				],
+				"from": -200,
+				"to": 6144,
+				"lift": 0,
+				"rail": false
+			}
+		],
+		"rail": {
+			"after": [
+				[
+					-1000,
+					-1750
+				],
+				[
+					-2300,
+					-1350
+				]
+			]
+		}
+	},
+	"zero": -500,
+	"regions": [
+		4,
+		12
+	],
+	"seed": 4043,
+	"traffic": 0.9,
+	"houses": {
+		"shops": 16,
+		"fill": {
+			"from": -6100,
+			"to": 6100,
+			"share": 0.8,
+			"tall": 6
+		}
+	},
+	"ground": {
+		"soil": [
+			"murram",
+			"dust"
+		],
+		"tint": [
+			1.0,
+			0.84,
+			0.76
+		],
+		"bush": [
+			0.08,
+			0.45
+		],
+		"gully": 1.0,
+		"rough": 0.45,
+		"stream": 1.4,
+		"riverine": 0.6,
+		"ponds": 2.6
+	},
+	"trail": {
+		"through": [
+			[
+				-150,
+				-5700
+			],
+			[
+				-480,
+				-4900
+			],
+			[
+				-500,
+				-4300
+			],
+			[
+				-450,
+				-2700
+			],
+			[
+				-300,
+				-1500
+			],
+			[
+				-95,
+				-1130
+			]
+		],
+		"clear": 14,
+		"steep": 0.2,
+		"half": 2.1,
+		"down": 0.24,
+		"up": 0.2,
+		"jumps": 8,
+		"meander": 7,
+		"surface": [
+			"dust",
+			"gravel"
+		],
+		"zones": {
+			"mariakani_edge": 0.08,
+			"weighbridge_side": 0.25,
+			"coast_hills": 0.42,
+			"cashew_farms": 0.6,
+			"mangrove_view": 0.85
+		}
+	},
+	"look": {
+		"sward": [
+			0.44,
+			0.52,
+			0.27
+		],
+		"macro": [
+			[
+				1.0,
+				0.94,
+				0.86
+			],
+			[
+				0.9,
+				0.88,
+				0.86
+			]
+		],
+		"green_heights": [
+			5000,
+			5100
+		],
+		"sky": {
+			"top": [
+				0.2,
+				0.39,
+				0.7
+			],
+			"horizon": [
+				0.72,
+				0.75,
+				0.79
+			]
+		},
+		"haze": {
+			"colour": [
+				0.66,
+				0.68,
+				0.73
+			],
+			"begin": 1200,
+			"end": 26000
+		},
+		"sun": {
+			"towards": [
+				0.62,
+				-0.62,
+				-0.48
+			],
+			"colour": [
+				1.0,
+				0.91,
+				0.76
+			],
+			"energy": 1.9
+		},
+		"far": {
+			"grass": [
+				0.4,
+				0.48,
+				0.25
+			],
+			"soil": [
+				0.56,
+				0.33,
+				0.2
+			],
+			"rock": [
+				0.55,
+				0.4,
+				0.29
+			],
+			"bush": [
+				0.05,
+				0.32
+			]
+		},
+		"water": {
+			"close_by": [
+				0.03,
+				0.12,
+				0.12
+			],
+			"far_off": [
+				0.02,
+				0.085,
+				0.15
+			]
+		}
+	},
+	"plants": {
+		"seed": 2776,
+		"valley_floor": {
+			"height": [
+				5000,
+				5100
+			],
+			"slope_deg": [
+				9,
+				20
+			]
+		},
+		"rock": {
+			"surfaces": [
+				"dry_rock"
+			],
+			"slope_deg": [
+				38,
+				50
+			],
+			"boulders_below_deg": 40,
+			"on_the_floor": 0.002
+		},
+		"bush": {
+			"kinds": [
+				"leleshwa_a",
+				"bush_searsia",
+				"leleshwa_b",
+				"thorn_scrub"
+			],
+			"dull": [
+				"leleshwa_a",
+				"leleshwa_b"
+			],
+			"greens": [
+				[
+					1.0,
+					1.0,
+					0.9
+				],
+				[
+					1.12,
+					1.06,
+					0.82
+				],
+				[
+					1.06,
+					0.98,
+					0.78
+				],
+				[
+					0.95,
+					0.96,
+					0.9
+				]
+			]
+		},
+		"trees": {
+			"escarpment": {
+				"palm": 0.11,
+				"banana": 0.03,
+				"tree_lone": 0.02,
+				"tree_round_a": 0.03
+			},
+			"floor": {
+				"palm": 0.11,
+				"banana": 0.03,
+				"tree_lone": 0.02,
+				"tree_round_a": 0.03
+			}
+		},
+		"floor_shrubs": {
+			"bush_croton": 0.25,
+			"bush_searsia": 0.2,
+			"napier": 0.2,
+			"thorn_scrub": 0.12
+		},
+		"boulders": [
+			"boulder_b",
+			"boulder_c",
+			"boulder_d",
+			"boulder_d",
+			"boulder_e",
+			"rock_slab"
+		],
+		"grass": {
+			"green": [
+				"grass_tuft",
+				"grass_straw",
+				"grass_oat_pale"
+			],
+			"dry": [
+				[
+					"grass_red_oat",
+					"grass_oat_pale",
+					"grass_straw"
+				],
+				[
+					"grass_straw",
+					"grass_oat_pale",
+					"grass_dry"
+				],
+				[
+					"grass_grey",
+					"grass_dry",
+					"grass_tuft"
+				]
+			],
+			"verge": [
+				"grass_straw",
+				"grass_red_oat",
+				"grass_oat_pale"
+			],
+			"green_tint": [
+				0.92,
+				0.96,
+				0.72
+			],
+			"dry_tint": [
+				0.8,
+				0.88,
+				0.8
+			],
+			"bleached": 0.85,
+			"verge_tint": [
+				1.03,
+				1.0,
+				0.86
+			]
+		},
+		"shore": {
+			"water": 502.5,
+			"below": 505,
+			"fade": 12,
+			"trees": {
+				"palm": 0.2,
+				"tree_round_a": 0.03
+			},
+			"tree_tint": [
+				1.05,
+				1.08,
+				0.9
+			],
+			"grass": [
+				"grass_tuft",
+				"grass_verge_a",
+				"grass_tuft",
+				"grass_oat_pale"
+			],
+			"grass_tint": [
+				0.74,
+				0.88,
+				0.6
+			]
+		}
+	},
+	"wild": [
+		{
+			"kind": "goat",
+			"at": [
+				198,
+				-4543
+			],
+			"roam": 24,
+			"count": 12
+		},
+		{
+			"kind": "cow",
+			"at": [
+				-28,
+				-3283
+			],
+			"roam": 26,
+			"count": 10
+		},
+		{
+			"kind": "cow",
+			"at": [
+				-48,
+				-6083
+			],
+			"roam": 24,
+			"count": 9
+		},
+		{
+			"kind": "goat",
+			"at": [
+				-164,
+				-744
+			],
+			"roam": 22,
+			"count": 11
+		}
+	],
+	"lake": {
+		"level": 502.5,
+		"bed": 508.5,
+		"even": 1,
+		"causeway": {
+			"up": 2.4,
+			"bank": 6
+		}
+	},
+	"alleys": 350
+}

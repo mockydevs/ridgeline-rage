@@ -819,6 +819,26 @@ def tree_fern(p):
               lerp(0.1, 1.2, age), lerp(1.0, 1.2, age), C_FERN, (trunk_weight(height, height), 0.9, 0.6), n)
 
 
+def palm(p, height):
+    """Coconut: a thin ringed trunk that leans and straightens, and a round head of long feathers."""
+    trunk = bent(v(0, -0.2, 0), norm(v(0.34, 1, 0.1)), height, UP, 8, 0.03, p.r)
+    p.tube(trunk, 0.2, 0.12, 9, FIBRE, height, swell=1.7, repeats=2, v_scale=0.5)
+    crown = trunk[-1]
+    count = 30
+    for n in range(count):
+        angle = n * 2.39996
+        age = n / count
+        heading = v(math.cos(angle), 0, math.sin(angle))
+        frond(p, crown - v(0, 0.35 * (1 - age), 0), heading, p.u(3.4, 4.2), p.u(0.62, 0.8),
+              lerp(-0.45, 1.2, age), lerp(1.1, 2.0, age), C_FERN,
+              (trunk_weight(height, height), 0.9, 0.5), n, fold=0.3)
+    # Nuts under the feathers.
+    for n in range(7):
+        angle = n * 0.9
+        at = crown + v(math.cos(angle) * 0.24, -0.42 - 0.08 * (n % 2), math.sin(angle) * 0.24)
+        p.tube([at + v(0, 0.13, 0), at, at - v(0, 0.13, 0)], 0.1, 0.06, 6, SUCCULENT, height)
+
+
 # ------------------------------------------------------------------ catalogue
 
 # name: (grower, arguments, category, bend, collision radius, density per 100 m2)
@@ -870,6 +890,7 @@ PLANTS = {
     "tree_lone": (lone_tree, (11.5,), "tree", 0.0, 0.30, 0.02),
     "grass_verge_a": (grass, ((C_VERGE, C_VERGE, C_VERGE_THIN), 1.05, 0.17, 14, 0.75, 0.0), "grass", 1.0, 0.0, 40.0),
     "grass_verge_b": (grass, ((C_VERGE_THIN, C_VERGE_THIN, C_VERGE), 0.72, 0.17, 12, 0.9, 0.0), "grass", 1.0, 0.0, 40.0),
+    "palm": (palm, (11.0,), "tree", 0.0, 0.2, 0.2),
 }
 
 

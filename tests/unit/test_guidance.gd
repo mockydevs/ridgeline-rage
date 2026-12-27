@@ -167,3 +167,21 @@ func test_guidance_cost_under_0_2_ms_in_kisumu() -> void:
 	print("     Kisumu guidance update avg: %.4f ms/frame over %d frames (route=%.0f m, %d pts)" % [avg_ms, samples, route.length, route.points.size()])
 	check(avg_ms < 0.2, "guidance average cost under 0.2 ms/frame (got %.4f ms)" % avg_ms)
 	city.free()
+
+
+func test_the_small_map_looks_only_at_the_route_close_by() -> void:
+	var route := Route.new()
+	for n: int in 4000:
+		route.points.append(Vector3(sin(n * 0.01) * 300.0, 0.0, n * 3.0))
+	var overlay := GuidanceHud.MinimapOverlay.new(null)
+	var at := Vector2(0.0, 6000.0)
+	var parts: Array[Vector2i] = overlay.near_parts(route, at, 300.0)
+	var looked: Dictionary = {}
+	for part: Vector2i in parts:
+		for n: int in range(part.x, part.y + 1):
+			looked[n] = true
+	check(looked.size() < 500, "%d points looked at" % looked.size())
+	for n: int in route.points.size():
+		if Vector2(route.points[n].x, route.points[n].z).distance_to(at) < 300.0:
+			check(looked.has(n), "point %d is close and not drawn" % n)
+	overlay.free()

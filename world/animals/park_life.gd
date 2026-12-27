@@ -13,6 +13,7 @@ const LAYER: int = 2 ## as traffic: what bikes, cars and walkers collide with
 var map: RideMap
 var watch: Callable ## () -> Array of {"at": Vector3, "speed": float, "on_foot": bool}
 var eye: Callable ## () -> Vector3; the camera when not set
+var in_road: PackedVector3Array = [] ## where animals are crossing a road: the traffic waits for them
 var groups: Array[WildGroup] = [] ## one per definition, null while it is not built
 
 var _defs: Array = []
@@ -73,6 +74,10 @@ func step(delta: float) -> void:
 	if _sort <= 0.0:
 		_sort = 0.1
 		_solidify(seen, visitors)
+		in_road.clear()
+		for group: WildGroup in groups:
+			if group != null:
+				in_road.append_array(group.in_road())
 	for animal: WildAnimal in _bodies:
 		_carry(animal)
 

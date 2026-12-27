@@ -1,0 +1,78 @@
+{
+	"title": "Mai Mahiu town",
+	"centre": [-0.98394, 36.574655],
+	"zero": 1160,
+	"regions": [4, 4],
+	"seed": 1750,
+	"osm": "a8_corridor.json",
+	"traffic": 0.9,
+	"houses": {"shops": 16},
+	"ground": {
+		"soil": ["dust", "grass"],
+		"tint": [0.95, 0.91, 0.84],
+		"bush": [0.0, 0.22],
+		"gully": 0.5,
+		"rough": 0.25,
+		"calm": 40,
+		"stream": 1.8,
+		"riverine": 0.7
+	},
+	"trail": {
+		"through": [[215, 480], [60, 60], [40, -360], [-520, -420], [-1230, -160], [-1480, -780], [-900, -1080], [-640, -1690]],
+		"clear": 14,
+		"steep": 0.2,
+		"half": 2.0,
+		"down": 0.22,
+		"up": 0.2,
+		"jumps": 4,
+		"meander": 5,
+		"surface": ["dust", "hardpack"],
+		"zones": {"river_track": 0.1, "farms": 0.35, "west_plain": 0.55, "dry_fields": 0.78}
+	},
+	"look": {
+		"sward": [0.6, 0.55, 0.36],
+		"macro": [[1.0, 0.94, 0.86], [0.9, 0.88, 0.86]],
+		"green_heights": [5000, 5100],
+		"sky": {"top": [0.2, 0.39, 0.7], "horizon": [0.72, 0.75, 0.79]},
+		"haze": {"colour": [0.66, 0.68, 0.73], "begin": 1200, "end": 26000},
+		"sun": {"towards": [0.62, -0.62, -0.48], "colour": [1.0, 0.91, 0.76], "energy": 1.9},
+		"far": {"grass": [0.57, 0.49, 0.31], "soil": [0.5, 0.38, 0.25], "rock": [0.55, 0.4, 0.29], "bush": [0.03, 0.34]}
+	},
+	"plants": {
+		"seed": 1750,
+		"valley_floor": {"height": [5000, 5100], "slope_deg": [9, 20]},
+		"rock": {"surfaces": ["dry_rock"], "slope_deg": [38, 50], "boulders_below_deg": 40, "on_the_floor": 0.002},
+		"bush": {
+			"kinds": ["leleshwa_a", "bush_searsia", "leleshwa_b", "thorn_scrub"],
+			"dull": ["leleshwa_a", "leleshwa_b"],
+			"greens": [[1.0, 1.0, 0.9], [1.12, 1.06, 0.82], [1.06, 0.98, 0.78], [0.95, 0.96, 0.9]]
+		},
+		"trees": {
+			"escarpment": {"acacia_b": 0.05, "tree_lone": 0.03},
+			"floor": {"acacia_a": 0.02, "acacia_b": 0.025, "acacia_c": 0.015, "euphorbia_a": 0.004, "dead_tree": 0.004}
+		},
+		"floor_shrubs": {"leleshwa_a": 0.2, "thorn_scrub": 0.25, "whistling_thorn": 0.15, "aloe": 0.05},
+		"boulders": ["boulder_b", "boulder_c", "boulder_d", "boulder_d", "boulder_e", "rock_slab"],
+		"grass": {
+			"green": ["grass_tuft", "grass_straw", "grass_oat_pale"],
+			"dry": [
+				["grass_red_oat", "grass_oat_pale", "grass_straw"],
+				["grass_straw", "grass_oat_pale", "grass_dry"],
+				["grass_grey", "grass_dry", "grass_tuft"]
+			],
+			"verge": ["grass_straw", "grass_red_oat", "grass_oat_pale"],
+			"green_tint": [0.92, 0.96, 0.72],
+			"dry_tint": [0.94, 0.94, 0.86],
+			"bleached": 0.85,
+			"verge_tint": [1.03, 1.0, 0.86]
+		}
+	},
+	"wild": [
+		{"kind": "goat", "at": [450, 500], "roam": 20, "count": 12},
+		{"kind": "goat", "at": [-1525, 1175], "roam": 20, "count": 10},
+		{"kind": "goat", "at": [-900, 925], "roam": 20, "count": 12},
+		{"kind": "cow", "at": [-180, 690], "roam": 35, "count": 12},
+		{"kind": "cow", "at": [-390, -1560], "roam": 35, "count": 10},
+		{"kind": "cow", "at": [-780, -1890], "roam": 30, "count": 8}
+	]
+}

@@ -6,6 +6,13 @@ extends Node3D
 signal strikes(at: Vector3, from: Vector3) ## a lion has reached somebody on foot
 
 const THINK: float = 0.1
+## A herd with "crosses" in its definition, a place on the far side of a road from "at", goes over that road
+## when somebody comes along it, one behind the other, and stands on the other side until the next time.
+const CROSS_AT := Vector2(45.0, 260.0) ## m from the crossing at which somebody sets them going: not under his wheels
+const CROSS_AGAIN := Vector2(100.0, 200.0) ## s before they go back
+const CROSS_APART: float = 1.7 ## s between one and the next
+const IN_ROAD: float = 13.0 ## m before the middle of the road at which drivers must take one for being on it
+const OFF_ROAD: float = 7.5 ## m past the middle at which it is out of their way
 ## Per kind of herd: `count` fewest, most and usual number; `apart` metres between them at least and
 ## when they are first set down; `foot` metres at which somebody on foot drives them off, at a trot and
 ## at a gallop; `fast` metres at which a fast car does; `near` and `close` metres at which one makes
@@ -15,6 +22,11 @@ const HERDS: Dictionary = {
 	# Loosely together, curious, and off at a slow-looking gallop when it gets too close.
 	"giraffe": {"count": [2, 8, 5], "apart": [5.0, 8.0, 15.0], "foot": [38.0, 20.0], "fast": 40.0, "near": 13.0, "close": 6.0, "far": [80.0, 120.0]},
 	# Close together, and hard to move: they stand and stare.
+	# Used to people and cars: they only step aside.
+	"cow": {"count": [3, 16, 9], "apart": [2.2, 2.8, 5.5], "foot": [4.0, 2.0], "fast": 9.0, "near": 6.5, "close": 3.5, "far": [16.0, 28.0]},
+	"goat": {"count": [4, 18, 10], "apart": [1.0, 1.5, 3.2], "foot": [3.0, 1.5], "fast": 8.0, "near": 5.5, "close": 3.0, "far": [14.0, 24.0]},
+	# A family: they close up round the calves, and are not to be hurried.
+	"elephant": {"count": [3, 11, 7], "apart": [3.6, 4.5, 9.0], "foot": [30.0, 16.0], "fast": 24.0, "near": 16.0, "close": 9.0, "far": [45.0, 80.0]},
 	"buffalo": {"count": [6, 16, 12], "apart": [2.6, 3.2, 5.5], "foot": [20.0, 11.0], "fast": 26.0, "near": 11.0, "close": 5.0, "far": [45.0, 70.0]},
 }
 
@@ -50,6 +62,8 @@ var _roar: float = 0.0
 var _angry: bool = false
 var _calm: float = 0.0 ## s until they may attack or take fright again
 var _watcher: Mind
+var _sides: PackedVector2Array = [] ## the two places a herd that crosses goes between
+var _again: float = 4.0 ## s until it may cross
 
 
 func setup(p_map: RideMap, p_def: Dictionary, p_seed: int) -> void:
@@ -60,6 +74,8 @@ func setup(p_map: RideMap, p_def: Dictionary, p_seed: int) -> void:
 	if not pride:
 		herd = HERDS[def["kind"]]
 	home = Vector2(def["at"][0], def["at"][1])
+	if def.has("crosses"):
+		_sides = [home, Vector2(def["crosses"][0], def["crosses"][1])]
 	if def.has("water"):
 		water = Vector3(def["water"][0], def["water"][1], float(def.get("water_radius", 8.0)))
 	var spots: Array[Vector2] = []
@@ -71,6 +87,8 @@ func setup(p_map: RideMap, p_def: Dictionary, p_seed: int) -> void:
 		var kind: String = def["kind"]
 		if pride:
 			kind = "lion" if i == 0 else "lioness"
+		elif kind == "elephant" and i > 0:
+			kind = "elephant_bull" if i == 1 else ("elephant_calf" if i % 3 == 0 else "elephant")
 		var pose: StringName = _pose() if pride else ([&"graze", &"graze", &"graze", &"idle"] as Array[StringName])[_rng.randi() % 4]
 		if not pride and i == 0:
 			pose = &"alert"
@@ -420,7 +438,69 @@ func _strike(hunter: Mind, at: Vector3) -> void:
 
 # ----- herds -----
 
+## Those of them that are on the road they cross, or about to be.
+func in_road() -> PackedVector3Array:
+	var found: PackedVector3Array = []
+	if _sides.is_empty():
+		return found
+	var middle: Vector2 = (_sides[0] + _sides[1]) * 0.5
+	var over: Vector2 = (home - middle).normalized() # home is where they are going
+	for mind: Mind in minds:
+		var along: float = (mind.animal.spot - middle).dot(over)
+		if along > -IN_ROAD and along < OFF_ROAD and (mind.task == &"cross" or absf(along) < 5.0):
+			found.append(mind.animal.position)
+	return found
+
+
+func crossing() -> bool:
+	return minds.any(func(mind: Mind) -> bool: return mind.task in [&"to_cross", &"cross"])
+
+
+func _think_crossing() -> bool:
+	if _sides.is_empty():
+		return false
+	if crossing():
+		for mind: Mind in minds:
+			if mind.task == &"to_cross" and mind.left <= 0.0:
+				_send(mind, &"cross", mind.goal, &"walk" if def["kind"] == "elephant" else &"trot", 1.5)
+			elif mind.task == &"cross" and not mind.animal.moving:
+				# Something stood in its way: on again, unless it is as good as there.
+				if mind.animal.spot.distance_to(mind.goal) < 6.0:
+					_settle(mind, &"graze", _rng.randf_range(5.0, 15.0))
+				else:
+					_send(mind, &"cross", mind.goal, &"walk" if def["kind"] == "elephant" else &"trot", 1.5)
+		return true
+	_again -= THINK
+	if _again > 0.0:
+		return false
+	var middle: Vector2 = (_sides[0] + _sides[1]) * 0.5
+	for visitor: Dictionary in _visitors:
+		var d: float = _flat(visitor["at"]).distance_to(middle)
+		if d > CROSS_AT.x and d < CROSS_AT.y and animals.size() == minds.size() and _plan.is_empty():
+			_cross()
+			return true
+	return false
+
+
+## Those nearest the road first, the way they stand to each other kept.
+func _cross() -> void:
+	_again = _rng.randf_range(CROSS_AGAIN.x, CROSS_AGAIN.y)
+	var from: Vector2 = centre()
+	home = _sides[1] if from.distance_to(_sides[0]) < from.distance_to(_sides[1]) else _sides[0]
+	var over: Vector2 = (home - from).normalized()
+	var order: Array[Mind] = minds.duplicate()
+	order.sort_custom(func(a: Mind, b: Mind) -> bool: return a.animal.spot.dot(over) > b.animal.spot.dot(over))
+	for n: int in order.size():
+		order[n].delay = -1.0
+		order[n].task = &"to_cross"
+		order[n].left = n * CROSS_APART
+		order[n].goal = home + (order[n].animal.spot - from)
+		order[n].animal.rest(&"alert")
+
+
 func _think_herd() -> void:
+	if _think_crossing():
+		return
 	var fright: Vector2 = Vector2.INF
 	var fright_gait: StringName = &"gallop"
 	for visitor: Dictionary in _visitors:
@@ -513,8 +593,9 @@ func _graze(mind: Mind) -> void:
 				else:
 					mind.left = 2.0
 			else:
-				animal.rest(&"idle" if roll < 0.87 else &"alert")
-				mind.left = _rng.randf_range(3.0, 7.0)
+				var dusty: bool = animal.kind.begins_with("elephant") and roll < 0.87 # red earth thrown over the back
+				animal.rest(&"dust" if dusty else (&"idle" if roll < 0.87 else &"alert"))
+				mind.left = 7.0 if dusty else _rng.randf_range(3.0, 7.0)
 
 
 func _free(at: Vector2, asking: Mind) -> bool:
