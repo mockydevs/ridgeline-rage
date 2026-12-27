@@ -1181,6 +1181,8 @@ func _behind_one_waiting(v: TrafficVehicle) -> bool:
 ## Asks for the junction at route[k], and with it for those that follow so closely that nobody can
 ## wait between them: all of them at once or none, or two vehicles would each stand in the other's way.
 func _request(v: TrafficVehicle, k: int) -> bool:
+	if v.down >= 0.0:
+		return false
 	var connector: RoadNet.Lane = net.lanes[v.route[k]]
 	var approach: int = v.route[k - 1]
 	var first: int = k
@@ -1192,7 +1194,7 @@ func _request(v: TrafficVehicle, k: int) -> bool:
 	var queue: Array = _queues.get_or_add(node, [])
 	# Never ahead of somebody in front in the same lane, or each would wait for the other.
 	for other: TrafficVehicle in _occupants[approach]:
-		if other != v and other.route[0] == approach and (v.route[0] != approach or other.s > v.s) \
+		if other != v and other.route[0] == approach and other.down < 0.0 and (v.route[0] != approach or other.s > v.s) \
 				and not other.holds.any(func(id: int) -> bool: return net.lanes[id].node == connector.node):
 			# A boda has come past at the line. Its turn is given up until then, or a third would wait
 			# for this one, the boda for the third, and nobody would ever drive.
@@ -1949,6 +1951,12 @@ func knock_over(v: TrafficVehicle) -> void:
 	v.indicator = 0
 	v.lateral_target = v.lateral
 	v.size.y = 0.55
+	# Whoever lies before a junction does not keep the others out of it.
+	for lane_id: int in v.holds.duplicate():
+		if lane_id != v.route[0] and not v.past.has(lane_id):
+			v.holds.erase(lane_id)
+			_release(v, lane_id)
+	_leave_queues(v)
 	# Made again, low, so that nothing is left standing in the air.
 	if v.body != null:
 		v.body.queue_free()

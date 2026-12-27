@@ -174,3 +174,19 @@ func test_who_waits_outside_gives_its_turn_to_who_stands_in_a_junction() -> void
 	check(rig.traffic._gives_up(outside, link.id, inside), "keeps a turn it cannot use")
 	check(not outside.holds.has(link.id) and not rig.traffic._holds[link.node].any(func(e: Array) -> bool: return e[0] == outside), "its turn is still noted")
 	rig.close()
+
+
+func test_a_fallen_boda_does_not_keep_its_turn_at_the_junction() -> void:
+	var rig := TrafficRig.new(self, [TrafficRig.road("tertiary", [[-300.0, 0.0], [300.0, 0.0]]), TrafficRig.road("tertiary", [[0.0, -300.0], [0.0, 300.0]])])
+	var net: RoadNet = rig.traffic.net
+	var there: Dictionary = rig.lane_at(-20.0, -1.4, Vector3.RIGHT)
+	if there.is_empty():
+		there = rig.lane_at(-20.0, 1.4, Vector3.RIGHT)
+	var boda: TrafficVehicle = rig.traffic.spawn(&"boda", there["lane"], there["s"], 0.0)
+	var link: RoadNet.Lane = net.lanes[net.lanes[boda.route[0]].next[0]]
+	boda.route = PackedInt32Array([boda.route[0], link.id])
+	rig.traffic._hold(boda, link)
+	rig.traffic.knock_over(boda)
+	check(boda.holds.is_empty() and not rig.traffic._holds[link.node].any(func(e: Array) -> bool: return e[0] == boda), "keeps its turn lying down")
+	check(not rig.traffic._request(boda, 1), "asks for it again")
+	rig.close()
