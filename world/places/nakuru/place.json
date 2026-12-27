@@ -247,14 +247,15 @@
 		},
 		"trees": {
 			"escarpment": {
-				"acacia_b": 0.05,
-				"tree_lone": 0.03
+				"acacia_b": 0.06,
+				"tree_lone": 0.03,
+				"eucalyptus_a": 0.02
 			},
 			"floor": {
-				"acacia_a": 0.045,
+				"acacia_a": 0.05,
 				"acacia_b": 0.06,
-				"acacia_c": 0.035,
-				"dead_tree": 0.002
+				"acacia_c": 0.05,
+				"eucalyptus_a": 0.02
 			}
 		},
 		"floor_shrubs": {
@@ -317,9 +318,9 @@
 			]
 		},
 		"shore": {
-			"water": 724,
-			"below": 728,
-			"fade": 9,
+			"water": 274.8,
+			"below": 279,
+			"fade": 6,
 			"trees": {
 				"acacia_c": 0.12,
 				"acacia_a": 0.05,
@@ -348,12 +349,12 @@
 		"papyrus": 0,
 		"open": [
 			[
-				575,
+				572,
 				-4900,
 				30
 			],
 			[
-				1050,
+				1045,
 				1500,
 				30
 			]
@@ -361,7 +362,7 @@
 		"drowned": [
 			{
 				"at": [
-					1110,
+					1087,
 					1350
 				],
 				"spread": 80,
@@ -369,7 +370,7 @@
 			},
 			{
 				"at": [
-					1130,
+					1158,
 					1850
 				],
 				"spread": 80,
@@ -377,7 +378,7 @@
 			},
 			{
 				"at": [
-					1290,
+					1261,
 					2300
 				],
 				"spread": 80,
@@ -388,91 +389,118 @@
 			{
 				"kind": "flamingo",
 				"at": [
-					620,
+					574,
 					-5050
 				],
-				"spread": 55,
+				"spread": 70,
 				"count": 80
 			},
 			{
 				"kind": "flamingo",
 				"at": [
-					560,
+					496,
 					-4350
 				],
-				"spread": 50,
+				"spread": 60,
+				"count": 70
+			},
+			{
+				"kind": "flamingo",
+				"at": [
+					1088,
+					-3300
+				],
+				"spread": 60,
+				"count": 50
+			},
+			{
+				"kind": "flamingo",
+				"at": [
+					847,
+					-2350
+				],
+				"spread": 60,
+				"count": 50
+			},
+			{
+				"kind": "flamingo",
+				"at": [
+					1055,
+					1530
+				],
+				"spread": 70,
+				"count": 90
+			},
+			{
+				"kind": "flamingo",
+				"at": [
+					1190,
+					2180
+				],
+				"spread": 60,
 				"count": 60
 			},
 			{
 				"kind": "flamingo",
 				"at": [
-					850,
-					-2350
+					1148,
+					1120
 				],
 				"spread": 50,
-				"count": 50
-			},
-			{
-				"kind": "flamingo",
-				"at": [
-					1110,
-					1530
-				],
-				"spread": 55,
-				"count": 80
-			},
-			{
-				"kind": "flamingo",
-				"at": [
-					1260,
-					2180
-				],
-				"spread": 50,
-				"count": 50
+				"count": 40
 			},
 			{
 				"kind": "pelican",
 				"at": [
-					620,
+					613,
 					-4680
 				],
-				"spread": 55,
+				"spread": 60,
 				"count": 22
 			},
 			{
 				"kind": "pelican",
 				"at": [
-					1140,
+					1191,
 					1950
 				],
-				"spread": 55,
-				"count": 18
+				"spread": 60,
+				"count": 20
 			},
 			{
 				"kind": "cormorant",
 				"at": [
-					1130,
+					1153,
 					1850
 				],
-				"spread": 70,
+				"spread": 90,
 				"count": 12
 			},
 			{
 				"kind": "egret",
 				"at": [
-					560,
+					520,
 					-4500
 				],
-				"spread": 45,
+				"spread": 50,
+				"count": 10
+			},
+			{
+				"kind": "egret",
+				"at": [
+					1044,
+					1350
+				],
+				"spread": 50,
 				"count": 10
 			},
 			{
 				"kind": "fish_eagle",
 				"at": [
-					1110,
+					1082,
 					1350
 				],
-				"spread": 80,
+				"spread": 90,
 				"count": 2
 			},
 			{
@@ -489,10 +517,10 @@
 		"hippos": [
 			{
 				"at": [
-					1170,
+					1263,
 					1080
 				],
-				"spread": 40,
+				"spread": 50,
 				"count": 6
 			}
 		]

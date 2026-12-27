@@ -60,23 +60,23 @@
 		"fill": {
 			"from": -6100,
 			"to": 6100,
-			"share": 0.5,
+			"share": 0.42,
 			"tall": 4
 		}
 	},
 	"ground": {
 		"soil": [
-			"murram",
-			"grass"
+			"grass",
+			"murram"
 		],
 		"tint": [
-			0.96,
 			0.9,
+			0.97,
 			0.8
 		],
 		"bush": [
-			0.08,
-			0.4
+			0.3,
+			0.3
 		],
 		"gully": 0.9,
 		"rough": 0.25,
@@ -291,19 +291,19 @@
 		"grass": {
 			"green": [
 				"grass_tuft",
-				"grass_straw",
-				"grass_oat_pale"
+				"grass_tuft",
+				"grass_straw"
 			],
 			"dry": [
 				[
 					"grass_tuft",
 					"grass_verge_a",
-					"grass_oat_pale"
+					"grass_tuft"
 				],
 				[
 					"grass_tuft",
 					"grass_verge_b",
-					"grass_red_oat"
+					"grass_tuft"
 				],
 				[
 					"grass_tuft",
@@ -312,9 +312,9 @@
 				]
 			],
 			"verge": [
+				"grass_tuft",
 				"grass_straw",
-				"grass_red_oat",
-				"grass_oat_pale"
+				"grass_tuft"
 			],
 			"green_tint": [
 				0.7,
@@ -322,15 +322,44 @@
 				0.5
 			],
 			"dry_tint": [
-				0.72,
-				0.92,
-				0.55
+				0.64,
+				0.94,
+				0.46
 			],
 			"verge_tint": [
-				0.8,
-				1,
-				0.6
+				0.62,
+				0.95,
+				0.42
 			]
 		}
-	}
+	},
+	"wild": [
+		{
+			"kind": "cow",
+			"at": [
+				500,
+				-2200
+			],
+			"roam": 26,
+			"count": 9
+		},
+		{
+			"kind": "goat",
+			"at": [
+				-700,
+				2000
+			],
+			"roam": 24,
+			"count": 12
+		},
+		{
+			"kind": "cow",
+			"at": [
+				900,
+				900
+			],
+			"roam": 26,
+			"count": 9
+		}
+	]
 }

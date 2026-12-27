@@ -21,6 +21,8 @@ const MOMBASA: StringName = &"mombasa"
 const NGONG_HILLS: StringName = &"ngong_hills"
 const MAGADI: StringName = &"magadi"
 const KERICHO: StringName = &"kericho"
+const NAKURU: StringName = &"nakuru"
+const THIKA_KARATINA: StringName = &"thika_karatina"
 const KISUMU: StringName = &"kisumu"
 const MBITA: StringName = &"mbita"
 const HOMA_BAY: StringName = &"homa_bay"
@@ -76,6 +78,8 @@ static func every() -> Array[Info]:
 		_add_place(NGONG_HILLS, "Ngong Hills", 2048.0, true, false)
 		_add_place(MAGADI, "Lake Magadi", 2048.0, true, false)
 		_add_place(KERICHO, "Kericho", 3072.0, true, false, 2048.0)
+		_add_place(NAKURU, "Elementaita and Nakuru", 6144.0, true, false, 2048.0)
+		_add_place(THIKA_KARATINA, "Thika road to Karatina", 6144.0, true, false, 2048.0)
 		_maps.append(Info.new(TEST_PARK, "Test park", 256.0, false, func() -> Node3D: return TestPark.new()))
 		_add_city(KISUMU, "Kisumu")
 		_add_city(MBITA, "Mbita and Rusinga")

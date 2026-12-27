@@ -14,7 +14,7 @@ var perches := PackedVector3Array() ## on the drowned trees
 
 var _region: RegionMap
 var _level: float = 0.0
-var _ring: PackedVector2Array = []
+var _rings: Array[PackedVector2Array] = [] # the shores of its lakes, or of a dam where there is none
 var _rng := RandomNumberGenerator.new()
 
 
@@ -23,10 +23,13 @@ func setup(p_map: RideMap, rules: Dictionary) -> void:
 	_region = map.node as RegionMap
 	_rng.seed = int(rules.get("seed", 1))
 	for pond: Dictionary in _region.ponds():
-		if pond["lake"] or _ring.is_empty():
-			_ring = pond["ring"]
+		if pond["lake"]:
+			_rings.append(pond["ring"])
 			_level = pond["level"]
-	if _ring.is_empty():
+	if _rings.is_empty() and not _region.ponds().is_empty():
+		_rings.append(_region.ponds()[0]["ring"])
+		_level = _region.ponds()[0]["level"]
+	if _rings.is_empty():
 		push_error("ShoreLife: %s has no water" % _region.id)
 		return
 	var open: Array[Vector3] = [] # x, z, radius without papyrus
@@ -96,9 +99,10 @@ func _spots(at: Array, spread: float, count: int, deep: Array, afloat: bool, apa
 ## The nearest point of the shore.
 func shore_at(x: float, z: float) -> Vector2:
 	var best := Vector2.INF
-	for point: Vector2 in _ring:
-		if point.distance_squared_to(Vector2(x, z)) < best.distance_squared_to(Vector2(x, z)):
-			best = point
+	for ring: PackedVector2Array in _rings:
+		for point: Vector2 in ring:
+			if point.distance_squared_to(Vector2(x, z)) < best.distance_squared_to(Vector2(x, z)):
+				best = point
 	return best
 
 
@@ -182,9 +186,13 @@ func _grow_papyrus(share: float, open: Array[Vector3]) -> void:
 	noise.seed = int(_rng.seed)
 	noise.frequency = 0.011
 	var chunks: Dictionary = {}
-	for n: int in _ring.size():
-		var a: Vector2 = _ring[n]
-		var b: Vector2 = _ring[(n + 1) % _ring.size()]
+	var edges: Array[PackedVector2Array] = []
+	for ring: PackedVector2Array in _rings:
+		for n: int in ring.size():
+			edges.append(PackedVector2Array([ring[n], ring[(n + 1) % ring.size()]]))
+	for edge: PackedVector2Array in edges:
+		var a: Vector2 = edge[0]
+		var b: Vector2 = edge[1]
 		if not _inside(a.x, a.y) or not _inside(b.x, b.y) or a.distance_to(b) > 30.0:
 			continue
 		var side: Vector2 = (b - a).orthogonal().normalized()
