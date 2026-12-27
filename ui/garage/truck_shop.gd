@@ -93,9 +93,9 @@ func open_for(owner: PlayerProfile, id: StringName) -> void:
 	_label(left, details, 23, Color.WHITE)
 	_label(left, equipment, 17, Color("#ccdae5"))
 	_label(left, status, 16, Color("#ffc97d"))
-	for i in CarSpec.PARTS.size():
+	for i in (CarSpec.PARTS + CarSpec.SLEEPER_PARTS).size():
 		var part := Button.new()
-		part.custom_minimum_size = Vector2(245, 48)
+		part.custom_minimum_size = Vector2(245, 39)
 		part.pressed.connect(cycle_part.bind(i))
 		part_column.add_child(part)
 		_style(part)
@@ -269,13 +269,15 @@ func _load_parts(id: StringName) -> void:
 	active = id
 	near_view = false
 	choices = profile.equipment.get(id, preview.get(id, [0, 0, 0, 0, 0])).duplicate()
+	if id in HAULERS and choices.size() == 5:
+		choices.append_array([0, 0])
 	_update_parts()
 	_pose()
 
 
 func cycle_part(index: int) -> void:
 	var next := choices.duplicate()
-	next[index] = (next[index] + 1) % CarSpec.PARTS[index].size()
+	next[index] = (next[index] + 1) % (CarSpec.PARTS + CarSpec.SLEEPER_PARTS)[index].size()
 	if profile.fleet.has(active) and not profile.fit_parts(active, next):
 		status.text = "Could not save these parts."
 		return
@@ -290,8 +292,16 @@ func cycle_part(index: int) -> void:
 func _update_parts() -> void:
 	if is_instance_valid(rig):
 		rig.free()
+	var options := CarSpec.PARTS + CarSpec.SLEEPER_PARTS
 	for i in kits.size():
-		kits[i].text = ["Bumper", "Lamps", "Horn", "Trim", "Paint"][i] + "   /   " + CarSpec.PARTS[i][choices[i]]
+		kits[i].visible = i < choices.size()
+		if kits[i].visible:
+			kits[i].text = ["Bumper", "Lamps", "Horn", "Trim", "Paint", "Cargo", "Cab light"][i] + "   /   " + options[i][choices[i]]
+	if active in HAULERS:
+		var spec := CarSpec.of(active)
+		equipment.text = "%d hp    /    %d Nm    /    12 gears    /    %.1f t gross\nT   Couple or detach when stopped      •      B   Sleeper view when parked" % [
+			int(String(active).get_slice("_", 1)), roundi(spec.torque_curve[1].y),
+			(spec.mass + CarSpec.trailer_mass(active, choices)) / 1000.0]
 	for paint in paint_materials:
 		paint.albedo_color = original_colour if choices[4] == 0 else CarSpec.PAINTS[choices[4]]
 	if choices.slice(0, 4) != [0, 0, 0, 0]:

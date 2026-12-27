@@ -45,6 +45,7 @@ const SWEEP: float = 270.0
 var info: Dictionary ## this model's entry of cabins.json
 var model: Node3D
 var wheel_turn: float = 0.0 ## rad, clockwise as the driver sees it
+var bunk_view := false
 var look: float = 0.0 ## rad the head is turned, right positive
 var gear_text: String = ""
 var lit_left: bool = false
@@ -159,6 +160,18 @@ func build(car: Car, lamps: CarLamps, skin: Color, body: String = "man") -> void
 		_rest[label] = parent.transform * part.transform if parent.name == &"Door_FR" else part.transform
 	_leaf = model.find_child("Door_FR", true, false) as Node3D
 	_beads = model.find_child("Beads", true, false) as Node3D
+	if _truck:
+		var sleeper := car.spec.id in CarSpec.HAULERS
+		model.find_child("DayBox", true, false).visible = not sleeper
+		for label in ["Sleeper", "Bolsters"]:
+			model.find_child(label, true, false).visible = sleeper
+		if sleeper:
+			var lamp := OmniLight3D.new()
+			lamp.position = Vector3(0, 2.43, -1.59)
+			lamp.omni_range = 1.55
+			lamp.light_energy = 0.85
+			lamp.light_color = [Color("#fff0da"), Color("#ffad60"), Color("#92cfff")][car.spec.equipment[6] if car.spec.equipment.size() > 6 else 0]
+			add_child(lamp)
 	_build_hands(body)
 	_paint(skin)
 	_build_instruments()
@@ -170,6 +183,7 @@ func build(car: Car, lamps: CarLamps, skin: Color, body: String = "man") -> void
 
 ## Back in the car after a while outside: nothing of what happened then moves the head or the beads.
 func wake() -> void:
+	bunk_view = false
 	_velocity = _car.linear_velocity
 	_accel = Vector3.ZERO
 	_beads_pull = Vector3.ZERO
@@ -290,7 +304,7 @@ func _paint(skin: Color) -> void:
 		for i: int in mesh.mesh.get_surface_count():
 			var label: String = mesh.mesh.surface_get_material(i).resource_name
 			var material: StandardMaterial3D = made[label] if made.has(label) else CabinSurfaces.material(label)
-			if mesh.name == &"Upholstery" and label in ["Perforated", "Leather"]:
+			if mesh.name in [&"Upholstery", &"Bolsters"] and label in ["Perforated", "Leather"]:
 				material = _trim_material(label)
 			mesh.set_surface_override_material(i, material)
 	# What the driver cannot see from outside the car has no business in its shadow.
@@ -544,6 +558,10 @@ func eye_at() -> Vector3:
 
 ## The camera's place and aim in the car's space, the head's movement and turning included.
 func eye_transform() -> Transform3D:
+	if bunk_view:
+		if _car.linear_velocity.length() < 0.3:
+			return Transform3D(Basis(Vector3.UP, PI) * Basis(Vector3.RIGHT, -0.23), Vector3(0, 2.36, -2.48))
+		bunk_view = false
 	var aim := Basis(Vector3.UP, -look) * Basis(Vector3.RIGHT, -(0.127 if _truck else HEAD_DOWN) + _head_pitch) * Basis(Vector3.BACK, _head_roll)
 	return Transform3D(aim, eye_at() + _head_offset)
 
@@ -796,7 +814,10 @@ func _show_mirrors() -> void:
 			var rotation := Basis(Vector3.UP, PI + (0.0 if i == 0 else side * .19)) * Basis(Vector3.RIGHT, -.26 if i == 0 else -.16)
 			var mount := body
 			if _car.trailer != null:
-				if i == 0:
+				if i == 0 and not _car.trailer.coupled:
+					origin = Vector3(0, 2.64, -0.45)
+					rotation = Basis(Vector3.UP, PI) * Basis(Vector3.RIGHT, -.38)
+				elif i == 0:
 					mount = _car.trailer.get_global_transform_interpolated()
 					origin = Vector3(0, 3.42, 2.69)
 				else:

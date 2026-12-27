@@ -1,6 +1,7 @@
 """Blender -b --factory-startup -P assets/vehicles/source/truck_cabin.py
 Shared right-hand-drive day cab for modern_trucks.BOX_CAB. Coordinates in metres.
 """
+import math
 import os
 import sys
 import json
@@ -32,13 +33,14 @@ def build():
     c.kit.SHARED = True
     c.kit.TINY = 1e-10
     c.clear()
-    shell = SimpleNamespace(spec=spec)
+    shell = SimpleNamespace(spec=spec, half_width=lambda y, z, inset: 1.15-inset)
     trim, m, outer = Part(), Part(), Part()
     dark, seal, satin = soft("pk_dash"), soft("rubber"), gloss("steel")
     for fn in (c.dashboard, c.instruments, c.steering_column, c.screen_and_stack, c.pedals, c.console):
         fn(m, shell)
     slab(trim, (0, 1.3, -2.56), 2.3, 1.92, .08, .02, soft("carpet"), rx(-1.571))
-    slab(trim, (0, 1.99, -1.69), 2.3, 1.74, .09, .045, soft("pk_cloth"))
+    day, berth, bedding = Part(), Part(), Part()
+    slab(day, (0, 1.99, -1.69), 2.3, 1.74, .09, .045, soft("pk_cloth"))
     slab(trim, (0, 1.57, -3.38), 2.28, .56, .16, .04, dark)
     slab(trim, (0, 2.813, -2.42), 2.37, 1.87, .09, .05, soft("pk_cloth"), rx(-1.571))
     slab(trim, (0, 2.69, -3.123), 2.28, .298, .39, .045, dark)
@@ -90,14 +92,60 @@ def build():
         slab(m, (x, 1.78, -3.136), .016, .004, .003, .001, satin)
     # The exterior is culled while driving inside. Restore the cargo outline and
     # side rails behind the driver so the mirrors show the width of the truck.
-    slab(outer, (0, 2.24, 1.075), 2.45, 2.12, 5.05, .024, soft("white"))
+    slab(day, (0, 2.24, 1.075), 2.45, 2.12, 5.05, .024, soft("white"))
     for side in (-1, 1):
         for y in (1.215, 3.252):
-            slab(outer, (side*1.228, y, 1.075), .016, .072, 5.05, .006, satin)
+            slab(day, (side*1.228, y, 1.075), .016, .072, 5.05, .006, satin)
+    # Full-width sleeper. Independent of the day-cab rear wall and box.
+    cloth = soft("pk_cloth")
+    slab(berth, (0, 2.10, -.73), 2.35, 1.71, .09, .03, dark)
+    slab(berth, (0, 2.82, -1.13), 2.35, .08, 1.09, .02, cloth)
+    slab(berth, (0, 1.46, -1.23), 2.26, .35, .91, .035, dark)
+    slab(berth, (0, 1.685, -1.23), 2.18, .84, .14, .064, soft("head"), rx(1.571))
+    for i in range(9):
+        x = (i-4)*.237
+        slab(bedding, (x, 2.074, -.806), .233, .68, .102, .038, soft("perf"))
+    for side in [-1, 1]:
+        slab(berth, (side*1.13, 2.09, -1.23), .092, 1.57, 1.0, .03, cloth)
+        for i in range(5):
+            slab(berth, (side*(.858+.047*i), 2.234, -1.63+.023*(i%2)), .054, 1.06, .092, .021, soft("quilt"))
+        slab(bedding, (side*.95, 2.12, -1.63), .24, .065, .131, .02, soft("hide"))
+    c.COLOURS.update(linen=(.89, .855, .77), denim=(.22, .35, .43), stripe=(.62, .68, .68))
+    c.SURFACES.update(linen="Cloth", denim="Cloth", stripe="Cloth")
+    grid = [i / 8 for i in range(-8, 9)]
+    for side in [-1, 1]:
+        def pillow(u, v, sign):
+            puff = max(0, (1-u*u)*(1-v*v))**.53
+            crease = .007*math.sin(19*u+4*v)*v**4
+            return V(.726*side+.295*u*(1-.055*v*v), 1.829+sign*(.011+.08*puff+crease),
+                     -1.21+.296*v*(1-.07*u*u)+u*.018*side)
+        c.sculpt(berth, grid, grid, lambda u,v: pillow(u,v,1), lambda u,v: pillow(u,v,-1),
+                 lambda u,v: soft("linen"), soft("linen"))
+    # One continuous, channel-stitched duvet falling over the mattress edge.
+    def duvet(u, v, top):
+        lip = max(0, (-v-.69)/.31)
+        seam = .009*math.cos(6*math.pi*u + .22*math.sin(5*v))
+        folds = .012*math.sin(10*u+3*v)+.009*math.sin(4*u-6*v)
+        return V(.451*u+.008*math.sin(5*v), 1.76+folds-lip**2*.175+(seam+.061 if top else 0),
+                 -1.25+.467*v+.013*math.sin(9*u)-lip*(.047 if top else 0))
+    def textile(u,v):
+        return soft("stripe" if .68 < abs(u) < .79 or .86 < abs(u) < .91 else "denim")
+    c.sculpt(berth, [i/24 for i in range(-24,25)], grid, lambda u,v: duvet(u,v,True),
+             lambda u,v: duvet(u,v,False), textile, soft("denim"))
+    for i in range(3):
+        x = (i-1)*.702
+        slab(berth, (x, 2.603, -.947), .692, .331, .36, .024, dark)
+        slab(berth, (x, 2.60, -1.134), .669, .31, .03, .018, cloth)
+        slab(berth, (x, 2.493, -1.16), .203, .019, .02, .008, satin)
+        slab(berth, (x, 2.431, -1.072), .6, .012, .07, .005, soft("lit"))
+    rear_tree = c.tree_of([berth, bedding])
+    for label, part in [("Sleeper", berth), ("Bolsters", bedding)]:
+        c.to_object(label, part, rear_tree, spec)
     moving = c.moving(shell, mirrors)
     for name, (at, yaw) in mirrors.items():
         moving[name] = (c.rounded_glass(.24, .422, gloss("glass"), .028, True), tuple(at), (0., yaw))
     tree = c.tree_of([trim, m, outer, upholstery])
+    c.to_object("DayBox", day, tree, spec)
     c.to_object("Upholstery", upholstery, tree, spec)
     for label, part in (("Cabin", trim), ("Fittings", m), ("Outer", outer)):
         c.to_object(label, part, tree, spec)

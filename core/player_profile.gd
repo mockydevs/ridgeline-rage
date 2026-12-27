@@ -94,7 +94,7 @@ func truck_balance() -> int:
 
 
 func change_truck(id: StringName, finish: int, parts: Array = []) -> bool:
-	if not parts.is_empty() and not valid_parts(parts):
+	if not parts.is_empty() and (not valid_parts(parts) or (parts.size() == 7 and id not in CarSpec.HAULERS)):
 		return false
 	if id not in CarSpec.TRUCKS or finish < -1 or finish >= CarSpec.FINISHES.size():
 		return false
@@ -124,11 +124,11 @@ func fit_parts(id: StringName, choices: Array) -> bool:
 
 
 static func valid_parts(choices: Array) -> bool:
-	if choices.size() != CarSpec.PARTS.size():
+	if choices.size() not in [5, 7]:
 		return false
 	for i in choices.size():
 		var option: Variant = choices[i]
-		if not (option is int or option is float) or not (option >= 0 and option < CarSpec.PARTS[i].size() and option == int(option)):
+		if not (option is int or option is float) or not (option >= 0 and option < (CarSpec.PARTS + CarSpec.SLEEPER_PARTS)[i].size() and option == int(option)):
 			return false
 	return true
 
@@ -170,7 +170,7 @@ func _apply(data: Dictionary) -> void:
 	if kits is Dictionary:
 		for id in fleet:
 			var values: Variant = kits.get(String(id))
-			if values is Array and valid_parts(values):
+			if values is Array and valid_parts(values) and (values.size() == 5 or id in CarSpec.HAULERS):
 				equipment[id] = values.map(func(v: Variant) -> int: return int(v))
 	var saved: Variant = data.get("builds")
 	if saved is Dictionary:

@@ -22,6 +22,19 @@ const PARTS := [
 	["Stock trim", "Side rails", "Sun visor", "Rails + visor"],
 	["Factory", "Lagoon", "Oxide", "Midnight", "Acacia", "Pearl", "Forest", "Indigo"],
 ]
+const SLEEPER_PARTS := [
+	["12 t freight", "Empty", "6 t parcels", "18 t dense"],
+	["Standard", "Amber", "Ice blue"],
+]
+const PAYLOAD := [12000, 0, 6000, 18000]
+
+
+static func trailer_mass(truck: StringName, parts: Array) -> float:
+	# Existing traffic weights represent the default 12 t freight configuration.
+	var tare := 8500.0 if truck == &"kifaru_540" else 7000.0
+	return tare + PAYLOAD[parts[5] if parts.size() > 5 else 0]
+
+
 var cab_finish: int = 0
 var equipment: Array = [0, 0, 0, 0, 0]
 

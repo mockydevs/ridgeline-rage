@@ -170,8 +170,11 @@ func refresh() -> void:
 		wheels[i].transform = steady * Transform3D(turned * _rest[i].basis, _rest[i].origin + Vector3.UP * up)
 		if i >= 2 and not tandem.is_empty():
 			tandem[i-2].transform = wheels[i].transform.translated(steady.basis.z * 1.3)
-	if not _rear_lamps and _car.trailer != null:
-		_link_trailer()
+	if _car.trailer != null and _rear_lamps != _car.trailer.coupled:
+		if _car.trailer.coupled:
+			_link_trailer()
+		else:
+			_unlink_trailer()
 	braking = _car.braking
 	_light(&"light_front", 2 if headlamps else 0)
 	_light(&"light_brake", 2 if braking else (1 if headlamps else 0))
@@ -373,3 +376,16 @@ func _link_trailer() -> void:
 	for lamp in _reverse:
 		lamp.reparent(_car.trailer, false)
 		lamp.position.z = 2.61
+
+
+func _unlink_trailer() -> void:
+	_rear_lamps = false
+	for label in _lamps:
+		var entries: Array = _lamps[label]
+		for entry: Array in entries.duplicate():
+			if _car.trailer.is_ancestor_of(entry[0]):
+				entry[0].set_surface_override_material(entry[1], entry[2])
+				entries.erase(entry)
+	for lamp in _reverse:
+		lamp.reparent(self, false)
+		lamp.position.z = _car.spec.length * 0.5

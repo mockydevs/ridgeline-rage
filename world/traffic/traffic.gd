@@ -713,6 +713,12 @@ func _find_blocks() -> void:
 		# A car is long enough for it to matter which way it stands across a lane.
 		_add_block(bike.global_position, velocity, half.x, half.y, bike.get_instance_id(),
 				-bike.global_basis.z if bike is Car else Vector3.ZERO)
+		if bike is Car and (bike as Car).trailer != null:
+			# A parked semi remains a lane obstruction when the tractor leaves.
+			var semi := (bike as Car).trailer
+			var arm := -semi.global_basis.z * 3.6
+			_add_block(semi.global_position + arm, semi.linear_velocity + semi.angular_velocity.cross(arm),
+					6.2, 1.25, semi.get_instance_id(), -semi.global_basis.z)
 	for n: int in standing.size():
 		_add_block(standing[n], Vector3.ZERO, 0.6, 0.45, -1 - n)
 	for i: int in range(_ragdolls.size() - 1, -1, -1):

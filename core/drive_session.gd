@@ -569,7 +569,7 @@ func get_in() -> void:
 	audio.running = true
 	_hud.visible = true
 	_hint.visible = false
-	_controls.text = CONTROLS
+	_controls.text = CONTROLS + ("   T trailer   B sleeper" if car.spec.id in CarSpec.HAULERS else "")
 	_parked = true
 	_stuck = 0.0
 	_rolled = 0.0
@@ -723,6 +723,11 @@ func _update_rear(delta: float) -> void:
 	_rear_in = 0.1
 	var local := car.global_transform.affine_inverse()
 	var half := Vector2(car.spec.width, car.spec.length) * 0.5
+	var semi := car.trailer
+	if semi != null and semi.coupled:
+		# Trailer origin is over the middle axle, 2.6 m ahead of the rear doors.
+		local = semi.global_transform.translated_local(Vector3(0, 0, -3.6)).affine_inverse()
+		half = Vector2(1.25, 6.2)
 	var gap := INF
 	for group in [traffic.vehicles, traffic.parked]:
 		for v: TrafficVehicle in group:
@@ -739,6 +744,14 @@ func _update_rear(delta: float) -> void:
 	if _rear.visible:
 		_rear.text = "STOP   Vehicle behind" if gap <= 0.8 else "Vehicle behind   %.1f m" % gap
 		_rear.modulate = Color("#ff7763") if gap <= 0.8 else Color("#ffda54")
+	elif semi != null and not semi.coupled:
+		var offset := car.to_local(semi.global_transform * semi.pin) - semi.fifth
+		if offset.length() < 14:
+			_rear.visible = true
+			_rear.modulate = Color("#8ae7e1")
+			_rear.text = semi.alignment_hint(offset)
+			if _rear.text.is_empty():
+				_rear.text = "Stop and press T to couple"
 
 
 ## Clip each footprint edge to the reversing corridor in car space (+Z behind).
@@ -812,7 +825,7 @@ func _set_view(to: View) -> void:
 	_camera.base_distance = CHASE[view].x + taller * 1.5
 	_camera.height = CHASE[view].y + taller
 	_camera.look_height = LOOK_HEIGHT + taller * 0.5
-	if car.trailer != null:
+	if car.trailer != null and car.trailer.coupled:
 		_camera.base_distance += 14.0
 		_camera.height += 5.0
 		_camera.look_height += 1.4
@@ -875,6 +888,23 @@ func _unhandled_input(event: InputEvent) -> void:
 	if map_screen != null and map_screen.is_open:
 		return
 	var key: InputEventKey = event as InputEventKey
+	if key != null and key.pressed and not key.echo and not foot.active and car.trailer != null:
+		if key.keycode == KEY_T:
+			var before := car.trailer.coupled
+			_flash(car.trailer.toggle_hitch())
+			if before != car.trailer.coupled:
+				_set_view(view)
+			get_viewport().set_input_as_handled()
+			return
+		if key.keycode == KEY_B:
+			if car.linear_velocity.length() > .25:
+				_flash("Stop to inspect the sleeper")
+			else:
+				if view != View.INSIDE:
+					_set_view(View.INSIDE)
+				view_car.cabin.bunk_view = not view_car.cabin.bunk_view
+			get_viewport().set_input_as_handled()
+			return
 	var pad: InputEventJoypadButton = event as InputEventJoypadButton
 	if (key != null and key.pressed and not key.echo and key.keycode == KEY_M) \
 			or (pad != null and pad.pressed and pad.button_index == MapScreen.TOGGLE_PAD_BUTTON):
@@ -925,7 +955,7 @@ func _build_overlay() -> void:
 	_hint.visible = false
 	root.add_child(_hint)
 	var controls: Label = _label(20)
-	controls.text = CONTROLS
+	controls.text = CONTROLS + ("   T trailer   B sleeper" if car.spec.id in CarSpec.HAULERS else "")
 	_controls = controls
 	controls.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	controls.grow_vertical = Control.GROW_DIRECTION_BEGIN

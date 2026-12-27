@@ -124,7 +124,8 @@ func place(at: Transform3D) -> void:
 		if trailer == null:
 			trailer = Semi.new()
 			trailer.attach(self)
-		trailer.align()
+		elif trailer.coupled:
+			trailer.align()
 	reset_physics_interpolation()
 
 
@@ -371,6 +372,16 @@ func _build_collision() -> void:
 	var half: float = spec.length * 0.5 - 0.05
 	var axle: float = spec.wheelbase * 0.5
 	var low: float = spec.clearance
+	if spec.id in CarSpec.HAULERS:
+		# The empty fifth-wheel deck must pass under the parked trailer.
+		for cab in [false, true]:
+			var box := BoxShape3D.new()
+			box.size = Vector3(spec.width, spec.height - .94, 2.79) if cab else Vector3(2.32, .58, half * 2)
+			var collider := CollisionShape3D.new()
+			collider.shape = box
+			collider.position = Vector3(0, .94 + box.size.y / 2, -half + 1.395) if cab else Vector3(0, .65, 0)
+			add_child(collider)
+		return
 	var lifted: float = low + (half - axle) * tan(deg_to_rad(28.0))
 	var belt: float = spec.height * 0.62
 	var points: PackedVector3Array = []
