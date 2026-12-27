@@ -56,6 +56,8 @@ const BODA_ASIDE: Dictionary = {&"trunk": -2.0, &"tertiary": -1.5, &"unclassifie
 		&"high_street": -1.4, &"street": -0.9, &"alley": -0.5}
 const BODA_LET_BY: float = 35.0 ## m behind within which something faster is let by
 const PATIENCE: float = 8.0 ## s a driver in a town waits before looking for another way
+const LEANS: float = 1.5 ## m/s between a vehicle and who touches it from behind below which that is no new knock
+const TOUCHED: float = 0.5 ## s after the last touch at which the next is a new one
 const KNOCK: float = 2.5 ## m/s of difference at which a bike knocks a boda over
 
 ## How full the roads are, for the player to choose: times DENSITY.
@@ -1441,6 +1443,7 @@ func _drive(v: TrafficVehicle, dt: float) -> void:
 		v.gap -= ds
 	v.braking = v.accel < -0.9 or (v.speed < 0.3 and v.stopping <= 0.0)
 	v.halt = maxf(v.halt - dt, 0.0)
+	v.touched = maxf(v.touched - dt, 0.0)
 	v.horn = maxf(v.horn - dt, 0.0)
 	v.flash = maxf(v.flash - dt, 0.0)
 	v.flash_wait -= dt
@@ -1645,6 +1648,12 @@ func _touching_bikes() -> void:
 					if (v.velocity - theirs).length() > KNOCK:
 						knock_over(v)
 						continue
+				# Whoever only leans on it from behind, as in a queue, does not hold it up a second time.
+				var leans: bool = v.touched > 0.0 and (at - v.position).dot(v.forward()) < -v.back \
+						and (v.velocity - _bike_velocity(bike)).length() < LEANS
+				v.touched = TOUCHED
+				if leans:
+					continue
 				if v.halt <= 0.0:
 					_sound(v, 1.2)
 					# A car is not thrown: its body and the vehicle's push each other as they are.
