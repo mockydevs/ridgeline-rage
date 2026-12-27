@@ -1322,10 +1322,10 @@ func _hold(v: TrafficVehicle, connector: RoadNet.Lane) -> void:
 		v.holds.append(connector.id)
 
 
-## Two who stand and wait for each other: one inside a junction, the other with its turn for the next one, which it
-## has not reached. That turn goes to the one inside; the other asks for it again.
-func _gives_up(other: TrafficVehicle, lane_id: int, inside: TrafficVehicle) -> bool:
-	if net.town or net.lanes[inside.route[0]].node < 0 or inside.standing < DEADLOCK or other.standing < DEADLOCK \
+## Two who stand and wait for each other: one has its turn at a junction that it cannot get to, for it stands behind
+## the one who asks, or behind somebody who waits for that one. It loses it and asks again.
+func _gives_up(other: TrafficVehicle, lane_id: int, asks: TrafficVehicle) -> bool:
+	if net.town or asks.standing < DEADLOCK or other.standing < DEADLOCK \
 			or other.down >= 0.0 or other.route[0] == lane_id or other.past.has(lane_id) or not other.holds.has(lane_id):
 		return false
 	other.holds.erase(lane_id)
@@ -1364,6 +1364,10 @@ func _room_beyond(v: TrafficVehicle, connector: RoadNet.Lane) -> bool:
 		if other == v or other.speed > 3.0:
 			continue
 		var span: Array = _span(other, out)
+		if out == other.twin and other.standing > DEADLOCK and not net.town:
+			# Pulled out and going nowhere: only where it stands is taken, not all the way it meant to go.
+			var on: RoadNet.Lane = net.lanes[other.route[0]]
+			span[0] = (on.length - other.s - other.front) * net.lanes[out].length / on.length
 		if not span.is_empty() and span[0] < v.front + v.back + 3.0:
 			return false
 	return true

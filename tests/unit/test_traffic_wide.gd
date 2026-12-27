@@ -190,3 +190,22 @@ func test_a_fallen_boda_does_not_keep_its_turn_at_the_junction() -> void:
 	check(boda.holds.is_empty() and not rig.traffic._holds[link.node].any(func(e: Array) -> bool: return e[0] == boda), "keeps its turn lying down")
 	check(not rig.traffic._request(boda, 1), "asks for it again")
 	rig.close()
+
+
+func test_who_is_stuck_while_passing_keeps_only_the_road_it_stands_on() -> void:
+	var rig := TrafficRig.new(self, [TrafficRig.road("trunk", [[-300.0, 0.0], [0.0, 0.0]]), TrafficRig.road("trunk", [[0.0, 0.0], [300.0, 0.0]]), TrafficRig.road("tertiary", [[0.0, 0.0], [0.0, 300.0]])])
+	var net: RoadNet = rig.traffic.net
+	var there: Dictionary = rig.lane_at(-60.0, -1.75, Vector3.RIGHT)
+	var passes: TrafficVehicle = rig.traffic.spawn(&"saloon", there["lane"], there["s"], 0.0)
+	var other: TrafficVehicle = rig.traffic.spawn(&"saloon", rig.lane_at(100.0, 1.75, Vector3.LEFT)["lane"], 50.0, 0.0)
+	var opposite: int = net.lanes[passes.route[0]].twin
+	var link: RoadNet.Lane = net.lanes.filter(func(l: RoadNet.Lane) -> bool: return l.node >= 0 and l.next[0] == opposite)[0]
+	passes.twin = opposite
+	passes.passing_left = 60.0
+	rig.traffic._occupants[opposite].append(passes)
+	check(not rig.traffic._room_beyond(other, link), "drives at somebody who is passing")
+	passes.standing = 20.0
+	check(rig.traffic._room_beyond(other, link), "waits for ever for somebody who is stuck")
+	rig.traffic._occupants[opposite].erase(passes)
+	passes.twin = -1
+	rig.close()
