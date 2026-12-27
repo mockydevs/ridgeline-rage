@@ -309,3 +309,33 @@ func test_a_turn_is_given_back_behind_somebody_without_one() -> void:
 	for v: TrafficVehicle in [lorry, car]:
 		check(not rig.traffic.vehicles.has(v) or v.route[0] != front["lane"], "%s is through after 30 s, stood %.0f s" % [v.kind.id, v.standing])
 	rig.close()
+
+
+## A side road that leaves the highway at a flat angle runs over its other lane just past the junction. Who waits
+## for the junction there leaves that place free, or whoever turns off waits for them and they for him.
+func test_nobody_waits_where_a_side_road_runs_over() -> void:
+	var caught: int = 0
+	var met: int = 0
+	var crossed: int = 0
+	for trial: int in 60:
+		var out: float = 9.0 + trial % 4 * 3.0
+		var rig := TrafficRig.new(self, [
+			TrafficRig.road("trunk", [[-260.0, 0.0], [0.0, 0.0]]), TrafficRig.road("trunk", [[0.0, 0.0], [260.0, 0.0]]),
+			TrafficRig.road("unclassified", [[0.0, 0.0], [40.0, out], [80.0, 90.0], [80.0, 300.0]])], TrafficRig.flat, trial + 1)
+		var lanes: Array = rig.traffic.net.lanes.filter(func(l: RoadNet.Lane) -> bool: return not l.cuts.is_empty())
+		crossed += 1 if not lanes.is_empty() else 0
+		for n: int in 4:
+			for from: Array in [[-50.0 - n * 28.0, Vector3.RIGHT], [50.0 + n * 28.0, Vector3.LEFT]]:
+				var lane: Dictionary = rig.lane_at(from[0], 0.0, from[1])
+				if rig.traffic.spawn([&"tipper", &"boda", &"saloon"][(trial + n) % 3], lane["lane"], lane["s"], 8.0) != null:
+					met += 1
+		for step: int in 1500:
+			rig.traffic.step(1.0 / 30.0)
+			for v: TrafficVehicle in rig.traffic.vehicles:
+				v.stop_at = -1.0
+		for v: TrafficVehicle in rig.traffic.vehicles:
+			caught += 1 if v.standing > 25.0 else 0
+		rig.close()
+	print("RUNS OVER: %d of 60 have such a place, %d met, %d caught" % [crossed, met, caught])
+	check(crossed >= 30 and met > 300, "%d places, %d vehicles" % [crossed, met])
+	check(caught == 0, "%d stand there for ever" % caught)

@@ -21,6 +21,7 @@ const THINK: float = 0.1 ## s between a driver's looks at the road
 const CUT_SEEN: float = 150.0 ## m before such a crossing at which it is looked at
 const LET_ACROSS: float = 15.0 ## s after which the highway lets somebody across
 const CUT_BACK: float = 7.0 ## m a side road waits short of the middle of the highway lane it crosses
+const CUT_CLEAR: float = 4.0 ## m short of such a crossing at which somebody waits who may not stand on it
 const STOP_BACK: float = 3.5 ## m a driver waits short of a junction, clear of anyone swinging through it
 const NEAR: float = 90.0 ## m from anybody within which a vehicle moves often
 const NEAR_STEP: float = 0.016 ## s between its moves; one with a body moves every step
@@ -1119,16 +1120,31 @@ func _junctions(v: TrafficVehicle, wanted: float, look: float) -> float:
 		var lane: RoadNet.Lane = net.lanes[v.route[k]]
 		if lane.node >= 0 and k > 0 and not v.holds.has(lane.id):
 			var room: float = offset - v.front
-			if room > minf(look, v.speed * v.speed / 4.0 + (40.0 if v.siren else 14.0)):
+			var back: float = _clear_of_cuts(v, net.lanes[v.route[k - 1]], room)
+			if room > minf(look, v.speed * v.speed / 4.0 + (40.0 if v.siren else 14.0) + back):
 				break
 			if not _request(v, k):
 				if net.town and _think_again(v, k):
 					break
-				return TrafficDriver.toward(v.speed, wanted, v.kind.accel, v.kind.brake, room - STOP_BACK, 0.0, 0.3, 0.8)
+				return TrafficDriver.toward(v.speed, wanted, v.kind.accel, v.kind.brake, room - STOP_BACK - back, 0.0, 0.3, 0.8)
 		offset += lane.length
 		if offset > look:
 			break
 	return INF
+
+
+## Metres further back than the line that somebody waits before a junction, where a side road runs over the lane
+## just there: whoever turns off into it could not get out of the junction.
+func _clear_of_cuts(v: TrafficVehicle, approach: RoadNet.Lane, room: float) -> float:
+	var back: float = 0.0
+	if net.town:
+		return back
+	for cut: RoadNet.Cut in approach.cuts:
+		var left: float = approach.length - cut.s # m of lane past it
+		var wants: float = left + CUT_CLEAR - STOP_BACK
+		if left < STOP_BACK + v.front + v.back + 2.5 and wants > back and room - STOP_BACK - wants > -0.5:
+			back = wants
+	return back
 
 
 ## Whether somebody in front in the same lane has yet to get their turn at the junction this one has its own
