@@ -87,13 +87,15 @@ static func _draw(map: CityMap, some: Array, home: Vector3) -> Array:
 			middle += corner / ring.size()
 		var number: int = building["seed"]
 		var floors: int = building["floors"]
-		var foot: float = minf(high, low + 3.0) + CityMap.KERB
 		var tall: float = height_of(building)
-		var roof: float = foot + tall
-		var top: float = roof + PARAPET
 		var paint: Color = Color(String(building["paint"])).srgb_to_linear() if building.has("paint") else COATS[number % COATS.size()].srgb_to_linear()
 		var style: int = _style(building, number)
 		var front: int = map.front_of(index)
+		# The ground floor is level with the pavement before its front.
+		var before: Vector2 = (ring[front] + ring[(front + 1) % ring.size()]) * 0.5
+		var foot: float = clampf(map._land(before.x, before.y), low, high) + CityMap.KERB
+		var roof: float = foot + tall
+		var top: float = roof + PARAPET
 		for i: int in ring.size():
 			var a: Vector2 = ring[i]
 			var b: Vector2 = ring[(i + 1) % ring.size()]

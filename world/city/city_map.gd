@@ -886,6 +886,12 @@ func show_blocks() -> void:
 		var tall := CityTowers.new()
 		add_child(tall)
 		tall.build(self, towers)
+	if _info.has("viaducts"):
+		Viaducts.put_on(self, _info["viaducts"])
+	if _place.has("conference_tower"):
+		var centre := ConferenceTower.new()
+		add_child(centre)
+		centre.build(self, _place["conference_tower"])
 	var lamps := StreetLights.new()
 	lamps.setup(self)
 	add_child(lamps)

@@ -98,10 +98,16 @@ void fragment() {
 	if (shops) {
 		// Goods in the window behind the glass, and a painted board above.
 		vec2 good = vec2(back.x / 0.35, back.y / 0.55);
-		vec3 goods = 0.45 + 0.35 * cos(6.28318 * (hash(floor(good) + bay * 7.0 + own * 31.0) + vec3(0.0, 0.33, 0.67)));
-		glass = mix(glass, goods * 0.45, 0.45 * step(0.25, hash(vec2(bay, own))));
+		vec2 thing = fract(good) - 0.5;
+		float size = 0.2 + 0.25 * hash(floor(good) + own * 9.0);
+		vec3 goods = mix(vec3(0.30, 0.27, 0.23), 0.35 + 0.3 * cos(6.28318 * (hash(floor(good) + bay * 7.0 + own * 31.0) + vec3(0.0, 0.33, 0.67))), 0.35);
+		goods *= step(max(abs(thing.x), abs(thing.y)), size) * clamp(1.5 - soft.x * 6.0, 0.35, 1.0);
+		glass = mix(glass, goods * 0.5 + 0.03, 0.40 * step(0.25, hash(vec2(bay, own))) * step(back.y, 2.3));
+		// Every other shop is a roller shutter, or a door that stands open.
+		glass = mix(glass, vec3(0.20, 0.215, 0.22) * (0.8 + 0.2 * sin(back.y * 60.0) * clamp(0.03 / soft.y, 0.0, 1.0)), step(0.78, hash(vec2(bay + 3.0, own))));
 		float board = box(here, vec2(-wide * 0.5 + 0.1, 3.2), vec2(wide * 0.5 - 0.1, 4.05), soft);
-		vec3 colour = 0.42 + 0.38 * cos(6.28318 * (hash(vec2(bay, own * 5.0 + 2.0)) + vec3(0.0, 0.33, 0.67)));
+		float which = hash(vec2(floor(bay / 2.0), own * 5.0 + 2.0));
+		vec3 colour = which < 0.2 ? vec3(0.45, 0.04, 0.03) : which < 0.4 ? vec3(0.03, 0.12, 0.33) : which < 0.52 ? vec3(0.04, 0.22, 0.08) : which < 0.64 ? vec3(0.60, 0.36, 0.03) : which < 0.8 ? vec3(0.55, 0.54, 0.50) : vec3(0.05, 0.05, 0.055);
 		face = mix(face, colour, board * 0.9);
 		glow += colour * board * evening * 0.5;
 	}
