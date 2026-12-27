@@ -19,11 +19,20 @@ function read(folder, place, heightsOnly) {
 	const tile = (lat, lon) => {
 		const name = (lat < 0 ? 'S' + String(-lat).padStart(2, '0') : 'N' + String(lat).padStart(2, '0'))
 			+ (lon < 0 ? 'W' : 'E') + String(Math.abs(lon)).padStart(3, '0');
-		return tiles[name] ??= fs.readFileSync(path.join(folder, name + '.hgt'));
+		if (!(name in tiles)) {
+			const file = path.join(folder, name + '.hgt');
+			tiles[name] = fs.existsSync(file) ? fs.readFileSync(file) : null;
+		}
+		return tiles[name];
 	};
 	const post = (latS, lonS) => {
 		const lat = Math.floor(latS / 3600), lon = Math.floor(lonS / 3600);
-		return tile(lat, lon).readInt16BE(((3600 - (latS - lat * 3600)) * N + lonS - lon * 3600) * 2);
+		const heights = tile(lat, lon);
+		if (heights) return heights.readInt16BE(((3600 - (latS - lat * 3600)) * N + lonS - lon * 3600) * 2);
+		// Without a tile to the south, the last row of its neighbour goes on: that is only ever far away.
+		const north = tile(lat + 1, lon);
+		if (!north) throw new Error('no heights at ' + lat + ', ' + lon);
+		return north.readInt16BE((3600 * N + lonS - lon * 3600) * 2);
 	};
 	const cubic = (a, b, c, d, t) => b + 0.5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a)));
 
@@ -49,7 +58,53 @@ function read(folder, place, heightsOnly) {
 	const local = p => { const c = toCountry(p.lat, p.lon); return [c[0] - cx, c[1] - cz]; };
 	const lakes = place.lake ? elements.filter(e => e.type === 'relation' && e.members && e.tags && e.tags.natural === 'water')
 		.map(e => ring(e.members.filter(m => m.role === 'outer' && m.geometry).map(m => m.geometry.map(local)))) : [];
+	if (place.lake && place.lake.bed) lakes.push(...beds(elevation, place.lake));
 	return { elevation, ways, lakes, centre: [cx, cz] };
+}
+
+// A lake that nobody has drawn: the ground that lies flat below a height. Its bed is read from the
+// heights themselves, which over salt and water are full of noise and so are evened out first.
+function beds(elevation, { bed }) {
+	const step = 60, reach = 13380, n = 2 * reach / step + 1, at = k => k * step - reach;
+	let h = new Float64Array(n * n);
+	for (let z = 0; z < n; z++) for (let x = 0; x < n; x++) h[z * n + x] = elevation(at(x), at(z));
+	for (let round = 0; round < 2; round++) for (const by of [1, n]) {
+		const even = new Float64Array(n * n);
+		for (let z = 0; z < n; z++) for (let x = 0; x < n; x++) {
+			let sum = 0, count = 0;
+			for (let k = -2; k <= 2; k++) { const a = by === 1 ? x + k : x, b = by === 1 ? z : z + k; if (a >= 0 && b >= 0 && a < n && b < n) { sum += h[b * n + a]; count++; } }
+			even[z * n + x] = sum / count;
+		}
+		h = even;
+	}
+	for (let k = 0; k < n; k++) for (const i of [k, (n - 1) * n + k, k * n, k * n + n - 1]) h[i] = bed + 50; // closed at the rim
+	// The line at that height, a piece to each square, joined where the pieces meet.
+	const next = new Map(); // by the side of a square that a piece starts on: a point may lie on several at once
+	for (let z = 0; z + 1 < n; z++) for (let x = 0; x + 1 < n; x++) {
+		const corners = [[x, z], [x + 1, z], [x + 1, z + 1], [x, z + 1]], v = corners.map(([a, b]) => h[b * n + a] - bed), cuts = [];
+		for (let k = 0; k < 4; k++) {
+			const m = (k + 1) % 4;
+			if (v[k] < 0 === v[m] < 0) continue;
+			const t = v[k] / (v[k] - v[m]);
+			cuts.push({ side: k === 0 ? 2 * (z * n + x) : k === 1 ? 2 * (z * n + x + 1) + 1 : k === 2 ? 2 * ((z + 1) * n + x) : 2 * (z * n + x) + 1, into: v[m] < 0, p: [0, 1].map(j => at(corners[k][j] + (corners[m][j] - corners[k][j]) * t)) });
+		}
+		for (let k = 0; k < cuts.length; k++) if (cuts[k].into) { const out = cuts[(k + 1) % cuts.length]; next.set(out.side, { from: out.p, to: cuts[k].side }); }
+	}
+	const rings = [];
+	while (next.size) {
+		let [k, piece] = next.entries().next().value;
+		const line = [];
+		while (piece) { line.push(piece.from); next.delete(k); k = piece.to; piece = next.get(k); }
+		let area = 0;
+		line.forEach((p, i) => { const q = line[(i + 1) % line.length]; area += (p[0] * q[1] - q[0] * p[1]) / 2; });
+		rings.push({ line, area });
+	}
+	const most = rings.reduce((a, b) => Math.abs(b.area) > Math.abs(a.area) ? b : a);
+	// Islands run the other way round and are left out; so are puddles.
+	return rings.filter(r => r.area * most.area > 0 && Math.abs(r.area) > 300000).map(({ line }) => {
+		for (let round = 0; round < 2; round++) line = line.flatMap((p, i) => { const q = line[(i + 1) % line.length]; return [0.25, 0.75].map(t => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]); });
+		return line;
+	});
 }
 
 // The shore of a lake comes in pieces, in any order and direction: laid end to end.

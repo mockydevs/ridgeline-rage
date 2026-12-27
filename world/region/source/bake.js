@@ -116,7 +116,8 @@ for (const pond of ponds) {
 	const rim = pond.points.filter(p => inside(p.x, p.z)).map(p => base[(row(p.z) >> 1) * (W / 2) + (col(p.x) >> 1)]).sort((a, b) => a - b);
 	pond.level ??= Math.round(rim[(rim.length * 0.35) | 0] * 4) / 4;
 	const xs = pond.points.map(p => p.x), zs = pond.points.map(p => p.z);
-	for (let z = row(Math.min(...zs) - BANK) & ~1; z <= row(Math.max(...zs) + BANK); z += 2) for (let x = col(Math.min(...xs) - BANK) & ~1; x <= col(Math.max(...xs) + BANK); x += 2) {
+	const x0 = col(Math.min(...xs) - BANK) & ~1, x1 = col(Math.max(...xs) + BANK), z0 = row(Math.min(...zs) - BANK) & ~1, z1 = row(Math.max(...zs) + BANK);
+	for (let z = z0; z <= z1; z += 2) for (let x = x0; x <= x1; x += 2) {
 		const i = z * W + x, j = (z >> 1) * (W / 2) + (x >> 1), wet = within(pond.points, x - HX, z - HZ), d = Math.min(shores.dist[i], BANK);
 		if (!wet && d >= BANK) continue;
 		const from = base[j], to = wet ? pond.level - 0.12 - place.ground.ponds * smooth(0, 16, d) : Math.max(pond.level + 0.05 + 0.5 * smooth(0, 9, d), Math.min(from, pond.level + 0.05 + d * 0.16));
@@ -166,6 +167,7 @@ for (const i of beds.touched) if (beds.dist[i] < 3.5 && slope[i] < 0.8) setGroun
 log('surfaces');
 
 // --- roads ---
+const CAUSEWAY = 1.1; // m above the water
 // kind: what the traffic calls it (see RoadNet); without one nobody drives there.
 const ROADS = {
 	trunk: { kind: 'trunk', half: 4.5, tar: true }, primary: { kind: 'trunk', half: 4.0, tar: true },
@@ -177,7 +179,9 @@ const ROADS = {
 };
 const roads = geo.ways.filter(w => ROADS[w.road]).map(w => {
 	const spec = ROADS[w.road], raw = resample(w.points, 3);
-	const y = blur(raw.map(p => sample(plain, p[0], p[1])), 6);
+	// Through a lake it runs on a causeway.
+	const dry = p => ponds.reduce((h, l) => l.lake && within(l.points, p[0], p[1]) ? Math.max(h, l.level + CAUSEWAY) : h, sample(plain, p[0], p[1]));
+	const y = blur(raw.map(dry), 6);
 	return { spec, points: raw.map((p, i) => ({ x: p[0], z: p[1], y: y[i] })) };
 }).filter(r => r.points.some(p => inside(p.x, p.z)));
 // Ends that meet must meet at one height.
