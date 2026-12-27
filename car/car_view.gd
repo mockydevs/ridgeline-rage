@@ -40,6 +40,8 @@ var equipment: Equipment
 var _model: Node3D
 var _rear_lamps := false
 var tandem: Array[Node3D] = []
+var calipers: Array[Node3D] = []
+var _caliper_rest: Array[Basis] = []
 var _rest: Array[Transform3D] = []
 var _lamps: Dictionary = {} # label -> Array of [mesh instance, surface, material when dark]
 var _levels: Dictionary = {} # label -> level shown, as VehicleView has them
@@ -120,6 +122,11 @@ func build(car: Car) -> void:
 		equipment = Equipment.new()
 		equipment.fit(car.spec.equipment, car.spec.id in CarSpec.HAULERS, car.spec.id == &"nyati_460")
 		model.add_child(equipment)
+	for wheel in wheels + tandem:
+		preload("res://car/close_wheel.gd").fit(wheel as MeshInstance3D, car.spec.model)
+		if wheel.has_meta("caliper"):
+			calipers.append(wheel.get_meta("caliper"))
+			_caliper_rest.append(Basis.from_scale(calipers.back().scale))
 	set_people(people)
 	_reverse.clear()
 	var at: Vector3 = REVERSE_LAMP.get(car.spec.model, Vector3(car.spec.width * 0.3, 0.8, car.spec.length * 0.5))
@@ -182,6 +189,9 @@ func refresh() -> void:
 		var turned := Basis(Vector3.UP, -_car.wheel_angles[i]) * Basis(Vector3.RIGHT, -probe.spin_angle + probe.spin * lag)
 		# The wheels stay on the road while the body moves over them.
 		wheels[i].transform = steady * Transform3D(turned * _rest[i].basis, _rest[i].origin + Vector3.UP * up)
+		if i < calipers.size():
+			calipers[i].position = wheels[i].position
+			calipers[i].basis = steady.basis * Basis(Vector3.UP,signf(_rest[i].origin.x)*PI*.5-_car.wheel_angles[i]) * _caliper_rest[i]
 		if i >= 2 and not tandem.is_empty():
 			tandem[i-2].transform = wheels[i].transform.translated(steady.basis.z * 1.3)
 	if _car.trailer != null and _rear_lamps != _car.trailer.coupled:

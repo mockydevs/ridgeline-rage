@@ -19,6 +19,8 @@ var active: StringName
 var preview: Dictionary = {}
 var rig: MeshInstance3D
 var near_view := false
+var inspect := Button.new()
+var axle_view := 0
 var angle := Button.new()
 var listen := Button.new()
 const HAULERS := CarSpec.HAULERS
@@ -111,7 +113,8 @@ func open_for(owner: PlayerProfile, id: StringName) -> void:
 	var actions := HBoxContainer.new()
 	actions.add_theme_constant_override("separation", 12)
 	column.add_child(actions)
-	for button in [buy, finish, drive]:
+	inspect.pressed.connect(_inspect_wheels)
+	for button in [buy, finish, inspect, drive]:
 		button.custom_minimum_size.y = 56
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_style(button)
@@ -135,6 +138,8 @@ func open_for(owner: PlayerProfile, id: StringName) -> void:
 
 func select_model(id: StringName) -> void:
 	selected = id
+	axle_view = 0
+	inspect.text = "Inspect wheels"
 	buy.visible = true
 	pending = false
 	var spec := CarSpec.of(id)
@@ -251,12 +256,16 @@ func _display(kind: StringName, colour: Color, trailer: StringName = &"") -> voi
 	if trailer != &"":
 		var rear := (load(VehicleKinds.DIR.path_join("%s.glb" % trailer)) as PackedScene).instantiate() as Node3D
 		model.add_child(rear)
+		rear.name = "PreviewTrailer"
 		rear.position = (model.get_node("Fifth") as Node3D).position - (rear.get_node("Hitch") as Node3D).position
 		camera.look_at_from_position(Vector3(15.8, 5.32, -7.46), Vector3(0, 1.51, 4.1))
 	else:
 		camera.look_at_from_position(Vector3(9.6, 4.15, -8.25), Vector3(0, 1.63, 0))
 	for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
 		mesh.visible = not ("_LOD" in String(mesh.name))
+		if mesh.name.begins_with("Wheel_"):
+			var axle: StringName = trailer if mesh.get_parent().name == &"PreviewTrailer" else kind
+			preload("res://car/close_wheel.gd").fit(mesh, axle, true)
 		for surface in mesh.mesh.get_surface_count():
 			var mat := mesh.mesh.surface_get_material(surface) as StandardMaterial3D
 			if mat != null and mat.resource_name == "paint":
@@ -314,7 +323,30 @@ func _update_parts() -> void:
 	studio.render_target_update_mode = SubViewport.UPDATE_ONCE
 
 
+func _inspect_wheels() -> void:
+	var trailer := model.get_node_or_null("PreviewTrailer") as Node3D
+	axle_view = (axle_view + 1) % (4 if trailer != null else 3)
+	if axle_view == 0:
+		inspect.text = "Inspect wheels"
+		if selected in CarSpec.IDS:
+			camera.look_at_from_position(Vector3(6.4, 2.85, -6.0), Vector3(0, .89, 0))
+		else:
+			_pose()
+	else:
+		near_view = false
+		angle.text = "Inspect cab"
+		var carrier := trailer if axle_view == 3 else model
+		var hub := carrier.find_child("Wheel_FR" if axle_view == 1 else "Wheel_RR", true, false) as Node3D
+		var centre := hub.global_position
+		var r := hub.position.y
+		camera.look_at_from_position(centre + Vector3(6.35, .85, -2.35)*r, centre)
+		inspect.text = "Rear wheels" if axle_view == 1 else ("Trailer wheels" if axle_view == 2 and trailer != null else "Full vehicle")
+	studio.render_target_update_mode = SubViewport.UPDATE_ONCE
+
+
 func _zoom() -> void:
+	axle_view = 0
+	inspect.text = "Inspect wheels"
 	near_view = not near_view
 	_pose()
 

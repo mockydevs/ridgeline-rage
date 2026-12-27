@@ -51,6 +51,7 @@ func attach(car: Car) -> void:
 		if "_LOD" in String(mesh.name):
 			mesh.hide()
 		elif mesh.name.begins_with("Wheel_"):
+			preload("res://car/close_wheel.gd").fit(mesh, id)
 			rims.append(mesh)
 			tyres.append(CarWheel.new(false, 0.52, 0.32, mesh.position - Vector3.UP * SAG))
 	car.add_child(self)

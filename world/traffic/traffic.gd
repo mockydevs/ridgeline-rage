@@ -260,6 +260,8 @@ func setup(roads: Array, height: Callable, seed_value: int = 1, made: Dictionary
 
 
 func _enter_tree() -> void:
+	if drawing:
+		preload("res://car/close_wheel.gd").warm()
 	get_tree().node_added.connect(_on_node_added)
 	for node: Node in get_tree().root.find_children("*", "Node3D", true, false):
 		_on_node_added(node)

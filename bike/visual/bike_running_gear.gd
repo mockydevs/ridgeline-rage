@@ -49,7 +49,7 @@ static func wheel(kit: MeshKit, look: BikeLook, centre: Vector3, radius: float, 
 	var rh: float = h * 0.66
 	kit.revolve(rim_mat, centre, Vector3.RIGHT, PackedVector2Array([Vector2(-rh, rim + 0.006),
 		Vector2(-rh, rim - 0.014), Vector2(-rh * 0.5, rim - 0.03), Vector2(rh * 0.5, rim - 0.03),
-		Vector2(rh, rim - 0.014), Vector2(rh, rim + 0.006), Vector2(0, rim - 0.008)]), 40)
+		Vector2(rh, rim - 0.014), Vector2(rh, rim + 0.006)]), 40)
 	# Machined lips make the rim read against the black tyre whatever its colour.
 	if kit.detail < 2:
 		for edge: float in [-1.0, 1.0]:
@@ -78,6 +78,16 @@ static func wheel(kit: MeshKit, look: BikeLook, centre: Vector3, radius: float, 
 			kit.tube(BikeMaterials.dark_metal(), PackedVector3Array([x + out * hub * 0.55, x + out * disc_r * 0.72]),
 				PackedFloat32Array([0.016, 0.008]), 6)
 			kit.bolt(BikeMaterials.alloy(), x + out * hub * 0.75, Vector3(side, 0, 0), 0.006)
+		# Only the outward faces of the drill marks are visible.
+		var axis := Vector3.RIGHT * side
+		for i in 18:
+			var theta := TAU*i/18.0
+			var centre_hole := x + Vector3(0,cos(theta),sin(theta))*disc_r*(.813+.042*(i%2))
+			var points := PackedVector3Array()
+			for j in 5:
+				var a := side*TAU*j/5.0
+				points.append(centre_hole+axis*.0035+Vector3(0,cos(a),sin(a))*.0035)
+			kit.raw(BikeMaterials.dark_metal(),points,PackedInt32Array([0,1,2, 0,2,3, 0,3,4]))
 		# Valve stem.
 		kit.rod(BikeMaterials.alloy(), centre + Vector3(0, -rim + 0.028, 0), centre + Vector3(0, -rim + 0.062, 0), 0.004, 6)
 	if not front:
