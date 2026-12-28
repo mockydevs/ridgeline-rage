@@ -3,11 +3,16 @@ extends Node3D
 ## The drawn ground of a place in the country, a kilometre square at a time. Only the squares about the camera
 ## are on the graphics card with all their posts and textures; the others are light meshes of the same colours.
 ## The heights that everything stands on, and the collision, never depend on it.
+##
+## Terrain3D sends all of its regions anew whenever one comes or goes, which is felt as a hitch. So it is given a
+## few once and never learns that they change: the pictures of a square go straight into the layer of another, and
+## the shader's table of which square is on which layer is written here.
 
 const SIDE: int = 1024 ## m, a region of Terrain3D
-const NEAR: float = 800.0 ## m from the camera to a square that is wanted
-const FAR: float = 1000.0 ## and to one that is let go: nothing flips to and fro at a border
+const HELD: int = 9 ## squares on the graphics card, always as many: another number of them has all of it sent anew
+const SLACK: float = 200.0 ## m that a square has to be nearer than one that is held: nothing flips to and fro at a border
 const STEP: int = 16 ## m between the posts of a light mesh
+const TABLE: int = 32 ## squares across Terrain3D's grid
 const SKIRT: float = 12.0 ## m its rim hangs down, which closes the gaps to the finer ground
 const PIXEL: int = 4 ## m per pixel of the colour picture
 
@@ -20,10 +25,14 @@ const MEAN: Array[Vector3] = [
 var _terrain: Terrain3D
 var _size: Vector2i
 var _maps: Array[Image] = [] ## heights, control words, tint of the whole place
+var _range: Vector2 ## the lowest and the highest ground
 var _light: Dictionary = {} ## square -> its light mesh
-var _here: Dictionary = {} ## square -> Terrain3DRegion on the graphics card
-var _cut: Dictionary = {} ## square -> Workers.Job cutting it out
-var _filled: bool = false
+var _here: Dictionary = {} ## square -> its layer on the graphics card
+var _layers: Array[RID] = [] ## the heights, control words and tints of all layers
+var _cut: Workers.Job ## cutting out the pictures of the square that comes
+var _comes: Vector2i
+var _into: int = -1 ## the layer it goes into, -1 while none is free
+var _sent: int = 0 ## how many of its pictures are there
 
 
 ## maps: heights (RF), control words (RF) and tint (RGBA8), one pixel a metre.
@@ -37,6 +46,10 @@ func setup(terrain: Terrain3D, maps: Array[Image], material: ShaderMaterial) -> 
 		for x: int in _size.x / SIDE:
 			squares.append(Vector2i(x, z))
 	var posts: PackedFloat32Array = maps[0].get_data().to_float32_array()
+	_range = Vector2(INF, -INF)
+	for n: int in range(0, posts.size(), 16):
+		_range = Vector2(minf(_range.x, posts[n]), maxf(_range.y, posts[n]))
+	_range += Vector2(-30.0, 30.0)
 	var work: Array[Callable] = []
 	for square: Vector2i in squares:
 		work.append(_arrays.bind(posts, _size, square))
@@ -120,66 +133,150 @@ func _away(at: Vector3, square: Vector2i) -> float:
 	return p.distance_to(p.clamp(low, low + Vector2.ONE * SIDE))
 
 
-## Brings what is wanted about this point, one square a frame, or everything at once where it was never before or
-## has been put far off.
+## Has the nearest squares about this point on the graphics card: one more each time, cut out on another core
+## before, or all of them at once where the camera would stand on a light mesh.
 func look_from(at: Vector3) -> void:
-	var nearest: Vector2i = Vector2i(-1, -1)
-	var least: float = NEAR
+	var held: int = mini(HELD, _light.size())
+	if _here.is_empty():
+		_begin(at, held)
+		return
+	if not _here.has(_under(at)):
+		_fill(at, held)
+		return
+	if _cut != null:
+		_go_on(at)
+		return
+	var nearest: Vector2i = Vector2i.ZERO
+	var least: float = INF
+	var most: float = -1.0
 	for square: Vector2i in _light:
 		var away: float = _away(at, square)
 		if _here.has(square):
-			if away > FAR:
-				_let_go(square)
-				return
+			most = maxf(most, away)
 		elif away < least:
 			least = away
 			nearest = square
-	if nearest.x < 0:
+	if least > most - SLACK:
 		return
-	if least <= 0.0 or not _filled:
-		# Nobody stands on a light mesh.
-		for square: Vector2i in _light:
-			if not _here.has(square) and _away(at, square) < NEAR:
-				_bring(square, false)
-		_terrain.data.update_maps()
-		_filled = true
+	_comes = nearest
+	_into = -1
+	_sent = 0
+	_cut = Workers.begin(_pictures.bind(_maps, nearest))
+
+
+## One step a frame: the furthest square leaves the table, the pictures go over, the new one enters the table.
+func _go_on(at: Vector3) -> void:
+	if not _cut.is_done():
 		return
-	if not _cut.has(nearest):
-		_cut[nearest] = Workers.begin(_region.bind(_maps, nearest, _size))
-	elif (_cut[nearest] as Workers.Job).is_done():
-		_bring(nearest, true)
+	if _into < 0:
+		var furthest: Vector2i = _here.keys()[0]
+		for square: Vector2i in _here:
+			if _away(at, square) > _away(at, furthest):
+				furthest = square
+		_into = _here[furthest]
+		_here.erase(furthest)
+		(_light[furthest] as Node3D).visible = true
+		_write_table()
+	elif _sent < _layers.size():
+		RenderingServer.texture_2d_update(_layers[_sent], _cut.result()[_sent], _into)
+		_sent += 1
+	else:
+		_here[_comes] = _into
+		(_light[_comes] as Node3D).visible = false
+		_write_table()
+		_cut = null
 
 
-func _bring(square: Vector2i, show_now: bool) -> void:
-	var job: Workers.Job = _cut.get(square)
-	_cut.erase(square)
-	var region: Terrain3DRegion = job.result() if job != null else _region(_maps, square, _size)
-	_terrain.data.add_region(region, show_now)
-	_here[square] = region
-	(_light[square] as Node3D).visible = false
+## The square a point is in, or the nearest one to it.
+func _under(at: Vector3) -> Vector2i:
+	return Vector2i(((Vector2(at.x, at.z) + Vector2(_size) * 0.5) / SIDE).floor()).clamp(Vector2i.ZERO, _size / SIDE - Vector2i.ONE)
 
 
-func _let_go(square: Vector2i) -> void:
-	_terrain.data.remove_region(_here[square], true)
-	_here.erase(square)
-	(_light[square] as Node3D).visible = true
+func _nearest(at: Vector3, count: int) -> Array:
+	var squares: Array = _light.keys()
+	squares.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return _away(at, a) < _away(at, b))
+	return squares.slice(0, count)
 
 
-static func _region(maps: Array[Image], square: Vector2i, size: Vector2i) -> Terrain3DRegion:
-	var region := Terrain3DRegion.new()
+## The first squares: Terrain3D makes the layers for them.
+func _begin(at: Vector3, held: int) -> void:
+	var wanted: Array = _nearest(at, held)
+	var data: Terrain3DData = _terrain.data
+	var made: Array = Workers.together(_cuts(wanted))
+	for n: int in held:
+		var region := Terrain3DRegion.new()
+		region.region_size = SIDE
+		region.location = _location(wanted[n])
+		region.height_map = made[n][0]
+		region.control_map = made[n][1]
+		region.color_map = made[n][2]
+		region.height_range = _range # of all squares: what is outside it may not be drawn
+		data.add_region(region, false)
+	data.update_maps()
+	for n: int in held:
+		_here[wanted[n]] = data.get_region_id(_location(wanted[n]))
+		(_light[wanted[n]] as Node3D).visible = false
+	_layers = [data.get_height_maps_rid(), data.get_control_maps_rid(), data.get_color_maps_rid()]
+
+
+## All that is wanted at once, after a jump.
+func _fill(at: Vector3, held: int) -> void:
+	if _cut != null:
+		_cut.result()
+		_cut = null
+	var wanted: Array = _nearest(at, held)
+	var free: Array = range(held)
+	for square: Vector2i in _here.keys():
+		if wanted.has(square):
+			free.erase(_here[square])
+		else:
+			_here.erase(square)
+			(_light[square] as Node3D).visible = true
+	var missing: Array = wanted.filter(func(square: Vector2i) -> bool: return not _here.has(square))
+	var made: Array = Workers.together(_cuts(missing))
+	for n: int in missing.size():
+		for kind: int in _layers.size():
+			RenderingServer.texture_2d_update(_layers[kind], made[n][kind], free[n])
+		_here[missing[n]] = free[n]
+		(_light[missing[n]] as Node3D).visible = false
+	_write_table()
+
+
+## Tells the shader which square is on which layer.
+func _write_table() -> void:
+	var table: PackedInt32Array = []
+	table.resize(TABLE * TABLE)
+	var places: PackedVector2Array = []
+	places.resize(TABLE * TABLE)
+	for square: Vector2i in _here:
+		var place: Vector2i = _location(square) + Vector2i.ONE * TABLE / 2
+		table[place.y * TABLE + place.x] = int(_here[square]) + 1
+		places[_here[square]] = Vector2(_location(square))
+	var material: RID = _terrain.material.get_material_rid()
+	RenderingServer.material_set_param(material, &"_region_map", table)
+	RenderingServer.material_set_param(material, &"_region_locations", places)
+
+
+## Where Terrain3D has a square on its grid.
+func _location(square: Vector2i) -> Vector2i:
+	return square - _size / SIDE / 2
+
+
+func _cuts(squares: Array) -> Array[Callable]:
+	var work: Array[Callable] = []
+	for square: Vector2i in squares:
+		work.append(_pictures.bind(_maps, square))
+	return work
+
+
+static func _pictures(maps: Array[Image], square: Vector2i) -> Array[Image]:
 	var part := Rect2i(square * SIDE, Vector2i.ONE * SIDE)
-	region.region_size = SIDE
-	region.location = square - size / SIDE / 2
-	region.height_map = maps[0].get_region(part)
-	region.control_map = maps[1].get_region(part)
 	var tint: Image = maps[2].get_region(part)
 	tint.generate_mipmaps()
-	region.color_map = tint
-	region.calc_height_range()
-	return region
+	return [maps[0].get_region(part), maps[1].get_region(part), tint]
 
 
 func _exit_tree() -> void:
-	for job: Workers.Job in _cut.values():
-		job.result()
-	_cut.clear()
+	if _cut != null:
+		_cut.result()
+		_cut = null
