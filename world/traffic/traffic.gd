@@ -22,6 +22,7 @@ const CUT_SEEN: float = 150.0 ## m before such a crossing at which it is looked 
 const LET_ACROSS: float = 15.0 ## s after which the highway lets somebody across
 const CUT_BACK: float = 7.0 ## m a side road waits short of the middle of the highway lane it crosses
 const CUT_CLEAR: float = 4.0 ## m short of such a crossing at which somebody waits who may not stand on it
+const SQUEEZE: float = 0.4 ## m over the middle of a road that others can get past
 const DEADLOCK: float = 8.0 ## s that two have stood before one of them gives up its turn
 const STOP_BACK: float = 3.5 ## m a driver waits short of a junction, clear of anyone swinging through it
 const NEAR: float = 90.0 ## m from anybody within which a vehicle moves often
@@ -1233,13 +1234,14 @@ func _request(v: TrafficVehicle, k: int) -> bool:
 	for entry: Array in queue:
 		if inside or entry[0] == v:
 			break
-		if entry[1] != connector.id and connector.conflicts.has(entry[1]) and _room_beyond(entry[0], net.lanes[entry[2]]):
+		if entry[1] != connector.id and connector.conflicts.has(entry[1]) and _room_beyond(entry[0], net.lanes[entry[2]]) \
+				and not _is_kept(entry, node):
 			return false
 	# And at those it goes on through, whoever asked there before it.
 	for n: int in range(chain.size() if inside or net.town else 1, chain.size()):
 		for entry: Array in _queues.get(chain[n].node, []):
 			if entry[0] != v and entry[3] < mine[3] and entry[1] != chain[n].id and chain[n].conflicts.has(entry[1]) \
-					and _room_beyond(entry[0], net.lanes[entry[2]]):
+					and _room_beyond(entry[0], net.lanes[entry[2]]) and not _is_kept(entry, chain[n].node):
 				return false
 	for link: RoadNet.Lane in chain:
 		_hold(v, link)
@@ -1328,9 +1330,22 @@ func _gives_up(other: TrafficVehicle, lane_id: int, asks: TrafficVehicle) -> boo
 	if net.town or asks.standing < DEADLOCK or other.standing < DEADLOCK \
 			or other.down >= 0.0 or other.route[0] == lane_id or other.past.has(lane_id) or not other.holds.has(lane_id):
 		return false
-	other.holds.erase(lane_id)
-	_release(other, lane_id)
+	# With it go its turns at all others that it has yet to reach: half a turn helps nobody and keeps others out.
+	for held: int in other.holds.duplicate():
+		if held != other.route[0] and not other.past.has(held):
+			other.holds.erase(held)
+			_release(other, held)
 	return true
+
+
+## Whether somebody who stands in a junction keeps the one who waits there with this entry of its queue from going.
+## Then the others need not wait for that one.
+func _is_kept(entry: Array, node: int) -> bool:
+	if net.town or (entry[0] as TrafficVehicle).standing < DEADLOCK:
+		return false
+	var way: RoadNet.Lane = net.lanes[entry[1]]
+	return _holds.get(node, []).any(func(held: Array) -> bool:
+		return held[0] != entry[0] and held[1] != entry[1] and (held[0] as TrafficVehicle).standing > DEADLOCK and way.conflicts.has(held[1]))
 
 
 ## Whether there is no room to wait on a lane between two junctions. In the country that depends on who asks: a
@@ -1752,7 +1767,9 @@ func _leave_lane(v: TrafficVehicle, lane_id: int) -> void:
 
 func _claim_other_lane(v: TrafficVehicle) -> void:
 	var lane: RoadNet.Lane = net.lanes[v.route[0]]
-	var over: bool = lane.node < 0 and lane.twin >= 0 and v.lateral + v.kind.width * 0.5 > lane.offset + 0.1
+	# Whoever has stood a while with no more than a mirror over the middle lets the others squeeze by.
+	var most: float = SQUEEZE if v.standing > DEADLOCK and not net.town else 0.1
+	var over: bool = lane.node < 0 and lane.twin >= 0 and v.lateral + v.kind.width * 0.5 > lane.offset + most
 	var want: int = lane.twin if over else -1
 	if want == v.twin:
 		return

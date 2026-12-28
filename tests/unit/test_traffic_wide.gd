@@ -171,7 +171,10 @@ func test_who_waits_outside_gives_its_turn_to_who_stands_in_a_junction() -> void
 	inside.standing = 20.0
 	check(not rig.traffic._gives_up(outside, link.id, inside), "gave up its turn without having stood")
 	outside.standing = 20.0
+	var further: RoadNet.Lane = net.lanes.filter(func(l: RoadNet.Lane) -> bool: return l.node >= 0 and l.id != link.id)[0]
+	rig.traffic._hold(outside, further)
 	check(rig.traffic._gives_up(outside, link.id, inside), "keeps a turn it cannot use")
+	check(outside.holds.is_empty(), "keeps half of its turn")
 	check(not outside.holds.has(link.id) and not rig.traffic._holds[link.node].any(func(e: Array) -> bool: return e[0] == outside), "its turn is still noted")
 	rig.close()
 
@@ -233,4 +236,21 @@ func test_nobody_turns_across_a_highway_that_goes_on_not_even_into_another_big_r
 	for lane: RoadNet.Lane in rig.traffic.net.lanes:
 		if lane.node < 0 and lane.rank >= 0 and lane.heading(5.0).x > 0.9:
 			check(not lane.next.is_empty(), "no way out of rank %d where the highway ends" % lane.rank)
+	rig.close()
+
+
+func test_who_stands_with_a_mirror_over_the_middle_does_not_close_the_other_lane() -> void:
+	var rig := TrafficRig.new(self, [TrafficRig.road("tertiary", [[-300.0, 0.0], [300.0, 0.0]])])
+	var there: Dictionary = rig.lane_at(0.0, -1.4, Vector3.RIGHT)
+	var stands: TrafficVehicle = rig.traffic.spawn(&"saloon", there["lane"], there["s"], 0.0)
+	var lane: RoadNet.Lane = rig.traffic.net.lanes[stands.route[0]]
+	stands.lateral = lane.offset - stands.kind.width * 0.5 + 0.2
+	rig.traffic._claim_other_lane(stands)
+	check(stands.twin == lane.twin, "somebody going round something does not count in the other lane")
+	stands.standing = 20.0
+	rig.traffic._claim_other_lane(stands)
+	check(stands.twin < 0 and not rig.traffic._occupants[lane.twin].has(stands), "a mirror closes the other lane")
+	stands.lateral += 0.6
+	rig.traffic._claim_other_lane(stands)
+	check(stands.twin == lane.twin, "half a car in the other lane is overlooked")
 	rig.close()
