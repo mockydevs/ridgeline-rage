@@ -45,8 +45,12 @@ static func together(work: Array[Callable]) -> Array:
 	return jobs.map(func(job: Job) -> Variant: return job.result())
 
 
-## The same for sums only, which ask the rendering server nothing: may also be called on another core.
+## The same for sums only, which ask the rendering server nothing. Shared out only when this is on another core
+## already: on the main thread they may ask a node for something, the height of the ground for one, and nodes in
+## the tree answer nobody else.
 static func reckoned(work: Array[Callable]) -> Array:
+	if OS.get_thread_caller_id() == OS.get_main_thread_id():
+		return work.map(func(one: Callable) -> Variant: return one.call())
 	var results: Array = []
 	results.resize(work.size())
 	var tasks: PackedInt64Array = []
