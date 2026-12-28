@@ -58,7 +58,7 @@ const SURVEY: Dictionary = {
 const CENTRES: Dictionary = {&"hells_gate": Vector2(-0.92307, 36.32011), &"nairobi_park": Vector2(-1.35983, 36.84147),
 	&"mai_mahiu_town": Vector2(-0.98394, 36.574655), &"longonot": Vector2(-0.895, 36.484), &"naivasha": Vector2(-0.757, 36.437), &"salama_emali": Vector2(-2.02089, 37.37953), &"kibwezi_tsavo": Vector2(-2.6924, 38.16546), &"voi_taru": Vector2(-3.55793, 38.75012), &"athi_river": Vector2(-1.44254, 36.98399), &"salgaa": Vector2(-0.20688, 35.84898), &"meru_nithi": Vector2(0.02656, 37.6608), &"mombasa": Vector2(-4.03048, 39.65114), &"ngong_hills": Vector2(-1.4453, 36.6497), &"magadi": Vector2(-1.891, 36.297), &"kericho": Vector2(-0.36515, 35.27088)} ## latitude, longitude
 ## Places with streets of houses and with traffic.
-const HOUSES: Array[StringName] = [&"mai_mahiu_town", &"longonot", &"naivasha", &"kericho", &"mombasa", &"salgaa", &"voi_taru", &"kibwezi_tsavo", &"salama_emali"]
+const HOUSES: Array[StringName] = [&"mai_mahiu_town", &"longonot", &"naivasha", &"kericho", &"mombasa", &"salgaa", &"voi_taru", &"kibwezi_tsavo", &"salama_emali", &"ngong_hills"]
 ## Somewhere the ground beside the trail must stand as a cliff: metres of climb within 330 m.
 const WALLS: Dictionary = {&"hells_gate": [[&"narrows", 110.0], [&"red_walls", 140.0]]}
 
@@ -409,5 +409,21 @@ func _traffic_on_the_new_roads() -> void:
 				trunk += lane.length if lane.kind == &"trunk" else 0.0
 			check(trunk > 4000.0, "%s: %.0f m of highway lanes" % [id, trunk])
 			traffic.free()
+	if _only in [&"ngong_hills", &"mombasa"]:
+		_who_comes(_only)
 	if _only == &"nairobi_park":
 		check(Traffic.for_map(RideMap.new(&"nairobi_park", await _map(&"nairobi_park"))) == null, "none in the park")
+
+
+## Container lorries go to the harbour, not over the hills to a soda lake.
+func _who_comes(id: StringName) -> void:
+	var traffic: Traffic = Traffic.for_map(RideMap.new(id, _built), 1.0)
+	var long: int = 0
+	for n: int in 1000:
+		long += 1 if not VehicleKinds.of(traffic._pick(&"trunk")).tows.is_empty() else 0
+	print("     %s: %d of 1000 are container lorries" % [id, long])
+	if id == &"mombasa":
+		check_between(long, 120, 350, "container lorries on the highway to the harbour")
+	else:
+		check(long < 25, "%d of 1000 are container lorries at %s" % [long, id])
+	traffic.free()

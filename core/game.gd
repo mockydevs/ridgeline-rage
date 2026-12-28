@@ -250,6 +250,8 @@ func _lead(rides: Node3D, guidance: RouteGuidance) -> void:
 	guidance.mode = profile.trip_mode
 	var from: Vector3 = rides.call(&"_player_at")
 	var found: bool = guidance.set_destination_at(at, from, rides.call(&"_player_forward"), -1.0)
+	if found and rides is DriveSession and (rides as DriveSession).face_shorter(guidance):
+		found = guidance.set_destination_at(at, rides.call(&"_player_at"), rides.call(&"_player_forward"), -1.0)
 	if profile.place == to and (not found or guidance.route.length < 60.0):
 		guidance.clear()
 		_arrived()
