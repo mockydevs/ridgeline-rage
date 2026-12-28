@@ -43,3 +43,15 @@ static func together(work: Array[Callable]) -> Array:
 	for one: Callable in work:
 		jobs.append(begin(one))
 	return jobs.map(func(job: Job) -> Variant: return job.result())
+
+
+## The same for sums only, which ask the rendering server nothing: may also be called on another core.
+static func reckoned(work: Array[Callable]) -> Array:
+	var results: Array = []
+	results.resize(work.size())
+	var tasks: PackedInt64Array = []
+	for n: int in work.size():
+		tasks.append(WorkerThreadPool.add_task(func() -> void: results[n] = work[n].call(), true))
+	for task: int in tasks:
+		WorkerThreadPool.wait_for_task_completion(task)
+	return results

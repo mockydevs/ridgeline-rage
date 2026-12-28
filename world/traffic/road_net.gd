@@ -25,6 +25,8 @@ const TOWN_JOIN: float = 0.3 ## m
 const TOWN_ROOM: float = 2.5 ## m given over to a junction beyond the edge of the street it is with
 const STANDING: float = 10.0 ## m of street between two junctions under which nobody may wait there
 const OTHER_SIDE: float = 45.0 ## m within which a one-way street that leaves the map comes back as another
+const SHARE: int = 48 ## roads or junctions that one core takes at a time
+const SQUARE: float = 128.0 ## m: roads are looked up by squares of this size while they are joined
 const JOIN: float = 4.0 ## m: road ends this close to a road are joined to it
 const TRIM: float = 11.0 ## m of road given over to the junction at each road that meets it
 const CLEAR: float = 3.6 ## m between connector middles below which two may not be used at once
@@ -102,6 +104,7 @@ var node_degrees: PackedInt32Array = PackedInt32Array()
 var pieces: Array[Dictionary] = []
 var sharpest: float = -0.5 ## cosine of the sharpest turn at a fork that is made at all
 var town: bool = false ## streets of a town rather than roads of the country
+var _ways: Array = [] ## [lane over a junction, its line]: those without their points yet
 var has_stages: bool = false ## whether there are stages by a highway
 var _height: Callable
 var _cells: Dictionary = {} # Vector2i -> PackedInt32Array of lane id << 16 | point
@@ -208,12 +211,14 @@ static func clear_of(roads: Array, line: PackedVector3Array, margin: float = 25.
 func _split_at_ends(lines: Array) -> void:
 	var n: int = 0
 	var boxes: Array[Rect2] = [] # round each line, so that those far off need no looking at
+	var squares: Dictionary[Vector2i, PackedInt32Array] = {} # the lines whose box reaches into each
 	for entry: Array in lines:
 		boxes.append(_box(entry[1]))
+		_note_box(squares, boxes[-1], boxes.size() - 1)
 	while n < lines.size():
 		var line: PackedVector2Array = lines[n][1]
 		for end: Vector2 in [line[0], line[-1]]:
-			for m: int in lines.size():
+			for m: int in (squares.get(Vector2i((end / SQUARE).floor()), PackedInt32Array()) as PackedInt32Array).duplicate():
 				if m == n or not boxes[m].has_point(end):
 					continue
 				var other: PackedVector2Array = lines[m][1]
@@ -230,7 +235,19 @@ func _split_at_ends(lines: Array) -> void:
 				lines.append([lines[m][0], other.slice(best)] + lines[m].slice(2))
 				boxes[m] = _box(lines[m][1])
 				boxes.append(_box(other.slice(best)))
+				_note_box(squares, boxes[-1], boxes.size() - 1)
 		n += 1
+
+
+## Numbers only rise in a square, so that they are looked at in the order of the lines.
+static func _note_box(squares: Dictionary[Vector2i, PackedInt32Array], box: Rect2, n: int) -> void:
+	var low := Vector2i((box.position / SQUARE).floor())
+	var high := Vector2i((box.end / SQUARE).floor())
+	for x: int in range(low.x, high.x + 1):
+		for y: int in range(low.y, high.y + 1):
+			var there: PackedInt32Array = squares.get(Vector2i(x, y), PackedInt32Array())
+			there.append(n)
+			squares[Vector2i(x, y)] = there
 
 
 static func _box(line: PackedVector2Array) -> Rect2:
@@ -262,21 +279,32 @@ static func _split_where_shared(lines: Array) -> Array:
 	return result
 
 
-func _node_of(at: Vector2, nodes: PackedVector2Array) -> int:
+## The first of the junctions within reach of a place, or a new one there. `squares`: those known, by square.
+func _node_of(at: Vector2, nodes: PackedVector2Array, squares: Dictionary[Vector2i, PackedInt32Array]) -> int:
 	var reach: float = TOWN_JOIN * 1.5 if town else JOIN
-	for i: int in nodes.size():
-		if nodes[i].distance_to(at) < reach:
-			return i
+	var home := Vector2i((at / reach).floor())
+	var first: int = -1
+	for x: int in range(-1, 2):
+		for y: int in range(-1, 2):
+			for i: int in squares.get(home + Vector2i(x, y), PackedInt32Array()):
+				if (first < 0 or i < first) and nodes[i].distance_to(at) < reach:
+					first = i
+	if first >= 0:
+		return first
 	nodes.append(at)
+	var there: PackedInt32Array = squares.get(home, PackedInt32Array())
+	there.append(nodes.size() - 1)
+	squares[home] = there
 	return nodes.size() - 1
 
 
 func _make_lanes(lines: Array) -> void:
 	var nodes := PackedVector2Array()
+	var squares: Dictionary[Vector2i, PackedInt32Array] = {}
 	var ends: Array = [] # per line: [node at start, node at end]
 	for entry: Array in lines:
 		var line: PackedVector2Array = entry[1]
-		ends.append([_node_of(line[0], nodes), _node_of(line[-1], nodes)])
+		ends.append([_node_of(line[0], nodes, squares), _node_of(line[-1], nodes, squares)])
 	node_degrees.resize(nodes.size())
 	node_degrees.fill(0)
 	var room: PackedFloat32Array = [] # m of street given over to each junction
@@ -298,29 +326,40 @@ func _make_lanes(lines: Array) -> void:
 	for i: int in nodes.size():
 		incoming.append([])
 		outgoing.append([])
-	for n: int in lines.size():
-		var kind: StringName = lines[n][0]
-		var centre: PackedVector2Array = _smoothed(lines[n][1])
-		pieces.append({"kind": kind, "points": centre, "ends": ends[n]})
-		if lines[n][5] > 0:
-			pieces[-1]["lanes"] = lines[n][5]
-			pieces[-1]["gap"] = lines[n][6]
-		var total: float = _length(centre)
+	# What each road comes to by itself is worked out on all cores: [middle, middle between its junctions, its lanes].
+	var shaped: Array = _shared_out(lines.size(), func(n: int) -> Array:
+		var middle: PackedVector2Array = _smoothed(lines[n][1])
+		var total: float = _length(middle)
 		var trims: Array[float] = [0.0, 0.0]
 		for end: int in 2:
 			var degree: int = node_degrees[ends[n][end]]
 			trims[end] = minf(room[ends[n][end]] if degree > 2 else (1.0 if degree == 2 else 0.0), total * 0.35)
-		centre = _cut(centre, trims[0], total - trims[1])
+		var between: PackedVector2Array = _cut(middle, trims[0], total - trims[1])
+		var made: Array[Lane] = []
+		if lines[n][5] == 0:
+			for dir: int in 1 if lines[n][3] else 2:
+				var along: PackedVector2Array = between.duplicate()
+				if dir == 1:
+					along.reverse()
+				made.append(Lane.new())
+				_shape(made[-1], _left_of(along, lines[n][2]))
+		return [middle, between, made])
+	for n: int in lines.size():
+		var kind: StringName = lines[n][0]
+		var centre: PackedVector2Array = shaped[n][0]
+		pieces.append({"kind": kind, "points": centre, "ends": ends[n]})
+		if lines[n][5] > 0:
+			pieces[-1]["lanes"] = lines[n][5]
+			pieces[-1]["gap"] = lines[n][6]
+		centre = shaped[n][1]
 		var pair: Array[Lane] = []
 		var offset: float = lines[n][2]
 		if lines[n][5] > 0:
 			_make_carriageways(kind, centre, lines[n], ends[n], incoming, outgoing)
 			continue
 		for dir: int in 1 if lines[n][3] else 2:
-			var along: PackedVector2Array = centre.duplicate()
-			if dir == 1:
-				along.reverse()
-			var lane: Lane = _add_lane(kind, _left_of(along, offset))
+			var lane: Lane = shaped[n][2][dir]
+			_enter(lane, kind)
 			lane.offset = offset
 			lane.short = town and lane.length < STANDING
 			pair.append(lane)
@@ -380,7 +419,9 @@ func _make_lanes(lines: Array) -> void:
 		froms.append(from_of)
 	if town:
 		_close_dead_ends()
-	for node: int in nodes.size():
+	_shared_out(_ways.size(), func(n: int) -> void: _shape(_ways[n][0], _ways[n][1]))
+	_ways.clear()
+	_shared_out(nodes.size(), func(node: int) -> void:
 		var made: Array[Lane] = links[node]
 		var from_of: PackedInt32Array = froms[node]
 		for i: int in made.size():
@@ -393,7 +434,7 @@ func _make_lanes(lines: Array) -> void:
 				if made[i].next[0] == made[j].next[0] or from_of[i] == from_of[j] \
 						or not (made[i].rank >= 0 and made[j].rank >= 0) and _close(made[i], made[j]):
 					made[i].conflicts[made[j].id] = true
-					made[j].conflicts[made[i].id] = true
+					made[j].conflicts[made[i].id] = true)
 
 
 ## The lanes of a road with two carriageways, each beside the next.
@@ -525,7 +566,9 @@ func _connector(from: Lane, to: Lane, back: bool) -> Lane:
 	for i: int in count + 1:
 		var p: Vector3 = a.bezier_interpolate(p1, p2, b, float(i) / count)
 		line.append(Vector2(p.x, p.z))
-	var lane: Lane = _add_lane(from.kind if to.offset >= from.offset else to.kind, line)
+	var lane := Lane.new()
+	_enter(lane, from.kind if to.offset >= from.offset else to.kind)
+	_ways.append([lane, line]) # its points follow with those of all others
 	lane.offset = minf(from.offset, to.offset)
 	if from.rank >= 0 and to.rank >= 0:
 		lane.rank = from.rank
@@ -535,8 +578,30 @@ func _connector(from: Lane, to: Lane, back: bool) -> Lane:
 
 func _add_lane(kind: StringName, line: PackedVector2Array) -> Lane:
 	var lane := Lane.new()
+	_enter(lane, kind)
+	_shape(lane, line)
+	return lane
+
+
+func _enter(lane: Lane, kind: StringName) -> void:
 	lane.id = lanes.size()
 	lane.kind = kind
+	lanes.append(lane)
+
+
+## Does something for each number below `count`, shared out between the cores. Returns what came of each.
+static func _shared_out(count: int, what: Callable) -> Array:
+	var work: Array[Callable] = []
+	for first: int in range(0, count, SHARE):
+		work.append(func() -> Array: return range(first, mini(first + SHARE, count)).map(what))
+	var all: Array = []
+	for some: Array in Workers.reckoned(work):
+		all.append_array(some)
+	return all
+
+
+## The points of a lane along a line, with how it bends and climbs at each.
+func _shape(lane: Lane, line: PackedVector2Array) -> void:
 	var total: float = _length(line)
 	var count: int = maxi(ceili(total / STEP), 1)
 	lane.step = maxf(total, 0.1) / count
@@ -558,8 +623,6 @@ func _add_lane(kind: StringName, line: PackedVector2Array) -> Lane:
 		var low: int = maxi(i - 4, 0)
 		var high: int = mini(i + 4, lane.points.size() - 1)
 		lane.grade.append((lane.points[high].y - lane.points[low].y) / maxf((high - low) * lane.step, 0.1))
-	lanes.append(lane)
-	return lane
 
 
 func _grounded(at: Vector2) -> Vector3:

@@ -194,12 +194,18 @@ static func _even(points: PackedVector2Array, step: float) -> PackedVector2Array
 
 ## Every highway of the list judged: number in the list -> what analyse() found, with its line.
 static func judge(roads: Array, height: Callable) -> Dictionary:
-	var result: Dictionary = {}
-	for n: int in roads.size():
-		if roads[n]["kind"] == "trunk":
+	var numbers: Array = range(roads.size()).filter(func(n: int) -> bool: return roads[n]["kind"] == "trunk")
+	var work: Array[Callable] = []
+	for n: int in numbers:
+		work.append(func() -> Dictionary:
 			var line: PackedVector2Array = RoadNet.centre_line(roads[n]["points"])
-			result[n] = analyse(line, height)
-			result[n]["line"] = line
+			var found: Dictionary = analyse(line, height)
+			found["line"] = line
+			return found)
+	var made: Array = Workers.reckoned(work)
+	var result: Dictionary = {}
+	for i: int in numbers.size():
+		result[numbers[i]] = made[i]
 	return result
 
 
@@ -212,17 +218,38 @@ static func build(roads: Array, height: Callable) -> Node3D:
 
 ## All the paint, as [name, Strips]: can be done on another core. net and judged: made of the same roads.
 static func gather(roads: Array, height: Callable, net: RoadNet, judged: Dictionary) -> Array:
-	var paint: Array = []
 	var mouths: Array[Dictionary] = _mouths(net)
+	var work: Array[Callable] = []
 	var n: int = 0
 	for road: int in judged:
 		if WideRoad.is_wide(roads[road]):
-			WideRoad.gather(paint, str(n), roads[road], judged[road]["line"], mouths, height)
+			for side: float in [-1.0, 1.0]:
+				work.append(_apart.bind(func(paint: Array) -> void:
+					WideRoad.gather(paint, str(n), roads[road], judged[road]["line"], _beside(mouths, judged[road]["line"]), height, side)))
 		else:
-			_ribbon(paint, "Road%d" % n, judged[road]["line"], judged[road], mouths, height)
+			work.append(_apart.bind(func(paint: Array) -> void:
+				_ribbon(paint, "Road%d" % n, judged[road]["line"], judged[road], _beside(mouths, judged[road]["line"]), height)))
 		n += 1
-	_bars(paint, mouths, height)
+	work.append(_apart.bind(func(paint: Array) -> void: _bars(paint, mouths, height)))
+	var all: Array = []
+	for some: Array in Workers.reckoned(work):
+		all.append_array(some)
+	return all
+
+
+static func _apart(fill: Callable) -> Array:
+	var paint: Array = []
+	fill.call(paint)
 	return paint
+
+
+## Those of the side roads that come in somewhere near a line.
+static func _beside(mouths: Array[Dictionary], line: PackedVector2Array) -> Array[Dictionary]:
+	var box := Rect2(line[0], Vector2.ZERO)
+	for at: Vector2 in line:
+		box = box.expand(at)
+	box = box.grow(MOUTH + 1.0)
+	return mouths.filter(func(mouth: Dictionary) -> bool: return box.has_point(mouth["at"]))
 
 
 ## What was gathered, to be seen.
