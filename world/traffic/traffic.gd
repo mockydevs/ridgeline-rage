@@ -21,7 +21,6 @@ const THINK: float = 0.1 ## s between a driver's looks at the road
 const CUT_SEEN: float = 150.0 ## m before such a crossing at which it is looked at
 const LET_ACROSS: float = 15.0 ## s after which the highway lets somebody across
 const CUT_BACK: float = 7.0 ## m a side road waits short of the middle of the highway lane it crosses
-const CUT_CLEAR: float = 4.0 ## m short of such a crossing at which somebody waits who may not stand on it
 const SQUEEZE: float = 0.4 ## m over the middle of a road that others can get past
 const DEADLOCK: float = 8.0 ## s that two have stood before one of them gives up its turn
 const STOP_BACK: float = 3.5 ## m a driver waits short of a junction, clear of anyone swinging through it
@@ -1166,7 +1165,7 @@ func _clear_of_cuts(v: TrafficVehicle, approach: RoadNet.Lane, room: float) -> f
 		return back
 	for cut: RoadNet.Cut in approach.cuts:
 		var left: float = approach.length - cut.s # m of lane past it
-		var wants: float = left + CUT_CLEAR - STOP_BACK
+		var wants: float = left + cut.clear - STOP_BACK
 		if left < STOP_BACK + v.front + v.back + 2.5 and wants > back and room - STOP_BACK - wants > -0.5:
 			back = wants
 	return back
@@ -1228,7 +1227,8 @@ func _request(v: TrafficVehicle, k: int) -> bool:
 		return false
 	for link: RoadNet.Lane in chain:
 		for entry: Array in (_holds.get_or_add(link.node, []) as Array).duplicate():
-			if entry[0] != v and entry[1] != link.id and link.conflicts.has(entry[1]) and not _gives_up(entry[0], entry[1], v):
+			if entry[0] != v and entry[1] != link.id and link.conflicts.has(entry[1]) and not _gives_up(entry[0], entry[1], v) \
+					and not _lets_out(entry[0], v):
 				return false
 	# First come, first served, or the highway would never let the side road in. But whoever stands in a junction
 	# already is let out of it; a town, where they look for another way instead, goes strictly by turns.
@@ -1340,6 +1340,33 @@ func _gives_up(other: TrafficVehicle, lane_id: int, asks: TrafficVehicle) -> boo
 	return true
 
 
+## Whether the next junction on somebody's way is one that the other has its turn at. Letting them across before
+## that would keep both for ever.
+func _waits_for_turn_of(waits: TrafficVehicle, other: TrafficVehicle) -> bool:
+	for id: int in waits.route.slice(1):
+		var node: int = net.lanes[id].node
+		if node >= 0:
+			return not waits.holds.has(id) and other.holds.any(func(held: int) -> bool: return net.lanes[held].node == node)
+	return false
+
+
+## Whether the one with the turn has stopped, short of it, for the very one who asks: that one stands with its nose
+## where their lanes run over one another and has to go first.
+func _lets_out(other: TrafficVehicle, asks: TrafficVehicle) -> bool:
+	if net.town or asks.standing < DEADLOCK or other.standing < DEADLOCK or other.down >= 0.0:
+		return false
+	var before: float = -other.s - other.front
+	for id: int in other.route:
+		for cut: RoadNet.Cut in net.lanes[id].cuts:
+			if cut.lane == asks.route[0] and before + cut.s > 2.5 and before + cut.s < maxf(CUT_BACK, cut.clear) + 3.0 \
+					and asks.s + asks.front > cut.there - 2.5 and asks.s - asks.back < cut.there + 2.5:
+				return true
+		before += net.lanes[id].length
+		if before > 23.0:
+			break
+	return false
+
+
 ## Whether somebody who stands in a junction keeps the one who waits there with this entry of its queue from going.
 ## Then the others need not wait for that one.
 func _is_kept(entry: Array, node: int) -> bool:
@@ -1443,7 +1470,7 @@ func _cuts(v: TrafficVehicle, wanted: float) -> float:
 			var to: int = from
 			while to + 1 < lane.cuts.size() and lane.cuts[to + 1].s - lane.cuts[to].s < 16.0:
 				to += 1
-			var room: float = offset + lane.cuts[from].s - v.front - CUT_BACK
+			var room: float = offset + lane.cuts[from].s - v.front - maxf(CUT_BACK, lane.cuts[from].clear)
 			var stops: bool = room > -0.5 and room < CUT_SEEN and v.speed * v.speed / (2.0 * maxf(room, 0.5)) < v.kind.brake
 			if stops:
 				var gently: bool = v.speed * v.speed / (2.0 * maxf(room, 0.5)) < 2.4
@@ -1466,7 +1493,8 @@ func _cut_taken(v: TrafficVehicle, cut: RoadNet.Cut, seconds: float, gently: boo
 		if span.is_empty() or span[0] > cut.there + 2.5:
 			continue
 		# Somebody has waited there for long: let across by whoever can stop for it without trouble.
-		if not cut.yields and gently and other.standing > LET_ACROSS and span[1] > cut.there - CUT_BACK - 3.0:
+		if not cut.yields and gently and other.standing > LET_ACROSS and span[1] > cut.there - maxf(CUT_BACK, cut.clear) - 3.0 \
+				and not _waits_for_turn_of(other, v):
 			return true
 		if span[1] > cut.there - 2.5:
 			return true

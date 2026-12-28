@@ -84,6 +84,7 @@ class Cut extends RefCounted:
 	var lane: int ## the other one
 	var there: float ## s along it
 	var yields: bool ## this one gives way
+	var clear: float = 4.0 ## m short of it at which nobody sticks out into the other lane, more the flatter they meet
 
 
 ## A place where somebody else's line, a trail for one, crosses a lane.
@@ -695,18 +696,21 @@ func _find_cuts() -> void:
 						var there: float = j * main.step + c.distance_to(hit)
 						if side.cuts.any(func(known: Cut) -> bool: return known.lane == main.id and absf(known.s - s) < 4.0):
 							continue
-						_add_cut(side, s, main.id, there, true)
-						_add_cut(main, there, side.id, s, false)
+						var along: Vector2 = Vector2(main.points[j + 1].x, main.points[j + 1].z) - c
+						var clear: float = clampf(2.6 / maxf(absf(sin((b - a).angle_to(along))), 0.01), 4.0, 20.0)
+						_add_cut(side, s, main.id, there, true, clear)
+						_add_cut(main, there, side.id, s, false, clear)
 	for lane: Lane in lanes:
 		lane.cuts.sort_custom(func(p: Cut, q: Cut) -> bool: return p.s < q.s)
 
 
-static func _add_cut(lane: Lane, s: float, other: int, there: float, yields: bool) -> void:
+static func _add_cut(lane: Lane, s: float, other: int, there: float, yields: bool, clear: float) -> void:
 	var cut := Cut.new()
 	cut.s = s
 	cut.lane = other
 	cut.there = there
 	cut.yields = yields
+	cut.clear = clear
 	lane.cuts.append(cut)
 
 

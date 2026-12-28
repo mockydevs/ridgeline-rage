@@ -254,3 +254,41 @@ func test_who_stands_with_a_mirror_over_the_middle_does_not_close_the_other_lane
 	rig.traffic._claim_other_lane(stands)
 	check(stands.twin == lane.twin, "half a car in the other lane is overlooked")
 	rig.close()
+
+
+func test_whoever_waits_beside_a_highway_met_at_a_flat_angle_stays_clear_of_it() -> void:
+	# The highway, and a side road that crosses it at some 14 degrees and one that does so squarely.
+	var rig := TrafficRig.new(self, [TrafficRig.road("trunk", [[-300.0, 0.0], [300.0, 0.0]]),
+			TrafficRig.road("tertiary", [[-160.0, -40.0], [160.0, 40.0]]), TrafficRig.road("tertiary", [[200.0, -100.0], [200.0, 100.0]])])
+	var flat: int = 0
+	for lane: RoadNet.Lane in rig.traffic.net.lanes:
+		for cut: RoadNet.Cut in lane.cuts:
+			if absf(lane.point(cut.s).x) > 100.0:
+				check(is_equal_approx(cut.clear, 4.0), "%.1f m at a square crossing" % cut.clear)
+				continue
+			flat += 1
+			var nose: Vector3 = lane.point(cut.s - cut.clear)
+			var other: RoadNet.Lane = rig.traffic.net.lanes[cut.lane]
+			var least: float = INF
+			for k: int in range(-30, 31):
+				least = minf(least, nose.distance_to(other.point(cut.there + k)))
+			check(least > 2.4, "sticks out: %.1f m from the middle of the other lane" % least)
+	check(flat == 8, "%d flat crossings, not 8" % flat)
+	rig.close()
+
+
+func test_nobody_with_the_turn_lets_across_who_waits_for_that_turn() -> void:
+	var rig := TrafficRig.new(self, [TrafficRig.road("tertiary", [[-300.0, 0.0], [300.0, 0.0]]), TrafficRig.road("tertiary", [[0.0, -300.0], [0.0, 0.0]])])
+	var net: RoadNet = rig.traffic.net
+	var into: Array = net.lanes.filter(func(l: RoadNet.Lane) -> bool: return l.node < 0 and l.point(l.length).length() < 30.0 and not l.next.is_empty())
+	var waits: TrafficVehicle = rig.traffic.spawn(&"saloon", into[0].id, into[0].length - 12.0, 0.0)
+	var goes: TrafficVehicle = rig.traffic.spawn(&"saloon", into[1].id, into[1].length - 60.0, 0.0)
+	waits.route = PackedInt32Array([into[0].id, into[0].next[0]])
+	waits.standing = 30.0
+	var cut := RoadNet.Cut.new()
+	cut.lane = into[0].id
+	cut.there = into[0].length - 2.0
+	check(rig.traffic._cut_taken(goes, cut, 5.0, true), "does not let across who has waited long")
+	rig.traffic._hold(goes, net.lanes[into[1].next[0]])
+	check(not rig.traffic._cut_taken(goes, cut, 5.0, true), "waits for the one who waits for its turn")
+	rig.close()
