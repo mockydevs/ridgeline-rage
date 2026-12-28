@@ -341,7 +341,7 @@ func _make_lanes(lines: Array) -> void:
 						and node_degrees[node] == 1 or from.rank >= 0 and from.rank == to.rank and node_degrees[node] == 1
 				if back and node_degrees[node] > 1:
 					continue
-				if not back and (from.rank >= 0 or to.rank >= 0) and not _joins(from, to):
+				if not back and (from.rank >= 0 or to.rank >= 0) and not _joins(from, to, _goes_on(from, outgoing[node], false) or _goes_on(to, incoming[node], true)):
 					continue
 				# Nobody swings a lorry back round the point of a fork: there is another way.
 				if not back and node_degrees[node] > 2 and from.heading(from.length - look).dot(to.heading(look)) < sharpest:
@@ -429,14 +429,25 @@ func _make_carriageways(kind: StringName, centre: PackedVector2Array, entry: Arr
 	_height = ground
 
 
-## Whether one may drive on from a lane into another where a road of two carriageways has a part in it.
-static func _joins(from: Lane, to: Lane) -> bool:
+## Whether the two carriageways that a lane belongs to go on past the junction it ends at, or began before the one
+## it starts from.
+static func _goes_on(lane: Lane, others: Array, starts: bool) -> bool:
+	var way: Vector3 = lane.heading(0.0 if starts else lane.length)
+	return lane.rank >= 0 and others.any(func(other: Lane) -> bool:
+		return other.rank >= 0 and way.dot(other.heading(other.length if starts else 0.0)) > 0.5)
+
+
+## Whether one may drive on from a lane into another where a road of two carriageways has a part in it. Where that
+## goes on, nobody turns across it, however big the other road is.
+static func _joins(from: Lane, to: Lane, goes_on: bool) -> bool:
 	if from.rank >= 0 and to.rank >= 0:
 		return from.rank == to.rank and from.heading(from.length).dot(to.heading(0.0)) > 0.5
 	if maxi(from.rank, to.rank) > 0:
+		if goes_on:
+			return false
 		# From two carriageways to an ordinary road that goes on where they end, there is a way out of every lane.
 		return from.kind == to.kind and from.heading(from.length).dot(to.heading(0.0)) > 0.8
-	if from.kind == to.kind and from.heading(from.length).dot(to.heading(0.0)) > 0.8:
+	if not goes_on and from.kind == to.kind and from.heading(from.length).dot(to.heading(0.0)) > 0.8:
 		return true
 	# The small road has to lie on the near side of the big one.
 	var big: Lane = from if from.rank >= 0 else to

@@ -209,3 +209,28 @@ func test_who_is_stuck_while_passing_keeps_only_the_road_it_stands_on() -> void:
 	rig.traffic._occupants[opposite].erase(passes)
 	passes.twin = -1
 	rig.close()
+
+
+func test_nobody_turns_across_a_highway_that_goes_on_not_even_into_another_big_road() -> void:
+	# A big road comes in at a flat angle from the south; the traffic keeps left, so that is the side of those going west.
+	var rig := TrafficRig.new(self, [_wide([0.0, 0.0], [500.0, 0.0]), _wide([500.0, 0.0], [1000.0, 0.0]), TrafficRig.road("trunk", [[500.0, 0.0], [900.0, 150.0]])])
+	var net: RoadNet = rig.traffic.net
+	var ways: int = 0
+	for link: RoadNet.Lane in net.lanes:
+		if link.node < 0 or link.turnback:
+			continue
+		var from: RoadNet.Lane = net.lanes.filter(func(l: RoadNet.Lane) -> bool: return l.next.has(link.id))[0]
+		var to: RoadNet.Lane = net.lanes[link.next[0]]
+		if (from.rank >= 0) == (to.rank >= 0):
+			continue
+		ways += 1
+		var big: RoadNet.Lane = from if from.rank >= 0 else to
+		check(big.rank == 0 and big.heading(5.0).x < -0.9, "joined to lane %d, rank %d, across the highway" % [big.id, big.rank])
+	check(ways > 0, "the other road is not joined at all")
+	rig.close()
+	# Where the two carriageways end, every lane has its way out.
+	rig = TrafficRig.new(self, [_wide([0.0, 0.0], [500.0, 0.0]), TrafficRig.road("trunk", [[500.0, 0.0], [1000.0, 0.0]])])
+	for lane: RoadNet.Lane in rig.traffic.net.lanes:
+		if lane.node < 0 and lane.rank >= 0 and lane.heading(5.0).x > 0.9:
+			check(not lane.next.is_empty(), "no way out of rank %d where the highway ends" % lane.rank)
+	rig.close()

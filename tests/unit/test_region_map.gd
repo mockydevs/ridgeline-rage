@@ -285,6 +285,9 @@ func _cars_can_get_about() -> void:
 		for lane: RoadNet.Lane in net.lanes:
 			for next: int in lane.next:
 				into[next].append(lane.id)
+			for beside: int in [lane.inner, lane.outer]: # they change lanes
+				if beside >= 0:
+					into[beside].append(lane.id)
 		var best: Dictionary = {}
 		for lane: RoadNet.Lane in net.lanes:
 			if best.has(lane.id):
