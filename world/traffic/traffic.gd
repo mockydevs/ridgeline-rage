@@ -62,6 +62,7 @@ const BODA_LET_BY: float = 35.0 ## m behind within which something faster is let
 const PATIENCE: float = 8.0 ## s a driver in a town waits before looking for another way
 const LEANS: float = 1.5 ## m/s between a vehicle and who touches it from behind below which that is no new knock
 const TOUCHED: float = 0.5 ## s after the last touch at which the next is a new one
+const LIES: float = 20.0 ## s after which somebody knocked over picks the boda up and rides on
 const KNOCK: float = 2.5 ## m/s of difference at which a bike knocks a boda over
 
 ## How full the roads are, for the player to choose: times DENSITY.
@@ -367,6 +368,7 @@ func step(dt: float) -> void:
 	for v: TrafficVehicle in gone:
 		remove(v)
 	_touching_bikes()
+	_up_again()
 	step_usec = Time.get_ticks_usec() - started
 
 
@@ -1982,6 +1984,34 @@ func knock_over(v: TrafficVehicle) -> void:
 	if v.body != null:
 		v.body.queue_free()
 		v.body = null
+
+
+## Whoever was knocked over gets up after a while and rides on, or they would close their lane for as long as
+## the player is about. Not while somebody stands against the boda.
+func _up_again() -> void:
+	for v: TrafficVehicle in vehicles:
+		if v.down < LIES or v.speed > 0.1:
+			continue
+		var clear: bool = true
+		for bike: Node3D in _bikes:
+			var car: Car = bike as Car
+			if _car_touches(v.basis, v.position, Vector3(v.size.x, v.kind.height, v.size.z), car) if car != null \
+					else bike.global_position.distance_squared_to(v.position) < 4.0:
+				clear = false
+				break
+		if not clear:
+			continue
+		v.down = -1.0
+		v.halt = 0.0
+		v.standing = 0.0
+		v.size.y = v.kind.height
+		if v.body != null:
+			v.body.queue_free()
+			v.body = null
+		# Drawn anew: the fallen one has other meshes.
+		if v.view != null:
+			v.view.queue_free()
+			_show(v)
 
 
 static func _overlaps(basis: Basis, position: Vector3, size: Vector3, at: Vector3) -> bool:
