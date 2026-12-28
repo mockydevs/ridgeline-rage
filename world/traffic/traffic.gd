@@ -349,7 +349,11 @@ func step(dt: float) -> void:
 	for v: TrafficVehicle in vehicles:
 		v.age += dt
 		if v.body == null and v.age < (NEAR_STEP if v.near else FAR_STEP) - 0.001:
-			continue
+			# Split a newly spawned convoy across adjacent physics ticks. Only the
+			# first interval can be shorter. Always integrate the actual elapsed time.
+			if not v.early_start:
+				continue
+		v.early_start = false
 		var h: float = v.age
 		v.age = 0.0
 		v.think_in -= h
@@ -615,6 +619,7 @@ func spawn(kind_id: StringName, lane_id: int, s: float, speed: float = -1.0) -> 
 	v.id = _next_id
 	_next_id += 1
 	v.think_in = THINK * (v.id % 6) / 6.0
+	v.early_start = v.id % 2 == 1
 	vehicles.append(v)
 	for lane_on: int in v.route:
 		if not _occupants[lane_on].has(v):
@@ -818,15 +823,19 @@ func _think(v: TrafficVehicle, since: float) -> void:
 	var look: float = maxf(70.0, v.speed * v.speed / 4.0 + 30.0)
 	var wanted: float = INF
 	var tight: bool = false
+	# Look-ahead distances increase, so each short lane needs crossing only once.
+	var index: int = 0
+	var there: RoadNet.Lane = lane
+	var look_origin: float = v.s
 	for ahead: float in [0.0, 7.0, 15.0, 25.0, 38.0, 55.0, 75.0]:
-		var index: int = 0
-		var at: float = v.s + ahead
-		while at > net.lanes[v.route[index]].length and index < v.route.size() - 1:
-			at -= net.lanes[v.route[index]].length
+		while look_origin + ahead > there.length and index < v.route.size() - 1:
+			look_origin -= there.length
 			index += 1
-		var there: RoadNet.Lane = net.lanes[v.route[index]]
-		tight = tight or ahead <= 25.0 and there.radius_at(at) < TIGHT
-		var bend: float = TrafficDriver.wanted(kind, there.kind, there.radius_at(at), there.grade_at(at))
+			there = net.lanes[v.route[index]]
+		var at: float = look_origin + ahead
+		var radius: float = there.radius_at(at)
+		tight = tight or ahead <= 25.0 and radius < TIGHT
+		var bend: float = TrafficDriver.wanted(kind, there.kind, radius, there.grade_at(at))
 		wanted = minf(wanted, sqrt(bend * bend + 2.4 * ahead))
 	wanted = maxf(wanted * v.eagerness, 2.5)
 	var makes_room: bool = _hears_siren(v)
@@ -1770,7 +1779,7 @@ func _pose_trailer(v: TrafficVehicle) -> void:
 		var best_d: float = INF
 		var p: Vector3 = path_point(v, along - 4.0, v.lateral)
 		for k: int in range(-1, 3):
-			var q: Vector3 = path_point(v, along + k * 2.0, v.lateral)
+			var q: Vector3 = on_path if k == 0 else path_point(v, along + k * 2.0, v.lateral)
 			var c: Vector3 = Geometry3D.get_closest_point_to_segment(Vector3(flat.x, p.y, flat.z), p, q)
 			var d: float = Vector2(c.x - flat.x, c.z - flat.z).length()
 			if d < best_d:

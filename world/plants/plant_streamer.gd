@@ -28,7 +28,7 @@ var planting: MapPlanting
 var solids: PlantField
 var _tiles: Dictionary = {} # Vector3i(x, z, 1 big / 0 small) -> _Record
 var _waiting: Array[Vector3i] = [] ## wanted and not yet started, nearest last
-var _running: int = 0
+var _running: Array[_Record] = []
 var _crew: int = -1 ## the group of workers making tiles for a loading screen, -1 when there is none
 var _crew_makes: Array[_Record] = []
 var _jobs: Array[Callable] = []
@@ -189,16 +189,14 @@ func _physics_process(_delta: float) -> void:
 	_finish_crew()
 	var here: PackedVector3Array = _bike_positions()
 	for point: Vector3 in here:
-		for big: int in 2:
-			for tile: Vector2i in _around(point, MUST_REACH, big == 1):
-				_need(Vector3i(tile.x, tile.y, big), big == 1)
+		# Only big tiles contain collision objects. Small vegetation streams visually.
+		for tile: Vector2i in _around(point, MUST_REACH, true):
+			_need(Vector3i(tile.x, tile.y, 1))
 	solids.set_bikes(_bikes)
 
 
 ## A bike is here: the trunks and boulders of this tile must exist now. Small tiles have none.
-func _need(key: Vector3i, big: bool) -> void:
-	if not big:
-		return
+func _need(key: Vector3i) -> void:
 	var record: _Record = _tiles.get(key)
 	if record == null:
 		record = _record(key)
@@ -225,8 +223,9 @@ func _process(delta: float) -> void:
 			# A camera that cuts somewhere else is not travelling.
 			_velocity = Vector3.ZERO if moved.length() > 90.0 else _velocity.lerp(moved, minf(delta * 4.0, 1.0))
 		_last_eye = _eye
-	for record: _Record in _tiles.values():
-		if record.task >= 0 and WorkerThreadPool.is_task_completed(record.task):
+	# Poll at most MAX_TASKS workers without copying the entire tile dictionary.
+	for record: _Record in _running:
+		if WorkerThreadPool.is_task_completed(record.task):
 			_wait(record)
 			_take(record)
 			break
@@ -338,7 +337,7 @@ func _plan() -> void:
 
 
 func _start_tasks(most: int) -> void:
-	while _running < most and not _waiting.is_empty():
+	while _running.size() < most and not _waiting.is_empty():
 		var key: Vector3i = _waiting.pop_back()
 		var record: _Record = _tiles.get(key)
 		if record == null or record.live or record.task >= 0:
@@ -346,14 +345,14 @@ func _start_tasks(most: int) -> void:
 		var maker: MapPlanting = planting
 		record.task = WorkerThreadPool.add_task(func() -> void:
 			record.data = maker.tile(key))
-		_running += 1
+		_running.append(record)
 
 
 func _wait(record: _Record) -> void:
 	if record.task >= 0:
 		Workers.finish(record.task)
 		record.task = -1
-		_running -= 1
+		_running.erase(record)
 
 
 func _take(record: _Record) -> void:
