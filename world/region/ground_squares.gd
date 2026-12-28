@@ -35,35 +35,46 @@ var _into: int = -1 ## the layer it goes into, -1 while none is free
 var _sent: int = 0 ## how many of its pictures are there
 
 
+## The slow part, for any core: {meshes: square -> arrays, colours, tint, range}.
+static func prepared(posts: PackedFloat32Array, words: PackedInt32Array, tint: Image, size: Vector2i) -> Dictionary:
+	var squares: Array[Vector2i] = []
+	var work: Array[Callable] = []
+	for z: int in size.y / SIDE:
+		for x: int in size.x / SIDE:
+			squares.append(Vector2i(x, z))
+			work.append(_arrays.bind(posts, size, Vector2i(x, z)))
+	var made: Array = Workers.reckoned(work, true)
+	var meshes: Dictionary = {}
+	for n: int in squares.size():
+		meshes[squares[n]] = made[n]
+	var small: Image = tint.duplicate()
+	small.resize(size.x / PIXEL, size.y / PIXEL, Image.INTERPOLATE_BILINEAR)
+	small.generate_mipmaps()
+	var least: float = INF
+	var most: float = -INF
+	for n: int in range(0, posts.size(), 16):
+		least = minf(least, posts[n])
+		most = maxf(most, posts[n])
+	return {"meshes": meshes, "colours": picture(words, size), "tint": small, "range": Vector2(least - 30.0, most + 30.0)}
+
+
 ## maps: heights (RF), control words (RF) and tint (RGBA8), one pixel a metre.
-func setup(terrain: Terrain3D, maps: Array[Image], material: ShaderMaterial) -> void:
+func setup(terrain: Terrain3D, maps: Array[Image], material: ShaderMaterial, made: Dictionary) -> void:
 	name = "GroundSquares"
 	_terrain = terrain
 	_maps = maps
 	_size = maps[0].get_size()
-	var squares: Array[Vector2i] = []
-	for z: int in _size.y / SIDE:
-		for x: int in _size.x / SIDE:
-			squares.append(Vector2i(x, z))
-	var posts: PackedFloat32Array = maps[0].get_data().to_float32_array()
-	_range = Vector2(INF, -INF)
-	for n: int in range(0, posts.size(), 16):
-		_range = Vector2(minf(_range.x, posts[n]), maxf(_range.y, posts[n]))
-	_range += Vector2(-30.0, 30.0)
-	var work: Array[Callable] = []
-	for square: Vector2i in squares:
-		work.append(_arrays.bind(posts, _size, square))
-	var made: Array = Workers.together(work)
-	for n: int in squares.size():
+	_range = made["range"]
+	for square: Vector2i in made["meshes"]:
 		var mesh := ArrayMesh.new()
-		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, made[n])
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, made["meshes"][square])
 		var light := MeshInstance3D.new()
-		light.name = "Light%d_%d" % [squares[n].x, squares[n].y]
+		light.name = "Light%d_%d" % [square.x, square.y]
 		light.mesh = mesh
 		light.material_override = material
 		light.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(light)
-		_light[squares[n]] = light
+		_light[square] = light
 
 
 ## The colour picture of a place from its control words.
@@ -89,7 +100,7 @@ static func picture(words: PackedInt32Array, size: Vector2i) -> Image:
 					i += PIXEL
 			return part)
 	var bytes: PackedByteArray = []
-	for part: PackedByteArray in Workers.together(work):
+	for part: PackedByteArray in Workers.reckoned(work, true):
 		bytes.append_array(part)
 	var image: Image = Image.create_from_data(across, rows, false, Image.FORMAT_RGB8, bytes)
 	image.generate_mipmaps()

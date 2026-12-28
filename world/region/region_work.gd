@@ -19,6 +19,7 @@ var words: PackedInt32Array = [] ## Terrain3D control words
 var cover: PackedByteArray = []
 var _read: Workers.Job
 var _grids: Array[Workers.Job] = []
+var _far: Workers.Job
 var _roads: Workers.Job
 var _lead: Workers.Job
 var _done: int = 0 ## steps: 1 read, 2 grids
@@ -77,6 +78,13 @@ func take_roads() -> Dictionary:
 	return made
 
 
+## What the ground that is far off is made of (see GroundSquares.prepared).
+func take_far() -> Dictionary:
+	var made: Dictionary = _far.result() if _far != null else GroundSquares.prepared(posts, words, tint, size)
+	_far = null
+	return made
+
+
 ## The roads and trails as a driver is led along them.
 func take_lead() -> NavNet:
 	var made: NavNet = _lead.result() if _lead != null else _make_lead(info["roads"], RegionMap._curve(info["trail"]), _height())
@@ -87,7 +95,7 @@ func take_lead() -> NavNet:
 ## Waits for whatever is still going on: work must not outlive what it reads.
 func end() -> void:
 	var left: Array[Workers.Job] = _grids.duplicate()
-	left.append_array([_read, _roads, _lead])
+	left.append_array([_read, _far, _roads, _lead])
 	for job: Workers.Job in left:
 		if job != null:
 			var made: Variant = job.result()
@@ -95,12 +103,13 @@ func end() -> void:
 				(made["stages"] as Workers.Job).result()
 	_grids.clear()
 	_read = null
+	_far = null
 	_roads = null
 	_lead = null
 
 
 func _is_idle() -> bool:
-	return ([_read, _roads, _lead] + _grids).all(func(job: Workers.Job) -> bool: return job == null or job.is_done())
+	return ([_read, _far, _roads, _lead] + _grids).all(func(job: Workers.Job) -> bool: return job == null or job.is_done())
 
 
 func _go_on(wait: bool) -> void:
@@ -136,6 +145,8 @@ func _go_on(wait: bool) -> void:
 		_done = 2
 		if not early or DisplayServer.get_name() == "headless":
 			return
+		var far: Array = [posts, words, tint, size]
+		_far = Workers.begin(func() -> Dictionary: return GroundSquares.prepared(far[0], far[1], far[2], far[3]))
 		_lead = Workers.begin(_make_lead.bind(info["roads"], RegionMap._curve(info["trail"]), _height()))
 		if has_traffic():
 			_roads = Workers.begin(_make_roads.bind(info["roads"], _height(), _bush(), _lines()))

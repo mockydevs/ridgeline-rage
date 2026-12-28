@@ -100,6 +100,13 @@ func _ready() -> void:
 		var houses := RegionHouses.new()
 		houses.setup(_info["houses"], ground())
 		add_child(houses)
+	RoadsidePlaces.put_on(self)
+	Railway.put_on(self)
+	RoadParapets.put_on(self)
+	WideRoad.put_on(self)
+	RoadDecks.put_on(self)
+	FootBridges.put_on(self)
+	# Last, for the network of the roads takes longest: until here it has been worked out on other cores.
 	if has_traffic() and DisplayServer.get_name() != "headless":
 		_roads = _work.take_roads()
 		if has_node(^"Houses"):
@@ -111,12 +118,6 @@ func _ready() -> void:
 				town.plan(self, homes, stages, line)
 				return town)
 		add_child(RoadMarkings.show_paint(_roads["paint"]))
-	RoadsidePlaces.put_on(self)
-	Railway.put_on(self)
-	RoadParapets.put_on(self)
-	WideRoad.put_on(self)
-	RoadDecks.put_on(self)
-	FootBridges.put_on(self)
 	if _plants != null and DisplayServer.get_name() != "headless":
 		_plants.prime(_first_seen(), PRIMED)
 
@@ -553,21 +554,19 @@ func _build_terrain(heights: Image, control: Image, tint: Image) -> void:
 	_fit_shader(terrain.material)
 	if not whole:
 		_squares = GroundSquares.new()
-		_squares.setup(terrain, images, _light_material(tint))
+		var far: Dictionary = _work.take_far()
+		_squares.setup(terrain, images, _light_material(far), far)
 		add_child(_squares)
 		_squares.look_from(spawn_transform().origin)
 
 
 ## What the squares of the ground that are far off wear.
-func _light_material(tint: Image) -> ShaderMaterial:
+func _light_material(far: Dictionary) -> ShaderMaterial:
 	var look: Dictionary = _place["look"]
-	var small: Image = tint.duplicate()
-	small.resize(_size.x / GroundSquares.PIXEL, _size.y / GroundSquares.PIXEL, Image.INTERPOLATE_BILINEAR)
-	small.generate_mipmaps()
 	var material := ShaderMaterial.new()
 	material.shader = load("res://world/region/region_ground.gdshader")
-	material.set_shader_parameter(&"ground_map", ImageTexture.create_from_image(GroundSquares.picture(_control, _size)))
-	material.set_shader_parameter(&"tint_map", ImageTexture.create_from_image(small))
+	material.set_shader_parameter(&"ground_map", ImageTexture.create_from_image(far["colours"]))
+	material.set_shader_parameter(&"tint_map", ImageTexture.create_from_image(far["tint"]))
 	material.set_shader_parameter(&"cover_map", cover_texture())
 	var canopy: Dictionary = PlantLibrary.canopy()
 	material.set_shader_parameter(&"canopy", canopy["albedo_height"])

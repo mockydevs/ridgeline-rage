@@ -47,15 +47,17 @@ static func together(work: Array[Callable]) -> Array:
 
 ## The same for sums only, which ask the rendering server nothing. Shared out only when this is on another core
 ## already: on the main thread they may ask a node for something, the height of the ground for one, and nodes in
-## the tree answer nobody else.
-static func reckoned(work: Array[Callable]) -> Array:
+## the tree answer nobody else. These sums are long, and take only some of the cores (low_priority_thread_ratio):
+## whatever a scene waits for, a model being loaded for one, would else queue behind all of them. With soon they
+## go first, on all cores.
+static func reckoned(work: Array[Callable], soon: bool = false) -> Array:
 	if OS.get_thread_caller_id() == OS.get_main_thread_id():
 		return work.map(func(one: Callable) -> Variant: return one.call())
 	var results: Array = []
 	results.resize(work.size())
 	var tasks: PackedInt64Array = []
 	for n: int in work.size():
-		tasks.append(WorkerThreadPool.add_task(func() -> void: results[n] = work[n].call(), true))
+		tasks.append(WorkerThreadPool.add_task(func() -> void: results[n] = work[n].call(), soon))
 	for task: int in tasks:
 		WorkerThreadPool.wait_for_task_completion(task)
 	return results
