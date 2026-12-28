@@ -1322,6 +1322,7 @@ func _hold(v: TrafficVehicle, connector: RoadNet.Lane) -> void:
 		if queue[n][0] == v:
 			queue.remove_at(n)
 	if not v.holds.has(connector.id):
+		v.idle = 0.0 # however long it waited for this, it has yet to have the time to drive off
 		_holds.get_or_add(connector.node, []).append([v, connector.id])
 		v.holds.append(connector.id)
 
@@ -1329,7 +1330,7 @@ func _hold(v: TrafficVehicle, connector: RoadNet.Lane) -> void:
 ## Two who stand and wait for each other: one has its turn at a junction that it cannot get to, for it stands behind
 ## the one who asks, or behind somebody who waits for that one. It loses it and asks again.
 func _gives_up(other: TrafficVehicle, lane_id: int, asks: TrafficVehicle) -> bool:
-	if net.town or asks.standing < DEADLOCK or other.standing < DEADLOCK \
+	if net.town or asks.standing < DEADLOCK or other.idle < DEADLOCK \
 			or other.down >= 0.0 or other.route[0] == lane_id or other.past.has(lane_id) or not other.holds.has(lane_id):
 		return false
 	# With it go its turns at all others that it has yet to reach: half a turn helps nobody and keeps others out.
@@ -1353,7 +1354,7 @@ func _waits_for_turn_of(waits: TrafficVehicle, other: TrafficVehicle) -> bool:
 ## Whether the one with the turn has stopped, short of it, for the very one who asks: that one stands with its nose
 ## where their lanes run over one another and has to go first.
 func _lets_out(other: TrafficVehicle, asks: TrafficVehicle) -> bool:
-	if net.town or asks.standing < DEADLOCK or other.standing < DEADLOCK or other.down >= 0.0:
+	if net.town or asks.standing < DEADLOCK or other.idle < DEADLOCK or other.down >= 0.0:
 		return false
 	var before: float = -other.s - other.front
 	for id: int in other.route:
@@ -1374,7 +1375,7 @@ func _is_kept(entry: Array, node: int) -> bool:
 		return false
 	var way: RoadNet.Lane = net.lanes[entry[1]]
 	return _holds.get(node, []).any(func(held: Array) -> bool:
-		return held[0] != entry[0] and held[1] != entry[1] and (held[0] as TrafficVehicle).standing > DEADLOCK and way.conflicts.has(held[1]))
+		return held[0] != entry[0] and held[1] != entry[1] and (held[0] as TrafficVehicle).idle > DEADLOCK and way.conflicts.has(held[1]))
 
 
 ## Whether there is no room to wait on a lane between two junctions. In the country that depends on who asks: a
@@ -1700,6 +1701,7 @@ func _drive(v: TrafficVehicle, dt: float) -> void:
 	v.flash = maxf(v.flash - dt, 0.0)
 	v.flash_wait -= dt
 	v.standing = v.standing + dt if v.speed < 0.2 else 0.0
+	v.idle = minf(v.idle + dt, v.standing)
 	v.odometer += ds
 	if v.stop_at > 0.0:
 		v.stop_at = maxf(v.stop_at - ds, 0.5)

@@ -39,6 +39,7 @@ var age: float = 0.0 ## s since it was last moved on
 var near: bool = true
 var blocked: float = 0.0 ## s standing behind something that can be driven round
 var standing: float = 0.0 ## s standing at all
+var idle: float = 0.0 ## s standing since it last got a turn at a junction
 var patience: float = 8.0 ## s of standing at which the driver looks for another way (Traffic.PATIENCE)
 var halt: float = 0.0 ## s for which the driver stays stopped, after touching a bike
 var touched: float = 0.0 ## s for which it still counts as the same touch

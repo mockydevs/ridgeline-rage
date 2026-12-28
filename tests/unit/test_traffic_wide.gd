@@ -171,8 +171,13 @@ func test_who_waits_outside_gives_its_turn_to_who_stands_in_a_junction() -> void
 	inside.standing = 20.0
 	check(not rig.traffic._gives_up(outside, link.id, inside), "gave up its turn without having stood")
 	outside.standing = 20.0
+	outside.idle = 1.0
+	check(not rig.traffic._gives_up(outside, link.id, inside), "loses a turn it has only just been given")
+	outside.idle = 20.0
 	var further: RoadNet.Lane = net.lanes.filter(func(l: RoadNet.Lane) -> bool: return l.node >= 0 and l.id != link.id)[0]
 	rig.traffic._hold(outside, further)
+	check(outside.idle == 0.0, "has no time to use a new turn")
+	outside.idle = 20.0
 	check(rig.traffic._gives_up(outside, link.id, inside), "keeps a turn it cannot use")
 	check(outside.holds.is_empty(), "keeps half of its turn")
 	check(not outside.holds.has(link.id) and not rig.traffic._holds[link.node].any(func(e: Array) -> bool: return e[0] == outside), "its turn is still noted")
