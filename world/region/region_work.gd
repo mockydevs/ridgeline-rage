@@ -147,9 +147,9 @@ func _go_on(wait: bool) -> void:
 			return
 		var far: Array = [posts, words, tint, size]
 		_far = Workers.begin(func() -> Dictionary: return GroundSquares.prepared(far[0], far[1], far[2], far[3]))
-		_lead = Workers.begin(_make_lead.bind(info["roads"], RegionMap._curve(info["trail"]), _height()))
 		if has_traffic():
 			_roads = Workers.begin(_make_roads.bind(info["roads"], _height(), _bush(), _lines()))
+		_lead = Workers.begin(_make_lead.bind(info["roads"], RegionMap._curve(info["trail"]), _height()))
 
 
 func _height() -> Callable:

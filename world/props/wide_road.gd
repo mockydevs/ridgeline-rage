@@ -78,9 +78,9 @@ static func put_on(region: RegionMap) -> WideRoad:
 		return null
 	var made := WideRoad.new()
 	made.name = "WideRoad"
-	region.add_child(made)
 	for road: Dictionary in wide:
 		made.build(RoadNet.centre_line(road["points"]), RoadDecks.height_on(road, region.ground()))
+	region.add_child(made) # last: a body in the world is made anew with each shape it gets
 	return made
 
 
