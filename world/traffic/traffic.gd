@@ -22,6 +22,7 @@ const CUT_SEEN: float = 150.0 ## m before such a crossing at which it is looked 
 const LET_ACROSS: float = 15.0 ## s after which the highway lets somebody across
 const CUT_BACK: float = 7.0 ## m a side road waits short of the middle of the highway lane it crosses
 const SQUEEZE: float = 0.4 ## m over the middle of a road that others can get past
+const BEEN: int = 12 ## lanes that somebody remembers having driven, and keeps out of
 const DEADLOCK: float = 8.0 ## s that two have stood before one of them gives up its turn
 const STOP_BACK: float = 3.5 ## m a driver waits short of a junction, clear of anyone swinging through it
 const NEAR: float = 90.0 ## m from anybody within which a vehicle moves often
@@ -1183,6 +1184,7 @@ func _behind_one_waiting(v: TrafficVehicle) -> bool:
 ## Asks for the junction at route[k], and with it for those that follow so closely that nobody can
 ## wait between them: all of them at once or none, or two vehicles would each stand in the other's way.
 func _request(v: TrafficVehicle, k: int) -> bool:
+	v.wants = []
 	if v.down >= 0.0:
 		return false
 	var connector: RoadNet.Lane = net.lanes[v.route[k]]
@@ -1203,15 +1205,28 @@ func _request(v: TrafficVehicle, k: int) -> bool:
 			for n: int in range(queue.size() - 1, -1, -1):
 				if queue[n][0] == v:
 					queue.remove_at(n)
+			if not net.town and v.number_at == node and other.number_at == node and other.number > v.number:
+				# And the boda goes when this one would have: with a number of its own it would keep it here.
+				other.number = v.number
+				for n: int in queue.size():
+					if queue[n][0] == other:
+						var its: Array = queue.pop_at(n)
+						its[3] = other.number
+						queue.insert(_place_in(queue, other.number), its)
+						break
 			return false
 	var mine: Array = []
 	for entry: Array in queue:
 		if entry[0] == v:
 			mine = entry
 	if mine.is_empty():
-		_asked += 1
-		mine = [v, connector.id, chain[-1].id, _asked]
-		queue.append(mine)
+		# Whoever had to let a boda go first comes back to the place it had, not behind all who came since.
+		if net.town or v.number_at != node:
+			_asked += 1
+			v.number = _asked
+			v.number_at = node
+		mine = [v, connector.id, chain[-1].id, v.number]
+		queue.insert(_place_in(queue, v.number), mine)
 	mine[1] = connector.id
 	mine[2] = chain[-1].id
 	if queue[0] != mine and (v.siren or not (queue[0][0] as TrafficVehicle).siren and _hears_siren(v)):
@@ -1225,6 +1240,9 @@ func _request(v: TrafficVehicle, k: int) -> bool:
 		return false
 	if not net.town and _player_first(v, first, _way_to(v, first)):
 		return false
+	if not net.town and chain.size() > 1 and v.route[0] == approach:
+		for link: RoadNet.Lane in chain:
+			v.wants.append(link.id)
 	for link: RoadNet.Lane in chain:
 		for entry: Array in (_holds.get_or_add(link.node, []) as Array).duplicate():
 			if entry[0] != v and entry[1] != link.id and link.conflicts.has(entry[1]) and not _gives_up(entry[0], entry[1], v) \
@@ -1245,9 +1263,37 @@ func _request(v: TrafficVehicle, k: int) -> bool:
 			if entry[0] != v and entry[3] < mine[3] and entry[1] != chain[n].id and chain[n].conflicts.has(entry[1]) \
 					and _room_beyond(entry[0], net.lanes[entry[2]]) and not _is_kept(entry, chain[n].node):
 				return false
+	if not inside and not net.town and _someone_waits_longer(v, chain, mine[3]):
+		return false
+	v.wants = []
+	v.number_at = -1
 	for link: RoadNet.Lane in chain:
 		_hold(v, link)
 	return true
+
+
+## Where in a queue somebody with this number belongs: behind all who asked before.
+func _place_in(queue: Array, number: int) -> int:
+	var place: int = queue.size()
+	while place > 0 and queue[place - 1][3] > number:
+		place -= 1
+	return place
+
+
+## Whether somebody who asked before has waited long for several junctions at once, one of these among them. A lorry
+## with its trailer stands in the queue of the first only: at the others one after another would drive on before it,
+## and it would never find all of them free.
+func _someone_waits_longer(v: TrafficVehicle, chain: Array[RoadNet.Lane], number: int) -> bool:
+	for other: TrafficVehicle in vehicles:
+		if other == v or other.wants.is_empty() or other.number >= number or other.standing < DEADLOCK or other.down >= 0.0:
+			continue
+		if not chain.any(func(link: RoadNet.Lane) -> bool:
+				return Array(other.wants).any(func(id: int) -> bool: return id != link.id and link.conflicts.has(id))):
+			continue
+		if _room_beyond(other, net.lanes[other.wants[-1]]) and not Array(other.wants).any(func(id: int) -> bool:
+				return _is_kept([other, id], net.lanes[id].node)):
+			return true
+	return false
 
 
 ## Metres from the front of a vehicle to where the lane at route[k] begins.
@@ -1741,6 +1787,10 @@ func _drive(v: TrafficVehicle, dt: float) -> void:
 		v.s -= net.lanes[v.route[0]].length
 		out_of_the_old(v)
 		v.past.insert(0, v.route[0])
+		if net.lanes[v.route[0]].node < 0:
+			v.been.append(v.route[0])
+			if v.been.size() > BEEN:
+				v.been.remove_at(0)
 		v.route.remove_at(0)
 		_extend(v)
 	# The tail leaves lanes behind, and junctions with it.
@@ -1834,6 +1884,12 @@ func _extend(v: TrafficVehicle) -> void:
 		if not net.town and next.size() > 1:
 			# Nobody turns off only to come straight back out: a queue would wait for each of them twice.
 			var onward: Array = Array(next).filter(func(id: int) -> bool: return not net.leads_nowhere(id))
+			if not onward.is_empty():
+				next = PackedInt32Array(onward)
+			# Nor round and round the same few side roads: once they are full, each waits for the next for ever.
+			onward = Array(next).filter(func(id: int) -> bool:
+				var to: int = net.lanes[id].next[0] if net.lanes[id].node >= 0 and not net.lanes[id].next.is_empty() else id
+				return not v.route.has(to) and not v.been.has(to))
 			if not onward.is_empty():
 				next = PackedInt32Array(onward)
 		var pick: int = next[_rng.randi_range(0, next.size() - 1)]

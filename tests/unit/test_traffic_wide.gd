@@ -297,3 +297,102 @@ func test_nobody_with_the_turn_lets_across_who_waits_for_that_turn() -> void:
 	rig.traffic._hold(goes, net.lanes[into[1].next[0]])
 	check(not rig.traffic._cut_taken(goes, cut, 5.0, true), "waits for the one who waits for its turn")
 	rig.close()
+
+
+static func _crossroads() -> Array:
+	return [[-300.0, 0.0], [300.0, 0.0], [0.0, -300.0], [0.0, 300.0]].map(func(far: Array) -> Dictionary: return TrafficRig.road("tertiary", [far, [0.0, 0.0]]))
+
+
+## The lanes that end at the junction nearest to a point.
+static func _into(net: RoadNet, at: Vector3) -> Array:
+	return net.lanes.filter(func(l: RoadNet.Lane) -> bool:
+		return l.node < 0 and l.point(l.length).distance_to(at) < 20.0 and l.point(0.0).distance_to(at) > 50.0 and not l.next.is_empty())
+
+
+func test_nobody_drives_round_and_round_while_there_is_another_way() -> void:
+	var rig := TrafficRig.new(self, _crossroads())
+	var net: RoadNet = rig.traffic.net
+	var from: RoadNet.Lane = _into(net, Vector3.ZERO)[0]
+	var car: TrafficVehicle = rig.traffic.spawn(&"saloon", from.id, from.length - 60.0, 0.0)
+	var out: Array = Array(from.next).filter(func(id: int) -> bool: return not net.leads_nowhere(id)).map(func(id: int) -> int: return net.lanes[id].next[0])
+	check(out.size() == 3, "%d ways on, not 3" % out.size())
+	for free: int in out:
+		car.been = PackedInt32Array(out.filter(func(id: int) -> bool: return id != free))
+		for n: int in 8:
+			car.route = PackedInt32Array([from.id])
+			rig.traffic._extend(car)
+			check(car.route[2] == free, "drives where it has just been, with another way open")
+	# Been everywhere: it still goes on.
+	car.been = PackedInt32Array(out)
+	car.route = PackedInt32Array([from.id])
+	rig.traffic._extend(car)
+	check(car.route.size() > 2, "stops where it knows every way")
+	rig.close()
+
+
+func test_who_lets_a_boda_go_first_keeps_its_place_in_the_queue() -> void:
+	var rig := TrafficRig.new(self, _crossroads())
+	var traffic: Traffic = rig.traffic
+	var net: RoadNet = traffic.net
+	var into: Array = _into(net, Vector3.ZERO)
+	var cars: Array[TrafficVehicle] = []
+	for n: int in 3:
+		var car: TrafficVehicle = traffic.spawn(&"saloon", into[n].id, into[n].length - 12.0, 0.0)
+		var ahead: Array = Array(into[n].next).filter(func(id: int) -> bool: return not net.lanes[id].turnback)
+		car.route = PackedInt32Array([into[n].id, ahead[0], net.lanes[ahead[0]].next[0]])
+		cars.append(car)
+	var node: int = net.lanes[cars[0].route[1]].node
+	# Somebody has the whole junction.
+	for id: int in into[2].next:
+		traffic._hold(cars[2], net.lanes[id])
+	for lane: RoadNet.Lane in net.lanes:
+		if lane.node == node and not cars[2].holds.has(lane.id):
+			traffic._hold(cars[2], lane)
+	check(not traffic._request(cars[0], 1) and not traffic._request(cars[1], 1), "drives into somebody")
+	var number: int = cars[0].number
+	check(cars[1].number > number, "the second to ask has no later number")
+	var boda: TrafficVehicle = traffic.spawn(&"boda", into[0].id, into[0].length - 4.0, 0.0)
+	boda.route = cars[0].route.duplicate()
+	traffic._request(boda, 1)
+	traffic._request(cars[0], 1)
+	var order: Array = traffic._queues[node].map(func(entry: Array) -> TrafficVehicle: return entry[0])
+	check(order == [boda, cars[1]], "the boda that came past does not go when the one behind it would have")
+	traffic._leave_queues(boda)
+	traffic._occupants[into[0].id].erase(boda)
+	traffic._request(cars[0], 1)
+	order = traffic._queues[node].map(func(entry: Array) -> TrafficVehicle: return entry[0])
+	check(order == [cars[0], cars[1]] and cars[0].number == number, "it has to queue up again behind all the others")
+	rig.close()
+
+
+func test_a_long_lorry_that_waits_for_two_junctions_is_seen_at_both() -> void:
+	var rig := TrafficRig.new(self, [TrafficRig.road("tertiary", [[-300.0, 0.0], [300.0, 0.0]]),
+			TrafficRig.road("tertiary", [[0.0, -300.0], [0.0, 0.0]]), TrafficRig.road("tertiary", [[30.0, -300.0], [30.0, 0.0]])])
+	var traffic: Traffic = rig.traffic
+	var net: RoadNet = traffic.net
+	var from: RoadNet.Lane = _into(net, Vector3.ZERO).filter(func(l: RoadNet.Lane) -> bool: return l.point(0.0).x < -100.0)[0]
+	var route := PackedInt32Array([from.id])
+	for n: int in 2:
+		var on: RoadNet.Lane = traffic._straight_on(net.lanes[route[-1]])
+		route.append_array([on.id, on.next[0]])
+	var lorry: TrafficVehicle = traffic.spawn(&"lorry", from.id, from.length - 20.0, 0.0)
+	lorry.back = 30.0
+	lorry.route = route
+	lorry.standing = 30.0
+	# The second junction only: a car comes out of the side road there.
+	var side: RoadNet.Lane = _into(net, Vector3(30.0, 0.0, 0.0)).filter(func(l: RoadNet.Lane) -> bool: return l.point(0.0).z < -100.0)[0]
+	var turn: int = Array(side.next).filter(func(id: int) -> bool: return net.lanes[route[3]].conflicts.has(id))[0]
+	var first: TrafficVehicle = traffic.spawn(&"saloon", side.id, side.length - 6.0, 0.0)
+	first.route = PackedInt32Array([side.id, turn, net.lanes[turn].next[0]])
+	traffic._hold(first, net.lanes[turn])
+	check(not traffic._request(lorry, 1), "the lorry drives into the car")
+	check(Array(lorry.wants) == [route[1], route[3]], "it waits for %s" % lorry.wants)
+	first.holds.clear()
+	traffic._release(first, turn)
+	traffic._occupants[side.id].erase(first)
+	var second: TrafficVehicle = traffic.spawn(&"saloon", side.id, side.length - 6.0, 0.0)
+	second.route = first.route.duplicate()
+	check(not traffic._request(second, 1), "one car after another takes the second junction from the lorry")
+	check(traffic._request(lorry, 1), "nor does the lorry go")
+	check(lorry.wants.is_empty() and lorry.holds.size() == 2, "it has %d of 2 turns" % lorry.holds.size())
+	rig.close()
