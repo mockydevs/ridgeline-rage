@@ -175,3 +175,21 @@ func test_nobody_turns_off_into_a_short_dead_end() -> void:
 	check(turned == 0, "%d of 60 turned into a lane that goes nowhere" % turned)
 	check(far > 10, "only %d of 60 took the long side road" % far)
 	rig.close()
+
+
+func test_a_dead_end_is_known_from_the_turning_before_it() -> void:
+	# A side road that forks into two short ends, and one that forks into a short end and a long road.
+	var rig := TrafficRig.new(self, [TrafficRig.road("trunk", [[-600.0, 0.0], [600.0, 0.0]]),
+			TrafficRig.road("tertiary", [[-200.0, 0.0], [-200.0, 60.0]]),
+			TrafficRig.road("tertiary", [[-200.0, 60.0], [-250.0, 110.0]]), TrafficRig.road("tertiary", [[-200.0, 60.0], [-150.0, 110.0]]),
+			TrafficRig.road("tertiary", [[200.0, 0.0], [200.0, 60.0]]),
+			TrafficRig.road("tertiary", [[200.0, 60.0], [150.0, 110.0]]), TrafficRig.road("tertiary", [[200.0, 60.0], [250.0, 600.0]])])
+	var net: RoadNet = rig.traffic.net
+	var seen: int = 0
+	for link: RoadNet.Lane in net.lanes:
+		if link.node < 0 or link.turnback or absf(link.points[0].z) > 20.0 or net.lanes[link.next[0]].kind == &"trunk":
+			continue
+		seen += 1
+		check(net.leads_nowhere(link.id) == (link.points[0].x < 0.0), "the turning at %s" % link.points[0].round())
+	check(seen == 4, "%d turnings off the highway, not 4" % seen)
+	rig.close()

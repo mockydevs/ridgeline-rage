@@ -95,6 +95,7 @@ class Crossing extends RefCounted:
 
 
 var lanes: Array[Lane] = []
+var _blind: Dictionary = {} ## connector id -> what leads_nowhere found out
 var node_positions: PackedVector3Array = PackedVector3Array()
 var node_degrees: PackedInt32Array = PackedInt32Array()
 ## Every road piece between junctions as it is driven: {kind, points (the smoothed middle, uncut), ends}.
@@ -805,10 +806,18 @@ func add_crossings(points: PackedVector3Array) -> void:
 				lane.crossings.append(crossing)
 
 
-## Whether a way over a junction leads into a short side road with nothing at its end but the way back.
+## Whether a way over a junction leads into short side roads with nothing at their end but the way back.
 func leads_nowhere(connector: int) -> bool:
 	if lanes[connector].node < 0 or lanes[connector].turnback:
 		return false
-	var out: Lane = lanes[lanes[connector].next[0]]
-	return out.kind != &"trunk" and out.length < DEAD_END and not out.next.is_empty() \
-			and Array(out.next).all(func(id: int) -> bool: return lanes[id].turnback)
+	if not _blind.has(connector):
+		_blind[connector] = _is_blind(lanes[lanes[connector].next[0]], DEAD_END)
+	return _blind[connector]
+
+
+## Whether everybody on this lane, however they turn, has to come back out within so many metres.
+func _is_blind(lane: Lane, metres: float) -> bool:
+	if lane.kind == &"trunk" or lane.length >= metres or lane.next.is_empty():
+		return false
+	return Array(lane.next).all(func(id: int) -> bool:
+		return lanes[id].turnback or lanes[id].node >= 0 and _is_blind(lanes[lanes[id].next[0]], metres - lane.length))
