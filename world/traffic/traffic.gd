@@ -22,6 +22,7 @@ const CUT_SEEN: float = 150.0 ## m before such a crossing at which it is looked 
 const LET_ACROSS: float = 15.0 ## s after which the highway lets somebody across
 const CUT_BACK: float = 7.0 ## m a side road waits short of the middle of the highway lane it crosses
 const SQUEEZE: float = 0.4 ## m over the middle of a road that others can get past
+const SPARE: float = 2.0 ## m more than their length that somebody needs to wait between two junctions: they stop a little early
 const BEEN: int = 12 ## lanes that somebody remembers having driven, and keeps out of
 const DEADLOCK: float = 8.0 ## s that two have stood before one of them gives up its turn
 const STOP_BACK: float = 3.5 ## m a driver waits short of a junction, clear of anyone swinging through it
@@ -1427,7 +1428,7 @@ func _is_kept(entry: Array, node: int) -> bool:
 ## Whether there is no room to wait on a lane between two junctions. In the country that depends on who asks: a
 ## lorry with its trailer would still stand in the one behind.
 func _too_short(v: TrafficVehicle, lane: RoadNet.Lane) -> bool:
-	return lane.short or not net.town and lane.length < v.front + v.back + STOP_BACK + 1.0
+	return lane.short or not net.town and lane.length < v.front + v.back + STOP_BACK + SPARE
 
 
 ## A driver in a town who has waited long at a junction takes another way through it.
@@ -1451,6 +1452,8 @@ func _think_again(v: TrafficVehicle, k: int) -> bool:
 ## Nobody enters a junction they would have to stand in.
 func _room_beyond(v: TrafficVehicle, connector: RoadNet.Lane) -> bool:
 	var out: int = connector.next[0]
+	if not net.town and net.lanes[out].length < 40.0 and not net.lanes[out].next.is_empty() and not _fits_between(v, net.lanes[out]):
+		return false
 	for other: TrafficVehicle in _occupants[out]:
 		if other == v or other.speed > 3.0:
 			continue
@@ -1462,6 +1465,20 @@ func _room_beyond(v: TrafficVehicle, connector: RoadNet.Lane) -> bool:
 		if not span.is_empty() and span[0] < v.front + v.back + 3.0:
 			return false
 	return true
+
+
+## Whether somebody can wait on a short lane between two junctions behind all who will have to wait there: those
+## on it, and those who have their turn to drive onto it, unless they have it at the next one as well.
+func _fits_between(v: TrafficVehicle, lane: RoadNet.Lane) -> bool:
+	var taken: float = 0.0
+	for other: TrafficVehicle in _occupants[lane.id]:
+		if other == v or other.down >= 0.0:
+			continue
+		var at: int = other.route.find(lane.id)
+		if at < 0 or at > 0 and not other.holds.has(other.route[at - 1]) or at + 1 < other.route.size() and other.holds.has(other.route[at + 1]):
+			continue
+		taken += other.front + other.back + 2.0
+	return taken == 0.0 or taken + v.front + v.back + STOP_BACK + SPARE < lane.length
 
 
 func _release(v: TrafficVehicle, connector: int) -> void:

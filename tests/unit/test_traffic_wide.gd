@@ -396,3 +396,31 @@ func test_a_long_lorry_that_waits_for_two_junctions_is_seen_at_both() -> void:
 	check(traffic._request(lorry, 1), "nor does the lorry go")
 	check(lorry.wants.is_empty() and lorry.holds.size() == 2, "it has %d of 2 turns" % lorry.holds.size())
 	rig.close()
+
+
+func test_only_as_many_as_fit_between_two_junctions_drive_in() -> void:
+	var rig := TrafficRig.new(self, [TrafficRig.road("tertiary", [[-300.0, 0.0], [300.0, 0.0]]),
+			TrafficRig.road("tertiary", [[0.0, -300.0], [0.0, 0.0]]), TrafficRig.road("tertiary", [[30.0, -300.0], [30.0, 0.0]])])
+	var traffic: Traffic = rig.traffic
+	var net: RoadNet = traffic.net
+	var from: RoadNet.Lane = _into(net, Vector3.ZERO).filter(func(l: RoadNet.Lane) -> bool: return l.point(0.0).x < -100.0)[0]
+	var link: RoadNet.Lane = traffic._straight_on(from)
+	var between: RoadNet.Lane = net.lanes[link.next[0]]
+	var on: RoadNet.Lane = traffic._straight_on(between)
+	var route := PackedInt32Array([from.id, link.id, between.id, on.id, on.next[0]])
+	var cars: Array[TrafficVehicle] = []
+	for n: int in 2:
+		var car: TrafficVehicle = traffic.spawn(&"saloon", from.id, from.length - 8.0 - n * 8.0, 8.0)
+		car.route = route
+		for id: int in route:
+			if not traffic._occupants[id].has(car):
+				traffic._occupants[id].append(car)
+		car.front = between.length * 0.2
+		car.back = between.length * 0.2
+		cars.append(car)
+	check(traffic._room_beyond(cars[1], link), "no room where nobody is")
+	traffic._hold(cars[0], link)
+	check(not traffic._room_beyond(cars[1], link), "two drive in where one can wait")
+	traffic._hold(cars[0], on)
+	check(traffic._room_beyond(cars[1], link), "waits though the first one drives straight on")
+	rig.close()

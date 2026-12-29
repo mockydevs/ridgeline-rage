@@ -145,7 +145,7 @@ func test_nobody_waits_in_a_circle_at_a_junction() -> void:
 	for lane: RoadNet.Lane in net.lanes:
 		if lane.node >= 0:
 			rig.traffic._holds[lane.node] = []
-	rig.traffic._queues[net.lanes[ways[0][1]].node] = [[all[0], ways[0][1], ways[0][1]], [all[1], ways[1][1], ways[1][1]]]
+	rig.traffic._queues[net.lanes[ways[0][1]].node] = [[all[0], ways[0][1], ways[0][1], 1], [all[1], ways[1][1], ways[1][1], 2]]
 	check(not rig.traffic._request(all[0], 1), "the lorry stays behind the boda")
 	check(rig.traffic._request(all[1], 1), "the car's turn has come")
 	check(not rig.traffic._request(all[2], 1), "the boda lets the car go first")
