@@ -389,6 +389,37 @@ func test_who_lets_a_boda_go_first_keeps_its_place_in_the_queue() -> void:
 	rig.close()
 
 
+func test_in_a_town_too_who_lets_a_boda_go_first_keeps_its_place() -> void:
+	var rig := TrafficRig.new(self, _crossroads())
+	var traffic: Traffic = rig.traffic
+	var net: RoadNet = traffic.net
+	net.town = true
+	var into: Array = _into(net, Vector3.ZERO)
+	var cars: Array[TrafficVehicle] = []
+	for n: int in 3:
+		var car: TrafficVehicle = traffic.spawn(&"saloon", into[n].id, into[n].length - 12.0, 0.0)
+		var ahead: Array = Array(into[n].next).filter(func(id: int) -> bool: return not net.lanes[id].turnback)
+		car.route = PackedInt32Array([into[n].id, ahead[0], net.lanes[ahead[0]].next[0]])
+		cars.append(car)
+	var node: int = net.lanes[cars[0].route[1]].node
+	for lane: RoadNet.Lane in net.lanes:
+		if lane.node == node:
+			traffic._hold(cars[2], lane)
+	traffic._request(cars[0], 1)
+	traffic._request(cars[1], 1)
+	var number: int = cars[0].number
+	var boda: TrafficVehicle = traffic.spawn(&"boda", into[0].id, into[0].length - 4.0, 0.0)
+	boda.route = cars[0].route.duplicate()
+	traffic._request(boda, 1)
+	traffic._request(cars[0], 1)
+	traffic._leave_queues(boda)
+	traffic._occupants[into[0].id].erase(boda)
+	traffic._request(cars[0], 1)
+	var order: Array = traffic._queues[node].map(func(entry: Array) -> TrafficVehicle: return entry[0])
+	check(order == [cars[0], cars[1]] and cars[0].number == number, "it has to queue up again behind all the others")
+	rig.close()
+
+
 func test_a_long_lorry_that_waits_for_two_junctions_is_seen_at_both() -> void:
 	var rig := TrafficRig.new(self, [TrafficRig.road("tertiary", [[-300.0, 0.0], [300.0, 0.0]]),
 			TrafficRig.road("tertiary", [[0.0, -300.0], [0.0, 0.0]]), TrafficRig.road("tertiary", [[30.0, -300.0], [30.0, 0.0]])])
