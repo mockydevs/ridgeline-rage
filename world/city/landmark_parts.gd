@@ -195,6 +195,23 @@ func hall(centre: Vector2, along: Vector2, half_long: float, half_wide: float, e
 			ParkMesh.quad(stone, up(centre + u * over * end, ridge), up(centre + u * over * end + foot, low), up(centre + u * over * end + foot, low + 0.55), up(centre + u * over * end, ridge + 0.55), up(u * end, 0.0), look["wall"])
 
 
+## A wall of rough blocks, no two quite alike. slope: metres it narrows on either side from bottom to top, for gables.
+func blocks(a: Vector2, b: Vector2, from: float, to: float, colour: Color, out: Vector2, slope: float = 0.0) -> void:
+	var way: Vector2 = (b - a).normalized()
+	var rows: int = maxi(roundi((to - from) / 0.6), 1)
+	for row: int in rows:
+		var low: float = lerpf(from, to, row / float(rows))
+		var top: float = lerpf(from, to, (row + 1) / float(rows))
+		var ends: Array[Vector2] = [a + way * slope * row / rows, b - way * slope * row / rows, a + way * slope * (row + 1) / rows, b - way * slope * (row + 1) / rows]
+		var many: int = maxi(roundi(ends[0].distance_to(ends[1]) / 1.5), 1)
+		for n: int in many:
+			var u: float = (n + (0.35 if row % 2 == 1 and n > 0 else 0.0)) / many
+			var v: float = (n + 1 + (0.35 if row % 2 == 1 and n < many - 1 else 0.0)) / many
+			var shade: float = (hash(Vector3i(roundi(a.x + b.y), row, n)) % 100) / 100.0
+			ParkMesh.quad(stone, up(ends[0].lerp(ends[1], u), low), up(ends[0].lerp(ends[1], v), low), up(ends[2].lerp(ends[3], v), top), up(ends[2].lerp(ends[3], u), top),
+					up(out, 0.0), colour.darkened(0.20 * (shade - 0.35)) if shade > 0.35 else colour.lightened(0.10 * shade))
+
+
 ## Walls and a lid for wheels and people to run into.
 func solid(ring: PackedVector2Array, from: float, to: float) -> void:
 	for i: int in ring.size():

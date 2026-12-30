@@ -504,22 +504,28 @@ func _process(delta: float) -> void:
 ## The mission marker is on the approach. Keep all furniture within the traffic island.
 func _clock(map: CityMap) -> void:
 	var frame := Transform3D(Basis(Vector3.UP,PI*.25),Vector3(CLOCK.x,map.ground_at(CLOCK)+CityMap.KERB,CLOCK.y))
-	var stone := Color("f8f1da").srgb_to_linear()
-	var brass := Color("bc8644").srgb_to_linear()
-	var green := Color("174940").srgb_to_linear()
+	# As the real one: white, narrowing in steps, red lines up its sides, a grey box on top.
+	var white := Color("ece7da").srgb_to_linear()
+	var red := Color("a8402f").srgb_to_linear()
+	var dark := Color("22241f").srgb_to_linear()
 	_landmark = true
 	_put("Island",frame,Vector3.ZERO,Vector3.ONE)
-	for tier: Array in [[.49,.42,3.03,stone],[.91,.26,2.83,green],[1.17,.18,2.6,brass],[1.35,5.15,1.99,stone],[6.5,.19,2.36,green],[6.69,.22,2.58,stone],[6.91,2.12,2.26,stone],[9.03,.21,2.59,stone],[9.24,.12,2.68,green],[9.36,.22,2.21,stone],[9.58,.18,1.74,green],[9.76,.21,1.23,stone],[9.97,.61,.17,brass]]:
+	for tier: Array in [[.42,.30,3.,white],[.72,2.30,2.5,white],[3.02,.14,2.62,white],[3.16,2.70,2.05,white],[5.86,2.20,1.82,white],[8.06,1.,1.58,white],[9.06,.25,.5,red],[9.31,1.22,1.22,Color("9b9b98").srgb_to_linear()]]:
 		var w: float = tier[2]
 		_put("Plaster",frame,Vector3(0,tier[0]+tier[1]*.5,0),Vector3(w,tier[1],w),tier[3])
 	for i in 4:
 		var face := frame*Transform3D(Basis(Vector3.UP,i*PI*.5),Vector3.ZERO)
-		_put("Dial",face,Vector3(0,7.97,1.149),Vector3(1.93,1.93,.08))
-		_put("Plaster",face,Vector3(0,4.14,1.),Vector3(.78,3.97,.052),green)
-		for k in [-1,0,1]:
-			_put("Plaster",face,Vector3(k*.24,4.16,1.04),Vector3(.067,3.81,.079),brass)
+		_put("Plaster",face,Vector3(0,7.2,.93),Vector3(1.42,1.42,.1),white)
+		_put("Dial",face,Vector3(0,7.2,.99),Vector3(1.24,1.24,.05))
 		for side in [-1,1]:
-			_put("Plaster",face,Vector3(side*.85,3.92,1.03),Vector3(.24,5.14,.29),stone)
+			for piece: Array in [[3.16,2.7,1.025],[5.86,.6,.91],[7.93,.13,.91],[8.06,1.,.79]]:
+				_put("Plaster",face,Vector3(side*.36,piece[0]+piece[1]*.5,piece[2]),Vector3(.1,piece[1],.05),red)
+		_put("Plaster",face,Vector3(0,1.5,1.25),Vector3(1.16,1.56,.06),red)
+		_put("Plaster",face,Vector3(0,1.46,1.265),Vector3(.94,1.44,.06),dark)
+		for k in 6:
+			_put("Plaster",face,Vector3(lerpf(-.38,.38,k/5.),1.46,1.29),Vector3(.035,1.44,.05),white)
+		_put("Plaster",face,Vector3(0,2.64,1.25),Vector3(1.16,.44,.04),red)
+		_put("Plaster",face,Vector3(0,2.64,1.26),Vector3(1.04,.32,.04),white)
 	_landmark = false
 
 
