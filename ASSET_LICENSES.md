@@ -52,6 +52,7 @@ some clips sped up.
 | swim_breast.res | 126_05 |
 | stand_idle.res | 111_28 |
 | walk.res | 02_01 |
+| walk_easy.res | 82_08 |
 | run_loop_a.res | 09_01 |
 | run_loop_b.res | 16_35 |
 | run_stop_a.res | 104_56 |

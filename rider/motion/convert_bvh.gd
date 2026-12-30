@@ -1,6 +1,6 @@
 extends SceneTree
 ## Rebuilds assets/rider/motions from the Carnegie Mellon BVH files (see ASSET_LICENSES.md):
-##   godot --headless --path . --script res://rider/motion/convert_bvh.gd -- <folder with .bvh files>
+##   godot --headless --path . --script res://rider/motion/convert_bvh.gd -- <folder with .bvh files> [only this clip]
 ## The raw files are not part of the project. The first frame of each file is a T-pose.
 
 const OUT_DIR: String = "res://assets/rider/motions"
@@ -29,6 +29,8 @@ func _initialize() -> void:
 	cache["111_28"] = retarget(parse_bvh(FileAccess.get_file_as_string(args[0].path_join("111_28.bvh"))))
 	var stand: Array[Quaternion] = pose_at(cache["111_28"], 7.0)
 	for spec: Dictionary in clips():
+		if args.size() > 1 and spec["name"] != StringName(args[1]):
+			continue
 		var file: String = spec["file"]
 		if not cache.has(file):
 			var text: String = FileAccess.get_file_as_string(args[0].path_join(file + ".bvh"))
@@ -76,6 +78,8 @@ static func clips() -> Array[Dictionary]:
 		{"name": &"punch_a", "file": "111_19", "from": 0.4, "to": 3.9, "hands": &"fist"},
 		{"name": &"kick_a", "file": "111_19", "from": 5.25, "to": 7.6, "hands": &"fist"},
 		{"name": &"walk_slow", "file": "07_04", "from": 0.0, "to": 4.0, "loop": Vector2(1.0, 1.7), "head_down": 12.0},
+		# Somebody else's walk, at their ease: half of all people have it for their slow one, see PersonMotion.
+		{"name": &"walk_easy", "file": "82_08", "from": 10.0, "to": 13.2, "loop": Vector2(0.9, 1.6), "head_down": 8.0},
 		# The swimmers lay on a bench with the head low: "pitch" lifts the whole body to lie in water.
 		{"name": &"swim_crawl", "file": "126_12", "from": 3.0, "to": 14.0, "loop": Vector2(1.8, 2.8), "contacts": false, "pitch": 22.0},
 		{"name": &"swim_breast", "file": "126_05", "from": 1.0, "to": 11.5, "loop": Vector2(3.1, 3.9), "contacts": false, "pitch": 8.0},

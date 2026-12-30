@@ -299,3 +299,30 @@ func test_turning_on_the_spot() -> void:
 		check(ahead > 0.08, "the shoulders go before the hips: %.2f rad" % ahead)
 		check(last < 0.45, "both feet point to the front in the end: %.2f rad" % last)
 		person.free()
+
+
+## Two people in the same clothes do not walk alike, and each walks the same way every time.
+func test_everybody_walks_in_a_way_of_their_own() -> void:
+	var reach: Array[float] = []
+	for who: int in [0, 28, 56, 84, 112, 28]: # all of them in the first one's clothes
+		var person := Person.new()
+		tree.root.add_child(person)
+		person.setup(who)
+		person.gait = 1.3
+		person.motion.near = true
+		var low: float = INF
+		var high: float = -INF
+		for step: int in 240:
+			person.position.z -= 1.3 / 60.0
+			person.pose(1.0 / 60.0)
+			if step > 100:
+				low = minf(low, person.joint("LeftHand").z)
+				high = maxf(high, person.joint("LeftHand").z)
+		reach.append(high - low)
+		person.free()
+	print("     the left hand swings %s m" % [reach])
+	check_near(reach[1], reach[5], 0.001, "the same person walks the same way")
+	var sorted: Array[float] = reach.slice(0, 5)
+	sorted.sort()
+	check(sorted[4] - sorted[0] > 0.08, "arms swing alike: %s" % [reach])
+	check(sorted[0] > 0.08 and sorted[4] < 0.95, "nobody marches or walks with stiff arms: %s" % [reach])

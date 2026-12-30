@@ -8,6 +8,7 @@ signal dipped(at: Vector3) ## a swimmer's hand has gone into the water there, in
 
 const BONES: Array[StringName] = [&"LeftUpperLeg", &"LeftLowerLeg", &"LeftFoot", &"RightUpperLeg", &"RightLowerLeg", &"RightFoot"]
 const GAITS: Array[StringName] = [&"walk_slow", &"walk", &"run_loop_b", &"run_loop_a"]
+const EASY: StringName = &"walk_easy" ## another person's walk, in place of the first of them
 const RUNS: Vector2 = Vector2(2.0, 2.7) ## m/s between which a quick walk becomes a run
 const STANDS: float = 0.12 ## m/s under which somebody stands
 const HALTS: float = 0.8 ## m/s under which somebody who brakes takes the last step to a stand
@@ -60,6 +61,7 @@ var _arms: PackedInt32Array = [] ## upper arm, forearm, hand; left, then right
 var _balls: PackedFloat32Array = [0.0, 0.0] ## m that the ball of each foot is high when it is on the ground
 var _pace: PackedFloat32Array = [] ## m/s at which each gait was recorded, for these legs
 var _strikes: Array[float] = [] ## where in each gait the left leg is furthest ahead, 0 to 1
+var _gaits: Array[StringName] = GAITS
 var _phase: float = 0.0
 var _idle: float = 0.0
 var _speed: float = 0.0 ## m/s, as shown
@@ -121,14 +123,24 @@ func setup(node: Node3D, skeleton: Skeleton3D) -> void:
 	_turns.resize(skeleton.get_bone_count())
 	_turns.fill(Quaternion.IDENTITY)
 	_places.resize(skeleton.get_bone_count())
-	for name: StringName in GAITS:
+	_walks_as(GAITS)
+
+
+
+## The recordings somebody walks and runs by.
+func _walks_as(gaits: Array[StringName]) -> void:
+	_gaits = gaits
+	_strikes.clear()
+	_pace.clear()
+	for name: StringName in gaits:
 		_strikes.append(_front(RiderMotionPlayer.load_motion(name)))
 		_pace.append(RiderMotionPlayer.load_motion(name).speed * _leg)
 
 
-
-## So that no two people breathe or step together: any number of their own.
+## So that no two people breathe or step together: any number of their own. Nor do they walk alike.
 func starts(at: float) -> void:
+	if _skeleton != null and roundi(at * 10.0) % 3 != 0:
+		_walks_as([EASY, GAITS[1], GAITS[2], GAITS[3]])
 	_phase = fposmod(at * 0.37, 1.0)
 	_idle = at * 0.83
 	_strokes = at * 0.61
@@ -250,8 +262,8 @@ func _on_land(delta: float) -> Array:
 	else:
 		first = 2
 		blend = clampf(inverse_lerp(maxf(_pace[2], RUNS.y), _pace[3], _speed), 0.0, 1.0)
-	var a: RiderMotion = RiderMotionPlayer.load_motion(GAITS[first])
-	var b: RiderMotion = RiderMotionPlayer.load_motion(GAITS[first + 1])
+	var a: RiderMotion = RiderMotionPlayer.load_motion(_gaits[first])
+	var b: RiderMotion = RiderMotionPlayer.load_motion(_gaits[first + 1])
 	var stride: float = lerpf(a.speed * a.duration(), b.speed * b.duration(), blend) * _leg * maxf(_strides, 0.25)
 	_phase = fposmod(_phase + delta * _speed / stride, 1.0)
 	var pose: Array[Transform3D] = _player.sample(a, (_phase + _strikes[first]) * a.duration(), _skeleton)
@@ -459,7 +471,7 @@ func _bend(pose: Array[Transform3D], delta: float) -> void:
 			var out: float = (life.toes_out[side] - 0.08) * (1.0 if side == 0 else -1.0) * (1.0 - _strides)
 			_turn(pose, _chain[side * 3 + 2], Quaternion(Vector3.UP, out))
 			_turned[side] = out - (_behind if absf(_behind) > 0.004 else 0.0)
-		life.shape(_turn_later, _strides, smoothstep(RUNS.x, RUNS.y, _speed))
+		life.shape(_turn_later, _strides, smoothstep(RUNS.x, RUNS.y, _speed), _phase * TAU)
 		if acts.is_valid():
 			acts.call(_turn_later)
 		fight.shape(_turn_later)
