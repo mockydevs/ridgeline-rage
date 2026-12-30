@@ -46,7 +46,7 @@ func test_catalog_keeps_unfinished_cities_out_of_the_menu() -> void:
 	for id: StringName in _cities():
 		var entry: MapCatalog.Info = MapCatalog.info(id)
 		check(entry != null, "%s is in the catalog" % id)
-		check(entry != null and not entry.listed, "%s is not offered yet" % id)
+		check(entry != null and entry.listed == (id == &"nairobi"), "%s: only the city that is driven in is on the start screen" % id)
 
 
 func test_ground_is_where_it_says() -> void:
