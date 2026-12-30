@@ -4,8 +4,8 @@ extends TestCase
 const HERE: StringName = &"naivasha"
 
 
-func _dressed() -> ParkDress:
-	var map := RideMap.new(HERE)
+func _dressed(place: StringName = HERE) -> ParkDress:
+	var map := RideMap.new(place)
 	tree.root.add_child(map.node)
 	await tree.process_frame
 	var dress: ParkDress = ParkDress.put_on(map)
@@ -97,4 +97,21 @@ func test_nothing_of_the_land_grows_in_the_lake() -> void:
 	for x: int in [-1, 0]:
 		for solid: Array in planting.big_tile(tile + Vector2i(x, 0))["solids"]:
 			check((solid[1] as Transform3D).origin.y > level - 0.5, "trees stand on land")
+	dress.get_parent().queue_free()
+
+
+## Two lakes on one map: flamingos and pelicans in the shallows of both.
+func test_both_lakes_of_nakuru_have_their_birds() -> void:
+	var dress: ParkDress = await _dressed(&"nakuru")
+	var shore: ShoreLife = dress.shore
+	for kind: StringName in [&"flamingo", &"pelican"]:
+		var north: int = 0
+		var south: int = 0
+		for flock: Flock in shore.flocks:
+			if flock.kind == kind and not flock.always_up:
+				north += flock.birds.size() if flock.birds[0].spot.z < 0.0 else 0
+				south += flock.birds.size() if flock.birds[0].spot.z > 0.0 else 0
+		check(north >= 15 and south >= 15, "%d %ss at Elementaita, %d at Lake Nakuru" % [north, kind, south])
+	for at: Vector2 in [Vector2(560.0, -4900.0), Vector2(1050.0, 1500.0)]:
+		check(shore.shore_at(at.x, at.y).distance_to(at) < 60.0, "each lake has its own shore")
 	dress.get_parent().queue_free()

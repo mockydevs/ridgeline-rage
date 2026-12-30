@@ -221,7 +221,7 @@ func _load_roads() -> void:
 			continue
 		var rdict: Dictionary = raw
 		var kind := StringName(String(rdict.get("kind", "")))
-		var half: float = float(ROAD_HALF.get(kind, 0.0))
+		var half: float = RoadNet.half_of(rdict, float(ROAD_HALF.get(kind, 0.0)))
 		if half <= 0.0:
 			continue
 		var raw_pts: Variant = rdict.get("points", [])

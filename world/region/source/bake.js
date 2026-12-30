@@ -56,7 +56,7 @@ function corridor(lines, reach) {
 		const [line, a, b] = legs[which[i]], dx = b.x - a.x, dz = b.z - a.z;
 		return { line, a, b, t: clamp(((i % W - HX - a.x) * dx + (((i / W) | 0) - HZ - a.z) * dz) / (dx * dx + dz * dz || 1e-9), 0, 1) };
 	};
-	return { dist, side, touched, at };
+	return { dist, side, touched, at, which: i => which[i] };
 }
 // Something that changes slowly, worked out every 4 m and read between.
 function field(fn) {
@@ -180,18 +180,44 @@ const ROADS = {
 	service: { kind: 'service', half: 2.0 }, track: { kind: 'track', half: 1.8 },
 	path: { half: 0.6, paint: true }, footway: { half: 0.6, paint: true },
 };
+// Two carriageways: as wide as all their lanes, and what the game needs to know of them.
+const DUAL = place.strip && place.strip.dual;
+if (DUAL) ROADS.trunk.half = require('./strip.js').halfOf(DUAL);
 // "alleys": m from the highway beyond which the dead ends of a town and its narrowest lanes are left out: nobody
 // sees them from the road, and every one costs ground and traffic.
 if (place.alleys) {
 	const { alleys } = require('./lonely.js');
 	log(`${alleys(geo.ways, place.alleys, w => ROADS[w.road])} alleys far from the highway left out`);
 }
+// A highway of two carriageways goes up to its bridges on banks: heights in y are raised, and it is said which points
+// are "deck", with nothing under them, and which "steep":
+// between walls, so the ground drops at once beside them.
+const CLEAR = 6.7, CLIMB = 0.035; // m from the road below up to the tarmac of the bridge
+function raised(w, line, y) {
+	const over = DUAL && place.strip.over;
+	if (!over || w.road !== 'trunk') return null;
+	const marks = new Array(line.length).fill(null), low = y.slice(), s = [0];
+	for (let i = 1; i < line.length; i++) s.push(s[i - 1] + Math.hypot(line[i][0] - line[i - 1][0], line[i][1] - line[i - 1][1]));
+	for (const o of over) {
+		const mid = line.reduce((b, p, i) => Math.abs(p[1] - o.z) < Math.abs(line[b][1] - o.z) ? i : b, 0);
+		let top = -Infinity;
+		for (let i = 0; i < line.length; i++) if (Math.abs(s[i] - s[mid]) < o.half) top = Math.max(top, low[i]);
+		top += CLEAR;
+		for (let i = 0; i < line.length; i++) {
+			const d = Math.abs(s[i] - s[mid]) - o.half, h = d <= 0 ? top : top - CLIMB * Math.max(0, d - 6);
+			if (h > y[i]) { y[i] = h; marks[i] = d <= 0 ? 'deck' : h - low[i] > 0.8 ? 'steep' : null; }
+		}
+	}
+	const soft = blur(y, 5);
+	marks.forEach((m, i) => { if (marks.slice(Math.max(0, i - 6), i + 7).some(Boolean)) y[i] = soft[i]; });
+	return marks;
+}
 const roads = geo.ways.filter(w => ROADS[w.road]).map(w => {
 	const spec = ROADS[w.road], raw = resample(w.points, 3);
 	// Through a lake it runs on a causeway.
 	const dry = p => ponds.reduce((h, l) => l.lake && within(l.points, p[0], p[1]) ? Math.max(h, l.level + CAUSEWAY) : h, sample(plain, p[0], p[1]));
-	const y = blur(raw.map(dry), 6);
-	return { spec, points: raw.map((p, i) => ({ x: p[0], z: p[1], y: y[i], bank: BESIDE && !spec.paint && ponds.some(l => l.lake && within(l.points, p[0], p[1])) ? BESIDE : 0 })) };
+	const y = blur(raw.map(dry), 6), up = raised(w, raw, y);
+	return { spec, points: raw.map((p, i) => ({ x: p[0], z: p[1], y: y[i], ...(up && up[i] ? { [up[i]]: true } : {}), bank: BESIDE && !spec.paint && ponds.some(l => l.lake && within(l.points, p[0], p[1])) ? BESIDE : 0 })) };
 }).filter(r => r.points.some(p => inside(p.x, p.z)));
 // Ends that meet must meet at one height.
 for (const r of roads) for (const [k, inward] of [[0, 1], [r.points.length - 1, -1]]) {
@@ -208,8 +234,9 @@ for (const half of [...new Set(roads.map(r => r.spec.half))].sort((a, b) => a - 
 		clearOf[i] = Math.min(clearOf[i], d - half);
 		if (spec.tar) tarEdge[i] = Math.min(tarEdge[i], d - half); else dirtEdge[i] = Math.min(dirtEdge[i], d - half);
 		if (spec.paint) continue;
+		if (a.deck && b.deck) { if (d <= half + 0.5 && Number.isNaN(onRoad[i])) setGround(i, TARMAC, TARMAC, 0); continue; }
 		const y = lerp(a.y, b.y, t);
-		if (d <= half + 0.6) { height[i] = y; onRoad[i] = y; } else if (Number.isNaN(onRoad[i])) height[i] = bench(height[i], y, d, half + 0.6 + Math.max(a.bank, b.bank), 1.0, 0.8);
+		if (d <= half + 0.6) { height[i] = y; onRoad[i] = y; } else if (Number.isNaN(onRoad[i])) height[i] = bench(height[i], y, d, half + 0.6 + Math.max(a.bank, b.bank), 1.0, a.steep || b.steep ? 99 : 0.8);
 		if (d <= half + 0.5) setGround(i, spec.tar ? TARMAC : MURRAM, spec.tar ? TARMAC : HARD, spec.tar ? 0 : 0.4);
 	}
 }
@@ -220,10 +247,13 @@ const grid = buildGrid(geo, size, place.trail.clear);
 // The shortest way by road through some points, as [x, z] every 4 m.
 function along(through) {
 	const nodes = new Map(), key = p => Math.round(p[0] * 2) + ',' + Math.round(p[1] * 2);
+	// Only what lies about the points: a city has tens of thousands of corners.
+	const ABOUT = 900, x0 = Math.min(...through.map(p => p[0])) - ABOUT, x1 = Math.max(...through.map(p => p[0])) + ABOUT, z0 = Math.min(...through.map(p => p[1])) - ABOUT, z1 = Math.max(...through.map(p => p[1])) + ABOUT;
+	const about = p => p[0] > x0 && p[0] < x1 && p[1] > z0 && p[1] < z1;
 	const node = p => { const k = key(p); if (!nodes.has(k)) nodes.set(k, { at: p, to: [] }); return nodes.get(k); };
 	for (const w of geo.ways) if (ROADS[w.road] && !ROADS[w.road].paint) for (let i = 0; i + 1 < w.points.length; i++) {
 		const [a, b] = [w.points[i], w.points[i + 1]];
-		if (!inside(a[0], a[1]) || !inside(b[0], b[1])) continue;
+		if (!inside(a[0], a[1]) || !inside(b[0], b[1]) || !about(a) || !about(b)) continue;
 		const n = node(a), m = node(b), d = Math.hypot(a[0] - b[0], a[1] - b[1]);
 		n.to.push([m, d]); m.to.push([n, d]);
 	}
@@ -314,7 +344,9 @@ if (place.houses) {
 	const H = place.houses, streets = corridor(roads.filter(r => r.spec.kind), 45), taken = new Uint8Array(W * D);
 	// "fill": { from, to: z between which it holds, share of the plots built on, tall: most floors on tarmac }.
 	// Where nobody has drawn the houses of a town, some stand along its streets.
-	const more = [], F = H.fill;
+	const more = [], F = H.fill, left = { road: 0, tarmac: 0, water: 0, house: 0, steep: 0 };
+	// "near": metres from the highway beyond which no house stands, where a city has far too many to draw.
+	const highway = H.near ? corridor(roads.filter(r => r.spec === ROADS.trunk), H.near) : null;
 	if (F) roads.forEach((r, n) => {
 		if (!r.spec.kind || r.spec.kind === 'track') return;
 		for (const side of [-1, 1]) for (let s = 4, k = 0; ; k++) {
@@ -342,15 +374,27 @@ if (place.houses) {
 			if (!best || area < best.area) best = { area, x: a * ux - b * uz, z: a * uz + b * ux, ux, uz, long: a1 - a0, deep: b1 - b0 };
 		}
 		if (!best || !near([best.x, best.z], -30) || Math.min(best.long, best.deep) < 2.6 || Math.max(best.long, best.deep) > 70) continue;
+		if (highway && highway.which(postAt(best.x, best.z)) < 0) continue;
 		// Every post under it and a step round it must be free.
-		const under = [], { x, z, ux, uz, long, deep } = best;
-		let free = true, foot = Infinity, head = -Infinity;
-		for (let a = -long / 2 - 1; a <= long / 2 + 1 && free; a += 1) for (let b = -deep / 2 - 1; b <= deep / 2 + 1; b += 1) {
-			const i = postAt(x + a * ux - b * uz, z + a * uz + b * ux);
-			if (clearOf[i] < 0.8 || tarEdge[i] < 3 || shore[i] < 8 || taken[i]) { free = false; break; }
-			under.push(i);
-			foot = Math.min(foot, height[i]); head = Math.max(head, height[i]);
+		const CLOSE = 0.5, TRIMS = [0, 1, 2, 3.2]; // m that a house may reach into the next one: in a town they stand wall to wall
+		const { x, z, ux, uz } = best;
+		let under, free, foot, head, why, long, deep;
+		// Our lanes are wider than the narrowest real ones: a house that stands in one is built a little smaller.
+		for (const trim of TRIMS) {
+			[long, deep] = [best.long - trim, best.deep - trim];
+			if (trim && Math.min(long, deep) < 3.4) break;
+			under = []; free = true; foot = Infinity; head = -Infinity;
+			for (let a = -long / 2 - 1; a <= long / 2 + 1 && free; a += 1) for (let b = -deep / 2 - 1; b <= deep / 2 + 1; b += 1) {
+				const i = postAt(x + a * ux - b * uz, z + a * uz + b * ux), wall = Math.abs(a) < long / 2 - CLOSE && Math.abs(b) < deep / 2 - CLOSE;
+				why = clearOf[i] < 0.8 ? 'road' : tarEdge[i] < (H.kerb ?? 3) ? 'tarmac' : shore[i] < 8 ? 'water' : taken[i] && wall ? 'house' : null;
+				if (why) { free = false; break; }
+				if (wall) under.push(i);
+				foot = Math.min(foot, height[i]); head = Math.max(head, height[i]);
+			}
+			if (free || why === 'water') break;
 		}
+		if (!free) left[why]++;
+		if (free && head - foot > STEEP) left.steep++;
 		if (!free || head - foot > STEEP) continue;
 		for (const i of under) taken[i] = 1;
 		// The front is the side nearest a road.
@@ -364,7 +408,9 @@ if (place.houses) {
 		const roll = noise(x * 1.7, z * 1.3, seed + 60) * 0.5 + 0.5, shop = least < (H.shops ?? 14) + 4.5 && face > 3.5 && back < 26;
 		let tar = 99;
 		for (let out = 1; out < 22; out += 2) tar = Math.min(tar, tarEdge[postAt(x + nx * (back / 2 + out), z + nz * (back / 2 + out))]);
-		const floors = face > 9 && back > 7 && roll > (tar < 9 ? 0.45 : 0.86) ? (F && tar < 9 && z > F.from && z < F.to ? 2 + Math.floor(hash(Math.round(x), Math.round(z), seed + 80) ** 2 * ((F.tall ?? 2) - 1)) : 2) : 1;
+		// "flats": { share of the bigger houses that are blocks of flats, tall: their most floors }.
+		const flat = H.flats && face > 9 && back > 8 && face < 45 && hash(Math.round(x), Math.round(z), seed + 81) < H.flats.share;
+		const floors = flat ? 3 + Math.floor(hash(Math.round(x), Math.round(z), seed + 82) * (H.flats.tall - 2)) : face > 9 && back > 7 && roll > (tar < 9 ? 0.45 : 0.86) ? (F && tar < 9 && z > F.from && z < F.to ? 2 + Math.floor(hash(Math.round(x), Math.round(z), seed + 80) ** 2 * ((F.tall ?? 2) - 1)) : 2) : 1;
 		houses.push([r2(x), r2(z), Math.round(Math.atan2(nx, nz) * 1000) / 1000, r2(face), r2(back), floors, shop && (tar < 9 || roll > 0.6) ? 1 : 0]);
 	}
 	// The yard round a house is swept: bare earth, nothing grows against the wall.
@@ -379,7 +425,7 @@ if (place.houses) {
 			if (clearOf[i] > 1 && d < 2 + 2.5 * noise(a / 5, b / 5, seed + 61)) setGround(i, DUST, soilB === HARD ? GRAVEL : soilB, 0.25 + 0.3 * noise(a / 7, b / 7, seed + 62));
 		}
 	}
-	log(`${houses.length} houses, ${more.length} plots along the streets`);
+	log(`${houses.length} houses, ${more.length} plots along the streets; left out for ${JSON.stringify(left)}`);
 }
 log(`trail ${main.length} m, ${shortcuts.length} shortcuts, deepest cut or fill ${deepest.toFixed(1)} m`);
 
@@ -458,10 +504,22 @@ const whole = [];
 for (const r of roads) if (r.spec.kind) {
 	// A road that leaves the place and comes back is two roads here.
 	let part = [];
+	const runs = mark => {
+		const found = [];
+		r.points.forEach((p, i) => { if (!p[mark] || !inside(p.x, p.z)) return; if (!i || !r.points[i - 1][mark]) found.push([]); found[found.length - 1].push([r2(p.x), r2(p.y), r2(p.z)]); });
+		return found.filter(run => run.length > 1);
+	};
+	const decks = runs('deck'), walls = runs('steep');
 	for (const p of [...r.points, null]) {
 		if (p && inside(p.x, p.z)) part.push([r2(p.x), r2(p.z)]);
-		else { if (part.length > 1) whole.push({ kind: r.spec.kind, points: part }); part = []; }
+		else { if (part.length > 1) whole.push({ kind: r.spec.kind, ...(DUAL && r.spec === ROADS.trunk ? { lanes: DUAL.lanes, gap: DUAL.gap, ...(decks.length ? { decks, walls } : {}), ...(place.strip.footbridges ? { footbridges: place.strip.footbridges.map(z => r.points.reduce((a, b) => Math.abs(a.z - z) < Math.abs(b.z - z) ? a : b)).map(p => [r2(p.x), r2(p.z)]) } : {}) } : {}), points: part }); part = []; }
 	}
+}
+// Small roads that traffic leaves alone: loops that nobody gets out of. Told by a place on each.
+for (const [x, z] of place.tracks || []) {
+	const away = r => Math.min(...r.points.map(p => Math.hypot(p[0] - x, p[1] - z)));
+	const near = whole.filter(r => r.kind === 'tertiary' || r.kind === 'unclassified').reduce((a, b) => away(a) < away(b) ? a : b);
+	if (away(near) < 6) near.kind = 'track';
 }
 if (place.traffic) {
 	const { settle, clearEnds, gather } = require('./lonely.js');

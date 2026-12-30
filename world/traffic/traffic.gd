@@ -21,7 +21,10 @@ const THINK: float = 0.1 ## s between a driver's looks at the road
 const CUT_SEEN: float = 150.0 ## m before such a crossing at which it is looked at
 const LET_ACROSS: float = 15.0 ## s after which the highway lets somebody across
 const CUT_BACK: float = 7.0 ## m a side road waits short of the middle of the highway lane it crosses
-const CUT_CLEAR: float = 4.0 ## m short of such a crossing at which somebody waits who may not stand on it
+const SQUEEZE: float = 0.4 ## m over the middle of a road that others can get past
+const SPARE: float = 2.0 ## m more than their length that somebody needs to wait between two junctions: they stop a little early
+const BEEN: int = 12 ## lanes that somebody remembers having driven, and keeps out of
+const DEADLOCK: float = 8.0 ## s that two have stood before one of them gives up its turn
 const STOP_BACK: float = 3.5 ## m a driver waits short of a junction, clear of anyone swinging through it
 const NEAR: float = 90.0 ## m from anybody within which a vehicle moves often
 const NEAR_STEP: float = 0.016 ## s between its moves; one with a body moves every step
@@ -38,6 +41,7 @@ const DENSITY: Dictionary = {&"trunk": 16.0, &"tertiary": 6.0, &"unclassified": 
 const SPAWN_PASSING: float = 300.0 ## m from somebody overtaking within which nobody starts towards him
 const SPAWN_EVERY: float = 20.0 ## m between the places a vehicle may start from
 const CRAB: float = 0.65 ## m sideways per m forward, at most
+const CHANGES: float = 1.6 ## m/s sideways while changing lanes
 const HEARS: float = 48.0 ## m at which a siren behind or ahead is heard, and room is made for it
 const ASIDE: float = 0.75 ## m to the left of where it drives
 const CREEPS: float = 4.0 ## m/s meanwhile
@@ -59,6 +63,9 @@ const BODA_LET_BY: float = 35.0 ## m behind within which something faster is let
 const PATIENCE: float = 8.0 ## s a driver in a town waits before looking for another way
 const LEANS: float = 1.5 ## m/s between a vehicle and who touches it from behind below which that is no new knock
 const TOUCHED: float = 0.5 ## s after the last touch at which the next is a new one
+const LIES: float = 20.0 ## s after which somebody knocked over picks the boda up and rides on
+const WALKS: float = 0.6 ## m/s at which it is walked clear of who stands against it
+const WALKS_MOST: float = 1.8 ## m from where it fell
 const KNOCK: float = 2.5 ## m/s of difference at which a bike knocks a boda over
 
 ## How full the roads are, for the player to choose: times DENSITY.
@@ -364,6 +371,7 @@ func step(dt: float) -> void:
 	for v: TrafficVehicle in gone:
 		remove(v)
 	_touching_bikes()
+	_up_again(dt)
 	step_usec = Time.get_ticks_usec() - started
 
 
@@ -587,6 +595,11 @@ func spawn(kind_id: StringName, lane_id: int, s: float, speed: float = -1.0) -> 
 		# From the tractor to the tail: the trailer runs from a little ahead of its hitch.
 		v.back = v.fifth.z + v.trailer.length - OVER_HITCH
 	v.id = -1
+	# Heavy ones and bodas keep to the outermost lane, or the one next to it.
+	while lane.rank > (0 if kind.group == &"boda" else 1 if kind.accel < TrafficOvertaking.LIVELY or v.trailer != null else lane.rank):
+		s *= net.lanes[lane.outer].length / lane.length
+		lane_id = lane.outer
+		lane = net.lanes[lane_id]
 	v.route = PackedInt32Array([lane_id])
 	v.s = s
 	v.speed = speed if speed >= 0.0 else TrafficDriver.wanted(kind, lane.kind, lane.radius_at(s), lane.grade_at(s)) \
@@ -605,6 +618,9 @@ func spawn(kind_id: StringName, lane_id: int, s: float, speed: float = -1.0) -> 
 		for other: TrafficVehicle in vehicles:
 			# On a busy road those coming the other way have their own lane and take no room in this one.
 			var apart: float = 4.0 if busy and other.forward().dot(v.forward()) < -0.5 else room
+			# In the lane beside this one there is only the vehicle itself to keep clear of.
+			if lane.rank >= 0 and absf((other.position - v.position).dot(v.basis.x)) > 2.6:
+				apart = 1.0
 			if other.position.distance_to(v.position) < apart + other.back + v.front:
 				return null
 			# Nor in the way of somebody who is out on this side to overtake.
@@ -697,6 +713,7 @@ func remove(v: TrafficVehicle) -> void:
 	if v.twin >= 0:
 		_occupants[v.twin].erase(v)
 		v.twin = -1
+	out_of_the_old(v)
 	for connector: int in v.holds:
 		_release(v, connector)
 	v.holds.clear()
@@ -939,7 +956,9 @@ func _think(v: TrafficVehicle, since: float) -> void:
 		v.yields = false
 		if v.passing_left <= 0.0 and not v.swerving:
 			v.lateral_target = v.home
-	if not v.over:
+	if lane.rank >= 0:
+		overtaking.choose_lane(self, v, wanted, since)
+	elif not v.over:
 		overtaking.consider(self, v, wanted, since)
 	a = minf(a, _junctions(v, wanted, look))
 	a = minf(a, _crossings(v, wanted, since))
@@ -1085,6 +1104,9 @@ func _span(v: TrafficVehicle, lane_id: int) -> Array:
 		var from: float = (lane.length - v.s - maxf(v.passing_left, 0.0) - v.front) * scale
 		var to: float = (lane.length - v.s + v.back) * scale
 		return [from, to, 2.0 * lane.offset - v.lateral, v.kind.width, 0.0]
+	if lane_id == v.leaving:
+		var on: float = v.s * net.lanes[lane_id].length / net.lanes[v.route[0]].length
+		return [on - v.back, on + v.front, v.lateral + v.leaving_by, v.size.x, v.speed]
 	var s: float = v.s
 	if lane_id != v.route[0]:
 		var index: int = v.past.find(lane_id)
@@ -1147,7 +1169,7 @@ func _clear_of_cuts(v: TrafficVehicle, approach: RoadNet.Lane, room: float) -> f
 		return back
 	for cut: RoadNet.Cut in approach.cuts:
 		var left: float = approach.length - cut.s # m of lane past it
-		var wants: float = left + CUT_CLEAR - STOP_BACK
+		var wants: float = left + cut.clear - STOP_BACK
 		if left < STOP_BACK + v.front + v.back + 2.5 and wants > back and room - STOP_BACK - wants > -0.5:
 			back = wants
 	return back
@@ -1165,6 +1187,9 @@ func _behind_one_waiting(v: TrafficVehicle) -> bool:
 ## Asks for the junction at route[k], and with it for those that follow so closely that nobody can
 ## wait between them: all of them at once or none, or two vehicles would each stand in the other's way.
 func _request(v: TrafficVehicle, k: int) -> bool:
+	v.wants = []
+	if v.down >= 0.0:
+		return false
 	var connector: RoadNet.Lane = net.lanes[v.route[k]]
 	var approach: int = v.route[k - 1]
 	var first: int = k
@@ -1176,22 +1201,35 @@ func _request(v: TrafficVehicle, k: int) -> bool:
 	var queue: Array = _queues.get_or_add(node, [])
 	# Never ahead of somebody in front in the same lane, or each would wait for the other.
 	for other: TrafficVehicle in _occupants[approach]:
-		if other != v and other.route[0] == approach and (v.route[0] != approach or other.s > v.s) \
+		if other != v and other.route[0] == approach and other.down < 0.0 and (v.route[0] != approach or other.s > v.s) \
 				and not other.holds.any(func(id: int) -> bool: return net.lanes[id].node == connector.node):
 			# A boda has come past at the line. Its turn is given up until then, or a third would wait
 			# for this one, the boda for the third, and nobody would ever drive.
 			for n: int in range(queue.size() - 1, -1, -1):
 				if queue[n][0] == v:
 					queue.remove_at(n)
+			if not net.town and v.number_at == node and other.number_at == node and other.number > v.number:
+				# And the boda goes when this one would have: with a number of its own it would keep it here.
+				other.number = v.number
+				for n: int in queue.size():
+					if queue[n][0] == other:
+						var its: Array = queue.pop_at(n)
+						its[3] = other.number
+						queue.insert(_place_in(queue, other.number), its)
+						break
 			return false
 	var mine: Array = []
 	for entry: Array in queue:
 		if entry[0] == v:
 			mine = entry
 	if mine.is_empty():
-		_asked += 1
-		mine = [v, connector.id, chain[-1].id, _asked]
-		queue.append(mine)
+		# Whoever had to let a boda go first comes back to the place it had, not behind all who came since.
+		if net.town or v.number_at != node:
+			_asked += 1
+			v.number = _asked
+			v.number_at = node
+		mine = [v, connector.id, chain[-1].id, v.number]
+		queue.insert(_place_in(queue, v.number), mine)
 	mine[1] = connector.id
 	mine[2] = chain[-1].id
 	if queue[0] != mine and (v.siren or not (queue[0][0] as TrafficVehicle).siren and _hears_siren(v)):
@@ -1205,9 +1243,13 @@ func _request(v: TrafficVehicle, k: int) -> bool:
 		return false
 	if not net.town and _player_first(v, first, _way_to(v, first)):
 		return false
+	if not net.town and chain.size() > 1 and v.route[0] == approach:
+		for link: RoadNet.Lane in chain:
+			v.wants.append(link.id)
 	for link: RoadNet.Lane in chain:
-		for entry: Array in _holds.get_or_add(link.node, []):
-			if entry[0] != v and entry[1] != link.id and link.conflicts.has(entry[1]):
+		for entry: Array in (_holds.get_or_add(link.node, []) as Array).duplicate():
+			if entry[0] != v and entry[1] != link.id and link.conflicts.has(entry[1]) and not _gives_up(entry[0], entry[1], v) \
+					and not _lets_out(entry[0], v):
 				return false
 	# First come, first served, or the highway would never let the side road in. But whoever stands in a junction
 	# already is let out of it; a town, where they look for another way instead, goes strictly by turns.
@@ -1215,17 +1257,46 @@ func _request(v: TrafficVehicle, k: int) -> bool:
 	for entry: Array in queue:
 		if inside or entry[0] == v:
 			break
-		if entry[1] != connector.id and connector.conflicts.has(entry[1]) and _room_beyond(entry[0], net.lanes[entry[2]]):
+		if entry[1] != connector.id and connector.conflicts.has(entry[1]) and _room_beyond(entry[0], net.lanes[entry[2]]) \
+				and not _is_kept(entry, node):
 			return false
 	# And at those it goes on through, whoever asked there before it.
 	for n: int in range(chain.size() if inside or net.town else 1, chain.size()):
 		for entry: Array in _queues.get(chain[n].node, []):
 			if entry[0] != v and entry[3] < mine[3] and entry[1] != chain[n].id and chain[n].conflicts.has(entry[1]) \
-					and _room_beyond(entry[0], net.lanes[entry[2]]):
+					and _room_beyond(entry[0], net.lanes[entry[2]]) and not _is_kept(entry, chain[n].node):
 				return false
+	if not inside and not net.town and _someone_waits_longer(v, chain, mine[3]):
+		return false
+	v.wants = []
+	v.number_at = -1
 	for link: RoadNet.Lane in chain:
 		_hold(v, link)
 	return true
+
+
+## Where in a queue somebody with this number belongs: behind all who asked before.
+func _place_in(queue: Array, number: int) -> int:
+	var place: int = queue.size()
+	while place > 0 and queue[place - 1][3] > number:
+		place -= 1
+	return place
+
+
+## Whether somebody who asked before has waited long for several junctions at once, one of these among them. A lorry
+## with its trailer stands in the queue of the first only: at the others one after another would drive on before it,
+## and it would never find all of them free.
+func _someone_waits_longer(v: TrafficVehicle, chain: Array[RoadNet.Lane], number: int) -> bool:
+	for other: TrafficVehicle in vehicles:
+		if other == v or other.wants.is_empty() or other.number >= number or other.standing < DEADLOCK or other.down >= 0.0:
+			continue
+		if not chain.any(func(link: RoadNet.Lane) -> bool:
+				return Array(other.wants).any(func(id: int) -> bool: return id != link.id and link.conflicts.has(id))):
+			continue
+		if _room_beyond(other, net.lanes[other.wants[-1]]) and not Array(other.wants).any(func(id: int) -> bool:
+				return _is_kept([other, id], net.lanes[id].node)):
+			return true
+	return false
 
 
 ## Metres from the front of a vehicle to where the lane at route[k] begins.
@@ -1300,14 +1371,66 @@ func _hold(v: TrafficVehicle, connector: RoadNet.Lane) -> void:
 		if queue[n][0] == v:
 			queue.remove_at(n)
 	if not v.holds.has(connector.id):
+		v.idle = 0.0 # however long it waited for this, it has yet to have the time to drive off
 		_holds.get_or_add(connector.node, []).append([v, connector.id])
 		v.holds.append(connector.id)
+
+
+## Two who stand and wait for each other: one has its turn at a junction that it cannot get to, for it stands behind
+## the one who asks, or behind somebody who waits for that one. It loses it and asks again.
+func _gives_up(other: TrafficVehicle, lane_id: int, asks: TrafficVehicle) -> bool:
+	if net.town or asks.standing < DEADLOCK or other.idle < DEADLOCK \
+			or other.down >= 0.0 or other.route[0] == lane_id or other.past.has(lane_id) or not other.holds.has(lane_id):
+		return false
+	# With it go its turns at all others that it has yet to reach: half a turn helps nobody and keeps others out.
+	for held: int in other.holds.duplicate():
+		if held != other.route[0] and not other.past.has(held):
+			other.holds.erase(held)
+			_release(other, held)
+	return true
+
+
+## Whether the next junction on somebody's way is one that the other has its turn at. Letting them across before
+## that would keep both for ever.
+func _waits_for_turn_of(waits: TrafficVehicle, other: TrafficVehicle) -> bool:
+	for id: int in waits.route.slice(1):
+		var node: int = net.lanes[id].node
+		if node >= 0:
+			return not waits.holds.has(id) and other.holds.any(func(held: int) -> bool: return net.lanes[held].node == node)
+	return false
+
+
+## Whether the one with the turn has stopped, short of it, for the very one who asks: that one stands with its nose
+## where their lanes run over one another and has to go first.
+func _lets_out(other: TrafficVehicle, asks: TrafficVehicle) -> bool:
+	if net.town or asks.standing < DEADLOCK or other.idle < DEADLOCK or other.down >= 0.0:
+		return false
+	var before: float = -other.s - other.front
+	for id: int in other.route:
+		for cut: RoadNet.Cut in net.lanes[id].cuts:
+			if cut.lane == asks.route[0] and before + cut.s > 2.5 and before + cut.s < maxf(CUT_BACK, cut.clear) + 3.0 \
+					and asks.s + asks.front > cut.there - 2.5 and asks.s - asks.back < cut.there + 2.5:
+				return true
+		before += net.lanes[id].length
+		if before > 23.0:
+			break
+	return false
+
+
+## Whether somebody who stands in a junction keeps the one who waits there with this entry of its queue from going.
+## Then the others need not wait for that one.
+func _is_kept(entry: Array, node: int) -> bool:
+	if net.town or (entry[0] as TrafficVehicle).standing < DEADLOCK:
+		return false
+	var way: RoadNet.Lane = net.lanes[entry[1]]
+	return _holds.get(node, []).any(func(held: Array) -> bool:
+		return held[0] != entry[0] and held[1] != entry[1] and (held[0] as TrafficVehicle).idle > DEADLOCK and way.conflicts.has(held[1]))
 
 
 ## Whether there is no room to wait on a lane between two junctions. In the country that depends on who asks: a
 ## lorry with its trailer would still stand in the one behind.
 func _too_short(v: TrafficVehicle, lane: RoadNet.Lane) -> bool:
-	return lane.short or not net.town and lane.length < v.front + v.back + STOP_BACK + 1.0
+	return lane.short or not net.town and lane.length < v.front + v.back + STOP_BACK + SPARE
 
 
 ## A driver in a town who has waited long at a junction takes another way through it.
@@ -1331,13 +1454,33 @@ func _think_again(v: TrafficVehicle, k: int) -> bool:
 ## Nobody enters a junction they would have to stand in.
 func _room_beyond(v: TrafficVehicle, connector: RoadNet.Lane) -> bool:
 	var out: int = connector.next[0]
+	if not net.town and net.lanes[out].length < 40.0 and not net.lanes[out].next.is_empty() and not _fits_between(v, net.lanes[out]):
+		return false
 	for other: TrafficVehicle in _occupants[out]:
 		if other == v or other.speed > 3.0:
 			continue
 		var span: Array = _span(other, out)
+		if out == other.twin and other.standing > DEADLOCK and not net.town:
+			# Pulled out and going nowhere: only where it stands is taken, not all the way it meant to go.
+			var on: RoadNet.Lane = net.lanes[other.route[0]]
+			span[0] = (on.length - other.s - other.front) * net.lanes[out].length / on.length
 		if not span.is_empty() and span[0] < v.front + v.back + 3.0:
 			return false
 	return true
+
+
+## Whether somebody can wait on a short lane between two junctions behind all who will have to wait there: those
+## on it, and those who have their turn to drive onto it, unless they have it at the next one as well.
+func _fits_between(v: TrafficVehicle, lane: RoadNet.Lane) -> bool:
+	var taken: float = 0.0
+	for other: TrafficVehicle in _occupants[lane.id]:
+		if other == v or other.down >= 0.0:
+			continue
+		var at: int = other.route.find(lane.id)
+		if at < 0 or at > 0 and not other.holds.has(other.route[at - 1]) or at + 1 < other.route.size() and other.holds.has(other.route[at + 1]):
+			continue
+		taken += other.front + other.back + 2.0
+	return taken == 0.0 or taken + v.front + v.back + STOP_BACK + SPARE < lane.length
 
 
 func _release(v: TrafficVehicle, connector: int) -> void:
@@ -1393,7 +1536,7 @@ func _cuts(v: TrafficVehicle, wanted: float) -> float:
 			var to: int = from
 			while to + 1 < lane.cuts.size() and lane.cuts[to + 1].s - lane.cuts[to].s < 16.0:
 				to += 1
-			var room: float = offset + lane.cuts[from].s - v.front - CUT_BACK
+			var room: float = offset + lane.cuts[from].s - v.front - maxf(CUT_BACK, lane.cuts[from].clear)
 			var stops: bool = room > -0.5 and room < CUT_SEEN and v.speed * v.speed / (2.0 * maxf(room, 0.5)) < v.kind.brake
 			if stops:
 				var gently: bool = v.speed * v.speed / (2.0 * maxf(room, 0.5)) < 2.4
@@ -1416,7 +1559,8 @@ func _cut_taken(v: TrafficVehicle, cut: RoadNet.Cut, seconds: float, gently: boo
 		if span.is_empty() or span[0] > cut.there + 2.5:
 			continue
 		# Somebody has waited there for long: let across by whoever can stop for it without trouble.
-		if not cut.yields and gently and other.standing > LET_ACROSS and span[1] > cut.there - CUT_BACK - 3.0:
+		if not cut.yields and gently and other.standing > LET_ACROSS and span[1] > cut.there - maxf(CUT_BACK, cut.clear) - 3.0 \
+				and not _waits_for_turn_of(other, v):
 			return true
 		if span[1] > cut.there - 2.5:
 			return true
@@ -1455,6 +1599,17 @@ func _bike_coming(crossing: RoadNet.Crossing) -> bool:
 	return false
 
 
+## How far it is to the next stage on the way of a driver who can still brake for it, INF without one.
+func _to_a_stage(v: TrafficVehicle) -> float:
+	var before: float = -v.s
+	for id: int in v.route:
+		for s: float in net.lanes[id].halts:
+			if before + s > maxf(v.speed * v.speed / 4.0, 3.0):
+				return before + s
+		before += net.lanes[id].length
+	return INF
+
+
 ## Matatus and minibuses pull in for passengers now and then.
 func _passengers(v: TrafficVehicle, wanted: float, since: float) -> float:
 	if v.stopping > 0.0:
@@ -1470,9 +1625,20 @@ func _passengers(v: TrafficVehicle, wanted: float, since: float) -> float:
 		return -v.kind.brake
 	if v.stop_at < 0.0:
 		return INF
-	if v.stop_at > maxf(35.0, v.speed * v.speed / 3.0 + 10.0) or v.passing_left > 0.0:
+	if net.lanes[v.route[0]].rank > 0 or v.leaving >= 0:
+		v.stop_at = maxf(v.stop_at, 60.0) # not before it is at the verge
+		return INF
+	var soon: float = maxf(35.0, v.speed * v.speed / 3.0 + 10.0)
+	if v.stop_at > soon or v.passing_left > 0.0:
 		return INF
 	var lane: RoadNet.Lane = net.lanes[v.route[0]]
+	var staged: bool = net.has_stages and lane.kind == &"trunk" and v.kind.group != &"boda"
+	if staged and not v.pulls_in:
+		# Where a highway has stages, nobody stops for passengers anywhere else beside it.
+		v.stop_at = minf(_to_a_stage(v), soon + 60.0)
+		if v.stop_at > soon:
+			return INF
+	v.pulls_in = false
 	# Not in a junction, on a crossing or in a bend; a little further on will do.
 	if lane.node >= 0 or v.s < 25.0 or lane.length - v.s < v.stop_at + 25.0 or lane.radius_at(v.s + v.stop_at) < 60.0 \
 			or lane.crossings.any(func(c: RoadNet.Crossing) -> bool: return absf(c.s - v.s - v.stop_at) < 25.0) \
@@ -1487,11 +1653,13 @@ func _passengers(v: TrafficVehicle, wanted: float, since: float) -> float:
 		v.stop_at = 60.0
 		return INF
 	v.signal_pull = -1
+	v.pulls_in = true
 	v.lateral_target = -1.1 if lane.kind == &"trunk" else -0.8
 	if v.kind.group == &"boda":
 		# Right off onto the shoulder: a trailer going by cuts in.
 		v.lateral_target = BODA_ASIDE.get(lane.kind, -1.1) - 0.5
-	if v.stop_at < 2.0 and v.speed < 0.6:
+	if v.speed < 0.6 and v.stop_at < (16.0 if staged else 2.0): # or behind another one at the stage
+		v.pulls_in = false
 		v.stopping = _rng.randf_range(5.0, 11.0)
 		v.stop_at = -1.0
 		return -v.kind.brake
@@ -1551,6 +1719,13 @@ func _start_passing(v: TrafficVehicle, obstacle: Array) -> void:
 	var need: float = far + v.back + 5.0
 	if v.s + need > lane.length - 4.0:
 		return
+	# Nor where a queue stands right beyond it: there would be no gap to come back into.
+	for other: TrafficVehicle in _occupants[v.route[0]]:
+		if other == v or other.speed > 3.0:
+			continue
+		var span: Array = _span(other, v.route[0])
+		if not span.is_empty() and span[1] - v.s > far + 0.5 and span[0] - v.s < need + v.front:
+			return
 	for ahead: int in range(0, int(need) + 1, 6):
 		if lane.radius_at(v.s + ahead) < 25.0:
 			return
@@ -1598,10 +1773,13 @@ func _drive(v: TrafficVehicle, dt: float) -> void:
 	v.flash = maxf(v.flash - dt, 0.0)
 	v.flash_wait -= dt
 	v.standing = v.standing + dt if v.speed < 0.2 else 0.0
+	v.idle = minf(v.idle + dt, v.standing)
 	v.odometer += ds
 	if v.stop_at > 0.0:
 		v.stop_at = maxf(v.stop_at - ds, 0.5)
-	var across: float = move_toward(v.lateral, v.lateral_target, ds * CRAB)
+	# From one lane to the next takes a couple of seconds, not the swing round something in the way.
+	var changes: bool = v.leaving >= 0 or v.settled < 3.0 and v.lateral_target == v.home and net.lanes[v.route[0]].rank >= 0
+	var across: float = move_toward(v.lateral, v.lateral_target, minf(ds * CRAB, dt * CHANGES) if changes else ds * CRAB)
 	# Whatever it has in mind, a boda never comes over into something beside it.
 	if v.kind.group != &"boda" or across <= v.lateral or not _beside(v, across):
 		v.lateral = across
@@ -1633,7 +1811,12 @@ func _drive(v: TrafficVehicle, dt: float) -> void:
 			v.speed = 0.0
 			break
 		v.s -= net.lanes[v.route[0]].length
+		out_of_the_old(v)
 		v.past.insert(0, v.route[0])
+		if net.lanes[v.route[0]].node < 0:
+			v.been.append(v.route[0])
+			if v.been.size() > BEEN:
+				v.been.remove_at(0)
 		v.route.remove_at(0)
 		_extend(v)
 	# The tail leaves lanes behind, and junctions with it.
@@ -1647,6 +1830,38 @@ func _drive(v: TrafficVehicle, dt: float) -> void:
 			break
 		covered += net.lanes[v.past[k]].length
 	_claim_other_lane(v)
+	if v.leaving >= 0 and absf(v.lateral - v.home) < 0.8:
+		out_of_the_old(v)
+
+
+## Puts a vehicle in the lane beside its own; it moves over as it drives on.
+func change_lane(v: TrafficVehicle, to: int) -> void:
+	var from: RoadNet.Lane = net.lanes[v.route[0]]
+	var inwards: bool = to == from.inner
+	out_of_the_old(v)
+	_leave_queues(v)
+	for lane_id: int in v.route:
+		if not v.past.has(lane_id):
+			_occupants[lane_id].erase(v)
+	v.s *= net.lanes[to].length / from.length
+	v.route = PackedInt32Array([to])
+	v.leaving = from.id
+	v.leaving_by = RoadNet.LANE if inwards else -RoadNet.LANE
+	v.lateral -= v.leaving_by
+	v.lateral_target = v.home
+	v.signal_pull = 1 if inwards else -1
+	v.swerving = false
+	v.settled = 0.0
+	for lane_id: int in [to, from.id]:
+		if not _occupants[lane_id].has(v):
+			_occupants[lane_id].append(v)
+	_extend(v)
+
+
+func out_of_the_old(v: TrafficVehicle) -> void:
+	if v.leaving >= 0 and not v.route.has(v.leaving) and not v.past.has(v.leaving):
+		_occupants[v.leaving].erase(v)
+	v.leaving = -1
 
 
 func _leave_lane(v: TrafficVehicle, lane_id: int) -> void:
@@ -1660,7 +1875,9 @@ func _leave_lane(v: TrafficVehicle, lane_id: int) -> void:
 
 func _claim_other_lane(v: TrafficVehicle) -> void:
 	var lane: RoadNet.Lane = net.lanes[v.route[0]]
-	var over: bool = lane.node < 0 and lane.twin >= 0 and v.lateral + v.kind.width * 0.5 > lane.offset + 0.1
+	# Whoever has stood a while with no more than a mirror over the middle lets the others squeeze by.
+	var most: float = SQUEEZE if v.standing > DEADLOCK and not net.town else 0.1
+	var over: bool = lane.node < 0 and lane.twin >= 0 and v.lateral + v.kind.width * 0.5 > lane.offset + most
 	var want: int = lane.twin if over else -1
 	if want == v.twin:
 		return
@@ -1690,6 +1907,17 @@ func _extend(v: TrafficVehicle) -> void:
 			var highway: Array = Array(next).filter(func(id: int) -> bool: return net.lanes[net.lanes[id].next[0] if net.lanes[id].node >= 0 else id].kind == &"trunk")
 			if not highway.is_empty():
 				next = PackedInt32Array(highway)
+		if not net.town and next.size() > 1:
+			# Nobody turns off only to come straight back out: a queue would wait for each of them twice.
+			var onward: Array = Array(next).filter(func(id: int) -> bool: return not net.leads_nowhere(id))
+			if not onward.is_empty():
+				next = PackedInt32Array(onward)
+			# Nor round and round the same few side roads: once they are full, each waits for the next for ever.
+			onward = Array(next).filter(func(id: int) -> bool:
+				var to: int = net.lanes[id].next[0] if net.lanes[id].node >= 0 and not net.lanes[id].next.is_empty() else id
+				return not v.route.has(to) and not v.been.has(to))
+			if not onward.is_empty():
+				next = PackedInt32Array(onward)
 		var pick: int = next[_rng.randi_range(0, next.size() - 1)]
 		if not v.errand.is_empty():
 			pick = v.errand[0]
@@ -1731,8 +1959,16 @@ func _pose(v: TrafficVehicle) -> void:
 	# Lanes run straight between points two metres apart, over any kink in the ground. Close to a bike
 	# that would show as tyres in the road or above it.
 	if v.body != null:
-		nose.y = float(_height.call(nose))
-		tail.y = float(_height.call(tail))
+		var on_bridge: bool = net.lanes[v.route[0]].raised
+		for at: int in 2:
+			var ground: float = float(_height.call(nose if at == 0 else tail))
+			# On a bridge the ground is far below, and the lane says how high it is.
+			if on_bridge and (nose if at == 0 else tail).y > ground + 1.0:
+				continue
+			if at == 0:
+				nose.y = ground
+			else:
+				tail.y = ground
 	v.position = (nose + tail) * 0.5
 	var forward: Vector3 = (nose - tail).normalized()
 	if forward.length_squared() > 0.5:
@@ -1841,6 +2077,7 @@ func _touching_walker(v: TrafficVehicle, walker: CharacterBody3D) -> void:
 ## taken away once nobody can see it, like anything else that has stood too long.
 func knock_over(v: TrafficVehicle) -> void:
 	v.down = 0.0
+	v.fell_at = v.lateral
 	v.halt = 1000.0
 	v.speed *= 0.3
 	v.stopping = 0.0
@@ -1850,10 +2087,61 @@ func knock_over(v: TrafficVehicle) -> void:
 	v.indicator = 0
 	v.lateral_target = v.lateral
 	v.size.y = 0.55
+	# Whoever lies before a junction does not keep the others out of it.
+	for lane_id: int in v.holds.duplicate():
+		if lane_id != v.route[0] and not v.past.has(lane_id):
+			v.holds.erase(lane_id)
+			_release(v, lane_id)
+	_leave_queues(v)
 	# Made again, low, so that nothing is left standing in the air.
 	if v.body != null:
 		v.body.queue_free()
 		v.body = null
+
+
+## Whoever was knocked over gets up after a while and rides on, or they would close their lane for as long as
+## the player is about. If somebody stands against the boda, who may be waiting for just that, it is walked
+## clear of them first.
+func _up_again(dt: float) -> void:
+	for v: TrafficVehicle in vehicles:
+		if v.down < LIES or v.speed > 0.1:
+			continue
+		var against: Node3D = null
+		for bike: Node3D in _bikes:
+			var car: Car = bike as Car
+			if _car_touches(v.basis, v.position, Vector3(v.size.x, v.kind.height, v.size.z), car) if car != null \
+					else bike.global_position.distance_squared_to(v.position) < 4.0:
+				against = bike
+				break
+		if against != null:
+			_walk_clear(v, against, dt)
+			continue
+		v.down = -1.0
+		v.halt = 0.0
+		v.standing = 0.0
+		v.size.y = v.kind.height
+		if v.body != null:
+			v.body.queue_free()
+			v.body = null
+		# Drawn anew: the fallen one has other meshes.
+		if v.view != null:
+			v.view.queue_free()
+			_show(v)
+
+
+## Away from them, but neither far off the road nor over its middle.
+func _walk_clear(v: TrafficVehicle, them: Node3D, dt: float) -> void:
+	var lane: RoadNet.Lane = net.lanes[v.route[0]]
+	var right: bool = (them.global_position - v.position).dot(v.basis.x) < -0.3
+	var to: float = v.fell_at - WALKS_MOST
+	if right:
+		to = v.fell_at + WALKS_MOST
+		if lane.twin >= 0:
+			to = maxf(minf(to, lane.offset - v.kind.width * 0.5), v.lateral)
+		if _beside(v, move_toward(v.lateral, to, WALKS * dt)):
+			return
+	v.lateral = move_toward(v.lateral, to, WALKS * dt)
+	v.lateral_target = v.lateral
 
 
 static func _overlaps(basis: Basis, position: Vector3, size: Vector3, at: Vector3) -> bool:

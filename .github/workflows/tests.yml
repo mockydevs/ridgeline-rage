@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        only: ["1 2", "3 4", "5 6"]
+        only: ["1", "2", "3", "4", "5", "6"]
     steps:
       - uses: actions/checkout@v4
       # Kept between runs, so that each run does not download all the art again.

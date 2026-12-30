@@ -100,6 +100,28 @@ func test_waits_behind_a_bike_while_somebody_is_coming_the_other_way() -> void:
 	rig.close()
 
 
+## The player at the back of a queue is no breakdown: whoever pulled out round them would find no gap to come back into.
+func test_stays_behind_a_bike_that_waits_in_a_queue() -> void:
+	var rig: TrafficRig = _straight()
+	var lane: Dictionary = rig.lane_at(40.0, -2.2, Vector3.RIGHT)
+	var v: TrafficVehicle = rig.traffic.spawn(&"saloon", lane["lane"], lane["s"], 12.0)
+	rig.bike(Vector3(200.0, 0.0, -2.2))
+	var queue: Array[TrafficVehicle] = []
+	for x: float in [206.0, 214.0, 222.0]:
+		var place: Dictionary = rig.lane_at(x, -2.2, Vector3.RIGHT)
+		queue.append(rig.traffic.spawn(&"saloon", place["lane"], place["s"], 0.0))
+	var widest: float = 0.0
+	for step: int in 3000:
+		for other: TrafficVehicle in queue:
+			other.halt = 5.0 if step < 2000 else 0.0
+		rig.traffic.step(DT)
+		if step < 2000:
+			widest = maxf(widest, v.lateral)
+	check(widest < 0.6, "pulled out %.1f m beside a queue" % widest)
+	check(v.position.x > 220.0, "goes round once the queue has gone: x = %.0f" % v.position.x)
+	rig.close()
+
+
 func test_gives_way_where_the_trail_crosses() -> void:
 	var rig: TrafficRig = _straight("tertiary")
 	rig.traffic.net.add_crossings(PackedVector3Array([Vector3(200, 0, -80), Vector3(200, 0, 80)]))
