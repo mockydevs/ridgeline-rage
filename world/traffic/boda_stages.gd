@@ -310,7 +310,7 @@ static func candidates(traffic: Traffic) -> Array:
 	for n: int in net.pieces.size():
 		var piece: Dictionary = net.pieces[n]
 		var line: PackedVector2Array = RoadMarkings._even(piece["points"], 1.0)
-		var half: float = HALF_ROAD.get(piece["kind"], 3.0)
+		var half: float = RoadNet.half_of(piece, HALF_ROAD.get(piece["kind"], 3.0))
 		for i: int in range(4, line.size() - 4, 3):
 			var serves: int = -1
 			var away: float = 0.0

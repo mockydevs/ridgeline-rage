@@ -34,6 +34,7 @@ var _map: RegionMap
 var _height: Callable # of the ground, for any core
 var _solid: Dictionary = {} # Vector2i, cells of CELL -> Array of the houses that reach into them
 var _roads: Dictionary = {} # Vector2i -> Array of [a, b, half its width]
+var _highway_half: float = RoadsidePlaces.ROAD_HALF[&"trunk"] ## m, of the highway that the markets are looked for along
 var _homes: Dictionary = {} # Vector2i -> Array of RegionHouses.House
 var _taken: PackedVector3Array = [] # x, z, radius: taxi stages and trails
 var _ponds: Array = [] # [box, ring, level]
@@ -80,12 +81,12 @@ func plan(map: RegionMap, houses: Array[RegionHouses.House], stages: Array, trai
 			for y: int in range(low.y, high.y + 1):
 				(_solid.get_or_add(Vector2i(x, y), []) as Array).append(house)
 	for road: Dictionary in map.roads():
-		var half: float = RoadsidePlaces.ROAD_HALF.get(StringName(road["kind"]), 2.0)
+		var half: float = RoadNet.half_of(road, RoadsidePlaces.ROAD_HALF.get(StringName(road["kind"]), 2.0))
 		var points: Array = road["points"]
 		for n: int in points.size() - 1:
 			var a := Vector2(points[n][0], points[n][1])
 			var b := Vector2(points[n + 1][0], points[n + 1][1])
-			var box: Rect2 = Rect2(a, Vector2.ZERO).expand(b).grow(8.0)
+			var box: Rect2 = Rect2(a, Vector2.ZERO).expand(b).grow(maxf(8.0, half + 4.0))
 			for x: int in range(floori(box.position.x / CELL), floori(box.end.x / CELL) + 1):
 				for y: int in range(floori(box.position.y / CELL), floori(box.end.y / CELL) + 1):
 					(_roads.get_or_add(Vector2i(x, y), []) as Array).append([a, b, half])
@@ -102,6 +103,7 @@ func plan(map: RegionMap, houses: Array[RegionHouses.House], stages: Array, trai
 		_taken.append(Vector3(trail[n].x, trail[n].z, 6.0))
 	for road: Dictionary in map.roads():
 		if road["kind"] == "trunk" and markets.size() < _most_markets():
+			_highway_half = RoadNet.half_of(road, float(RoadsidePlaces.ROAD_HALF[&"trunk"]))
 			_markets_along(RoadNet.centre_line(road["points"]))
 	for herd: Dictionary in map.wild():
 		if herd["kind"] in HERDED:
@@ -191,7 +193,7 @@ func _row(line: PackedVector2Array, from: int, side: Vector2, wanted: int) -> bo
 		var out := Vector2(along.y, -along.x)
 		if out.dot(side) < 0.0:
 			out = -out
-		var at: Vector2 = line[n] + out * (float(RoadsidePlaces.ROAD_HALF[&"trunk"]) + BACK + _random.randf_range(-0.25, 0.35))
+		var at: Vector2 = line[n] + out * (_highway_half + BACK + _random.randf_range(-0.25, 0.35))
 		var seat: float = _seat(at, along, out)
 		if not is_nan(seat):
 			found.append(Transform3D(Basis.looking_at(Vector3(-out.x, 0.0, -out.y).rotated(Vector3.UP, _random.randf_range(-0.07, 0.07))), Vector3(at.x, seat, at.y)))
@@ -259,7 +261,7 @@ func _paths_along(road: Dictionary) -> void:
 	if not big and not (road["points"] as Array).any(func(p: Array) -> bool: return _houses_near(Vector2(p[0], p[1]), 80.0).size() >= LANE_HOUSES / 2):
 		return
 	var line: PackedVector2Array = RoadNet.centre_line(road["points"])
-	var out: float = float(RoadsidePlaces.ROAD_HALF.get(StringName(road["kind"]), 2.0)) + (1.9 if big else 0.7)
+	var out: float = RoadNet.half_of(road, float(RoadsidePlaces.ROAD_HALF.get(StringName(road["kind"]), 2.0))) + (1.9 if big else 0.7)
 	for side: float in [1.0, -1.0]:
 		var way := PackedVector3Array()
 		var lived: bool = false

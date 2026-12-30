@@ -8,6 +8,10 @@ extends RefCounted
 ## A road that also gives its "width" is a street of a town, and then all of them must: lanes sit by
 ## the width, "one" makes a street one way along its points, streets meet wherever they share a
 ## point, and junctions are as small as the streets are narrow.
+##
+## A road that gives "lanes" and a "gap" has a carriageway each way with that many lanes on either side of
+## the gap. Its lanes know their neighbours, `inner` and `outer`; a small road meets only the outermost lane
+## of the side it comes from, and nobody crosses the gap.
 
 const STEP: float = 2.0 ## m between points, about: each lane divides its length evenly
 const DEAD_END: float = 250.0 ## m: nobody turns off into a side road that ends sooner
@@ -26,6 +30,9 @@ const TRIM: float = 11.0 ## m of road given over to the junction at each road th
 const CLEAR: float = 3.6 ## m between connector middles below which two may not be used at once
 const WIDEN: float = 0.7 ## m at most that a lane moves outwards in a tight bend, as real roads do
 const CELL: float = 8.0
+const LANE: float = 3.5 ## m: a lane of a road with two carriageways
+const SHOULDER: float = 1.5 ## m of tarmac beyond its outermost lane
+const APRON: float = 6.0 ## m beyond its edge in which a small road turns off
 
 
 class Lane extends RefCounted:
@@ -39,7 +46,12 @@ class Lane extends RefCounted:
 	var offset: float ## from the road's centre line
 	var next: PackedInt32Array = PackedInt32Array()
 	var twin: int = -1 ## the lane the other way on the same piece of road
+	var rank: int = -1 ## on a road of two carriageways: 0 the outermost lane, 1 the next; -1 on other roads
+	var inner: int = -1 ## the lane beside it towards the middle, the same way
+	var outer: int = -1 ## the lane beside it towards the verge
 	var node: int = -1 ## the junction a connector crosses; -1 for a lane of a road
+	var halts: PackedFloat32Array = PackedFloat32Array() ## m along it, where a stage is
+	var raised: bool = false ## some of it is on a bridge, over the ground that others ask about
 	var closed: bool = false ## leads nowhere: nothing may be put on it, and nothing gets to it
 	var short: bool = false ## too short to wait on: whoever enters the junction before it must be able to leave the one after
 	var turnback: bool = false ## a connector round the end of a road
@@ -72,6 +84,7 @@ class Cut extends RefCounted:
 	var lane: int ## the other one
 	var there: float ## s along it
 	var yields: bool ## this one gives way
+	var clear: float = 4.0 ## m short of it at which nobody sticks out into the other lane, more the flatter they meet
 
 
 ## A place where somebody else's line, a trail for one, crosses a lane.
@@ -82,12 +95,14 @@ class Crossing extends RefCounted:
 
 
 var lanes: Array[Lane] = []
+var _blind: Dictionary = {} ## connector id -> what leads_nowhere found out
 var node_positions: PackedVector3Array = PackedVector3Array()
 var node_degrees: PackedInt32Array = PackedInt32Array()
 ## Every road piece between junctions as it is driven: {kind, points (the smoothed middle, uncut), ends}.
 var pieces: Array[Dictionary] = []
 var sharpest: float = -0.5 ## cosine of the sharpest turn at a fork that is made at all
 var town: bool = false ## streets of a town rather than roads of the country
+var has_stages: bool = false ## whether there are stages by a highway
 var _height: Callable
 var _cells: Dictionary = {} # Vector2i -> PackedInt32Array of lane id << 16 | point
 
@@ -95,7 +110,7 @@ var _cells: Dictionary = {} # Vector2i -> PackedInt32Array of lane id << 16 | po
 ## roads: [{"kind": String, "points": [[x, z], ...]}]. height: Callable(Vector3) -> float.
 func build(roads: Array, height: Callable) -> void:
 	_height = height
-	var lines: Array = [] # of [kind, PackedVector2Array, offset of its lanes, one way, half its width]
+	var lines: Array = [] # of [kind, PackedVector2Array, offset of its lanes, one way, half its width, lanes each way, gap, its bridges, where walkers cross]
 	town = roads.any(func(road: Dictionary) -> bool: return road.has("width"))
 	for road: Dictionary in roads:
 		var kind := StringName(road["kind"])
@@ -113,7 +128,8 @@ func build(roads: Array, height: Callable) -> void:
 			if line.is_empty() or line[-1].distance_to(at) > 0.05:
 				line.append(at)
 		if line.size() > 1:
-			lines.append([kind, line, (0.0 if one else width * 0.25) if town else float(OFFSETS[kind]), one, width * 0.5])
+			lines.append([kind, line, (0.0 if one else width * 0.25) if town else float(OFFSETS[kind]), one, half_of(road, width * 0.5),
+					int(road.get("lanes", 0)), float(road.get("gap", 0.0)), road.get("decks", []), road.get("footbridges", [])])
 	if town:
 		lines = _split_where_shared(lines)
 	else:
@@ -122,6 +138,11 @@ func build(roads: Array, height: Callable) -> void:
 	_index()
 	if not town:
 		_find_cuts()
+
+
+## Half the tarmac of a road with two carriageways, gap included; `other` for any other road.
+static func half_of(road: Dictionary, other: float) -> float:
+	return float(road["gap"]) * 0.5 + float(road["lanes"]) * LANE + SHOULDER if int(road.get("lanes", 0)) > 0 else other
 
 
 ## The roads without the stretches that run along a line: a race trail that follows a road for a
@@ -262,6 +283,10 @@ func _make_lanes(lines: Array) -> void:
 	room.resize(nodes.size())
 	room.fill(0.0 if town else TRIM)
 	for n: int in ends.size():
+		if lines[n][5] > 0:
+			for end: int in 2:
+				room[ends[n][end]] = maxf(room[ends[n][end]], float(lines[n][4]) + APRON)
+	for n: int in ends.size():
 		for end: int in 2:
 			node_degrees[ends[n][end]] += 1
 			if town:
@@ -277,6 +302,9 @@ func _make_lanes(lines: Array) -> void:
 		var kind: StringName = lines[n][0]
 		var centre: PackedVector2Array = _smoothed(lines[n][1])
 		pieces.append({"kind": kind, "points": centre, "ends": ends[n]})
+		if lines[n][5] > 0:
+			pieces[-1]["lanes"] = lines[n][5]
+			pieces[-1]["gap"] = lines[n][6]
 		var total: float = _length(centre)
 		var trims: Array[float] = [0.0, 0.0]
 		for end: int in 2:
@@ -285,6 +313,9 @@ func _make_lanes(lines: Array) -> void:
 		centre = _cut(centre, trims[0], total - trims[1])
 		var pair: Array[Lane] = []
 		var offset: float = lines[n][2]
+		if lines[n][5] > 0:
+			_make_carriageways(kind, centre, lines[n], ends[n], incoming, outgoing)
+			continue
 		for dir: int in 1 if lines[n][3] else 2:
 			var along: PackedVector2Array = centre.duplicate()
 			if dir == 1:
@@ -309,13 +340,37 @@ func _make_lanes(lines: Array) -> void:
 		for from: Lane in incoming[node]:
 			for to: Lane in outgoing[node]:
 				var back: bool = to.id == from.twin or outgoing[node].size() == 1 and to.point(0.0).distance_to(from.point(from.length)) > 0.5 \
-						and node_degrees[node] == 1
+						and node_degrees[node] == 1 or from.rank >= 0 and from.rank == to.rank and node_degrees[node] == 1
 				if back and node_degrees[node] > 1:
+					continue
+				if not back and (from.rank >= 0 or to.rank >= 0) and not _joins(from, to, _goes_on(from, outgoing[node], false) or _goes_on(to, incoming[node], true)):
 					continue
 				# Nobody swings a lorry back round the point of a fork: there is another way.
 				if not back and node_degrees[node] > 2 and from.heading(from.length - look).dot(to.heading(look)) < sharpest:
 					continue
 				var link: Lane = _connector(from, to, back)
+				link.node = node
+				link.next = PackedInt32Array([to.id])
+				from.next.append(link.id)
+				made.append(link)
+				from_of.append(from.id)
+		# A small road from which nobody may turn into any other, as at the wrong end of a slip road: into the nearer of
+		# two carriageways if that is not going back on oneself, else they turn round.
+		if not town and node_degrees[node] > 1:
+			for from: Lane in incoming[node]:
+				if not from.next.is_empty() or from.rank >= 0:
+					continue
+				var to: Lane = null
+				for other: Lane in outgoing[node]:
+					if other.rank == 0 and other.id != from.twin and from.heading(from.length).dot(other.heading(0.0)) > -0.2 \
+							and (to == null or from.point(from.length).distance_to(other.point(0.0)) < from.point(from.length).distance_to(to.point(0.0))):
+						to = other
+				var round_again: bool = to == null
+				if round_again:
+					if from.twin < 0:
+						continue
+					to = lanes[from.twin]
+				var link: Lane = _connector(from, to, round_again)
 				link.node = node
 				link.next = PackedInt32Array([to.id])
 				from.next.append(link.id)
@@ -335,9 +390,73 @@ func _make_lanes(lines: Array) -> void:
 			for j: int in i:
 				if made[j].closed:
 					continue
-				if made[i].next[0] == made[j].next[0] or from_of[i] == from_of[j] or _close(made[i], made[j]):
+				if made[i].next[0] == made[j].next[0] or from_of[i] == from_of[j] \
+						or not (made[i].rank >= 0 and made[j].rank >= 0) and _close(made[i], made[j]):
 					made[i].conflicts[made[j].id] = true
 					made[j].conflicts[made[i].id] = true
+
+
+## The lanes of a road with two carriageways, each beside the next.
+func _make_carriageways(kind: StringName, centre: PackedVector2Array, entry: Array, ends: Array, incoming: Array[Array],
+		outgoing: Array[Array]) -> void:
+	var count: int = entry[5]
+	var ground: Callable = _height
+	_height = RoadDecks.height_on({"lanes": entry[5], "gap": entry[6], "decks": entry[7]}, ground)
+	for dir: int in 2:
+		var along: PackedVector2Array = centre.duplicate()
+		if dir == 1:
+			along.reverse()
+		for rank: int in count:
+			var offset: float = float(entry[6]) * 0.5 + LANE * (count - rank - 0.5)
+			var lane: Lane = _add_lane(kind, _left_of(along, offset))
+			lane.offset = offset
+			lane.rank = rank
+			if rank == 0:
+				for spot: Array in entry[8]:
+					var beside: Vector2 = Vector2(spot[0], spot[1])
+					var near: int = 0
+					for n: int in lane.points.size():
+						if Vector2(lane.points[n].x, lane.points[n].z).distance_squared_to(beside) < Vector2(lane.points[near].x, lane.points[near].z).distance_squared_to(beside):
+							near = n
+					var s: float = lane.length * near / maxi(lane.points.size() - 1, 1)
+					if s > FootBridges.STAGE and lane.point(s).distance_to(Vector3(beside.x, lane.point(s).y, beside.y)) < absf(offset) + 3.0:
+						lane.halts.append(s - FootBridges.STAGE)
+						has_stages = true
+			lane.raised = not (entry[7] as Array).is_empty() and Array(lane.points).any(func(p: Vector3) -> bool: return p.y > float(ground.call(p)) + 1.0)
+			if rank > 0:
+				lane.outer = lane.id - 1
+				lanes[lane.id - 1].inner = lane.id
+			outgoing[ends[dir]].append(lane)
+			incoming[ends[1 - dir]].append(lane)
+	_height = ground
+
+
+## Whether the two carriageways that a lane belongs to go on past the junction it ends at, or began before the one
+## it starts from.
+static func _goes_on(lane: Lane, others: Array, starts: bool) -> bool:
+	var way: Vector3 = lane.heading(0.0 if starts else lane.length)
+	return lane.rank >= 0 and others.any(func(other: Lane) -> bool:
+		return other.rank >= 0 and way.dot(other.heading(other.length if starts else 0.0)) > 0.5)
+
+
+## Whether one may drive on from a lane into another where a road of two carriageways has a part in it. Where that
+## goes on, nobody turns across it, however big the other road is.
+static func _joins(from: Lane, to: Lane, goes_on: bool) -> bool:
+	if from.rank >= 0 and to.rank >= 0:
+		return from.rank == to.rank and from.heading(from.length).dot(to.heading(0.0)) > 0.5
+	if maxi(from.rank, to.rank) > 0:
+		if goes_on:
+			return false
+		# From two carriageways to an ordinary road that goes on where they end, there is a way out of every lane.
+		return from.kind == to.kind and from.heading(from.length).dot(to.heading(0.0)) > 0.8
+	if not goes_on and from.kind == to.kind and from.heading(from.length).dot(to.heading(0.0)) > 0.8:
+		return true
+	# The small road has to lie on the near side of the big one.
+	var big: Lane = from if from.rank >= 0 else to
+	var at: float = big.length if from == big else 0.0
+	var there: Vector3 = (to.point(0.0) if from == big else from.point(from.length)) - big.point(at)
+	var forward: Vector3 = big.heading(at)
+	return there.dot(Vector3(-forward.z, 0.0, forward.x)) < 0.0
 
 
 ## A one-way street that runs off the map goes on in the nearest one that comes in, as the two sides
@@ -408,6 +527,8 @@ func _connector(from: Lane, to: Lane, back: bool) -> Lane:
 		line.append(Vector2(p.x, p.z))
 	var lane: Lane = _add_lane(from.kind if to.offset >= from.offset else to.kind, line)
 	lane.offset = minf(from.offset, to.offset)
+	if from.rank >= 0 and to.rank >= 0:
+		lane.rank = from.rank
 	lane.turnback = back
 	return lane
 
@@ -576,18 +697,21 @@ func _find_cuts() -> void:
 						var there: float = j * main.step + c.distance_to(hit)
 						if side.cuts.any(func(known: Cut) -> bool: return known.lane == main.id and absf(known.s - s) < 4.0):
 							continue
-						_add_cut(side, s, main.id, there, true)
-						_add_cut(main, there, side.id, s, false)
+						var along: Vector2 = Vector2(main.points[j + 1].x, main.points[j + 1].z) - c
+						var clear: float = clampf(2.6 / maxf(absf(sin((b - a).angle_to(along))), 0.01), 4.0, 20.0)
+						_add_cut(side, s, main.id, there, true, clear)
+						_add_cut(main, there, side.id, s, false, clear)
 	for lane: Lane in lanes:
 		lane.cuts.sort_custom(func(p: Cut, q: Cut) -> bool: return p.s < q.s)
 
 
-static func _add_cut(lane: Lane, s: float, other: int, there: float, yields: bool) -> void:
+static func _add_cut(lane: Lane, s: float, other: int, there: float, yields: bool, clear: float) -> void:
 	var cut := Cut.new()
 	cut.s = s
 	cut.lane = other
 	cut.there = there
 	cut.yields = yields
+	cut.clear = clear
 	lane.cuts.append(cut)
 
 
@@ -682,10 +806,18 @@ func add_crossings(points: PackedVector3Array) -> void:
 				lane.crossings.append(crossing)
 
 
-## Whether a way over a junction leads into a short side road with nothing at its end but the way back.
+## Whether a way over a junction leads into short side roads with nothing at their end but the way back.
 func leads_nowhere(connector: int) -> bool:
 	if lanes[connector].node < 0 or lanes[connector].turnback:
 		return false
-	var out: Lane = lanes[lanes[connector].next[0]]
-	return out.kind != &"trunk" and out.length < DEAD_END and not out.next.is_empty() \
-			and Array(out.next).all(func(id: int) -> bool: return lanes[id].turnback)
+	if not _blind.has(connector):
+		_blind[connector] = _is_blind(lanes[lanes[connector].next[0]], DEAD_END)
+	return _blind[connector]
+
+
+## Whether everybody on this lane, however they turn, has to come back out within so many metres.
+func _is_blind(lane: Lane, metres: float) -> bool:
+	if lane.kind == &"trunk" or lane.length >= metres or lane.next.is_empty():
+		return false
+	return Array(lane.next).all(func(id: int) -> bool:
+		return lanes[id].turnback or lanes[id].node >= 0 and _is_blind(lanes[lanes[id].next[0]], metres - lane.length))

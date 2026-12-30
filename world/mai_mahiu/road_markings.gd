@@ -216,7 +216,10 @@ static func gather(roads: Array, height: Callable, net: RoadNet, judged: Diction
 	var mouths: Array[Dictionary] = _mouths(net)
 	var n: int = 0
 	for road: int in judged:
-		_ribbon(paint, "Road%d" % n, judged[road]["line"], judged[road], mouths, height)
+		if WideRoad.is_wide(roads[road]):
+			WideRoad.gather(paint, str(n), roads[road], judged[road]["line"], mouths, height)
+		else:
+			_ribbon(paint, "Road%d" % n, judged[road]["line"], judged[road], mouths, height)
 		n += 1
 	_bars(paint, mouths, height)
 	return paint
@@ -226,16 +229,20 @@ static func gather(roads: Array, height: Callable, net: RoadNet, judged: Diction
 static func show_paint(paint: Array) -> Node3D:
 	var root := Node3D.new()
 	root.name = "RoadMarkings"
-	var material := _material()
+	var material := _material(SHADER)
+	var wide: ShaderMaterial = null
 	for one: Array in paint:
-		(one[1] as Strips).add_to(root, one[0], material)
+		var is_wide: bool = String(one[0]).begins_with("Wide")
+		if is_wide and wide == null:
+			wide = _material(WideRoad.PAINT)
+		(one[1] as Strips).add_to(root, one[0], wide if is_wide else material)
 	return root
 
 
-static func _material() -> ShaderMaterial:
+static func _material(code: String) -> ShaderMaterial:
 	var material := ShaderMaterial.new()
 	var shader := Shader.new()
-	shader.code = SHADER
+	shader.code = code
 	material.shader = shader
 	# Before the dust and the other see-through things.
 	material.render_priority = -2
@@ -255,12 +262,12 @@ static func _material() -> ShaderMaterial:
 ## Where side roads meet the highway: {at, way (unit, from the junction out along the side road),
 ## kind, points}.
 static func _mouths(net: RoadNet) -> Array[Dictionary]:
-	var trunk_nodes: Dictionary = {}
+	var trunk_nodes: Dictionary = {} # node -> half the width of the highway
 	for piece: Dictionary in net.pieces:
 		if piece["kind"] == &"trunk":
 			for node: int in piece["ends"]:
 				if net.node_degrees[node] > 2:
-					trunk_nodes[node] = true
+					trunk_nodes[node] = RoadNet.half_of(piece, HALF_WIDTH)
 	var result: Array[Dictionary] = []
 	for piece: Dictionary in net.pieces:
 		if piece["kind"] == &"trunk":
@@ -276,7 +283,7 @@ static func _mouths(net: RoadNet) -> Array[Dictionary]:
 			var at: Vector3 = net.node_positions[node]
 			var far: Vector2 = out[mini(12, out.size() - 1)]
 			result.append({"at": Vector2(at.x, at.z), "way": (far - out[0]).normalized(), "kind": piece["kind"],
-					"points": out})
+					"points": out, "half": trunk_nodes[node]})
 	return result
 
 
@@ -425,7 +432,7 @@ static func _bars(paint: Array, mouths: Array[Dictionary], height: Callable) -> 
 		var points: PackedVector2Array = mouth["points"]
 		var tar: bool = mouth["kind"] == &"tertiary"
 		# Beyond the highway's edge line, on tarmac.
-		var back: int = 6 if tar else 5
+		var back: int = (6 if tar else 5) + ceili(float(mouth["half"]) - HALF_WIDTH)
 		if points.size() < back + 2:
 			continue
 		var at: Vector2 = points[back]

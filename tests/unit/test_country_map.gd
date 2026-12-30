@@ -93,7 +93,7 @@ func test_quick_road_or_scenic_road_to_naivasha() -> void:
 
 func test_every_leg_can_be_driven() -> void:
 	var dirt_ways: int = 0
-	for place: StringName in [&"mai_mahiu", &"mai_mahiu_town", &"longonot", &"naivasha", &"hells_gate", &"nairobi_park", &"salama_emali", &"kibwezi_tsavo", &"voi_taru", &"athi_river", &"salgaa", &"meru_nithi", &"mombasa", &"ngong_hills", &"magadi", &"kericho", &"nakuru", &"thika_karatina"]:
+	for place: StringName in [&"mai_mahiu", &"mai_mahiu_town", &"longonot", &"naivasha", &"hells_gate", &"nairobi_park", &"salama_emali", &"kibwezi_tsavo", &"voi_taru", &"athi_river", &"salgaa", &"meru_nithi", &"mombasa", &"ngong_hills", &"magadi", &"kericho", &"nakuru", &"thika_road", &"thika_karatina"]:
 		var map := RideMap.new(place)
 		tree.root.add_child(map.node)
 		var net: RoadNet = NavNet.for_map(map, null)

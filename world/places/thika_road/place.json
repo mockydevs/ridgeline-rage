@@ -1,0 +1,390 @@
+{
+	"title": "Thika superhighway",
+	"strip": {
+		"towards": [
+			0,
+			1
+		],
+		"dual": {
+			"lanes": 3,
+			"gap": 5.5
+		},
+		"swing": 0,
+		"pieces": [
+			{
+				"osm": "ruiru_juja.json",
+				"at": [
+					-1.137,
+					36.968
+				],
+				"from": -6144,
+				"to": -700,
+				"lift": 0
+			},
+			{
+				"osm": "githurai_ku.json",
+				"at": [
+					-1.196,
+					36.917
+				],
+				"from": 300,
+				"to": 6144,
+				"lift": 0
+			}
+		],
+		"rail": false,
+		"over": [
+			{
+				"z": -4175,
+				"half": 32
+			},
+			{
+				"z": -3011,
+				"half": 32
+			},
+			{
+				"z": 1530,
+				"half": 34
+			},
+			{
+				"z": 3868,
+				"half": 68
+			}
+		],
+		"footbridges": [
+			-1874,
+			485,
+			2745,
+			5158
+		]
+	},
+	"zero": 1400,
+	"regions": [
+		4,
+		12
+	],
+	"seed": 4545,
+	"traffic": 1.1,
+	"houses": {
+		"shops": 16,
+		"kerb": 1.5,
+		"flats": {
+			"share": 0.4,
+			"tall": 6
+		}
+	},
+	"ground": {
+		"soil": [
+			"grass",
+			"murram"
+		],
+		"tint": [
+			0.9,
+			0.97,
+			0.8
+		],
+		"bush": [
+			0.3,
+			0.3
+		],
+		"gully": 0.9,
+		"rough": 0.25,
+		"calm": 24,
+		"stream": 0.8,
+		"ponds": 1.4
+	},
+	"trail": {
+		"through": [
+			[
+				1562,
+				-3691
+			],
+			[
+				916,
+				-4558
+			],
+			[
+				-159,
+				-4029
+			]
+		],
+		"clear": 14,
+		"steep": 0.2,
+		"half": 1.8,
+		"down": 0.24,
+		"up": 0.2,
+		"jumps": 2,
+		"meander": 7,
+		"surface": [
+			"dust",
+			"gravel"
+		],
+		"zones": {
+			"river_farms": 0.1,
+			"coffee_edge": 0.35,
+			"quarry_side": 0.6,
+			"estate_side": 0.88
+		},
+		"on_roads": true
+	},
+	"look": {
+		"macro": [
+			[
+				1,
+				0.94,
+				0.86
+			],
+			[
+				0.9,
+				0.88,
+				0.86
+			]
+		],
+		"green_heights": [
+			5000,
+			5100
+		],
+		"sky": {
+			"top": [
+				0.2,
+				0.39,
+				0.7
+			],
+			"horizon": [
+				0.72,
+				0.75,
+				0.79
+			]
+		},
+		"haze": {
+			"colour": [
+				0.66,
+				0.68,
+				0.73
+			],
+			"begin": 1200,
+			"end": 26000
+		},
+		"sun": {
+			"towards": [
+				0.62,
+				-0.62,
+				-0.48
+			],
+			"colour": [
+				1,
+				0.91,
+				0.76
+			],
+			"energy": 1.9
+		},
+		"far": {
+			"grass": [
+				0.36,
+				0.46,
+				0.22
+			],
+			"soil": [
+				0.5,
+				0.38,
+				0.25
+			],
+			"rock": [
+				0.55,
+				0.4,
+				0.29
+			],
+			"bush": [
+				0.06,
+				0.4
+			]
+		},
+		"sward": [
+			0.42,
+			0.5,
+			0.24
+		]
+	},
+	"plants": {
+		"seed": 1884,
+		"valley_floor": {
+			"height": [
+				5000,
+				5100
+			],
+			"slope_deg": [
+				9,
+				20
+			]
+		},
+		"rock": {
+			"surfaces": [
+				"dry_rock"
+			],
+			"slope_deg": [
+				38,
+				50
+			],
+			"boulders_below_deg": 40,
+			"on_the_floor": 0.002
+		},
+		"bush": {
+			"kinds": [
+				"leleshwa_a",
+				"bush_searsia",
+				"leleshwa_b",
+				"thorn_scrub"
+			],
+			"dull": [
+				"leleshwa_a",
+				"leleshwa_b"
+			],
+			"greens": [
+				[
+					1,
+					1,
+					0.9
+				],
+				[
+					1.12,
+					1.06,
+					0.82
+				],
+				[
+					1.06,
+					0.98,
+					0.78
+				],
+				[
+					0.95,
+					0.96,
+					0.9
+				]
+			]
+		},
+		"trees": {
+			"escarpment": {
+				"grevillea": 0.09,
+				"eucalyptus_a": 0.05,
+				"banana": 0.09,
+				"eucalyptus_b": 0.04
+			},
+			"floor": {
+				"grevillea": 0.09,
+				"eucalyptus_a": 0.05,
+				"banana": 0.09,
+				"eucalyptus_b": 0.04
+			}
+		},
+		"floor_shrubs": {
+			"bush_croton": 0.25,
+			"bush_wild_olive": 0.12,
+			"napier": 0.3,
+			"bush_searsia": 0.12
+		},
+		"boulders": [
+			"boulder_b",
+			"boulder_c",
+			"boulder_d",
+			"boulder_d",
+			"boulder_e",
+			"rock_slab"
+		],
+		"grass": {
+			"green": [
+				"grass_tuft",
+				"grass_tuft",
+				"grass_straw"
+			],
+			"dry": [
+				[
+					"grass_tuft",
+					"grass_verge_a",
+					"grass_tuft"
+				],
+				[
+					"grass_tuft",
+					"grass_verge_b",
+					"grass_tuft"
+				],
+				[
+					"grass_tuft",
+					"grass_verge_a",
+					"grass_tuft"
+				]
+			],
+			"verge": [
+				"grass_tuft",
+				"grass_straw",
+				"grass_tuft"
+			],
+			"green_tint": [
+				0.7,
+				0.95,
+				0.5
+			],
+			"dry_tint": [
+				0.64,
+				0.94,
+				0.46
+			],
+			"verge_tint": [
+				0.62,
+				0.95,
+				0.42
+			]
+		}
+	},
+	"wild": [
+		{
+			"kind": "cow",
+			"at": [
+				500,
+				-2200
+			],
+			"roam": 26,
+			"count": 9
+		},
+		{
+			"kind": "goat",
+			"at": [
+				-700,
+				2000
+			],
+			"roam": 24,
+			"count": 12
+		},
+		{
+			"kind": "cow",
+			"at": [
+				900,
+				900
+			],
+			"roam": 26,
+			"count": 9
+		}
+	],
+	"alleys": 900,
+	"tracks": [
+		[
+			-395.67,
+			5012.32
+		],
+		[
+			-376.02,
+			4942.72
+		],
+		[
+			-321.43,
+			5860.05
+		],
+		[
+			-299.82,
+			5848.43
+		],
+		[
+			-472.56,
+			5011.21
+		]
+	]
+}

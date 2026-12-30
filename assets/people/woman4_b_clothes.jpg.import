@@ -3,20 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cw2vgkkda64y1"
-path="res://.godot/imported/woman4_b_clothes.jpg-24ee7f89627d366d21d7e66b71b8c430.ctex"
+path.bptc="res://.godot/imported/woman4_b_clothes.jpg-24ee7f89627d366d21d7e66b71b8c430.bptc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/people/woman4_b_clothes.jpg"
-dest_files=["res://.godot/imported/woman4_b_clothes.jpg-24ee7f89627d366d21d7e66b71b8c430.ctex"]
+dest_files=["res://.godot/imported/woman4_b_clothes.jpg-24ee7f89627d366d21d7e66b71b8c430.bptc.ctex"]
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/high_quality_mode=0
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -40,4 +41,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0
