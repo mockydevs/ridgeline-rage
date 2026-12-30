@@ -107,6 +107,54 @@ static func canopy() -> Dictionary:
 	}
 
 
+## What a tree casts from farther away: one small lump for each part of its crown where there are leaves,
+## and its trunk. Solid, so it is far cheaper than the leaves, and it still has the tree's own outline.
+static func crown_shadow(kind: StringName) -> ArrayMesh:
+	if _shadows.has(kind):
+		return _shadows[kind]
+	var info: Dictionary = scene_info(kind)
+	var mesh: Mesh = (info["meshes"] as Array[Mesh])[1]
+	var size: float = maxf(float(info["billboard"]["radius"]) * 0.36, 0.4)
+	var lumps: Dictionary = {} # cell -> [how many, sum of places, lowest, highest]
+	var bottom: float = INF
+	for index: int in mesh.get_surface_count():
+		var paint: ShaderMaterial = mesh.surface_get_material(index) as ShaderMaterial
+		if paint == null or paint == _material("solid"):
+			continue
+		for at: Vector3 in mesh.surface_get_arrays(index)[Mesh.ARRAY_VERTEX] as PackedVector3Array:
+			var cell: Vector3i = Vector3i((at / size).floor())
+			var lump: Array = lumps.get(cell, [0, Vector3.ZERO, at, at])
+			lumps[cell] = [lump[0] + 1, lump[1] + at, (lump[2] as Vector3).min(at), (lump[3] as Vector3).max(at)]
+			bottom = minf(bottom, at.y)
+	if lumps.is_empty():
+		return shadow_mesh(kind, 0.38)
+	var surface: SurfaceTool = SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for cell: Vector3i in lumps:
+		var lump: Array = lumps[cell]
+		var centre: Vector3 = lump[1] / float(lump[0])
+		var reach: Vector3 = ((lump[3] - lump[2]) * 0.5).max(Vector3.ONE * size * 0.2)
+		for side: int in 8:
+			var x: Vector3 = Vector3(reach.x if side & 1 else -reach.x, 0.0, 0.0)
+			var y: Vector3 = Vector3(0.0, reach.y if side & 2 else -reach.y, 0.0)
+			var z: Vector3 = Vector3(0.0, 0.0, reach.z if side & 4 else -reach.z)
+			var outward: bool = (x.x > 0.0) == ((y.y > 0.0) == (z.z > 0.0))
+			surface.add_vertex(centre + x)
+			surface.add_vertex(centre + (z if outward else y))
+			surface.add_vertex(centre + (y if outward else z))
+	var thick: float = float(info["height"]) * 0.014
+	var top: float = lerpf(bottom, float(info["height"]), 0.4)
+	for side: int in 3:
+		var a: Vector3 = Vector3.RIGHT.rotated(Vector3.UP, TAU * side / 3.0) * thick
+		var b: Vector3 = Vector3.RIGHT.rotated(Vector3.UP, TAU * (side + 1) / 3.0) * thick
+		surface.add_vertex(a)
+		surface.add_vertex(Vector3(0.0, top, 0.0))
+		surface.add_vertex(b)
+	var made: ArrayMesh = surface.commit()
+	_shadows[kind] = made
+	return made
+
+
 ## One square, 0 to 1 in UV, for the merged far cards.
 ## from: where the lump starts, as a share of the plant's height.
 static func shadow_mesh(kind: StringName, from: float = 0.0) -> ArrayMesh:

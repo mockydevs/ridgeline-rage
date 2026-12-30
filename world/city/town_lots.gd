@@ -14,6 +14,7 @@ const DEEP: float = 13.0 ## m a plot reaches back
 const LANDING: float = 95.0 ## m round the boats that stay open, for the market
 const POLES: float = 38.0 ## m from pole to pole
 const TREES: float = 17.0 ## m between trees along a street
+const STREET_TREES: Array[StringName] = [&"jacaranda", &"tree_round_b", &"grevillea", &"jacaranda", &"tree_round_a", &"bougainvillea"]
 enum Kind { GARDEN, UNFINISHED, KIOSKS, HEAPS, WASHING }
 
 var plots: Array[Dictionary] = [] ## kind, at, way (of the street), out (from it), wide, deep, seed
@@ -271,7 +272,7 @@ func _line_trees(street: Dictionary) -> void:
 			var at: Vector2 = point[0] + (point[1] as Vector2).orthogonal() * side * (_edge(street) + _random.randf_range(1.5, 2.4))
 			if _random.randf() > 0.62 or not _yards.is_free(at, 1.3) or _yards._in_yard(at) or _map.is_levelled(at) or _near_pole(at):
 				continue
-			var kind: StringName = [&"tree_round_a", &"tree_round_b", &"grevillea", &"tree_round_a", &"bush_croton"][_random.randi() % 5]
+			var kind: StringName = STREET_TREES[_random.randi() % STREET_TREES.size()]
 			_yards._plant(kind, at, _random.randf_range(0.55, 0.85))
 
 

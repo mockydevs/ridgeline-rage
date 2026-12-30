@@ -107,7 +107,7 @@ func set_instances(kind: StringName, transforms: Array[Transform3D], colours := 
 				node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				var proxy: MultiMesh = MultiMesh.new()
 				proxy.transform_format = MultiMesh.TRANSFORM_3D
-				proxy.mesh = PlantLibrary.shadow_mesh(kind, 0.0 if category == &"bush" else 0.38)
+				proxy.mesh = PlantLibrary.shadow_mesh(kind) if category == &"bush" else PlantLibrary.crown_shadow(kind)
 				proxy.instance_count = members.size()
 				for n: int in members.size():
 					proxy.set_instance_transform(n, multimesh.get_instance_transform(n))

@@ -43,7 +43,7 @@ CANOPY = {"bush_sand_olive": 3, "bush_croton": 3, "bush_searsia": 4, "bush_wild_
 
 
 # These get two more far crowns each, in the free tiles after the last plant.
-SHAPED = ["leleshwa_a", "leleshwa_b", "bush_sand_olive", "bush_croton", "bush_searsia", "bush_wild_olive", "climber",
+SHAPED = ["leleshwa_a", "bush_sand_olive", "bush_croton", "bush_searsia", "bush_wild_olive", "climber",
           "tree_round_a", "tree_round_b"]
 
 

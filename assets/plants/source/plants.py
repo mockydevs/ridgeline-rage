@@ -13,7 +13,7 @@ ACACIA, EUCALYPT, DEAD, SHRUB_BARK, EUPHORBIA, SUCCULENT, CACTUS, FIBRE = range(
 (C_ACACIA, C_THORN, C_LELESHWA, C_EUCALYPT, C_GREVILLEA, C_TEA, C_HEDGE, C_OAT, C_STRAW,
  C_SHORT, C_NAPIER, C_BANANA, C_FERN, C_FLOWER, C_BLOOMS, C_DENSE,
  C_OAT_PALE, C_GREY, C_LITTER, C_TWIGS, C_SAND_OLIVE, C_CROTON, C_SEARSIA, C_WILD_OLIVE, C_BROADLEAF,
- C_CLIMBER, C_VERGE, C_VERGE_THIN) = range(28)
+ C_CLIMBER, C_VERGE, C_VERGE_THIN, C_PALM, C_BANANA_TORN, C_JACARANDA, C_BOUGAINVILLEA) = range(32)
 
 
 class Plant:
@@ -704,51 +704,53 @@ def hedge(p):
 
 
 def eucalyptus(p, height):
+    """A tall pale bole, and limbs that climb steeply and carry their leaves in hanging tufts, with sky between them."""
     base = v(0, -0.2, 0)
-    top = v(p.u(-0.5, 0.5), height, p.u(-0.5, 0.5))
-    trunk = bezier(base, lerp(base, top, 0.33) + v(p.u(-0.3, 0.3), 0, p.u(-0.3, 0.3)),
-                   lerp(base, top, 0.66), top, 14)
-    r0 = 0.016 * height
-    p.tube(trunk, r0, 0.03, 10, EUCALYPT, height, swell=1.35, repeats=2, v_scale=0.3)
-    count = int(height * 1.35)
-    for k in range(count):
-        t = 0.48 + 0.51 * k / count
+    top = v(p.u(-0.6, 0.6), height * 0.93, p.u(-0.6, 0.6))
+    trunk = bezier(base, lerp(base, top, 0.33) + v(p.u(-0.5, 0.5), 0, p.u(-0.5, 0.5)),
+                   lerp(base, top, 0.66) + v(p.u(-0.5, 0.5), 0, p.u(-0.5, 0.5)), top, 14)
+    r0 = 0.0155 * height
+    p.tube(trunk, r0, 0.035, 10, EUCALYPT, height, swell=1.35, repeats=2, v_scale=0.3)
+    crown = v(0, height * 0.7, 0)
+    limbs = 10
+    for k in range(limbs):
+        t = 0.42 + 0.5 * (k + p.u(-0.25, 0.25)) / (limbs - 1)
         origin = path_at(trunk, t)[0]
         out = rotate(v(1, 0, 0), UP, k * 2.39996 + p.u(-0.4, 0.4))
-        reach = height * 0.17 * math.sin(math.pi * (0.18 + 0.72 * (1 - (t - 0.48) / 0.52))) * p.u(0.6, 1.2)
-        branch = bent(origin, norm(out + UP * p.u(0.6, 1.3)), reach, norm(out + UP * 0.2), 5, 0.14, p.r)
+        reach = height * (0.27 - 0.16 * (t - 0.42) / 0.5) * p.u(0.75, 1.2)
+        limb = bent(origin, norm(out + UP * p.u(0.5, 1.0)), reach, norm(out * 0.45 + UP), 6, 0.1, p.r)
         phase = k * 0.8
-        p.tube(branch, r0 * 0.28 * (1.15 - t), 0.012, 4, EUCALYPT, height, (0.0, 0.7), phase)
-        for n in range(17):
-            point, d = path_at(branch, p.u(0.35, 1.0))
-            point = point + p.around() * p.u(0, 0.75) + v(0, p.u(-0.35, 0.45), 0)
-            along = norm(v(0, -1, 0) + p.around() * 0.55)
-            size = p.u(0.75, 1.1)
-            p.leaf(point + v(0, 0.35, 0), along, rotate(side_of(along), along, p.u(-1.5, 1.5)), size, size * 0.8,
-                   C_EUCALYPT, norm(out * 0.7 + UP * 0.7), wind=(trunk_weight(point[1], height), 0.9, 1.0),
-                   phase=phase + n, ao=0.55 + 0.45 * t * p.u(0.7, 1.2))
-    p.flush_cards(keep=3, grow=1.7)
+        p.tube(limb, r0 * 0.42 * (1.25 - t), 0.02, 5, EUCALYPT, height, (0.0, 0.6), phase)
+        for n, along in enumerate((0.55, 0.8, 1.0)):
+            lump = height * p.u(0.043, 0.062) * (0.8 if n == 0 else 1.0)
+            aside = norm(rotate(out, UP, p.u(1.0, 1.8) * (-1) ** (n + k)))
+            centre = path_at(limb, min(along, 0.999))[0] + aside * lump * (0.9 if n < 2 else 0.1) + UP * lump * 0.2
+            clump(p, centre, lump, 17, 1.05, C_EUCALYPT, crown, height, phase + n * 1.7, hang=0.85)
+    clump(p, top + UP * height * 0.02, height * 0.05, 20, 1.0, C_EUCALYPT, crown, height, 3.0, hang=0.6)
+    p.flush_cards(keep=3, grow=1.65)
 
 
 def grevillea(p, height=12.0):
-    trunk = bent(v(0, -0.2, 0), UP, height, UP, 10, 0.05, p.r)
-    p.tube(trunk, 0.22, 0.03, 9, SHRUB_BARK, height, swell=1.3, repeats=2)
-    for k in range(30):
-        t = 0.24 + 0.74 * k / 30
-        origin = path_at(trunk, t)[0]
-        out = rotate(v(1, 0, 0), UP, k * 2.39996)
-        reach = height * 0.27 * (1.1 - t) * p.u(0.8, 1.2) + 0.5
-        branch = bent(origin, norm(out + UP * 0.5), reach, norm(out * 0.4 + UP), 5, 0.1, p.r)
+    """Silky oak: a straight stem, and side branches in uneven storeys, the lower ones longer."""
+    trunk = bent(v(0, -0.2, 0), UP, height * 0.94, UP, 10, 0.05, p.r)
+    p.tube(trunk, 0.21, 0.03, 9, SHRUB_BARK, height, swell=1.3, repeats=2)
+    crown = v(0, height * 0.58, 0)
+    count = 21
+    for k in range(count):
+        t = 0.23 + 0.74 * k / (count - 1)
+        origin = path_at(trunk, min(t, 0.999))[0]
+        out = rotate(v(1, 0, 0), UP, k * 2.39996 + p.u(-0.5, 0.5))
+        reach = height * 0.24 * (1.08 - t) ** 0.8 * p.u(0.65, 1.25) + 0.25
+        branch = bent(origin, norm(out + UP * 0.45), reach, norm(out * 0.6 + UP), 5, 0.1, p.r)
         phase = k * 0.7
-        p.tube(branch, 0.07 * (1.1 - t), 0.008, 4, SHRUB_BARK, height, (0.0, 0.7), phase)
-        for n in range(13):
-            point = path_at(branch, p.u(0.3, 1.0))[0] + p.around() * p.u(0, 0.35) + v(0, p.u(-0.2, 0.25), 0)
-            along = norm(out + p.around() * 0.9 + UP * p.u(-0.1, 0.8))
-            size = p.u(0.6, 0.9)
-            p.leaf(point - along * size * 0.4, along, rotate(side_of(along), along, p.u(-0.8, 0.8)), size, size,
-                   C_GREVILLEA, norm(out * 0.8 + UP * 0.7), wind=(trunk_weight(point[1], height), 0.9, 1.0),
-                   phase=phase + n, ao=0.55 + 0.45 * t)
-    p.flush_cards(keep=3, grow=1.7)
+        p.tube(branch, 0.065 * (1.15 - t), 0.01, 4, SHRUB_BARK, height, (0.0, 0.7), phase)
+        lump = (0.95 - 0.45 * t) * p.u(0.8, 1.15)
+        clump(p, branch[-1], lump, 22, 0.85, C_GREVILLEA, crown, height, phase)
+        if t < 0.72:
+            aside = norm(np.cross(out, UP)) * (1 if k % 2 else -1)
+            clump(p, path_at(branch, 0.55)[0] + aside * lump * 0.7, lump * 0.7, 12, 0.8, C_GREVILLEA, crown, height, phase + 2.0)
+    clump(p, trunk[-1], 0.5, 14, 0.8, C_GREVILLEA, crown, height, 1.0)
+    p.flush_cards(keep=3, grow=1.65)
 
 
 def napier(p):
@@ -796,14 +798,14 @@ def banana(p):
     height = 2.4
     for s, (offset, tall) in enumerate(((v(0, 0, 0), 2.4), (v(0.6, 0, 0.25), 1.6), (v(-0.3, 0, 0.55), 0.9))):
         stem = [offset + v(0, -0.1, 0), offset + v(0.02, tall * 0.5, 0), offset + v(0.05, tall, 0.02)]
-        p.tube(stem, 0.13 * tall / 2.4 + 0.03, 0.06, 8, FIBRE, height, repeats=2)
+        p.tube(stem, 0.13 * tall / 2.4 + 0.03, 0.06, 8, SUCCULENT, height, repeats=2)
         for n in range(10 - 2 * s):
             angle = n * 2.39996 + s
             age = n / (10 - 2 * s)
             heading = v(math.cos(angle), 0, math.sin(angle))
             frond(p, stem[-1] - v(0, 0.25 * (1 - age), 0), heading, p.u(1.6, 2.2) * (0.5 + 0.5 * tall / 2.4),
                   p.u(0.7, 0.95) * (0.55 + 0.45 * tall / 2.4), lerp(0.35, 1.45, age), lerp(1.5, 0.5, age),
-                  C_BANANA, (0.3, 0.8, 0.6), s * 3 + n, fold=0.12)
+                  C_BANANA if age > 0.7 else C_BANANA_TORN, (0.3, 0.8, 0.6), s * 3 + n, fold=0.12)
 
 
 def tree_fern(p):
@@ -820,23 +822,50 @@ def tree_fern(p):
 
 
 def palm(p, height):
-    """Coconut: a thin ringed trunk that leans and straightens, and a round head of long feathers."""
+    """Coconut: a thin ringed trunk that leans and straightens, and a round head of long feathers:
+    young ones upright, the oldest hanging down against the trunk."""
     trunk = bent(v(0, -0.2, 0), norm(v(0.34, 1, 0.1)), height, UP, 8, 0.03, p.r)
-    p.tube(trunk, 0.2, 0.12, 9, FIBRE, height, swell=1.7, repeats=2, v_scale=0.5)
+    p.tube(trunk, 0.19, 0.12, 9, FIBRE, height, swell=1.7, repeats=2, v_scale=0.5)
     crown = trunk[-1]
-    count = 30
+    count = 28
     for n in range(count):
-        angle = n * 2.39996
+        angle = n * 2.39996 + p.u(-0.2, 0.2)
         age = n / count
         heading = v(math.cos(angle), 0, math.sin(angle))
-        frond(p, crown - v(0, 0.35 * (1 - age), 0), heading, p.u(3.4, 4.2), p.u(0.62, 0.8),
-              lerp(-0.45, 1.2, age), lerp(1.1, 2.0, age), C_FERN,
-              (trunk_weight(height, height), 0.9, 0.5), n, fold=0.3)
+        frond(p, crown - v(0, 0.35 * (1 - age), 0), heading, p.u(3.5, 4.5) * (0.85 + 0.15 * age), p.u(1.15, 1.45),
+              lerp(-0.55, 1.35, age) + p.u(-0.12, 0.12), lerp(0.9, 1.7, age), C_PALM,
+              (trunk_weight(height, height), 0.9, 0.5), n, fold=0.34)
     # Nuts under the feathers.
     for n in range(7):
         angle = n * 0.9
         at = crown + v(math.cos(angle) * 0.24, -0.42 - 0.08 * (n % 2), math.sin(angle) * 0.24)
         p.tube([at + v(0, 0.13, 0), at, at - v(0, 0.13, 0)], 0.1, 0.06, 6, SUCCULENT, height)
+
+
+def jacaranda(p, height, spread):
+    """Jacaranda in flower: a short bole, a few long crooked limbs and a wide, airy, violet crown."""
+    fork = v(p.u(-0.2, 0.2), height * 0.24, p.u(-0.2, 0.2))
+    p.tube(bezier(v(0, -0.15, 0), v(0.05, height * 0.1, 0), lerp(v(0, 0, 0), fork, 0.7), fork, 6),
+           0.034 * height, 0.027 * height, 8, SHRUB_BARK, height, repeats=2, swell=1.5, cap=False)
+    crown = v(0, height * 0.55, 0)
+    limbs = 6
+    for k in range(limbs):
+        out = rotate(v(1, 0, 0), UP, 2 * math.pi * k / limbs + p.u(-0.2, 0.2))
+        steep = 1.9 if k == 0 else p.u(0.55, 1.15)
+        end = fork + norm(out + UP * steep) * math.hypot(spread, height * 0.55) * p.u(0.72, 0.95)
+        end[1] = min(end[1], height * 0.93)
+        limb = bezier(fork, lerp(fork, end, 0.3) + UP * height * p.u(-0.02, 0.08),
+                      lerp(fork, end, 0.7) + p.around() * 0.5, end, 7)
+        p.tube(limb, 0.017 * height, 0.02, 6, SHRUB_BARK, height, (0.0, 0.4), k, cap=False)
+        for n, along in enumerate((0.55, 0.75, 0.9, 1.0)):
+            origin = path_at(limb, min(along, 0.999))[0]
+            aside = norm(rotate(out, UP, (-1) ** n * p.u(0.7, 1.7)) + UP * p.u(0.2, 0.7))
+            centre = origin + aside * spread * p.u(0.12, 0.3) * (1.0 if n < 3 else 0.3)
+            p.tube([origin, lerp(origin, centre, 0.5) + UP * 0.1, centre], 0.045, 0.012, 4, SHRUB_BARK, height,
+                   (0.2, 0.5), k + n, cap=False)
+            clump(p, centre, spread * p.u(0.19, 0.27), 26, 0.85, C_JACARANDA if (k * 4 + n) % 11 != 5 else C_ACACIA, crown, height,
+                  k * 1.3 + n * 2.1)
+    p.flush_cards(keep=3, grow=1.65)
 
 
 # ------------------------------------------------------------------ catalogue
@@ -891,6 +920,8 @@ PLANTS = {
     "grass_verge_a": (grass, ((C_VERGE, C_VERGE, C_VERGE_THIN), 1.05, 0.17, 14, 0.75, 0.0), "grass", 1.0, 0.0, 40.0),
     "grass_verge_b": (grass, ((C_VERGE_THIN, C_VERGE_THIN, C_VERGE), 0.72, 0.17, 12, 0.9, 0.0), "grass", 1.0, 0.0, 40.0),
     "palm": (palm, (11.0,), "tree", 0.0, 0.2, 0.2),
+    "jacaranda": (jacaranda, (9.0, 4.8), "tree", 0.0, 0.3, 0.2),
+    "bougainvillea": (bush, (C_BOUGAINVILLEA, 2.4, 1.5, 9, 24, 0.7, 0.1), "bush", 0.3, 0.0, 1.0),
 }
 
 
