@@ -5,6 +5,8 @@ extends SceneTree
 
 const DIR: String = "res://assets/people/"
 const UNDER: float = 0.03 ## m the trousers go on above the hem
+const SKIRT: float = 0.56 ## m over the ground that a skirt ends which is a part of its own: the suit's is a mini, and somebody who sits shows all under it
+const ROOM: float = 0.012 ## m it stands further off the thighs than the mini
 const TUCKED: float = 0.022 ## m they are drawn in there, so that they stay under it when somebody sits
 
 
@@ -21,7 +23,9 @@ func _init() -> void:
 
 func _make(figure: String, path: String) -> void:
 	var model := (load(DIR + figure + ".glb") as PackedScene).instantiate() as Node3D
-	var suit := model.find_child("Clothes", true, false) as MeshInstance3D
+	var suit := model.find_child("Skirt", true, false) as MeshInstance3D # with a top of its own, which is not worn then
+	if suit == null:
+		suit = model.find_child("Clothes", true, false)
 	var state := GLTFState.new()
 	var file := GLTFDocument.new()
 	var failed: int = file.append_from_file(path, state)
@@ -51,11 +55,17 @@ func _make(figure: String, path: String) -> void:
 	var hem: float = heights[heights.size() / 50]
 	_save(arrays, figure + "_shirt")
 	arrays = suit.mesh.surface_get_arrays(0)
-	arrays[Mesh.ARRAY_INDEX] = _below(arrays, hem + UNDER)
+	arrays[Mesh.ARRAY_INDEX] = _below(arrays, INF if suit.name == &"Skirt" else hem + UNDER) # a skirt is open below: of somebody who sits its back is in sight
 	points = arrays[Mesh.ARRAY_VERTEX]
 	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
 	for n: int in points.size():
 		points[n] -= Vector3(normals[n].x, 0.0, normals[n].z) * TUCKED * smoothstep(hem - 0.005, hem + 0.035, points[n].y)
+	if suit.name == &"Skirt":
+		var low: float = Array(points).map(func(p: Vector3) -> float: return p.y).min()
+		for n: int in points.size():
+			if points[n].y < hem:
+				points[n].y = hem - (hem - points[n].y) * (hem - SKIRT) / (hem - low)
+				points[n] += Vector3(normals[n].x, 0.0, normals[n].z) * ROOM * smoothstep(hem, hem - 0.06, points[n].y)
 	arrays[Mesh.ARRAY_VERTEX] = points
 	_save(_only_used(arrays), figure + "_legs")
 	came.free()
