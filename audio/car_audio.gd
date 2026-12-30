@@ -62,11 +62,12 @@ func update(delta: float) -> void:
 		_engine(delta)
 	_tyres(speed)
 	_want(&"wind", pow(smoothstep(8.0, 45.0, speed), 1.3) * 0.45, 0.7 + speed / 100.0)
-	var horn_type: int = _car.spec.equipment[2]
-	_want(&"horn", (0.57 if horn_type == 2 else 0.8) if horn else 0.0, 1.0 if horn_type == 0 else .64)
-	if horn_type == 2:
-		_want(&"second_horn", .41 if horn else 0.0, .80)
+	_horn()
 	_apply(delta)
+
+
+func _horn() -> void:
+	_want(&"horn", 0.8 if horn else 0.0, 1.0)
 
 
 func _engine(delta: float) -> void:
@@ -140,7 +141,7 @@ func _apply(delta: float) -> void:
 
 func _loop(name: StringName) -> AudioStreamPlayer:
 	var text: String = String(name)
-	if name == &"horn" or name == &"second_horn":
+	if name == &"horn":
 		var horn_voice: AudioStreamPlayer = _player(&"Impacts")
 		horn_voice.stream = TrafficAudio._stream(&"horn")
 		return horn_voice
