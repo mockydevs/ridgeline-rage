@@ -32,6 +32,8 @@ vec3 stretched(vec3 at) {
 	float low = smoothstep(0.1, 0.4, along);
 	// Only the lower cloth is drawn in, and only as far as the legs are apart.
 	float parted = smoothstep(0.24, 0.40, length(knee_right - knee_left));
+	// One knee bent is enough: the cloth would stand out from it like a board.
+	parted = max(parted, smoothstep(0.03, 0.12, length(knee_right - knee_left - hip_right + hip_left)));
 	// Of somebody who sits, the blouse and the sleeves are over the thighs: they stay where they are.
 	parted *= smoothstep(0.7, 0.9, -down.y / sqrt(far));
 	float near = 1.0 - smoothstep(0.21, 0.25, is_out);
