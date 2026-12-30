@@ -1,0 +1,47 @@
+[gd_resource type="Resource" script_class="CarSpec" format=3]
+
+[ext_resource type="Script" path="res://car/car_spec.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"beba_240"
+display_name = "Beba 240"
+model = &"box_truck_beba"
+paint = Color(0.84, 0.86, 0.82, 1)
+mass = 9000.0
+length = 7.3
+width = 2.5
+height = 3.3
+wheelbase = 4.4
+track = 2.1
+wheel_radius = 0.52
+front_weight = 0.43
+com_height = 1.21
+clearance = 0.36
+drag_area = 5.1
+front_spring = 163000.0
+rear_spring = 211000.0
+bump_damping = 14200.0
+rebound_damping = 22200.0
+front_anti_roll = 46000.0
+rear_anti_roll = 31000.0
+travel = 0.32
+bump_stop_rate = 620000.0
+wheel_inertia = 12.0
+torque_curve = PackedVector2Array(650, 408, 1200, 850, 1700, 850, 2200, 777, 2450, 583)
+idle_rpm = 650.0
+stall_rpm = 1300.0
+redline_rpm = 2450.0
+gears = PackedFloat32Array(8.2, 5.3, 3.45, 2.37, 1.68, 1.28, 1, 0.76)
+reverse_gear = 8.5
+reverse_top_speed = 4.5
+final_drive = 5.13
+engine_inertia = 0.92
+engine_brake_torque = 179.0
+shift_time = 0.42
+drive_front = 0.0
+brake_torque = 49000.0
+brake_bias = 0.56
+handbrake_torque = 18000.0
+steer_lock_deg = 39.0
+top_speed_kmh = 113.0

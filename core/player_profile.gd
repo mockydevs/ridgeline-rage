@@ -26,6 +26,11 @@ var rival_skill: StringName = &"normal"
 var time: StringName = TimeOfDay.DAY
 ## What to travel in: MOTORBIKE, or the id of a car.
 var vehicle: StringName = MOTORBIKE
+# The truck budget is independent of bike builds. A trade returns the full
+# price, so derive the available balance from ownership instead of saving it twice.
+const TRUCK_BUDGET := 7500000
+var equipment: Dictionary[StringName, Array] = {}
+var fleet: Dictionary[StringName, int] = {} # owned truck -> interior finish
 var car_view: int = 0 ## DriveSession.View last chosen
 var traffic: StringName = &"busy" ## one of Traffic.LEVELS
 var best_run: int = 0 ## RoadPoints
@@ -81,12 +86,62 @@ func save_to(p_path: String = DEFAULT_PATH) -> bool:
 	return DirAccess.rename_absolute(temp, p_path) == OK
 
 
+func truck_balance() -> int:
+	var balance := TRUCK_BUDGET
+	for id in fleet:
+		balance -= CarSpec.PRICES[id]
+	return balance
+
+
+func change_truck(id: StringName, finish: int, parts: Array = []) -> bool:
+	if not parts.is_empty() and (not valid_parts(parts) or (parts.size() == 7 and id not in CarSpec.HAULERS)):
+		return false
+	if id not in CarSpec.TRUCKS or finish < -1 or finish >= CarSpec.FINISHES.size():
+		return false
+	var old := fleet.duplicate()
+	var prior := equipment.duplicate()
+	if finish == -1:
+		equipment.erase(id)
+		if not fleet.erase(id):
+			return false
+	else:
+		if not fleet.has(id) and truck_balance() < CarSpec.PRICES[id]:
+			return false
+		fleet[id] = finish
+		if not parts.is_empty():
+			equipment[id] = parts.duplicate()
+	if not path.is_empty() and not save_to(path):
+		fleet = old
+		equipment = prior
+		return false
+	return true
+
+
+func fit_parts(id: StringName, choices: Array) -> bool:
+	if not fleet.has(id) or not valid_parts(choices):
+		return false
+	return change_truck(id, fleet[id], choices)
+
+
+static func valid_parts(choices: Array) -> bool:
+	if choices.size() not in [5, 7]:
+		return false
+	for i in choices.size():
+		var option: Variant = choices[i]
+		if not (option is int or option is float) or not (option >= 0 and option < (CarSpec.PARTS + CarSpec.SLEEPER_PARTS)[i].size() and option == int(option)):
+			return false
+	return true
+
+
 func _to_data() -> Dictionary:
 	var saved: Dictionary = {}
 	for id: StringName in builds:
 		saved[String(id)] = builds[id].to_dict()
 	var data: Dictionary = {"version": VERSION, "selected": String(selected), "assist": assist,
 			"rider": _clean(rider, 0), "builds": saved, "names": names.to_dict()}
+	if not fleet.is_empty():
+		data["fleet"] = fleet.duplicate()
+		data["equipment"] = equipment.duplicate(true)
 	if place != &"":
 		data["place"] = String(place)
 	if trip_to != &"":
@@ -104,6 +159,19 @@ func _to_data() -> Dictionary:
 
 
 func _apply(data: Dictionary) -> void:
+	var trucks: Variant = data.get("fleet")
+	if trucks is Dictionary:
+		for id in CarSpec.TRUCKS:
+			var finish: Variant = trucks.get(String(id))
+			if (finish is int or finish is float) and finish >= 0 and finish < CarSpec.FINISHES.size() \
+					and finish == int(finish) and truck_balance() >= CarSpec.PRICES[id]:
+				fleet[id] = int(finish)
+	var kits: Variant = data.get("equipment")
+	if kits is Dictionary:
+		for id in fleet:
+			var values: Variant = kits.get(String(id))
+			if values is Array and valid_parts(values) and (values.size() == 5 or id in CarSpec.HAULERS):
+				equipment[id] = values.map(func(v: Variant) -> int: return int(v))
 	var saved: Variant = data.get("builds")
 	if saved is Dictionary:
 		# Looked up by catalog id, so junk keys cost nothing.
@@ -144,7 +212,7 @@ func _apply(data: Dictionary) -> void:
 	if hour is String and hour.length() <= MAX_TEXT and TimeOfDay.known(StringName(hour)):
 		time = StringName(hour)
 	var travel: Variant = data.get("vehicle")
-	if travel is String and travel.length() <= MAX_TEXT and CarSpec.IDS.has(StringName(travel)):
+	if travel is String and travel.length() <= MAX_TEXT and (CarSpec.IDS.has(StringName(travel)) or CarSpec.TRUCKS.has(StringName(travel))):
 		vehicle = StringName(travel)
 	var seen: Variant = data.get("car_view")
 	if (seen is float or seen is int) and seen >= 0 and seen < DriveSession.View.size() and seen == floorf(seen):

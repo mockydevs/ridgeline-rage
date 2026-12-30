@@ -34,7 +34,7 @@ def tail_cluster(m, lod, x, y, z, w=0.42):
 
 KIFARU = dict(
     z0=-3.12, z1=-0.74, half_width=1.245, roof=3.89,
-    top=[(-3.12, 3.30), (-2.8, 3.52), (-2.35, 3.74), (-1.8, 3.86), (-0.74, 3.86)],
+    top=[(-3.12, 3.81), (-2.88, 3.88), (-2.35, 3.89), (-0.74, 3.89)],
     gtop=3.08,
     belt=[(-3.12, 2.10), (-2.7, 2.14), (-0.74, 2.18)],
     sill=[(-3.12, 0.98), (-2.8, 0.92), (-0.74, 0.92)],
@@ -42,23 +42,38 @@ KIFARU = dict(
     roof_width=[(-3.12, 1.13), (-2.6, 1.17), (-0.74, 1.17)],
     windows=[(-2.84, -2.58, -1.78, -1.74)],
     arches=((-1.95, 0.52, 0.64),),
-    face_front=[(0.9, 0.05), (1.3, 0.0), (2.1, 0.03), (2.2, 0.07), (3.08, 0.30), (3.4, 0.42), (3.9, 0.85)], front_reach=0.9,
-    bow=(0.13, 0.0), end_round=(0.14, 0.07), side_round=0.13, top_round=0.26, crown=0.03, tumble=0.035, shoulder=0.14,
-    step=0.3, end_crease=0.6, cap_creases=(7, 9),
+    face_front=[(0.9, 0.05), (1.3, 0.0), (2.1, 0.03), (2.2, 0.07), (3.08, 0.19), (3.4, 0.21), (3.9, 0.24)], front_reach=0.9,
+    bow=(0.048, 0.0), end_round=(0.075, 0.06), side_round=0.075, top_round=0.065, crown=0.01, tumble=0.035, shoulder=0.105,
+    step=0.3, end_crease=0.92, cap_creases=(7, 9, 10),
+    creases={1: .65, 3: .6, 5: .68, 6: .75, 7: .75, 9: .7, 10: .91, 11: .88},
 )
 
 NYATI = dict(KIFARU,
     z0=-3.12, roof=3.80,
-    top=[(-3.12, 3.22), (-2.75, 3.50), (-2.2, 3.73), (-1.5, 3.82), (-0.74, 3.74)],
+    top=[(-3.12, 3.67), (-2.83, 3.77), (-2.2, 3.80), (-0.74, 3.80)],
     gtop=3.02,
     belt=[(-3.12, 2.02), (-2.4, 2.12), (-0.74, 2.22)],
-    width=[(-3.12, 1.10), (-2.7, 1.235), (-0.74, 1.235)],
-    roof_width=[(-3.12, 0.98), (-2.5, 1.12), (-0.74, 1.12)],
+    width=[(-3.12, 1.20), (-2.7, 1.235), (-0.74, 1.235)],
+    roof_width=[(-3.12, 1.135), (-2.5, 1.165), (-0.74, 1.165)],
     windows=[(-2.78, -2.50, -1.95, -1.70)],
-    face_front=[(0.9, 0.10), (1.4, 0.0), (2.0, 0.02), (2.2, 0.09), (3.0, 0.40), (3.3, 0.55), (3.8, 1.0)], front_reach=1.0,
-    bow=(0.26, 0.0), end_round=(0.3, 0.12), side_round=0.2, top_round=0.42, crown=0.07, tumble=0.07, shoulder=0.2,
-    end_crease=0.2, creases={1: 0.4, 3: 0.3, 5: 0.25, 6: 0.55, 7: 0.55, 9: 0.35, 10: 0.2},
+    face_front=[(0.9, 0.10), (1.4, 0.0), (2.0, 0.02), (2.2, 0.09), (3.0, 0.217), (3.3, 0.24), (3.8, 0.31)], front_reach=1.0,
+    bow=(0.064, 0.0), end_round=(0.09, 0.08), top_round=0.084, tumble=0.041,
 )
+
+
+def pressed_panels(m, b, side, z0, z1, y, accent):
+    # Folded return on the door pressing. Four cross sections follow the
+    # actual cab side, tapering both ends into the skin beside the shut lines.
+    ribs = []
+    for t, lift in [(0, 0), (.13, .019), (.85, .019), (1, 0)]:
+        z = z0 + (z1-z0)*t
+        h = y + .032*t
+        p, _ = b.hit("side", z, h, side)
+        ribs.append([(p.x + side*(.004+d), h+v, z) for v,d in
+                     ((.035,0), (.009,lift), (-.006,lift), (-.028,0))])
+    for a, end in zip(ribs, ribs[1:]):
+        for i, tag in enumerate(("paint", accent, "gunmetal")):
+            m.quad(a[i], end[i], end[i+1], a[i+1], *look(tag), out=V(side,0,0))
 
 
 def cab_style(two_tone):
@@ -96,9 +111,16 @@ def grille(b, outline, slats, alloy_top):
     if lod:
         return
     b.ridge("front", list(upper) + list(lower)[::-1] + [upper[0]], 0.05, 0.045, "gloss", sides=(1,))
+    if len(slats) == 3:
+        # Spine behind the horizontal blades and narrow radiator fins.
+        for i in range(-6, 7):
+            x = .071*i
+            p, _ = b.hit("front", x, 1.635)
+            block(b.mesh, (x, 1.635, p.z-.011), (.014, .365, .012), "gunmetal")
+    tall = len(slats) == 3
     for y, x0, x1, dip in slats:
-        b.ridge("front", [(x0, y), (x0 * 0.3, y - dip), (x1 * 0.3, y - dip), (x1, y)], 0.03, 0.028, "gunmetal", sides=(1,))
-        b.line("front", [(x0, y), (x0 * 0.3, y - dip), (x1 * 0.3, y - dip), (x1, y)], 0.009, "alloy", 0.031, sides=(1,))
+        b.ridge("front", [(x0, y), (x0 * 0.3, y - dip), (x1 * 0.3, y - dip), (x1, y)], .054 if tall else .03, .039 if tall else .028, "gunmetal", sides=(1,))
+        b.line("front", [(x0, y), (x0 * 0.3, y - dip), (x1 * 0.3, y - dip), (x1, y)], .013 if tall else .009, "alloy", .042 if tall else .031, sides=(1,))
     b.band("front", [(-0.13, alloy_top), (0.13, alloy_top)], [(-0.13, alloy_top - 0.13), (0.13, alloy_top - 0.13)], "gloss", 0.02, sides=(1,))
     b.line("front", [(-0.07, alloy_top - 0.065), (0.07, alloy_top - 0.065)], 0.03, "gunmetal", 0.022, sides=(1,))
 
@@ -129,7 +151,7 @@ def front_kifaru(m, b, lod):
 
 
 def front_nyati(m, b, lod):
-    """Nyati: a rounder nose, a smiling intake and crescent lamps."""
+    """Nyati: a stepped header, a tapered intake and crescent lamps."""
     grille(b, ([(-0.82, 1.86), (-0.4, 1.91), (0.4, 1.91), (0.82, 1.86)], [(-0.50, 1.44), (-0.3, 1.34), (0.3, 1.34), (0.50, 1.44)]),
            ((1.78, -0.68, 0.68, 0.05), (1.65, -0.60, 0.60, 0.055), (1.52, -0.52, 0.52, 0.05)), 1.72)
     if lod == 0:
@@ -223,7 +245,7 @@ def tractor(lod, spec, two_tone, index):
         for x0, x1 in ((0.85, 0.12), (-0.05, -0.8)):
             modern.wiper(b, m, x0, 2.30, x1, 2.58)
         b.line("front", [(-0.01, 2.22), (-0.01, 2.27)], 0.03, sides=(1,))
-    visor(m, b, 3.13 if not two_tone else 3.11, 0.98 if not two_tone else 0.78)
+    visor(m, b, 3.13 if not two_tone else 3.11, 1.08 if not two_tone else 1.04)
     for side in (1, -1):
         base, _ = b.hit("side", -2.86, 2.34, side)
         head = V(side * 1.47, 2.62, -2.98)
@@ -235,6 +257,28 @@ def tractor(lod, spec, two_tone, index):
         if lod == 0:
             c = head + V(0, 0.04, 0.068)
             m.quad(c + V(-0.062, -0.23, 0), c + V(0.062, -0.23, 0), c + V(0.062, 0.23, 0), c + V(-0.062, 0.23, 0), "trim", sw("chrome"), out=V(0, 0, 1))
+    # Pressed wheel lips and the cab steps are separate from the sprung wheels.
+    for side in (-1, 1):
+        edge = []
+        for n in range(13 if lod == 0 else 7):
+            angle = math.radians(11 + 158 * n / (12 if lod == 0 else 6))
+            edge.append([(side*x, .52 + r*math.sin(angle), wb_front + r*math.cos(angle))
+                         for x, r in ((1.124, .58), (1.241, .58), (1.248, .616), (1.17, .64))])
+        slab(m, edge, "gunmetal")
+        if lod == 0:
+            pressed_panels(m, b, side, -2.61, -1.68, 1.63 if two_tone else 1.51,
+                           "alloy" if two_tone else "paint")
+            # Bright edge and shadow reveal of the service compartment.
+            for y, tag in ((1.376, "gunmetal"), (1.395, "paint")):
+                p, _ = b.hit("side", -1.195, y, side)
+                block(m, (p.x+side*.009, y, -1.195), (.014, .017, .535), tag)
+            # Raised door pull and a second tread close to the front edge.
+            block(m, (side*1.228, 2.02, -1.824), (.045, .024, .154), "alloy")
+            for y in (.51, .735):
+                block(m, (side*1.117, y, -2.723), (.209, .051, .26), "gunmetal")
+                block(m, (side*1.222, y+.014, -2.723), (.016, .019, .233), "alloy")
+            for z in (-.71, -.04, .45):
+                block(m, (side*1.244, .568, z), (.015, .035, .123), "orange")
     # door: shut lines, flush handle, window surround
     if lod == 0:
         door0, door1 = (-2.66 if two_tone else -2.80), -1.62
@@ -250,6 +294,21 @@ def tractor(lod, spec, two_tone, index):
         else:
             b.line("side", [(-2.45, 3.41), (-2.0, 3.44), (-1.05, 3.49)], 0.05, "gunmetal", 0.006)
             b.line("side", [(-2.95, 1.36), (-2.6, 1.34)], 0.05, "gunmetal", 0.006)
+        # Recessed vertical corner intakes with a bright rolled lip at the edge.
+        for i in range(3):
+            y = (1.78 if two_tone else 1.49) + i*.058
+            b.line("front", [(.94, y), (1.065, y+.018)], .029, "gloss", .014)
+        b.line("front", [(.055, 2.168), (.75, 2.168), (1.07, 2.142)], .014, "gloss", .012)
+        b.line("side", [(-2.74, 1.885), (-2.50, 1.811), (-1.67, 1.811)], .018, "gunmetal", .008)
+        # Recessed sleeper locker with a flush latch, intake louvres and drip rail.
+        b.line("side", [(-1.49, 1.35), (-1.49, 1.92), (-.92, 1.92), (-.92, 1.35), (-1.49, 1.35)], .012)
+        b.line("side", [(-1.31, 1.81), (-1.12, 1.81)], .047, "gloss", .01)
+        b.line("side", [(-2.71, 3.23), (-.88, 3.23)], .025, "gunmetal", .007)
+        for i in range(5):
+            y = 2.52 + i * .062
+            b.line("side", [(-1.31, y), (-.91, y)], .029, "gloss", .006)
+        for x in (-.42, -.21, .21, .42):
+            block(m, (x, .892, -3.222), (.127, .055, .014), "gloss")
         # roof marker lamps
         for x in (-0.72, -0.36, 0.0, 0.36, 0.72):
             p, _ = b.hit("front", x, 3.42)
@@ -275,6 +334,8 @@ def tractor(lod, spec, two_tone, index):
         rings = [[(side * 1.225, lo, z), (side * 1.235, lo + 0.1, z), (side * 1.17, lo + 0.1, z), (side * 1.17, lo, z)] for z, lo, _ in prof]
         slab(m, rings, "lower")
         if lod == 0:
+            for z in (-.69, -.174, .343):
+                block(m, (side*1.245, .934, z), (.014, .021, .48), "gunmetal")
             for z in (-0.55, 0.2):
                 m.box((side * 1.249, 0.78, z), (0.006, 0.42, 0.012), *look("gloss"))
         cylinder_x(m, (side * 0.82, 0.70, -0.2), 0.34, 1.35, 18 if lod == 0 else 8, *look("alloy"), axis="z")
@@ -422,6 +483,45 @@ def flatbed(lod):
     return m
 
 
+def refrigerated(lod):
+    """Insulated cold chain trailer with a recessed condenser inside the kingpin envelope."""
+    m = Mesh()
+    front, rear = T_FRONT + .34, T_REAR - .08
+    mid, span = (front + rear) / 2, rear - front
+    m.box((0, 2.63, mid), (2.436, 2.54, span), "cargo", sw("white"))
+    m.box((0, 2.97, T_FRONT + .17), (1.64, 1.58, .34), "trim", sw("white"))
+    if lod == 2:
+        m.box((0, 1.2, -3.6), (1.2, .25, 12), "trim", sw("chassis"))
+        return m
+    trailer_gear(m, lod, 4)
+    block(m, (0, 3.32, T_FRONT), (1.41, .6, .025), "gloss")
+    for side in (-1, 1):
+        x = side * 1.225
+        for y in (1.42, 3.84):
+            block(m, (x, y, mid), (.05, .12, span), "alloy")
+        for z in (front + .055, rear - .055):
+            block(m, (x, 2.63, z), (.05, 2.36, .11), "alloy")
+        for tag, y, height in (("cyan", 1.94, .12), ("navy", 1.71, .27)):
+            m.box((side * 1.22, y, mid), (.006, height, span - .18), "cargo", modern.flat(tag))
+        if lod == 0:
+            painted_name(m, side, "LAKE FRESH", mid, 2.88, .67, "navy")
+            for i in range(12):
+                block(m, (side * 1.25, 1.42, front + .46 + .99*i), (.006, .052, .31), "orange")
+            for y in (1.62, 2.28, 2.99, 3.65):
+                block(m, (side * 1.075, y, rear + .022), (.26, .074, .044), "alloy")
+        for x in (.26, .84):
+            m.tube([(side*x, 1.43, rear+.04), (side*x, 3.84, rear+.04)], .021, 6, *look("alloy"))
+            block(m, (side*(x-.091), 1.96, rear+.061), (.21, .046, .024), "gunmetal")
+    block(m, (0, 2.63, rear+.006), (.026, 2.49, .016), "gloss")
+    if lod == 0:
+        for i in range(10):
+            block(m, (0, 3.06+i*.057, T_FRONT-.012), (1.35, .018, .022), "gunmetal")
+        block(m, (0, 2.53, T_FRONT), (1.18, .21, .03), "gunmetal")
+    return m
+
+
+
+
 def covered(lod):
     """A flat deck stacked with sacks under one canvas, roped down to the rails as it is done on the A104."""
     m = Mesh()
@@ -499,6 +599,7 @@ def modern_ease(t):
 
 
 VEHICLES = {
+    "trailer_cold": (refrigerated, trailer_meta(20500, 3.90)),
     "tractor_kifaru": (kifaru, tractor_meta(KIFARU, 3.90, "truck", 8900)),
     "tractor_nyati": (nyati, tractor_meta(NYATI, 3.82, "truck", 8600)),
     "trailer_curtain": (curtain, trailer_meta(19000, 3.90)),
@@ -535,6 +636,8 @@ def rigid_cab(m, spec, lod, index, lift=0.0):
         corners = [b.surface("front", x, yy, 0.03)[0] for x, yy in ((-0.9, 1.9 + lift), (0.9, 1.9 + lift), (0.88, 2.5 + lift), (-0.88, 2.5 + lift))]
         m.quad(*corners, "trim", sw("window"), out=V(0, 0, -1))
         return b
+    # Flat pressed header with a shallow visor above the windscreen.
+    block(m, (0, 2.657 + lift, z0 + .113), (2.16, .052, .162), "gunmetal", r=.013, lod=lod)
     screen(b, [(px, py + lift) for px, py in ((-0.98, 1.84), (0.98, 1.84), (1.0, 1.92), (0.95, 2.52), (0.88, 2.60), (-0.88, 2.60), (-0.95, 2.52), (-1.0, 1.92))])
     screen_band(b, [(px, py + lift) for px, py in ((-0.98, 1.84), (0.98, 1.84), (1.0, 1.92), (0.95, 2.52), (0.88, 2.60), (-0.88, 2.60), (-0.95, 2.52), (-1.0, 1.92))])
     grille(b, ([(-0.72, 1.62 + lift), (0.72, 1.62 + lift)], [(-0.60, 1.20 + lift), (0.60, 1.20 + lift)]),
@@ -551,6 +654,10 @@ def rigid_cab(m, spec, lod, index, lift=0.0):
     parts.plate(m, (0, by, z0 - 0.125), -1, index, False)
     for side in (1, -1):
         block(m, (side * 1.02, by - 0.20, z0 + 0.85), (0.3, 0.07, 0.34), "gunmetal", r=0.02, lod=lod)
+        if lod == 0:
+            # Keep the rain rail level above the door.
+            b.line("side", [(z0 + .26, 2.795 + lift), (spec["z1"] - .13, 2.795 + lift)],
+                   .018, "gunmetal", .005, sides=(side,))
         base, _ = b.hit("side", z0 + 0.22, 2.0 + lift, side)
         head = V(side * 1.36, 2.22 + lift, z0 + 0.08)
         for dy in (-0.26, 0.32):
@@ -558,7 +665,7 @@ def rigid_cab(m, spec, lod, index, lift=0.0):
         modern.pod(m, head, (0.16, 0.46, 0.12), "gloss", lod)
     if lod == 0:
         z1 = spec["z1"]
-        b.line("side", [(z0 + 0.34, 1.12 + lift), (z0 + 0.34, 1.80 + lift), (z0 + 0.66, 2.60 + lift), (z1 - 0.30, 2.60 + lift), (z1 - 0.30, 1.05 + lift), (z0 + 0.34, 1.12 + lift)], 0.012)
+        b.line("side", [(z0 + 0.34, 1.12 + lift), (z0 + 0.34, 1.80 + lift), (z0 + 0.55, 2.60 + lift), (z1 - 0.30, 2.60 + lift), (z1 - 0.30, 1.05 + lift), (z0 + 0.34, 1.12 + lift)], 0.012)
         b.line("side", [(z1 - 0.62, 1.68 + lift), (z1 - 0.44, 1.68 + lift)], 0.045, "gloss", 0.008)
         for x0, x1 in ((0.8, 0.12), (-0.05, -0.75)):
             modern.wiper(b, m, x0, 1.90 + lift, x1, 2.14 + lift)
@@ -575,14 +682,15 @@ def rigid_cab(m, spec, lod, index, lift=0.0):
 def day_cab(z0, z1, lift):
     return dict(
         z0=z0, z1=z1, half_width=1.18, roof=2.98 + lift, pivot=1.9 + lift,
-        top=[(z0, 2.66 + lift), (z0 + 0.4, 2.88 + lift), (z0 + 0.9, 2.98 + lift), (z1, 2.96 + lift)],
-        gtop=2.55 + lift, belt=[(z0, 1.76 + lift), (z1, 1.82 + lift)],
+        top=[(z0, 2.955 + lift), (z0 + 0.12, 2.973 + lift), (z0 + 0.42, 2.98 + lift), (z1, 2.98 + lift)],
+        gtop=2.55 + lift, belt=[(z0, 1.78 + lift), (z1, 1.80 + lift)],
         sill=[(z0, 0.88 + lift), (z0 + 0.35, 0.82 + lift), (z1, 0.82 + lift)],
-        width=[(z0, 1.12), (z0 + 0.4, 1.18), (z1, 1.175)], roof_width=[(z0, 1.07), (z0 + 0.6, 1.10), (z1, 1.09)],
-        windows=[(z0 + 0.42, z0 + 0.66, z1 - 0.44, z1 - 0.40)],
-        face_front=[(0.8 + lift, 0.04), (1.2 + lift, 0.0), (1.75 + lift, 0.03), (2.62 + lift, 0.22), (3.0 + lift, 0.55)], front_reach=0.6,
-        bow=(0.14, 0.0), end_round=(0.14, 0.07), side_round=0.12, top_round=0.24, crown=0.03, tumble=0.035, shoulder=0.13,
-        step=0.45, gap_min=0.1, end_crease=0.6, cap_creases=(7, 9),
+        width=[(z0, 1.167), (z0 + 0.2, 1.18), (z1, 1.175)], roof_width=[(z0, 1.126), (z0 + 0.24, 1.138), (z1, 1.138)],
+        windows=[(z0 + 0.42, z0 + 0.55, z1 - 0.44, z1 - 0.40)],
+        face_front=[(0.8 + lift, 0.04), (1.2 + lift, 0.0), (1.75 + lift, 0.018), (2.62 + lift, 0.137), (3.0 + lift, 0.18)], front_reach=0.6,
+        bow=(0.032, 0.0), end_round=(0.075, 0.05), side_round=0.054, top_round=0.048, crown=0.009, tumble=0.031, shoulder=0.084,
+        step=0.45, gap_min=0.1, end_crease=0.93, cap_creases=(7, 9, 10),
+        creases={1: .6, 3: .55, 5: .7, 6: .75, 7: .75, 9: .74, 10: .94, 11: .90},
     )
 
 
@@ -635,10 +743,57 @@ def painted_name(m, side, words, z, y, height, tag):
         start += 5.6 * unit
 
 
+def fleet_detail(m, b, design):
+    """Details within a few metres of the driver, fitted after the base skin."""
+    trim = ("gunmetal", "gloss", "alloy")[design]
+    # Raised intake blades and a radiator visible in the gaps.
+    for y, half in ((1.302, .598), (1.45, .63), (1.577, .656)):
+        for side in (-1, 1):
+            p, _ = b.hit("front", side*half*.5, y)
+            block(m, (side*half*.5, y, p.z-.033), (half, .026, .049), trim, pitch=.23)
+    for i in range(-7, 8):
+        x = i*.076
+        p, _ = b.hit("front", x, 1.417)
+        block(m, (x, 1.417, p.z-.009), (.013, .347, .012), "gunmetal")
+    for side in (-1, 1):
+        # Two recessed reflector bowls inside the existing headlight bezel.
+        for x, y, r in ((.758, 1.094, .054), (.902, 1.129, .062)):
+            p, n = b.hit("front", side*x, y)
+            for offset, depth, size, material in ((.017, .009, r, "gloss"), (.026, .005, r*.83, "alloy"),
+                                                   (.031, .004, r*.67, "gunmetal"), (.035, .004, r*.47, "light_front")):
+                m.tube([p + n*offset, p + n*(offset+depth)], size, 12, *look(material))
+        # Lip around the tyre, step tread and door pull.
+        edge = []
+        for i in range(13):
+            a = math.radians(12 + i*13)
+            edge.append([(side*x, .52 + r*math.sin(a), -2.2 + r*math.cos(a))
+                         for x, r in ((1.083, .567), (1.183, .567), (1.19, .608), (1.14, .624))])
+        slab(m, edge, "gunmetal")
+        for level in (.536, .674):
+            block(m, (side*1.083, level, -2.868), (.23, .038, .292), "gunmetal")
+            block(m, (side*1.198, level+.01, -2.868), (.015, .023, .266), "alloy")
+        block(m, (side*1.167, 1.679, -2.148), (.045,.023,.154), trim)
+        for dz in (-.84,.94):
+            block(m, (side*1.08, .722, .5+dz), (.056,.625,.059), "gunmetal")
+        for z in (-.43, .21, .86, 1.47):
+            block(m, (side*1.151, .666, z), (.014,.046,.126), "orange")
+        for y in (1.604, 2.202, 2.806, 3.154):
+            block(m, (side*1.108, y, 3.626), (.126,.068,.037), "alloy")
+        block(m, (side*1.16, 2.253, 3.624), (.034,1.954,.038), "gunmetal")
+        pressed_panels(m, b, side, -2.94, -2.08, 1.384, trim)
+        # Coach line below the shoulder of the door on the two higher trims.
+        if design:
+            for y, tag in ((1.54, "navy"), (1.49, "orange" if design == 1 else "cyan")):
+                p, _ = b.hit("side", -2.52, y, side)
+                block(m, (p.x+side*.009, y, -2.52), (.013, .035, .942), tag)
+
+
 def box_truck(lod, design=0):
     m = Mesh()
     name, bands, ink = HAULIERS[design]
-    rigid_cab(m, BOX_CAB, lod, 5)
+    cab = rigid_cab(m, BOX_CAB, lod, 5)
+    if lod == 0:
+        fleet_detail(m, cab, design)
     z0, z1, y0, y1 = -1.45, 3.60, 1.18, 3.30
     mid = (z0 + z1) / 2
     white = ("trim", sw("white"))
@@ -711,7 +866,7 @@ def tipper(lod):
 def rigid_meta(length, height, mass, spec, lamp_y, axles, names, duals, exhaust):
     wheels = []
     for name, z, dual in zip(names, axles, duals):
-        wheels += [dict(w, style="truck") for w in pair(name, z, 2.14 if dual else 2.10, 0.52, 0.26 if dual else 0.275, 0.34, dual)]
+        wheels += [dict(w, style="fleet" if spec is BOX_CAB else "truck") for w in pair(name, z, 2.14 if dual else 2.10, 0.52, 0.26 if dual else 0.275, 0.34, dual)]
     half = (sum(z for n, z in zip(names, axles) if n.startswith("R")) / sum(n.startswith("R") for n in names) - axles[0]) / 2
     return dict(length=length, width=2.50, height=height, wheelbase=half * 2, track=2.10, wheel_radius=0.52, mass=mass,
                 axles=list(axles), wheels=wheels, headlights=[[-0.84, lamp_y, spec["z0"]], [0.84, lamp_y, spec["z0"]]], exhaust=exhaust, glass=0.82)

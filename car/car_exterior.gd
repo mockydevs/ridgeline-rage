@@ -1,7 +1,6 @@
 class_name CarExterior
 extends RefCounted
 ## Close-up finishes for the player's Duara models. No changes to traffic or shared GLBs.
-const CloseWheel = preload("res://car/close_wheel.gd")
 const DIR := "res://assets/vehicles/surfaces/"
 const DARK := Color(0.014, 0.017, 0.022)
 const GAPS_DARK_TO := 15.0 ## m
@@ -91,9 +90,6 @@ static func attach(view: CarView, car: Car) -> void:
 	alloy.vertex_color_use_as_albedo = true
 	alloy.roughness = 0.26
 	alloy.metallic = 0.74
-	for wheel in view.wheels:
-		CloseWheel.fit(wheel as MeshInstance3D, pickup)
-		_rim(wheel, pickup, alloy)
 	_plate(body, pickup, alloy)
 
 
@@ -199,35 +195,6 @@ static func _ring(tool: SurfaceTool, center: Vector3, inner: float, outer: float
 		if inner > 0.0:
 			for point: Vector3 in [u, v, y]:
 				tool.add_vertex(point)
-
-
-static func _rim(wheel: Node3D, pickup: bool, alloy: Material) -> void:
-	var tool := SurfaceTool.new()
-	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var face := 0.14 if pickup else 0.115
-	var center := Vector3.BACK * (face + 0.009)
-	# Rotor faces and cooling perforations rotate with the hub.
-	var rotor := center - Vector3.BACK * 0.061
-	var radius := 0.199 if pickup else 0.182
-	_ring(tool, rotor, 0.048, 0.105, 0.012, Color(0.095, 0.106, 0.12))
-	_ring(tool, rotor, 0.105, radius, 0.001, SATIN, 64)
-	_ring(tool, rotor, radius, radius + 0.005, 0.0, DARK, 64)
-	for i in 18:
-		for row in 2:
-			var angle := TAU * (i + row * 0.28) / 18.0
-			var offset := Vector3.RIGHT.rotated(Vector3.BACK, angle) * (radius - 0.018 - row * 0.029)
-			_ring(tool, rotor + offset + Vector3.BACK * 0.002, 0, 0.004, 0.0, DARK, 7)
-	var hub := center + Vector3.BACK * 0.008
-	_ring(tool, hub, 0, 0.046, 0.004, DARK, 32)
-	_ring(tool, hub + Vector3.BACK * 0.005, 0.029, 0.035, 0.002, BRIGHT, 32)
-	var bolts := 6 if pickup else 5
-	for i in bolts:
-		var at := hub + Vector3.RIGHT.rotated(Vector3.BACK, TAU * i / bolts) * 0.063
-		_ring(tool, at, 0, 0.014, 0.001, DARK, 12)
-		_ring(tool, at + Vector3.BACK * 0.002, 0, 0.009, 0.002, SATIN, 6)
-	_mount(wheel, tool, alloy, "MachinedLip")
-	(wheel.get_node("MachinedLip") as MeshInstance3D).visibility_range_end = CloseWheel.RANGE
-	(wheel.get_node("MachinedLip") as Node3D).rotation.y = signf(wheel.position.x) * PI * 0.5
 
 
 static func _plate(body: MeshInstance3D, pickup: bool, material: Material) -> void:

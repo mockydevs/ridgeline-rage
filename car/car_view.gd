@@ -35,7 +35,13 @@ var _car: Car
 var _springs: BodySprings
 var _shaken: int = -1 ## the drawn frame that shake is for
 var _driven: float = 0.0 ## m
+const Equipment = preload("res://car/truck_equipment.gd")
+var equipment: Equipment
 var _model: Node3D
+var _rear_lamps := false
+var tandem: Array[Node3D] = []
+var calipers: Array[Node3D] = []
+var _caliper_rest: Array[Basis] = []
 var _rest: Array[Transform3D] = []
 var _lamps: Dictionary = {} # label -> Array of [mesh instance, surface, material when dark]
 var _levels: Dictionary = {} # label -> level shown, as VehicleView has them
@@ -43,6 +49,16 @@ var _reverse: Array[MeshInstance3D] = []
 var _daylight: OmniLight3D ## inside, for whoever looks in
 var _door: MeshInstance3D ## the driver's door, on its hinge, where the model has one
 var _grip: Vector3 ## its outer handle, in the door's own space
+
+
+static func fit_series(root: Node3D, id: StringName) -> void:
+	if id != &"simba_660":
+		return
+	var pack := load("res://assets/vehicles/simba_trim.glb") as PackedScene
+	var kit := pack.instantiate()
+	root.add_child(kit)
+	for part: MeshInstance3D in kit.find_children("*", "MeshInstance3D", true, false):
+		part.visibility_range_end = LOD_NEAR
 
 
 func build(car: Car) -> void:
@@ -59,6 +75,7 @@ func build(car: Car) -> void:
 	var model: Node3D = (load(path) as PackedScene).instantiate()
 	add_child(model)
 	_model = model
+	fit_series(model, car.spec.id)
 	wheels.clear()
 	_rest.clear()
 	_lamps = {&"light_front": [], &"light_brake": [], &"light_turn_L": [], &"light_turn_R": []}
@@ -72,6 +89,8 @@ func build(car: Car) -> void:
 		rest.origin.x -= signf(rest.origin.x) * float(HUB_IN.get(car.spec.model, 0.0))
 		wheel.transform = rest
 		_rest.append(rest)
+	if car.spec.id in CarSpec.HAULERS:
+		tandem.assign([model.get_node("Wheel_R2L"), model.get_node("Wheel_R2R")])
 	var painted: StandardMaterial3D
 	for node: Node in model.find_children("*", "MeshInstance3D", true, false):
 		var mesh := node as MeshInstance3D
@@ -89,13 +108,25 @@ func build(car: Car) -> void:
 			var label := StringName(material.resource_name if material != null else "")
 			if label == &"paint" and material is StandardMaterial3D:
 				if painted == null:
-					painted = material.duplicate() as StandardMaterial3D
-					painted.albedo_color = car.spec.paint
+					if car.spec.id in CarSpec.TRUCKS:
+						painted = CarSpec.enamel(material, car.spec.paint)
+					else:
+						painted = material.duplicate() as StandardMaterial3D
+						painted.albedo_color = car.spec.paint
 				mesh.set_surface_override_material(i, painted)
 			elif _lamps.has(label):
 				var dark: Material = VehicleView._lens(material) if car.spec.model in VehicleView.DULL_LAMPS else null
 				mesh.set_surface_override_material(i, dark)
 				_lamps[label].append([mesh, i, dark])
+	if car.spec.equipment.slice(0, 4) != [0, 0, 0, 0]:
+		equipment = Equipment.new()
+		equipment.fit(car.spec.equipment, car.spec.id in CarSpec.HAULERS, car.spec.id == &"nyati_460")
+		model.add_child(equipment)
+	for wheel in wheels + tandem:
+		preload("res://car/close_wheel.gd").fit(wheel as MeshInstance3D, car.spec.model)
+		if wheel.has_meta("caliper"):
+			calipers.append(wheel.get_meta("caliper"))
+			_caliper_rest.append(Basis.from_scale(calipers.back().scale))
 	set_people(people)
 	_reverse.clear()
 	var at: Vector3 = REVERSE_LAMP.get(car.spec.model, Vector3(car.spec.width * 0.3, 0.8, car.spec.length * 0.5))
@@ -158,6 +189,16 @@ func refresh() -> void:
 		var turned := Basis(Vector3.UP, -_car.wheel_angles[i]) * Basis(Vector3.RIGHT, -probe.spin_angle + probe.spin * lag)
 		# The wheels stay on the road while the body moves over them.
 		wheels[i].transform = steady * Transform3D(turned * _rest[i].basis, _rest[i].origin + Vector3.UP * up)
+		if i < calipers.size():
+			calipers[i].position = wheels[i].position
+			calipers[i].basis = steady.basis * Basis(Vector3.UP,signf(_rest[i].origin.x)*PI*.5-_car.wheel_angles[i]) * _caliper_rest[i]
+		if i >= 2 and not tandem.is_empty():
+			tandem[i-2].transform = wheels[i].transform.translated(steady.basis.z * 1.3)
+	if _car.trailer != null and _rear_lamps != _car.trailer.coupled:
+		if _car.trailer.coupled:
+			_link_trailer()
+		else:
+			_unlink_trailer()
 	braking = _car.braking
 	_light(&"light_front", 2 if headlamps else 0)
 	_light(&"light_brake", 2 if braking else (1 if headlamps else 0))
@@ -316,10 +357,12 @@ func _let_go() -> void:
 func set_inside(on: bool, lamps: CarLamps = null, skin: Color = Color(0.3, 0.2, 0.15),
 		body: String = "man") -> void:
 	on = on and CarCabin.has(_car.spec.model)
+	if equipment != null:
+		equipment.visible = not on
 	if on == (cabin != null):
 		return
 	for node: Node in _model.find_children("*", "MeshInstance3D", true, false):
-		if node.name == &"Body" or node == _door or String(node.name).begins_with("Body_LOD"):
+		if node.name in [&"Body", &"Simba"] or node == _door or String(node.name).begins_with("Body_LOD"):
 			(node as MeshInstance3D).visible = not on
 	if on:
 		if _kept != null and _kept_for == [lamps, skin, body]:
@@ -339,3 +382,33 @@ func set_inside(on: bool, lamps: CarLamps = null, skin: Color = Color(0.3, 0.2, 
 		_kept = cabin
 		cabin = null
 	set_people(people)
+
+
+func _link_trailer() -> void:
+	_rear_lamps = true
+	var body := _car.trailer.find_child("Body", true, false) as MeshInstance3D
+	for i in body.mesh.get_surface_count():
+		var mat := body.mesh.surface_get_material(i)
+		var label := StringName(mat.resource_name)
+		if _lamps.has(label):
+			_lamps[label].append([body, i, mat])
+			_levels.erase(label)
+		elif label == &"paint":
+			var paint := CarSpec.enamel(mat, _car.spec.paint)
+			body.set_surface_override_material(i, paint)
+	for lamp in _reverse:
+		lamp.reparent(_car.trailer, false)
+		lamp.position.z = 2.61
+
+
+func _unlink_trailer() -> void:
+	_rear_lamps = false
+	for label in _lamps:
+		var entries: Array = _lamps[label]
+		for entry: Array in entries.duplicate():
+			if _car.trailer.is_ancestor_of(entry[0]):
+				entry[0].set_surface_override_material(entry[1], entry[2])
+				entries.erase(entry)
+	for lamp in _reverse:
+		lamp.reparent(self, false)
+		lamp.position.z = _car.spec.length * 0.5

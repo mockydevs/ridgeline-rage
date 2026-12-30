@@ -283,8 +283,8 @@ func _bench() -> void:
 	# Painted sign: "motorcycle mechanic".
 	_box(Vector3(1.75, 0.3, 0.035), Vector3(-1.75, 2.14, BACK + 0.11), _mat(Color(0.05, 0.22, 0.2), 0.1, 0.6))
 	var sign_text := Label3D.new()
-	sign_text.text = "FUNDI WA PIKIPIKI"
-	sign_text.font_size = 72
+	sign_text.text = "GARAGE"
+	sign_text.font_size = 84
 	sign_text.pixel_size = 0.0023
 	sign_text.modulate = Color(0.95, 0.86, 0.6)
 	sign_text.outline_size = 0

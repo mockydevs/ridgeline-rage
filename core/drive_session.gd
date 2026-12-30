@@ -116,7 +116,14 @@ func _ready() -> void:
 
 	car = Car.new()
 	car.name = "Car"
-	car.setup(CarSpec.of(car_id))
+	var selected := CarSpec.of(car_id)
+	if profile != null and profile.fleet.has(car_id):
+		selected = selected.duplicate() as CarSpec
+		selected.cab_finish = profile.fleet[car_id]
+		selected.equipment = profile.equipment.get(car_id, [0, 0, 0, 0, 0]).duplicate()
+		if selected.equipment[4] != 0:
+			selected.paint = CarSpec.PAINTS[selected.equipment[4]]
+	car.setup(selected)
 	car.ground = map
 	car.input = player_input.car_input
 	# Traffic and the plants know a bike by this: they see, brake for and make room for the car too.
@@ -599,7 +606,7 @@ func get_in() -> void:
 	audio.running = true
 	_hud.visible = true
 	_hint.visible = false
-	_controls.text = CONTROLS
+	_controls.text = CONTROLS + ("   T trailer   B sleeper" if car.spec.id in CarSpec.HAULERS else "")
 	_parked = true
 	_stuck = 0.0
 	_rolled = 0.0
@@ -759,6 +766,11 @@ func _update_rear(delta: float) -> void:
 	_rear_in = 0.1
 	var local := car.global_transform.affine_inverse()
 	var half := Vector2(car.spec.width, car.spec.length) * 0.5
+	var semi := car.trailer
+	if semi != null and semi.coupled:
+		# Trailer origin is over the middle axle, 2.6 m ahead of the rear doors.
+		local = semi.global_transform.translated_local(Vector3(0, 0, -3.6)).affine_inverse()
+		half = Vector2(1.25, 6.2)
 	var gap := INF
 	for group in [traffic.vehicles, traffic.parked]:
 		for v: TrafficVehicle in group:
@@ -775,6 +787,14 @@ func _update_rear(delta: float) -> void:
 	if _rear.visible:
 		_rear.text = "STOP   Vehicle behind" if gap <= 0.8 else "Vehicle behind   %.1f m" % gap
 		_rear.modulate = Color("#ff7763") if gap <= 0.8 else Color("#ffda54")
+	elif semi != null and not semi.coupled:
+		var offset := car.to_local(semi.global_transform * semi.pin) - semi.fifth
+		if offset.length() < 14:
+			_rear.visible = true
+			_rear.modulate = Color("#8ae7e1")
+			_rear.text = semi.alignment_hint(offset)
+			if _rear.text.is_empty():
+				_rear.text = "Stop and press T to couple"
 
 
 ## Clip each footprint edge to the reversing corridor in car space (+Z behind).
@@ -813,7 +833,7 @@ func _show_inside(on: bool) -> void:
 ## Builds the cabin and lets the graphics card see it while the screen is still dark, so that the
 ## first look inside does not stall the drive.
 func _warm_inside() -> void:
-	if view == View.INSIDE or DisplayServer.get_name() == "headless":
+	if not CarCabin.has(car.spec.model) or view == View.INSIDE or DisplayServer.get_name() == "headless":
 		return
 	_show_inside(true)
 	for i: int in 3:
@@ -825,7 +845,7 @@ func _warm_inside() -> void:
 
 
 func _set_view(to: View) -> void:
-	view = to
+	view = View.CHASE if to == View.INSIDE and not CarCabin.has(car.spec.model) else to
 	if profile != null:
 		profile.car_view = view
 	_show_inside(view == View.INSIDE)
@@ -848,6 +868,10 @@ func _set_view(to: View) -> void:
 	_camera.base_distance = CHASE[view].x + taller * 1.5
 	_camera.height = CHASE[view].y + taller
 	_camera.look_height = LOOK_HEIGHT + taller * 0.5
+	if car.trailer != null and car.trailer.coupled:
+		_camera.base_distance += 14.0
+		_camera.height += 5.0
+		_camera.look_height += 1.4
 	_camera.target = _focus
 	_camera.snap()
 
@@ -880,7 +904,9 @@ func _pose_focus(delta: float) -> void:
 func _pose_bonnet() -> void:
 	var xform: Transform3D = car.get_global_transform_interpolated()
 	var back: bool = _swing > PI * 0.5
-	var eye: Vector3 = BOOT[car.spec.model] if back else BONNET[car.spec.model]
+	var offset: float = car.spec.length * 0.5 + 0.12
+	var eye: Vector3 = BOOT.get(car.spec.model, Vector3(0.0, 2.6, offset)) if back else (
+			BONNET.get(car.spec.model, Vector3(0.0, 2.32, -offset)))
 	var basis: Basis = xform.basis * Basis(Vector3.UP, PI if back else 0.0) * Basis(Vector3.RIGHT, -0.07)
 	_camera.global_transform = Transform3D(basis.orthonormalized(), xform * eye)
 
@@ -905,6 +931,23 @@ func _unhandled_input(event: InputEvent) -> void:
 	if map_screen != null and map_screen.is_open:
 		return
 	var key: InputEventKey = event as InputEventKey
+	if key != null and key.pressed and not key.echo and not foot.active and car.trailer != null:
+		if key.keycode == KEY_T:
+			var before := car.trailer.coupled
+			_flash(car.trailer.toggle_hitch())
+			if before != car.trailer.coupled:
+				_set_view(view)
+			get_viewport().set_input_as_handled()
+			return
+		if key.keycode == KEY_B:
+			if car.linear_velocity.length() > .25:
+				_flash("Stop to inspect the sleeper")
+			else:
+				if view != View.INSIDE:
+					_set_view(View.INSIDE)
+				view_car.cabin.bunk_view = not view_car.cabin.bunk_view
+			get_viewport().set_input_as_handled()
+			return
 	var pad: InputEventJoypadButton = event as InputEventJoypadButton
 	if (key != null and key.pressed and not key.echo and key.keycode == KEY_M) \
 			or (pad != null and pad.pressed and pad.button_index == MapScreen.TOGGLE_PAD_BUTTON):
@@ -955,7 +998,7 @@ func _build_overlay() -> void:
 	_hint.visible = false
 	root.add_child(_hint)
 	var controls: Label = _label(20)
-	controls.text = CONTROLS
+	controls.text = CONTROLS + ("   T trailer   B sleeper" if car.spec.id in CarSpec.HAULERS else "")
 	_controls = controls
 	controls.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	controls.grow_vertical = Control.GROW_DIRECTION_BEGIN

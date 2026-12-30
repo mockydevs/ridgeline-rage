@@ -85,6 +85,7 @@ def build(kind):
             export.to_object(apart, extra)
         triangles.append(mesh.triangles())
     wheel_triangles = 0
+    wheel_data = {}
     for w in meta["wheels"]:
         # divisible by four, with a tread block at the very bottom
         segments = 16 if w["r"] < 0.25 else (24 if w["r"] < 0.4 else 32)
@@ -94,7 +95,11 @@ def build(kind):
         else:
             mesh = parts.wheel(w["r"], w["width"], w["rim"], side, segments, w.get("dual", False))
         wheel_triangles += mesh.triangles()
-        export.to_object(w["name"], mesh, offset=(0, 0, 0)).location = (w["x"], -w["z"], w["r"])
+        # Multiple axles share geometry. Keep one transform per wheel for suspension and spin.
+        key = (side, w["r"], w["width"], w["rim"], w.get("style"), w.get("dual", False))
+        obj = export.to_object(w["name"], mesh, offset=(0, 0, 0))
+        obj.data = wheel_data.setdefault(key, obj.data)
+        obj.location = (w["x"], -w["z"], w["r"])
     for name, at in meta.get("empties", {}).items():
         export.empty(name, at)
     meta["headlights"] = [[p[0], p[1], round(fit(p[2]), 3)] for p in meta["headlights"]]
