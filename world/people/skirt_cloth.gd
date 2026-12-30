@@ -15,6 +15,7 @@ instance uniform vec3 hip_left;
 instance uniform vec3 hip_right;
 instance uniform vec3 knee_left;
 instance uniform vec3 knee_right;
+instance uniform float lap = 0.0; // 1 for a skirt that is a part of its own, without a blouse and sleeves
 vec3 stretched(vec3 at) {
 	vec3 top = (hip_left + hip_right) * 0.5;
 	vec3 down = (knee_left + knee_right) * 0.5 - top;
@@ -35,9 +36,14 @@ vec3 stretched(vec3 at) {
 	// One knee bent is enough: the cloth would stand out from it like a board.
 	parted = max(parted, smoothstep(0.03, 0.12, length(knee_right - knee_left - hip_right + hip_left)));
 	// Of somebody who sits, the blouse and the sleeves are over the thighs: they stay where they are.
-	parted *= smoothstep(0.7, 0.9, -down.y / sqrt(far));
+	float stands = smoothstep(0.7, 0.9, -down.y / sqrt(far));
+	parted *= stands;
 	float near = 1.0 - smoothstep(0.21, 0.25, is_out);
 	float loose = max(is_out - thick - %f, 0.0) * parted * near * smoothstep(0.3, 0.6, along);
+	// What is under them then lies between them and the seat, and a skirt on them.
+	loose = max(loose, max(is_out - thick, 0.0) * (1.0 - stands) * max(smoothstep(0.0, 0.05, -out_.y), 0.85 * lap) * smoothstep(0.0, 0.25, along));
+	// The front goes on over the lap: half of it hangs on the hips, which stay behind.
+	at += down * max(along, 0.0) * 0.27 * lap * (1.0 - stands) * smoothstep(-0.04, 0.06, out_.y);
 	return at + out_ / max(is_out, 0.001) * (max(thick - is_out, 0.0) * low - loose);
 }
 " % [THIGH.x, THIGH.y, LOOSE]
@@ -94,6 +100,7 @@ func _init(part: MeshInstance3D, skeleton: Skeleton3D) -> void:
 		_thighs.append(thigh)
 		_knees.append(skeleton.find_bone(side + "LowerLeg"))
 		_middles.append(skeleton.get_bone_global_rest(thigh).basis.inverse() * MIDDLE)
+	part.set_instance_shader_parameter(&"lap", float(part.name == &"Skirt"))
 	skeleton.skeleton_updated.connect(_follow)
 	_follow()
 
