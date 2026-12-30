@@ -219,35 +219,31 @@ def cell_leleshwa(c, rng):
 
 
 def cell_eucalyptus(c, rng):
-    """Long sickle leaves hanging from thin twigs."""
-    for i in range(7):
-        angle = -1.3 + 2.6 * i / 6 + rng.uniform(-0.2, 0.2)
-        points, angles = curve((MID, BOTTOM), angle, rng.uniform(450, 800), rng.uniform(-0.8, 0.8))
-        c.line(points, 9, 3, (0.48, 0.30, 0.18))
-        for _ in range(18):
-            position, heading = at(points, angles, rng.uniform(0.15, 0.99))
-            side = rng.choice((-1, 1))
-            colour = (0.24, 0.37, 0.23) if rng.random() < 0.82 else (0.46, 0.43, 0.19)
-            c.leaf(position, heading + side * rng.uniform(0.4, 1.4), rng.uniform(160, 270),
-                   rng.uniform(32, 48), jitter(rng, colour), fat=0.75, bend=side * rng.uniform(0.08, 0.24),
-                   rib=1.3)
+    """A drooping branch end: narrow sickle leaves, grey-green, a few of them turning. The card hangs, so that
+    what is up here is down on the tree."""
+    sprig(c, rng, ((0.23, 0.33, 0.20), (0.28, 0.38, 0.24), (0.19, 0.28, 0.17), (0.36, 0.43, 0.31)),
+          (0.42, 0.42, 0.20), (104, 158), (15, 22), 7.6, twig=(0.42, 0.27, 0.17), fat=0.75, rib=1.2, sides=10)
 
 
 def cell_grevillea(c, rng):
-    """Silky oak: fern-like divided leaves, some showing silvery backs."""
-    for i in range(9):
-        angle = -1.2 + 2.4 * i / 8 + rng.uniform(-0.12, 0.12)
-        points, angles = curve((MID, BOTTOM), angle, rng.uniform(520, 880), rng.uniform(-0.6, 0.6))
-        c.line(points, 8, 3, (0.36, 0.33, 0.20))
-        colour = (0.23, 0.36, 0.15) if rng.random() < 0.72 else (0.56, 0.61, 0.51)
-        for k in range(13):
-            position, heading = at(points, angles, 0.12 + 0.86 * k / 12)
-            for side in (-1, 1):
-                size = 150 * math.sin(math.pi * (0.15 + 0.8 * k / 12)) + 30
-                a = heading + side * 0.75
-                c.leaf(position, a, size, 24, jitter(rng, colour, 0.08))
-                for j in (0.35, 0.65):
-                    c.leaf(toward(position, a, size * j), a + side * 0.55, size * 0.4, 15, jitter(rng, colour, 0.08))
+    """Silky oak: a branch end with fern-like divided leaves, some turned to show their silvery backs."""
+    main, angles = curve((MID, BOTTOM), rng.uniform(-0.1, 0.1), 830, rng.uniform(-0.3, 0.3), 10)
+    c.line(main, 11, 4, (0.27, 0.22, 0.15))
+    for i in range(21):
+        t = 0.1 + 0.89 * i / 20
+        position, heading = at(main, angles, min(t, 0.999))
+        side = 1 if i % 2 else -1
+        reach = rng.uniform(250, 390) * (1.0 - 0.45 * t)
+        rachis, turns = curve(position, heading + side * rng.uniform(0.5, 1.15) * (0.2 if i == 20 else 1.0), reach,
+                              side * rng.uniform(-0.2, 0.6), 6)
+        colour = (0.20, 0.31, 0.13) if rng.random() < 0.78 else (0.47, 0.53, 0.42)
+        c.line(rachis, 4, 2, colour)
+        for k in range(10):
+            q, a = at(rachis, turns, min(0.12 + 0.87 * k / 9, 0.999))
+            size = (86 * math.sin(math.pi * (0.2 + 0.72 * k / 9)) + 16) * (1.0 - 0.3 * t)
+            for way in (-1, 1):
+                c.leaf(q, a + way * 0.7, size, 12, jitter(rng, colour, 0.1))
+                c.leaf(toward(q, a + way * 0.7, size * 0.4), a + way * 0.15, size * 0.5, 9, jitter(rng, colour, 0.1))
 
 
 def cell_tea(c, rng):
@@ -541,6 +537,80 @@ def cell_verge(c, rng, heads):
                    rng.uniform(5, 8), jitter(rng, (0.75, 0.61, 0.27), 0.09, 0.02))
 
 
+def cell_palm(c, rng):
+    """Coconut feather: long narrow leaflets with air between them, hanging a little back from the rib."""
+    for k in range(44):
+        t = k / 43
+        y = BOTTOM - 70 - t * (CELL - 130)
+        size = 430 * math.sin(math.pi * (0.16 + 0.76 * t)) ** 0.7
+        for side in (-1, 1):
+            if rng.random() < 0.05:
+                continue
+            colour = (0.21, 0.35, 0.10) if rng.random() < 0.9 else (0.42, 0.40, 0.16)
+            c.leaf((MID, y + rng.uniform(-6, 6)), side * (1.25 - 0.75 * t + rng.uniform(-0.09, 0.09)),
+                   size * rng.uniform(0.85, 1.05), 15, jitter(rng, colour, 0.12), fat=0.6, bend=side * 0.12, rib=1.25)
+    c.line([(MID, BOTTOM), (MID, 40)], 18, 4, (0.46, 0.44, 0.19))
+
+
+def cell_banana_torn(c, rng):
+    """A banana leaf after some wind: strips that still hang on the rib, with gaps between them."""
+    y = BOTTOM - 110.0
+    top = 60.0
+    span = y - top
+    for side in (-1, 1):
+        t = 0.0
+        while t < 0.97:
+            wide = rng.choice((0.035, 0.05, 0.08, 0.12))
+            half = 285 * math.sin(math.pi * min(0.14 + 0.84 * t, 0.985)) ** 0.55
+            droop = rng.uniform(-0.05, 0.12)
+            colour = jitter(rng, (0.25, 0.43, 0.12), 0.07)
+            steps = max(2, int(wide * 60))
+            for n in range(steps):
+                at_y = y - (t + wide * n / steps) * span
+                c.line([(MID, at_y), (MID + side * half * rng.uniform(0.95, 1.0), at_y - half * (0.42 - droop))],
+                       span * wide / steps * 1.5, span * wide / steps * 1.25, jitter(rng, colour, 0.035, 0.01))
+            if rng.random() < 0.3:
+                c.line([(MID + side * half * 0.8, y - t * span - half * 0.33), (MID + side * half, y - t * span - half * 0.42)],
+                       14, 9, (0.44, 0.35, 0.15))
+            t += wide + rng.choice((0.004, 0.012, 0.03, 0.05))
+    c.line([(MID, BOTTOM), (MID, y)], 44, 34, (0.42, 0.50, 0.20))
+    c.line([(MID, y), (MID, top)], 26, 5, (0.55, 0.62, 0.28))
+
+
+def cell_jacaranda(c, rng):
+    """A branch end in flower: loose violet-blue bunches, and a few young feather leaves."""
+    points, angles = curve((MID, BOTTOM), 0.05, 780, 0.2, 10)
+    c.line(points, 12, 4, (0.30, 0.26, 0.21))
+    for k in range(5):
+        position, heading = at(points, angles, 0.25 + 0.15 * k)
+        feather(c, rng, position, heading + rng.choice((-1, 1)) * rng.uniform(0.8, 1.3), rng.uniform(150, 230), (0.27, 0.39, 0.15))
+    for k in range(13):
+        t = 0.16 + 0.83 * k / 12
+        position, heading = at(points, angles, min(t, 0.999))
+        side = 1 if k % 2 else -1
+        stalk, turns = curve(position, heading + side * rng.uniform(0.5, 1.2) * (0.2 if k == 12 else 1.0),
+                             rng.uniform(190, 360) * (1.1 - 0.4 * t), -side * 0.4, 6)
+        c.line(stalk, 6, 3, (0.33, 0.27, 0.24))
+        for _ in range(30):
+            q, a = at(stalk, turns, rng.uniform(0.2, 0.999))
+            q = (q[0] + rng.gauss(0, 24), q[1] + rng.gauss(0, 24))
+            colour = rng.choice(((0.44, 0.35, 0.68), (0.51, 0.42, 0.74), (0.37, 0.28, 0.60), (0.60, 0.52, 0.80)))
+            c.leaf(q, a + rng.uniform(-1.6, 1.6), rng.uniform(34, 52), rng.uniform(19, 27), jitter(rng, colour, 0.08, 0.02),
+                   fat=1.3, rib=1.12)
+
+
+def cell_bougainvillea(c, rng):
+    """An arching shoot, green below and thick with magenta bracts towards its end."""
+    sprig(c, rng, ((0.17, 0.31, 0.10), (0.22, 0.36, 0.12), (0.14, 0.26, 0.09)), (0.33, 0.44, 0.16),
+          (44, 64), (26, 35), 7.0, fat=0.95)
+    for k in range(9):
+        q = (MID + rng.gauss(0, 150), rng.uniform(170, BOTTOM - 360))
+        for _ in range(15):
+            colour = rng.choice(((0.72, 0.10, 0.38), (0.80, 0.16, 0.46), (0.62, 0.07, 0.32)))
+            c.leaf((q[0] + rng.gauss(0, 36), q[1] + rng.gauss(0, 36)), rng.uniform(-3.1, 3.1), rng.uniform(24, 36),
+                   rng.uniform(19, 26), jitter(rng, colour, 0.1, 0.03), fat=1.0, rib=1.15)
+
+
 LEAF_CELLS = [
     cell_acacia,                                       # 0
     cell_thorn,                                        # 1 whistling thorn / scrub
@@ -571,6 +641,10 @@ LEAF_CELLS = [
     cell_climber,                                      # 25
     lambda c, r: cell_verge(c, r, 20),                 # 26
     lambda c, r: cell_verge(c, r, 8),                  # 27
+    cell_palm,                                         # 28
+    cell_banana_torn,                                  # 29
+    cell_jacaranda,                                    # 30
+    cell_bougainvillea,                                # 31
 ]
 
 

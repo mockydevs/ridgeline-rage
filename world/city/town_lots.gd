@@ -16,6 +16,7 @@ const LEVEL: float = 0.3 ## m a raised bed may fall from end to end
 const LANDING: float = 95.0 ## m round the boats that stay open, for the market
 const POLES: float = 38.0 ## m from pole to pole
 const TREES: float = 17.0 ## m between trees along a street
+const STREET_TREES: Array[StringName] = [&"jacaranda", &"tree_round_b", &"grevillea", &"jacaranda", &"tree_round_a", &"bougainvillea"]
 const COUNTRY: int = 5 ## the kinds of a small town; those after them are of a big city, which has kiosks too
 enum Kind { GARDEN, UNFINISHED, KIOSKS, HEAPS, WASHING, SEATS, BED }
 
@@ -214,7 +215,7 @@ func _line_squares(street: Dictionary) -> void:
 					kind = Kind.SEATS
 				_fill({"kind": kind, "at": at, "way": way, "out": out, "wide": wide, "deep": deep})
 				for tree: Vector2 in LotParts.trees_of(kind, wide):
-					_yards._plant([&"tree_round_a", &"tree_round_b", &"grevillea"][_random.randi() % 3] if tree.y == 0.0 else &"bush_croton",
+					_yards._plant([&"jacaranda", &"tree_round_b", &"grevillea"][_random.randi() % 3] if tree.y == 0.0 else &"bougainvillea",
 							at + way * tree.x + out * tree.y, _random.randf_range(0.55, 0.8) if tree.y == 0.0 else _random.randf_range(0.4, 0.55))
 
 
@@ -302,7 +303,7 @@ func _line_trees(street: Dictionary) -> void:
 			var at: Vector2 = point[0] + (point[1] as Vector2).orthogonal() * side * (_edge(street) + _random.randf_range(1.5, 2.4))
 			if _random.randf() > 0.62 or not _yards.is_free(at, 1.3) or _yards._in_yard(at) or _map.is_levelled(at) or _near_pole(at):
 				continue
-			var kind: StringName = [&"tree_round_a", &"tree_round_b", &"grevillea", &"tree_round_a", &"bush_croton"][_random.randi() % 5]
+			var kind: StringName = STREET_TREES[_random.randi() % STREET_TREES.size()]
 			_yards._plant(kind, at, _random.randf_range(0.55, 0.85))
 
 

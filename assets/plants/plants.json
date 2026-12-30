@@ -262,14 +262,14 @@
     "soil": 0.0,
     "more": [
      {
-      "slot": 46,
+      "slot": 48,
       "half": 1.767,
       "low": -0.3,
       "high": 2.565,
       "radius": 1.863
      },
      {
-      "slot": 47,
+      "slot": 49,
       "half": 1.837,
       "low": -0.3,
       "high": 2.514,
@@ -308,22 +308,6 @@
     "high": 3.193,
     "radius": 2.665,
     "soil": 0.0,
-    "more": [
-     {
-      "slot": 48,
-      "half": 2.659,
-      "low": -0.3,
-      "high": 3.78,
-      "radius": 2.659
-     },
-     {
-      "slot": 49,
-      "half": 2.563,
-      "low": -0.3,
-      "high": 3.715,
-      "radius": 2.563
-     }
-    ],
     "shrink": [
      240.0,
      300.0
@@ -783,11 +767,11 @@
   {
    "kind": "eucalyptus_a",
    "category": "tree",
-   "height": 18.985,
-   "radius": 3.496,
+   "height": 18.282,
+   "radius": 4.402,
    "triangles": [
-    2412,
-    788,
+    2684,
+    740,
     2
    ],
    "distances": [
@@ -803,10 +787,10 @@
    },
    "billboard": {
     "slot": 23,
-    "half": 3.496,
-    "low": -0.3,
-    "high": 18.157,
-    "radius": 3.496,
+    "half": 4.402,
+    "low": -0.294,
+    "high": 17.526,
+    "radius": 4.402,
     "soil": 0.0,
     "shrink": [
      0.0,
@@ -817,11 +801,11 @@
   {
    "kind": "eucalyptus_b",
    "category": "tree",
-   "height": 23.474,
-   "radius": 3.949,
+   "height": 22.137,
+   "radius": 4.808,
    "triangles": [
-    2802,
-    921,
+    2684,
+    740,
     2
    ],
    "distances": [
@@ -837,10 +821,10 @@
    },
    "billboard": {
     "slot": 24,
-    "half": 3.949,
+    "half": 4.808,
     "low": -0.3,
-    "high": 21.692,
-    "radius": 3.949,
+    "high": 20.958,
+    "radius": 4.808,
     "soil": 0.0,
     "shrink": [
      0.0,
@@ -851,11 +835,11 @@
   {
    "kind": "eucalyptus_c",
    "category": "tree",
-   "height": 27.329,
-   "radius": 5.172,
+   "height": 26.301,
+   "radius": 5.687,
    "triangles": [
-    3270,
-    1079,
+    2684,
+    740,
     2
    ],
    "distances": [
@@ -871,10 +855,10 @@
    },
    "billboard": {
     "slot": 25,
-    "half": 5.172,
+    "half": 5.478,
     "low": -0.3,
-    "high": 26.279,
-    "radius": 5.172,
+    "high": 24.833,
+    "radius": 5.687,
     "soil": 0.0,
     "shrink": [
      0.0,
@@ -885,11 +869,11 @@
   {
    "kind": "grevillea",
    "category": "tree",
-   "height": 12.489,
-   "radius": 3.201,
+   "height": 11.819,
+   "radius": 2.797,
    "triangles": [
-    2478,
-    820,
+    3220,
+    879,
     2
    ],
    "distances": [
@@ -905,10 +889,10 @@
    },
    "billboard": {
     "slot": 26,
-    "half": 3.201,
-    "low": -0.271,
-    "high": 12.13,
-    "radius": 3.201,
+    "half": 2.797,
+    "low": -0.267,
+    "high": 11.296,
+    "radius": 2.797,
     "soil": 0.0,
     "shrink": [
      0.0,
@@ -1593,11 +1577,11 @@
   {
    "kind": "palm",
    "category": "tree",
-   "height": 11.901,
-   "radius": 4.76,
+   "height": 13.267,
+   "radius": 4.387,
    "triangles": [
-    1356,
-    590,
+    1300,
+    566,
     2
    ],
    "distances": [
@@ -1613,14 +1597,80 @@
    },
    "billboard": {
     "slot": 45,
-    "half": 4.76,
+    "half": 4.387,
     "low": -0.3,
-    "high": 11.711,
-    "radius": 4.76,
+    "high": 12.126,
+    "radius": 4.387,
     "soil": 0.0,
     "shrink": [
      0.0,
      0.0
+    ]
+   }
+  },
+  {
+   "kind": "jacaranda",
+   "category": "tree",
+   "height": 8.493,
+   "radius": 5.884,
+   "triangles": [
+    2704,
+    904,
+    2
+   ],
+   "distances": [
+    45.0,
+    130.0,
+    900.0
+   ],
+   "density": 0.2,
+   "collision": {
+    "type": "cylinder",
+    "radius": 0.3,
+    "height": 5.1
+   },
+   "billboard": {
+    "slot": 46,
+    "half": 5.667,
+    "low": -0.287,
+    "high": 8.421,
+    "radius": 5.884,
+    "soil": 0.0,
+    "shrink": [
+     0.0,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "bougainvillea",
+   "category": "bush",
+   "height": 2.515,
+   "radius": 1.99,
+   "triangles": [
+    666,
+    174,
+    2
+   ],
+   "distances": [
+    18.0,
+    34.0,
+    450.0
+   ],
+   "density": 1.0,
+   "collision": {
+    "type": "none"
+   },
+   "billboard": {
+    "slot": 47,
+    "half": 1.99,
+    "low": -0.3,
+    "high": 2.405,
+    "radius": 1.99,
+    "soil": 0.0,
+    "shrink": [
+     360.0,
+     450.0
     ]
    }
   },

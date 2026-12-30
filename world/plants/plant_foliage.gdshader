@@ -68,7 +68,9 @@ void fragment() {
 	}
 	ALBEDO = colour * mix(1.0, occlusion, occlusion_strength);
 	// Light through a leaf comes out warm; without this the shaded side turns sky blue.
-	BACKLIGHT = colour * mix(vec3(1.15, 1.0, 0.7), vec3(0.75, 0.7, 0.5), straw) * translucency * occlusion;
+	// Blossom keeps its own colour: warmed, violet would go pink.
+	vec3 through = mix(vec3(1.0), vec3(1.15, 1.0, 0.7), smoothstep(-0.02, 0.02, texel.g - texel.b));
+	BACKLIGHT = colour * mix(through, vec3(0.75, 0.7, 0.5), straw) * translucency * occlusion;
 	ROUGHNESS = 0.85;
 	SPECULAR = 0.15;
 }
