@@ -46,7 +46,21 @@ function ring(l) {
 
 // Buildings.
 const shapes = [];
-for (const e of elements) {
+// One with a courtyard is a relation of several lines; the outer ones, laid end to end, are its outline.
+const outlines = e => {
+	const parts = (e.members || []).filter(m => m.role === 'outer' && m.geometry).map(m => m.geometry.filter(Boolean)), same = (p, q) => p.lat === q.lat && p.lon === q.lon, out = [];
+	while (parts.length) {
+		const line = parts.shift();
+		for (let i; !same(line[0], line[line.length - 1]) && (i = parts.findIndex(o => [o[0], o[o.length - 1]].some(p => same(p, line[line.length - 1])))) >= 0;) {
+			const [next] = parts.splice(i, 1);
+			line.push(...(same(next[0], line[line.length - 1]) ? next : next.reverse()).slice(1));
+		}
+		out.push({ id: e.id, tags: e.tags, geometry: line });
+	}
+	return out;
+};
+const courts = everything.filter(e => e.type === 'relation' && e.tags && e.tags.building).flatMap(outlines);
+for (const e of [...elements, ...courts]) {
 	if (!e.tags.building || e.tags.building === 'no') continue;
 	const shape = ring(local(e));
 	if (shape.length < 3 || area(shape) < 9 || !shape.some(p => inside(p, HALF))) continue;
