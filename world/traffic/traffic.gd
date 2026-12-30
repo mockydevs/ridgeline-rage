@@ -64,6 +64,8 @@ const PATIENCE: float = 8.0 ## s a driver in a town waits before looking for ano
 const LEANS: float = 1.5 ## m/s between a vehicle and who touches it from behind below which that is no new knock
 const TOUCHED: float = 0.5 ## s after the last touch at which the next is a new one
 const LIES: float = 20.0 ## s after which somebody knocked over picks the boda up and rides on
+const WALKS: float = 0.6 ## m/s at which it is walked clear of who stands against it
+const WALKS_MOST: float = 1.8 ## m from where it fell
 const KNOCK: float = 2.5 ## m/s of difference at which a bike knocks a boda over
 
 ## How full the roads are, for the player to choose: times DENSITY.
@@ -369,7 +371,7 @@ func step(dt: float) -> void:
 	for v: TrafficVehicle in gone:
 		remove(v)
 	_touching_bikes()
-	_up_again()
+	_up_again(dt)
 	step_usec = Time.get_ticks_usec() - started
 
 
@@ -2068,6 +2070,7 @@ func _touching_walker(v: TrafficVehicle, walker: CharacterBody3D) -> void:
 ## taken away once nobody can see it, like anything else that has stood too long.
 func knock_over(v: TrafficVehicle) -> void:
 	v.down = 0.0
+	v.fell_at = v.lateral
 	v.halt = 1000.0
 	v.speed *= 0.3
 	v.stopping = 0.0
@@ -2090,19 +2093,21 @@ func knock_over(v: TrafficVehicle) -> void:
 
 
 ## Whoever was knocked over gets up after a while and rides on, or they would close their lane for as long as
-## the player is about. Not while somebody stands against the boda.
-func _up_again() -> void:
+## the player is about. If somebody stands against the boda, who may be waiting for just that, it is walked
+## clear of them first.
+func _up_again(dt: float) -> void:
 	for v: TrafficVehicle in vehicles:
 		if v.down < LIES or v.speed > 0.1:
 			continue
-		var clear: bool = true
+		var against: Node3D = null
 		for bike: Node3D in _bikes:
 			var car: Car = bike as Car
 			if _car_touches(v.basis, v.position, Vector3(v.size.x, v.kind.height, v.size.z), car) if car != null \
 					else bike.global_position.distance_squared_to(v.position) < 4.0:
-				clear = false
+				against = bike
 				break
-		if not clear:
+		if against != null:
+			_walk_clear(v, against, dt)
 			continue
 		v.down = -1.0
 		v.halt = 0.0
@@ -2115,6 +2120,21 @@ func _up_again() -> void:
 		if v.view != null:
 			v.view.queue_free()
 			_show(v)
+
+
+## Away from them, but neither far off the road nor over its middle.
+func _walk_clear(v: TrafficVehicle, them: Node3D, dt: float) -> void:
+	var lane: RoadNet.Lane = net.lanes[v.route[0]]
+	var right: bool = (them.global_position - v.position).dot(v.basis.x) < -0.3
+	var to: float = v.fell_at - WALKS_MOST
+	if right:
+		to = v.fell_at + WALKS_MOST
+		if lane.twin >= 0:
+			to = maxf(minf(to, lane.offset - v.kind.width * 0.5), v.lateral)
+		if _beside(v, move_toward(v.lateral, to, WALKS * dt)):
+			return
+	v.lateral = move_toward(v.lateral, to, WALKS * dt)
+	v.lateral_target = v.lateral
 
 
 static func _overlaps(basis: Basis, position: Vector3, size: Vector3, at: Vector3) -> bool:

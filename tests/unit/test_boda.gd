@@ -268,21 +268,69 @@ func test_a_ride_left_at_once_does_not_wait_for_all_the_looks() -> void:
 	check(BodaMeshes._warmed(), "and makes the rest")
 
 
-func test_who_was_knocked_over_gets_up_and_rides_on_once_nobody_stands_there() -> void:
+func test_who_was_knocked_over_gets_up_and_rides_on() -> void:
 	var rig: TrafficRig = _straight()
 	var lane: Dictionary = rig.lane_at(100.0, -2.2, Vector3.RIGHT)
 	var boda: TrafficVehicle = rig.traffic.spawn(&"boda", lane["lane"], lane["s"], 5.0)
 	rig.traffic.knock_over(boda)
-	for step: int in 120:
-		rig.traffic.step(DT)
-	var there := rig.bike(boda.position + Vector3(0.0, 0.0, 1.2), true) as RigidBody3D
 	var from: Vector3 = boda.position
-	for step: int in int((Traffic.LIES + 5.0) / DT):
+	for step: int in int((Traffic.LIES - 1.0) / DT):
 		rig.traffic.step(DT)
-	check(boda.down >= 0.0, "gets up under somebody who stands against it")
-	there.global_position += Vector3(0.0, 0.0, 30.0)
-	for step: int in 600:
+	check(boda.down >= 0.0, "up again at once")
+	for step: int in int(11.0 / DT):
 		rig.traffic.step(DT)
 	check(boda.down < 0.0 and is_equal_approx(boda.size.y, boda.kind.height), "still lies there")
 	check(boda.position.x > from.x + 10.0, "does not ride on: %.1f m" % (boda.position.x - from.x))
 	rig.close()
+
+
+## A driver who stops for it and waits must not keep it down for ever: twice in three long drives one did.
+func test_who_was_knocked_over_gets_clear_of_who_stands_there_and_rides_on() -> void:
+	for side: float in [1.2, -1.2]:
+		var rig: TrafficRig = _straight()
+		var lane: Dictionary = rig.lane_at(100.0, -2.2, Vector3.RIGHT)
+		var boda: TrafficVehicle = rig.traffic.spawn(&"boda", lane["lane"], lane["s"], 5.0)
+		rig.traffic.knock_over(boda)
+		for step: int in 120:
+			rig.traffic.step(DT)
+		var there := rig.bike(boda.position + Vector3(0.0, 0.0, side), true) as RigidBody3D
+		var from: Vector3 = boda.position
+		var fell: float = boda.lateral
+		var least: float = INF
+		for step: int in int((Traffic.LIES + 15.0) / DT):
+			var lay: bool = boda.down >= 0.0
+			rig.traffic.step(DT)
+			check(absf(boda.lateral - fell) <= Traffic.WALKS_MOST + 0.01 or boda.down < 0.0, "walked too far")
+			if lay and boda.down < 0.0:
+				least = there.global_position.distance_to(boda.position)
+		check(least >= 1.95 and least < INF, "side %.1f: gets up %.2f m from who stands there" % [side, least])
+		check(boda.position.x > from.x + 10.0, "side %.1f: does not ride on: %.1f m" % [side, boda.position.x - from.x])
+		rig.close()
+
+
+func test_who_was_knocked_over_gets_clear_of_a_car_that_waits_beside_them() -> void:
+	for id: StringName in [&"pickup", &"saloon"]:
+		var cars := CarRig.new(tree, id)
+		cars.input.handbrake = true
+		var rig: TrafficRig = _straight()
+		rig.traffic.track(cars.car)
+		var lane: Dictionary = rig.lane_at(100.0, -2.2, Vector3.RIGHT)
+		var boda: TrafficVehicle = rig.traffic.spawn(&"boda", lane["lane"], lane["s"], 5.0)
+		rig.traffic.knock_over(boda)
+		rig.traffic.step(DT)
+		cars.car.freeze = true
+		cars.car.global_transform = Transform3D(Basis(Vector3.UP, -PI * 0.5), boda.position + Vector3(-1.0, 0.0, 1.45))
+		check(Traffic._car_touches(boda.basis, boda.position, boda.size, cars.car), "%s: the car stands against it" % id)
+		var from: Vector3 = boda.position
+		var half := Vector2(cars.car.spec.width, cars.car.spec.length) * 0.5
+		var touches: int = 0
+		for step: int in int((Traffic.LIES + 25.0) / DT):
+			rig.traffic.step(DT)
+			if boda.down < 0.0:
+				for part: Array in TrafficRig.footprints(boda):
+					touches += int(TrafficRig.overlap(part[0], part[1], cars.car.global_transform, half))
+		check(boda.down < 0.0, "%s: still lies there" % id)
+		check(touches == 0, "%s: rides into the car, %d steps" % [id, touches])
+		check(boda.position.x > from.x + 10.0, "%s: does not ride on: %.1f m" % [id, boda.position.x - from.x])
+		rig.close()
+		cars.close()
