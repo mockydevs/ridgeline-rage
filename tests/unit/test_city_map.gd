@@ -307,3 +307,25 @@ func test_no_land_stands_through_a_pier() -> void:
 				most = maxf(most, map._land(at.x, at.y))
 		check(most <= CityMap.DECK + 0.02, "land under the concrete, highest %.2f" % most)
 	map.free()
+
+
+## A kerb runs along the edge of the road or along the outer edge of its pavement, not to and fro between them.
+func test_kerbs_follow_the_edges() -> void:
+	for id: StringName in [&"nairobi", &"kisumu"]:
+		var map := CityMap.new(id)
+		tree.root.add_child(map)
+		var astray: int = 0
+		var corners: int = 0
+		for piece: MeshInstance3D in map.find_children("Pavement_*", "MeshInstance3D", true, false):
+			var arrays: Array = piece.mesh.surface_get_arrays(0)
+			var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+			var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+			for n: int in points.size():
+				if normals[n].y > 0.5:
+					continue
+				corners += 1
+				var off: float = minf(absf(map._field(points[n], CityMap.Field.ROAD)), absf(map._field(points[n], CityMap.Field.WALK)))
+				astray += int(off > 0.1)
+		check(corners > 10000, "%s: only %d corners of kerbs" % [id, corners])
+		check(astray < corners * 0.01, "%s: %d of %d corners of kerbs lie off the edges" % [id, astray, corners])
+		map.free()
