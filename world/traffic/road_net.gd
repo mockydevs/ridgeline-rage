@@ -476,7 +476,7 @@ func _make_lanes(lines: Array) -> void:
 
 ## How many lanes a one-way street of a town has beside one another; 0 for one that has a single one.
 static func _abreast(entry: Array) -> int:
-	return int(entry[9]) if int(entry[9]) > 1 else 0
+	return int(entry[9]) if entry.size() > 9 and int(entry[9]) > 1 else 0 # none on the roads of the Kenya map
 
 
 ## Metres to the left of the middle at which a lane of a street lies; rank 0 is by the left kerb.
