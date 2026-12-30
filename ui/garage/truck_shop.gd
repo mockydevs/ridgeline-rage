@@ -368,9 +368,9 @@ func _sound() -> void:
 		return
 	listen.disabled = true
 	var voices: Array[AudioStreamPlayer] = []
-	for pitch: float in [[1.0], [.64], [.64, .8]][choices[2]]:
+	for pitch: float in TruckAudio.HORNS[choices[2]]:
 		var voice := AudioStreamPlayer.new()
-		voice.stream = TrafficAudio._stream(&"horn")
+		voice.stream = TruckAudio.horn_stream(selected)
 		voice.pitch_scale = pitch
 		voice.volume_db = -12.0
 		voice.bus = &"Impacts"
