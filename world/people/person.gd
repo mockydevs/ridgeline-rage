@@ -59,6 +59,8 @@ const SHIRTS: Dictionary = {
 ## Those of SHIRTS with a collar, by make_collars.gd: buttoned down to the hem, or a polo shirt.
 const COLLARS: Dictionary = {"man_b": "polo", "man3": "buttoned", "man3_c": "buttoned", "man4": "buttoned", "man4_b": "polo",
 	"man6_b": "polo", "man6_c": "buttoned"}
+## Those of SHIRTS in woven or printed cloth, by make_prints.py, in colours of its own.
+const PRINTS: Array[String] = ["man3", "man3_c", "man4", "man4_c", "man6_c", "woman_b", "woman3", "woman5_b", "woman6_c"]
 const SMALL: Dictionary = {&"Teeth": 9.0, &"Lashes": 9.0, &"Eyes": 30.0, &"Brows": 30.0} ## part -> m to which it is drawn
 const NEAR: float = 10.0 ## m within which fingers, eyes and hair have a life of their own
 const SHADES: Dictionary = {&"Shoes": 14.0, &"Hair": 26.0} ## part -> m to which it has a shadow of its own; the body's hides it
@@ -364,6 +366,8 @@ static func ask(called: String) -> void:
 	var names: Array = [called + "_clothes", called + "_skirt"]
 	if SHIRTS.has(called):
 		names.append("shirts/" + figure(called))
+		if PRINTS.has(called):
+			paths.append("shirts/%s_print.jpg" % called)
 		paths.append(_shirt_of(called))
 		paths.append("shirts/" + figure(called) + "_legs.res")
 	for name: Variant in wears.values():
@@ -448,7 +452,10 @@ static func _look(called: String, part: String) -> StandardMaterial3D:
 		look.cull_mode = BaseMaterial3D.CULL_DISABLED
 	look.metallic_specular = {"Clothes": 0.1, "Shirt": 0.15, "Skirt": 0.15, "Hair": 0.22, "Crop": 0.15, "Skin": 0.42}.get(part, 0.5)
 	if part == "Shirt":
-		look.albedo_color = SHIRTS[called]
+		if PRINTS.has(called):
+			look.albedo_texture = load("%sshirts/%s_print.jpg" % [DIR, called])
+		else:
+			look.albedo_color = SHIRTS[called]
 		look.roughness = 1.0
 		look.roughness_texture = load(DIR + picture + "_rough.jpg")
 		look.cull_mode = BaseMaterial3D.CULL_DISABLED
