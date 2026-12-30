@@ -1719,6 +1719,13 @@ func _start_passing(v: TrafficVehicle, obstacle: Array) -> void:
 	var need: float = far + v.back + 5.0
 	if v.s + need > lane.length - 4.0:
 		return
+	# Nor where a queue stands right beyond it: there would be no gap to come back into.
+	for other: TrafficVehicle in _occupants[v.route[0]]:
+		if other == v or other.speed > 3.0:
+			continue
+		var span: Array = _span(other, v.route[0])
+		if not span.is_empty() and span[1] - v.s > far + 0.5 and span[0] - v.s < need + v.front:
+			return
 	for ahead: int in range(0, int(need) + 1, 6):
 		if lane.radius_at(v.s + ahead) < 25.0:
 			return
