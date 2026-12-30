@@ -297,6 +297,28 @@ func test_a_print_is_worn_in_its_own_colours() -> void:
 	check(plain.albedo_color == Person.SHIRTS["man"], "a plain shirt is not dyed")
 
 
+## A skirt that is a part of its own ends level all round, and its front does not split between the legs.
+func test_a_skirt_hangs_level_and_on_both_legs() -> void:
+	for figure: String in ["woman6", "woman7"]:
+		var arrays: Array = (load("%sshirts/%s_legs.res" % [Person.DIR, figure]) as Mesh).surface_get_arrays(0)
+		var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var weights: PackedFloat32Array = arrays[Mesh.ARRAY_WEIGHTS]
+		var low: PackedFloat32Array = []
+		low.resize(12)
+		low.fill(INF)
+		var seams: Dictionary = {}
+		for n: int in points.size():
+			var part: int = posmod(floori(atan2(points[n].x, points[n].z) / TAU * 12.0), 12)
+			low[part] = minf(low[part], points[n].y)
+			if absf(points[n].x) < 0.01 and points[n].z > 0.0 and points[n].y < 0.62:
+				var each: int = weights.size() / points.size()
+				check(Array(weights.slice(n * each, (n + 1) * each)).max() < 0.75, "%s: the middle of the front hangs on one leg" % figure)
+				seams[n] = true
+		check(seams.size() > 0, "%s: no middle of the front" % figure)
+		var heights: Array = Array(low)
+		check(heights.max() - heights.min() < 0.012, "%s: the hem is between %.3f and %.3f m" % [figure, heights.min(), heights.max()])
+
+
 ## Over a skirt that is a part of its own the short top is not worn at all; it comes back with the uniform.
 func test_a_short_top_is_off_under_a_loose_one() -> void:
 	for figure: String in ["woman6", "woman7"]:
