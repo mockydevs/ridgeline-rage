@@ -18,6 +18,10 @@ Stop on level ground. Use T to drop the trailer. Reverse toward the pin until th
 - [SCS MAN TGX configurator](https://blog.scssoft.com/2023/05/introducing-man-tg3-tgx.html) separates cabs, chassis, engines and transmissions. Future priority is compatibility checks between wheelbase, axle count and trailer clearance, then selectable powertrains. Current trucks have fixed drivetrains.
 - [SCS tuning pack](https://blog.scssoft.com/2020/03/hs-schoch-tuning-pack.html) shows mounting points for light bars, side protection and steps. Keep roof clearance and mirror visibility checks per cab. Our accessory meshes are generated locally and combined when fitted.
 
+## Sound
+
+Every truck has an engine of its own in `assets/audio/trucks/`, rendered by `python assets/audio/source/trucks.py` (needs numpy): City a four, Beba a six, Rift a five, Nyati a calm thirteen-litre six, Kifaru a loud six, Simba a V8. `audio/truck_audio.gd` mixes the loops by revs and load and adds turbo, brake air, engine brake and horns. No recordings are used.
+
 ## Integration
 
 Use Blender in background mode with assets/vehicles/source/build.py for tractor_nyati and tractor_kifaru. Run truck_cabin.py and simba.py separately from the same folder. Simba reuses Nyati wheels, glass, chassis and lights, with an additional 528 triangles visible up close. Update the shared trim in both CarView and TruckShop via CarView.fit_series. Keep the LightSelector mesh in the cab for the high beam control.

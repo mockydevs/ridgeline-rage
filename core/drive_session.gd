@@ -143,7 +143,7 @@ func _ready() -> void:
 	if profile != null and profile.rider.get("body") is String and profile.rider["body"] == "woman":
 		plays = "woman"
 	view_car.seat(lamps, plays)
-	audio = CarAudio.new()
+	audio = TruckAudio.new() if car_id in CarSpec.TRUCKS else CarAudio.new()
 	audio.name = "Audio"
 	add_child(audio)
 	audio.setup(car)
