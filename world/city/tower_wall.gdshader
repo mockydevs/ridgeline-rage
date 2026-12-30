@@ -2,12 +2,17 @@ shader_type spatial;
 // The wall of a tall building in a city, drawn from nothing but its size: a frame of concrete, bands of windows, upright
 // fins, glass from top to bottom, or plaster with windows cut in it. Shops with glass fronts in the ground floor.
 // UV: metres along the wall and over the pavement. UV2: length of the wall, height of the building.
-// CUSTOM0: height of a storey, which of the five kinds, the building's own number 0..1, 1 where the wall has shops.
+// CUSTOM0: height of a storey, which of the five kinds, the building's own number 0..1, and where the wall has shops which
+// side of the house it is, from 1 on. CityTowers.shop_at() counts the shops the same way.
+// CUSTOM1: how far the pavement lies over the ground floor at both ends of the wall. On a hill every shop has a floor of its own.
 
 uniform float evening = 0.0; // how many of the rooms have a light on, 0 by day
 const float GROUND = 4.4;
+uniform sampler2D signs : source_color, filter_linear_mipmap_anisotropic, repeat_disable; // 4 by 15 boards
+uniform sampler2D windows : source_color, filter_linear_mipmap_anisotropic, repeat_disable; // 4 by 3 rooms, one a trade
 
 varying flat vec4 how;
+varying flat vec2 rise;
 varying vec3 place;
 varying vec3 facing;
 
@@ -27,6 +32,7 @@ float box(vec2 at, vec2 low, vec2 high, vec2 soft) {
 
 void vertex() {
 	how = CUSTOM0;
+	rise = CUSTOM1.xy;
 	place = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	facing = (MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz;
 }
@@ -42,11 +48,19 @@ void fragment() {
 	vec3 sight = normalize(place - CAMERA_POSITION_WORLD);
 	vec2 slope = clamp(vec2(dot(sight, cross(out_of, vec3(0.0, 1.0, 0.0))), sight.y) / max(abs(dot(sight, out_of)), 0.05), vec2(-5.0), vec2(5.0));
 
-	bool street = at.y < GROUND;
+	// Bays divide the wall evenly. Two shop bays side by side may be one shop.
+	float many = max(floor(wall / 4.2 + 0.3), 1.0);
+	float first = clamp(floor(at.x / wall * many), 0.0, many - 1.0);
+	int number = int(round(own * 997.0));
+	int pair = int(first) / 2;
+	bool both = how.w > 0.5 && (number * 7 + pair * 13 + int(how.w) * 5) % 5 < 2 && float(pair * 2 + 1) < many;
+	if (both) first = float(pair * 2);
+	float broad = (both ? 2.0 : 1.0) * wall / many;
+	float ground = max(mix(rise.x, rise.y, first / many), mix(rise.x, rise.y, first / many + broad / wall));
+	bool street = at.y < GROUND + ground;
 	float storey = street ? GROUND : how.x;
 	float level = street ? 0.0 : floor((at.y - GROUND) / storey) + 1.0;
-	float up = street ? at.y : mod(at.y - GROUND, storey);
-	// Bays divide the wall evenly.
+	float up = street ? at.y - ground : mod(at.y - GROUND, storey);
 	float about = kind == 0 ? 3.6 : kind == 1 ? 1.6 : kind == 2 ? 1.5 : kind == 3 ? 1.4 : 3.0;
 	if (street) about = 4.2;
 	float bays = max(floor(wall / about + 0.3), 1.0);
@@ -69,7 +83,14 @@ void fragment() {
 		deep = 0.5;
 	}
 	vec2 here = vec2(x, up);
-	bool solid = tall - at.y < 1.1 || (wall < 2.2 && kind != 3);
+	// Where the shops on a hill reach up into a storey its windows begin higher, or there are none.
+	float taken = GROUND + ground - (at.y - up);
+	bool cut = false;
+	if (!street && taken > 0.05) {
+		low.y = max(low.y, taken + 0.3);
+		cut = min(high.y, storey) - low.y < 0.8;
+	}
+	bool solid = cut || tall - at.y < 1.1 || (wall < 2.2 && kind != 3);
 	float hole = solid ? 0.0 : box(here, low, high, soft);
 	vec2 back = here + slope * deep;
 	float pane = box(back, low, high, soft);
@@ -96,26 +117,50 @@ void fragment() {
 	if (kind == 3 && !street) glass = mix(glass, tone * 0.6 + 0.02, step(up, 0.9) * 0.6);
 	vec3 glow = vec3(0.0);
 	if (shops) {
-		// Goods in the window behind the glass, and a painted board above.
-		vec2 good = vec2(back.x / 0.35, back.y / 0.55);
-		vec2 thing = fract(good) - 0.5;
-		float size = 0.2 + 0.25 * hash(floor(good) + own * 9.0);
-		vec3 goods = mix(vec3(0.30, 0.27, 0.23), 0.35 + 0.3 * cos(6.28318 * (hash(floor(good) + bay * 7.0 + own * 31.0) + vec3(0.0, 0.33, 0.67))), 0.35);
-		goods *= step(max(abs(thing.x), abs(thing.y)), size) * clamp(1.5 - soft.x * 6.0, 0.35, 1.0);
-		glass = mix(glass, goods * 0.5 + 0.03, 0.40 * step(0.25, hash(vec2(bay, own))) * step(back.y, 2.3));
-		// Every other shop is a roller shutter, or a door that stands open.
-		glass = mix(glass, vec3(0.20, 0.215, 0.22) * (0.8 + 0.2 * sin(back.y * 60.0) * clamp(0.03 / soft.y, 0.0, 1.0)), step(0.78, hash(vec2(bay + 3.0, own))));
-		float board = box(here, vec2(-wide * 0.5 + 0.1, 3.2), vec2(wide * 0.5 - 0.1, 4.05), soft);
-		float which = hash(vec2(floor(bay / 2.0), own * 5.0 + 2.0));
-		vec3 colour = which < 0.2 ? vec3(0.45, 0.04, 0.03) : which < 0.4 ? vec3(0.03, 0.12, 0.33) : which < 0.52 ? vec3(0.04, 0.22, 0.08) : which < 0.64 ? vec3(0.60, 0.36, 0.03) : which < 0.8 ? vec3(0.55, 0.54, 0.50) : vec3(0.05, 0.05, 0.055);
-		face = mix(face, colour, board * 0.9);
-		glow += colour * board * evening * 0.5;
+		int shop = pair * 2 + (both ? 0 : int(bay) % 2) + int(how.w) * 23;
+		int which = (number * 11 + shop * 7) % 60;
+		bool shut = (number * 3 + shop * 17) % 9 == 0;
+		float from = at.x - first * wide; // along the shop
+		// The room behind the glass, further in than the frames. From the street the wall is measured from right to left.
+		vec2 deeper = clamp((back + slope * 0.5 - low) / (high - low), vec2(0.0), vec2(1.0));
+		vec2 cell = vec2(float(which % 12 % 4), float(which % 12 / 4));
+		vec2 look = (cell + vec2(mix(0.994, 0.006, deeper.x), 1.0 - mix(0.006, 0.994, deeper.y))) / vec2(4.0, 3.0);
+		vec2 across = vec2(wide - 0.44, 2.88) * vec2(4.0, 3.0);
+		vec3 stock = textureGrad(windows, look, dFdx(UV) / across, dFdy(UV) / across).rgb;
+		// By day a window shows more of the sky than of the room.
+		glass = stock * mix(0.62, 0.85, evening) + vec3(0.10, 0.14, 0.18) * bright * (1.0 - evening) * 0.55;
+		glow += hole * pane * evening * stock * 0.9;
+		// The door: a frame, a rail across, a handle, and a light above it.
+		float side = (number + shop) % 2 == 0 ? -1.0 : 1.0;
+		vec2 leaf = vec2((back.x - side * (wide * 0.5 - 0.22 - 0.55)), back.y);
+		float metal = bay == first ? max(box(leaf, vec2(-0.58, 0.0), vec2(0.58, 2.36), soft) - box(leaf, vec2(-0.49, 0.24), vec2(0.49, 2.26), soft), 0.0) : 0.0;
+		metal = max(metal, bay == first ? box(leaf, vec2(-side * 0.40 - 0.02, 0.85), vec2(-side * 0.40 + 0.02, 1.35), soft) : 0.0);
+		// Frames round the glass, and a low sill under it.
+		metal = max(metal, 1.0 - box(back, low + vec2(0.05, 0.10), high - vec2(0.05, 0.05), soft));
+		bool dark = (number + shop) % 3 > 0;
+		glass = mix(glass, dark ? vec3(0.035, 0.037, 0.04) : vec3(0.52, 0.53, 0.53), metal);
+		glow *= 1.0 - metal;
+		if (shut) {
+			float ribs = 0.8 + 0.2 * sin(back.y * 60.0) * clamp(0.03 / soft.y, 0.0, 1.0);
+			glass = mix(vec3(0.20, 0.215, 0.22), vec3(0.10, 0.17, 0.25), float((number + shop) % 2)) * ribs * (0.8 + 0.3 * noise(back * vec2(1.3, 0.6)));
+			glow = vec3(0.0);
+		}
+		// Its name over the whole of it. The letters keep their shape, the ground of the board goes on.
+		float board = box(vec2(from, up), vec2(0.1, 3.16), vec2(broad - 0.1, 4.06), soft);
+		float letters = min(broad - 0.2, 4.8);
+		vec2 on = vec2((broad * 0.5 - from) / letters + 0.5, (up - 3.61) / (letters * 0.1875) + 0.5);
+		vec2 tile = vec2(float(which % 4), float(which / 4));
+		vec2 size = letters * vec2(4.0, 0.1875 * 15.0);
+		vec2 word = (tile + vec2(clamp(on.x, 0.012, 0.988), 1.0 - clamp(on.y, 0.02, 0.97))) / vec2(4.0, 15.0);
+		vec3 colour = textureGrad(signs, word, dFdx(UV) / size, dFdy(UV) / size).rgb;
+		float rim = board - box(vec2(from, up), vec2(0.14, 3.20), vec2(broad - 0.14, 4.02), soft);
+		face = mix(face, colour * (1.0 - 0.35 * rim) * (1.0 - 0.4 * grime), board);
+		glow += colour * board * evening * 0.55;
 	}
 	vec3 reveal = paint * mix(0.42, 0.75, clamp(back.y - low.y, 0.0, 1.0));
 	vec3 inside = mix(reveal, glass, pane);
-	float lit = step(1.0 - evening * 0.55, room) * hole * pane * (1.0 - mullion);
+	float lit = (shops ? 0.0 : 1.0) * step(1.0 - evening * 0.55, room) * hole * pane * (1.0 - mullion);
 	glow += lit * mix(vec3(1.0, 0.78, 0.48), vec3(0.80, 0.92, 1.0), step(0.5, fract(room * 17.0))) * 0.8;
-	if (shops) glow += hole * pane * evening * vec3(0.9, 0.8, 0.6) * 0.8;
 	ALBEDO = mix(face, inside, hole);
 	EMISSION = glow;
 	ROUGHNESS = mix(0.88, 0.16, hole * pane);
