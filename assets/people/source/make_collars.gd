@@ -14,7 +14,7 @@ const SHORT: float = 0.15 ## m, how long that of a polo shirt is
 const BUTTON: float = 0.0055 ## m, half a button
 const APART: float = 0.088 ## m between two of them
 const PLAIN: Vector2 = Vector2(0.24, 0.62) ## in the picture: plain cloth
-const GREY: Vector2 = Vector2(0.2, 0.15) ## and nothing but grey, for the buttons
+const GREY: Vector2 = Vector2(0.26, 0.15) ## and nothing but grey, for the buttons; make_prints.py paints them there
 
 var _points: PackedVector3Array
 var _normals: PackedVector3Array
@@ -23,6 +23,7 @@ var _bones: PackedInt32Array
 var _weights: PackedFloat32Array
 var _tool: SurfaceTool
 var _count: int
+var _front: PackedVector2Array ## of the button band: height, z
 var _placed: Array[PackedVector3Array] = [[], []] ## places and normals of all corners
 
 
@@ -186,11 +187,23 @@ func _band(rim: PackedVector3Array, polo: bool) -> void:
 	var bottom: float = top - SHORT if polo else low + 0.001
 	var many: int = ceili((top - bottom) / 0.018)
 	var first: int = _count
+	# It is stiffer than the shirt: it goes straight over a dent.
+	var under: Array[Array] = []
+	for n: int in many + 1:
+		under.append([-BAND, -BAND * 0.86, BAND * 0.86, BAND].map(func(x: float) -> Array: return _in_front(x, lerpf(top, bottom, float(n) / many))))
+	_front = PackedVector2Array()
+	for n: int in many + 1:
+		for k: int in 4:
+			var before: Vector3 = under[maxi(n - 1, 0)][k][0]
+			var after: Vector3 = under[mini(n + 1, many)][k][0]
+			under[n][k][2 + 2] = minf((under[n][k][0] as Vector3).z, (before.z + after.z) / 2.0)
 	for n: int in many + 1:
 		var high: float = lerpf(top, bottom, float(n) / many)
+		_front.append(Vector2(high, minf(under[n][1][4], under[n][2][4])))
 		for k: int in 4:
 			var x: float = [-BAND, -BAND * 0.86, BAND * 0.86, BAND][k]
-			var there: Array = _in_front(x, high)
+			var there: Array = under[n][k]
+			there[0] = Vector3(x, high, there[4])
 			var lies: float = 0.0032 if k in [1, 2] else -0.001
 			var normal: Vector3 = ((there[1] as Vector3) + Vector3.RIGHT * [-0.8, 0.0, 0.0, 0.8][k]).normalized()
 			_add((there[0] as Vector3) + (there[1] as Vector3) * lies, normal, PLAIN + Vector2(x, float(n) * 0.018 - 0.2) * 0.8, there[2], there[3])
@@ -206,6 +219,9 @@ func _band(rim: PackedVector3Array, polo: bool) -> void:
 
 func _button(high: float) -> void:
 	var there: Array = _in_front(0.0, high)
+	for n: int in _front.size() - 1: # on the band, not in a dent under it
+		if high <= _front[n].x and high >= _front[n + 1].x:
+			there[0].z = minf(there[0].z, lerpf(_front[n].y, _front[n + 1].y, (_front[n].x - high) / (_front[n].x - _front[n + 1].x)))
 	var normal: Vector3 = there[1]
 	var right: Vector3 = Vector3.UP.cross(normal).normalized()
 	var up: Vector3 = normal.cross(right)
@@ -296,7 +312,7 @@ func _there(triangle: int, place: Vector3) -> Array:
 		sum += weights[m]
 	for m: int in 4:
 		weights[m] /= maxf(sum, 0.0001)
-	return [place, normal.normalized(), bones, weights]
+	return [place, normal.normalized(), bones, weights, 0.0]
 
 
 func _add(place: Vector3, normal: Vector3, uv: Vector2, bones: PackedInt32Array, weights: PackedFloat32Array) -> void:

@@ -287,6 +287,16 @@ func test_a_shirt_with_a_collar_has_one() -> void:
 		one.free()
 
 
+## Printed cloth has its colours in the picture: nothing tints it, near or far.
+func test_a_print_is_worn_in_its_own_colours() -> void:
+	for called: String in Person.PRINTS:
+		check(Person.SHIRTS.has(called), "%s has a print and no shirt" % called)
+		var look: StandardMaterial3D = Person._look(called, "Shirt")
+		check(look.albedo_color == Color.WHITE and look.albedo_texture.resource_path.ends_with(called + "_print.jpg"), "%s wears %s in %s" % [called, look.albedo_texture.resource_path, look.albedo_color])
+	var plain: StandardMaterial3D = Person._look("man", "Shirt")
+	check(plain.albedo_color == Person.SHIRTS["man"], "a plain shirt is not dyed")
+
+
 ## Over a skirt that is a part of its own the short top is not worn at all; it comes back with the uniform.
 func test_a_short_top_is_off_under_a_loose_one() -> void:
 	for figure: String in ["woman6", "woman7"]:
