@@ -78,6 +78,30 @@ func test_a_car_goes_past_a_lorry_in_the_next_lane_and_comes_back() -> void:
 	rig.close()
 
 
+## The player has parked in the lane by the verge: everybody goes by in the next one.
+func test_nobody_waits_behind_who_stands_in_one_of_several_lanes() -> void:
+	var rig := TrafficRig.new(self, [_wide([0.0, 0.0], [1000.0, 0.0])])
+	var at := Vector3(400.0, 0.0, -11.5)
+	rig.bike(at)
+	var all: Array[TrafficVehicle] = []
+	var kinds: Array[StringName] = [&"saloon", &"boda", &"lorry", &"saloon"]
+	for n: int in kinds.size():
+		var there: Dictionary = rig.lane_at(280.0 - n * 40.0, -11.5, Vector3.RIGHT)
+		all.append(rig.traffic.spawn(kinds[n], there["lane"], there["s"], 12.0))
+		all[-1].stop_at = -1.0
+	var touched: bool = false
+	var by: Dictionary = {}
+	for step: int in 3600:
+		rig.traffic.step(DT)
+		for v: TrafficVehicle in all:
+			touched = touched or TrafficRig.hits(v, at, Vector2(1.1, 0.4))
+			if v.position.x > at.x + 30.0:
+				by[v.id] = true
+	check(by.size() == all.size(), "%d of %d went by" % [by.size(), all.size()])
+	check(not touched, "nobody touched who stood there")
+	rig.close()
+
+
 func test_full_lanes_flow_without_touching() -> void:
 	var rig := TrafficRig.new(self, [_wide([0.0, 0.0], [2400.0, 0.0])])
 	var all: Array[TrafficVehicle] = []
