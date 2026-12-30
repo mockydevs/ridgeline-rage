@@ -61,6 +61,7 @@ const BODA_HOME: Dictionary = {&"trunk": -1.2, &"tertiary": -0.9, &"unclassified
 const BODA_ASIDE: Dictionary = {&"trunk": -2.0, &"tertiary": -1.5, &"unclassified": -1.1,
 		&"high_street": -1.4, &"street": -0.9, &"alley": -0.5}
 const BODA_LET_BY: float = 35.0 ## m behind within which something faster is let by
+const PAST_BODAS: float = 12.0 ## s a car has stood at a light when it no longer lets bodas go first
 const PATIENCE: float = 8.0 ## s a driver in a town waits before looking for another way
 const LEANS: float = 1.5 ## m/s between a vehicle and who touches it from behind below which that is no new knock
 const TOUCHED: float = 0.5 ## s after the last touch at which the next is a new one
@@ -107,6 +108,7 @@ var vehicles: Array[TrafficVehicle] = []
 var parked: Array[TrafficVehicle] = []
 var _staged: bool = false
 var _stage_search: BodaStages.Search ## going on in a town that is new
+var lights: TrafficLights = null ## of a big city
 var _town: StringName = &"" ## id of the CityMap, or empty
 var edge: float = BodaStages.EDGE ## m from the middle of the map within which bodas wait
 var edge_south: float = 0.0 ## the same from north to south, where that is further
@@ -225,6 +227,12 @@ static func _for_city(city: CityMap, share: float, seed_value: int) -> Traffic:
 	traffic.edge = city.extent().x * 0.5 - 40.0
 	traffic._town = city.id
 	traffic.setup(city.roads(), Callable(city, &"height_at"), seed_value)
+	if traffic.net.big:
+		traffic.lights = TrafficLights.new()
+		traffic.lights.setup(traffic.net, city)
+		traffic.add_child(traffic.lights)
+		if traffic.drawing:
+			traffic.lights.build()
 	if traffic.drawing:
 		BodaMeshes.warm_apart()
 		TrafficPeople.parts()
@@ -351,6 +359,8 @@ func step(dt: float) -> void:
 		if _since_populate >= POPULATE:
 			_since_populate = 0.0
 			_populate()
+	if lights != null:
+		lights.step(dt)
 	_since_blocks += dt
 	if _since_blocks >= THINK - 0.001:
 		_since_blocks = 0.0
@@ -1207,6 +1217,13 @@ func _junctions(v: TrafficVehicle, wanted: float, look: float) -> float:
 			var back: float = _clear_of_cuts(v, net.lanes[v.route[k - 1]], room)
 			if room > minf(look, v.speed * v.speed / 4.0 + (40.0 if v.siren else 14.0) + back):
 				break
+			if lights != null and not v.siren and lights.stops(v.route[k - 1]):
+				# Whoever waits for a light asks for nothing, or those with a green one would wait for them; and there
+				# is no need of another way.
+				_leave_queue(v, lane.node)
+				v.wants = []
+				v.patience = v.standing + PATIENCE
+				return TrafficDriver.toward(v.speed, wanted, v.kind.accel, v.kind.brake, room - lights.waits_at(v.route[k - 1]), 0.0, 0.3, 0.8)
 			if not _request(v, k):
 				if net.town and _think_again(v, k):
 					break
@@ -1255,8 +1272,12 @@ func _request(v: TrafficVehicle, k: int) -> bool:
 		chain.append(net.lanes[v.route[k]])
 	var node: int = connector.node
 	var queue: Array = _queues.get_or_add(node, [])
-	# Never ahead of somebody in front in the same lane, or each would wait for the other.
+	# Never ahead of somebody in front in the same lane, or each would wait for the other. But at a red light so many
+	# bodas come past at the line that a car would never drive: it goes from beside them once it has waited for one.
+	var past_bodas: bool = lights != null and lights.has(approach) and v.standing > PAST_BODAS and v.gap > 8.0
 	for other: TrafficVehicle in _occupants[approach]:
+		if past_bodas and other.kind.id == &"boda" and other.standing < v.standing:
+			continue
 		if other != v and other.route[0] == approach and other.down < 0.0 and (v.route[0] != approach or other.s > v.s) \
 				and not other.holds.any(func(id: int) -> bool: return net.lanes[id].node == connector.node):
 			# A boda has come past at the line. Its turn is given up until then, or a third would wait
@@ -1547,10 +1568,15 @@ func _release(v: TrafficVehicle, connector: int) -> void:
 
 
 func _leave_queues(v: TrafficVehicle) -> void:
-	for queue: Array in _queues.values():
-		for i: int in range(queue.size() - 1, -1, -1):
-			if queue[i][0] == v:
-				queue.remove_at(i)
+	for node: int in _queues:
+		_leave_queue(v, node)
+
+
+func _leave_queue(v: TrafficVehicle, node: int) -> void:
+	var queue: Array = _queues.get(node, [])
+	for i: int in range(queue.size() - 1, -1, -1):
+		if queue[i][0] == v:
+			queue.remove_at(i)
 
 
 ## Gives way where the trail crosses, to a bike that is coming along it.
