@@ -53,7 +53,9 @@ def over(ob, under, least):
             hit = bvh.find_nearest(p[i], 0.09)
             if hit[0] is None: continue
             d = (Vector(p[i]) - hit[0]).dot(hit[1])
-            if d < least: p[i] += np.array(hit[1]) * (least - d); moved += 1
+            # Above the waistband only its edge is near: a push that ended all at once left a shelf round the hips.
+            much = min(1.0, max(0.0, 1.0 - (p[i][2] - hit[0].z - 0.004) / 0.06)) if TOP else 1.0
+            if d < least and much > 0: p[i] += np.array(hit[1]) * (least - d) * much; moved += 1
     ob.data.vertices.foreach_set("co", p.ravel()); ob.data.update(); print("over", moved)
 def even(v, e, rounds):
     n = len(v); c = np.zeros(n); np.add.at(c, e[:, 0], 1); np.add.at(c, e[:, 1], 1); c = np.maximum(c, 1)
@@ -68,6 +70,54 @@ if TOP:
     for _ in range(60): p0 += pit * (even(p0, e0, 1) - p0)
     shirt.data.vertices.foreach_set("co", p0.ravel()); shirt.data.update()
 over(shirt, pants, 0.012 if TOP else 0.007)
+def hang(p, much):
+    """Loose cloth hangs straight from one wide place to the next and falls plumb from the widest: it follows neither the waist nor what is under the hips."""
+    body0 = 1 - np.clip(3 * arm0, 0, 1); top = HEADS[ORDER.index("LeftUpperArm")][2] - 0.13; low = p[:, 2].min()
+    on = (body0 > 0.5) & (p[:, 2] < top + 0.02); mid = np.median(p[on][:, :2], axis=0); d = p[:, :2] - mid; r = np.linalg.norm(d, axis=1)
+    A, Z = 48, 28; a = (np.arctan2(d[:, 1], d[:, 0]) / (2 * np.pi) % 1.0) * A; z = np.clip((p[:, 2] - low) / (top - low), 0, 1) * (Z - 1)
+    wide = np.zeros((A, Z)); np.maximum.at(wide, (a[on].astype(int) % A, np.round(z[on]).astype(int)), r[on])
+    for k in range(A):
+        have = np.nonzero(wide[k])[0]
+        if len(have): wide[k] = np.interp(np.arange(Z), have, wide[k][have])
+    line = wide.copy()
+    for k in range(A):
+        for n in range(Z):  # the straight line over every dip
+            for m in range(n):
+                t = np.arange(m, n + 1); line[k, m:n + 1] = np.maximum(line[k, m:n + 1], wide[k, m] + (wide[k, n] - wide[k, m]) * (t - m) / (n - m))
+        line[k] = np.maximum.accumulate(line[k][::-1])[::-1]  # never narrower further down
+    grow = line / np.maximum(wide, 1e-4)
+    for _ in range(3): grow = (np.roll(grow, 1, 0) + 2 * grow + np.roll(grow, -1, 0)) / 4
+    k0 = np.floor(a).astype(int) % A; f = (a % 1.0)[:, None]; n0 = np.minimum(z.astype(int), Z - 2); g = z - n0
+    at_z = lambda k: grow[k, n0] * (1 - g) + grow[k, n0 + 1] * g
+    by = at_z(k0) * (1 - f[:, 0]) + at_z((k0 + 1) % A) * f[:, 0]
+    fade = body0 * np.clip((top - p[:, 2]) / 0.08, 0, 1); out = p.copy(); out[:, :2] = mid + d * (1 + (by - 1) * much * fade)[:, None]; return out
+def iron(ob, p, rounds):
+    """Cloth crushed into itself is a dark spot in the picture: smooth where neighbouring faces fold back on each other."""
+    me = ob.data; me.vertices.foreach_set("co", p.ravel()); me.update(); sharp = np.zeros(len(p)); by = {}
+    for f in me.polygons:
+        for k in f.edge_keys: by.setdefault(k, []).append(f.normal.copy())
+    for k, n in by.items():
+        if len(n) == 2 and n[0].dot(n[1]) < 0.35: sharp[list(k)] = 1
+    print("crushed", int(sharp.sum())); sharp = np.clip(3 * even(sharp, e0, 4), 0, 1)[:, None]
+    for _ in range(rounds): p = p + sharp * (even(p, e0, 1) - p)
+    return p
+def level(ob, p):
+    """A sewn hem is an even line round the body, whatever the cloth above it does."""
+    uses = {}
+    for f in ob.data.polygons:
+        for k in f.edge_keys: uses[k] = uses.get(k, 0) + 1
+    edge = np.array(sorted({i for k, n in uses.items() if n == 1 for i in k})); edge = edge[p[edge, 2] < p[:, 2].min() + 0.16]
+    mid = np.median(p[edge][:, :2], axis=0); a = np.arctan2(p[:, 1] - mid[1], p[:, 0] - mid[0]); order = edge[np.argsort(a[edge])]
+    now = np.interp(a, a[order], p[order, 2], period=2 * np.pi); want = np.percentile(p[edge, 2], 35)
+    near = np.clip(1 - (p[:, 2] - now) / 0.14, 0, 1); near = near * near * (3 - 2 * near) * (1 - np.clip(3 * arm0, 0, 1))
+    print("hem from %.3f to %.3f, now %.3f" % (p[edge, 2].min(), p[edge, 2].max(), want)); p = p.copy(); p[:, 2] += (want - now) * near; return p
+if TOP and NAME.startswith("woman"):
+    band = np.percentile(coords(pants)[:, 2], 99); p0 = coords(shirt)
+    there = even(np.clip(1 - np.abs(p0[:, 2] - band - 0.03) / 0.10, 0, 1) * (1 - np.clip(3 * arm0, 0, 1)), e0, 5)[:, None]
+    for _ in range(40): p0 += there * (even(p0, e0, 1) - p0)  # no step where the push begins
+    p0 = iron(shirt, hang(p0, 0.75), 40); p0 = iron(shirt, p0, 40)
+    shirt.data.vertices.foreach_set("co", p0.ravel()); shirt.data.update(); over(shirt, pants, 0.012)
+    p0 = level(shirt, coords(shirt)); shirt.data.vertices.foreach_set("co", p0.ravel()); shirt.data.update(); over(shirt, pants, 0.012)
 hem = np.percentile(coords(shirt)[:, 2], 1)
 def drop(ob, gone):
     bm = bmesh.new(); bm.from_mesh(ob.data); bmesh.ops.delete(bm, geom=[f for f in bm.faces if gone(f.calc_center_median())], context="FACES"); bm.to_mesh(ob.data); bm.free()

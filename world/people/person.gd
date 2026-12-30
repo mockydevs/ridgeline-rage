@@ -50,6 +50,9 @@ const SHIRTS: Dictionary = {
 	"man3": Color(0.06, 0.07, 0.17), "man3_b": Color(0.33, 0.37, 0.31), "man3_c": Color(0.78, 0.74, 0.65),
 	"man4": Color(0.62, 0.59, 0.52), "man4_b": Color(0.36, 0.07, 0.06), "man4_c": Color(0.86, 0.86, 0.84),
 	"man6": Color(0.74, 0.47, 0.08), "man6_b": Color(0.07, 0.24, 0.14), "man6_c": Color(0.16, 0.30, 0.52),
+	"woman": Color(0.60, 0.10, 0.08), "woman_b": Color(0.80, 0.76, 0.68), "woman_c": Color(0.09, 0.30, 0.27),
+	"woman3": Color(0.72, 0.42, 0.36), "woman3_b": Color(0.12, 0.16, 0.34), "woman3_c": Color(0.80, 0.52, 0.10),
+	"woman5": Color(0.24, 0.34, 0.24), "woman5_b": Color(0.84, 0.84, 0.82), "woman5_c": Color(0.42, 0.12, 0.30),
 }
 const SMALL: Dictionary = {&"Teeth": 9.0, &"Lashes": 9.0, &"Eyes": 30.0, &"Brows": 30.0} ## part -> m to which it is drawn
 const NEAR: float = 10.0 ## m within which fingers, eyes and hair have a life of their own

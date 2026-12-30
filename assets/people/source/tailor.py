@@ -147,7 +147,7 @@ key("Bent", BENT, ((6, 0), (FRAMES * 0.33, 1), (FRAMES * 0.62, 0))); key("End", 
 def stands():
     """The body as it stands in the end."""
     global Q; Q = pose(P, W, END); bpy.context.scene.frame_set(FRAMES)
-body.modifiers.new("Hit", "COLLISION"); body.collision.thickness_outer = 0.003; body.collision.cloth_friction = 12
+body.modifiers.new("Hit", "COLLISION"); body.collision.thickness_outer = 0.003; body.collision.cloth_friction = float(os.environ.get("RUB", 1 if NAME.startswith("woman") else 12))  # on wider hips cloth that grips piles up
 hips, neck, chest = at("Hips"), at("Neck"), at("UpperChest")
 arms = W[:, SIDE["Left"] + SIDE["Right"]].sum(1)
 # The shirt.
