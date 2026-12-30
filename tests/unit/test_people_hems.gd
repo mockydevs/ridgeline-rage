@@ -186,7 +186,7 @@ func _first(root: PackedInt32Array, i: int) -> int:
 
 ## Nor through a loose shirt, which is a part of its own over what is left of the suit.
 func test_no_trousers_come_through_a_loose_shirt() -> void:
-	for figure: String in ["man", "man3", "man4", "man6"]:
+	for figure: String in ["man", "man3", "man4", "man6", "woman", "woman3", "woman5"]:
 		var one := Person.new()
 		tree.root.add_child(one)
 		one.setup_as(figure)
@@ -224,7 +224,7 @@ func test_no_trousers_come_through_a_loose_shirt() -> void:
 				var all: PackedVector3Array = _skinned(legs, skeleton, under) + _skinned(shirt, skeleton, over)
 				# Of somebody who sits the front of the hem falls between the thighs: only from behind is it over them.
 				var turned: Array = covered.filter(func(c: Array) -> bool: return rest[c[0][0]].z > middle) if move == "sitting" else covered
-				most = maxi(most, _seen(all, turned, hangs))
+				most = maxi(most, _seen(all, turned, hangs, 0.0, true))
 				for i: int in 8:
 					one.pose(1.0 / 60.0)
 			check(most * 100 < covered.size(), "%s %s: %d of %d covered points of the trousers are seen through the loose shirt" % [figure, move, most, covered.size()])
@@ -232,8 +232,9 @@ func test_no_trousers_come_through_a_loose_shirt() -> void:
 
 
 ## How many of the covered points have no shirt before them, looking outwards from the trousers. A loose shirt
-## slides, so the triangle that was over a point at rest says nothing.
-func _seen(points: PackedVector3Array, covered: Array, shirt: PackedInt32Array, lower: float = 0.0) -> int:
+## slides, so the triangle that was over a point at rest says nothing. What a step brings out below the hem does
+## not come through it: there is no shirt lower down beside such a point.
+func _seen(points: PackedVector3Array, covered: Array, shirt: PackedInt32Array, lower: float = 0.0, sliding: bool = false) -> int:
 	var seen: int = 0
 	for c: Array in covered:
 		var f: PackedInt32Array = c[0]
@@ -245,14 +246,17 @@ func _seen(points: PackedVector3Array, covered: Array, shirt: PackedInt32Array, 
 			continue # the upper edge of what is tucked in lies flat
 		out = level.normalized()
 		var hidden: bool = false
+		var hem_above: bool = lower == 0.0
 		for n: int in range(0, shirt.size(), 3):
 			var a: Vector3 = points[shirt[n]]
 			if a.distance_squared_to(p) > 0.04:
 				continue
+			if hem_above and a.y < p.y - 0.004 and Vector2(a.x - p.x, a.z - p.z).length_squared() < 0.0025:
+				hem_above = false
 			if Geometry3D.ray_intersects_triangle(p - out * SPARE, out, a, points[shirt[n + 1]], points[shirt[n + 2]]) != null:
 				hidden = true
 				break
-		seen += int(not hidden)
+		seen += int(not hidden and not (hem_above and sliding))
 	return seen
 
 
@@ -273,7 +277,7 @@ func test_no_belly_comes_through_the_front_of_a_waistband() -> void:
 	for called: String in ["woman", "woman5"]: # the others' shirts hang over the waist
 		var one := Person.new()
 		tree.root.add_child(one)
-		one.setup_as(called)
+		one.setup_as(called, true) # with a life jacket, under which the suit is whole
 		one.set_process(false)
 		var cloth := one.find_child("Clothes", true, false) as MeshInstance3D
 		var skin := one.find_child("Skin", true, false) as MeshInstance3D
