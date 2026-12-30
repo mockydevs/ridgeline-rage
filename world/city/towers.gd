@@ -18,10 +18,18 @@ const COATS: Array[Color] = [Color(0.80, 0.76, 0.68), Color(0.72, 0.70, 0.66), C
 		Color(0.88, 0.87, 0.84), Color(0.62, 0.62, 0.61), Color(0.74, 0.58, 0.46), Color(0.70, 0.74, 0.74), Color(0.83, 0.75, 0.60)]
 
 static var _look: ShaderMaterial
+static var _lit: float = 0.0 ## kept, as night may fall before the towers stand
 
 
 static func is_one(building: Dictionary) -> bool:
 	return int(building["floors"]) >= LEAST
+
+
+## The map gives colours as names, which are far too loud for paint in the sun.
+static func _weathered(paint: Color) -> Color:
+	paint.s = minf(paint.s * 0.75, 0.42)
+	paint.v = clampf(paint.v, 0.25, 0.88)
+	return paint
 
 
 ## Metres from the pavement to the roof.
@@ -30,6 +38,7 @@ static func height_of(building: Dictionary) -> float:
 
 
 static func light(part: float) -> void:
+	_lit = part
 	if _look != null:
 		_look.set_shader_parameter(&"evening", part)
 
@@ -42,6 +51,7 @@ func build(map: CityMap, which: PackedInt32Array) -> void:
 		_look.shader = preload("res://world/city/tower_wall.gdshader")
 		_look.set_shader_parameter(&"signs", preload("res://assets/buildings/nairobi_signs.png"))
 		_look.set_shader_parameter(&"windows", preload("res://assets/buildings/shop_windows.jpg"))
+		light(_lit)
 	var cells: Dictionary[Vector2i, Array] = {}
 	for index: int in which:
 		var first: Array = map.buildings()[index]["shape"][0]
@@ -96,7 +106,7 @@ static func _draw(map: CityMap, some: Array, home: Vector3) -> Array:
 		var number: int = building["seed"]
 		var floors: int = building["floors"]
 		var tall: float = height_of(building)
-		var paint: Color = Color(String(building["paint"])).srgb_to_linear() if building.has("paint") else COATS[number % COATS.size()].srgb_to_linear()
+		var paint: Color = _weathered(Color(String(building["paint"]))).srgb_to_linear() if building.has("paint") else COATS[number % COATS.size()].srgb_to_linear()
 		var style: int = _style(building, number)
 		var front: int = map.front_of(index)
 		# The ground floor is level with the pavement before its front.

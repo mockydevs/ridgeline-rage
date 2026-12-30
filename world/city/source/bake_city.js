@@ -46,7 +46,21 @@ function ring(l) {
 
 // Buildings.
 const shapes = [];
-for (const e of elements) {
+// One with a courtyard is a relation of several lines; the outer ones, laid end to end, are its outline.
+const outlines = e => {
+	const parts = (e.members || []).filter(m => m.role === 'outer' && m.geometry).map(m => m.geometry.filter(Boolean)), same = (p, q) => p.lat === q.lat && p.lon === q.lon, out = [];
+	while (parts.length) {
+		const line = parts.shift();
+		for (let i; !same(line[0], line[line.length - 1]) && (i = parts.findIndex(o => [o[0], o[o.length - 1]].some(p => same(p, line[line.length - 1])))) >= 0;) {
+			const [next] = parts.splice(i, 1);
+			line.push(...(same(next[0], line[line.length - 1]) ? next : next.reverse()).slice(1));
+		}
+		out.push({ id: e.id, tags: e.tags, geometry: line });
+	}
+	return out;
+};
+const courts = everything.filter(e => e.type === 'relation' && e.tags && e.tags.building).flatMap(outlines);
+for (const e of [...elements, ...courts]) {
 	if (!e.tags.building || e.tags.building === 'no') continue;
 	const shape = ring(local(e));
 	if (shape.length < 3 || area(shape) < 9 || !shape.some(p => inside(p, HALF))) continue;
@@ -96,8 +110,15 @@ for (const s of streets) {
 // Where a town is drawn so tightly that this leaves only a path, streets keep the width the place
 // asks for and the few houses in the way step back.
 let moved = 0;
+const yards = new Set(courts.map(e => e.id));
 if (place.narrowest) for (const b of buildings) {
 	const was = b.at;
+	// A great building with a courtyard gives way only at the corner that is too near.
+	if (yards.has(b.id)) for (const s of streets) for (let i = 1; i < s.line.length; i++) b.shape = b.shape.map(c => {
+		const [p, q] = [s.line[i - 1], s.line[i]], dx = q[0] - p[0], dz = q[1] - p[1], t = clamp(((c[0] - p[0]) * dx + (c[1] - p[1]) * dz) / (dx * dx + dz * dz || 1e-9), 0, 1);
+		const off = [c[0] - p[0] - t * dx, c[1] - p[1] - t * dz], far = Math.hypot(...off) || 1, want = s.width / 2 + 0.2;
+		return far < want ? [c[0] + off[0] / far * (want - far), c[1] + off[1] / far * (want - far)] : c;
+	});
 	for (let pass = 0; pass < 6; pass++) {
 		let deep = 0.02, by = null;
 		for (const s of streets) for (let i = 1; i < s.line.length; i++) {
