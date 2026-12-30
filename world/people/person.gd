@@ -56,6 +56,9 @@ const SHIRTS: Dictionary = {
 	"woman6": Color(0.80, 0.76, 0.68), "woman6_b": Color(0.62, 0.30, 0.22), "woman6_c": Color(0.86, 0.62, 0.16),
 	"woman7": Color(0.76, 0.56, 0.12), "woman7_b": Color(0.20, 0.34, 0.22), "woman7_c": Color(0.86, 0.86, 0.84),
 }
+## Those of SHIRTS with a collar, by make_collars.gd: buttoned down to the hem, or a polo shirt.
+const COLLARS: Dictionary = {"man_b": "polo", "man3": "buttoned", "man3_c": "buttoned", "man4": "buttoned", "man4_b": "polo",
+	"man6_b": "polo", "man6_c": "buttoned"}
 const SMALL: Dictionary = {&"Teeth": 9.0, &"Lashes": 9.0, &"Eyes": 30.0, &"Brows": 30.0} ## part -> m to which it is drawn
 const NEAR: float = 10.0 ## m within which fingers, eyes and hair have a life of their own
 const SHADES: Dictionary = {&"Shoes": 14.0, &"Hair": 26.0} ## part -> m to which it has a shadow of its own; the body's hides it
@@ -207,7 +210,11 @@ func _put_on_shirt() -> void:
 	shirt.transform = suit.transform
 	shirt.skin = suit.skin
 	shirt.skeleton = ^".."
-	shirt.mesh = load("%sshirts/%s_shirt.res" % [DIR, figure(looks_like)])
+	shirt.mesh = load(DIR + _shirt_of(looks_like))
+
+
+static func _shirt_of(called: String) -> String:
+	return "shirts/%s_%s.res" % [figure(called), COLLARS.get(called, "shirt")]
 
 
 ## Without a loose shirt again, in the whole suit: uniforms are painted on that.
@@ -357,8 +364,8 @@ static func ask(called: String) -> void:
 	var names: Array = [called + "_clothes", called + "_skirt"]
 	if SHIRTS.has(called):
 		names.append("shirts/" + figure(called))
-		for piece: String in ["_shirt.res", "_legs.res"]:
-			paths.append("shirts/" + figure(called) + piece)
+		paths.append(_shirt_of(called))
+		paths.append("shirts/" + figure(called) + "_legs.res")
 	for name: Variant in wears.values():
 		if name is String:
 			names.append(HAIRDOS.get(name, name))
