@@ -2,7 +2,8 @@ class_name TownLots
 extends Node3D
 ## What fills the open plots along a town's streets: vegetable gardens, houses that wait for their next
 ## floor, kiosks of iron sheets, heaps of building sand and stones, washing on a line; and along the
-## streets trees and the poles of the power company. The same every time, as the yards are.
+## streets trees and the poles of the power company. On the paved ground of a big city benches under trees, raised
+## beds and kiosks instead. The same every time, as the yards are.
 
 const CHUNK: float = 128.0 ## m, of what is drawn and left out together
 const SEEN: float = 420.0 ## m
@@ -11,11 +12,14 @@ const AHEAD: float = 60.0 ## m further than that a piece is made
 const BUNCH: int = 4500 ## corners of triangles to bump into that are set up in one frame
 const APART: float = 23.0 ## m from plot to plot along a street
 const DEEP: float = 13.0 ## m a plot reaches back
+const LEVEL: float = 0.3 ## m a raised bed may fall from end to end
 const LANDING: float = 95.0 ## m round the boats that stay open, for the market
 const POLES: float = 38.0 ## m from pole to pole
 const TREES: float = 17.0 ## m between trees along a street
 const STREET_TREES: Array[StringName] = [&"jacaranda", &"tree_round_b", &"grevillea", &"jacaranda", &"tree_round_a", &"bougainvillea"]
 enum Kind { GARDEN, UNFINISHED, KIOSKS, HEAPS, WASHING }
+const COUNTRY: int = 5 ## the kinds of a small town; those after them are of a big city, which has kiosks too
+enum Kind { GARDEN, UNFINISHED, KIOSKS, HEAPS, WASHING, SEATS, BED }
 
 var plots: Array[Dictionary] = [] ## kind, at, way (of the street), out (from it), wide, deep, seed
 var poles: Array[Vector3] = [] ## their feet
@@ -44,10 +48,13 @@ func setup(map: CityMap, yards: TownYards) -> void:
 	name = "Lots"
 	var streets: Array = map.streets()
 	for index: int in streets.size():
-		if not StreetLights.KINDS.has(String(streets[index]["kind"])) or bool(streets[index]["bridge"]) or map.is_big():
+		if not StreetLights.KINDS.has(String(streets[index]["kind"])) or bool(streets[index]["bridge"]):
 			continue
 		_random.seed = index * 6151 + 3
-		_line_plots(streets[index])
+		if map.is_big():
+			_line_squares(streets[index])
+		else:
+			_line_plots(streets[index])
 	for index: int in streets.size():
 		if not StreetLights.KINDS.has(String(streets[index]["kind"])) or bool(streets[index]["bridge"]):
 			continue
@@ -186,6 +193,31 @@ func _line_plots(street: Dictionary) -> void:
 					kind = Kind.WASHING
 				if _random.randf() < 0.86 and _is_empty(at, way, wide, DEEP):
 					_fill({"kind": kind, "at": at, "way": way, "out": out, "wide": wide, "deep": DEEP})
+
+
+## The open ground of a big city, up to three plots deep: kiosks only along the street.
+func _line_squares(street: Dictionary) -> void:
+	for point: Array in along(street, APART * 0.8, APART * 0.4):
+		for side: float in [1.0, -1.0]:
+			var way: Vector2 = point[1]
+			var out: Vector2 = way.orthogonal() * side
+			for row: int in 3:
+				var wide: float = _random.randf_range(10.0, 15.0)
+				var luck: float = _random.randf()
+				var kind: Kind = Kind.SEATS if luck < 0.55 else Kind.BED
+				if row == 0 and luck > 0.72:
+					kind = Kind.KIOSKS
+				var deep: float = DEEP * 0.75
+				var at: Vector2 = point[0] + out * (_edge(street) + 2.2 + deep * 0.5 + row * (deep + 4.0))
+				if _random.randf() > (0.8 if row == 0 else 0.45) or _map.is_green(at) or not _is_empty(at, way, wide, deep):
+					continue
+				# On a slope a long bed would be a wall, with its plants down behind it.
+				if kind == Kind.BED and absf(_map.ground_at(at + way * wide * 0.41) - _map.ground_at(at - way * wide * 0.41)) > LEVEL:
+					kind = Kind.SEATS
+				_fill({"kind": kind, "at": at, "way": way, "out": out, "wide": wide, "deep": deep})
+				for tree: Vector2 in LotParts.trees_of(kind, wide):
+					_yards._plant([&"jacaranda", &"tree_round_b", &"grevillea"][_random.randi() % 3] if tree.y == 0.0 else &"bougainvillea",
+							at + way * tree.x + out * tree.y, _random.randf_range(0.55, 0.8) if tree.y == 0.0 else _random.randf_range(0.4, 0.55))
 
 
 func _is_empty(at: Vector2, way: Vector2, wide: float, deep: float) -> bool:
