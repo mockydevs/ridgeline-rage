@@ -11,6 +11,7 @@ const ARMS: Vector2 = Vector2(5.6, 0.20) ## the arms hang as pendulums
 const NECK: Vector2 = Vector2(7.0, 0.95)
 const TIRES: float = 22.0 ## s of running until it breathes hard
 const RESTS: float = 30.0 ## s until it breathes quietly again
+const NARROW: float = 0.055 ## m each foot stands further in than the recorded one, who stood with the legs apart
 const BREATHS: Vector2 = Vector2(13.0, 36.0) ## a minute, rested and spent
 
 var effort: float = 0.0 ## 0 rested to 1 out of breath
@@ -141,7 +142,7 @@ func _stand_anew() -> void:
 	for leg: int in 2:
 		var free: bool = (leg == 0) == (side > 0.0)
 		var out: float = -1.0 if leg == 0 else 1.0
-		stance[leg] = Vector3(out * (_wide + (0.03 if free else 0.0)), 0.0, -_random.randf_range(0.03, 0.12) if free else 0.02)
+		stance[leg] = Vector3(out * (_wide - NARROW + (0.03 if free else 0.0)), 0.0, -_random.randf_range(0.03, 0.12) if free else 0.02)
 		toes_out[leg] = _random.randf_range(0.18, 0.38) if free else _random.randf_range(0.06, 0.18)
 
 
