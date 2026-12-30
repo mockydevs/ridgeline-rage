@@ -116,8 +116,8 @@ if TOP and NAME.startswith("woman"):
     there = even(np.clip(1 - np.abs(p0[:, 2] - band - 0.03) / 0.10, 0, 1) * (1 - np.clip(3 * arm0, 0, 1)), e0, 5)[:, None]
     for _ in range(40): p0 += there * (even(p0, e0, 1) - p0)  # no step where the push begins
     p0 = iron(shirt, hang(p0, 0.75), 40); p0 = iron(shirt, p0, 40)
-    shirt.data.vertices.foreach_set("co", p0.ravel()); shirt.data.update(); over(shirt, pants, 0.012)
-    p0 = level(shirt, coords(shirt)); shirt.data.vertices.foreach_set("co", p0.ravel()); shirt.data.update(); over(shirt, pants, 0.012)
+    shirt.data.vertices.foreach_set("co", p0.ravel()); shirt.data.update(); over(shirt, pants, 0.016)
+    p0 = level(shirt, coords(shirt)); shirt.data.vertices.foreach_set("co", p0.ravel()); shirt.data.update(); over(shirt, pants, 0.016)
 hem = np.percentile(coords(shirt)[:, 2], 1)
 def drop(ob, gone):
     bm = bmesh.new(); bm.from_mesh(ob.data); bmesh.ops.delete(bm, geom=[f for f in bm.faces if gone(f.calc_center_median())], context="FACES"); bm.to_mesh(ob.data); bm.free()
