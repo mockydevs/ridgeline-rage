@@ -273,6 +273,20 @@ func test_a_uniform_is_worn_without_the_loose_shirt() -> void:
 		one.free()
 
 
+## A collar stands above the edge of the shirt it is made on and lies outside the neck.
+func test_a_shirt_with_a_collar_has_one() -> void:
+	for called: String in Person.COLLARS:
+		check(Person.SHIRTS.has(called), "%s has a collar and no shirt" % called)
+		var one := Person.new()
+		tree.root.add_child(one)
+		one.setup_as(called)
+		var worn: AABB = (one.find_child("Shirt", true, false) as MeshInstance3D).mesh.get_aabb()
+		var plain: AABB = (load("%sshirts/%s_shirt.res" % [Person.DIR, Person.figure(called)]) as Mesh).get_aabb()
+		check(worn.end.y > plain.end.y + 0.015 and worn.end.y < plain.end.y + 0.05, "%s: the collar stands %.3f m over the edge" % [called, worn.end.y - plain.end.y])
+		check(absf(worn.position.y - plain.position.y) < 0.01 and absf(worn.size.x - plain.size.x) < 0.01, "%s: something sticks out of the shirt" % called)
+		one.free()
+
+
 ## Over a skirt that is a part of its own the short top is not worn at all; it comes back with the uniform.
 func test_a_short_top_is_off_under_a_loose_one() -> void:
 	for figure: String in ["woman6", "woman7"]:
