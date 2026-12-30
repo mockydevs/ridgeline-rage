@@ -186,13 +186,14 @@ func _first(root: PackedInt32Array, i: int) -> int:
 
 ## Nor through a loose shirt, which is a part of its own over what is left of the suit.
 func test_no_trousers_come_through_a_loose_shirt() -> void:
-	for figure: String in ["man", "man3", "man4", "man6", "woman", "woman3", "woman5"]:
+	for figure: String in ["man", "man3", "man4", "man6", "woman", "woman3", "woman5", "woman6", "woman7"]:
 		var one := Person.new()
 		tree.root.add_child(one)
 		one.setup_as(figure)
 		one.set_process(false)
 		var shirt := one.find_child("Shirt", true, false) as MeshInstance3D
-		var legs := one.find_child("Clothes", true, false) as MeshInstance3D
+		var skirt := one.find_child("Skirt", true, false) as MeshInstance3D
+		var legs := skirt if skirt != null else one.find_child("Clothes", true, false) as MeshInstance3D
 		check(shirt != null, "%s wears a loose shirt" % figure)
 		if shirt == null:
 			one.free()
@@ -269,6 +270,21 @@ func test_a_uniform_is_worn_without_the_loose_shirt() -> void:
 		Uniforms.put_on(one, "man", service)
 		check(one.find_child("Shirt", true, false) == null, "%s: no shirt over the uniform" % service)
 		check((one.find_child("Clothes", true, false) as MeshInstance3D).mesh.get_aabb().end.y > tall + 0.3, "%s: the uniform has its top" % service)
+		one.free()
+
+
+## Over a skirt that is a part of its own the short top is not worn at all; it comes back with the uniform.
+func test_a_short_top_is_off_under_a_loose_one() -> void:
+	for figure: String in ["woman6", "woman7"]:
+		var one := Person.new()
+		tree.root.add_child(one)
+		one.setup_as(figure)
+		check(one.find_child("Clothes", true, false) == null, "%s: the short top is worn under the loose one" % figure)
+		check(one.find_child("Skirt", true, false) != null, "%s: no skirt" % figure)
+		one.take_off_shirt()
+		var top := one.find_child("Clothes", true, false) as MeshInstance3D
+		check(top != null and top.mesh != null and top.material_override != null, "%s: the short top does not come back" % figure)
+		check(one.find_child("Shirt", true, false) == null, "%s: the loose top stays on" % figure)
 		one.free()
 
 

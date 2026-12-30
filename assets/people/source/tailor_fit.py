@@ -24,9 +24,9 @@ def coords(ob):
 shirt, pants, body = (bpy.data.objects[n] for n in ("Shirt", "Trousers", "Body"))
 for o in (shirt, pants): o.modifiers.clear(); o.vertex_groups.clear()
 def own_trousers():
-    """The lower piece of the figure's suit, with the arms down as the shirt fell: an object and its weights."""
+    """The lower piece of the figure's suit, or a skirt that is a part of its own, with the arms down as the shirt fell: an object and its weights."""
     before = set(bpy.data.objects); bpy.ops.import_scene.gltf(filepath=FIGURE); came = [o for o in bpy.data.objects if o not in before]
-    suit = next(o for o in came if o.type == "MESH" and o.name.startswith("Clothes")); p = np.array([suit.matrix_world @ v.co for v in suit.data.vertices]); w = np.zeros((len(p), len(ORDER)))
+    suit = next(o for part in ("Skirt", "Clothes") for o in came if o.type == "MESH" and o.name.startswith(part)); p = np.array([suit.matrix_world @ v.co for v in suit.data.vertices]); w = np.zeros((len(p), len(ORDER)))
     for v in suit.data.vertices:
         for g in v.groups: w[v.index, ORDER.index(suit.vertex_groups[g.group].name)] = g.weight
     _u, same = np.unique(np.round(p, 4), axis=0, return_inverse=True); same = same.ravel(); up = np.arange(same.max() + 1)

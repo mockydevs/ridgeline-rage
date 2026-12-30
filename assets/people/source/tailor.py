@@ -158,7 +158,7 @@ shirt = grown(ease); shirt.name = "Shirt"
 for s, sign in (("Left", -1), ("Right", 1)):
     way = elbow[s] - shoulder[s]
     cut(shirt, shoulder[s] + way * 0.80, way, lambda c, s=s, way=way: off_line(c, shoulder[s], way) < 0.15)
-cut(shirt, (0, 0, hips[2] - float(os.environ.get("LONG", 0.075))), (0, 0, -1), lambda c: np.ones(len(c), bool))
+cut(shirt, (0, 0, hips[2] - float(os.environ.get("LONG", 0.03 if NAME in ("woman6", "woman7") else 0.075))), (0, 0, -1), lambda c: np.ones(len(c), bool))
 cut(shirt, (0, 0, neck[2] - 0.012), (0, 0.42, 1), lambda c: np.abs(c[:, 0]) < 0.115)
 biggest(shirt); relax(shirt, 25)
 p = coords(shirt); HELD = weights_at(p)  # by which bones, while the arms are still away from the sides

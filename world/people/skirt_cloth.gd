@@ -4,7 +4,7 @@ extends RefCounted
 ## halfway between two legs goes half as far as each, and the leg in front comes through. So the graphics
 ## card moves whatever cloth is inside the thighs, or between them, out to their surface.
 
-const WORN: Dictionary = {"woman2": "Clothes", "woman2_b": "Clothes"} ## the part with the skirt; a mini ends before the legs part
+const WORN: Dictionary = {"woman2": "Clothes", "woman2_b": "Clothes", "woman6": "Skirt", "woman7": "Skirt"} ## the part with the skirt
 const THIGH: Vector2 = Vector2(0.102, 0.088) ## m, how thick at the hip and at the knee, with room for the few points of the cloth
 const LOOSE: float = 0.012 ## m the cloth may stand off that at the hem when the legs are apart
 const MIDDLE: Vector3 = Vector3(0.0, 0.0, -0.022) ## m from the bone to the middle of the thigh

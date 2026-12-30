@@ -53,6 +53,8 @@ const SHIRTS: Dictionary = {
 	"woman": Color(0.60, 0.10, 0.08), "woman_b": Color(0.80, 0.76, 0.68), "woman_c": Color(0.09, 0.30, 0.27),
 	"woman3": Color(0.72, 0.42, 0.36), "woman3_b": Color(0.12, 0.16, 0.34), "woman3_c": Color(0.80, 0.52, 0.10),
 	"woman5": Color(0.24, 0.34, 0.24), "woman5_b": Color(0.84, 0.84, 0.82), "woman5_c": Color(0.42, 0.12, 0.30),
+	"woman6": Color(0.80, 0.76, 0.68), "woman6_b": Color(0.62, 0.30, 0.22), "woman6_c": Color(0.86, 0.62, 0.16),
+	"woman7": Color(0.76, 0.56, 0.12), "woman7_b": Color(0.20, 0.34, 0.22), "woman7_c": Color(0.86, 0.86, 0.84),
 }
 const SMALL: Dictionary = {&"Teeth": 9.0, &"Lashes": 9.0, &"Eyes": 30.0, &"Brows": 30.0} ## part -> m to which it is drawn
 const NEAR: float = 10.0 ## m within which fingers, eyes and hair have a life of their own
@@ -96,6 +98,7 @@ var _shade: int = 0 # how many of the parts have lost their shadow
 var _shows: Dictionary = {} # move -> how much of it the face shows
 var _face: Dictionary = {} # move -> [[part, its key], ...]
 var _hurt: float = 0.0
+var _short_top: Array = [] ## the mesh, skin and place of a top that is not worn under a loose shirt
 var _bloody: ShaderMaterial
 var _skirt: SkirtCloth
 
@@ -188,7 +191,14 @@ func setup_as(called: String, jacket: bool = false) -> void:
 
 
 func _put_on_shirt() -> void:
-	var suit: MeshInstance3D = _skeleton.get_node(^"Clothes")
+	var suit: MeshInstance3D = _skeleton.get_node_or_null(^"Skirt")
+	if suit == null:
+		suit = _skeleton.get_node(^"Clothes")
+	else: # over a skirt that is a part of its own: the short top is not worn
+		var top: MeshInstance3D = _skeleton.get_node(^"Clothes")
+		_short_top = [top.mesh, top.skin, top.transform]
+		_skeleton.remove_child(top)
+		top.free()
 	suit.set_meta(&"whole", suit.mesh)
 	suit.mesh = load("%sshirts/%s_legs.res" % [DIR, figure(looks_like)])
 	var shirt := MeshInstance3D.new()
@@ -207,8 +217,22 @@ func take_off_shirt() -> void:
 		return
 	_skeleton.remove_child(shirt)
 	shirt.queue_free()
-	var suit: MeshInstance3D = _skeleton.get_node(^"Clothes")
-	suit.mesh = suit.get_meta(&"whole")
+	if _short_top.is_empty():
+		var suit: MeshInstance3D = _skeleton.get_node(^"Clothes")
+		suit.mesh = suit.get_meta(&"whole")
+		return
+	var skirt: MeshInstance3D = _skeleton.get_node(^"Skirt")
+	skirt.mesh = skirt.get_meta(&"whole")
+	var top := MeshInstance3D.new()
+	top.name = "Clothes"
+	_skeleton.add_child(top)
+	top.mesh = _short_top[0]
+	top.skin = _short_top[1]
+	top.transform = _short_top[2]
+	top.skeleton = ^".."
+	top.lod_bias = skirt.lod_bias
+	top.material_override = _look(looks_like, "Clothes")
+	_short_top = []
 
 
 func _put_on_hair(who: String, hairdo: String) -> void:
@@ -257,7 +281,7 @@ func set_wet(amount: float) -> void:
 		return
 	_wet = amount
 	for part: MeshInstance3D in _skeleton.find_children("*", "MeshInstance3D", true, false):
-		if part.material_override is ShaderMaterial and part.name in [&"Clothes", &"Hair"]:
+		if part.material_override is ShaderMaterial and part.name in [&"Clothes", &"Skirt", &"Hair"]:
 			part.set_instance_shader_parameter(&"wet", amount)
 			continue
 		if not part.material_override is StandardMaterial3D:
