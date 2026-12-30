@@ -86,6 +86,7 @@ const HELD_AT: float = 22.0 ## m behind somebody who holds it up,
 const HELD_BY: float = 4.0 ## m/s or more
 const CRAWL: float = 9.5 ## m/s under which one of them shows its hazard lamps uphill
 const TIGHT: float = 9.0 ## m radius of a bend that a boda and something bigger do not take side by side
+const TIGHT_LONG: float = 18.0 ## m, the same beside a bus or a lorry: its corners swing out
 const PASSED: float = 220.0 ## m behind everybody at which a busy road lets go of what was passed
 
 ## 1 is the usual; at 0 there is nothing on the roads and nothing is done.
@@ -842,6 +843,7 @@ func _think(v: TrafficVehicle, since: float) -> void:
 	var look: float = maxf(70.0, v.speed * v.speed / 4.0 + 30.0)
 	var wanted: float = INF
 	var tight: bool = false
+	var bent: bool = false
 	# Look-ahead distances increase, so each short lane needs crossing only once.
 	var index: int = 0
 	var there: RoadNet.Lane = lane
@@ -854,6 +856,7 @@ func _think(v: TrafficVehicle, since: float) -> void:
 		var at: float = look_origin + ahead
 		var radius: float = there.radius_at(at)
 		tight = tight or ahead <= 25.0 and radius < TIGHT
+		bent = bent or ahead <= 25.0 and radius < TIGHT_LONG
 		var bend: float = TrafficDriver.wanted(kind, there.kind, radius, there.grade_at(at))
 		wanted = minf(wanted, sqrt(bend * bend + 2.4 * ahead))
 	wanted = maxf(wanted * v.eagerness, 2.5)
@@ -898,7 +901,8 @@ func _think(v: TrafficVehicle, since: float) -> void:
 				if shift > 0.0 and shift <= (lane.offset + 0.7 if v.siren else SWERVE):
 					wide = maxf(wide, shift)
 			# Into a tight bend one after the other: who has his nose behind falls back.
-			var in_file: bool = tight and (kind.group == &"boda") != (other.kind.group == &"boda") and lane_id != other.twin \
+			var long: bool = bent and maxf(other.kind.length, kind.length) > 7.0
+			var in_file: bool = (tight or long) and (kind.group == &"boda") != (other.kind.group == &"boda") and lane_id != other.twin \
 					and other.speed > 0.5 and other.passing_left <= 0.0 and not passing
 			if in_file and offset + span[0] < v.front and offset + span[1] > -v.back:
 				if offset + span[1] > v.front and v.speed > maxf(other.speed - 2.5, 1.0):
@@ -1064,9 +1068,20 @@ func _keep_left(v: TrafficVehicle) -> void:
 	_move_over(v, v.home)
 
 
-## Sets a boda's lateral. It only comes back towards the middle with nothing beside it.
+## Sets a boda's lateral. It only comes back towards the middle with nothing beside it, and goes no further to the
+## left than somebody who stands there leaves it.
 func _move_over(v: TrafficVehicle, target: float) -> void:
+	if target < v.lateral - 0.05:
+		for other: TrafficVehicle in _occupants[v.route[0]]:
+			if other == v:
+				continue
+			var span: Array = _span(other, v.route[0])
+			if not span.is_empty() and span[2] < v.lateral and span[1] > v.s - v.back - 0.5 and span[0] < v.s + v.front + 1.0:
+				target = maxf(target, minf(span[2] + (v.kind.width + span[3]) * 0.5 + 0.15, v.lateral))
 	if target > v.lateral + 0.05:
+		if v.lateral < v.home - 0.05 and _beside(v, target): # in the junction behind it, too
+			v.lateral_target = v.lateral
+			return
 		for other: TrafficVehicle in _occupants[v.route[0]]:
 			if other == v:
 				continue
@@ -1265,7 +1280,7 @@ func _request(v: TrafficVehicle, k: int) -> bool:
 			mine = entry
 	if mine.is_empty():
 		# Whoever had to let a boda go first comes back to the place it had, not behind all who came since.
-		if net.town or v.number_at != node:
+		if v.number_at != node:
 			_asked += 1
 			v.number = _asked
 			v.number_at = node
@@ -1284,7 +1299,7 @@ func _request(v: TrafficVehicle, k: int) -> bool:
 		return false
 	if not net.town and _player_first(v, first, _way_to(v, first)):
 		return false
-	if not net.town and chain.size() > 1 and v.route[0] == approach:
+	if chain.size() > 1 and v.route[0] == approach:
 		for link: RoadNet.Lane in chain:
 			v.wants.append(link.id)
 	for link: RoadNet.Lane in chain:
@@ -1307,7 +1322,7 @@ func _request(v: TrafficVehicle, k: int) -> bool:
 			if entry[0] != v and entry[3] < mine[3] and entry[1] != chain[n].id and chain[n].conflicts.has(entry[1]) \
 					and _room_beyond(entry[0], net.lanes[entry[2]]) and not _is_kept(entry, chain[n].node):
 				return false
-	if not inside and not net.town and _someone_waits_longer(v, chain, mine[3]):
+	if not inside and _someone_waits_longer(v, chain, mine[3]):
 		return false
 	v.wants = []
 	v.number_at = -1
