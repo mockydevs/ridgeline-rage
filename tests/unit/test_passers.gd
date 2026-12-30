@@ -47,6 +47,38 @@ func test_they_keep_to_the_pavements_and_come_alive_close_by() -> void:
 	map.free()
 
 
+## Close by, each is as tall as the picture was, and walks as nobody else does, though they share a figure.
+func test_close_by_they_stay_who_they_were() -> void:
+	var map := CityMap.new(&"kisumu")
+	tree.root.add_child(map)
+	map.show_blocks()
+	var passers := Passers.new()
+	map.add_child(passers)
+	passers.setup(map, map.get_node(^"Yards") as TownYards)
+	passers.set_process(false)
+	passers.around = Commotion.new()
+	passers.dress(true)
+	passers.gather(Vector3(57.0, 0.0, 196.0), true)
+	var ways: Dictionary = {}
+	for n: int in 6:
+		var walker: Passers.Passer = passers.walkers[n]
+		var look: int = walker.look
+		walker.look = 0
+		walker.rests = 0.0
+		for again: int in 2:
+			passers._make_real(walker, n, 0)
+			var person: Person = passers._pool[0]
+			check_near(person.scale.y, walker.tall, 0.0001, "somebody changes size close by")
+			var way := "%.4f %.4f" % [person.motion.life._swings[0], person.motion.life._sways]
+			check(again == 0 or ways.has(way), "the same one walks in another way the next time")
+			ways[way] = true
+			passers._let_go(walker)
+		walker.look = look
+	check(ways.size() == 6, "six people walk in %d ways" % ways.size())
+	map.get_parent().remove_child(map) # waits for its threads, or it is locked
+	map.free()
+
+
 func test_their_hair_is_the_same_far_off_and_close_by() -> void:
 	for called: String in Passers.LOOKS:
 		var person := Person.new()

@@ -9,6 +9,7 @@ signal dipped(at: Vector3) ## a swimmer's hand has gone into the water there, in
 const BONES: Array[StringName] = [&"LeftUpperLeg", &"LeftLowerLeg", &"LeftFoot", &"RightUpperLeg", &"RightLowerLeg", &"RightFoot"]
 const GAITS: Array[StringName] = [&"walk_slow", &"walk", &"run_loop_b", &"run_loop_a"]
 const EASY: StringName = &"walk_easy" ## another person's walk, in place of the first of them
+const EASY_GAITS: Array[StringName] = [EASY, &"walk", &"run_loop_b", &"run_loop_a"]
 const RUNS: Vector2 = Vector2(2.0, 2.7) ## m/s between which a quick walk becomes a run
 const STANDS: float = 0.12 ## m/s under which somebody stands
 const HALTS: float = 0.8 ## m/s under which somebody who brakes takes the last step to a stand
@@ -139,8 +140,10 @@ func _walks_as(gaits: Array[StringName]) -> void:
 
 ## So that no two people breathe or step together: any number of their own. Nor do they walk alike.
 func starts(at: float) -> void:
-	if _skeleton != null and roundi(at * 10.0) % 3 != 0:
-		_walks_as([EASY, GAITS[1], GAITS[2], GAITS[3]])
+	if _skeleton != null:
+		var easy: bool = roundi(at * 10.0) % 3 != 0
+		if easy != (_gaits[0] == EASY):
+			_walks_as(EASY_GAITS if easy else GAITS)
 	_phase = fposmod(at * 0.37, 1.0)
 	_idle = at * 0.83
 	_strokes = at * 0.61
@@ -264,7 +267,7 @@ func _on_land(delta: float) -> Array:
 		blend = clampf(inverse_lerp(maxf(_pace[2], RUNS.y), _pace[3], _speed), 0.0, 1.0)
 	var a: RiderMotion = RiderMotionPlayer.load_motion(_gaits[first])
 	var b: RiderMotion = RiderMotionPlayer.load_motion(_gaits[first + 1])
-	var stride: float = lerpf(a.speed * a.duration(), b.speed * b.duration(), blend) * _leg * maxf(_strides, 0.25)
+	var stride: float = lerpf(a.speed * a.duration(), b.speed * b.duration(), blend) * _leg * _node.scale.y * maxf(_strides, 0.25)
 	_phase = fposmod(_phase + delta * _speed / stride, 1.0)
 	var pose: Array[Transform3D] = _player.sample(a, (_phase + _strikes[first]) * a.duration(), _skeleton)
 	if not close:
@@ -627,7 +630,7 @@ func _hold_feet(pose: Array[Transform3D], planted: int, delta: float) -> void:
 				elif not _held[side]:
 					_off[side] = goal - foot
 		_soles[side] = goal
-		var level: float = world.origin.y + _balls[side]
+		var level: float = world.origin.y + _balls[side] * _node.scale.y
 		goal.y = lerpf(foot.y, level, smoothstep(0.0, 1.0, fight.weight) if boxes else 0.0) + lift
 		if fight.weight > 0.0:
 			goal.y = maxf(goal.y, level) # the recorded boxers are taller, and would stand in the ground
