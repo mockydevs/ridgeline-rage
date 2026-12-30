@@ -14,6 +14,7 @@ static var _boots: Dictionary = {}
 
 
 static func dress(person: Person, who: String) -> void:
+	person.take_off_shirt()
 	var clothes := person.find_child("Clothes", true, false) as MeshInstance3D
 	if clothes == null:
 		return

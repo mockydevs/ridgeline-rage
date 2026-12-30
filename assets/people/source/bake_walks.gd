@@ -7,7 +7,7 @@ const PACE: float = 1.3 ## m/s
 const SPOTS: int = 6 ## along each side of a triangle, where its colour is looked up
 const FINE: int = 8 ## poses between two that are kept
 ## Triangles at most, close by and far off.
-const PARTS: Dictionary = {"Skin": [2600, 620], "Clothes": [1900, 520], "Skirt": [500, 160], "Shoes": [460, 110], "Hair": [1100, 260], "Eyes": [120, 0]}
+const PARTS: Dictionary = {"Skin": [2600, 620], "Clothes": [1900, 520], "Shirt": [1700, 420], "Skirt": [500, 160], "Shoes": [460, 110], "Hair": [1100, 260], "Eyes": [120, 0]}
 
 
 func _init() -> void:

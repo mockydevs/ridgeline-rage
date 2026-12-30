@@ -103,5 +103,17 @@ def main(name):
     print(name, "slimmed by %.0f %% at the hips" % (MEN[name] * 100))
 
 
-for one in sys.argv[1:] or MEN:
-    main(one)
+def shaped(points, name):
+    """A body of tailor.py, z up and looking to +y, drawn in like the figure of that name."""
+    if name not in MEN:
+        return points
+    up = np.stack([points[:, 0], points[:, 2], -points[:, 1]], axis=1).astype(float)
+    tall = up[:, 1].max()
+    up[:, 2] += seat(up, tall)
+    up[:, 0] *= slim(up, tall, MEN[name])
+    return np.stack([up[:, 0], -up[:, 2], up[:, 1]], axis=1)
+
+
+if __name__ == "__main__":
+    for one in sys.argv[1:] or MEN:
+        main(one)

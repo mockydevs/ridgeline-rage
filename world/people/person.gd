@@ -43,6 +43,14 @@ const HAIRDOS: Dictionary = {"afro": "dense_curls", "puffs": "dense_curls", "box
 ## Hair as it grows is nearly black; these have theirs lighter.
 const TINTS: Dictionary = {"woman": Color(1.7, 1.55, 1.5), "woman3": Color(1.15, 1.05, 1.0), "woman5": Color(2.3, 1.4, 0.95), "woman6": Color(1.9, 1.55, 1.35), "woman7": Color(1.45, 1.2, 1.1), "man3": Color(1.25, 1.1, 1.0), "man5": Color(2.3, 2.15, 2.0),
 	"woman_c": Color(0.8, 0.77, 0.77), "woman3_c": Color(2.3, 1.35, 0.85), "woman5_c": Color(3.2, 0.8, 0.7)}
+## Loose shirts made by assets/people/source/tailor.py, worn over the suit's trousers instead of its own top:
+## the colour of each. All sets of clothes of a figure have one, as they share a walk (see WalkShape).
+const SHIRTS: Dictionary = {
+	"man": Color(0.10, 0.27, 0.33), "man_b": Color(0.055, 0.06, 0.07), "man_c": Color(0.62, 0.07, 0.08),
+	"man3": Color(0.06, 0.07, 0.17), "man3_b": Color(0.33, 0.37, 0.31), "man3_c": Color(0.78, 0.74, 0.65),
+	"man4": Color(0.62, 0.59, 0.52), "man4_b": Color(0.36, 0.07, 0.06), "man4_c": Color(0.86, 0.86, 0.84),
+	"man6": Color(0.74, 0.47, 0.08), "man6_b": Color(0.07, 0.24, 0.14), "man6_c": Color(0.16, 0.30, 0.52),
+}
 const SMALL: Dictionary = {&"Teeth": 9.0, &"Lashes": 9.0, &"Eyes": 30.0, &"Brows": 30.0} ## part -> m to which it is drawn
 const NEAR: float = 10.0 ## m within which fingers, eyes and hair have a life of their own
 const SHADES: Dictionary = {&"Shoes": 14.0, &"Hair": 26.0} ## part -> m to which it has a shadow of its own; the body's hides it
@@ -150,6 +158,8 @@ func setup_as(called: String, jacket: bool = false) -> void:
 		_put_on_hair(figure(called), worn(called)["Hair"])
 	if worn(called).has("ShoesOf"):
 		(_skeleton.get_node(^"Shoes") as MeshInstance3D).mesh = load("%shairdos/%s_shoes_of_%s.res" % [DIR, figure(called), worn(called)["ShoesOf"]])
+	if SHIRTS.has(called) and not jacket: # a life jacket goes over the tight one
+		_put_on_shirt()
 	for part: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
 		part.material_override = _look(called, part.name)
 		if SkirtCloth.is_skirt(called, part.name):
@@ -172,6 +182,30 @@ func setup_as(called: String, jacket: bool = false) -> void:
 	_relax_hands()
 	motion.setup(self, _skeleton)
 	pose(0.0)
+
+
+func _put_on_shirt() -> void:
+	var suit: MeshInstance3D = _skeleton.get_node(^"Clothes")
+	suit.set_meta(&"whole", suit.mesh)
+	suit.mesh = load("%sshirts/%s_legs.res" % [DIR, figure(looks_like)])
+	var shirt := MeshInstance3D.new()
+	shirt.name = "Shirt"
+	_skeleton.add_child(shirt)
+	shirt.transform = suit.transform
+	shirt.skin = suit.skin
+	shirt.skeleton = ^".."
+	shirt.mesh = load("%sshirts/%s_shirt.res" % [DIR, figure(looks_like)])
+
+
+## Without a loose shirt again, in the whole suit: uniforms are painted on that.
+func take_off_shirt() -> void:
+	var shirt: Node = _skeleton.get_node_or_null(^"Shirt")
+	if shirt == null:
+		return
+	_skeleton.remove_child(shirt)
+	shirt.queue_free()
+	var suit: MeshInstance3D = _skeleton.get_node(^"Clothes")
+	suit.mesh = suit.get_meta(&"whole")
 
 
 func _put_on_hair(who: String, hairdo: String) -> void:
@@ -230,7 +264,7 @@ func set_wet(amount: float) -> void:
 			part.set_meta(&"dry", dry)
 			part.material_override = dry.duplicate()
 		var look := part.material_override as StandardMaterial3D
-		var cloth: bool = part.name in [&"Clothes", &"Skirt"]
+		var cloth: bool = part.name in [&"Clothes", &"Skirt", &"Shirt"]
 		look.roughness = lerpf(dry.roughness, 0.55 if cloth else 0.3, amount)
 		look.metallic_specular = lerpf(dry.metallic_specular, 0.5, amount) # dry cotton hardly shines
 		look.albedo_color = dry.albedo_color.lerp(dry.albedo_color * Color(0.6, 0.6, 0.63), amount if cloth or part.name == &"Hair" else 0.0)
@@ -247,7 +281,7 @@ func set_hurt(amount: float) -> void:
 		_bloody.shader = Shader.new()
 		_bloody.shader.code = BLOODY
 	for part: MeshInstance3D in _skeleton.find_children("*", "MeshInstance3D", true, false):
-		if part.name in [&"Clothes", &"Skirt", &"Skin", &"Jacket"]:
+		if part.name in [&"Clothes", &"Skirt", &"Shirt", &"Skin", &"Jacket"]:
 			part.material_overlay = _bloody if amount > 0.0 else null
 	_bloody.set_shader_parameter(&"hurt", amount)
 
@@ -294,6 +328,10 @@ static func ask(called: String) -> void:
 		for ending: String in ["", "_curls"]:
 			paths.append("hairdos/%s_%s%s.res" % [figure(called), wears["Hair"], ending])
 	var names: Array = [called + "_clothes", called + "_skirt"]
+	if SHIRTS.has(called):
+		names.append("shirts/" + figure(called))
+		for piece: String in ["_shirt.res", "_legs.res"]:
+			paths.append("shirts/" + figure(called) + piece)
 	for name: Variant in wears.values():
 		if name is String:
 			names.append(HAIRDOS.get(name, name))
@@ -337,6 +375,8 @@ static func _look(called: String, part: String) -> StandardMaterial3D:
 			key = called + "_clothes"
 		"Skirt":
 			key = called + "_skirt"
+		"Shirt":
+			key = "shirts/" + figure(called)
 		"Skin", "Shoes", "Hair":
 			key = HAIRDOS.get(wears[part], wears[part])
 		"Brows":
@@ -347,6 +387,8 @@ static func _look(called: String, part: String) -> StandardMaterial3D:
 	var who: String = called.trim_suffix("_b")
 	if part in ["Hair", "Crop"] and TINTS.has(who):
 		key += who
+	if part == "Shirt":
+		key += called
 	if _looks.has(key):
 		return _looks[key]
 	var look := StandardMaterial3D.new()
@@ -370,8 +412,13 @@ static func _look(called: String, part: String) -> StandardMaterial3D:
 	look.roughness = {"Skin": 0.52, "Eyes": 0.08, "Shoes": 0.6, "Jacket": 0.55, "Teeth": 0.4, "Hair": 0.5}.get(part, 0.9)
 	if part == "Skirt":
 		look.cull_mode = BaseMaterial3D.CULL_DISABLED
-	look.metallic_specular = {"Clothes": 0.1, "Skirt": 0.15, "Hair": 0.22, "Crop": 0.15, "Skin": 0.42}.get(part, 0.5)
-	if key != picture:
+	look.metallic_specular = {"Clothes": 0.1, "Shirt": 0.15, "Skirt": 0.15, "Hair": 0.22, "Crop": 0.15, "Skin": 0.42}.get(part, 0.5)
+	if part == "Shirt":
+		look.albedo_color = SHIRTS[called]
+		look.roughness = 1.0
+		look.roughness_texture = load(DIR + picture + "_rough.jpg")
+		look.cull_mode = BaseMaterial3D.CULL_DISABLED
+	elif key != picture:
 		look.albedo_color = TINTS[who]
 	if part == "Teeth":
 		look.albedo_color = Color(0.62, 0.58, 0.55) # in the shade of the lips

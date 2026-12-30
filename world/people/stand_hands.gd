@@ -153,8 +153,10 @@ func _depth() -> float:
 		if not _fronts.has(person.looks_like):
 			var most: float = 0.11
 			var high: float = (_rest["UpperChest"][2] as Transform3D).origin.y
-			var part := skeleton.get_node_or_null(^"Clothes") as MeshInstance3D
-			if part != null:
+			for cloth: String in ["Clothes", "Shirt"]:
+				var part := skeleton.get_node_or_null(cloth) as MeshInstance3D
+				if part == null:
+					continue
 				for point: Vector3 in part.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
 					if absf(point.x) < 0.17 and absf(point.y - high + 0.12) < 0.09:
 						most = maxf(most, -point.z)

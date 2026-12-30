@@ -1,5 +1,5 @@
 """Fallen clothes become a game's: panels, pictures, bones. blender -b <name>_fallen.blend --python fit.py -- <body.npz> <figure.glb> <out folder> <name>"""
-import sys, os, runpy
+import sys, os, heapq
 import bpy, bmesh
 import numpy as np
 from mathutils import Vector
@@ -12,12 +12,38 @@ D = np.load(BODY); ORDER = [str(o) for o in D["order"]]; PAR = [str(p) for p in 
 F = [[int(i) for i in f if i >= 0] for f in D["faces"]]
 used = np.unique([i for f in F for i in f]); new = -np.ones(len(D["points"]), int); new[used] = np.arange(len(used))
 P = D["points"][used]; W = D["weights"][used]; F = [[int(new[i]) for i in f] for f in F]
+TOP = bool(os.environ.get("TOP"))
+if TOP:
+    sys.path.insert(0, HERE)
+    from slim_hips import shaped
+    P = shaped(P, NAME)
 exec(src[src.index("def about_y"):src.index("def mesh(name")])
 Q = pose(P, W, END)
 def coords(ob):
     a = np.empty(len(ob.data.vertices) * 3); ob.data.vertices.foreach_get("co", a); return a.reshape(-1, 3)
 shirt, pants, body = (bpy.data.objects[n] for n in ("Shirt", "Trousers", "Body"))
 for o in (shirt, pants): o.modifiers.clear(); o.vertex_groups.clear()
+def own_trousers():
+    """The lower piece of the figure's suit, with the arms down as the shirt fell: an object and its weights."""
+    before = set(bpy.data.objects); bpy.ops.import_scene.gltf(filepath=FIGURE); came = [o for o in bpy.data.objects if o not in before]
+    suit = next(o for o in came if o.type == "MESH" and o.name.startswith("Clothes")); p = np.array([suit.matrix_world @ v.co for v in suit.data.vertices]); w = np.zeros((len(p), len(ORDER)))
+    for v in suit.data.vertices:
+        for g in v.groups: w[v.index, ORDER.index(suit.vertex_groups[g.group].name)] = g.weight
+    _u, same = np.unique(np.round(p, 4), axis=0, return_inverse=True); same = same.ravel(); up = np.arange(same.max() + 1)
+    def root(x):
+        while up[x] != x: up[x] = up[up[x]]; x = up[x]
+        return x
+    faces = [list(f.vertices) for f in suit.data.polygons]
+    for f in faces:
+        for i in f[1:]: up[root(same[i])] = root(same[f[0]])
+    of = np.array([root(k) for k in same]); lowest = of[p[:, 2].argmin()]; keep = np.nonzero(of == lowest)[0]; to = -np.ones(len(p), int); to[keep] = np.arange(len(keep))
+    faces = [[int(to[i]) for i in f] for f in faces if of[f[0]] == lowest]
+    for o in came: bpy.data.objects.remove(o)
+    w = w[keep] / np.maximum(w[keep].sum(1, keepdims=True), 1e-9); q = pose(p[keep], w, END)
+    me = bpy.data.meshes.new("Own"); me.from_pydata([tuple(x) for x in q], [], faces); me.update()
+    ob = bpy.data.objects.new("Own", me); bpy.context.collection.objects.link(ob); return ob, w
+if TOP:
+    bpy.data.objects.remove(pants); pants, PANTS = own_trousers()
 hips = HEADS[ORDER.index("Hips")]
 # The shirt lies over the trousers, 6 mm at least.
 def over(ob, under, least):
@@ -29,26 +55,39 @@ def over(ob, under, least):
             d = (Vector(p[i]) - hit[0]).dot(hit[1])
             if d < least: p[i] += np.array(hit[1]) * (least - d); moved += 1
     ob.data.vertices.foreach_set("co", p.ravel()); ob.data.update(); print("over", moved)
-over(shirt, pants, 0.007)
-hem = np.percentile(coords(shirt)[:, 2], 1)
-def drop(ob, gone):
-    bm = bmesh.new(); bm.from_mesh(ob.data); bmesh.ops.delete(bm, geom=[f for f in bm.faces if gone(f.calc_center_median())], context="FACES"); bm.to_mesh(ob.data); bm.free()
-drop(pants, lambda c: c.z > hem + 0.075)
-tree = KDTree(len(Q))
-for i, q in enumerate(Q): tree.insert(q, i)
-tree.balance()
-idx = lambda *n: [i for i, b in enumerate(ORDER) if any(k in b for k in n)]
-def edges_of(ob): return np.array([e.vertices[:] for e in ob.data.edges])
 def even(v, e, rounds):
     n = len(v); c = np.zeros(n); np.add.at(c, e[:, 0], 1); np.add.at(c, e[:, 1], 1); c = np.maximum(c, 1)
     for _ in range(rounds):
         t = np.zeros_like(v); np.add.at(t, e[:, 0], v[e[:, 1]]); np.add.at(t, e[:, 1], v[e[:, 0]]); v = 0.5 * v + 0.5 * (t / (c if v.ndim == 1 else c[:, None]))
     return v
+if TOP:
+    HELD = np.load(os.path.join(OUT, NAME + "_held.npy")); assert len(HELD) == len(shirt.data.vertices)
+    # Crushed cloth under the arms is black and tears when they swing: smooth there.
+    e0 = np.array([e.vertices[:] for e in shirt.data.edges]); p0 = coords(shirt); arm0 = even(HELD[:, [i for i, b in enumerate(ORDER) if "Arm" in b]].sum(1), e0, 4)
+    pit = even(np.where(p0[:, 2] < HEADS[ORDER.index("LeftUpperArm")][2] - 0.05, np.clip(5 * arm0 * (1 - arm0), 0, 1), 0), e0, 5)[:, None]
+    for _ in range(60): p0 += pit * (even(p0, e0, 1) - p0)
+    shirt.data.vertices.foreach_set("co", p0.ravel()); shirt.data.update()
+over(shirt, pants, 0.012 if TOP else 0.007)
+hem = np.percentile(coords(shirt)[:, 2], 1)
+def drop(ob, gone):
+    bm = bmesh.new(); bm.from_mesh(ob.data); bmesh.ops.delete(bm, geom=[f for f in bm.faces if gone(f.calc_center_median())], context="FACES"); bm.to_mesh(ob.data); bm.free()
+if not TOP: drop(pants, lambda c: c.z > hem + 0.075)
+PARTS = (shirt,) if TOP else (shirt, pants)
+tree = KDTree(len(Q))
+for i, q in enumerate(Q): tree.insert(q, i)
+tree.balance()
+idx = lambda *n: [i for i, b in enumerate(ORDER) if any(k in b for k in n)]
+def edges_of(ob): return np.array([e.vertices[:] for e in ob.data.edges])
 HOLD = {}
-for ob in (shirt, pants):
+if TOP:
+    legs_tree = KDTree(len(PANTS))
+    for i, q in enumerate(coords(pants)): legs_tree.insert(q, i)
+    legs_tree.balance()
+for ob in PARTS:
     p = coords(ob); w = np.zeros((len(p), len(ORDER)))
     for k, q in enumerate(p):
         for _c, i, d in tree.find_n(q, 5): w[k] += W[i] / (d + 0.004)
+    if TOP: w = HELD.copy()
     w[:, idx("LowerArm", "Hand", "Thumb", "Index", "Middle", "Ring", "Little")] = 0
     if ob is shirt:
         torso = p[:, 2] < hips[2] + 0.02
@@ -57,7 +96,11 @@ for ob in (shirt, pants):
     else:
         for s, o in (("Left", 1), ("Right", -1)): w[np.ix_(p[:, 0] * o > 0.012, idx(s))] = 0
         w[:, idx("Arm", "Shoulder", "Chest", "Toes", "Foot")] = 0
-    w += 1e-9 * (np.arange(len(ORDER)) == ORDER.index("Hips")); w /= w.sum(1, keepdims=True); w = even(w, edges_of(ob), 6)
+    if TOP:  # what hangs over the trousers goes with them
+        near = np.array([sum(PANTS[i] / (d + 0.004) for _c, i, d in legs_tree.find_n(q, 5)) for q in p]); near /= near.sum(1, keepdims=True)
+        t = np.clip((hips[2] + 0.10 - p[:, 2]) / 0.08, 0, 1)[:, None]; t = t * t * (3 - 2 * t)
+        w = even(w / np.maximum(w.sum(1, keepdims=True), 1e-9), edges_of(ob), 10) * (1 - t) + near * t
+    w += 1e-9 * (np.arange(len(ORDER)) == ORDER.index("Hips")); w /= w.sum(1, keepdims=True); w = even(w, edges_of(ob), 1 if TOP else 6)
     top = np.argsort(-w, axis=1)[:, 4:]; np.put_along_axis(w, top, 0, axis=1); HOLD[ob.name] = w / w.sum(1, keepdims=True)
 # Panels: front and back, sleeves; seams where they meet.
 def panels(ob):
@@ -76,17 +119,38 @@ def panels(ob):
     for f in me.polygons:
         for k in f.edge_keys: by.setdefault(k, []).append(face[f.index])
     seam = np.zeros(len(p), bool); rim = np.zeros(len(p), bool)
-    inside = np.zeros(len(p), bool)
+    inside = np.zeros(len(p), bool); LINE = {}
     if ob is shirt:
         for s in ("Left", "Right"):
             a, b2 = (pose(HEADS[ORDER.index(s + n)][None], np.eye(len(ORDER))[[ORDER.index(s + "UpperArm")]], END)[0] for n in ("UpperArm", "LowerArm"))
+            LINE[2 + (a[0] > 0)] = (a[1] + b2[1]) / 2
             t = np.clip((p - a) @ (b2 - a) / ((b2 - a) @ (b2 - a)), 0, 1.2); d = p - (a + t[:, None] * (b2 - a)); inside |= sleeve & ((p[:, 0] < 0) == (a[0] < 0)) & (d[:, 0] * np.sign(a[0]) < 0)
     for x in me.edges:
         ls = by.get(tuple(sorted(x.vertices[:])), by.get(x.key, []))
         x.use_seam = len(set(ls)) > 1
-        if x.use_seam and ob is shirt and min(ls) >= 4 and ls[0] // 2 == ls[1] // 2: x.use_seam = bool(inside[list(x.vertices)].all())
+        if x.use_seam and ob is shirt and min(ls) >= 4 and ls[0] // 2 == ls[1] // 2: x.use_seam = False
         if x.use_seam: seam[list(x.vertices)] = True
         if len(ls) == 1: rim[list(x.vertices)] = True
+    if ob is shirt:  # each sleeve is open along one line on its inside, from the cuff to the armhole
+        for s in (2, 3):
+            mine = {i for f in me.polygons if face[f.index] // 2 == s for i in f.vertices}; near = {i: [] for i in mine}
+            for a, b in e.tolist():
+                if a in mine and b in mine:
+                    far = np.linalg.norm(p[a] - p[b]) * (1 + 25 * float(~inside[a]) + 25 * float(~inside[b]) + 400 * (abs(p[a, 1] - LINE[s]) + abs(p[b, 1] - LINE[s])) ** 1.0 * 0.1)
+                    near[a].append((b, far)); near[b].append((a, far))
+            cost = {i: 0.0 for i in mine if rim[i]}; came = {}; heap = [(0.0, i) for i in cost]; heapq.heapify(heap); done = set()
+            while heap:
+                c0, i = heapq.heappop(heap)
+                if i in done: continue
+                done.add(i)
+                if seam[i] and not rim[i]: break
+                for j, far in near[i]:
+                    if c0 + far < cost.get(j, 1e9): cost[j] = c0 + far; came[j] = i; heapq.heappush(heap, (c0 + far, j))
+            path = set()
+            while i in came: path.add(tuple(sorted((i, came[i])))); i = came[i]
+            print("SLEEVE cut along %d edges" % len(path))
+            for x in me.edges:
+                if tuple(sorted(x.vertices[:])) in path: x.use_seam = True; seam[list(x.vertices)] = True
     # how far from the line, measured along the cloth: the field over its slope
     n = len(p); g = np.zeros(n); c = np.zeros(n); d = np.abs(field[e[:, 0]] - field[e[:, 1]]) / np.maximum(np.linalg.norm(p[e[:, 0]] - p[e[:, 1]], axis=1), 1e-5)
     for k in (0, 1): np.maximum.at(g, e[:, k], d)
@@ -100,7 +164,7 @@ def away(ob, marks, most=0.08):
     t = KDTree(len(ids)); [t.insert(p[i], int(i)) for i in ids]; t.balance()
     return np.minimum([t.find(q)[2] for q in p], most)
 neck = HEADS[ORDER.index("Neck")]
-for ob in (shirt, pants):
+for ob in PARTS:
     seam, rim, line = panels(ob); p = coords(ob)
     collar = rim & (np.abs(p[:, 0]) < 0.14) & (p[:, 2] > neck[2] - 0.12) if ob is shirt else np.zeros(len(p), bool)
     marks = ob.data.color_attributes.new("Marks", "FLOAT_COLOR", "POINT")
@@ -110,8 +174,11 @@ for ob in (shirt, pants):
         g = ob.vertex_groups.new(name=ORDER[i])
         for v in np.nonzero(HOLD[ob.name][:, i] > 1e-4)[0]: g.add([int(v)], float(HOLD[ob.name][v, i]), "REPLACE")
 bpy.ops.object.select_all(action="DESELECT")
-for ob in (shirt, pants): ob.select_set(True)
-bpy.context.view_layer.objects.active = shirt; bpy.ops.object.join(); low = shirt; low.name = "Clothes"
+if TOP: bpy.data.objects.remove(pants)
+for ob in PARTS: ob.select_set(True)
+bpy.context.view_layer.objects.active = shirt
+if not TOP: bpy.ops.object.join()
+low = shirt; low.name = "Clothes"
 low.data.materials.clear()
 high = low.copy(); high.data = low.data.copy(); high.name = "High"; bpy.context.collection.objects.link(high)
 high.modifiers.new("Fine", "SUBSURF").render_levels = 2; high.modifiers["Fine"].levels = 2
@@ -119,7 +186,7 @@ bpy.ops.object.select_all(action="DESELECT"); low.select_set(True); bpy.context.
 bpy.ops.object.mode_set(mode="EDIT"); bpy.ops.mesh.select_all(action="SELECT"); bpy.ops.uv.unwrap(method="ANGLE_BASED", margin=0.004)
 bpy.ops.uv.average_islands_scale(); bpy.ops.uv.pack_islands(rotate=False, margin=0.004); bpy.ops.object.mode_set(mode="OBJECT")
 low.data.uv_layers[0].name = "UVMap"
-m = low.modifiers.new("Few", "DECIMATE"); m.ratio = min(1.0, 13000 / sum(len(f.vertices) - 2 for f in low.data.polygons)); m.use_collapse_triangulate = True
+m = low.modifiers.new("Few", "DECIMATE"); m.ratio = min(1.0, (6500 if TOP else 13000) / sum(len(f.vertices) - 2 for f in low.data.polygons)); m.use_collapse_triangulate = True
 bpy.ops.object.modifier_apply(modifier="Few")
 for f in low.data.polygons: f.use_smooth = True
 print("CLOTHES %d triangles" % len(low.data.polygons))

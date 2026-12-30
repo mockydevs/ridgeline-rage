@@ -1,4 +1,5 @@
-"""Cuts a loose shirt and trousers round a body with the arms down, and lets them fall: blender -b --python tailor.py -- <body.npz> <out folder> <name>"""
+"""Cuts a loose shirt and trousers round a body with the arms down, and lets them fall: blender -b --python tailor.py -- <body.npz> <out folder> <name>
+TOP=1: the shirt only, over the trousers the figure has. Bodies come from build_people.py with BODIES set."""
 import sys, os, time
 import bpy, bmesh
 import numpy as np
@@ -11,6 +12,11 @@ D = np.load(BODY); ORDER = [str(o) for o in D["order"]]; PAR = [str(p) for p in 
 F = [[int(i) for i in f if i >= 0] for f in D["faces"]]
 used = np.unique([i for f in F for i in f]); new = -np.ones(len(D["points"]), int); new[used] = np.arange(len(used))
 P = D["points"][used]; W = D["weights"][used]; F = [[int(new[i]) for i in f] for f in F]
+TOP = bool(os.environ.get("TOP"))
+if TOP:
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from slim_hips import shaped
+    P = shaped(P, NAME)
 at = lambda b: HEADS[ORDER.index(b)]
 
 CELL = float(os.environ.get("CELL", 0.0145)); STIFF = float(os.environ.get("STIFF", 0.5)); GROW = float(os.environ.get("GROW", 0.02)); FRAMES = int(os.environ.get("FRAMES", 70))
@@ -155,7 +161,8 @@ for s, sign in (("Left", -1), ("Right", 1)):
 cut(shirt, (0, 0, hips[2] - float(os.environ.get("LONG", 0.075))), (0, 0, -1), lambda c: np.ones(len(c), bool))
 cut(shirt, (0, 0, neck[2] - 0.012), (0, 0.42, 1), lambda c: np.abs(c[:, 0]) < 0.115)
 biggest(shirt); relax(shirt, 25)
-p = coords(shirt); near_neck = np.array([1.0 if (abs(q[0]) < 0.12 and q[2] + 0.42 * q[1] > neck[2] - 0.022) else 0.0 for q in p])
+p = coords(shirt); HELD = weights_at(p)  # by which bones, while the arms are still away from the sides
+near_neck = np.array([1.0 if (abs(q[0]) < 0.12 and q[2] + 0.42 * q[1] > neck[2] - 0.022) else 0.0 for q in p])
 # The trousers.
 z = Q[:, 2]; ease = 0.010 + 0.017 * smooth_step(hips[2] - 0.05, hips[2] - 0.35, z) if False else 0.006 + 0.016 * np.clip((hips[2] - z) / 0.45, 0, 1)
 ease = np.where(z < 0.12, 0.034, ease)
@@ -166,14 +173,24 @@ biggest(pants); relax(pants, 25)
 q = coords(pants); waist = (q[:, 2] > hips[2] + 0.025).astype(float)
 body_only = body
 shirt.hide_viewport = True
-fall(pants, waist, GROW * 1.8, FRAMES, 40, 1.1 * STIFF)
+if not TOP: fall(pants, waist, GROW * 1.8, FRAMES, 40, 1.1 * STIFF)
 shirt.hide_viewport = False
 # The shirt falls over hips that wear trousers already.
 body.modifiers.clear(); bpy.context.scene.frame_set(1); nn = normals(body)
 over = 0.016 * (1 - smooth_step(hips[2] + 0.055, hips[2] + 0.10, Q[:, 2])) * (arms < 0.5)
 wide = body.copy(); wide.data = body.data.copy(); wide.name = "Wide"; bpy.context.collection.objects.link(wide)
+# Without the cleft: cloth that gets in there is caught and gathers into a knot.
+EDGES = np.array([e.vertices[:] for e in body.data.edges]); many = np.maximum(np.bincount(EDGES.ravel(), minlength=len(Q)), 1)[:, None]
+hip = ((1 - smooth_step(hips[2] + 0.09, hips[2] + 0.16, Q[:, 2])) * smooth_step(hips[2] - 0.34, hips[2] - 0.22, Q[:, 2]) * (arms < 0.5))[:, None]
+def plain(a):
+    for _ in range(60):
+        t = np.zeros_like(a); np.add.at(t, EDGES[:, 0], a[EDGES[:, 1]]); np.add.at(t, EDGES[:, 1], a[EDGES[:, 0]])
+        a = a + hip * (t / many - a) * 0.5
+    return a
+nn = plain(nn); nn /= np.maximum(np.linalg.norm(nn, axis=1, keepdims=True), 1e-6)
 for k in wide.data.shape_keys.key_blocks:
-    a = np.empty(len(Q) * 3, np.float32); k.data.foreach_get("co", a); k.data.foreach_set("co", (a.reshape(-1, 3) + nn * over[:, None]).astype(np.float32).ravel())
+    a = np.empty(len(Q) * 3, np.float32); k.data.foreach_get("co", a); a = a.reshape(-1, 3).astype(float); b = plain(a)
+    k.data.foreach_set("co", (b + nn * (over + 0.008 * hip[:, 0])[:, None]).astype(np.float32).ravel())
 wide.modifiers.new("Hit", "COLLISION"); wide.collision.thickness_outer = 0.003; wide.collision.cloth_friction = 8
 fall(shirt, near_neck, GROW, FRAMES, 25, 0.9 * STIFF)
 pants.modifiers.clear(); bpy.data.objects.remove(wide)
@@ -181,7 +198,9 @@ stands()
 for ob in (shirt, pants):
     finish(ob, 3)
     for e in ob.data.polygons: e.use_smooth = True
+np.save(os.path.join(OUT, NAME + "_held.npy"), HELD)
 bpy.ops.wm.save_as_mainfile(filepath=os.path.join(OUT, NAME + "_fallen.blend"))
+if TOP: sys.exit()
 for ob in (shirt, pants):
     ob.modifiers.new("Fine", "SUBSURF").render_levels = 2
 # A plain look.
