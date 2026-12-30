@@ -48,6 +48,10 @@ func make(plots: Array, poles: Array) -> void:
 				_heaps(plot)
 			TownLots.Kind.WASHING:
 				_washing(plot)
+			TownLots.Kind.SEATS:
+				_seats(plot)
+			TownLots.Kind.BED:
+				_bed(plot)
 	for pole: Dictionary in poles:
 		_pole(pole)
 	if _used.has(_iron):
@@ -275,6 +279,73 @@ func _washing(plot: Dictionary) -> void:
 			else: # a cloth
 				_box(at, Vector3(wide, high, 0.02), turned, colour, false, false)
 			x += (wide + _random.randf_range(0.08, 0.4)) / (half * 2.0)
+
+
+## Where what grows in a city's plot stands: metres along the street and away from it. Trees at 0 away, else bushes.
+static func trees_of(kind: TownLots.Kind, wide: float) -> PackedVector2Array:
+	if kind == TownLots.Kind.SEATS:
+		return PackedVector2Array([Vector2(-wide * 0.27, 0.0), Vector2(wide * 0.27, 0.0)])
+	if kind == TownLots.Kind.BED:
+		return PackedVector2Array([Vector2(0.0, 0.0), Vector2(-wide * 0.3, 0.2), Vector2(wide * 0.3, -0.2), Vector2(-wide * 0.16, -0.25), Vector2(wide * 0.17, 0.25)])
+	return PackedVector2Array()
+
+
+## A box of earth with a wall round it, level on top. Its walls reach down to the lowest ground there.
+func _planter(plot: Dictionary, x: float, wide: float, deep: float, high: float, wall: Color) -> void:
+	var turned: Basis = _turned(plot)
+	var middle: Vector3 = _spot(plot, x, 0.0)
+	var low: float = middle.y
+	var top: float = middle.y
+	for side: Vector2 in [Vector2(-0.5, -0.5), Vector2(0.5, -0.5), Vector2(-0.5, 0.5), Vector2(0.5, 0.5)]:
+		var ground: float = _spot(plot, x + side.x * wide, side.y * deep).y
+		low = minf(low, ground)
+		top = maxf(top, ground)
+	top += high
+	var tall: float = top - low + 0.1
+	middle.y = top - tall * 0.5
+	var right: Vector3 = turned * Vector3.RIGHT
+	var back: Vector3 = turned * Vector3.BACK
+	for side: float in [-0.5, 0.5]:
+		_box(middle + back * side * (deep - 0.2), Vector3(wide, tall, 0.2), turned, wall)
+		_box(middle + right * side * (wide - 0.2), Vector3(0.2, tall, deep - 0.4), turned, wall)
+	_box(middle + Vector3.DOWN * 0.06, Vector3(wide - 0.4, tall, deep - 0.4), turned, EARTH)
+
+
+## Two trees in planters, benches round them that look to each other, and a bin.
+func _seats(plot: Dictionary) -> void:
+	var wide: float = plot["wide"]
+	var wall: Color = [CONCRETE, STONE, Color(0.50, 0.27, 0.20)][_random.randi() % 3]
+	for tree: Vector2 in trees_of(TownLots.Kind.SEATS, wide):
+		_planter(plot, tree.x, 1.7, 1.7, 0.42, wall)
+		for side: float in [-1.0, 1.0]:
+			if _random.randf() < 0.85:
+				_bench(plot, tree.x, side * 2.7, side)
+	var bin: Vector3 = _spot(plot, _random.randf_range(-0.5, 0.5), 2.6)
+	var turned: Basis = _turned(plot)
+	_box(bin + Vector3.UP * 0.45, Vector3(0.42, 0.8, 0.42), turned, Color(0.10, 0.28, 0.17))
+	_box(bin + Vector3.UP * 0.88, Vector3(0.48, 0.07, 0.48), turned, Color(0.08, 0.10, 0.09))
+
+
+## A bench of slats on two feet of concrete; `side` is where its back is, away from the trees.
+func _bench(plot: Dictionary, x: float, z: float, side: float) -> void:
+	var turned: Basis = _turned(plot)
+	var out := Vector3(plot["out"].x, 0.0, plot["out"].y)
+	var right: Vector3 = turned * Vector3.RIGHT
+	var foot: Vector3 = _spot(plot, x, z)
+	for end: float in [-0.65, 0.65]:
+		foot.y = maxf(foot.y, _spot(plot, x + end, z).y)
+	for end: float in [-0.65, 0.65]:
+		_box(foot + right * end + Vector3.UP * 0.12, Vector3(0.12, 0.6, 0.42), turned, CONCRETE)
+		_box(foot + right * end + out * side * 0.22 + Vector3.UP * 0.62, Vector3(0.06, 0.5, 0.06), turned, CONCRETE)
+	for slat: int in 3:
+		_box(foot + out * (slat - 1) * 0.15 + Vector3.UP * 0.445, Vector3(1.75, 0.04, 0.12), turned, TIMBER)
+	for slat: int in 2:
+		_box(foot + out * side * 0.18 + Vector3.UP * (0.64 + slat * 0.17), Vector3(1.75, 0.12, 0.035), turned, TIMBER)
+
+
+## A long raised bed with bushes round one tree, its wall low enough to sit on.
+func _bed(plot: Dictionary) -> void:
+	_planter(plot, 0.0, float(plot["wide"]) * 0.82, 2.4, 0.45, [CONCRETE, STONE, Color(0.50, 0.27, 0.20)][_random.randi() % 3])
 
 
 ## A wire that hangs through by `slack`, as two bands that cross.
