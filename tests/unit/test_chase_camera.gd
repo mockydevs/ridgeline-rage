@@ -147,6 +147,24 @@ func test_stays_above_a_hill_behind_the_bike() -> void:
 	root.free()
 
 
+func test_stays_under_a_bridge_over_the_road() -> void:
+	var rig: Array = _rig(Transform3D.IDENTITY)
+	var root: Node3D = rig[0]
+	var cam: ChaseCamera = rig[2]
+	var deck: StaticBody3D = StaticBody3D.new()
+	var shape: CollisionShape3D = CollisionShape3D.new()
+	var box: BoxShape3D = BoxShape3D.new()
+	box.size = Vector3(12.0, 1.7, 80.0)
+	shape.shape = box
+	deck.add_child(shape)
+	deck.position = Vector3(0.0, 10.0, 0.0)
+	root.add_child(deck)
+	await tree.physics_frame ## let the deck's collider reach the physics space
+	cam.snap()
+	check(cam.global_position.y < 4.0, "camera stays under the deck with the car: y=%.2f" % cam.global_position.y)
+	root.free()
+
+
 func test_snap_jumps_to_the_new_spot() -> void:
 	var rig: Array = _rig(Transform3D.IDENTITY)
 	var root: Node3D = rig[0]

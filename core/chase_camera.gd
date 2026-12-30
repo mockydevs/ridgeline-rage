@@ -148,11 +148,18 @@ func _clear_of_geometry(from: Vector3, desired: Vector3) -> Vector3:
 	return hit_position + hit_normal * WALL_CLEARANCE
 
 
-## Lifts the camera onto the first surface below it, so it never sits in a hill.
+## Lifts the camera onto the first surface below it, so it never sits in a hill. A bridge or a roof over the target
+## is no hill: the search begins under it.
 func _clear_of_ground(p: Vector3) -> Vector3:
+	var space: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
+	var top: Vector3 = p + Vector3.UP * GROUND_SEARCH
+	var over: Vector3 = target.get_global_transform_interpolated().origin + Vector3.UP * PIVOT_HEIGHT
+	var roof: Dictionary = space.intersect_ray(PhysicsRayQueryParameters3D.create(over, over + Vector3.UP * GROUND_SEARCH, 1, _excluded_bodies()))
+	if not roof.is_empty():
+		top.y = maxf((roof["position"] as Vector3).y - 0.1, p.y)
 	var query: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(
-		p + Vector3.UP * GROUND_SEARCH, p + Vector3.DOWN * GROUND_SEARCH, 1, _excluded_bodies())
-	var hit: Dictionary = get_world_3d().direct_space_state.intersect_ray(query)
+		top, p + Vector3.DOWN * GROUND_SEARCH, 1, _excluded_bodies())
+	var hit: Dictionary = space.intersect_ray(query)
 	if hit.is_empty():
 		return p
 	var ground_y: float = (hit["position"] as Vector3).y

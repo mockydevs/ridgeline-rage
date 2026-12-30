@@ -25,6 +25,7 @@ const WIDTHS = {
 	residential: { two: 7, one: 5, walk: 2 }, unclassified: { two: 6.5, one: 5, walk: 1.8 },
 	living_street: { two: 5, one: 4, walk: 1.2 }, service: { two: 4, one: 3.5, walk: 0 },
 };
+const LANE = 3.5; // m, as RoadNet.LANE
 const ON_FOOT = { pedestrian: 5, footway: 2, path: 1.6, steps: 2 };
 
 const everything = JSON.parse(fs.readFileSync(path.join(GEO, place.osm), 'utf8')).elements;
@@ -60,7 +61,12 @@ for (const e of elements) {
 	const kind = (e.tags.highway || '').replace('_link', ''), line = local(e);
 	if (!line.some(p => inside(p, LAND)) || line.length < 2) continue;
 	const w = WIDTHS[kind], one = /^(yes|-1)$/.test(e.tags.oneway) || e.tags.junction === 'roundabout';
-	if (w) streets.push({ kind, one, round: e.tags.junction === 'roundabout', back: e.tags.oneway === '-1', width: one ? w.one : w.two, walk: w.walk, line, bridge: !!e.tags.bridge });
+	if (w) {
+		const round = e.tags.junction === 'roundabout', lanes = place.core && kind !== 'service' ? +e.tags.lanes || 0 : 0;
+		// In a big city a street is as wide as its lanes, where the map counts them.
+		const width = Math.max(one ? w.one : w.two, lanes * LANE);
+		streets.push({ kind, one, round, back: e.tags.oneway === '-1', width, walk: w.walk, line, bridge: !!e.tags.bridge, abreast: place.core && one && !round ? lanes || Math.floor(width / 3.3) : 0 });
+	}
 	else if (ON_FOOT[kind]) {
 		const loop = e.tags.area === 'yes' && Math.hypot(line[0][0] - line[line.length - 1][0], line[0][1] - line[line.length - 1][1]) < 0.5;
 		walks.push({ kind, width: ON_FOOT[kind], line: loop ? ring(line) : line, area: loop });
@@ -107,6 +113,9 @@ if (place.narrowest) for (const b of buildings) {
 		b.shape = b.shape.map(c => [c[0] + by[0], c[1] + by[1]]);
 		b.at = [b.at[0] + by[0], b.at[1] + by[1]];
 	}
+	// Wedged between two lanes in a big city, where no step helps: it is as small as the room there.
+	const wedged = () => streets.some(s => s.line.some((q, i) => i > 0 && b.shape.some(c => toSegment(c, s.line[i - 1], q) < s.width / 2 + 0.1)));
+	for (let n = 0; place.core && n < 8 && wedged(); n++) b.shape = b.shape.map(c => [b.at[0] + (c[0] - b.at[0]) * 0.88, b.at[1] + (c[1] - b.at[1]) * 0.88]);
 	if (b.at !== was) { moved++; b.far = Math.hypot(b.at[0] - was[0], b.at[1] - was[1]); }
 }
 if (moved) console.log(`${moved} houses moved off the streets, the farthest ${Math.max(...buildings.map(b => b.far || 0)).toFixed(1)} m`);
@@ -378,6 +387,8 @@ for (const s of lead) {
 	});
 }
 const zebra = q => crossings.some(c => Math.hypot(c[0] - q[0], c[1] - q[1]) < 6 && Math.abs((q[0] - c[0]) * c[2] + (q[1] - c[1]) * c[3]) < 2.8);
+// Lanes beside one another stay as many as there is room for once the houses have had theirs.
+for (const s of streets) s.abreast = s.abreast > 1 ? Math.min(s.abreast, Math.floor((s.width + 0.5) / LANE)) : 0;
 const piers = place.piers || elements.filter(e => e.tags.man_made === 'pier').map(local).filter(l => l.length > 3 && l.some(q => inside(q, LAND)) && Math.hypot(l[0][0] - l[l.length - 1][0], l[0][1] - l[l.length - 1][1]) < 0.5).map(l => ring(l).map(q => q.map(r2)));
 
 // The broken white middle line of streets with two ways, not across junctions: x, z and direction.
@@ -394,10 +405,23 @@ for (const s of streets) {
 		done += len;
 	}
 }
+// And the lines between the lanes of a one-way street.
+for (const s of streets) for (let k = 1; k < s.abreast; k++) {
+	const off = (k - s.abreast / 2) * LANE;
+	let done = 0, next = 3;
+	for (let i = 1; i < s.line.length; i++) {
+		const a = s.line[i - 1], b = s.line[i], len = Math.hypot(b[0] - a[0], b[1] - a[1]), u = [(b[0] - a[0]) / len, (b[1] - a[1]) / len];
+		for (; next < done + len; next += 7) {
+			const t = next - done, p = [a[0] + u[0] * t - u[1] * off, a[1] + u[1] * t + u[0] * off];
+			if (inside(p, LAND - 2) && !zebra(p) && streets.every(o => o === s || near(p, [o]) > o.width / 2 + 1.5)) dashes.push([r2(p[0]), r2(p[1]), r2(u[0]), r2(u[1])]);
+		}
+		done += len;
+	}
+}
 const rounded = l => l.map(p => p.map(r2));
 fs.writeFileSync(path.join(OUT, 'city_map.json'), JSON.stringify({
 	size: place.size, land: place.land, offset: [cx, cz], step: STEP, columns: n, heights,
-	streets: streets.map(s => ({ kind: s.kind, one: s.one, round: s.round, bridge: s.bridge, width: r2(s.width), walk: r2(s.walk), line: rounded(s.back ? [...s.line].reverse() : s.line) })),
+	streets: streets.map(s => ({ kind: s.kind, one: s.one, round: s.round, bridge: s.bridge, width: r2(s.width), ...(s.abreast ? { abreast: s.abreast } : {}), walk: r2(s.walk), line: rounded(s.back ? [...s.line].reverse() : s.line) })),
 	walks: walks.map(w => ({ ...w, line: rounded(w.line) })), rails: rails.map(l => rounded(l.filter((q, i) => [q, l[i - 1], l[i + 1]].some(v => v && inside(v, LAND))))), areas, buildings: made, ...(viaducts.length ? { viaducts } : {}), dashes, crossings, piers, decks,
 	fields: { size: wide, step: FINE, far: FAR }, pavements: { tile: CHUNK, scale: SCALE, bytes: words.byteLength, tiles: tiles.map(t => [t.faces.length, t.kerbs.length]) },
 }) + '\n');

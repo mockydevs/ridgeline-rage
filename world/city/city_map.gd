@@ -247,11 +247,11 @@ func landmarks() -> Array:
 	return _place["landmarks"]
 
 
-## Every street as {kind, points: [[x, z], ...], one, width}, the form RoadNet.build() takes.
+## Every street as {kind, points: [[x, z], ...], one, width, abreast (lanes of a one-way street, if several)}, the form RoadNet.build() takes.
 func roads() -> Array:
 	var result: Array = []
 	for street: Dictionary in _info["streets"]:
-		result.append({"kind": street["kind"], "points": street["line"], "one": street["one"], "width": street["width"]})
+		result.append({"kind": street["kind"], "points": street["line"], "one": street["one"], "width": street["width"], "abreast": int(street.get("abreast", 0))})
 	return result
 
 

@@ -9,6 +9,8 @@
 	"zero": 1600,
 	"seed": 254,
 	"osm": "nairobi.json",
+	"narrowest": 3,
+	"landmarks": [],
 	"core": {
 		"within": 900,
 		"floors": [
@@ -148,12 +150,12 @@
 	},
 	"start": {
 		"at": [
-			-60,
-			-60
+			-132,
+			-107
 		],
 		"towards": [
-			30,
-			60
+			-42,
+			-150.6
 		]
 	},
 	"conference_tower": {
