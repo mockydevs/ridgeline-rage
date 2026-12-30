@@ -138,6 +138,7 @@ func height_at(world_position: Vector3) -> float:
 func light_windows(part: float) -> void:
 	_walls.set_shader_parameter("evening", part)
 	CityTowers.light(part)
+	CityLandmarks.light(part)
 	var lamps := get_node_or_null(^"StreetLights") as StreetLights
 	if lamps != null:
 		lamps.light_up(part > 0.0)
@@ -151,6 +152,21 @@ func is_big() -> bool:
 ## Whether CityTowers draws this building.
 func is_tower(index: int) -> bool:
 	return is_big() and CityTowers.is_one(_info["buildings"][index])
+
+
+## The buildings that CityLandmarks draws: number -> its entry in city.json.
+func landmark_buildings() -> Dictionary:
+	var found: Dictionary = {}
+	for entry: Dictionary in _place.get("modelled", []):
+		var at := Vector2(entry["at"][0], entry["at"][1])
+		for index: int in (_info["buildings"] as Array).size():
+			var ring := PackedVector2Array()
+			for corner: Array in _info["buildings"][index]["shape"]:
+				ring.append(Vector2(corner[0], corner[1]))
+			if Geometry2D.is_point_in_polygon(at, ring):
+				found[index] = entry
+				break
+	return found
 
 
 ## Whether grass and trees may grow here: anywhere in a town, on the lawns of a big city.
@@ -774,8 +790,11 @@ func show_blocks() -> void:
 	var named: Dictionary = TownServices.houses(self)
 	for tool: SurfaceTool in [walls, decks, iron, straw]:
 		tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var modelled: Dictionary = landmark_buildings()
 	for building: Dictionary in _info["buildings"]:
 		index += 1
+		if modelled.has(index):
+			continue
 		if is_tower(index):
 			towers.append(index)
 			continue
@@ -891,6 +910,10 @@ func show_blocks() -> void:
 		var tall := CityTowers.new()
 		add_child(tall)
 		tall.build(self, towers)
+	if not modelled.is_empty():
+		var known := CityLandmarks.new()
+		add_child(known)
+		known.build(self, modelled)
 	if _info.has("viaducts"):
 		Viaducts.put_on(self, _info["viaducts"])
 	if _place.has("conference_tower"):
