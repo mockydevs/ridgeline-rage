@@ -335,10 +335,18 @@ fs.writeFileSync(path.join(OUT, 'fields.bin'), png.encode(wide, wide, cells, 4))
 // Sorted into tiles of 128 m. Each point is two 16-bit numbers, in 1 / SCALE m.
 const side = place.land + 1, road1 = field(side, 1, -LAND, DRAW.road), walk1 = field(side, 1, -LAND, DRAW.walk);
 const slab = walk1.map((w, i) => Math.max(w, -road1[i])), CHUNK = 128, across = place.land / CHUNK;
+// What of a shape lies where value `which` of its corners is below zero; a corner is [x, z, over the outer edge, over the road's,
+// whether the side that begins there is a kerb]. The two edges of a pavement are cut one after the other: together they bend
+// in its middle, and one narrower than a square of the grid would fall through it.
+const cut = (shape, which) => shape.flatMap((a, k) => {
+	const b = shape[(k + 1) % shape.length], t = a[which] / (a[which] - b[which]);
+	const on = kerb => [...[0, 1, 2, 3].map(c => a[c] + (b[c] - a[c]) * t), kerb];
+	if (a[which] < 0) return b[which] < 0 ? [a] : [a, on(true)];
+	return b[which] < 0 ? [on(a[4])] : [];
+});
 const tiles = Array.from({ length: across * across }, () => ({ faces: [], kerbs: [] }));
 for (let z = 0; z < place.land; z++) for (let x = 0; x < place.land; x++) {
 	const corners = [[x, z], [x + 1, z], [x + 1, z + 1], [x, z + 1]], v = corners.map(c => slab[c[1] * side + c[0]]);
-	if (v.every(d => d >= 0)) continue;
 	const whole = X => [[X, z], [X + 1, z], [X + 1, z + 1], [X, z + 1]].every(c => slab[c[1] * side + c[0]] < 0);
 	if (v.every(d => d < 0)) {
 		// Whole squares in a row, within one cell of the land, become one.
@@ -349,14 +357,10 @@ for (let z = 0; z < place.land; z++) for (let x = 0; x < place.land; x++) {
 		t.faces.push([x, z], [end, z], [end, z + 1], [x, z], [end, z + 1], [x, z + 1]);
 		continue;
 	}
-	const poly = [], tile = tiles[Math.floor(z / CHUNK) * across + Math.floor(x / CHUNK)];
-	for (let k = 0; k < 4; k++) {
-		const a = corners[k], b = corners[(k + 1) % 4], da = v[k], db = v[(k + 1) % 4];
-		if (da < 0) poly.push([a[0], a[1], 0]);
-		if (da < 0 !== db < 0) { const t = da / (da - db); poly.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, da < 0 ? 1 : 2]); }
-	}
+	const poly = cut(cut(corners.map(c => [...c, walk1[c[1] * side + c[0]], -road1[c[1] * side + c[0]], false]), 2), 3);
+	const tile = tiles[Math.floor(z / CHUNK) * across + Math.floor(x / CHUNK)];
 	for (let k = 1; k < poly.length - 1; k++) if (area([poly[0], poly[k], poly[k + 1]]) > 1e-4) tile.faces.push(poly[0], poly[k], poly[k + 1]);
-	poly.forEach((p, k) => { const q = poly[(k + 1) % poly.length]; if (p[2] === 1 && q[2] === 2 && Math.hypot(p[0] - q[0], p[1] - q[1]) > 0.02) tile.kerbs.push(p, q); });
+	poly.forEach((p, k) => { const q = poly[(k + 1) % poly.length]; if (p[4] && Math.hypot(p[0] - q[0], p[1] - q[1]) > 0.02) tile.kerbs.push(p, q); });
 }
 const SCALE = Math.floor(32000 / LAND);
 const words = new Int16Array(tiles.flatMap(t => [...t.faces, ...t.kerbs]).flatMap(p => [Math.round((p[0] - LAND) * SCALE), Math.round((p[1] - LAND) * SCALE)]));
