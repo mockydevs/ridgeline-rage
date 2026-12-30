@@ -11,6 +11,7 @@ const ARMS: Vector2 = Vector2(5.6, 0.20) ## the arms hang as pendulums
 const NECK: Vector2 = Vector2(7.0, 0.95)
 const TIRES: float = 22.0 ## s of running until it breathes hard
 const RESTS: float = 30.0 ## s until it breathes quietly again
+const NARROW: float = 0.055 ## m each foot stands further in than the recorded one, who stood with the legs apart
 const BREATHS: Vector2 = Vector2(13.0, 36.0) ## a minute, rested and spent
 
 var effort: float = 0.0 ## 0 rested to 1 out of breath
@@ -40,6 +41,9 @@ var _random := RandomNumberGenerator.new() # the player, whom nobody numbers, ge
 var _stoop: float = 0.0
 var _tilt: float = 0.0
 var _elbows: float = 0.0
+var _swings: PackedFloat32Array = [0.0, 0.0] ## rad each arm swings more than the recorded one, or less
+var _sways: float = 0.0 ## rad the trunk goes over the leg that carries, walking
+var _rolls: float = 0.0 ## rad the shoulders turn against the hips, more than recorded
 
 
 ## who: any number; the same number holds itself the same way.
@@ -54,6 +58,13 @@ func setup(who: int) -> void:
 	_stand_anew()
 	shift = _rests_on
 	_rests_for = _random.randf_range(1.0, 7.0)
+	# The walk: with a random of its own, or everything after it would be different too.
+	var walk := RandomNumberGenerator.new()
+	walk.seed = who * 104729 + 71
+	var swing: float = walk.randf_range(-0.15, 0.14)
+	_swings = [swing + walk.randf_range(-0.05, 0.05), swing + walk.randf_range(-0.05, 0.05)]
+	_sways = walk.randf_range(-0.005, 0.05)
+	_rolls = walk.randf_range(-0.03, 0.07)
 
 
 ## A foot has come down. hard: m/s the body then sinks at.
@@ -131,7 +142,7 @@ func _stand_anew() -> void:
 	for leg: int in 2:
 		var free: bool = (leg == 0) == (side > 0.0)
 		var out: float = -1.0 if leg == 0 else 1.0
-		stance[leg] = Vector3(out * (_wide + (0.03 if free else 0.0)), 0.0, -_random.randf_range(0.03, 0.12) if free else 0.02)
+		stance[leg] = Vector3(out * (_wide - NARROW + (0.03 if free else 0.0)), 0.0, -_random.randf_range(0.03, 0.12) if free else 0.02)
 		toes_out[leg] = _random.randf_range(0.18, 0.38) if free else _random.randf_range(0.06, 0.18)
 
 
@@ -145,6 +156,11 @@ func _look_somewhere(speed: float) -> void:
 	_looks_for = _random.randf_range(1.2, 5.5) * (0.6 if speed > 1.0 else 1.0)
 
 
+## How much of their own way of walking somebody has left: whoever is out of breath thinks of nothing but air.
+func own_walk() -> float:
+	return (1.0 - led) * (1.0 - 0.6 * effort)
+
+
 ## 0 breathed out to 1 in.
 func breath() -> float:
 	# Breathing in is quicker than letting it go.
@@ -153,8 +169,9 @@ func breath() -> float:
 
 
 ## Changes a pose. turn: Callable(bone name, Quaternion in the skeleton's space). striding: 0 standing to 1
-## in full stride, where the recording already swings the arms.
-func shape(turn: Callable, striding: float, runs: float) -> void:
+## in full stride, where the recording already swings the arms. beat: rad into a stride, 0 with the left leg furthest ahead.
+func shape(turn: Callable, striding: float, runs: float, beat: float = 0.0) -> void:
+	var walks: float = striding * (1.0 - runs) * own_walk()
 	var air: float = breath() * lerpf(0.022, 0.075, effort)
 	var own: float = 1.0 - led
 	var looks: Vector2 = glance * own
@@ -175,6 +192,14 @@ func shape(turn: Callable, striding: float, runs: float) -> void:
 	turn.call(&"Spine", Quaternion(Vector3.BACK, -rests * 0.05))
 	turn.call(&"UpperChest", Quaternion(Vector3.BACK, -rests * 0.035) * Quaternion(Vector3.UP, rests * 0.04))
 	turn.call(&"Neck", Quaternion(Vector3.BACK, rests * 0.03))
+	if walks > 0.01:
+		var over: float = sin(beat) * _sways * walks
+		var against: float = -cos(beat) * _rolls * walks
+		turn.call(&"Spine", Quaternion(Vector3.BACK, over) * Quaternion(Vector3.UP, against * 0.5))
+		turn.call(&"UpperChest", Quaternion(Vector3.BACK, -over * 0.6) * Quaternion(Vector3.UP, against * 0.5))
+		turn.call(&"Neck", Quaternion(Vector3.UP, -against))
+		for side: int in 2:
+			turn.call(LIMB[side][1], Quaternion(Vector3.RIGHT, cos(beat) * (side * 2.0 - 1.0) * _swings[side] * walks))
 	var loose: float = lerpf(1.0, 0.35, striding)
 	for side: int in 2:
 		var out: float = -1.0 if side == 0 else 1.0

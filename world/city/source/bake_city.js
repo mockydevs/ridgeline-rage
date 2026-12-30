@@ -25,6 +25,7 @@ const WIDTHS = {
 	residential: { two: 7, one: 5, walk: 2 }, unclassified: { two: 6.5, one: 5, walk: 1.8 },
 	living_street: { two: 5, one: 4, walk: 1.2 }, service: { two: 4, one: 3.5, walk: 0 },
 };
+const LANE = 3.5; // m, as RoadNet.LANE
 const ON_FOOT = { pedestrian: 5, footway: 2, path: 1.6, steps: 2 };
 
 const everything = JSON.parse(fs.readFileSync(path.join(GEO, place.osm), 'utf8')).elements;
@@ -60,7 +61,12 @@ for (const e of elements) {
 	const kind = (e.tags.highway || '').replace('_link', ''), line = local(e);
 	if (!line.some(p => inside(p, LAND)) || line.length < 2) continue;
 	const w = WIDTHS[kind], one = /^(yes|-1)$/.test(e.tags.oneway) || e.tags.junction === 'roundabout';
-	if (w) streets.push({ kind, one, round: e.tags.junction === 'roundabout', back: e.tags.oneway === '-1', width: one ? w.one : w.two, walk: w.walk, line, bridge: !!e.tags.bridge });
+	if (w) {
+		const round = e.tags.junction === 'roundabout', lanes = place.core && kind !== 'service' ? +e.tags.lanes || 0 : 0;
+		// In a big city a street is as wide as its lanes, where the map counts them.
+		const width = Math.max(one ? w.one : w.two, lanes * LANE);
+		streets.push({ kind, one, round, back: e.tags.oneway === '-1', width, walk: w.walk, line, bridge: !!e.tags.bridge, abreast: place.core && one && !round ? lanes || Math.floor(width / 3.3) : 0 });
+	}
 	else if (ON_FOOT[kind]) {
 		const loop = e.tags.area === 'yes' && Math.hypot(line[0][0] - line[line.length - 1][0], line[0][1] - line[line.length - 1][1]) < 0.5;
 		walks.push({ kind, width: ON_FOOT[kind], line: loop ? ring(line) : line, area: loop });
@@ -107,6 +113,9 @@ if (place.narrowest) for (const b of buildings) {
 		b.shape = b.shape.map(c => [c[0] + by[0], c[1] + by[1]]);
 		b.at = [b.at[0] + by[0], b.at[1] + by[1]];
 	}
+	// Wedged between two lanes in a big city, where no step helps: it is as small as the room there.
+	const wedged = () => streets.some(s => s.line.some((q, i) => i > 0 && b.shape.some(c => toSegment(c, s.line[i - 1], q) < s.width / 2 + 0.1)));
+	for (let n = 0; place.core && n < 8 && wedged(); n++) b.shape = b.shape.map(c => [b.at[0] + (c[0] - b.at[0]) * 0.88, b.at[1] + (c[1] - b.at[1]) * 0.88]);
 	if (b.at !== was) { moved++; b.far = Math.hypot(b.at[0] - was[0], b.at[1] - was[1]); }
 }
 if (moved) console.log(`${moved} houses moved off the streets, the farthest ${Math.max(...buildings.map(b => b.far || 0)).toFixed(1)} m`);
@@ -150,10 +159,20 @@ const made = buildings.map(b => {
 	// In grounds of its own, away from the main streets, people live.
 	if (!kind && main > 22 && b.size >= 30 && lawn(b.at)) kind = b.size > 260 ? 'flats' : 'house';
 	if (!kind) kind = b.size < 30 ? 'kiosk' : main < 22 ? (b.size > 900 && luck > 0.6 ? 'office' : 'shops') : any < 14 ? (b.size > 1600 ? 'godown' : 'shops') : b.size > 700 ? 'godown' : 'house';
-	const known = parseInt(t['building:levels'], 10);
-	const guess = { kiosk: 1, market: 1, godown: 1, house: 1, public: 2, flats: lawn(b.at) ? 2 : 4, office: 3 + Math.floor(luck * 4), shops: main < 22 ? 2 + (luck > 0.55) : 1 + (luck > 0.45) + (luck > 0.88) }[kind];
-	return { shape: b.shape.map(p => p.map(r2)), floors: known > 0 ? known : guess, known: known > 0, kind, seed: Math.floor(hash(b.id % 100003, 3, place.seed) * 65536) };
+	// What was read elsewhere about a building the map says too little of: {at, floors, high: m}.
+	const read = (place.known || []).find(k => contains(b.shape, k.at)) || {};
+	const tall = read.high || parseFloat(t.height) || 0, said = parseInt(t['building:levels'], 10);
+	const known = read.floors || said || (tall > 6 ? Math.max(1, Math.round(tall / 3.5)) : 0);
+	const guess = { kiosk: 1, market: 1, godown: 1, house: 1, public: 2, flats: lawn(b.at) ? 2 : 4, office: 3 + Math.floor(luck * 4), shops: main < 22 ? 2 + (luck > 0.55) : 1 + (luck > 0.45) + (luck > 0.88) }[kind]
+		// The middle of a big city: "core": { within: m of its centre, floors: the fewest and most of a big block }.
+		+ (place.core && /shops|office|flats/.test(kind) && b.size > 110 && Math.hypot(...b.at) < place.core.within ? Math.floor((b.size > 260 ? 1 : 0.5) * (place.core.floors[0] - 2 + luck * (place.core.floors[1] - place.core.floors[0]))) : 0);
+	const high = tall > 6 && Math.abs(tall / known - 3.2) > 0.15 && tall / known > 2.4 && tall / known < 7 ? { high: r2(tall) } : {}, paint = /^#[0-9a-f]{6}$/i.test(t['building:colour'] || '') ? { paint: t['building:colour'].slice(1).toLowerCase() } : {};
+	return { shape: b.shape.map(p => p.map(r2)), floors: known > 0 ? known : guess, known: known > 0, ...high, ...paint, kind, seed: Math.floor(hash(b.id % 100003, 3, place.seed) * 65536) };
 });
+
+// Roads on piers over the streets: each a line with its width, and at each end whether it comes down to the ground there.
+const viaducts = elements.filter(e => /^motorway/.test(e.tags.highway || '')).map(e => ({ link: /link/.test(e.tags.highway), up: !!e.tags.bridge, layer: parseInt(e.tags.layer, 10) || 0, line: local(e) })).filter(v => v.line.some(p => inside(p, LAND)))
+	.map(v => ({ ...v, width: v.link ? 5 : 9.4, line: v.line.map(p => p.map(r2)) }));
 
 const rails = elements.filter(e => /^(rail|narrow_gauge|disused)$/.test(e.tags.railway || '')).map(local).filter(l => l.some(p => inside(p, LAND)));
 
@@ -368,6 +387,8 @@ for (const s of lead) {
 	});
 }
 const zebra = q => crossings.some(c => Math.hypot(c[0] - q[0], c[1] - q[1]) < 6 && Math.abs((q[0] - c[0]) * c[2] + (q[1] - c[1]) * c[3]) < 2.8);
+// Lanes beside one another stay as many as there is room for once the houses have had theirs.
+for (const s of streets) s.abreast = s.abreast > 1 ? Math.min(s.abreast, Math.floor((s.width + 0.5) / LANE)) : 0;
 const piers = place.piers || elements.filter(e => e.tags.man_made === 'pier').map(local).filter(l => l.length > 3 && l.some(q => inside(q, LAND)) && Math.hypot(l[0][0] - l[l.length - 1][0], l[0][1] - l[l.length - 1][1]) < 0.5).map(l => ring(l).map(q => q.map(r2)));
 
 // The broken white middle line of streets with two ways, not across junctions: x, z and direction.
@@ -384,11 +405,24 @@ for (const s of streets) {
 		done += len;
 	}
 }
+// And the lines between the lanes of a one-way street.
+for (const s of streets) for (let k = 1; k < s.abreast; k++) {
+	const off = (k - s.abreast / 2) * LANE;
+	let done = 0, next = 3;
+	for (let i = 1; i < s.line.length; i++) {
+		const a = s.line[i - 1], b = s.line[i], len = Math.hypot(b[0] - a[0], b[1] - a[1]), u = [(b[0] - a[0]) / len, (b[1] - a[1]) / len];
+		for (; next < done + len; next += 7) {
+			const t = next - done, p = [a[0] + u[0] * t - u[1] * off, a[1] + u[1] * t + u[0] * off];
+			if (inside(p, LAND - 2) && !zebra(p) && streets.every(o => o === s || near(p, [o]) > o.width / 2 + 1.5)) dashes.push([r2(p[0]), r2(p[1]), r2(u[0]), r2(u[1])]);
+		}
+		done += len;
+	}
+}
 const rounded = l => l.map(p => p.map(r2));
 fs.writeFileSync(path.join(OUT, 'city_map.json'), JSON.stringify({
 	size: place.size, land: place.land, offset: [cx, cz], step: STEP, columns: n, heights,
-	streets: streets.map(s => ({ kind: s.kind, one: s.one, round: s.round, bridge: s.bridge, width: r2(s.width), walk: r2(s.walk), line: rounded(s.back ? [...s.line].reverse() : s.line) })),
-	walks: walks.map(w => ({ ...w, line: rounded(w.line) })), rails: rails.map(l => rounded(l.filter((q, i) => [q, l[i - 1], l[i + 1]].some(v => v && inside(v, LAND))))), areas, buildings: made, dashes, crossings, piers, decks,
+	streets: streets.map(s => ({ kind: s.kind, one: s.one, round: s.round, bridge: s.bridge, width: r2(s.width), ...(s.abreast ? { abreast: s.abreast } : {}), walk: r2(s.walk), line: rounded(s.back ? [...s.line].reverse() : s.line) })),
+	walks: walks.map(w => ({ ...w, line: rounded(w.line) })), rails: rails.map(l => rounded(l.filter((q, i) => [q, l[i - 1], l[i + 1]].some(v => v && inside(v, LAND))))), areas, buildings: made, ...(viaducts.length ? { viaducts } : {}), dashes, crossings, piers, decks,
 	fields: { size: wide, step: FINE, far: FAR }, pavements: { tile: CHUNK, scale: SCALE, bytes: words.byteLength, tiles: tiles.map(t => [t.faces.length, t.kerbs.length]) },
 }) + '\n');
 const count = (l, k) => JSON.stringify(l.reduce((o, x) => (o[x[k]] = (o[x[k]] || 0) + 1, o), {}));

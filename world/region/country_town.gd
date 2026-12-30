@@ -43,6 +43,8 @@ var _random := RandomNumberGenerator.new()
 
 ## The people of a map, or null where nobody lives. traffic: whose stages are left free, or null.
 static func put_on(map: RideMap, traffic: Traffic) -> CountryTown:
+	if map.node is CityMap:
+		return CityCrowd.put_on_city(map.node as CityMap) if (map.node as CityMap).is_big() else null
 	var region := map.node as RegionMap
 	if region == null:
 		return null

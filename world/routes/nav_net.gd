@@ -13,7 +13,14 @@ const SAME: float = 2.0 ## m between two junctions on one road below which they 
 ## The roads of a map; the ones of its traffic in a town, where every street has its traffic. Null without any.
 static func for_map(map: RideMap, traffic: Traffic) -> RoadNet:
 	if map.node is CityMap:
-		return traffic.net if traffic != null else null
+		if traffic == null:
+			return null
+		if not traffic.net.lanes.any(func(lane: Lane) -> bool: return lane.rank >= 0):
+			return traffic.net
+		# A driver is led along the street, whichever of its lanes they take.
+		var streets := RoadNet.new()
+		streets.build((map.node as CityMap).roads().map(func(road: Dictionary) -> Dictionary: return road.merged({"abreast": 0}, true)), map.height_at)
+		return streets
 	if not map.node.has_method(&"roads"):
 		return null
 	if map.node is RegionMap:

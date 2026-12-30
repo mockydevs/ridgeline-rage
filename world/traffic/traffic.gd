@@ -40,6 +40,7 @@ const DENSITY: Dictionary = {&"trunk": 16.0, &"tertiary": 6.0, &"unclassified": 
 		&"high_street": 42.0, &"street": 16.0, &"alley": 6.0} ## per km of road
 const SPAWN_PASSING: float = 300.0 ## m from somebody overtaking within which nobody starts towards him
 const SPAWN_EVERY: float = 20.0 ## m between the places a vehicle may start from
+const PULL_OUT: float = 6.0 ## m further back that a driver stops from somebody who stands in one of several lanes: room to get into the next
 const CRAB: float = 0.65 ## m sideways per m forward, at most
 const CHANGES: float = 1.6 ## m/s sideways while changing lanes
 const HEARS: float = 48.0 ## m at which a siren behind or ahead is heard, and room is made for it
@@ -871,6 +872,7 @@ func _think(v: TrafficVehicle, since: float) -> void:
 
 	var obstacle_room: float = INF ## to the nearest thing that could be driven round
 	var obstacle: Array = []
+	var stander: float = INF ## m to somebody, the player for one, who stands in this lane
 	var offset: float = -v.s
 	var swerve: float = 0.0
 	var wide: float = 0.0
@@ -943,6 +945,9 @@ func _think(v: TrafficVehicle, since: float) -> void:
 					continue
 			elif absf(block.lateral - lat) >= reach:
 				continue
+			if lane.rank >= 0 and lane_id == v.route[0] and not block.waits and absf(block.speed) < 0.5:
+				stander = minf(stander, room)
+				room = maxf(room - PULL_OUT, minf(room, 0.5))
 			var response: float = TrafficDriver.toward(v.speed, wanted, kind.accel, kind.brake, room, block.speed,
 					v.headway, 4.5)
 			a = minf(a, response)
@@ -975,7 +980,7 @@ func _think(v: TrafficVehicle, since: float) -> void:
 		if v.passing_left <= 0.0 and not v.swerving:
 			v.lateral_target = v.home
 	if lane.rank >= 0:
-		overtaking.choose_lane(self, v, wanted, since)
+		overtaking.choose_lane(self, v, wanted, since, stander)
 	elif not v.over:
 		overtaking.consider(self, v, wanted, since)
 	a = minf(a, _junctions(v, wanted, look))

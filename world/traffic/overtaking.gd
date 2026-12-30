@@ -131,19 +131,20 @@ const AHEAD: float = 6.0 ## s of clear road in the outer lane that make a driver
 const PULL_IN: float = 300.0 ## m before a halt for passengers from which a driver works his way out to the verge
 
 ## On a road with several lanes each way: in past somebody slower, out again when there is room.
-func choose_lane(t: Traffic, v: TrafficVehicle, wanted: float, since: float) -> void:
+## `stander`: m to somebody who stands in the way, INF without one.
+func choose_lane(t: Traffic, v: TrafficVehicle, wanted: float, since: float, stander: float = INF) -> void:
 	v.settled += since
 	var lane: RoadNet.Lane = t.net.lanes[v.route[0]]
 	if lane.node >= 0 or v.settled < KEEPS or not v.past.is_empty() or not v.holds.is_empty() or v.signal_pull != 0 or v.goal >= 0 \
 			or v.leaving >= 0 or v.yields or v.swerving or v.stopping > 0.0 or v.halt > 0.0 or v.down >= 0.0 or v.passing_left > 0.0 \
-			or v.kind.group == &"boda" or v.s < v.back + 2.0 or v.s > lane.length - JUNCTION - v.speed * 3.0:
+			or v.kind.group == &"boda" and stander == INF and lane.rank <= 0 or v.s < v.back + 2.0 or v.s > lane.length - JUNCTION - v.speed * 3.0:
 		return
 	var stops: bool = v.stop_at > 0.0 and v.stop_at < PULL_IN
 	if lane.outer >= 0 and _room_in(t, v, lane.outer, wanted, 0.0 if stops else AHEAD):
 		t.change_lane(v, lane.outer)
 		v.held = 0.0
 		return
-	var slow: bool = v.gap < 16.0 + v.speed * 1.8 and wanted > v.gap_speed + SLOWER * 0.6
+	var slow: bool = v.gap < 16.0 + v.speed * 1.8 and wanted > v.gap_speed + SLOWER * 0.6 or stander < 16.0 + v.speed * 3.0
 	v.held = v.held + since if slow else 0.0
 	var most: int = 1 if v.trailer != null or v.kind.accel < LIVELY else 9
 	if v.held < HELD * 0.5 or stops or lane.inner < 0 or lane.rank >= most or v.gap < 4.0:
@@ -165,7 +166,8 @@ func _room_in(t: Traffic, v: TrafficVehicle, lane_id: int, wanted: float, clear:
 		if not span.is_empty():
 			found.append([span[0], span[1], span[4]])
 	for block: Traffic.Block in t._blocks.get(lane_id, []):
-		found.append([block.s - block.half, block.s + block.half, block.speed])
+		if absf(block.lateral) - block.width < RoadNet.LANE * 0.4: # not in the lane beside it
+			found.append([block.s - block.half, block.s + block.half, block.speed])
 	for one: Array in found:
 		var ahead: float = float(one[0]) - s - v.front
 		var behind: float = s - v.back - float(one[1])

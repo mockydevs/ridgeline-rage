@@ -24,6 +24,7 @@ const KERICHO: StringName = &"kericho"
 const NAKURU: StringName = &"nakuru"
 const THIKA_ROAD: StringName = &"thika_road"
 const THIKA_KARATINA: StringName = &"thika_karatina"
+const NAIROBI: StringName = &"nairobi"
 const KISUMU: StringName = &"kisumu"
 const MBITA: StringName = &"mbita"
 const HOMA_BAY: StringName = &"homa_bay"
@@ -83,6 +84,7 @@ static func every() -> Array[Info]:
 		_add_place(THIKA_ROAD, "Thika superhighway", 6144.0, true, false, 2048.0)
 		_add_place(THIKA_KARATINA, "Thika road to Karatina", 6144.0, true, false, 2048.0)
 		_maps.append(Info.new(TEST_PARK, "Test park", 256.0, false, func() -> Node3D: return TestPark.new()))
+		_add_city(NAIROBI, "Nairobi city centre", true)
 		_add_city(KISUMU, "Kisumu")
 		_add_city(MBITA, "Mbita and Rusinga")
 		_add_city(HOMA_BAY, "Homa Bay")
@@ -99,10 +101,10 @@ static func _add_place(id: StringName, title: String, half_extent: float, approv
 	_maps.append(entry)
 
 
-## A city from world/cities, not offered yet: streets only, no buildings.
-static func _add_city(id: StringName, title: String) -> void:
+## A city from world/cities. Those by the lake are not offered on the start screen: one walks and sails there.
+static func _add_city(id: StringName, title: String, approved: bool = false) -> void:
 	var entry := Info.new(id, title, 1024.0, false, func() -> Node3D: return CityMap.new(id))
-	entry.listed = false
+	entry.listed = approved
 	_maps.append(entry)
 
 

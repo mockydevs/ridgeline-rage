@@ -35,14 +35,14 @@ func test_a_cut_is_painted_where_the_blade_went() -> void:
 	await _paint(wound)
 	var cloth: int = 0
 	for part: MeshInstance3D in wound._coats:
-		cloth += int(part.name == &"Clothes")
+		cloth += int(part.name in [&"Clothes", &"Shirt"])
 		if part.name == &"Skin":
 			var kept: int = 0
 			for n: int in range(2, wound._pictures[part].size(), 3):
 				kept = maxi(kept, wound._pictures[part][n])
 			check(kept > 200, "the first stain is gone after the second cut")
 		check(part.material_overlay == wound._coats[part], "the stain is not on the %s" % part.name)
-	check(cloth == 1, "no stain on the shirt")
+	check(cloth >= 1 and wound._coats.keys().any(func(p: Node) -> bool: return p.name == &"Shirt"), "no stain on the shirt: %s" % [wound._coats.keys().map(func(p: Node) -> String: return p.name)])
 	Wound.shown = false
 	for part: MeshInstance3D in wound._coats:
 		check(part.material_overlay == null, "seen although it is switched off")

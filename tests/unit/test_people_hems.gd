@@ -10,7 +10,7 @@ func test_no_trousers_come_through_a_shirt() -> void:
 	for called: String in SUITED:
 		var one := Person.new()
 		tree.root.add_child(one)
-		one.setup_as(called)
+		one.setup_as(called, true) # with a life jacket, under which the suit is whole
 		one.set_process(false)
 		var cloth := one.find_child("Clothes", true, false) as MeshInstance3D
 		var skeleton := one.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
@@ -182,6 +182,90 @@ func _first(root: PackedInt32Array, i: int) -> int:
 	while root[i] != i:
 		i = root[i]
 	return i
+
+
+## Nor through a loose shirt, which is a part of its own over what is left of the suit.
+func test_no_trousers_come_through_a_loose_shirt() -> void:
+	for figure: String in ["man", "man3", "man4", "man6"]:
+		var one := Person.new()
+		tree.root.add_child(one)
+		one.setup_as(figure)
+		one.set_process(false)
+		var shirt := one.find_child("Shirt", true, false) as MeshInstance3D
+		var legs := one.find_child("Clothes", true, false) as MeshInstance3D
+		check(shirt != null, "%s wears a loose shirt" % figure)
+		if shirt == null:
+			one.free()
+			continue
+		var skeleton := one.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
+		var over: Array = shirt.mesh.surface_get_arrays(0)
+		var under: Array = legs.mesh.surface_get_arrays(0)
+		var both: Array = []
+		both.resize(Mesh.ARRAY_MAX)
+		both[Mesh.ARRAY_VERTEX] = (under[Mesh.ARRAY_VERTEX] as PackedVector3Array) + (over[Mesh.ARRAY_VERTEX] as PackedVector3Array)
+		var first: int = (under[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
+		both[Mesh.ARRAY_INDEX] = under[Mesh.ARRAY_INDEX] + PackedInt32Array(Array(over[Mesh.ARRAY_INDEX]).map(func(n: int) -> int: return n + first))
+		var covered: Array = _covered(both)
+		var rest: PackedVector3Array = both[Mesh.ARRAY_VERTEX]
+		var indices: int = (under[Mesh.ARRAY_INDEX] as PackedInt32Array).size()
+		var middle: float = (skeleton.get_bone_global_rest(skeleton.find_bone("Hips")) as Transform3D).origin.z
+		# The hem is wavy: only what has 2 cm of shirt hanging below it, or it may come into sight.
+		var hangs: PackedInt32Array = both[Mesh.ARRAY_INDEX].slice(indices)
+		covered = covered.filter(func(c: Array) -> bool: return _seen(rest, [c], hangs) == 0 and _seen(rest, [c], hangs, 0.02) == 0)
+		check(covered.size() > 60, "%s: the shirt hangs over the trousers, %d points" % [figure, covered.size()])
+		one.motion.starts(3.0)
+		for move: String in ["standing", "walking", "sitting"]:
+			one.gait = 1.4 if move == "walking" else 0.0
+			one.sitting = move == "sitting"
+			for i: int in 60:
+				one.pose(1.0 / 60.0)
+			var most: int = 0
+			for phase: int in (8 if move == "walking" else 1):
+				var all: PackedVector3Array = _skinned(legs, skeleton, under) + _skinned(shirt, skeleton, over)
+				# Of somebody who sits the front of the hem falls between the thighs: only from behind is it over them.
+				var turned: Array = covered.filter(func(c: Array) -> bool: return rest[c[0][0]].z > middle) if move == "sitting" else covered
+				most = maxi(most, _seen(all, turned, hangs))
+				for i: int in 8:
+					one.pose(1.0 / 60.0)
+			check(most * 100 < covered.size(), "%s %s: %d of %d covered points of the trousers are seen through the loose shirt" % [figure, move, most, covered.size()])
+		one.free()
+
+
+## How many of the covered points have no shirt before them, looking outwards from the trousers. A loose shirt
+## slides, so the triangle that was over a point at rest says nothing.
+func _seen(points: PackedVector3Array, covered: Array, shirt: PackedInt32Array, lower: float = 0.0) -> int:
+	var seen: int = 0
+	for c: Array in covered:
+		var f: PackedInt32Array = c[0]
+		var share: Vector3 = c[1]
+		var p: Vector3 = points[f[0]] * share.x + points[f[1]] * share.y + points[f[2]] * share.z + Vector3.DOWN * lower
+		var out: Vector3 = (points[f[2]] - points[f[0]]).cross(points[f[1]] - points[f[0]]).normalized() # clockwise is the front
+		var level := Vector3(out.x, 0.0, out.z) # as others see somebody, not from right above or below
+		if level.length() < 0.35:
+			continue # the upper edge of what is tucked in lies flat
+		out = level.normalized()
+		var hidden: bool = false
+		for n: int in range(0, shirt.size(), 3):
+			var a: Vector3 = points[shirt[n]]
+			if a.distance_squared_to(p) > 0.04:
+				continue
+			if Geometry3D.ray_intersects_triangle(p - out * SPARE, out, a, points[shirt[n + 1]], points[shirt[n + 2]]) != null:
+				hidden = true
+				break
+		seen += int(not hidden)
+	return seen
+
+
+func test_a_uniform_is_worn_without_the_loose_shirt() -> void:
+	for service: String in ["police", "medic"]:
+		var one := Person.new()
+		tree.root.add_child(one)
+		one.setup_as("man")
+		var tall: float = (one.find_child("Clothes", true, false) as MeshInstance3D).mesh.get_aabb().end.y
+		Uniforms.put_on(one, "man", service)
+		check(one.find_child("Shirt", true, false) == null, "%s: no shirt over the uniform" % service)
+		check((one.find_child("Clothes", true, false) as MeshInstance3D).mesh.get_aabb().end.y > tall + 0.3, "%s: the uniform has its top" % service)
+		one.free()
 
 
 ## A crop top leaves the waist bare: below the upper edge of the trousers the belly stays behind the cloth.

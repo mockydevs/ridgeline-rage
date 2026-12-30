@@ -55,7 +55,8 @@ class Passer:
 	var look: int
 	var phase: float
 	var stride: float
-	var tall: float
+	var tall: float ## against the figure they are drawn after
+	var who: int ## a number of their own: how they hold themselves and walk, see PersonMotion.starts
 	var rests: float = 0.0 ## s they still stand
 	var until: float ## s of walking before they do
 	var real: int = -1 ## which of _pool they are now
@@ -398,6 +399,9 @@ func _huddle(way: int, point: int, most: int) -> bool:
 	return true
 
 
+var _met: int = 0 ## how many people there have been
+
+
 func _add(way: int, along: float, ahead: float, pace: float, aside: float) -> void:
 	var counts: PackedInt32Array = []
 	counts.resize(LOOKS.size())
@@ -421,6 +425,8 @@ func _add(way: int, along: float, ahead: float, pace: float, aside: float) -> vo
 	walker.phase = _random.randf()
 	walker.until = _random.randf_range(20.0, 90.0)
 	walker.tall = _random.randf_range(0.95, 1.04)
+	_met += 1
+	walker.who = _met
 	walker.stride = WalkShape.of(LOOKS[look]).stride * walker.tall
 	walkers.append(walker)
 	_place(walker, 0.0)
@@ -696,7 +702,8 @@ func _make_real(walker: Passer, n: int, slot: int) -> void:
 	var person: Person = _pool[look]
 	person.position = walker.at
 	person.rotation.y = walker.face
-	person.scale = Vector3.ONE
+	person.scale = Vector3.ONE * walker.tall
+	person.motion.starts(walker.who * 1.7)
 	person.visible = true
 	person.process_mode = Node.PROCESS_MODE_INHERIT
 	person.motion.placed()

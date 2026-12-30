@@ -137,9 +137,25 @@ func height_at(world_position: Vector3) -> float:
 ## Which part of the rooms has a light on: 0 by day. The street lamps go by it too.
 func light_windows(part: float) -> void:
 	_walls.set_shader_parameter("evening", part)
+	CityTowers.light(part)
 	var lamps := get_node_or_null(^"StreetLights") as StreetLights
 	if lamps != null:
 		lamps.light_up(part > 0.0)
+
+
+## Whether this is the middle of a big city: paved between its buildings, with grass only on its lawns.
+func is_big() -> bool:
+	return _place.has("core")
+
+
+## Whether CityTowers draws this building.
+func is_tower(index: int) -> bool:
+	return is_big() and CityTowers.is_one(_info["buildings"][index])
+
+
+## Whether grass and trees may grow here: anywhere in a town, on the lawns of a big city.
+func is_green(at: Vector2) -> bool:
+	return not is_big() or _field(Vector3(at.x, 0.0, at.y), Field.GREEN) < -0.6
 
 
 ## Whether the ground here was made level for something that is built on it.
@@ -231,11 +247,11 @@ func landmarks() -> Array:
 	return _place["landmarks"]
 
 
-## Every street as {kind, points: [[x, z], ...], one, width}, the form RoadNet.build() takes.
+## Every street as {kind, points: [[x, z], ...], one, width, abreast (lanes of a one-way street, if several)}, the form RoadNet.build() takes.
 func roads() -> Array:
 	var result: Array = []
 	for street: Dictionary in _info["streets"]:
-		result.append({"kind": street["kind"], "points": street["line"], "one": street["one"], "width": street["width"]})
+		result.append({"kind": street["kind"], "points": street["line"], "one": street["one"], "width": street["width"], "abreast": int(street.get("abreast", 0))})
 	return result
 
 
@@ -324,6 +340,7 @@ func _ground_material(fields: Texture2D) -> ShaderMaterial:
 	material.set_shader_parameter(&"fields", fields)
 	material.set_shader_parameter(&"land", _half * 2.0)
 	material.set_shader_parameter(&"reach", _field_far)
+	material.set_shader_parameter(&"paved", 1.0 if is_big() else 0.0)
 	for texture: String in ["tarmac", "dust", "gravel", "litter"]:
 		material.set_shader_parameter(StringName(texture), load(TEXTURES.path_join(texture + "_albedo.webp")))
 	material.set_shader_parameter(&"tarmac_normal", load(TEXTURES.path_join("tarmac_normal.webp")))
@@ -747,12 +764,16 @@ func show_blocks() -> void:
 	var iron := SurfaceTool.new()
 	var straw := SurfaceTool.new()
 	var tanks: Array[Transform3D] = []
+	var towers := PackedInt32Array()
 	var index: int = -1
 	var named: Dictionary = TownServices.houses(self)
 	for tool: SurfaceTool in [walls, decks, iron, straw]:
 		tool.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for building: Dictionary in _info["buildings"]:
 		index += 1
+		if is_tower(index):
+			towers.append(index)
+			continue
 		var front: int = front_of(index)
 		var trades: bool = building["kind"] in ["shops", "kiosk"] and not named.has(index)
 		var door: int = shop_side(index) if trades else front
@@ -861,6 +882,16 @@ func show_blocks() -> void:
 		thatch.material_override = grass
 	add_child(thatch)
 	_show_tanks(tanks)
+	if not towers.is_empty():
+		var tall := CityTowers.new()
+		add_child(tall)
+		tall.build(self, towers)
+	if _info.has("viaducts"):
+		Viaducts.put_on(self, _info["viaducts"])
+	if _place.has("conference_tower"):
+		var centre := ConferenceTower.new()
+		add_child(centre)
+		centre.build(self, _place["conference_tower"])
 	var lamps := StreetLights.new()
 	lamps.setup(self)
 	add_child(lamps)

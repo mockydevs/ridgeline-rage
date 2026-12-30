@@ -231,6 +231,8 @@ func _ready() -> void:
 	_camera.make_current()
 	if over == null:
 		add_child(map.node)
+		if map.node is CityMap and (map.node as CityMap).is_big():
+			(map.node as CityMap).show_blocks()
 		TimeOfDay.apply(map.node, start_time)
 		park = ParkDress.put_on(map)
 		if park != null:

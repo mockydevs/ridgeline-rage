@@ -25,6 +25,8 @@ const TOWN_JOIN: float = 0.3 ## m
 const TOWN_ROOM: float = 2.5 ## m given over to a junction beyond the edge of the street it is with
 const STANDING: float = 10.0 ## m of street between two junctions under which nobody may wait there
 const OTHER_SIDE: float = 45.0 ## m within which a one-way street that leaves the map comes back as another
+const ROUND_OUTSIDE: float = 1400.0 ## m of the same for a big city, whose highways end far outside its map, where nobody sees it
+const OUTSIDE: float = 1024.0 ## m from the middle of a city at which that begins
 const SHARE: int = 48 ## roads or junctions that one core takes at a time
 const SQUARE: float = 128.0 ## m: roads are looked up by squares of this size while they are joined
 const JOIN: float = 4.0 ## m: road ends this close to a road are joined to it
@@ -104,6 +106,7 @@ var node_degrees: PackedInt32Array = PackedInt32Array()
 var pieces: Array[Dictionary] = []
 var sharpest: float = -0.5 ## cosine of the sharpest turn at a fork that is made at all
 var town: bool = false ## streets of a town rather than roads of the country
+var big: bool = false ## a town with streets of several lanes each way
 var _ways: Array = [] ## [lane over a junction, its line]: those without their points yet
 var has_stages: bool = false ## whether there are stages by a highway
 var _height: Callable
@@ -113,7 +116,7 @@ var _cells: Dictionary = {} # Vector2i -> PackedInt32Array of lane id << 16 | po
 ## roads: [{"kind": String, "points": [[x, z], ...]}]. height: Callable(Vector3) -> float.
 func build(roads: Array, height: Callable) -> void:
 	_height = height
-	var lines: Array = [] # of [kind, PackedVector2Array, offset of its lanes, one way, half its width, lanes each way, gap, its bridges, where walkers cross]
+	var lines: Array = [] # of [kind, PackedVector2Array, offset of its lanes, one way, half its width, lanes each way, gap, its bridges, where walkers cross, lanes abreast of a one-way street]
 	town = roads.any(func(road: Dictionary) -> bool: return road.has("width"))
 	for road: Dictionary in roads:
 		var kind := StringName(road["kind"])
@@ -132,7 +135,8 @@ func build(roads: Array, height: Callable) -> void:
 				line.append(at)
 		if line.size() > 1:
 			lines.append([kind, line, (0.0 if one else width * 0.25) if town else float(OFFSETS[kind]), one, half_of(road, width * 0.5),
-					int(road.get("lanes", 0)), float(road.get("gap", 0.0)), road.get("decks", []), road.get("footbridges", [])])
+					int(road.get("lanes", 0)), float(road.get("gap", 0.0)), road.get("decks", []), road.get("footbridges", []), int(road.get("abreast", 0)) if one else 0])
+	big = town and lines.any(func(entry: Array) -> bool: return _abreast(entry) > 0)
 	if town:
 		lines = _split_where_shared(lines)
 	else:
@@ -341,8 +345,9 @@ func _make_lanes(lines: Array) -> void:
 				var along: PackedVector2Array = between.duplicate()
 				if dir == 1:
 					along.reverse()
-				made.append(Lane.new())
-				_shape(made[-1], _left_of(along, lines[n][2]))
+				for rank: int in maxi(_abreast(lines[n]), 1):
+					made.append(Lane.new())
+					_shape(made[-1], _left_of(along, _aside(lines[n], rank)))
 		return [middle, between, made])
 	for n: int in lines.size():
 		var kind: StringName = lines[n][0]
@@ -356,6 +361,19 @@ func _make_lanes(lines: Array) -> void:
 		var offset: float = lines[n][2]
 		if lines[n][5] > 0:
 			_make_carriageways(kind, centre, lines[n], ends[n], incoming, outgoing)
+			continue
+		for rank: int in _abreast(lines[n]):
+			var lane: Lane = shaped[n][2][rank]
+			_enter(lane, kind)
+			lane.offset = _aside(lines[n], rank)
+			lane.short = lane.length < STANDING
+			lane.rank = rank
+			if rank > 0:
+				lane.outer = lane.id - 1
+				lanes[lane.id - 1].inner = lane.id
+			outgoing[ends[n][0]].append(lane)
+			incoming[ends[n][1]].append(lane)
+		if _abreast(lines[n]) > 0:
 			continue
 		for dir: int in 1 if lines[n][3] else 2:
 			var lane: Lane = shaped[n][2][dir]
@@ -382,7 +400,12 @@ func _make_lanes(lines: Array) -> void:
 						and node_degrees[node] == 1 or from.rank >= 0 and from.rank == to.rank and node_degrees[node] == 1
 				if back and node_degrees[node] > 1:
 					continue
-				if not back and (from.rank >= 0 or to.rank >= 0) and not _joins(from, to, _goes_on(from, outgoing[node], false) or _goes_on(to, incoming[node], true)):
+				if town and (from.rank >= 0 or to.rank >= 0):
+					# Off the map and back on by the other side: each lane by itself.
+					back = node_degrees[node] == 1
+					if not _keeps_lane(from, to, node_degrees[node] <= 2):
+						continue
+				elif not back and (from.rank >= 0 or to.rank >= 0) and not _joins(from, to, _goes_on(from, outgoing[node], false) or _goes_on(to, incoming[node], true)):
 					continue
 				# Nobody swings a lorry back round the point of a fork: there is another way.
 				if not back and node_degrees[node] > 2 and from.heading(from.length - look).dot(to.heading(look)) < sharpest:
@@ -393,6 +416,20 @@ func _make_lanes(lines: Array) -> void:
 				from.next.append(link.id)
 				made.append(link)
 				from_of.append(from.id)
+		# The middle one of several lanes where the street ends: it goes the way of its number.
+		if town and node_degrees[node] > 1:
+			for from: Lane in incoming[node]:
+				if not from.next.is_empty() or from.rank < 0:
+					continue
+				for to: Lane in outgoing[node]:
+					if from.heading(from.length - look).dot(to.heading(look)) < sharpest or to.rank > from.rank or to.rank < from.rank and to.inner >= 0:
+						continue
+					var link: Lane = _connector(from, to, false)
+					link.node = node
+					link.next = PackedInt32Array([to.id])
+					from.next.append(link.id)
+					made.append(link)
+					from_of.append(from.id)
 		# A small road from which nobody may turn into any other, as at the wrong end of a slip road: into the nearer of
 		# two carriageways if that is not going back on oneself, else they turn round.
 		if not town and node_degrees[node] > 1:
@@ -432,9 +469,42 @@ func _make_lanes(lines: Array) -> void:
 				if made[j].closed:
 					continue
 				if made[i].next[0] == made[j].next[0] or from_of[i] == from_of[j] \
-						or not (made[i].rank >= 0 and made[j].rank >= 0) and _close(made[i], made[j]):
+						or not (made[i].rank >= 0 and made[j].rank >= 0) and not _side_by_side(from_of[i], made[i], from_of[j], made[j]) and _close(made[i], made[j]):
 					made[i].conflicts[made[j].id] = true
 					made[j].conflicts[made[i].id] = true)
+
+
+## How many lanes a one-way street of a town has beside one another; 0 for one that has a single one.
+static func _abreast(entry: Array) -> int:
+	return int(entry[9]) if entry.size() > 9 and int(entry[9]) > 1 else 0 # none on the roads of the Kenya map
+
+
+## Metres to the left of the middle at which a lane of a street lies; rank 0 is by the left kerb.
+static func _aside(entry: Array, rank: int) -> float:
+	return LANE * (_abreast(entry) * 0.5 - rank - 0.5) if _abreast(entry) > 0 else float(entry[2])
+
+
+## Whether one may drive from a lane of a town's street into another where one of the streets has several:
+## straight on in one's own lane, to the left from the lane by the kerb, to the right from the one furthest over.
+static func _keeps_lane(from: Lane, to: Lane, straight: bool) -> bool:
+	var way: Vector3 = from.heading(from.length)
+	var on: Vector3 = to.heading(0.0)
+	if straight or way.dot(on) > 0.65:
+		return from.rank < 0 or to.rank == from.rank or to.rank < from.rank and to.inner < 0
+	if on.dot(Vector3(-way.z, 0.0, way.x)) < 0.0:
+		return from.outer < 0 and to.outer < 0
+	return from.inner < 0 and to.inner < 0
+
+
+## Two lanes of one street that both go on into another street, each into its own lane of it.
+func _side_by_side(from_a: int, a: Lane, from_b: int, b: Lane) -> bool:
+	return town and from_a != from_b and a.next[0] != b.next[0] and _kerb(from_a) == _kerb(from_b) and _kerb(a.next[0]) == _kerb(b.next[0]) \
+			and lanes[from_a].rank - lanes[from_b].rank == lanes[a.next[0]].rank - lanes[b.next[0]].rank
+
+
+## The lane by the kerb of the street that a lane belongs to.
+func _kerb(id: int) -> int:
+	return id - maxi(lanes[id].rank, 0)
 
 
 ## The lanes of a road with two carriageways, each beside the next.
@@ -502,18 +572,28 @@ static func _joins(from: Lane, to: Lane, goes_on: bool) -> bool:
 
 ## A one-way street that runs off the map goes on in the nearest one that comes in, as the two sides
 ## of a wide road do.
-static func _come_back(nodes: PackedVector2Array, incoming: Array[Array], outgoing: Array[Array]) -> void:
+func _come_back(nodes: PackedVector2Array, incoming: Array[Array], outgoing: Array[Array]) -> void:
 	for node: int in nodes.size():
-		if not outgoing[node].is_empty() or incoming[node].size() != 1:
+		if not outgoing[node].is_empty() or not _one_street(incoming[node]):
 			continue
 		var best: int = -1
-		var best_d: float = OTHER_SIDE
+		var best_d: float = ROUND_OUTSIDE if big and _is_outside(nodes[node]) else OTHER_SIDE
 		for other: int in nodes.size():
-			if incoming[other].is_empty() and outgoing[other].size() == 1 and nodes[other].distance_to(nodes[node]) < best_d:
+			if incoming[other].is_empty() and _one_street(outgoing[other]) and nodes[other].distance_to(nodes[node]) < best_d \
+					and (best_d <= OTHER_SIDE or _is_outside(nodes[other])):
 				best_d = nodes[other].distance_to(nodes[node])
 				best = other
 		if best >= 0:
-			outgoing[node].append(outgoing[best][0])
+			outgoing[node].append_array(outgoing[best])
+
+
+static func _is_outside(at: Vector2) -> bool:
+	return maxf(absf(at.x), absf(at.y)) > OUTSIDE
+
+
+## Whether these are the lanes of a single street.
+static func _one_street(some: Array) -> bool:
+	return not some.is_empty() and some.size() == maxi((some[-1] as Lane).rank, 0) + 1
 
 
 ## Lanes from which there is no way on are closed, and so are the ways into them, until every lane
@@ -570,7 +650,7 @@ func _connector(from: Lane, to: Lane, back: bool) -> Lane:
 	_enter(lane, from.kind if to.offset >= from.offset else to.kind)
 	_ways.append([lane, line]) # its points follow with those of all others
 	lane.offset = minf(from.offset, to.offset)
-	if from.rank >= 0 and to.rank >= 0:
+	if from.rank >= 0 and to.rank >= 0 and not town:
 		lane.rank = from.rank
 	lane.turnback = back
 	return lane

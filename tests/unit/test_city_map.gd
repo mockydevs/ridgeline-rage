@@ -46,7 +46,7 @@ func test_catalog_keeps_unfinished_cities_out_of_the_menu() -> void:
 	for id: StringName in _cities():
 		var entry: MapCatalog.Info = MapCatalog.info(id)
 		check(entry != null, "%s is in the catalog" % id)
-		check(entry != null and not entry.listed, "%s is not offered yet" % id)
+		check(entry != null and entry.listed == (id == &"nairobi"), "%s: only the city that is driven in is on the start screen" % id)
 
 
 func test_ground_is_where_it_says() -> void:
@@ -233,8 +233,9 @@ func test_data_is_small_and_holds_no_names() -> void:
 		var words := RegEx.create_from_string("\"([^\"]*)\"")
 		var seen: Dictionary = {}
 		for found: RegExMatch in words.search_all(FileAccess.get_file_as_string(folder.path_join("city_map.json"))):
-			seen[found.get_string(1)] = true
-		check(seen.size() < 60, "%s: %d different words" % [id, seen.size()])
+			if not (found.get_string(1).length() == 6 and found.get_string(1).is_valid_hex_number()): # a colour of paint
+				seen[found.get_string(1)] = true
+		check(seen.size() < 70, "%s: %d different words" % [id, seen.size()])
 		for word: String in seen:
 			check(word == word.to_lower() and not word.contains(" "), "%s: '%s' is a plain word" % [id, word])
 

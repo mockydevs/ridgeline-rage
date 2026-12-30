@@ -12,6 +12,7 @@ uniform sampler2D litter : source_color, filter_linear_mipmap_anisotropic, repea
 uniform float land = 1024.0;
 uniform float reach = 4.0;
 uniform bool raised = false;
+uniform float paved = 0.0; // 1 in the middle of a big city: blocks of concrete wherever there is no lawn
 
 varying vec3 at;
 
@@ -67,13 +68,25 @@ void fragment() {
 		colour = mix(colour, texture(gravel, at.xz / 2.6).rgb * vec3(0.92, 0.84, 0.74), inside(d.b + ragged * 0.4, 0.12 + soft) * 0.85);
 		// The pavements as they look from where their slabs are no longer drawn.
 		colour = mix(colour, vec3(0.36, 0.335, 0.30) * (0.8 + 0.2 * patches), inside(d.a, soft));
+		if (paved > 0.0) {
+			// Interlocking blocks between the buildings, stained by oil and dust.
+			vec2 stone = at.xz / vec2(0.22, 0.11);
+			stone.x += 0.5 * mod(floor(stone.y), 2.0);
+			vec2 joint = min(fract(stone), 1.0 - fract(stone)) * vec2(0.22, 0.11);
+			float gap = (1.0 - smoothstep(0.003, 0.010, min(joint.x, joint.y))) * (1.0 - smoothstep(0.01, 0.05, soft * 0.5));
+			float tone = fract(sin(dot(floor(stone), vec2(12.99, 78.23))) * 4375.5);
+			vec3 block = mix(vec3(0.27, 0.255, 0.24), vec3(0.30, 0.22, 0.18), step(0.62, noise(at.xz / 53.0 + 7.0)));
+			block *= (0.88 + 0.16 * tone * (1.0 - smoothstep(0.02, 0.1, soft))) * mix(0.78, 1.06, patches) * (1.0 - 0.45 * gap);
+			block = mix(block, earth, smoothstep(0.62, 0.8, patches * 0.6 + broad * 0.5) * 0.35);
+			colour = mix(colour, block, (1.0 - inside(d.g, soft)) * (1.0 - inside(d.a, soft)) * paved);
+		}
 		// Wet mud by the lake.
 		colour *= mix(0.45, 1.0, smoothstep(0.05, 0.7, at.y + ragged * 0.3));
 		float road = inside(d.r + ragged * 0.12, 0.03 + soft);
 		vec3 black = texture(tarmac, at.xz / 3.0).rgb * mix(0.75, 1.12, broad);
 		// Old repairs, and dust and grit gathered along the edges.
 		black *= mix(1.0, 0.72, smoothstep(0.60, 0.63, texture(dust, at.xz * 0.031 + 0.37).g));
-		black = mix(black, earth, smoothstep(-1.3, 0.1, d.r + ragged * 0.8) * 0.55);
+		black = mix(black, earth, smoothstep(-1.3, 0.1, d.r + ragged * 0.8) * (0.55 - 0.4 * paved));
 		colour = mix(colour, black, road);
 		rough = mix(0.95, 0.82, road);
 		bump = mix(bump, texture(tarmac_normal, at.xz / 3.0).rgb, road);

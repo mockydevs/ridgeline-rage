@@ -5,6 +5,7 @@
 <assets> is the unpacked "MakeHuman system assets" (CC0, makehumancommunity.org). Requires the MPFB
 add-on, as assets/rider/make_human.py does, whose body, face and bones are used here: everybody has
 the rider's bones, stands in a T-pose with the soles on the ground and faces -z in the game.
+With BODIES=<folder> only the whole bodies are written there, for tailor.py.
 """
 import os
 import sys
@@ -1544,6 +1545,12 @@ def build(name):
             edit.parent = data.edit_bones[bones[bone][2]]
     bpy.ops.object.mode_set(mode="OBJECT")
 
+    if os.environ.get("BODIES"):
+        whole = [f for f in faces if in_body[f].all()]
+        np.savez(os.path.join(os.environ["BODIES"], name + "_body.npz"), points=everything[:len(verts)], faces=np.array([f + [-1] * (4 - len(f)) for f in whole]),
+                 weights=weights, order=np.array(order), heads=np.array([bones[b][0] for b in order]), tails=np.array([bones[b][1] for b in order]), parents=np.array([bones[b][2] for b in order]))
+        print("  body saved", len(whole))
+        return
     chosen = [k for k, f in enumerate(faces) if in_body[f].all() and not hidden[f].all()]
     # What is seen from close by gets four faces for each: the head and the hands.
     fingers = np.array([any(part in bone for part in ("Hand", "Thumb", "Index", "Middle", "Ring", "Little")) for bone in order])

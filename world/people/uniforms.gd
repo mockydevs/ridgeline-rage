@@ -8,6 +8,7 @@ static var _looks: Dictionary = {}
 
 ## service: "police", "medic" or "fire".
 static func put_on(person: Person, who: String, service: String) -> void:
+	person.take_off_shirt()
 	var clothes := person.find_child("Clothes", true, false) as MeshInstance3D
 	if clothes == null or not clothes.material_override is StandardMaterial3D:
 		return
