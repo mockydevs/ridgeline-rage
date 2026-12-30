@@ -309,6 +309,18 @@ func test_who_was_knocked_over_gets_clear_of_who_stands_there_and_rides_on() -> 
 
 
 func test_who_was_knocked_over_gets_clear_of_a_car_that_waits_beside_them() -> void:
+	_beside_a_car(1.45)
+
+
+## The driver had rolled on until the car stood right over the place: 1.8 m to the side were not enough, and the
+## road to Karatina stayed closed.
+func test_who_was_knocked_over_gets_clear_of_a_car_that_stands_over_them() -> void:
+	_beside_a_car(-0.19)
+	_beside_a_car(-0.19, 0.17) # not quite along the road
+	_beside_a_car(-0.6)
+
+
+func _beside_a_car(to_the_right: float, askew: float = 0.0) -> void:
 	for id: StringName in [&"pickup", &"saloon"]:
 		var cars := CarRig.new(tree, id)
 		cars.input.handbrake = true
@@ -319,7 +331,7 @@ func test_who_was_knocked_over_gets_clear_of_a_car_that_waits_beside_them() -> v
 		rig.traffic.knock_over(boda)
 		rig.traffic.step(DT)
 		cars.car.freeze = true
-		cars.car.global_transform = Transform3D(Basis(Vector3.UP, -PI * 0.5), boda.position + Vector3(-1.0, 0.0, 1.45))
+		cars.car.global_transform = Transform3D(Basis(Vector3.UP, -PI * 0.5 + askew), boda.position + Vector3(-1.0, 0.0, to_the_right))
 		check(Traffic._car_touches(boda.basis, boda.position, boda.size, cars.car), "%s: the car stands against it" % id)
 		var from: Vector3 = boda.position
 		var half := Vector2(cars.car.spec.width, cars.car.spec.length) * 0.5

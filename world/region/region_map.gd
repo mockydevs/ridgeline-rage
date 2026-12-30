@@ -38,6 +38,7 @@ const _SWARD: String = """
 
 static var comes_in: Vector2 = Vector2.INF ## where the player comes into the next place that is built, if known
 
+static var whole: bool = false ## all of the ground on the graphics card at once, for comparing
 var id: StringName
 var _place: Dictionary = {}
 var _info: Dictionary = {}
@@ -51,6 +52,7 @@ var _surface_ids: Array[StringName] = [] ## by texture slot
 var _trail: Curve3D
 var _shortcuts: Array[Curve3D] = []
 var _terrain: Terrain3D
+var _squares: GroundSquares ## the ground a square at a time, null when all of it is drawn as one
 var _camera: Camera3D
 var _far_posts: PackedFloat32Array = []
 var _plants: PlantStreamer
@@ -98,6 +100,13 @@ func _ready() -> void:
 		var houses := RegionHouses.new()
 		houses.setup(_info["houses"], ground())
 		add_child(houses)
+	RoadsidePlaces.put_on(self)
+	Railway.put_on(self)
+	RoadParapets.put_on(self)
+	WideRoad.put_on(self)
+	RoadDecks.put_on(self)
+	FootBridges.put_on(self)
+	# Last, for the network of the roads takes longest: until here it has been worked out on other cores.
 	if has_traffic() and DisplayServer.get_name() != "headless":
 		_roads = _work.take_roads()
 		if has_node(^"Houses"):
@@ -109,12 +118,6 @@ func _ready() -> void:
 				town.plan(self, homes, stages, line)
 				return town)
 		add_child(RoadMarkings.show_paint(_roads["paint"]))
-	RoadsidePlaces.put_on(self)
-	Railway.put_on(self)
-	RoadParapets.put_on(self)
-	WideRoad.put_on(self)
-	RoadDecks.put_on(self)
-	FootBridges.put_on(self)
 	if _plants != null and DisplayServer.get_name() != "headless":
 		_plants.prime(_first_seen(), PRIMED)
 
@@ -223,6 +226,8 @@ func _process(_delta: float) -> void:
 		_camera = camera
 		_terrain.set_camera(camera)
 		_terrain.set_clipmap_target(camera)
+	if _squares != null and camera != null:
+		_squares.look_from(to_local(camera.global_position))
 
 
 # Public queries, all in world space.
@@ -542,10 +547,39 @@ func _build_terrain(heights: Image, control: Image, tint: Image) -> void:
 	var words: Image = Image.create_from_data(_size.x, _size.y, false, Image.FORMAT_RF, control.get_data())
 	var images: Array[Image] = [heights, words, tint]
 	# Terrain3D keeps its regions on a fixed grid; an odd number of them would not be centred on it.
-	terrain.data.import_images(images, Vector3(-_half.x, 0.0, -_half.y), 0.0, 1.0)
+	if whole:
+		terrain.data.import_images(images, Vector3(-_half.x, 0.0, -_half.y), 0.0, 1.0)
 	var green: Array = _place["look"]["green_heights"]
 	MaiMahiuScenery.paint_cover(terrain.material, cover_texture(), Vector2(green[0], green[1]))
 	_fit_shader(terrain.material)
+	if not whole:
+		_squares = GroundSquares.new()
+		var far: Dictionary = _work.take_far()
+		_squares.setup(terrain, images, _light_material(far), far)
+		add_child(_squares)
+		_squares.look_from(spawn_transform().origin)
+
+
+## What the squares of the ground that are far off wear.
+func _light_material(far: Dictionary) -> ShaderMaterial:
+	var look: Dictionary = _place["look"]
+	var material := ShaderMaterial.new()
+	material.shader = load("res://world/region/region_ground.gdshader")
+	material.set_shader_parameter(&"ground_map", ImageTexture.create_from_image(far["colours"]))
+	material.set_shader_parameter(&"tint_map", ImageTexture.create_from_image(far["tint"]))
+	material.set_shader_parameter(&"cover_map", cover_texture())
+	var canopy: Dictionary = PlantLibrary.canopy()
+	material.set_shader_parameter(&"canopy", canopy["albedo_height"])
+	material.set_shader_parameter(&"canopy_tile", canopy["tile_metres"])
+	material.set_shader_parameter(&"canopy_tint", MaiMahiuScenery.CANOPY_TINT)
+	material.set_shader_parameter(&"noise_texture", RenderingServer.material_get_param(_terrain.material.get_material_rid(), &"noise_texture"))
+	material.set_shader_parameter(&"size", Vector2(_size))
+	if look.has("sward"):
+		var straw: Color = _colour(look["sward"]).srgb_to_linear()
+		material.set_shader_parameter(&"sward", Vector4(straw.r, straw.g, straw.b, 1.0))
+		var wet: Dictionary = _place["plants"].get("shore", {"below": -9000.0, "fade": 1.0})
+		material.set_shader_parameter(&"damp", Vector2(wet["below"], float(wet["below"]) + float(wet["fade"])))
+	return material
 
 
 ## The shared ground shader was written for a square of four regions.

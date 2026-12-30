@@ -66,6 +66,7 @@ const TOUCHED: float = 0.5 ## s after the last touch at which the next is a new 
 const LIES: float = 20.0 ## s after which somebody knocked over picks the boda up and rides on
 const WALKS: float = 0.6 ## m/s at which it is walked clear of who stands against it
 const WALKS_MOST: float = 1.8 ## m from where it fell
+const WALKS_FAR: float = 3.4 ## as much when a car stands over the place, onto the verge
 const KNOCK: float = 2.5 ## m/s of difference at which a bike knocks a boda over
 
 ## How full the roads are, for the player to choose: times DENSITY.
@@ -1051,7 +1052,25 @@ func _move_over(v: TrafficVehicle, target: float) -> void:
 			if not span.is_empty() and span[1] > v.s - v.back - 3.0 - other.speed * 1.5 and span[0] < v.s + v.front + 3.0:
 				v.lateral_target = v.lateral
 				return
+	if absf(target - v.lateral) > 0.05 and _car_beside(v, signf(target - v.lateral)):
+		v.lateral_target = v.lateral
+		return
 	v.lateral_target = target
+
+
+## Whether the player's car is on that side of it, 1 the right, or so near before or behind that it would steer into it.
+func _car_beside(v: TrafficVehicle, side: float) -> bool:
+	for bike: Node3D in _bikes:
+		var car: Car = bike as Car
+		if car == null:
+			continue
+		var apart: Vector3 = car.global_position - v.position
+		var along: float = apart.dot(v.forward())
+		var across: float = apart.dot(v.basis.x) * side
+		var half: float = car.spec.length * 0.5
+		if absf(apart.y) < 2.0 and along < v.front + half + 3.0 and along > -v.back - half - 1.5 and across > 0.0 and across < 5.0:
+			return true
+	return false
 
 
 ## Whether anything, or its trailer, is alongside or coming up where a boda would be at `lateral`.
@@ -2133,7 +2152,7 @@ func _up_again(dt: float) -> void:
 func _walk_clear(v: TrafficVehicle, them: Node3D, dt: float) -> void:
 	var lane: RoadNet.Lane = net.lanes[v.route[0]]
 	var right: bool = (them.global_position - v.position).dot(v.basis.x) < -0.3
-	var to: float = v.fell_at - WALKS_MOST
+	var to: float = v.fell_at - (WALKS_FAR if them is Car else WALKS_MOST)
 	if right:
 		to = v.fell_at + WALKS_MOST
 		if lane.twin >= 0:

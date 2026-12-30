@@ -98,15 +98,15 @@ static func _joined(lines: Array) -> Array:
 			for b: int in a:
 				var one: int = there[a]
 				var two: int = there[b]
-				if one >> 16 == two >> 16 or done.has(Vector2i(one, two)):
+				if one >> 16 == two >> 16:
 					continue
-				done[Vector2i(one, two)] = true
 				var p: PackedVector2Array = lines[one >> 16][1]
 				var q: PackedVector2Array = lines[two >> 16][1]
 				var i: int = one & 0xFFFF
 				var k: int = two & 0xFFFF
 				var hit: Variant = Geometry2D.segment_intersects_segment(p[i], p[i + 1], q[k], q[k + 1])
-				if hit != null:
+				if hit != null and not done.has(Vector2i(one, two)):
+					done[Vector2i(one, two)] = true
 					var at: Vector2 = hit
 					if _over(lines[one >> 16], at) or _over(lines[two >> 16], at):
 						continue

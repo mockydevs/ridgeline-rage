@@ -59,7 +59,6 @@ static func put_on(region: RegionMap) -> RoadDecks:
 		return null
 	var made := RoadDecks.new()
 	made.name = "RoadDecks"
-	region.add_child(made)
 	for road: Dictionary in region.roads():
 		if WideRoad.is_wide(road):
 			continue
@@ -80,6 +79,7 @@ static func put_on(region: RegionMap) -> RoadDecks:
 			for p: Array in run:
 				points.append(Vector3(p[0], p[1], p[2]))
 			made.wall(points, RoadNet.half_of(road, 4.6), region.ground())
+	region.add_child(made) # last: a body in the world is made anew with each shape it gets
 	return made
 
 

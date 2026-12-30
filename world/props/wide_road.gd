@@ -78,9 +78,9 @@ static func put_on(region: RegionMap) -> WideRoad:
 		return null
 	var made := WideRoad.new()
 	made.name = "WideRoad"
-	region.add_child(made)
 	for road: Dictionary in wide:
 		made.build(RoadNet.centre_line(road["points"]), RoadDecks.height_on(road, region.ground()))
+	region.add_child(made) # last: a body in the world is made anew with each shape it gets
 	return made
 
 
@@ -191,35 +191,34 @@ func _lamps(feet: PackedVector3Array) -> void:
 
 
 ## The lines of its lanes, as [name, strips], for RoadMarkings.
-static func gather(paint: Array, label: String, road: Dictionary, line: PackedVector2Array, mouths: Array, height: Callable) -> void:
+static func gather(paint: Array, label: String, road: Dictionary, line: PackedVector2Array, mouths: Array, height: Callable, side: float) -> void:
 	height = RoadDecks.height_on(road, height)
 	var lanes: int = road["lanes"]
 	var from: float = float(road["gap"]) * 0.5
 	var even: PackedVector2Array = RoadMarkings._even(line, 4.0)
 	const OUT: Array[float] = [-1.0, 0.3, 3.2, 3.8, 6.7, 7.3, 10.2, 10.8, 13.7, 14.3]
-	for side: float in [-1.0, 1.0]:
-		var strips := RoadMarkings.Strips.new()
-		var part: int = 0
-		var previous: Array = []
-		for n: int in even.size():
-			var d: Vector2 = (even[mini(n + 1, even.size() - 1)] - even[maxi(n - 1, 0)]).normalized()
-			var right := Vector2(-d.y, d.x) * side
-			var row: Array[Vector3] = []
-			var across: Array[float] = []
-			for x: float in OUT:
-				if x < lanes * RoadNet.LANE:
-					across.append(x)
-			across.append(lanes * RoadNet.LANE + RoadNet.SHOULDER)
-			for x: float in across:
-				row.append(RoadMarkings._on_ground(even[n] + right * (from + x), height))
-			var open: bool = mouths.any(func(mouth: Dictionary) -> bool:
-				return even[n].distance_to(mouth["at"]) < RoadMarkings.MOUTH and (mouth["way"] as Vector2).dot(right) > 0.0)
-			if not previous.is_empty():
-				for k: int in across.size() - 1:
-					strips.quad([previous[k], previous[k + 1], row[k], row[k + 1]], [Vector2(across[k], (n - 1) * 4.0), Vector2(across[k + 1], (n - 1) * 4.0),
-							Vector2(across[k], n * 4.0), Vector2(across[k + 1], n * 4.0)], Color(lanes / 10.0, 1.0 if open else 0.0, 0.0), height)
-			previous = row
-			if n > 0 and n % 40 == 0 or n == even.size() - 1:
-				paint.append(["Wide%s_%d_%d" % [label, int(side), part], strips])
-				strips = RoadMarkings.Strips.new()
-				part += 1
+	var strips := RoadMarkings.Strips.new()
+	var part: int = 0
+	var previous: Array = []
+	for n: int in even.size():
+		var d: Vector2 = (even[mini(n + 1, even.size() - 1)] - even[maxi(n - 1, 0)]).normalized()
+		var right := Vector2(-d.y, d.x) * side
+		var row: Array[Vector3] = []
+		var across: Array[float] = []
+		for x: float in OUT:
+			if x < lanes * RoadNet.LANE:
+				across.append(x)
+		across.append(lanes * RoadNet.LANE + RoadNet.SHOULDER)
+		for x: float in across:
+			row.append(RoadMarkings._on_ground(even[n] + right * (from + x), height))
+		var open: bool = mouths.any(func(mouth: Dictionary) -> bool:
+			return even[n].distance_to(mouth["at"]) < RoadMarkings.MOUTH and (mouth["way"] as Vector2).dot(right) > 0.0)
+		if not previous.is_empty():
+			for k: int in across.size() - 1:
+				strips.quad([previous[k], previous[k + 1], row[k], row[k + 1]], [Vector2(across[k], (n - 1) * 4.0), Vector2(across[k + 1], (n - 1) * 4.0),
+						Vector2(across[k], n * 4.0), Vector2(across[k + 1], n * 4.0)], Color(lanes / 10.0, 1.0 if open else 0.0, 0.0), height)
+		previous = row
+		if n > 0 and n % 40 == 0 or n == even.size() - 1:
+			paint.append(["Wide%s_%d_%d" % [label, int(side), part], strips])
+			strips = RoadMarkings.Strips.new()
+			part += 1
