@@ -128,11 +128,19 @@ func step(delta: float) -> void:
 func _light() -> void:
 	var dark: bool = TimeOfDay.is_dark()
 	var high: bool = high_on()
+	if _view.equipment != null:
+		_view.equipment.light(high)
 	var full: float = 1.0 if TimeOfDay.current == TimeOfDay.NIGHT else 0.35
 	spot.visible = dark
 	if dark:
 		spot.spot_range = BikeLights.HIGH_RANGE if high else BikeLights.LOW_RANGE
 		spot.light_energy = (BikeLights.HIGH_ENERGY if high else BikeLights.LOW_ENERGY) * full * ENERGY
+		if high and _car.spec.equipment[1] != 0:
+			spot.light_energy *= 1.18
+			spot.spot_range *= 1.12
+			spot.light_color = Color("e1f4ff") if _car.spec.equipment[1] == 2 else Color("ffe8b8")
+		else:
+			spot.light_color = Color(1.0, .95, .84)
 		var pattern: ImageTexture = BikeLights.beam_texture(high)
 		if spot.light_projector != pattern:
 			spot.light_projector = pattern

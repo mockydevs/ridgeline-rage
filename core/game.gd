@@ -441,6 +441,7 @@ func _show_menu() -> void:
 	menu.mode = profile.mode if profile.has_ridden_choice else PlayerProfile.EXPLORE
 	menu.skill = profile.rival_skill
 	menu.time = profile.time
+	menu.profile = profile
 	menu.vehicle = profile.vehicle
 	menu.traffic = profile.traffic
 	if profile.place != &"":

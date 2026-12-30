@@ -36,6 +36,7 @@ var headway: float = 1.3 ## s kept to the one ahead
 var gap: float = INF ## clear road ahead when last looked, less what has been driven since
 var gap_speed: float = 0.0
 var think_in: float = 0.0
+var early_start: bool = false ## one short initial movement interval to stagger traffic
 var age: float = 0.0 ## s since it was last moved on
 var near: bool = true
 var blocked: float = 0.0 ## s standing behind something that can be driven round

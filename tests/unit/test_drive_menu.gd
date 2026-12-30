@@ -78,7 +78,7 @@ func test_keyboard_chooses_the_saloon_and_drives() -> void:
 	_key(game, KEY_ENTER)
 	check(menu.vehicle == &"saloon" and menu.free_button.text == "Drive", "saloon: the one way on is Drive")
 	check(not menu.race_button.visible and not menu.skill_buttons[&"hard"].is_visible_in_tree()
-			and not menu.garage_button.visible, "no race, no rival skill, no bike garage")
+			and menu.garage_button.visible and menu.garage_button.text == "Garage", "cars use the shared garage")
 	_walk(game, menu.free_button, _key.bind(game, KEY_DOWN))
 	_key(game, KEY_ENTER)
 	await _settle(game)

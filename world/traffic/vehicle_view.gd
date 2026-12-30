@@ -369,6 +369,8 @@ func _model(kind: VehicleKinds.Kind, into: Node3D, colour: int, wheels: Array) -
 			wheels.append([part, rest, part.name.begins_with("Wheel_F"), maxf(kind.wheel_radius, 0.1)])
 			for mesh: MeshInstance3D in _meshes(part):
 				_range(mesh, 0.0, WHEELS_END, true)
+			if part is MeshInstance3D:
+				preload("res://car/close_wheel.gd").fit(part, kind.id, false, true)
 		elif part.name.begins_with("Body"):
 			if part.get_parent() != sprung and not part.get_parent().name.begins_with("Body"):
 				part.get_parent().remove_child(part)

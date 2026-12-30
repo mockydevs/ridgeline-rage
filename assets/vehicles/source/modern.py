@@ -785,9 +785,12 @@ def tyre(m, r, hw, rim, x0, outer, segments, full=True, grooves=False):
 
 
 def wheel(r, width, rim, side, style, dual=False):
-    """style: 'aero' (electric), 'spoke5', 'spoke6' (4x4 and pickup), 'multi', 'truck', 'steel'."""
+    """style: 'fleet' (day cab), 'aero' (electric), 'spoke5', 'spoke6' (4x4 and pickup), 'multi', 'truck', 'steel'."""
     m = Mesh()
-    seg = 24 if r < 0.4 else 32
+    fleet = style == "fleet"
+    if fleet:
+        style = "truck"
+    seg = 24 if r < 0.4 else (40 if fleet else 32)
     hw = width * 0.5
     x0 = width * 0.55 * side if dual else 0.0
     if dual:
@@ -804,6 +807,16 @@ def wheel(r, width, rim, side, style, dual=False):
                               (hw - 0.02, rim * 0.93) + metal, (hw - 0.085, rim * 0.80) + metal,
                               (hw - 0.035, rim * 0.50) + metal, (hw - 0.03, rim * 0.34) + metal,
                               (hw + 0.04, rim * 0.27) + grey, (hw + 0.075, rim * 0.19) + metal, (hw + 0.085, 0.0) + metal], seg)
+        if fleet:
+            # Embossed sidewall ridge, machined outer flange and stepped bearing cap.
+            revolve(m, x0, side, [(hw+.006, r*.875, None, None),
+                                   (hw+.011, r*.861, "rubber", flat("gloss")),
+                                   (hw+.007, r*.848, "rubber", flat("gloss"))], 40)
+            revolve(m, x0, side, [(hw+.005, rim+.003, None, None), (hw+.016, rim-.004)+bright,
+                                   (hw+.01, rim-.013)+grey], 40)
+            revolve(m, x0, side, [(hw+.068, rim*.217, None, None),
+                                   (hw+.087, rim*.19)+bright, (hw+.09, rim*.155)+black,
+                                   (hw+.092, 0)+grey], 24)
         for i in range(10):
             a = 2 * math.pi * i / 10
             cr, rr = rim * 0.66, rim * 0.095
@@ -811,6 +824,12 @@ def wheel(r, width, rim, side, style, dual=False):
             hole = [m.v(polar(x, cr, a) + V(0.006 * side * math.cos(k * math.pi / 3), rr * math.sin(k * math.pi / 3), rr * math.cos(k * math.pi / 3))) for k in range(6)]
             m.face(hole, "metal", flat("gloss"), out=V(side, 0, 0))
             b = a + math.pi / 10
+            if fleet:
+                m.tube([polar(x0 + (hw - .034)*side, rim*.42, b), polar(x0 + (hw - .019)*side, rim*.42, b)],
+                       .026, 8, *black)
+                m.tube([polar(x0 + (hw - .02)*side, rim*.42, b), polar(x0 + (hw + .01)*side, rim*.42, b)],
+                       .019, 6, *bright)
+                continue
             m.tube([polar(x0 + (hw - 0.033) * side, rim * 0.42, b), polar(x0 + (hw - 0.004) * side, rim * 0.42, b)], 0.018, 5, *metal)
         return m
     # alloys: a dark barrel behind, a bright lip, then the face

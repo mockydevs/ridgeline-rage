@@ -8,7 +8,8 @@ extends Node3D
 ## carry theirs in the glb, the rest is in cabins.json.
 
 const DIR: String = "res://assets/vehicles/cabins"
-const MODELS: Dictionary = {&"saloon_new": "saloon_cabin", &"pickup_new": "pickup_cabin"}
+const MODELS: Dictionary = {&"saloon_new": "saloon_cabin", &"pickup_new": "pickup_cabin",
+	&"tractor_kifaru": "truck_cabin", &"tractor_nyati": "truck_cabin", &"box_truck": "truck_cabin", &"box_truck_beba": "truck_cabin", &"box_truck_rift": "truck_cabin"}
 
 const WHEEL_TURN: float = 3.927 ## rad each way at full lock: 450 degrees lock to lock
 const WHEEL_FOLLOW: float = 18.0 ## per second
@@ -44,6 +45,7 @@ const SWEEP: float = 270.0
 var info: Dictionary ## this model's entry of cabins.json
 var model: Node3D
 var wheel_turn: float = 0.0 ## rad, clockwise as the driver sees it
+var bunk_view := false
 var look: float = 0.0 ## rad the head is turned, right positive
 var gear_text: String = ""
 var lit_left: bool = false
@@ -55,6 +57,10 @@ var foot_over: float = 0.0 ## the right foot: 0 on the accelerator to 1 on the b
 var pressed: Vector2 = Vector2.ZERO ## how far down accelerator and brake are, 0..1
 var mirrors: Array[SubViewport] = [] ## centre, outer right
 
+var _truck := false
+var _selector: Node3D
+var _audio: AudioStreamPlayer
+var _track := ""
 var _car: Car
 var _lamps: CarLamps
 var _wrist: Vector3
@@ -99,7 +105,10 @@ static func info_of(car_model: StringName) -> Dictionary:
 			_info = parsed
 		else:
 			push_error("CarCabin: failed to parse cabins.json")
-	var found: Variant = _info.get(String(car_model))
+	var key := "truck_cabin" if MODELS.get(car_model) == "truck_cabin" else String(car_model)
+	if key == "truck_cabin" and not _info.has(key):
+		_info[key] = JSON.parse_string(FileAccess.get_file_as_string(DIR.path_join("truck_cabin.json")))
+	var found: Variant = _info.get(key)
 	return found if found is Dictionary else {}
 
 
@@ -136,12 +145,15 @@ func build(car: Car, lamps: CarLamps, skin: Color, body: String = "man") -> void
 	_lamps = lamps
 	name = "Cabin"
 	info = info_of(car.spec.model)
+	_truck = MODELS[car.spec.model] == "truck_cabin"
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	model = scene_of(car.spec.model).instantiate()
 	add_child(model)
 	for label: String in ["SteeringWheel", "NeedleSpeed", "NeedleRevs", "StalkLeft", "StalkRight", "GearLever",
 			"Handbrake", "MirrorCentre", "MirrorLeft", "MirrorRight", "Screen", "Cluster", "Cabin", "Fittings", "Outer", "Glass", "DoorCabin", "DoorFittings", "DoorOuter",
 			"ArmUpperL", "ArmUpperR", "Beads", "PedalGas", "PedalBrake", "ThighL", "ThighR", "ShinL", "ShinR", "ShoeL", "ShoeR"]:
+		if _truck and label in ["Glass", "DoorCabin", "DoorFittings", "DoorOuter"]:
+			continue
 		var part: Node3D = model.find_child(label, true, false) as Node3D
 		_parts[label] = part
 		# as seen from the car, also for what hangs on the door
@@ -149,6 +161,19 @@ func build(car: Car, lamps: CarLamps, skin: Color, body: String = "man") -> void
 		_rest[label] = parent.transform * part.transform if parent.name == &"Door_FR" else part.transform
 	_leaf = model.find_child("Door_FR", true, false) as Node3D
 	_beads = model.find_child("Beads", true, false) as Node3D
+	if _truck:
+		_selector = model.find_child("LightSelector", true, false) as Node3D
+		var sleeper := car.spec.id in CarSpec.HAULERS
+		model.find_child("DayBox", true, false).visible = not sleeper
+		for label in ["Sleeper", "Bolsters"]:
+			model.find_child(label, true, false).visible = sleeper
+		if sleeper:
+			var lamp := OmniLight3D.new()
+			lamp.position = Vector3(0, 2.43, -1.59)
+			lamp.omni_range = 1.55
+			lamp.light_energy = 0.85
+			lamp.light_color = [Color("#fff0da"), Color("#ffad60"), Color("#92cfff")][car.spec.equipment[6] if car.spec.equipment.size() > 6 else 0]
+			add_child(lamp)
 	_build_hands(body)
 	_paint(skin)
 	_build_instruments()
@@ -160,6 +185,7 @@ func build(car: Car, lamps: CarLamps, skin: Color, body: String = "man") -> void
 
 ## Back in the car after a while outside: nothing of what happened then moves the head or the beads.
 func wake() -> void:
+	bunk_view = false
 	_velocity = _car.linear_velocity
 	_accel = Vector3.ZERO
 	_beads_pull = Vector3.ZERO
@@ -280,10 +306,71 @@ func _paint(skin: Color) -> void:
 		for i: int in mesh.mesh.get_surface_count():
 			var label: String = mesh.mesh.surface_get_material(i).resource_name
 			var material: StandardMaterial3D = made[label] if made.has(label) else CabinSurfaces.material(label)
+			if mesh.name in [&"Upholstery", &"Bolsters"] and label in ["Perforated", "Leather"]:
+				material = _trim_material(label)
 			mesh.set_surface_override_material(i, material)
 	# What the driver cannot see from outside the car has no business in its shadow.
 	for label: String in ["Glass", "HandL", "HandR", "ThighL", "ThighR", "ShinL", "ShinR", "ShoeL", "ShoeR", "Cluster", "Screen", "MirrorCentre", "MirrorLeft", "MirrorRight"]:
+		if _truck and label == "Glass":
+			continue
 		(_parts[label] as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+func _trim_material(label: String) -> StandardMaterial3D:
+	var surface := label
+	var tint := CarSpec.trim_colour(_car.spec.id, _car.spec.cab_finish)
+	if _car.spec.id == &"city_180":
+		surface = "Cloth"
+	elif _car.spec.id == &"beba_240":
+		surface = "Leather"
+	var mat := CabinSurfaces.material(surface).duplicate() as StandardMaterial3D
+	# Keep the baked occlusion in the vertex colours. Neutralise the
+	# upholstery dye used by the source mesh before tinting the leather.
+	var base := Color(.42, .245, .155) if label == "Perforated" else Color(.165, .165, .175)
+	mat.albedo_color /= base
+	mat.normal_scale = .72 if label == "Perforated" else .58
+	mat.metallic_specular = .31
+	mat.albedo_color *= tint if label == "Perforated" else tint.darkened(.45)
+	return mat
+
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	if _audio == null or not event is InputEventKey:
+		return
+	var key := event as InputEventKey
+	if key.keycode == KEY_K and key.pressed and not key.echo:
+		get_viewport().set_input_as_handled()
+		_music(key.shift_pressed)
+
+
+func _music(next: bool) -> void:
+	if not next and _audio.stream != null and (_audio.playing or _audio.stream_paused):
+		_audio.stream_paused = not _audio.stream_paused
+		_screen_face.media = "Paused" if _audio.stream_paused else _track.get_basename()
+	else:
+		var folder := DirAccess.open("user://TruckRadio")
+		var tracks := PackedStringArray()
+		if folder != null:
+			for file in folder.get_files():
+				if file.get_extension().to_lower() in ["mp3", "ogg"]:
+					tracks.append(file)
+		_screen_face.media = "Add music in garage"
+		if not tracks.is_empty():
+			tracks.sort()
+			_track = tracks[(tracks.find(_track) + 1) % tracks.size()]
+			var path := "user://TruckRadio".path_join(_track)
+			var song: AudioStream
+			if _track.get_extension().to_lower() == "mp3":
+				song = AudioStreamMP3.load_from_file(path)
+			else:
+				song = AudioStreamOggVorbis.load_from_file(path)
+			_audio.stream = song
+			_audio.stream_paused = false
+			_screen_face.media = "Cannot play file"
+			if song != null:
+				_audio.play()
+				_screen_face.media = _track.get_basename()
+	_redraw(_screen, _screen_face)
 
 
 ## The colour of this car's light strips and footwells.
@@ -335,6 +422,15 @@ func _build_instruments() -> void:
 	(_parts["Cluster"] as MeshInstance3D).material_override = _glowing(_cluster.get_texture())
 	_screen = _viewport(Vector2i(384, 208))
 	_screen_face = ScreenFace.new()
+	if _truck:
+		_screen_face.title = _car.spec.display_name.to_upper()
+		if _car.spec.id != &"city_180":
+			_audio = AudioStreamPlayer.new()
+			_audio.volume_db = -12.0
+			_audio.finished.connect(_music.bind(true))
+			add_child(_audio)
+			_screen_face.media = "K   Play music"
+			_screen_face.accent = Color("#e6a056") if _car.spec.id == &"rift_320" else Color("#63bfd1")
 	_screen_face.size = Vector2(384, 208)
 	_screen.add_child(_screen_face)
 	(_parts["Screen"] as MeshInstance3D).material_override = _glowing(_screen.get_texture())
@@ -354,7 +450,7 @@ func _build_instruments() -> void:
 
 func _build_mirrors() -> void:
 	var environment: Environment = _mirror_environment()
-	for i: int in 2:
+	for i: int in (3 if _truck else 2):
 		var viewport := SubViewport.new()
 		viewport.name = "Mirror%d" % i
 		viewport.size = MIRROR_CENTRE if i == 0 else MIRROR_OUTER
@@ -368,6 +464,10 @@ func _build_mirrors() -> void:
 		camera.near = 0.08
 		camera.far = MIRROR_FAR
 		camera.fov = 17.0 if i == 0 else 30.0 ## upright; the width follows the picture's shape
+		if _truck:
+			camera.fov = 32.0 if i == 0 else 54.0
+			if i != 0:
+				viewport.size = Vector2i(144, 252)
 		camera.cull_mask = 0xfffff & ~PlantField.SMALL_LAYER
 		camera.environment = environment
 		camera.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
@@ -379,7 +479,10 @@ func _build_mirrors() -> void:
 	_glass("MirrorCentre", mirrors[0].get_texture(), Vector3.ONE, Vector3.ZERO)
 	_glass("MirrorRight", mirrors[1].get_texture(), Vector3.ONE, Vector3.ZERO)
 	# The left one is small and far off: it shares the left end of the centre mirror's picture.
-	_glass("MirrorLeft", mirrors[0].get_texture(), Vector3(0.36, 1.0, 1.0), Vector3(0.64, 0.0, 0.0))
+	if _truck:
+		_glass("MirrorLeft", mirrors[2].get_texture(), Vector3.ONE, Vector3.ZERO)
+	else:
+		_glass("MirrorLeft", mirrors[0].get_texture(), Vector3(0.36, 1.0, 1.0), Vector3(0.64, 0.0, 0.0))
 	var layer := CanvasLayer.new()
 	layer.layer = 9
 	add_child(layer)
@@ -462,7 +565,11 @@ func eye_at() -> Vector3:
 
 ## The camera's place and aim in the car's space, the head's movement and turning included.
 func eye_transform() -> Transform3D:
-	var aim := Basis(Vector3.UP, -look) * Basis(Vector3.RIGHT, -HEAD_DOWN + _head_pitch) * Basis(Vector3.BACK, _head_roll)
+	if bunk_view:
+		if _car.linear_velocity.length() < 0.3:
+			return Transform3D(Basis(Vector3.UP, PI) * Basis(Vector3.RIGHT, -0.23), Vector3(0, 2.36, -2.48))
+		bunk_view = false
+	var aim := Basis(Vector3.UP, -look) * Basis(Vector3.RIGHT, -(0.127 if _truck else HEAD_DOWN) + _head_pitch) * Basis(Vector3.BACK, _head_roll)
 	return Transform3D(aim, eye_at() + _head_offset)
 
 
@@ -612,6 +719,8 @@ func _controls() -> void:
 		gear_text = text
 		lit_left = left
 		lit_right = right
+		if _selector != null:
+			_selector.rotation.z = -.61 if high else 0.0
 		lit_high = high
 		lit_hazards = hazards
 		lit_handbrake = held
@@ -686,7 +795,7 @@ func _swing_beads(delta: float) -> void:
 	_beads.basis = Basis(Vector3.BACK, _hang.x) * Basis(Vector3.RIGHT, _hang.y)
 
 
-## One mirror gets a new picture every third frame, in turn.
+## Stagger mirror passes so at most one renders per frame after entry.
 func _show_mirrors() -> void:
 	var back: bool = _car.drivetrain.gear < 0
 	if back != _reverse_view.visible:
@@ -696,6 +805,35 @@ func _show_mirrors() -> void:
 	_frame += 1
 	var body: Transform3D = _car.get_global_transform_interpolated() if _started else _car.global_transform
 	_started = true
+	if _truck:
+		# Prime all three on entry, then stagger updates. The cargo box blocks a
+		# normal centre mirror, so the roof monitor uses a camera on the rear sill.
+		for i in 3:
+			if _frame > 1 and _frame % 6 != i * 2:
+				continue
+			if _frame > 1 and i != 0:
+				var camera := get_viewport().get_camera_3d()
+				var pane: Node3D = _parts["MirrorRight" if i == 1 else "MirrorLeft"]
+				# Check both vertical edges, including on ultrawide displays.
+				if camera != null and not camera.is_position_in_frustum(pane.to_global(Vector3(-.14, 0, 0))) \
+						and not camera.is_position_in_frustum(pane.to_global(Vector3(.14, 0, 0))):
+					continue
+			var side := 1.0 if i == 1 else -1.0
+			var origin := Vector3(0, 3.12, 3.66) if i == 0 else Vector3(side * 1.405, 2.17, -2.89)
+			var rotation := Basis(Vector3.UP, PI + (0.0 if i == 0 else side * .19)) * Basis(Vector3.RIGHT, -.26 if i == 0 else -.16)
+			var mount := body
+			if _car.trailer != null:
+				if i == 0 and not _car.trailer.coupled:
+					origin = Vector3(0, 2.64, -0.45)
+					rotation = Basis(Vector3.UP, PI) * Basis(Vector3.RIGHT, -.38)
+				elif i == 0:
+					mount = _car.trailer.get_global_transform_interpolated()
+					origin = Vector3(0, 3.42, 2.69)
+				else:
+					origin.z += 0.31
+			_cameras[i].global_transform = Transform3D((mount.basis * rotation).orthonormalized(), mount * origin)
+			mirrors[i].render_target_update_mode = SubViewport.UPDATE_ONCE
+		return
 	if _frame % every != 0 and _frame > 1:
 		return
 	_turn_mirror = (_turn_mirror + 1) % 2
@@ -772,6 +910,9 @@ class ClusterFace extends Control:
 
 ## The centre screen: a compass that turns with the car.
 class ScreenFace extends Control:
+	var title := "NJIA"
+	var media := ""
+	var accent := Color.WHITE
 	var heading: float = 0.0 ## degrees from north, clockwise
 	var bucket: int = -1
 	var map: Texture2D
@@ -787,9 +928,15 @@ class ScreenFace extends Control:
 				Rect2((map.get_width() - wide) * 0.5, 0.0, wide, map.get_height()), Color(0.8, 0.8, 0.8))
 		draw_rect(Rect2(0, 0, size.x, 34), Color(0.05, 0.11, 0.17))
 		var font: Font = ThemeDB.fallback_font
-		draw_string(font, Vector2(14, 24), "NJIA", HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color(0.75, 0.85, 0.95))
+		draw_string(font, Vector2(14, 24), title, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color(0.75, 0.85, 0.95))
 		draw_string(font, Vector2(size.x - 90, 24), TimeOfDay.TITLES[TimeOfDay.current], HORIZONTAL_ALIGNMENT_RIGHT, 76, 20,
 				Color(0.75, 0.85, 0.95))
+		if not media.is_empty():
+			draw_rect(Rect2(0, 34, 195, 3), accent)
+			draw_rect(Rect2(0, 118, 191, 90), Color(0.025, 0.05, 0.07, .96))
+			draw_string(font, Vector2(12, 144), "AUDIO", HORIZONTAL_ALIGNMENT_LEFT, 166, 17, accent)
+			draw_string(font, Vector2(12, 172), media.left(17), HORIZONTAL_ALIGNMENT_LEFT, 170, 18, Color.WHITE)
+			draw_string(font, Vector2(12, 197), "Shift+K   Next", HORIZONTAL_ALIGNMENT_LEFT, 170, 15, accent)
 		var centre := Vector2(size.x * 0.74, size.y * 0.58)
 		draw_circle(centre, 92.0, Color(0.02, 0.05, 0.08, 0.85))
 		draw_arc(centre, 66.0, 0.0, TAU, 64, Color(0.2, 0.55, 0.65), 3.0, true)

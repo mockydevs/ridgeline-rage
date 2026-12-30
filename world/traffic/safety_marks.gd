@@ -17,6 +17,7 @@ const SEEN_TO: float = 220.0 ## m
 ## Measured on the models; each lies a finger's breadth proud of what it is stuck to.
 const TABLE: Dictionary = {
 	&"trailer_box": {"back": [2.615, 0.60, 0.20, 1.05], "side": [1.265, 1.40, -9.6, 2.5]},
+	&"trailer_cold": {"back": [2.615, 0.60, 0.20, 1.05], "side": [1.265, 1.39, -9.4, 2.5]},
 	&"trailer_curtain": {"back": [2.615, 0.60, 0.20, 1.05], "side": [1.265, 1.40, -9.6, 2.5]},
 	&"trailer_flat": {"back": [2.615, 0.60, 0.20, 1.05], "side": [1.265, 1.30, -9.6, 2.5]},
 	&"trailer_covered": {"back": [2.615, 0.60, 0.20, 1.05], "side": [1.265, 1.30, -9.6, 2.5]},
