@@ -255,6 +255,11 @@ func roads() -> Array:
 	return result
 
 
+## The zebra crossings as [x, z, the way of the traffic x, z, m from kerb to kerb].
+func zebras() -> Array:
+	return _info["crossings"]
+
+
 ## The same with everything known: kind, one (way only, along the line), round, bridge, width and walk
 ## (the pavement on either side) in metres, line.
 func streets() -> Array:
