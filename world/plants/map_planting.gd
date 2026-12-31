@@ -10,6 +10,10 @@ extends RefCounted
 ## Big tiles hold what is seen from far off (trees, bush, boulders), small ones the low growth.
 const BIG_TILE: int = 96
 const SMALL_TILE: int = 48
+## And these hold only the trees, for where nothing else can be made out any more.
+const WOOD_TILE: int = 192
+## Side of a tile by its key.z.
+const TILES: Array[int] = [SMALL_TILE, BIG_TILE, WOOD_TILE]
 ## Meshes are grouped in cells this wide.
 const CELL: int = 24
 ## Instance classes: each has its own distances. BUSH covers the thicket, leleshwa included.
@@ -345,7 +349,13 @@ static func _lengths(points: PackedVector3Array) -> PackedFloat32Array:
 
 ## The tile of a PlantStreamer: x, z, and 1 for a big one or 0 for a small one.
 func tile(key: Vector3i) -> Dictionary:
-	return big_tile(Vector2i(key.x, key.y)) if key.z == 1 else small_tile(Vector2i(key.x, key.y))
+	var at := Vector2i(key.x, key.y)
+	match key.z:
+		1:
+			return big_tile(at)
+		2:
+			return wood_tile(at)
+	return small_tile(at)
 
 
 ## Trees, bush, shrubs and boulders of one big tile. Returns {cells: cell -> {key -> buffer},
@@ -360,6 +370,16 @@ func big_tile(tile: Vector2i) -> Dictionary:
 		_tea_rows(out)
 	if not _farms.is_empty():
 		_farm_rows(out)
+	if not _homes.is_empty():
+		_yard_plants(out)
+	return out.result()
+
+
+## The far cards of the trees of one wood tile, the same trees as in the big tiles there, in the same form.
+func wood_tile(tile: Vector2i) -> Dictionary:
+	var out: _Tile = _Tile.new(self, Rect2(Vector2(tile * WOOD_TILE), Vector2(WOOD_TILE, WOOD_TILE)))
+	out.only_trees = true
+	_trees(out)
 	if not _homes.is_empty():
 		_yard_plants(out)
 	return out.result()
@@ -389,6 +409,7 @@ class _Tile:
 	var solids: Array = []
 	var low: float = INF
 	var high: float = -INF
+	var only_trees: bool = false ## and of these only the cards
 	var _bare := PackedVector3Array() # the planting's clearings that reach into this tile
 
 	func _init(p_planting: MapPlanting, p_area: Rect2) -> void:
@@ -406,7 +427,7 @@ class _Tile:
 
 	func add(kind: int, group: int, x: float, y: float, z: float, size: Vector2, yaw: float,
 			align: float, tint: Color) -> void:
-		if y < planting._dry_above:
+		if y < planting._dry_above or only_trees and (group != TREE or planting._card[kind] < 0):
 			return
 		for spot: Vector3 in _bare:
 			if Vector2(x - spot.x, z - spot.y).length_squared() < spot.z * spot.z:
@@ -434,6 +455,10 @@ class _Tile:
 		var instance: Array = [basis.x.x, basis.y.x, basis.z.x, x, basis.x.y, basis.y.y, basis.z.y, y,
 				basis.x.z, basis.y.z, basis.z.z, z, own.r * tint.r - 1.0, own.g * tint.g - 1.0,
 				own.b * tint.b - 1.0, 0.0]
+		if only_trees:
+			instance[15] = planting._card[kind] + 1.0
+			(cards.get_or_add(group, []) as Array).append_array(instance)
+			return
 		var cell: Vector2i = Vector2i(floori(x / MapPlanting.CELL), floori(z / MapPlanting.CELL))
 		if not cells.has(cell):
 			cells[cell] = {}

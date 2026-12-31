@@ -265,6 +265,38 @@ func test_dense_where_the_map_has_bush_and_sparse_where_not() -> void:
 	check(per_bare < per_thick * 0.15, "%.1f where it is low, against %.1f" % [per_bare, per_thick])
 
 
+## Far off there are only trees, and they are the ones that stand there when somebody comes near.
+func test_far_trees_are_the_same_trees() -> void:
+	var map: MaiMahiu = await _map()
+	var planting: MapPlanting = map.plants().planting
+	var home: Vector3 = map.trail().sample_baked(900.0)
+	var middle := Vector2i(floori(home.x / MapPlanting.WOOD_TILE), floori(home.z / MapPlanting.WOOD_TILE))
+	var trees: int = 0
+	for tile: Vector2i in [middle, middle + Vector2i.RIGHT, middle + Vector2i.DOWN]:
+		var wood: Dictionary = planting.wood_tile(tile)
+		check(wood["cells"].is_empty() and wood["solids"].is_empty() and wood["far"].is_empty(), "only cards")
+		var far: Dictionary = _instances(wood["cards"].get(MapPlanting.TREE, PackedFloat32Array()))
+		var near: Dictionary = {}
+		var keys: Array = [Vector3i(tile.x * 2, tile.y * 2, 1), Vector3i(tile.x * 2 + 1, tile.y * 2, 1),
+				Vector3i(tile.x * 2, tile.y * 2 + 1, 1), Vector3i(tile.x * 2 + 1, tile.y * 2 + 1, 1)]
+		_make(map, keys)
+		for key: Vector3i in keys:
+			near.merge(_instances(made[key]["cards"].get(MapPlanting.TREE, PackedFloat32Array())))
+		check(far.size() == near.size() and far.has_all(near.keys()), "%d far trees, %d near" % [far.size(), near.size()])
+		trees += far.size()
+		for at: PackedFloat32Array in far:
+			check((wood["bounds"] as AABB).has_point(Vector3(at[3], at[7], at[11])), "inside the box it is drawn by")
+	check(trees > 20, "%d trees" % trees)
+
+
+## The numbers of each plant in a buffer, as the keys of a dictionary.
+func _instances(buffer: PackedFloat32Array) -> Dictionary:
+	var list: Dictionary = {}
+	for n: int in range(0, buffer.size(), MapPlanting.STRIDE):
+		list[buffer.slice(n, n + MapPlanting.STRIDE)] = true
+	return list
+
+
 func test_trunks_and_boulders_near_bikes_without_a_camera() -> void:
 	var map: MaiMahiu = await _map()
 	var plants: PlantStreamer = map.plants()
