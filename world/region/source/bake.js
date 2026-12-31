@@ -251,6 +251,17 @@ for (const half of [...new Set(roads.map(r => r.spec.half))].sort((a, b) => a - 
 		if (d <= half + 0.5) setGround(i, spec.tar ? TARMAC : MURRAM, spec.tar ? TARMAC : HARD, spec.tar ? 0 : 0.4);
 	}
 }
+// Lanes that are mapped side by side leave strips a metre or two wide between them, each with its shoulder of earth:
+// what has tarmac close by on both sides is tarmac too.
+const seams = [];
+for (let z = 5; z < D - 5; z++) for (let x = 5; x < W - 5; x++) {
+	const i = z * W + x;
+	if (tarEdge[i] < -1 || tarEdge[i] > 1.6) continue;
+	const tar = (dx, dz) => { for (let n = 1; n <= 4; n++) if (tarEdge[i + dz * n * W + dx * n] < -1) return true; return false; };
+	if (tar(1, 0) && tar(-1, 0) || tar(0, 1) && tar(0, -1) || tar(1, 1) && tar(-1, -1) || tar(1, -1) && tar(-1, 1)) seams.push(i);
+}
+for (const i of seams) { tarEdge[i] = -1.2; setGround(i, TARMAC, TARMAC, 0); }
+log(`${seams.length} m2 of tarmac between lanes`);
 log(`${roads.length} roads, ${streams.length} streams`);
 
 // --- the trail ---

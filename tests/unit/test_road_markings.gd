@@ -99,3 +99,24 @@ func test_the_paint_lies_on_the_ground_over_the_whole_highway() -> void:
 	check(covered > 45000.0, "only %.0f m2 painted" % covered)
 	check(worst < 0.09, "paint %.2f m off the ground at worst" % worst)
 	check(off < samples / 5000, "%d of %d samples more than 5 cm off the ground" % [off, samples])
+
+
+## Where main roads run into, over or right beside one another, neither paints its edge or its dust on the other's tarmac.
+func test_no_edge_is_painted_across_another_main_road() -> void:
+	var roads: Array = [{"kind": "trunk"}, {"kind": "trunk"}, {"kind": "trunk"}, {"kind": "trunk"}]
+	var judged: Dictionary = {
+		0: {"line": PackedVector2Array([Vector2(-200, 0), Vector2(200, 0)])}, # east
+		1: {"line": PackedVector2Array([Vector2(200, 0), Vector2(400, 0)])}, # the same road going on
+		2: {"line": PackedVector2Array([Vector2(0, 0), Vector2(0, 200)])}, # a road south from its middle
+		3: {"line": PackedVector2Array([Vector2(-200, -10), Vector2(-60, -10)])}, # a second carriageway to the north
+	}
+	var main_roads: Dictionary = RoadMarkings._main_roads(roads, judged)
+	var south := Vector2(0, 1)
+	var gone := func(road: int, at: Vector2, right: Vector2) -> int: return RoadMarkings._gone([at, right, 0.0], main_roads, road)
+	check(gone.call(0, Vector2(100, 0), south) == 0, "something is left out on an open stretch")
+	check(gone.call(0, Vector2(199, 0), south) == 0, "something is left out where the same road goes on")
+	check(gone.call(1, Vector2(201, 0), south) == 0, "something is left out where the same road came from")
+	check(gone.call(0, Vector2(0, 0), south) & 15 == 2 | 8, "the edge runs over the mouth of the other road: %d" % gone.call(0, Vector2(0, 0), south))
+	check(gone.call(2, Vector2(0, 1), Vector2(-1, 0)) & 31 == 31, "the other road paints inside the first: %d" % gone.call(2, Vector2(0, 1), Vector2(-1, 0)))
+	check(gone.call(2, Vector2(0, 40), Vector2(-1, 0)) == 0, "it has no edges further on")
+	check(gone.call(0, Vector2(-100, 0), south) == 1, "dust between two carriageways, or no line there: %d" % gone.call(0, Vector2(-100, 0), south))
