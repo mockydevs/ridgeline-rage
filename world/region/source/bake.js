@@ -159,6 +159,14 @@ const cover = Buffer.alloc(W * D * 4), clearOf = new Float32Array(W * D).fill(99
 const look = place.ground, soilA = SLOT[look.soil[0]], soilB = SLOT[look.soil[1]];
 const streamside = look.riverine ? corridor(streams, 50) : null;
 const patches = field((x, z) => fbm(x / 60, z / 60, seed + 20)), thickets = field((x, z) => fbm(x / 70, z / 70, seed + 22)), mottle = field((x, z) => noise(x / 13, z / 13, seed + 21));
+// "lava" of the ground: [[x, z, r]], where a volcano has poured out tongues of dark rock: how much of it lies at a place.
+const lava = look.lava ? field((x, z) => {
+	let near = 0;
+	for (const [lx, lz, r] of look.lava) near = Math.max(near, 1 - smooth(0.55, 1, Math.hypot(x - lx, z - lz) / r));
+	if (near <= 0) return 0;
+	const bend = 90 * fbm(x / 210, z / 210, seed + 95);
+	return near * smooth(-0.08, 0.1, fbm((x + bend) / 330, (z - bend) / 190, seed + 96));
+}) : null;
 for (let i = 0; i < W * D; i++) {
 	const x = i % W, z = (i / W) | 0, wx = x - HX, wz = z - HZ, s = slope[i] = steepness(i);
 	const wet = nat.wet[(z >> 1) * (W / 2) + (x >> 1)], patch = patches(wx, wz);
@@ -173,6 +181,13 @@ for (let i = 0; i < W * D; i++) {
 	const banks = look.riverine ? look.riverine * (1 - smooth(6, 34 + 14 * patch, streamside.dist[i])) : 0;
 	const beside = smooth(2, 20, shore[i]); // game keeps the ground bare round its water
 	cover[i * 4] = Math.round(clamp(Math.max(bush, banks), 0, 1) * beside * (1 - smooth(0.75, 1.1, s)) * 15) * 17;
+	const flow = lava ? lava(wx, wz) + 0.45 * mottle(wx, wz) : 0;
+	if (flow > 0.5 && s < 0.62) {
+		// No grass on it, and bush only where dust has gathered in the hollows.
+		setGround(i, ROCK, GRAVEL, 0.55 - 0.5 * smooth(0.5, 0.8, flow));
+		yard[i] = 0.6; // LAVA of map_planting.gd: the ground's shader draws no grass here, but blocks and bushes may stand
+		cover[i * 4] = Math.round(cover[i * 4] / 17 * (thickets(wx, wz) > 0.12 ? 0.7 : 0.14)) * 17;
+	}
 	if (shore[i] < 14) setGround(i, shore[i] < 1.5 ? DUST : soilB, shore[i] < 1.5 ? DUST : soilA, smooth(3, 14, shore[i] + 5 * patch));
 }
 for (const i of beds.touched) if (beds.dist[i] < 3.5 && slope[i] < 0.8) setGround(i, GRAVEL, DUST, 0.3 + 0.5 * noise((i % W) / 6, ((i / W) | 0) / 6, seed + 24));
@@ -520,7 +535,8 @@ const TINT = 16, tw = W / TINT, th = D / TINT, tint = Buffer.alloc(tw * th * 4, 
 for (let z = 0; z < th; z++) for (let x = 0; x < tw; x++) {
 	const wx = (x + 0.5) * TINT - HX, wz = (z + 0.5) * TINT - HZ, warm = fbm(wx / 300, wz / 300, seed + 50, 4), pale = fbm(wx / 110, wz / 110, seed + 51);
 	const shade = 1 - 0.1 * smooth(0.1, 0.45, fbm(wx / 95, wz / 95, seed + 52)) + 0.1 * fbm(wx / 45, wz / 45, seed + 53);
-	look.tint.forEach((c, k) => tint[(z * tw + x) * 4 + k] = Math.round(clamp((c + [0.08, 0.01, -0.08][k] * warm + 0.07 * pale) * shade, TINT_LOW, 1) * 255));
+	const dark = lava ? smooth(0.3, 0.75, lava(wx, wz)) : 0; // fresh lava is nearly black, the texture of the rock is not
+	look.tint.forEach((c, k) => tint[(z * tw + x) * 4 + k] = Math.round(clamp((c + [0.08, 0.01, -0.08][k] * warm + 0.07 * pale) * shade, TINT_LOW, 1) * (1 - dark * [0.7, 0.62, 0.52][k]) * 255));
 }
 write('tint.bin', tw, th, tint);
 
