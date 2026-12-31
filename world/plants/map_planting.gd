@@ -128,6 +128,11 @@ func bleached() -> float:
 	return (_rules.get("grass", {}) as Dictionary).get("bleached", 0.0)
 
 
+## How grey-green the leaves are here, 0 to 1 (see PlantLibrary.bleach).
+func olive() -> float:
+	return _rules.get("olive", 0.0)
+
+
 func kind_name(index: int) -> StringName:
 	return _kinds[index]
 
@@ -746,7 +751,8 @@ func _grass(out: _Tile) -> void:
 					tint = _colour(_rules["shore"]["grass_tint"])
 			var name: String = names[rng.randi_range(0, names.size() - 1)]
 			var size: float = rng.randf_range(0.6, 1.15) * clampf(1.0 + patch * 0.6, 0.7, 1.3) * (tall if on_floor else 1.0)
-			out.add(_index[StringName(name)], GRASS, x, y - 0.02, z, Vector2(size, size), rng.randf() * TAU,
+			# Wider than high: the tufts of a meadow lean into each other.
+			out.add(_index[StringName(name)], GRASS, x, y - 0.02, z, Vector2(size * 1.35, size * 0.92), rng.randf() * TAU,
 					0.3, tint)
 
 

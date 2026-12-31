@@ -58,7 +58,31 @@ float plant_straw(vec3 colour, float bleached) {
 }
 
 vec3 plant_bleached(vec3 colour, float straw) {
-	return mix(colour, dot(colour, vec3(0.3, 0.6, 0.1)) * vec3(0.98, 0.83, 0.42), straw);
+	return mix(colour, dot(colour, vec3(0.3, 0.6, 0.1)) * vec3(1.08, 0.83, 0.42), straw);
+}
+
+// Slow patches over the land, 0 to 1: no meadow has one colour from end to end.
+float plant_patch(vec2 at) {
+	float slow = sin(at.x * 0.071 + 1.7 * sin(at.y * 0.043)) * sin(at.y * 0.063 + 1.3 * sin(at.x * 0.037));
+	float quick = sin(at.x * 0.31 + at.y * 0.17) * sin(at.y * 0.27 - at.x * 0.11);
+	return clamp(0.5 + 0.38 * slow + 0.16 * quick, 0.0, 1.0);
+}
+
+// A meadow of dry grass: still green near the ground, greener in some patches and whiter in others.
+vec3 plant_meadow(vec3 colour, float straw, float height, float patch_here) {
+	float grey = dot(colour, vec3(0.3, 0.6, 0.1));
+	vec3 sappy = grey * vec3(0.92, 0.95, 0.36);
+	vec3 pale = grey * vec3(1.22, 0.98, 0.56);
+	colour = mix(colour, pale, straw * 0.55 * smoothstep(0.55, 0.95, patch_here));
+	float low = 1.0 - smoothstep(0.05, 0.5, height);
+	return mix(colour, sappy, straw * clamp(low * 0.4 + 0.35 * smoothstep(0.45, 0.1, patch_here), 0.0, 0.6));
+}
+
+// Leaves of dry country are grey-green, small and waxy, never the green of a garden.
+vec3 plant_olive(vec3 colour, float olive) {
+	float leaf = smoothstep(0.0, 0.06, colour.g - max(colour.r, colour.b));
+	float grey = dot(colour, vec3(0.3, 0.6, 0.1));
+	return mix(colour, (grey * 1.1 + 0.012) * vec3(0.98, 1.06, 0.62), olive * leaf);
 }
 
 vec3 plant_colour(vec3 albedo, vec4 tint, float height) {

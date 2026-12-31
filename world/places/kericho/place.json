@@ -172,6 +172,7 @@
 		]
 	},
 	"plants": {
+		"olive": 0.12,
 		"seed": 1884,
 		"valley_floor": {
 			"height": [
@@ -280,15 +281,16 @@
 				]
 			],
 			"verge": [
-				"grass_straw",
-				"grass_red_oat",
-				"grass_oat_pale"
+				"grass_verge_a",
+				"grass_verge_b",
+				"grass_tuft"
 			],
 			"green_tint": [
 				0.7,
 				0.95,
 				0.5
 			],
+			"bleached": 0.8,
 			"dry_tint": [
 				0.72,
 				0.92,

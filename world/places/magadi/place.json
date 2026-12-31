@@ -175,6 +175,7 @@
 		}
 	},
 	"plants": {
+		"olive": 0.55,
 		"seed": 1884,
 		"valley_floor": {
 			"height": [
@@ -290,6 +291,7 @@
 				1.0,
 				0.66
 			],
+			"bleached": 0.9,
 			"dry_tint": [
 				0.94,
 				1.0,

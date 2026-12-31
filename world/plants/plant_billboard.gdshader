@@ -13,6 +13,7 @@ uniform sampler2D albedo_texture : source_color, filter_linear_mipmap_anisotropi
 uniform float translucency = 0.4;
 uniform float coverage_boost = 0.45;
 uniform float bleached = 0.0;
+uniform float olive = 0.0;
 uniform vec3 soil_colour : source_color = vec3(0.50, 0.36, 0.25);
 uniform vec4 boxes[64]; // half width, bottom, top, depth radius
 uniform vec4 extras[64]; // shrink start, shrink end, soil blend height, first other crown shape
@@ -20,7 +21,10 @@ uniform vec4 extras[64]; // shrink start, shrink end, soil blend height, first o
 varying vec3 card_normal;
 varying float soil_height;
 
+varying flat vec2 plant_spot;
+
 void vertex() {
+	plant_spot = MODEL_MATRIX[3].xz;
 	vec3 origin = MODEL_MATRIX[3].xyz;
 	float wide = length(MODEL_MATRIX[0].xyz);
 	float size = length(MODEL_MATRIX[1].xyz);
@@ -45,6 +49,12 @@ void vertex() {
 			+ clamp(local, vec2(0.002), vec2(0.998))) / SHEET_CELLS;
 	float x = corner.x * box.x;
 	float y = corner.y > 0.0 ? box.z : box.y;
+	// Far tufts of grass close up into one low sward; else each is a ball of its own.
+	if (extra.z > 0.0) {
+		float away = smoothstep(35.0, 80.0, distance(CAMERA_POSITION_WORLD.xz, origin.xz));
+		x *= 1.0 + 0.7 * away;
+		y *= 1.0 - 0.3 * away;
+	}
 	// Half the plants are mirrored, so neighbours of a kind do not repeat.
 	float mirror = fract(origin.x * 0.73 + origin.z * 0.41) < 0.5 ? -1.0 : 1.0;
 	vec3 middle = origin + vec3(0.0, box.z * 0.5 * size, 0.0);
@@ -81,8 +91,11 @@ void fragment() {
 	vec3 colour = plant_colour(texel.rgb, plant_tint, plant_height);
 	float straw = plant_straw(colour, bleached);
 	colour = plant_bleached(colour, straw);
+	colour = plant_meadow(colour, straw, plant_height, plant_patch(plant_spot));
+	colour = plant_olive(colour, olive);
 	if (soil_height > 0.0) {
-		colour = mix(soil_colour, colour, 0.45 + 0.55 * smoothstep(0.0, soil_height, plant_height));
+		vec3 foot = mix(soil_colour, vec3(0.26, 0.235, 0.12), bleached * 0.75);
+		colour = mix(foot, colour, 0.45 + 0.55 * smoothstep(0.0, soil_height, plant_height));
 	}
 	ALBEDO = colour;
 	BACKLIGHT = colour * mix(vec3(1.15, 1.0, 0.7), vec3(0.75, 0.7, 0.5), straw) * translucency;
