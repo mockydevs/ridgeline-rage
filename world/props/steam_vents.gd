@@ -21,9 +21,7 @@ static func put_on(region: Node3D, vents: Array, ground: Callable) -> SteamVents
 	many.mesh = sheet
 	many.instance_count = vents.size()
 	for n: int in vents.size():
-		var vent: Array = vents[n]
-		var foot := Vector3(vent[0], float(ground.call(Vector3(vent[0], 0.0, vent[1]))) - 0.3, vent[1])
-		many.set_instance_transform(n, Transform3D(Basis.from_scale(Vector3.ONE * float(vent[2])), foot))
+		many.set_instance_transform(n, place(vents[n], ground))
 	var made := SteamVents.new()
 	made.name = "SteamVents"
 	made.multimesh = many
@@ -33,3 +31,9 @@ static func put_on(region: Node3D, vents: Array, ground: Callable) -> SteamVents
 	made.extra_cull_margin = 40.0
 	region.add_child(made)
 	return made
+
+
+## Where one stands, its foot a little in the ground, and as large as it is high.
+static func place(vent: Array, ground: Callable) -> Transform3D:
+	var foot := Vector3(vent[0], float(ground.call(Vector3(vent[0], 0.0, vent[1]))) - 0.3, vent[1])
+	return Transform3D(Basis.from_scale(Vector3.ONE * float(vent[2])), foot)

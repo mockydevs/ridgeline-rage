@@ -576,6 +576,8 @@ for (const [x, z] of place.tracks || []) {
 	const near = whole.filter(r => r.kind === 'tertiary' || r.kind === 'unclassified').reduce((a, b) => away(a) < away(b) ? a : b);
 	if (away(near) < 6) near.kind = 'track';
 }
+// "traffic": 0 says that nobody else drives here, so that every lane is a track.
+if (place.traffic === 0) for (const r of whole) if (r.kind === 'unclassified' || r.kind === 'service') r.kind = 'track';
 if (place.traffic) {
 	const { settle, clearEnds, gather } = require('./lonely.js');
 	log(`${gather(whole)} ends of roads drawn together, ${clearEnds(whole, Math.min(HX, HZ))} side roads end short of a highway at the edge, ${settle(whole)} without a join are tracks`);

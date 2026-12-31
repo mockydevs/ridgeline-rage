@@ -318,7 +318,9 @@ func _cars_can_get_about() -> void:
 		var map: RegionMap = await _map(id)
 		var net := RoadNet.new()
 		net.build(map.roads(), map.height_at)
-		check(net.lanes.size() > 2, "%s: %d lanes" % [id, net.lanes.size()])
+		# Where there are only tracks, nobody drives but the player.
+		var tracks: bool = map.roads().all(func(road: Dictionary) -> bool: return road["kind"] == "track")
+		check(net.lanes.size() > 2 or tracks, "%s: %d lanes" % [id, net.lanes.size()])
 		var into: Array[PackedInt32Array] = []
 		into.resize(net.lanes.size())
 		for lane: RoadNet.Lane in net.lanes:

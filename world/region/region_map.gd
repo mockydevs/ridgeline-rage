@@ -434,7 +434,7 @@ func houses() -> Array:
 
 ## Whether cars and lorries are about.
 func has_traffic() -> bool:
-	return _place.has("traffic")
+	return float(_place.get("traffic", 0.0)) > 0.0
 
 
 ## How full its roads are against the highway from Nairobi to Mombasa, and who seldom comes there.

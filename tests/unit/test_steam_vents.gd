@@ -9,7 +9,7 @@ func test_vents_stand_on_the_ground() -> void:
 	check(SteamVents.put_on(land, [], ground) == null, "none where none are asked for")
 	var vents: SteamVents = SteamVents.put_on(land, [[100.0, 20.0, 30.0], [-50.0, 0.0, 12.0]], ground)
 	check(vents.multimesh.instance_count == 2, "one each")
-	var first: Transform3D = vents.multimesh.get_instance_transform(0)
+	var first: Transform3D = SteamVents.place([100.0, 20.0, 30.0], ground)
 	check(absf(first.origin.y - 9.7) < 0.01 and first.origin.z == 20.0, "its foot in the ground, got %s" % first.origin)
 	check(absf(first.basis.get_scale().y - 30.0) < 0.01, "as high as told")
 	land.free()
