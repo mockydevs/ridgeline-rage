@@ -1,0 +1,396 @@
+{
+	"title": "Iten and the Kerio Valley",
+	"centre": [
+		0.6409,
+		35.522
+	],
+	"zero": 1100,
+	"regions": [
+		6,
+		8
+	],
+	"seed": 2400,
+	"osm": "iten.json",
+	"highway": "B16",
+	"traffic": 0.9,
+	"houses": {
+		"shops": 16
+	},
+	"ground": {
+		"soil": [
+			"grass",
+			"murram"
+		],
+		"tint": [
+			0.95,
+			0.94,
+			0.82
+		],
+		"bush": [
+			0.12,
+			0.62
+		],
+		"gully": 0.9,
+		"rough": 0.3,
+		"calm": 24,
+		"stream": 0.9,
+		"ponds": 1.4,
+		"riverine": 0.8,
+		"cliffs": {
+			"reach": 64,
+			"from": 80,
+			"width": 0.5,
+			"strength": 0.6,
+			"bed": 24,
+			"beds": 0.3,
+			"ragged": 0.6
+		}
+	},
+	"trail": {
+		"through": [
+			[
+				-1250,
+				-1700
+			],
+			[
+				-300,
+				-900
+			],
+			[
+				700,
+				-300
+			],
+			[
+				1500,
+				300
+			],
+			[
+				2600,
+				900
+			]
+		],
+		"clear": 12,
+		"steep": 0.24,
+		"half": 1.9,
+		"down": 0.25,
+		"up": 0.22,
+		"jumps": 6,
+		"meander": 6,
+		"surface": [
+			"murram",
+			"dust"
+		],
+		"zones": {
+			"viewpoint": 0.03,
+			"upper_wall": 0.2,
+			"green_shelf": 0.45,
+			"lower_wall": 0.65,
+			"valley_edge": 0.9
+		}
+	},
+	"look": {
+		"macro": [
+			[
+				1.0,
+				0.94,
+				0.86
+			],
+			[
+				0.9,
+				0.88,
+				0.86
+			]
+		],
+		"green_heights": [
+			500,
+			700
+		],
+		"sky": {
+			"top": [
+				0.2,
+				0.39,
+				0.7
+			],
+			"horizon": [
+				0.72,
+				0.75,
+				0.79
+			]
+		},
+		"haze": {
+			"colour": [
+				0.62,
+				0.69,
+				0.79
+			],
+			"begin": 2500,
+			"end": 52000
+		},
+		"sun": {
+			"towards": [
+				0.62,
+				-0.62,
+				-0.48
+			],
+			"colour": [
+				1.0,
+				0.91,
+				0.76
+			],
+			"energy": 1.9
+		},
+		"far": {
+			"grass": [
+				0.38,
+				0.46,
+				0.23
+			],
+			"soil": [
+				0.5,
+				0.38,
+				0.26
+			],
+			"rock": [
+				0.43,
+				0.36,
+				0.3
+			],
+			"bush": [
+				0.3,
+				0.5
+			]
+		},
+		"sward": [
+			0.45,
+			0.5,
+			0.25
+		],
+		"wall": [
+			[
+				0.43,
+				0.37,
+				0.31
+			],
+			[
+				0.47,
+				0.36,
+				0.27
+			]
+		],
+		"low": {
+			"sward": [
+				0.52,
+				0.47,
+				0.29
+			],
+			"heights": [
+				350,
+				700
+			]
+		},
+		"turf": [
+			0.85,
+			1.05,
+			0.42
+		]
+	},
+	"plants": {
+		"olive": 0.2,
+		"seed": 2400,
+		"valley_floor": {
+			"height": [
+				450,
+				650
+			],
+			"slope_deg": [
+				14,
+				26
+			]
+		},
+		"rock": {
+			"surfaces": [
+				"dry_rock"
+			],
+			"slope_deg": [
+				38,
+				50
+			],
+			"boulders_below_deg": 40,
+			"on_the_floor": 0.002
+		},
+		"bush": {
+			"kinds": [
+				"leleshwa_a",
+				"bush_searsia",
+				"leleshwa_b",
+				"thorn_scrub"
+			],
+			"dull": [
+				"leleshwa_a",
+				"leleshwa_b"
+			],
+			"greens": [
+				[
+					1.0,
+					1.0,
+					0.9
+				],
+				[
+					1.12,
+					1.06,
+					0.82
+				],
+				[
+					1.06,
+					0.98,
+					0.78
+				],
+				[
+					0.95,
+					0.96,
+					0.9
+				]
+			]
+		},
+		"trees": {
+			"groves": 1.0,
+			"escarpment": {
+				"grevillea": 0.07,
+				"eucalyptus_a": 0.04,
+				"eucalyptus_b": 0.03,
+				"tree_round_a": 0.08,
+				"tree_round_b": 0.07,
+				"tree_lone": 0.03,
+				"euphorbia_a": 0.01
+			},
+			"floor": {
+				"acacia_a": 0.07,
+				"acacia_b": 0.06,
+				"acacia_c": 0.08,
+				"euphorbia_a": 0.02,
+				"dead_tree": 0.004
+			}
+		},
+		"floor_shrubs": {
+			"bush_croton": 0.5,
+			"bush_wild_olive": 0.35,
+			"napier": 0.6,
+			"bush_searsia": 0.25,
+			"banana": 0.06
+		},
+		"boulders": [
+			"boulder_b",
+			"boulder_c",
+			"boulder_d",
+			"boulder_d",
+			"boulder_e",
+			"rock_slab"
+		],
+		"grass": {
+			"dense": 1.0,
+			"green": [
+				"grass_tuft",
+				"grass_verge_a",
+				"grass_oat_pale"
+			],
+			"dry": [
+				[
+					"grass_red_oat",
+					"grass_oat_pale",
+					"grass_straw"
+				],
+				[
+					"grass_straw",
+					"grass_oat_pale",
+					"grass_dry"
+				],
+				[
+					"grass_grey",
+					"grass_dry",
+					"grass_tuft"
+				]
+			],
+			"verge": [
+				"grass_verge_a",
+				"grass_verge_b",
+				"grass_tuft"
+			],
+			"green_tint": [
+				0.86,
+				0.9,
+				0.66
+			],
+			"bleached": 0.8,
+			"dry_tint": [
+				0.8,
+				0.88,
+				0.8
+			],
+			"verge_tint": [
+				0.88,
+				0.95,
+				0.68
+			]
+		}
+	},
+	"wild": [
+		{
+			"kind": "cow",
+			"at": [
+				-433,
+				-1117
+			],
+			"roam": 22,
+			"count": 9
+		},
+		{
+			"kind": "goat",
+			"at": [
+				-390,
+				-292
+			],
+			"roam": 22,
+			"count": 12
+		},
+		{
+			"kind": "cow",
+			"at": [
+				-67,
+				935
+			],
+			"roam": 22,
+			"count": 11
+		},
+		{
+			"kind": "goat",
+			"at": [
+				-253,
+				1715
+			],
+			"roam": 22,
+			"count": 12
+		},
+		{
+			"kind": "cow",
+			"at": [
+				-303,
+				2599
+			],
+			"roam": 22,
+			"count": 9
+		},
+		{
+			"kind": "goat",
+			"at": [
+				29,
+				3409
+			],
+			"roam": 22,
+			"count": 12
+		}
+	],
+	"far": {
+		"step": 120,
+		"reach": 31200
+	}
+}
