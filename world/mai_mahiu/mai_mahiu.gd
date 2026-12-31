@@ -74,7 +74,7 @@ func _ready() -> void:
 	# Where the boulders lie and what may grow where is thought out while the ground is built.
 	scenery.build(self, _info)
 	var planting: Workers.Job = _plan_plants()
-	_build_collision(heights)
+	_build_collision()
 	_build_terrain(heights, control, made[3])
 	_build_plants(planting.result())
 	_build_far()
@@ -385,13 +385,13 @@ func _load_heights() -> Image:
 	return image
 
 
-func _build_collision(heights: Image) -> void:
+func _build_collision() -> void:
 	_ground = GroundTiles.new()
 	_ground.name = "Ground"
 	add_child(_ground)
 	var lines: Array[Curve3D] = [_trail]
 	lines.append_array(_shortcuts)
-	_ground.setup(heights, Vector2(HALF, HALF), lines, [_highway])
+	_ground.setup(_heights, SIZE, Vector2(HALF, HALF), lines, [_highway])
 
 
 ## Builds whatever collision is still to come, for those who cannot wait for it.

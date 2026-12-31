@@ -9,14 +9,14 @@ static func _high(i: float, j: float) -> float:
 	return 6.0 * sin(i * 0.031) + 4.0 * cos(j * 0.043)
 
 
-func _ground(lines: Array[Curve3D]) -> GroundTiles:
+func _ground(lines: Array[Curve3D], across: Vector2i = SIZE) -> GroundTiles:
 	var posts: PackedFloat32Array = []
-	for j: int in SIZE.y:
-		for i: int in SIZE.x:
+	for j: int in across.y:
+		for i: int in across.x:
 			posts.append(_high(i, j))
 	var ground := GroundTiles.new()
 	tree.root.add_child(ground)
-	ground.setup(Image.create_from_data(SIZE.x, SIZE.y, false, Image.FORMAT_RF, posts.to_byte_array()), Vector2(SIZE) * 0.5, lines)
+	ground.setup(posts, across.x, Vector2(across) * 0.5, lines)
 	return ground
 
 
@@ -78,4 +78,28 @@ func test_a_piece_a_frame() -> void:
 		ground.step([])
 		frames += 1
 	check(ground.is_finished(), "all of it comes by itself")
+	ground.free()
+
+
+## On a big map what is far from everybody waits until somebody goes there.
+func test_only_what_is_near_comes_by_itself() -> void:
+	var ground: GroundTiles = _ground([], Vector2i(3000, 400))
+	var here := Vector3(-1300, 0, 0)
+	for n: int in 200:
+		await tree.process_frame
+		ground.step([here])
+	var near: int = ground.get_child_count()
+	check(near > 20 and not ground.is_finished(), "%d pieces, finished %s" % [near, ground.is_finished()])
+	for n: int in 5:
+		await tree.process_frame
+		ground.step([here + Vector3(20, 0, 0)])
+	check(ground.get_child_count() == near, "nothing more comes while they stay")
+	var after: float = -INF
+	for child: Node3D in ground.get_children():
+		after = maxf(after, child.position.x)
+	check(after < here.x + 1000.0, "a piece at %.0f m came for nobody" % after)
+	for n: int in 200:
+		await tree.process_frame
+		ground.step([Vector3(1300, 0, 0)])
+	check(ground.get_child_count() > near + 20, "it comes where they go")
 	ground.free()

@@ -333,6 +333,10 @@ class MinimapOverlay extends Control:
 	const PART: int = 32 ## points of a route looked at together
 	var _route: Route
 	var _parts: Array = [] ## [Rect2, first point, last point] of each stretch of that route
+	var _flat: PackedVector2Array = [] ## that route seen from above
+	const RIM: int = 64 ## corners of the circle it is cut to
+	var _rim: PackedVector2Array = []
+	var _rim_for: Vector2 ## the diameter and radius that rim is for
 
 	func _init(p_hud: GuidanceHud) -> void:
 		hud = p_hud
@@ -344,6 +348,9 @@ class MinimapOverlay extends Control:
 			_route = route
 			_parts.clear()
 			var points: PackedVector3Array = route.points
+			_flat.resize(points.size())
+			for i: int in points.size():
+				_flat[i] = Vector2(points[i].x, points[i].z)
 			for first: int in range(0, points.size() - 1, PART):
 				var last: int = mini(first + PART, points.size() - 1)
 				var box := Rect2(points[first].x, points[first].z, 0.0, 0.0)
@@ -372,22 +379,11 @@ class MinimapOverlay extends Control:
 
 		# Route polyline clipped cleanly inside the round map.
 		if hud.guidance != null and hud.guidance.has_route():
-			var pts: PackedVector3Array = hud.guidance.route.points
-			if pts.size() >= 2:
-				var casing_w: float = 6.5 * hud._scale
-				var fill_w: float = 3.8 * hud._scale
-				var near: Array[Vector2i] = near_parts(hud.guidance.route, car_xz, hud.view_radius_m * 1.6)
-				for pass_i: int in 2:
-					var col: Color = ROUTE_CASING if pass_i == 0 else ROUTE_COLOR
-					var w: float = casing_w if pass_i == 0 else fill_w
-					for part: Vector2i in near:
-						var p0: Vector2 = GuidanceHud.world_to_minimap(Vector2(pts[part.x].x, pts[part.x].z), car_xz, fwd, d, hud.view_radius_m)
-						for i: int in range(part.x + 1, part.y + 1):
-							var p1: Vector2 = GuidanceHud.world_to_minimap(Vector2(pts[i].x, pts[i].z), car_xz, fwd, d, hud.view_radius_m)
-							var clipped: PackedVector2Array = _clip_seg(p0, p1, center, rad - 2.0)
-							if clipped.size() == 2:
-								draw_line(clipped[0], clipped[1], col, w, true)
-							p0 = p1
+			var lines: Array[PackedVector2Array] = lines_inside(hud.guidance.route, car_xz, fwd, d, hud.view_radius_m, rad - 2.0)
+			for line: PackedVector2Array in lines:
+				draw_polyline(line, ROUTE_CASING, 6.5 * hud._scale, true)
+			for line: PackedVector2Array in lines:
+				draw_polyline(line, ROUTE_COLOR, 3.8 * hud._scale, true)
 
 			# Intermediate stops (clamped to rim if beyond the circle).
 			for sp: Vector3 in hud.guidance.stops:
@@ -432,29 +428,30 @@ class MinimapOverlay extends Control:
 		poly.append(poly[0])
 		draw_polyline(poly, Color(0.05, 0.08, 0.11), 1.8 * hud._scale, true)
 
-	static func _clip_seg(a: Vector2, b: Vector2, center: Vector2, r: float) -> PackedVector2Array:
-		var da: Vector2 = a - center
-		var db: Vector2 = b - center
-		var r_sq: float = r * r
-		var a_in: bool = da.length_squared() <= r_sq
-		var b_in: bool = db.length_squared() <= r_sq
-		if a_in and b_in:
-			return PackedVector2Array([a, b])
-		var ab: Vector2 = b - a
-		var aq: float = ab.length_squared()
-		if aq < 0.0001:
-			return PackedVector2Array()
-		var bq: float = 2.0 * da.dot(ab)
-		var cq: float = da.length_squared() - r_sq
-		var disc: float = bq * bq - 4.0 * aq * cq
-		if disc < 0.0:
-			return PackedVector2Array()
-		var sqrt_d: float = sqrt(disc)
-		var t0: float = (-bq - sqrt_d) / (2.0 * aq)
-		var t1: float = (-bq + sqrt_d) / (2.0 * aq)
-		if t1 < 0.0 or t0 > 1.0:
-			return PackedVector2Array()
-		return PackedVector2Array([a + ab * clampf(t0, 0.0, 1.0), a + ab * clampf(t1, 0.0, 1.0)])
+	## What of a route shows in the round map, in its own pixels. The engine turns and cuts whole stretches at once:
+	## point by point in script it was one of the dearest things in the frame.
+	func lines_inside(route: Route, at: Vector2, fwd: Vector2, diameter: float, reach: float, radius: float) -> Array[PackedVector2Array]:
+		if not is_equal_approx(_rim_for.x, diameter) or not is_equal_approx(_rim_for.y, radius):
+			_rim_for = Vector2(diameter, radius)
+			_rim.clear()
+			for i: int in RIM:
+				_rim.append(Vector2.ONE * diameter * 0.5 + Vector2.from_angle(TAU * i / RIM) * radius)
+		var origin: Vector2 = GuidanceHud.world_to_minimap(Vector2.ZERO, at, fwd, diameter, reach)
+		var to_map := Transform2D(GuidanceHud.world_to_minimap(Vector2.RIGHT, at, fwd, diameter, reach) - origin,
+				GuidanceHud.world_to_minimap(Vector2.DOWN, at, fwd, diameter, reach) - origin, origin)
+		var stretches: Array[PackedVector2Array] = []
+		var ends: int = -1 # the last point of the stretch being gathered
+		for part: Vector2i in near_parts(route, at, reach * 1.6):
+			var points: PackedVector2Array = _flat.slice(part.x, part.y + 1)
+			if part.x == ends:
+				stretches[-1].append_array(points.slice(1))
+			else:
+				stretches.append(points)
+			ends = part.y
+		var lines: Array[PackedVector2Array] = []
+		for stretch: PackedVector2Array in stretches:
+			lines.append_array(Geometry2D.intersect_polyline_with_polygon(to_map * stretch, _rim))
+		return lines
 
 
 ## Crisp vector turn arrow for the next-turn card.
