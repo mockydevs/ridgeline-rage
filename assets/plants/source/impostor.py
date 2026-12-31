@@ -16,8 +16,20 @@ TILE = 256
 RENDER = TILE * 4
 AO_STRENGTH = 0.75  # the plant shader multiplies albedo by the same amount
 COLUMNS = 8
-ROWS = 8
+ROWS = 10
 ELEVATION = math.radians(18.0)
+
+
+# The tiles of the further crowns, which stand after the first 48 plants; later plants come after them.
+FIRST_SHAPE = 48
+SHAPES = 16
+
+
+def place(slot):
+    """The tile of the plant that stands there in the list; that of a further crown is negative, from -1 down."""
+    if slot < 0:
+        return FIRST_SHAPE - 1 - slot
+    return slot if slot < FIRST_SHAPE else slot + SHAPES
 
 
 def prepare(textures):
@@ -134,6 +146,7 @@ class Sheet:
         for _ in range(2):
             colour, cover = halve(colour), halve(cover)
         colour = colour / np.maximum(cover[:, :, None], 1e-6)
+        slot = place(slot)
         x, y = (slot % COLUMNS) * TILE, (slot // COLUMNS) * TILE
         self.image[y:y + TILE, x:x + TILE, :3] = bleed(colour, (cover > 0.01) * cover)
         # Thin foliage covers only part of a far texel; lift it so it survives the alpha cut.
@@ -144,7 +157,8 @@ class Sheet:
         inset = 0.5 / TILE
         column, row = slot % COLUMNS, slot // COLUMNS
         corners = [v(-half, top, 0), v(half, top, 0), v(-half, bottom, 0), v(half, bottom, 0)]
-        uvs = [((column + tu) / COLUMNS, (row + tv) / ROWS) for tu, tv in
+        # Both ways in eighths, whatever the rows: the shader reads from it which tile it is.
+        uvs = [((column + tu) / COLUMNS, (row + tv) / COLUMNS) for tu, tv in
                ((inset, inset), (1 - inset, inset), (inset, 1 - inset), (1 - inset, 1 - inset))]
         white = (0.0, 0.0, 0.0, 1.0)
         sheet = far.surface("far")

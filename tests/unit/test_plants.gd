@@ -159,6 +159,8 @@ func _mean_colour(mesh: Mesh) -> Color:
 		var strength: Variant = material.get_shader_parameter(&"occlusion_strength")
 		var occlusion: float = 0.75 if strength == null else float(strength)
 		var solid: bool = material.shader.resource_path.ends_with("plant_solid.gdshader")
+		# The far sheet's tiles are square: a mesh counts them in eighths both ways, as its shader does.
+		var tall: float = float(image.get_width()) / image.get_height() if material.shader.resource_path.ends_with("plant_billboard.gdshader") else 1.0
 		var arrays: Array = mesh.surface_get_arrays(surface)
 		var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 		var uvs: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
@@ -177,7 +179,7 @@ func _mean_colour(mesh: Mesh) -> Color:
 					v = 1.0 - v
 				var uv: Vector2 = uvs[a] + (uvs[b] - uvs[a]) * u + (uvs[c] - uvs[a]) * v
 				var texel: Color = image.get_pixel(int(fposmod(uv.x, 1.0) * image.get_width()),
-						int(fposmod(uv.y, 1.0) * image.get_height()))
+						int(fposmod(uv.y * tall, 1.0) * image.get_height()))
 				var opaque: float = 1.0 if solid else float(texel.a > 0.45)
 				var shade: float = lerpf(1.0, colours[a].a, occlusion)
 				total += Vector3(texel.r, texel.g, texel.b) * shade * opaque * area
@@ -187,7 +189,7 @@ func _mean_colour(mesh: Mesh) -> Color:
 
 
 func test_far_level_keeps_the_near_colour() -> void:
-	for kind: StringName in [&"acacia_b", &"leleshwa_a", &"grass_red_oat", &"bush_croton", &"tree_round_a"]:
+	for kind: StringName in [&"acacia_b", &"leleshwa_a", &"grass_red_oat", &"bush_croton", &"tree_round_a", &"coffee", &"cypress_hedge"]:
 		var meshes: Array[Mesh] = PlantLibrary.scene_info(kind)["meshes"]
 		var near: Color = _mean_colour(meshes[0])
 		var far: Color = _mean_colour(meshes[2])
@@ -318,3 +320,44 @@ func test_leaves_give_way_to_the_one_followed() -> void:
 	check(PlantField.shows == Vector4.ZERO, "nobody once the plants are gone")
 	camera.free()
 	rider.free()
+
+
+func test_farms_lie_in_rows_clear_of_the_road_and_the_low_ground() -> void:
+	var size: int = 256
+	var heights := PackedFloat32Array()
+	var cover := PackedByteArray()
+	var control := PackedInt32Array()
+	heights.resize(size * size)
+	control.resize(size * size)
+	cover.resize(size * size * 4)
+	cover.fill(255)
+	for i: int in size * size:
+		heights[i] = 100.0 if i % size < 200 else 60.0 # the ground drops in the east
+		cover[i * 4] = 0
+	var rules: Dictionary = {"seed": 5, "rock": {"surfaces": [], "slope_deg": [40, 60]},
+			"farms": {"field": [34, 21], "lane": 2.0, "slope_deg": 25, "above": 80, "crops": [
+				{"share": 0.5, "kinds": ["maize_a"], "tints": [[1, 1, 1]], "row": 1.65, "along": 2.4},
+				{"share": 0.3, "kinds": ["coffee"], "tints": [[1, 1, 1]], "row": 2.7, "along": 2.4}],
+				"edges": [{"share": 1.0, "kind": "cypress_hedge", "step": 2.4, "close": true}]}}
+	var road := PackedVector3Array([Vector3(-120, 100, 10), Vector3(120, 100, 30)])
+	var planting := MapPlanting.new()
+	planting.setup({"heights": heights, "cover": cover, "control": control, "surfaces": [], "rules": rules,
+			"lines": [{"points": road, "half": PackedFloat32Array([3.0, 3.0])}]})
+	var tile: MapPlanting._Tile = MapPlanting._Tile.new(planting, Rect2(-96, -96, 192, 192))
+	planting._farm_rows(tile)
+	var again: MapPlanting._Tile = MapPlanting._Tile.new(planting, Rect2(-96, -96, 192, 192))
+	planting._farm_rows(again)
+	check(tile.cells.hash() == again.cells.hash(), "the same fields every time")
+	var counts: Dictionary = {}
+	for cell: Vector2i in tile.cells:
+		for key: int in tile.cells[cell]:
+			var kind: StringName = planting.kind_name(key / 16)
+			for at: Transform3D in MapPlanting.transforms(PackedFloat32Array(tile.cells[cell][key])):
+				counts[kind] = counts.get(kind, 0) + 1
+				check(planting.clearance(at.origin.x, at.origin.z) >= 1.9, "%s clear of the road at %s" % [kind, at.origin])
+				check(at.origin.y > 80.0, "%s above the low ground" % kind)
+				if kind != &"cypress_hedge":
+					check(planting._in_crop(at.origin.x, at.origin.z), "weeds and bush keep out where %s stands" % kind)
+	check(counts.get(&"maize_a", 0) > 600, "maize: %s" % counts)
+	check(counts.get(&"coffee", 0) > 200, "coffee: %s" % counts)
+	check(counts.get(&"cypress_hedge", 0) > 100, "hedges: %s" % counts)
