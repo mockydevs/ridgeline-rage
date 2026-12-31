@@ -69,13 +69,14 @@ func test_the_light_is_on_at_night() -> void:
 	check(CityLandmarks._glass.get_shader_parameter(&"evening") == 0.0, "and dark by day")
 
 
-func test_kisumu_has_its_town_hall() -> void:
+func test_kisumu_has_its_own_landmarks() -> void:
 	var map := CityMap.new(&"kisumu")
 	_map.get_parent().remove_child(_map)
 	tree.root.add_child(map)
 	map.show_blocks()
-	check(map.landmark_buildings().size() == 1, "the plot drawn round the town hall does not hide it")
-	check(map.find_child("TownHall", true, false) != null, "and it is modelled")
+	check(map.landmark_buildings().size() == 3, "the plot drawn round the town hall does not hide it")
+	for known: String in ["TownHall", "BlueBelts", "RibbedDomes"]:
+		check(map.find_child(known, true, false) != null, "%s is modelled" % known)
 	tree.root.remove_child(map)
 	map.free()
 	tree.root.add_child(_map)

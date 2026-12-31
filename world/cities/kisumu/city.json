@@ -25,7 +25,9 @@
 	},
 	"osm": "kisumu.json",
 	"modelled": [
-		{"as": "town_hall", "at": [272, 460], "front": [0.72, -0.69]}
+		{"as": "town_hall", "at": [272, 460], "front": [0.72, -0.69]},
+		{"as": "blue_belts", "at": [12, -44]},
+		{"as": "ribbed_domes", "at": [28.8, -135.4]}
 	],
 	"landmarks": [
 		{"id": "clock_tower", "at": [-45.3, -23.3], "height": 10, "note": "On the island of a roundabout on the main street; unveiled in 1938. Height from press reports."}

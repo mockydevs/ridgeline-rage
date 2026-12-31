@@ -17,7 +17,7 @@ func test_kisumu_shop_fronts() -> void:
 	check(kit.count >= 10 and kit.bays_built >= 40, "both street sections have shop fronts")
 	check(kit.count==kit.parapets.size(), "every removed wall is replaced")
 	check(kit.count>450,"shops across Kisumu")
-	check(kit.towers.size()==4,"four tall blocks by the roundabout")
+	check(kit.towers.size()==3 and map.find_child("BlueBelts",true,false)!=null,"three tall blocks and the real office by the roundabout")
 	check(kit.has_node("DistantFronts"),"far walls close every opening")
 	var cells: Dictionary = {}
 	for key: String in kit.batches:
