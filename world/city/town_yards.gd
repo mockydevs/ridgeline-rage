@@ -67,12 +67,13 @@ func setup(map: CityMap) -> void:
 	for tool: SurfaceTool in [sheets, stone, boards]:
 		tool.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var named: Dictionary = TownServices.houses(map)
+	var modelled: Dictionary = map.landmark_buildings()
 	for index: int in _houses.size():
 		_random.seed = int(_houses[index]["seed"]) * 7919 + index
 		var kind: String = _houses[index]["kind"]
 		if named.has(index) and kind not in YARD_KINDS:
 			continue # a hospital or a bank is no market shop
-		if map.is_tower(index):
+		if map.is_tower(index) or modelled.has(index):
 			continue
 		if kind == "shops" or kind == "kiosk":
 			_shop(sheets, stone, boards, index)

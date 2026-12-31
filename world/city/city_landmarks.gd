@@ -12,6 +12,7 @@ const MODELS: Dictionary[String, String] = {
 	"mosque": "_mosque", "round_tower": "_round_tower", "assembly": "_assembly", "clock_tower": "_clock_tower",
 	"bronze_tower": "_bronze_tower", "tan_tower": "_tan_tower",
 	"stone_gables": "_stone_gables", "platform_roof": "_platform_roof", "town_hall": "_town_hall",
+	"blue_belts": "_blue_belts", "ribbed_domes": "_ribbed_domes",
 }
 
 const OPEN: Array[String] = ["platform_roof"] ## one can walk in under these
@@ -85,8 +86,15 @@ static func _draw(map: CityMap, index: int, entry: Dictionary) -> Array:
 	ring = LandmarkParts.turned_right(ring)
 	var parts := LandmarkParts.new()
 	var tall: float = CityTowers.height_of(building)
+	entry = entry.duplicate()
+	if not entry.has("front"):
+		var street: Vector2 = Vector2.ZERO
+		for hand: int in 2:
+			var corner: Array = building["shape"][(front + hand) % ring.size()]
+			street += Vector2(corner[0], corner[1]) * 0.5
+		street -= middle
+		entry["front"] = [street.x, street.y]
 	if OPEN.has(entry["as"]):
-		entry = entry.duplicate()
 		entry["ground"] = func(at: Vector2) -> float: return map.ground_at(at + middle) - foot
 	else:
 		parts.wall(ring, low - foot - 0.5, 0.0, Color(0.55, 0.53, 0.49))
@@ -724,3 +732,141 @@ static func _town_hall(parts: LandmarkParts, ring: PackedVector2Array, _tall: fl
 		parts.slab(LandmarkParts.block(face + out * (1.5 - n * 0.4), u, 3.6, 0.5 - n * 0.1), 0.0, 0.14 * (n + 1), Color(0.55, 0.53, 0.49))
 	ParkMesh.post(parts.stone, LandmarkParts.up(middle - out * 1.0, top), 6.0, 0.07, 0.04, 6, Color(0.75, 0.75, 0.75))
 	parts.roof(ring, wing + 0.46, Color(0.50, 0.49, 0.46))
+
+
+## Pale walls with a belt of blue glass round every storey, stepping up and down along the way, and its cut corners all
+## of dark glass from the pavement to the roof.
+static func _blue_belts(parts: LandmarkParts, ring: PackedVector2Array, tall: float, _entry: Dictionary, _at: Vector2) -> void:
+	var pale := Color(0.74, 0.77, 0.78)
+	var shops: float = 4.4
+	var floors: int = maxi(roundi((tall - shops - 1.2) / 3.4), 1)
+	var storey: float = (tall - shops - 1.2) / floors
+	for i: int in ring.size():
+		var a: Vector2 = ring[i]
+		var b: Vector2 = ring[(i + 1) % ring.size()]
+		var long: float = a.distance_to(b)
+		var way: Vector2 = (b - a) / long
+		var out: Vector2 = LandmarkParts.out_of(ring, i)
+		if long < 12.0:
+			parts.panes(ring, 0.0, tall + 0.6, storey, 1.5, Color(0.018, 0.028, 0.045), [i])
+			for hand: Vector2 in [a + way * 0.35, b - way * 0.35]:
+				parts.fin(hand, way, out, 0.0, tall + 0.9, 0.7, 0.35, pale)
+			continue
+		parts.wall(ring, shops, tall, pale, [i])
+		parts.panes(ring, 0.0, shops, shops, 3.0, DARK, [i])
+		parts.fins(ring, 0.0, shops, 6.0, 0.7, 0.3, pale, [i])
+		for n: int in floors:
+			# Where the belt is up, along the wall: it steps at other places in every other storey.
+			var from: float = 0.30 if n % 2 == 0 else 0.52
+			var steps: Array[Vector2] = [Vector2(1.6, 0.0), Vector2(long * from - 0.6, 0.0), Vector2(long * from + 0.6, 0.75),
+					Vector2(long * (from + 0.2) - 0.6, 0.75), Vector2(long * (from + 0.2) + 0.6, 0.0), Vector2(long - 1.6, 0.0)]
+			var low: float = shops + n * storey + 0.95
+			for k: int in steps.size() - 1:
+				var left: Vector2 = a + way * steps[k].x + out * 0.05
+				var right: Vector2 = a + way * steps[k + 1].x + out * 0.05
+				parts.pane([LandmarkParts.up(left, low + steps[k].y), LandmarkParts.up(right, low + steps[k + 1].y),
+						LandmarkParts.up(right, low + steps[k + 1].y + 1.45), LandmarkParts.up(left, low + steps[k].y + 1.45)], LandmarkParts.up(out, 0.0),
+						[Vector2(steps[k].x / 1.6 + i * 31.0, n), Vector2(steps[k + 1].x / 1.6 + i * 31.0, n), Vector2(steps[k + 1].x / 1.6 + i * 31.0, n + 1), Vector2(steps[k].x / 1.6 + i * 31.0, n + 1)], BLUE)
+	parts.slab(LandmarkParts.grown(ring, 0.9), shops - 0.25, shops + 0.15, pale)
+	parts.bands(ring, tall - 0.3, tall - 0.2, 0.1, 0.3, 0.2, pale.lightened(0.1))
+	parts.roof(ring, tall - 0.5, Color(0.50, 0.50, 0.48))
+
+
+## A white temple of two storeys: round-headed windows, a skirt of red tiles under a scalloped parapet, a broad ribbed
+## dome over the hall and a small one on the turret at each corner.
+static func _ribbed_domes(parts: LandmarkParts, ring: PackedVector2Array, _tall: float, entry: Dictionary, _at: Vector2) -> void:
+	var white := Color(0.90, 0.90, 0.88)
+	var cream := Color(0.82, 0.79, 0.70)
+	var tiles := Color(0.55, 0.23, 0.13)
+	var eave: float = 7.2
+	var top: float = 8.9
+	parts.wall(ring, 0.0, eave, white)
+	parts.bands(ring, 3.6, 3.7, 0.1, 0.35, 0.18, white.darkened(0.06))
+	var hall: PackedVector2Array = LandmarkParts.grown(ring, -2.2)
+	var rim: PackedVector2Array = LandmarkParts.grown(ring, 0.55)
+	var front: int = _facing(ring, Vector2(entry["front"][0], entry["front"][1]))
+	for i: int in ring.size():
+		var next: int = (i + 1) % ring.size()
+		var out: Vector2 = LandmarkParts.out_of(ring, i)
+		var way: Vector2 = (ring[next] - ring[i]).normalized()
+		var slope: Vector3 = (LandmarkParts.up(out, 0.0) + Vector3.UP * 1.6).normalized()
+		ParkMesh.quad(parts.stone, LandmarkParts.up(rim[i], eave - 0.1), LandmarkParts.up(rim[next], eave - 0.1), LandmarkParts.up(hall[next], top), LandmarkParts.up(hall[i], top), slope, tiles)
+		ParkMesh.quad(parts.stone, LandmarkParts.up(rim[i], eave - 0.12), LandmarkParts.up(rim[next], eave - 0.12), LandmarkParts.up(ring[next], eave - 0.12), LandmarkParts.up(ring[i], eave - 0.12), Vector3.DOWN, white)
+		for n: int in 6:
+			var part: float = n / 6.0
+			ParkMesh.beam(parts.stone, LandmarkParts.up(rim[i].lerp(hall[i], part), lerpf(eave - 0.08, top, part)), LandmarkParts.up(rim[next].lerp(hall[next], part), lerpf(eave - 0.08, top, part)), 0.09, tiles.darkened(0.25))
+		var long: float = ring[i].distance_to(ring[next]) - 5.0
+		var many: int = maxi(roundi(long / 2.9), 1)
+		for n: int in many:
+			var at: Vector2 = ring[i] + way * (2.5 + long * (n + 0.5) / many)
+			if i != front or absf(n + 0.5 - many * 0.5) > 0.6:
+				_window(parts, at, way, out, 1.0, 1.5, 1.7, white)
+			_round_head(parts, at + out * 0.03, way, out, 4.2, 1.0, 2.55, white.darkened(0.12))
+			_round_head(parts, at + out * 0.06, way, out, 4.3, 0.86, 2.3, Color(0.05, 0.11, 0.24))
+			ParkMesh.beam(parts.stone, LandmarkParts.up(at + out * 0.09, 4.3), LandmarkParts.up(at + out * 0.09, 6.6), 0.07, white)
+			ParkMesh.beam(parts.stone, LandmarkParts.up(at - way * 0.86 + out * 0.09, 5.7), LandmarkParts.up(at + way * 0.86 + out * 0.09, 5.7), 0.07, white)
+		if i == front:
+			var door: Vector2 = ring[i].lerp(ring[next], 0.5)
+			_round_head(parts, door + out * 0.07, way, out, 0.0, 1.9, 3.5, cream)
+			_round_head(parts, door + out * 0.10, way, out, 0.0, 1.5, 3.1, Color(0.16, 0.09, 0.05))
+			for n: int in 3:
+				parts.slab(LandmarkParts.block(door + out * (1.2 - n * 0.35), way, 2.8, 0.5), 0.0, 0.13 * (n + 1), Color(0.60, 0.58, 0.54))
+		# The parapet, and its row of small round heads.
+		var wall_long: float = hall[i].distance_to(hall[next])
+		var heads: int = roundi(wall_long / 0.62)
+		for n: int in heads:
+			for hand: float in [1.0, -1.0]:
+				_round_head(parts, hall[i].lerp(hall[next], (n + 0.5) / heads) + out * 0.02 * hand, way, out * hand, top + 0.45, wall_long / heads * 0.5, 0.5, white)
+	parts.wall(hall, top - 0.1, top + 0.5, white)
+	parts.roof(hall, top + 0.2, Color(0.62, 0.61, 0.58))
+	var broad: float = INF
+	for i: int in ring.size():
+		broad = minf(broad, absf(hall[i].dot(LandmarkParts.out_of(ring, i))))
+	parts.lathe(Vector2.ZERO, [Vector2(broad * 0.92, top), Vector2(broad * 0.92, top + 0.9)], 32, white)
+	_ribbed(parts, Vector2.ZERO, top + 0.9, broad * 0.9, 24, cream)
+	for i: int in ring.size():
+		var foot: Vector2 = ring[i] * 0.97
+		# Down into the ground, which may slope away here.
+		parts.lathe(foot, [Vector2(1.45, -1.6), Vector2(1.45, 9.4)], 20, white)
+		parts.lathe(foot, [Vector2(1.4, 9.35), Vector2(1.95, 9.4), Vector2(1.95, 9.65), Vector2(0.0, 9.7)], 20, white)
+		parts.lathe(foot, [Vector2(1.0, 9.65), Vector2(1.0, 10.05)], 20, cream)
+		_ribbed(parts, foot, 10.05, 1.15, 12, cream)
+
+
+## A dome of rounded ribs that narrows at its foot and runs out into a point, with rings of brass on top.
+static func _ribbed(parts: LandmarkParts, centre: Vector2, foot: float, radius: float, ribs: int, colour: Color) -> void:
+	var line: Array[Vector2] = []
+	for n: int in 11:
+		var angle: float = lerpf(-0.30, PI * 0.5 - 0.16, n / 10.0)
+		line.append(Vector2(cos(angle), 0.30 + sin(angle)) * radius)
+	line.append(Vector2(0.05, 1.42) * radius)
+	var sides: int = ribs * 4
+	for n: int in sides:
+		var ends: Array[Vector2] = []
+		for k: int in 2:
+			ends.append(Vector2.from_angle(TAU * (n + k) / sides) * (0.955 + 0.045 * sin(PI * ((n + k) % 4) / 4.0)))
+		var out: Vector2 = ends[0] + ends[1]
+		# The side of a rib is seen by its shade.
+		var turn: Vector2 = Vector2(ends[1].y - ends[0].y, ends[0].x - ends[1].x).normalized()
+		out = turn if turn.dot(out) > 0.0 else -turn
+		for k: int in line.size() - 1:
+			var low: Vector2 = line[k]
+			var high: Vector2 = line[k + 1]
+			ParkMesh.quad(parts.stone, LandmarkParts.up(centre + ends[0] * low.x, foot + low.y), LandmarkParts.up(centre + ends[1] * low.x, foot + low.y), LandmarkParts.up(centre + ends[1] * high.x, foot + high.y), LandmarkParts.up(centre + ends[0] * high.x, foot + high.y),
+					LandmarkParts.up(out * (high.y - low.y), low.x - high.x), colour)
+	var brass := Color(0.45, 0.38, 0.22)
+	var tip: float = foot + radius * 1.38
+	var size: float = 0.16 + radius * 0.02
+	ParkMesh.post(parts.stone, LandmarkParts.up(centre, tip), size * 9.0, size * 0.3, size * 0.1, 6, brass)
+	for n: int in 4:
+		parts.lathe(centre, [Vector2(0.0, tip + size * (1.0 + n * 1.5)), Vector2(size * (1.0 - n * 0.17), tip + size * (1.5 + n * 1.5)), Vector2(0.0, tip + size * (2.0 + n * 1.5))], 8, brass)
+
+
+## An opening with a round head as a flat shape on a wall, `high` metres over `foot` at its top.
+static func _round_head(parts: LandmarkParts, at: Vector2, way: Vector2, out: Vector2, foot: float, half: float, high: float, colour: Color) -> void:
+	var spring: float = maxf(high - half, 0.0)
+	var line := PackedVector2Array([Vector2(-half, 0.0), Vector2(half, 0.0)])
+	for n: int in 9:
+		line.append(Vector2(cos(PI * n / 8.0) * half, spring + sin(PI * n / 8.0) * (high - spring)))
+	for n: int in range(1, line.size() - 1):
+		ParkMesh.triangle(parts.stone, LandmarkParts.up(at + way * line[0].x, foot + line[0].y), LandmarkParts.up(at + way * line[n].x, foot + line[n].y), LandmarkParts.up(at + way * line[n + 1].x, foot + line[n + 1].y), LandmarkParts.up(out, 0.0), colour)

@@ -340,9 +340,10 @@ func layout(map: CityMap, yards: TownYards) -> void:
 	towers.clear()
 	var all: Array = map.buildings()
 	var fitted: Dictionary = {}
+	var modelled := map.landmark_buildings()
 	for index in all.size():
 		var building: Dictionary = all[index]
-		if int(building.floors)<4:
+		if int(building.floors)<4 or modelled.has(index):
 			continue
 		var centre := Vector2.ZERO
 		for p: Array in building.shape:
