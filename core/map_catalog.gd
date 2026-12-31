@@ -86,7 +86,7 @@ static func every() -> Array[Info]:
 		_add_place(THIKA_KARATINA, "Thika road to Karatina", 6144.0, true, false, 2048.0)
 		_maps.append(Info.new(TEST_PARK, "Test park", 256.0, false, func() -> Node3D: return TestPark.new()))
 		_add_city(NAIROBI, "Nairobi city centre", true)
-		_add_city(MOMBASA_CITY, "Mombasa city centre")
+		_add_city(MOMBASA_CITY, "Mombasa city centre", true)
 		_add_city(KISUMU, "Kisumu")
 		_add_city(MBITA, "Mbita and Rusinga")
 		_add_city(HOMA_BAY, "Homa Bay")

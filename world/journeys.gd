@@ -7,6 +7,7 @@ extends RefCounted
 const WARN: float = 260.0 ## m before the end of the road at which the journey is announced
 const REACH: float = 110.0 ## m to either side of the road's end that still count as leaving by it
 const EDGE: float = 45.0 ## m inside the map's edge: well before the sessions turn anybody round
+const PAST: float = 40.0 ## m beyond an end inside a map up to which one still leaves there
 const INWARD: float = 150.0 ## m along the road from its end, where one arrives
 const LANE: float = 1.9 ## m left of the middle: Kenya drives on the left
 const FOOT: float = 230.0 ## m of height below which somebody at Mai Mahiu is at the foot of the escarpment
@@ -102,6 +103,11 @@ const WAYS: Dictionary = {
 		"road": "The highway to Mombasa", "km": 45},
 	&"mariakani_north": {"from": &"mombasa", "end": Vector2(1.5, -6142.0), "to": &"voi_taru", "by": &"taru_south",
 		"road": "The highway to Nairobi", "km": 45},
+	# inside: the way leaves in the middle of its map, where the island begins; the city itself has a map of its own.
+	&"mombasa_island": {"from": &"mombasa", "end": Vector2(860.6, 2721.0), "inside": true, "in": [Vector2(815.0, 2578.1), Vector2(808.9, 2559.0)], "to": &"mombasa_city", "by": &"mombasa_city_north",
+		"road": "Jomo Kenyatta Avenue to the middle of Mombasa", "km": 1},
+	&"mombasa_city_north": {"from": &"mombasa_city", "end": Vector2(-641.0, -1024.0), "in": [Vector2(-577.3, -944.2), Vector2(-535.3, -884.0)], "to": &"mombasa", "by": &"mombasa_island",
+		"road": "Jomo Kenyatta Avenue to the highway and Nairobi", "km": 1},
 	&"nairobi_park_ngong": {"from": &"nairobi_park", "end": Vector2(2047.0, -596.0), "inward": 70.0, "led": true, "to": &"ngong_hills", "by": &"ngong_east",
 		"road": "The road to the Ngong Hills and Magadi", "km": 30},
 	&"ngong_east": {"from": &"ngong_hills", "end": Vector2(2045.4, -314.2), "to": &"nairobi_park", "by": &"nairobi_park_ngong",
@@ -131,6 +137,7 @@ const TITLES: Dictionary = {&"mai_mahiu": "Mai Mahiu", &"mai_mahiu_town": "Mai M
 	&"salgaa": "Salgaa",
 	&"meru_nithi": "Meru and Nithi Bridge",
 	&"mombasa": "Mariakani and Mombasa",
+	&"mombasa_city": "Mombasa city centre",
 	&"ngong_hills": "Ngong Hills",
 	&"magadi": "Lake Magadi",
 	&"kericho": "Kericho",
@@ -150,6 +157,7 @@ const WHERE: Dictionary = {&"mai_mahiu": Vector2(36.62, -0.985), &"mai_mahiu_tow
 	&"salgaa": Vector2(35.85, -0.205),
 	&"meru_nithi": Vector2(37.655, -0.12),
 	&"mombasa": Vector2(39.6, -4.02),
+	&"mombasa_city": Vector2(39.6715, -4.061),
 	&"ngong_hills": Vector2(36.64, -1.41),
 	&"magadi": Vector2(36.28, -1.88),
 	&"kericho": Vector2(35.28, -0.37),
@@ -160,7 +168,7 @@ const WHERE: Dictionary = {&"mai_mahiu": Vector2(36.62, -0.985), &"mai_mahiu_tow
 ## Places still being made: shown on the map of the country, but nobody can go there yet.
 const COMING: Dictionary = {"Karura": Vector2(36.83, -1.24)}
 ## Where a journey to a place ends, x and z on its map; elsewhere at the start of its trail.
-const GOALS: Dictionary = {&"nairobi": Vector2(-6.6, -167.4), &"nakuru": Vector2(-1295.5, 4300.5), &"thika_karatina": Vector2(-232.7, 4700.6), &"magadi": Vector2(-934.7, 1148.8), &"mombasa": Vector2(571.8, 4800.8), &"meru_nithi": Vector2(-4.5, -1650.2), &"salgaa": Vector2(-76.3, -419.0), &"athi_river": Vector2(46.1, -898.7), &"voi_taru": Vector2(-659.0, -5350.0), &"kibwezi_tsavo": Vector2(-277.0, 4980.0), &"salama_emali": Vector2(560.0, 4300.0), &"mai_mahiu_town": Vector2(1200.0, -190.0), &"longonot": Vector2(-1010.0, -690.0), &"naivasha": Vector2(-1130.0, -760.0)}
+const GOALS: Dictionary = {&"nairobi": Vector2(-6.6, -167.4), &"nakuru": Vector2(-1295.5, 4300.5), &"thika_karatina": Vector2(-232.7, 4700.6), &"magadi": Vector2(-934.7, 1148.8), &"mombasa": Vector2(612.4, 2013.9), &"mombasa_city": Vector2(-530.0, 65.6), &"meru_nithi": Vector2(-4.5, -1650.2), &"salgaa": Vector2(-76.3, -419.0), &"athi_river": Vector2(46.1, -898.7), &"voi_taru": Vector2(-659.0, -5350.0), &"kibwezi_tsavo": Vector2(-277.0, 4980.0), &"salama_emali": Vector2(560.0, 4300.0), &"mai_mahiu_town": Vector2(1200.0, -190.0), &"longonot": Vector2(-1010.0, -690.0), &"naivasha": Vector2(-1130.0, -760.0)}
 const HARBOUR: StringName = &"kisumu" ## where the boats to the places without a road leave
 
 
@@ -256,6 +264,8 @@ static func ahead(place: StringName, at: Vector3, velocity: Vector3) -> StringNa
 		if WAYS[way]["from"] != place or WAYS[way].has("led"):
 			continue
 		var end: Vector2 = WAYS[way]["end"]
+		if WAYS[way].has("inside") and (flat - end).dot(outward(end)) > PAST:
+			continue
 		if flat.distance_to(end) < least and going.dot(outward(end)) > 1.5:
 			least = flat.distance_to(end)
 			best = way
@@ -267,6 +277,9 @@ static func leaves(way: StringName, at: Vector3, half_size: Vector2) -> bool:
 	var end: Vector2 = WAYS[way]["end"]
 	var out: Vector2 = outward(end)
 	var flat := Vector2(at.x, at.z)
+	if WAYS[way].has("inside"):
+		var past: float = (flat - end).dot(out)
+		return past > -EDGE and past < PAST and absf((flat - end).dot(out.orthogonal())) < REACH * 0.5
 	return flat.dot(out) > absf(half_size.dot(out)) - EDGE and absf((flat - end).dot(out.orthogonal())) < REACH
 
 
