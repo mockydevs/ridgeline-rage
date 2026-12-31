@@ -147,6 +147,11 @@ func wish() -> Vector3:
 		round.y = 0.0
 		if round.length() > 0.5:
 			return round.normalized() * HURRIES
+		# There may be one more corner.
+		var fallen: Vector3 = down.person.global_position
+		_by = helper.way_round(fallen)
+		if _by != Vector3.INF and _by.distance_to(fallen) > 0.3:
+			return (_by - person.global_position).normalized() * HURRIES
 		_by = Vector3.INF
 		_choose_side()
 	var way: Vector3 = _place() - person.global_position

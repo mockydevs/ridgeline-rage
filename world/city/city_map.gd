@@ -282,6 +282,11 @@ func streets() -> Array:
 	return _info["streets"]
 
 
+## The railway tracks, each a line of [x, z].
+func rails() -> Array:
+	return _info["rails"]
+
+
 ## {shape: ring of [x, z], floors, known (floors are from the map), kind, seed 0 to 65535}.
 func buildings() -> Array:
 	return _info["buildings"]

@@ -17,6 +17,7 @@ const LATE: float = 60.0 ## s after which they get out wherever they are
 const FAR: float = 140.0 ## m from the place at which that is still any use
 const TRIES: int = 40
 const LOOKS_AT: int = 10 ## ways compared for a chase
+const STRAYS: float = 5.0 ## m from the vehicle at which its view cannot be believed
 const BLINK: float = 0.42 ## s for both sides to have flashed
 const RED := Color(1.0, 0.08, 0.05)
 const BLUE := Color(0.12, 0.25, 1.0)
@@ -570,7 +571,9 @@ func _follow() -> void:
 	var view: VehicleView = vehicle.view as VehicleView
 	if view != _painted:
 		_paint(view)
-	global_transform = view._sprung.global_transform if view != null and view.is_inside_tree() else Transform3D(vehicle.basis, vehicle.position)
+	# Without a camera nobody moves the view along: then it is still where it was made.
+	var drawn: bool = view != null and view.is_inside_tree() and view._sprung.global_position.distance_to(vehicle.position) < STRAYS
+	global_transform = view._sprung.global_transform if drawn else Transform3D(vehicle.basis, vehicle.position)
 
 
 ## Our paint on the body that is ours now, and its own again on the one that was: views go from hand to hand.

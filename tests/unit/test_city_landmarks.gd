@@ -1,5 +1,5 @@
 extends TestCase
-## The landmarks of Nairobi stand on the footprints of the real buildings, at their height, in place of the plain ones.
+## The landmarks of Nairobi and Kisumu stand on the footprints of the real buildings, at their height, in place of the plain ones.
 
 static var _map: CityMap
 
@@ -19,7 +19,7 @@ func test_every_landmark_stands_where_the_real_one_does() -> void:
 	var marks: Node = map.find_child("Landmarks", true, false)
 	check(marks != null, "Nairobi has landmarks")
 	var found: Dictionary = map.landmark_buildings()
-	check(found.size() == 15, "each entry of city.json lies in a building of its own")
+	check(found.size() == 18, "each entry of city.json lies in a building of its own")
 	check(marks.get_child_count() == found.size(), "one model each")
 	var models: Array[Node] = marks.get_children()
 	for n: int in models.size():
@@ -31,7 +31,7 @@ func test_every_landmark_stands_where_the_real_one_does() -> void:
 			footprint = footprint.expand(Vector2(corner[0], corner[1]))
 		var stands := Rect2(box.position.x, box.position.z, box.size.x, box.size.z)
 		check(footprint.grow(3.5).encloses(stands), "%s keeps to its outline: %s in %s" % [model.name, stands, footprint])
-		check(box.end.y - model.position.y >= 10.0, "%s has walls" % model.name)
+		check(box.end.y - model.position.y >= 5.0, "%s has walls" % model.name)
 		var tris: int = 0
 		for surface: int in model.mesh.get_surface_count():
 			tris += model.mesh.surface_get_array_len(surface) / 3
@@ -55,7 +55,8 @@ func test_no_plain_tower_hides_in_a_landmark_and_none_is_hollow() -> void:
 		var out: Vector2 = LandmarkParts.out_of(LandmarkParts.turned_right(ring.duplicate()), 0)
 		if not Geometry2D.is_point_in_polygon(a - out * 0.3, ring):
 			out = -out
-		var level: float = map.ground_at(a) + 2.0
+		# One walks in under the roof of a platform, over its edge.
+		var level: float = map.ground_at(a) + (0.25 if CityLandmarks.OPEN.has(map.landmark_buildings()[index]["as"]) else 2.0)
 		var ray := PhysicsRayQueryParameters3D.create(Vector3(a.x + out.x * 3.0, level, a.y + out.y * 3.0), Vector3(a.x - out.x * 3.0, level, a.y - out.y * 3.0), 1)
 		check(not map.get_world_3d().direct_space_state.intersect_ray(ray).is_empty(), "one cannot walk into landmark %d" % index)
 
@@ -66,3 +67,15 @@ func test_the_light_is_on_at_night() -> void:
 	check(CityLandmarks._glass.get_shader_parameter(&"evening") == 0.5, "rooms are lit")
 	map.light_windows(0.0)
 	check(CityLandmarks._glass.get_shader_parameter(&"evening") == 0.0, "and dark by day")
+
+
+func test_kisumu_has_its_town_hall() -> void:
+	var map := CityMap.new(&"kisumu")
+	_map.get_parent().remove_child(_map)
+	tree.root.add_child(map)
+	map.show_blocks()
+	check(map.landmark_buildings().size() == 1, "the plot drawn round the town hall does not hide it")
+	check(map.find_child("TownHall", true, false) != null, "and it is modelled")
+	tree.root.remove_child(map)
+	map.free()
+	tree.root.add_child(_map)

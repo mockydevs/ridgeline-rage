@@ -23,6 +23,7 @@ const APART: float = 1.2 ## m
 const BEGINS: float = 2.6 ## m from which the work is begun
 const TREATS: float = 2.4 ## m within which the player can ask them
 const DOORS: float = 0.8 ## s from one who gets out to the next
+const HOLDS_DOOR: float = 3.0 ## s longer at most that the next one waits for a free place to step on
 const GIVES_UP: float = 25.0 ## s on the way to somebody they cannot reach
 const HEARD: float = 20.0 ## m from which the player hears what they say
 const SAFE: float = 45.0 ## s that they wait for a fight to end
@@ -249,6 +250,9 @@ func _get_out(delta: float) -> void:
 		if _waits > SAFE:
 			stand_down()
 		return
+	var door: Vector3 = car.doors()[_aboard - 1]
+	if _steps_out > -HOLDS_DOOR and crew.any(func(other: Medic) -> bool: return other.out and Errand.flat(other.person.global_position, door) < APART):
+		return # the first one is still walking past
 	_steps_out = DOORS
 	_aboard -= 1
 	while crew.size() < LOOKS.size():

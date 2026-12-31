@@ -11,7 +11,10 @@ const MODELS: Dictionary[String, String] = {
 	"cross_church": "_cross_church", "bell_slabs": "_bell_slabs", "bell_tower": "_bell_tower", "blue_crown": "_blue_crown", "columns": "_columns",
 	"mosque": "_mosque", "round_tower": "_round_tower", "assembly": "_assembly", "clock_tower": "_clock_tower",
 	"bronze_tower": "_bronze_tower", "tan_tower": "_tan_tower",
+	"stone_gables": "_stone_gables", "platform_roof": "_platform_roof", "town_hall": "_town_hall",
 }
+
+const OPEN: Array[String] = ["platform_roof"] ## one can walk in under these
 
 static var _glass: ShaderMaterial
 static var _lit: float = 0.0
@@ -82,8 +85,12 @@ static func _draw(map: CityMap, index: int, entry: Dictionary) -> Array:
 	ring = LandmarkParts.turned_right(ring)
 	var parts := LandmarkParts.new()
 	var tall: float = CityTowers.height_of(building)
-	parts.wall(ring, low - foot - 0.5, 0.0, Color(0.55, 0.53, 0.49))
-	parts.solid(ring, low - foot - 0.5, minf(tall, 24.0))
+	if OPEN.has(entry["as"]):
+		entry = entry.duplicate()
+		entry["ground"] = func(at: Vector2) -> float: return map.ground_at(at + middle) - foot
+	else:
+		parts.wall(ring, low - foot - 0.5, 0.0, Color(0.55, 0.53, 0.49))
+		parts.solid(ring, low - foot - 0.5, minf(tall, 24.0))
 	Callable(CityLandmarks, MODELS[entry["as"]]).call(parts, ring, tall, entry, middle)
 	return [parts, Vector3(middle.x, foot, middle.y), entry["as"], ring]
 
@@ -496,7 +503,6 @@ static func _clocks(tower: MeshInstance3D, ring: PackedVector2Array) -> void:
 		var face := MeshInstance3D.new()
 		face.mesh = round_one
 		face.material_override = look
-		face.scale = Vector3.ONE * 4.4
 		var middle: Vector2 = ring[i].lerp(ring[(i + 1) % ring.size()], 0.5)
 		face.transform = Transform3D(Basis.looking_at(-out).scaled(Vector3.ONE * 4.4), LandmarkParts.up(middle, 35.5) + out * 0.25)
 		tower.add_child(face)
@@ -529,3 +535,192 @@ static func _tan_tower(parts: LandmarkParts, ring: PackedVector2Array, tall: flo
 		parts.fin(shaft[i] + way * 1.2, way, LandmarkParts.out_of(shaft, i), base + 1.4, tall, 2.4, 1.0, tan_one)
 		parts.fin(shaft[(i + 1) % shaft.size()] - way * 1.2, way, LandmarkParts.out_of(shaft, i), base + 1.4, tall, 2.4, 1.0, tan_one)
 	parts.slab(LandmarkParts.grown(shaft, 0.8), tall - 5.0, tall, tan_one)
+
+
+## The edge that faces `way` most, the longest first.
+static func _facing(ring: PackedVector2Array, way: Vector2) -> int:
+	var best: int = 0
+	var most: float = -INF
+	for i: int in ring.size():
+		var much: float = LandmarkParts.out_of(ring, i).dot(way) * ring[i].distance_to(ring[(i + 1) % ring.size()])
+		if much > most:
+			most = much
+			best = i
+	return best
+
+
+## A pointed doorway: dark within, a rim of dressed stone.
+static func _pointed(parts: LandmarkParts, at: Vector2, way: Vector2, out: Vector2, wide: float, high: float, stone: Color) -> void:
+	var line: Array[Vector2] = [Vector2(-0.5, 0.0), Vector2(-0.5, 0.62), Vector2(-0.44, 0.78), Vector2(-0.27, 0.91), Vector2(0.0, 1.0), Vector2(0.27, 0.91), Vector2(0.44, 0.78), Vector2(0.5, 0.62), Vector2(0.5, 0.0)]
+	var side := LandmarkParts.up(out, 0.0)
+	for n: int in line.size() - 1:
+		var a: Vector2 = line[n] * Vector2(wide, high)
+		var b: Vector2 = line[n + 1] * Vector2(wide, high)
+		var more := Vector2((wide + 0.8) / wide, (high + 0.4) / high)
+		ParkMesh.triangle(parts.stone, LandmarkParts.up(at + out * 0.05, 0.0), LandmarkParts.up(at + way * a.x + out * 0.05, a.y), LandmarkParts.up(at + way * b.x + out * 0.05, b.y), side, Color(0.05, 0.045, 0.04))
+		ParkMesh.quad(parts.stone, LandmarkParts.up(at + way * a.x + out * 0.14, a.y), LandmarkParts.up(at + way * b.x + out * 0.14, b.y), LandmarkParts.up(at + way * b.x * more.x + out * 0.14, b.y * more.y), LandmarkParts.up(at + way * a.x * more.x + out * 0.14, a.y * more.y), side, stone)
+
+
+## A railway station of rough brown stone: a row of steep gables under red tiles, three pointed doors behind a white canopy.
+static func _stone_gables(parts: LandmarkParts, ring: PackedVector2Array, _tall: float, entry: Dictionary, _at: Vector2) -> void:
+	var stone := Color(0.42, 0.37, 0.30)
+	var tile := Color(0.50, 0.27, 0.19)
+	var white := Color(0.86, 0.85, 0.81)
+	var green := Color(0.16, 0.31, 0.23)
+	var eave: float = 6.6
+	var ridge: float = 11.4
+	var front: int = _facing(ring, Vector2(entry["front"][0], entry["front"][1]))
+	var out: Vector2 = LandmarkParts.out_of(ring, front)
+	var a: Vector2 = ring[front]
+	var b: Vector2 = ring[(front + 1) % ring.size()]
+	# From left to right as one stands before it.
+	if (b - a).dot(Vector2(out.y, -out.x)) < 0.0:
+		var other: Vector2 = a
+		a = b
+		b = other
+	var way: Vector2 = (b - a).normalized()
+	var long: float = a.distance_to(b)
+	var deep: float = 0.0
+	for corner: Vector2 in ring:
+		deep = maxf(deep, (a - corner).dot(out))
+	for i: int in ring.size():
+		parts.blocks(ring[i], ring[(i + 1) % ring.size()], 0.0, eave, stone, LandmarkParts.out_of(ring, i))
+	parts.bands(ring, 5.6, 5.7, 0.1, 0.22, 0.14, stone.lightened(0.12))
+	var many: int = roundi(long / 17.0)
+	var bay: float = long / many
+	for n: int in many:
+		var left: Vector2 = a + way * bay * n
+		var right: Vector2 = left + way * bay
+		var top: Vector2 = left + way * bay * 0.5
+		for face: Array in [[Vector2.ZERO, out], [-out * deep, -out]]:
+			parts.blocks(left + face[0], right + face[0], eave, ridge, stone, face[1], bay * 0.5)
+		for hand: Vector2 in [left, right]:
+			var slope: Vector3 = LandmarkParts.up((hand - top).normalized() * (ridge - eave), bay * 0.5)
+			ParkMesh.quad(parts.stone, LandmarkParts.up(hand - out * 0.35, eave), LandmarkParts.up(top - out * 0.35, ridge - 0.15), LandmarkParts.up(top - out * (deep - 0.35), ridge - 0.15), LandmarkParts.up(hand - out * (deep - 0.35), eave), slope, tile)
+			# Dressed stone along the edge of the gable.
+			for face: Array in [[Vector2.ZERO, out], [-out * deep, -out]]:
+				var foot: Vector2 = hand + (face[0] as Vector2)
+				var tip: Vector2 = top + (face[0] as Vector2)
+				ParkMesh.beam(parts.stone, LandmarkParts.up(foot, eave), LandmarkParts.up(tip, ridge), 0.34, stone.lightened(0.1))
+		# Rows of tiles catch the light.
+		for row: int in range(1, 8):
+			for hand: Vector2 in [left, right]:
+				var at: Vector2 = hand.lerp(top, row / 8.0)
+				var y: float = lerpf(eave, ridge - 0.15, row / 8.0) + 0.03
+				ParkMesh.beam(parts.stone, LandmarkParts.up(at - out * 0.4, y), LandmarkParts.up(at - out * (deep - 0.4), y), 0.07, tile.darkened(0.25))
+		for x: float in [-0.75, 0.0, 0.75]:
+			ParkMesh.box(parts.stone, LandmarkParts.up(top + way * x + out * 0.03, 8.5 + (0.0 if x != 0.0 else 0.2)), Vector3(0.5, 1.5, 0.12), green, Basis.looking_at(LandmarkParts.up(out, 0.0)))
+		if n == many / 2:
+			for x: float in [-4.6, 0.0, 4.6]:
+				_pointed(parts, top + way * x, way, out, 2.7, 4.1, stone.lightened(0.14))
+			var canopy: PackedVector2Array = LandmarkParts.block(top + out * 1.6, way, bay * 0.52, 1.6)
+			parts.slab(canopy, 4.9, 5.05, white.darkened(0.2))
+			parts.wall(LandmarkParts.grown(canopy, 0.06), 4.85, 6.0, white)
+			parts.roof(canopy, 5.9, white.darkened(0.25))
+			ParkMesh.post(parts.stone, LandmarkParts.up(top - out * 0.1, 5.0), 11.0, 0.06, 0.04, 6, white)
+		else:
+			for x: float in [-0.32, -0.12, 0.12, 0.32]:
+				_window(parts, top + way * bay * x, way, out, 1.1, 1.4, 2.3, white)
+		for x: float in [-0.3, 0.0, 0.3]:
+			_pointed(parts, top - out * deep + way * bay * x, way, -out, 2.4, 3.9, stone.lightened(0.14))
+	# A lean-to of red sheet on pale blue posts, left of the doors.
+	var from: Vector2 = a + way * bay * (many / 2 - 2.6)
+	var to: Vector2 = a + way * bay * (many / 2 - 0.25)
+	ParkMesh.quad(parts.stone, LandmarkParts.up(from, 4.2), LandmarkParts.up(to, 4.2), LandmarkParts.up(to + out * 3.2, 3.2), LandmarkParts.up(from + out * 3.2, 3.2), Vector3.UP, tile)
+	ParkMesh.quad(parts.stone, LandmarkParts.up(from, 4.12), LandmarkParts.up(to, 4.12), LandmarkParts.up(to + out * 3.2, 3.12), LandmarkParts.up(from + out * 3.2, 3.12), Vector3.DOWN, white.darkened(0.3))
+	for n: int in 11:
+		ParkMesh.post(parts.stone, LandmarkParts.up(from.lerp(to, n / 10.0) + out * 3.0, 0.0), 3.2, 0.07, 0.07, 6, Color(0.55, 0.68, 0.72))
+
+
+## A long roof of red sheet over a platform, on two rows of steel posts. Like the track beside it, it rises and falls with the ground.
+static func _platform_roof(parts: LandmarkParts, ring: PackedVector2Array, _tall: float, entry: Dictionary, _at: Vector2) -> void:
+	var steel := Color(0.24, 0.20, 0.17)
+	var sheet := Color(0.45, 0.24, 0.18)
+	var paving := Color(0.52, 0.50, 0.46)
+	var u: Vector2 = _along(ring)
+	var v := Vector2(-u.y, u.x)
+	var half := Vector2.ZERO
+	for corner: Vector2 in ring:
+		half = half.max(Vector2(absf(corner.dot(u)), absf(corner.dot(v))))
+	var many: int = roundi(half.x * 2.0 / 8.0)
+	var spots: Array[Vector2] = []
+	var tops: Array[float] = []
+	for n: int in many + 1:
+		var at: Vector2 = u * lerpf(-half.x, half.x, n / float(many))
+		var most: float = -INF
+		for x: float in [-1.0, 0.0, 1.0]:
+			most = maxf(most, entry["ground"].call(at + v * half.y * x))
+		spots.append(at)
+		tops.append(most + 0.5)
+	for n: int in [0, many]:
+		var end: Array[Vector3] = [LandmarkParts.up(spots[n] - v * half.y, tops[n] - 2.0), LandmarkParts.up(spots[n] + v * half.y, tops[n] - 2.0), LandmarkParts.up(spots[n] + v * half.y, tops[n]), LandmarkParts.up(spots[n] - v * half.y, tops[n])]
+		ParkMesh.quad(parts.stone, end[0], end[1], end[2], end[3], LandmarkParts.up(spots[n], 0.0), paving)
+		parts.faces.append_array([end[0], end[1], end[2], end[0], end[2], end[3]])
+	for n: int in many:
+		var a: Vector2 = spots[n]
+		var b: Vector2 = spots[n + 1]
+		var side: Vector2 = v * half.y
+		var plate: Array[Vector3] = [LandmarkParts.up(a - side, tops[n]), LandmarkParts.up(b - side, tops[n + 1]), LandmarkParts.up(b + side, tops[n + 1]), LandmarkParts.up(a + side, tops[n])]
+		ParkMesh.quad(parts.stone, plate[0], plate[1], plate[2], plate[3], Vector3.UP, paving.lightened(0.05))
+		parts.faces.append_array([plate[0], plate[1], plate[2], plate[0], plate[2], plate[3]])
+		for hand: float in [1.0, -1.0]:
+			var from: Vector2 = a + side * hand
+			var to: Vector2 = b + side * hand
+			var edge: Array[Vector3] = [LandmarkParts.up(from, tops[n] - 2.0), LandmarkParts.up(to, tops[n + 1] - 2.0), LandmarkParts.up(to, tops[n + 1]), LandmarkParts.up(from, tops[n])]
+			ParkMesh.quad(parts.stone, edge[0], edge[1], edge[2], edge[3], LandmarkParts.up(v * hand, 0.0), paving)
+			parts.faces.append_array([edge[0], edge[1], edge[2], edge[0], edge[2], edge[3]])
+			# A white line along the edge.
+			ParkMesh.quad(parts.stone, LandmarkParts.up(from - v * hand * 0.5, tops[n] + 0.01), LandmarkParts.up(to - v * hand * 0.5, tops[n + 1] + 0.01), LandmarkParts.up(to - v * hand * 0.62, tops[n + 1] + 0.01), LandmarkParts.up(from - v * hand * 0.62, tops[n] + 0.01), Vector3.UP, Color(0.82, 0.80, 0.74))
+			for y: Array in [[0.0, 1.0], [-0.09, -1.0]]:
+				ParkMesh.quad(parts.stone, LandmarkParts.up(a, tops[n] + 4.9 + y[0]), LandmarkParts.up(b, tops[n + 1] + 4.9 + y[0]), LandmarkParts.up(to, tops[n + 1] + 3.8 + y[0]), LandmarkParts.up(from, tops[n] + 3.8 + y[0]), Vector3.UP * float(y[1]), sheet if y[1] > 0.0 else sheet.darkened(0.45))
+			ParkMesh.beam(parts.stone, LandmarkParts.up(from, tops[n] + 3.75), LandmarkParts.up(to, tops[n + 1] + 3.75), 0.24, Color(0.70, 0.68, 0.62))
+			ParkMesh.beam(parts.stone, LandmarkParts.up(a + side * hand * 0.5, tops[n] + 4.2), LandmarkParts.up(b + side * hand * 0.5, tops[n + 1] + 4.2), 0.2, steel)
+		var stands: Vector2 = a.lerp(b, 0.5)
+		var top: float = (tops[n] + tops[n + 1]) * 0.5
+		ParkMesh.beam(parts.stone, LandmarkParts.up(stands - side, top + 3.75), LandmarkParts.up(stands + side, top + 3.75), 0.14, steel)
+		for hand: float in [1.0, -1.0]:
+			ParkMesh.post(parts.stone, LandmarkParts.up(stands + side * 0.5 * hand, top), 4.3, 0.11, 0.09, 6, steel)
+			parts.solid(LandmarkParts.block(stands + side * 0.5 * hand, u, 0.11, 0.11), top, top + 4.2)
+
+
+## A town hall of the fifties: long white wings of two storeys, a taller middle between two slabs of brown stone.
+static func _town_hall(parts: LandmarkParts, ring: PackedVector2Array, _tall: float, entry: Dictionary, _at: Vector2) -> void:
+	var white := Color(0.86, 0.84, 0.79)
+	var stone := Color(0.42, 0.36, 0.31)
+	var blue := Color(0.05, 0.085, 0.13)
+	var wing: float = 8.0
+	parts.wall(ring, 0.0, wing, white)
+	parts.slab(LandmarkParts.grown(ring, 0.45), wing, wing + 0.45, white)
+	parts.bands(ring, 3.9, 4.0, 0.1, 0.5, 0.12, white.darkened(0.08))
+	for i: int in ring.size():
+		var a: Vector2 = ring[i]
+		var b: Vector2 = ring[(i + 1) % ring.size()]
+		var way: Vector2 = (b - a).normalized()
+		var many: int = maxi(roundi(a.distance_to(b) / 3.4), 1)
+		for n: int in many:
+			for floor_at: Array in [[0.9, 2.5, 1.7], [5.3, 1.6, 2.5]]:
+				_window(parts, a.lerp(b, (n + 0.5) / many), way, LandmarkParts.out_of(ring, i), floor_at[0], floor_at[2], floor_at[1], white)
+	parts.fins(ring, 0.0, wing, 3.4, 0.4, 0.3, white)
+	var front: int = _facing(ring, Vector2(entry["front"][0], entry["front"][1]))
+	var out: Vector2 = LandmarkParts.out_of(ring, front)
+	var u: Vector2 = (ring[(front + 1) % ring.size()] - ring[front]).normalized()
+	var middle: Vector2 = ring[front].lerp(ring[(front + 1) % ring.size()], 0.5)
+	var top: float = 12.6
+	var block: PackedVector2Array = LandmarkParts.block(middle - out * 4.6, u, 7.6, 5.8)
+	parts.wall(block, 0.0, top, white)
+	parts.slab(LandmarkParts.grown(block, 0.35), top, top + 0.45, white)
+	var face: Vector2 = middle + out * 1.2
+	for hand: float in [1.0, -1.0]:
+		parts.slab(LandmarkParts.block(face - out * 0.6 + u * hand * 6.1, u, 1.75, 0.95), 0.0, top, stone)
+	parts.pane([LandmarkParts.up(face - u * 4.3 + out * 0.03, 3.9), LandmarkParts.up(face + u * 4.3 + out * 0.03, 3.9), LandmarkParts.up(face + u * 4.3 + out * 0.03, top - 0.9), LandmarkParts.up(face - u * 4.3 + out * 0.03, top - 0.9)], LandmarkParts.up(out, 0.0),
+			[Vector2.ZERO, Vector2(10, 0), Vector2(10, 4), Vector2(0, 4)], blue)
+	for n: int in 6:
+		parts.fin(face + u * lerpf(-4.3, 4.3, n / 5.0), u, out, 3.6, top - 0.5, 0.42, 0.5, white)
+	# The doors, under a flat canopy with steps before them.
+	parts.pane([LandmarkParts.up(face - u * 2.6 + out * 0.03, 0.4), LandmarkParts.up(face + u * 2.6 + out * 0.03, 0.4), LandmarkParts.up(face + u * 2.6 + out * 0.03, 3.0), LandmarkParts.up(face - u * 2.6 + out * 0.03, 3.0)], LandmarkParts.up(out, 0.0),
+			[Vector2(20, 0), Vector2(24, 0), Vector2(24, 1), Vector2(20, 1)], DARK)
+	parts.slab(LandmarkParts.block(face + out * 1.0, u, 3.6, 1.0), 3.1, 3.4, white)
+	for n: int in 3:
+		parts.slab(LandmarkParts.block(face + out * (1.5 - n * 0.4), u, 3.6, 0.5 - n * 0.1), 0.0, 0.14 * (n + 1), Color(0.55, 0.53, 0.49))
+	ParkMesh.post(parts.stone, LandmarkParts.up(middle - out * 1.0, top), 6.0, 0.07, 0.04, 6, Color(0.75, 0.75, 0.75))
+	parts.roof(ring, wing + 0.46, Color(0.50, 0.49, 0.46))
