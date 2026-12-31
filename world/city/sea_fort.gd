@@ -8,6 +8,9 @@ const THICK: float = 4.2 ## m from the face of the wall to the court
 const PARAPET: float = 0.8 ## m
 const WALK: float = 1.35 ## m from the walk up to the foot of the battlements
 const LEANS: float = 0.9 ## m that the foot stands out
+const RISER: float = 0.19 ## m
+const TREAD: float = 0.30 ## m
+const STAIR: float = 1.8 ## m wide
 const GATE := Vector2(3.4, 4.2) ## m: wide, high
 const OCHRE := Color(0.52, 0.325, 0.165)
 const RED := Color(0.42, 0.150, 0.110)
@@ -30,6 +33,8 @@ func build(map: CityMap, plan: Dictionary) -> void:
 		_turret(ring, Vector2(spot[0], spot[1]), float(plan["top"]))
 	for house: Dictionary in plan.get("houses", []):
 		_house(LandmarkParts.turned_right(_ring(house["ring"])), float(house["high"]))
+	for spot: Array in plan.get("stairs", []):
+		_stairs(ring, Vector2(spot[0], spot[1]), float(plan["top"]) - WALK)
 	for gun: Array in plan.get("cannons", []):
 		_cannon(Vector2(gun[0], gun[1]), Vector2(gun[2], gun[3]))
 	var old := ShaderMaterial.new()
@@ -224,6 +229,47 @@ func _gate(at: Vector2, foot: Vector2, way: Vector2, out: Vector2) -> void:
 static func _turned(way: Vector2) -> Basis:
 	var x := Vector3(way.x, 0.0, way.y)
 	return Basis(x, Vector3.UP, x.cross(Vector3.UP))
+
+
+## Steps along the inner side of the wall nearest to where they begin, up to its walk.
+func _stairs(ring: PackedVector2Array, begin: Vector2, walk: float) -> void:
+	var near: int = 0
+	var least: float = INF
+	for i: int in ring.size():
+		var far: float = begin.distance_to(Geometry2D.get_closest_point_to_segment(begin, ring[i], ring[(i + 1) % ring.size()]))
+		if far < least:
+			least = far
+			near = i
+	var a: Vector2 = ring[near]
+	var b: Vector2 = ring[(near + 1) % ring.size()]
+	var out: Vector2 = LandmarkParts.out_of(ring, near)
+	var way: Vector2 = (b - a).normalized()
+	var from: Vector2 = Geometry2D.get_closest_point_to_segment(begin, a, b)
+	if from.distance_to(a) > from.distance_to(b):
+		way = -way
+	from -= out * (THICK - 0.05)
+	var low: float = _map.ground_at(from - out)
+	var many: int = ceili((walk - low) / RISER)
+	var rise: float = (walk - low) / many
+	var wide: Vector2 = -out * STAIR
+	var stone := Color(0.47, 0.41, 0.32)
+	for n: int in many:
+		var s: Vector2 = from + way * TREAD * n
+		# The last step is a landing.
+		var t: Vector2 = s + way * (TREAD if n < many - 1 else 2.2)
+		var y: float = low + rise * (n + 1)
+		ParkMesh.quad(_plain, LandmarkParts.up(s, y), LandmarkParts.up(t, y), LandmarkParts.up(t + wide, y), LandmarkParts.up(s + wide, y), Vector3.UP, stone)
+		ParkMesh.quad(_plain, LandmarkParts.up(s, y - rise), LandmarkParts.up(s + wide, y - rise), LandmarkParts.up(s + wide, y), LandmarkParts.up(s, y), LandmarkParts.up(-way, 0.0), stone.darkened(0.2))
+		_old(LandmarkParts.up(s + wide, low - 0.8), LandmarkParts.up(t + wide, low - 0.8), LandmarkParts.up(t + wide, y), LandmarkParts.up(s + wide, y), LandmarkParts.up(-out, 0.0), TREAD * n, TREAD * n + s.distance_to(t), walk + 1.5, OCHRE.darkened(0.12), false)
+	var foot: Vector2 = from - way * TREAD * 0.5
+	var head: Vector2 = from + way * TREAD * (many - 1)
+	var end: Vector2 = head + way * 2.2
+	_old(LandmarkParts.up(end, low - 0.8), LandmarkParts.up(end + wide, low - 0.8), LandmarkParts.up(end + wide, walk), LandmarkParts.up(end, walk), LandmarkParts.up(way, 0.0), 0.0, STAIR, walk + 1.5, OCHRE.darkened(0.12))
+	# To the feet it is a ramp.
+	var c: Array[Vector3] = [LandmarkParts.up(foot, low), LandmarkParts.up(foot + wide, low), LandmarkParts.up(head, walk), LandmarkParts.up(head + wide, walk), LandmarkParts.up(end, walk), LandmarkParts.up(end + wide, walk)]
+	_hits.append_array([c[0], c[1], c[3], c[0], c[3], c[2], c[2], c[3], c[5], c[2], c[5], c[4]])
+	var under := LandmarkParts.up(end + wide, low)
+	_hits.append_array([c[1], under, c[3], under, c[5], c[3]])
 
 
 ## A sentry's round box on the point of a bastion, half out over the wall, under a stone cap.

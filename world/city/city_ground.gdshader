@@ -12,6 +12,7 @@ uniform sampler2D litter : source_color, filter_linear_mipmap_anisotropic, repea
 uniform float land = 1024.0;
 uniform float reach = 4.0;
 uniform bool raised = false;
+uniform vec3 old_lanes = vec3(0.0); // x, z and radius of an old town whose lanes without pavements are laid with blocks
 uniform float paved = 0.0; // 1 in the middle of a big city: blocks of concrete wherever there is no lawn
 
 varying vec3 at;
@@ -83,6 +84,7 @@ void fragment() {
 		// Wet mud by the lake.
 		colour *= mix(0.45, 1.0, smoothstep(0.05, 0.7, at.y + ragged * 0.3));
 		float road = inside(d.r + ragged * 0.12, 0.03 + soft);
+		road *= 1.0 - (1.0 - inside(d.a, soft)) * step(distance(at.xz, old_lanes.xy), old_lanes.z);
 		vec3 black = texture(tarmac, at.xz / 3.0).rgb * mix(0.75, 1.12, broad);
 		// Old repairs, and dust and grit gathered along the edges.
 		black *= mix(1.0, 0.72, smoothstep(0.60, 0.63, texture(dust, at.xz * 0.031 + 0.37).g));

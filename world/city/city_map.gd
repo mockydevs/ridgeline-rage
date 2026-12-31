@@ -10,6 +10,9 @@ extends Node3D
 const CITIES: String = "res://world/cities"
 const TEXTURES: String = "res://world/mai_mahiu/textures"
 const APRON: float = 12.0 ## times as far out as the land reaches
+const BEACH: float = 1.12 ## as many times the map's size out, land by the open sea has gone under water
+const SEA_BED: float = -6.0 ## m
+const SEAWARD: float = -0.15 ## how far round from the direction of the sea that goes, as a cosine
 const KERB: float = 0.12 ## m the pavements stand over the road
 const SLABS_TO: float = 420.0 ## m the slabs are drawn to; the ground is painted like them beyond
 const DECK: float = 1.1 ## m the piers stand over the lake
@@ -405,6 +408,8 @@ func _ground_material(fields: Texture2D) -> ShaderMaterial:
 	material.set_shader_parameter(&"land", _half * 2.0)
 	material.set_shader_parameter(&"reach", _field_far)
 	material.set_shader_parameter(&"paved", 1.0 if is_big() else 0.0)
+	if _place.has("old"):
+		material.set_shader_parameter(&"old_lanes", Vector3(_place["old"][0], _place["old"][1], _place["old"][2]))
 	for texture: String in ["tarmac", "dust", "gravel", "litter"]:
 		material.set_shader_parameter(StringName(texture), load(TEXTURES.path_join(texture + "_albedo.webp")))
 	material.set_shader_parameter(&"tarmac_normal", load(TEXTURES.path_join("tarmac_normal.webp")))
@@ -663,6 +668,14 @@ func _build_lake() -> void:
 
 
 ## Looks only: plain country from the edge of the land out into the haze.
+## The land beyond the map's edge, `part` times as far out. Towards the open sea ("sea": [x, z]) it dips under the water.
+func _apron_at(edge: Vector3, part: float) -> Vector3:
+	var high: float = edge.y
+	if _place.has("sea") and Vector2(edge.x, edge.z).normalized().dot(Vector2(_place["sea"][0], _place["sea"][1]).normalized()) > SEAWARD:
+		high = minf(high, SEA_BED)
+	return Vector3(edge.x * part, high, edge.z * part)
+
+
 func _build_apron() -> void:
 	var tool := SurfaceTool.new()
 	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -682,12 +695,14 @@ func _build_apron() -> void:
 		var b: Vector2i = edge[(n + 1) % edge.size()]
 		var near_a := Vector3(a.x * _step - _half, _heights[a.y * _columns + a.x], a.y * _step - _half)
 		var near_b := Vector3(b.x * _step - _half, _heights[b.y * _columns + b.x], b.y * _step - _half)
-		var far_a := Vector3(near_a.x * APRON, near_a.y, near_a.z * APRON)
-		var far_b := Vector3(near_b.x * APRON, near_b.y, near_b.z * APRON)
-		for corner: Vector3 in [near_a, far_a, near_b, near_b, far_a, far_b]:
+		var shore_a: Vector3 = _apron_at(near_a, BEACH)
+		var shore_b: Vector3 = _apron_at(near_b, BEACH)
+		var far_a: Vector3 = _apron_at(near_a, APRON)
+		var far_b: Vector3 = _apron_at(near_b, APRON)
+		for corner: Vector3 in [near_a, shore_a, near_b, near_b, shore_a, shore_b, shore_a, far_a, shore_b, shore_b, far_a, far_b]:
 			tool.add_vertex(corner)
 	var earth := StandardMaterial3D.new()
-	earth.albedo_color = Color(0.42, 0.40, 0.25)
+	earth.albedo_color = Color(0.24, 0.30, 0.15) if has_palms() else Color(0.42, 0.40, 0.25)
 	earth.roughness = 1.0
 	earth.cull_mode = BaseMaterial3D.CULL_DISABLED
 	var instance := MeshInstance3D.new()

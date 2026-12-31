@@ -95,3 +95,45 @@ func test_the_old_streets_are_free() -> void:
 				if _blocked(map, a.lerp(b, float(n) / steps), a.lerp(b, float(n + 1) / steps), 1.6):
 					stopped.append(str(a.lerp(b, float(n) / steps)))
 	check(stopped.is_empty(), "nothing stands in the streets: %s" % [stopped.slice(0, 5)])
+
+
+func test_stairs_lead_up_to_the_walk() -> void:
+	var map: CityMap = await _city()
+	var plan: Dictionary = map._place["fort"]
+	var ring: PackedVector2Array = LandmarkParts.turned_right(SeaFort._ring(plan["ring"]))
+	var begin := Vector2(plan["stairs"][0][0], plan["stairs"][0][1])
+	var walk: float = float(plan["top"]) - SeaFort.WALK
+	var i: int = ring.find(Vector2(864, 246))
+	var other: int = ring.find(Vector2(906, 228))
+	var way: Vector2 = (ring[other] - ring[i]).normalized()
+	var inward: Vector2 = way.orthogonal()
+	if not Geometry2D.is_point_in_polygon((ring[i] + ring[other]) * 0.5 + inward, ring):
+		inward = -inward
+	var from: Vector2 = Geometry2D.get_closest_point_to_segment(begin, ring[i], ring[other]) + inward * (SeaFort.THICK + 0.9) - way
+	var line: Array[Vector2] = []
+	for n: int in 60:
+		line.append(from + way * 0.25 * n)
+	# From the landing across onto the walk.
+	var space: PhysicsDirectSpaceState3D = map.get_world_3d().direct_space_state
+	var before: float = map.ground_at(from)
+	var highest: float = before
+	var landing: Vector2 = from
+	for at: Vector2 in line:
+		var hit: Dictionary = space.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(at.x, walk + 3.0, at.y), Vector3(at.x, 5.0, at.y)))
+		var y: float = hit["position"].y
+		if y < highest - 1.0:
+			break
+		check(y - before < 0.3, "no high step at %s: %.2f" % [at, y - before])
+		before = y
+		if y > highest:
+			highest = y
+			landing = at
+	check(absf(highest - walk) < 0.05, "up to the walk: %.2f of %.2f" % [highest, walk])
+	var top: Vector2 = landing + way * 0.8 - inward * 2.0
+	var hit: Dictionary = space.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(top.x, walk + 1.0, top.y), Vector3(top.x, walk - 1.0, top.y)))
+	check(not hit.is_empty() and absf(hit["position"].y - walk) < 0.05, "the landing meets the walk")
+	check(not _blocked_at(space, landing + way * 0.8, top, walk + 1.0), "nothing stands between them")
+
+
+func _blocked_at(space: PhysicsDirectSpaceState3D, a: Vector2, b: Vector2, y: float) -> bool:
+	return not space.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(a.x, y, a.y), Vector3(b.x, y, b.y))).is_empty()

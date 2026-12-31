@@ -10,7 +10,7 @@ const WOODS: Array[Color] = [Color(0.20, 0.115, 0.07), Color(0.26, 0.15, 0.085),
 const SHUT := Color(0.055, 0.042, 0.035)
 const STOREY: float = 3.4 ## m
 const CELL: float = 64.0 ## m
-const FINE: float = 170.0 ## m from which rails, shutters and carving are left out
+const FINE: float = 100.0 ## m from which rails, shutters and carving are left out
 
 
 ## which: numbers of the buildings to draw.
@@ -32,10 +32,8 @@ func build(map: CityMap, which: PackedInt32Array) -> void:
 			if Vector2i(floori(float(at[0]) / CELL), floori(float(at[1]) / CELL)) == cell:
 				list.append(index)
 		work.append(_draw.bind(map, list, Vector2(cell) * CELL + Vector2.ONE * CELL * 0.5))
-	var stuff := StandardMaterial3D.new()
-	stuff.vertex_color_use_as_albedo = true
-	stuff.vertex_color_is_srgb = true
-	stuff.roughness = 0.9
+	var stuff := ShaderMaterial.new()
+	stuff.shader = preload("res://world/city/old_plaster.gdshader")
 	for made: Array in Workers.together(work):
 		var middle: Vector2 = made[2]
 		for n: int in 2:
@@ -53,6 +51,7 @@ func build(map: CityMap, which: PackedInt32Array) -> void:
 			if n == 1:
 				shown.visibility_range_end = FINE
 				shown.visibility_range_end_margin = 10.0
+				shown.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			add_child(shown)
 		var body := StaticBody3D.new()
 		var shape := CollisionShape3D.new()
