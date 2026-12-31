@@ -267,7 +267,7 @@ function waysOf(folder, place) {
 		roads.push(main);
 		const near = p => main.some(q => Math.abs(q[0] - p[0]) < DOUBLE && Math.abs(q[1] - p[1]) < DOUBLE);
 		for (const e of elements) {
-			const t = e.tags, way = { road: t.highway, rail: t.railway, water: t.waterway, pond: t.natural === 'water', building: !!t.building };
+			const t = e.tags, way = { road: t.highway, rail: t.railway, water: t.waterway, pond: t.natural === 'water', building: !!t.building, surface: t.surface };
 			const points = e.geometry.map(p => toMap(f, toCountry(p.lat, p.lon)));
 			if (points.every(p => Math.abs(p[0]) > 4000)) continue;
 			if (t.railway === 'rail' && t.gauge === rail.GAUGE && !t.service && f.rail !== false) tracks[n].push(points);

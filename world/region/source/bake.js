@@ -190,7 +190,10 @@ const ROADS = {
 	unclassified: { kind: 'unclassified', half: 2.8 }, residential: { kind: 'unclassified', half: 2.6 },
 	service: { kind: 'service', half: 2.0 }, track: { kind: 'track', half: 1.8 },
 	path: { half: 0.6, paint: true }, footway: { half: 0.6, paint: true },
+	paved_street: { kind: 'tertiary', half: 3.0, tar: true },
 };
+// "paved_streets": true gives tarmac to the streets that have it in the map data; without it they are all of earth.
+if (place.paved_streets) for (const w of geo.ways) if (['unclassified', 'residential'].includes(w.road) && /^(asphalt|paved|concrete|paving_stones)$/.test(w.surface)) w.road = 'paved_street';
 // Two carriageways: as wide as all their lanes, and what the game needs to know of them.
 const DUAL = place.strip && place.strip.dual;
 if (DUAL) ROADS.trunk.half = require('./strip.js').halfOf(DUAL);
