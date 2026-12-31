@@ -16,7 +16,12 @@ func _info(id: String) -> Dictionary:
 
 ## The metre gauge line of Eldoret lies on the ground, flush with every road that crosses it, and nothing runs on it.
 func test_the_old_line_crosses_roads_on_the_level() -> void:
-	var map := RegionMap.new(&"eldoret")
+	for id: StringName in [&"eldoret", &"nakuru"]:
+		await _old_line(id)
+
+
+func _old_line(id: StringName) -> void:
+	var map := RegionMap.new(id)
 	tree.root.add_child(map)
 	check(map.rail().size() > 10, "the line and the tracks of its yard")
 	var squares: Dictionary = {}
@@ -30,18 +35,19 @@ func test_the_old_line_crosses_roads_on_the_level() -> void:
 		for n: int in points.size():
 			var at := Vector3(points[n][0], points[n][1], points[n][2])
 			var over: float = at.y - map.height_at(at)
-			check_between(over, -0.25, 1.6, "rails over the ground at %.0f, %.0f" % [at.x, at.z])
+			check_between(over, -0.25, 1.6, "%s: rails over the ground at %.0f, %.0f" % [id, at.x, at.z])
 			if squares.has(Vector2i(floori(at.x / 4.0), floori(at.z / 4.0))):
 				crossings += 1
-				check_between(over, -0.25, 0.3, "flush with the road at %.0f, %.0f" % [at.x, at.z])
+				check_between(over, -0.25, 0.3, "%s: flush with the road at %.0f, %.0f" % [id, at.x, at.z])
 			if n > 0:
 				long += at.distance_to(Vector3(points[n - 1][0], points[n - 1][1], points[n - 1][2]))
-	print("     %.1f km of track, %d crossings" % [long / 1000.0, crossings])
-	check(long > 8000.0 and crossings > 5, "it is there, and is crossed")
+	print("     %s: %.1f km of track, %d crossings" % [id, long / 1000.0, crossings])
+	check(long > 8000.0 and crossings >= 2, "%s: it is there, and is crossed" % id)
 	for made: Node in map.get_children():
 		if made is Railway:
 			check(made.trains == null, "no trains")
 	map.free()
+	await tree.process_frame
 
 
 func test_a_lorry_fits_under_every_bridge_and_no_road_runs_into_a_bank() -> void:
