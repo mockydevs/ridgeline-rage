@@ -12,6 +12,7 @@
 // dual: { lanes, gap } of a highway with a carriageway each way: lanes on each side and metres between the two. The
 // line of the highway is then the middle between its two real carriageways, and small roads end at it from their own side.
 // over: [{ z, half }] where such a highway runs on a bridge over the small roads: its middle, and half its length in metres.
+// highway of a piece: the numbers of the roads that are its highway, where those are not trunk roads; then only they are.
 // rail: { before, after }, points [x, z] that the railway passes north and south of its real tracks, or false.
 const fs = require('fs');
 const path = require('path');
@@ -239,7 +240,12 @@ function framesOf(folder, place) {
 			cache.elements = strip.pieces.map(() => elements);
 			cache.lines = strip.pieces.map(() => line);
 		} else {
-			cache.elements = strip.pieces.map(piece => elementsOf(folder, [piece.osm]));
+			cache.elements = strip.pieces.map(piece => {
+				const all = elementsOf(folder, [piece.osm]);
+				if (!piece.highway) return all;
+				const main = ['trunk', 'primary', 'secondary'];
+				return all.map(e => !main.includes(e.tags.highway) ? e : { ...e, tags: { ...e.tags, highway: piece.highway.includes(e.tags.ref) ? 'trunk' : 'secondary' } });
+			});
 			cache.lines = strip.pieces.map((piece, n) => highway(cache.elements[n], { towards: piece.towards || strip.towards, at: piece.at }));
 			if (strip.dual) cache.lines = cache.lines.map((line, n) => middleOf(line, cache.elements[n]));
 		}
