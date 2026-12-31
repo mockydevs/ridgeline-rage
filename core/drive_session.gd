@@ -750,8 +750,9 @@ func _process(delta: float) -> void:
 	_shake_time += delta
 	# From inside the same jolt would throw the whole cabin about.
 	var jolt: float = 0.02 if view == View.INSIDE else 0.12
-	_camera.h_offset = sin(_shake_time * 61.0) * jolt * _shake
-	_camera.v_offset = sin(_shake_time * 47.0) * jolt * 0.75 * _shake
+	var felt: Vector2 = _camera.feel_car(car, delta, view == View.INSIDE)
+	_camera.h_offset = felt.x + sin(_shake_time * 61.0) * jolt * _shake
+	_camera.v_offset = felt.y + sin(_shake_time * 47.0) * jolt * 0.75 * _shake
 	_update_rear(delta)
 	_hud.show_car(car, car.drivetrain.drive_pedal, car.drivetrain.brake_pedal, lamps)
 

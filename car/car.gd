@@ -10,14 +10,31 @@ const RELAXATION_LONG: float = 0.15 ## m of rolling before tyre force builds
 const RELAXATION_SIDE: float = 0.2
 const SLIP_DAMPING: float = 0.09 ## s/m, calms the tyre spring near standstill
 const MOST_LOAD: float = 1.2 ## most one wheel pushes with, in car weights: no catapults off a ledge
+const DAMPER_KNEE: float = 0.4 ## m/s of wheel travel past which a damper opens
+const DAMPER_BLOWN: float = 0.15 ## share of the damping that the speed past it still meets
+const SLIDE_LOSS: float = 0.1 ## of grip, sliding far past the peak on a hard surface
+const ABS_BAND: float = 0.45 ## peak slips either side of abs_slip over which the brake eases off
+const ABS_FADE: Vector2 = Vector2(0.4, 1.2) ## m/s under which the brake is left alone
 const LOCK_RATE: float = 60.0 ## 1/s at which locked differentials even out wheel speeds
 const LOCK_FADE: Vector2 = Vector2(5.0, 9.0) ## m/s over which the low-speed lock opens
 ## Steering of a keyboard player: the front wheels may be turned as far as this much bend at the
 ## present speed asks, plus the slip that the tyres need to make it.
 const STEER_ACCEL: float = 8.8 ## m/s^2
-const STEER_SLIP_DEG: float = 4.0
-const STEER_IN_RATE: float = 1.3 ## rad/s turning the wheel
-const STEER_BACK_RATE: float = 2.4 ## rad/s letting it return
+const STEER_SLIP_DEG: float = 4.0 ## when slow
+## At speed a little bend asks all the tyres have, so much less is allowed on top of it: full lock of a
+## key or stick then leans on the grip without throwing the car from side to side.
+const STEER_SLIP_FAST_DEG: float = 0.8
+const STEER_FADE: Vector2 = Vector2(18.0, 33.0) ## m/s over which it goes from the one to the other
+## A quick hand at speed swings the car faster than its tyres can bend its path, and the swing comes back
+## the other way. That excess, and only that, is damped, as a modern car's stability control does.
+const STEADY_SHARE: float = 0.93 ## of the tyres' whole grip that a steady bend uses
+const STEADY_RATE: float = 24.0 ## 1/s at which the excess is taken out
+const STEADY_FADE: Vector2 = Vector2(14.0, 20.0) ## m/s over which it comes in: below, the car is left alone
+const CATCH_FROM: float = 0.18 ## sideways speed for each forward at which a slide is one, about ten degrees
+const CATCH_HELP: float = 2.5 ## 1/s at which the spin dies under a full countersteer
+const CATCH_PAST: float = 3.0 ## degrees of slide past which the wheel turns further to catch it
+const STEER_IN_RATE: float = 1.9 ## rad/s turning the wheel
+const STEER_BACK_RATE: float = 3.2 ## rad/s letting it return
 
 ## Indices into wheels.
 enum { FL, FR, RL, RR }
@@ -38,7 +55,6 @@ var body_contacts: int = 0
 var last_step_usec: int = 0
 
 var _sag: PackedFloat32Array = [0.0, 0.0] ## front, rear
-var _tick: int = 0
 var _neutral: CarInput = CarInput.new()
 # Working values of one step for the four wheels, kept so that no step has to make them.
 var _loads: PackedFloat32Array = [0.0, 0.0, 0.0, 0.0]
@@ -116,7 +132,6 @@ func place(at: Transform3D) -> void:
 	wheel_angles.fill(0.0)
 	braking = false
 	drivetrain.reset()
-	_tick = 0
 	for i: int in 4:
 		wheels[i].clear()
 		wheels[i].compression = static_sag(i)
@@ -150,7 +165,8 @@ func steer_limit(speed: float) -> float:
 	var lock: float = deg_to_rad(spec.steer_lock_deg)
 	if not speed_sensitive_steering:
 		return lock
-	return minf(lock, atan(spec.wheelbase * STEER_ACCEL / maxf(speed * speed, 1.0)) + deg_to_rad(STEER_SLIP_DEG))
+	var slip: float = lerpf(STEER_SLIP_DEG, STEER_SLIP_FAST_DEG, smoothstep(STEER_FADE.x, STEER_FADE.y, speed))
+	return minf(lock, atan(spec.wheelbase * STEER_ACCEL / maxf(speed * speed, 1.0)) + deg_to_rad(slip))
 
 
 func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
@@ -169,18 +185,16 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 	var com: Vector3 = b * center_of_mass
 	body_contacts = state.get_contact_count()
 
-	_steer(dt, clampf(driver.steer, -1.0, 1.0), absf(speed))
+	# How far the car goes to the right of where its nose points, rad.
+	var slide: float = atan2(velocity.dot(b.x), speed) if speed > 3.0 else 0.0
+	_steer(dt, clampf(driver.steer, -1.0, 1.0), absf(speed), slide)
 
 	var space: PhysicsDirectSpaceState3D = state.get_space_state()
 	var grounded: int = 0
-	_tick += 1
 	for i: int in 4:
 		_heading[i] = forward if wheel_angles[i] == 0.0 else forward.rotated(up, -wheel_angles[i])
-		# A wheel on the ground looks every other step, two at a time on the diagonal: the rays are the
-		# dearest thing the car does, and in 8 ms the ground under a wheel stays the same plane.
-		var hub: Vector3 = origin + b * wheels[i].hub
-		if (i == 0 or i == 3) == (_tick % 2 == 0) or not wheels[i].follow(hub, up, dt):
-			wheels[i].sense(space, hub, up, _heading[i], dt)
+		# All four look every step: taking turns, one side met the edge of a bump a step before the other.
+		wheels[i].sense(space, origin + b * wheels[i].hub, up, _heading[i], dt)
 		grounded += int(wheels[i].contact)
 
 	_load_springs()
@@ -236,7 +250,9 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 		var sensitivity: float = clampf(1.0 - spec.load_sensitivity * (_loads[i] / static_load - 1.0), 0.8, 1.08)
 		_grip[i] = surface.grip * (spec.tyre_grip_front if front else spec.tyre_grip_rear) \
 				* spec.surface_grip.get(surface.id, 1.0) * sensitivity * _loads[i]
-		_sliding[i] = surface.sliding_grip
+		# A tyre that lets go of hard ground loses more than the bike's surfaces say, so the moment it goes
+		# is felt. Loose ground keeps its flat curve.
+		_sliding[i] = surface.sliding_grip - SLIDE_LOSS * clampf(1.6 - surface.slip_scale, 0.0, 1.0)
 		_peak[i] = spec.peak_slip_ratio * surface.slip_scale
 		var peak_angle: float = deg_to_rad(spec.peak_slip_angle_deg) * surface.slip_scale
 		var peak_tan: float = tan(peak_angle)
@@ -296,9 +312,12 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 				_spin[i] = lerpf(_spin[i], all, lock)
 		for i: int in 4:
 			var stop: float = _held[i]
-			# Anti-lock: let go of a wheel that is about to stop turning under the foot brake.
-			if _brake[i] > 0.0 and not (absf(_vx[i]) > 2.0 and _kappa[i] * signf(_vx[i]) < -spec.abs_slip * _peak[i]):
-				stop += _brake[i]
+			# Anti-lock: the foot brake eases off a wheel the further it slips past its best, all the way to
+			# nothing, so it settles there without hammering. Under walking pace the brake simply holds.
+			if _brake[i] > 0.0:
+				var slipping: float = -_kappa[i] * signf(_vx[i]) / _peak[i]
+				var eased: float = smoothstep(spec.abs_slip - ABS_BAND, spec.abs_slip + ABS_BAND, slipping)
+				stop += _brake[i] * (1.0 - eased * smoothstep(ABS_FADE.x, ABS_FADE.y, absf(_vx[i])))
 			var turned: float = inertia_wheel + engine_axle[i >> 1] * 0.5
 			# Brakes and drag only ever slow a wheel, never turn it backwards.
 			_spin[i] = move_toward(_spin[i], 0.0, stop / turned * h)
@@ -315,6 +334,20 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 		state.apply_force(wheel.normal * _loads[i] + _side[i] * (_fx[i] / SUBSTEPS)
 				+ _along[i] * (_fy[i] / SUBSTEPS), _arm[i])
 
+	if speed > STEADY_FADE.x and grounded == 4 and not driver.handbrake:
+		var held: float = STEADY_SHARE * (_grip[0] + _grip[1] + _grip[2] + _grip[3]) / mass / speed
+		var yaw: float = turning.dot(up)
+		var excess: float = yaw - clampf(yaw, -held, held)
+		state.apply_torque(up * (-excess * inertia.y * STEADY_RATE * smoothstep(STEADY_FADE.x, STEADY_FADE.y, speed)))
+
+	# A driver who steers into a slide is helped to stop the spin, so that a tail that stepped out too far
+	# can still be gathered up.
+	var sideways: float = velocity.dot(b.x)
+	var spin: float = turning.dot(up)
+	if speed > 3.0 and grounded == 4 and not driver.handbrake and driver.steer * sideways > 0.0 \
+			and spin * sideways > 0.0 and absf(sideways) > speed * CATCH_FROM:
+		state.apply_torque(up * (-spin * inertia.y * CATCH_HELP * absf(driver.steer)))
+
 	state.apply_central_force(-velocity * (0.5 * AIR_DENSITY * spec.drag_area * velocity.length()))
 	last_step_usec = Time.get_ticks_usec() - started
 
@@ -330,6 +363,11 @@ func _load_springs() -> void:
 			continue
 		var x: float = wheel.compression
 		var v: float = wheel.compression_velocity
+		# A damper's valves blow off when it is hit fast: the body's own slow movements are damped in full,
+		# the sharp edge of a bump does not come through as a hammer blow.
+		var fast: float = absf(v) - DAMPER_KNEE
+		if fast > 0.0:
+			v = signf(v) * (DAMPER_KNEE + fast * DAMPER_BLOWN)
 		_loads[i] = (spec.front_spring if i < 2 else spec.rear_spring) * x \
 				+ spec.bump_stop_rate * maxf(x - stop_at, 0.0) \
 				+ (spec.bump_damping if v > 0.0 else spec.rebound_damping) * v
@@ -345,8 +383,12 @@ func _load_springs() -> void:
 
 ## Turns the front wheels towards what is asked, the inner one further so that both roll round the
 ## same centre.
-func _steer(dt: float, asked: float, speed: float) -> void:
-	var target: float = asked * steer_limit(speed)
+func _steer(dt: float, asked: float, speed: float, slide: float) -> void:
+	var limit: float = steer_limit(speed)
+	# Steering into a slide reaches as far as the slide goes, or a spin could never be caught.
+	if asked * slide > 0.0:
+		limit = minf(limit + maxf(absf(slide) - deg_to_rad(CATCH_PAST), 0.0), deg_to_rad(spec.steer_lock_deg))
+	var target: float = asked * limit
 	var rate: float = STEER_IN_RATE if absf(target) > absf(steer_angle) and target * steer_angle >= 0.0 \
 			else STEER_BACK_RATE
 	steer_angle = move_toward(steer_angle, target, rate * dt)
