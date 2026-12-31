@@ -68,12 +68,16 @@ for (const e of [...elements, ...courts]) {
 }
 shapes.sort((a, b) => b.size - a.size || a.id - b.id);
 // An outline without a word about it, drawn round several houses of which one has a name, is a plot and not a house.
+const late = new Set(courts.map(e => e.id));
 const bare = t => Object.keys(t).every(k => k === 'building' || k === 'layer') && t.building === 'yes';
 for (let i = shapes.length - 1; i >= 0; i--) {
 	const within = bare(shapes[i].tags) ? shapes.filter((o, j) => j > i && contains(shapes[i].shape, o.at)) : [];
+	if (within.length > 1 && within.some(o => o.tags.name)) within.forEach(o => late.add(o.id));
 	if (within.length > 1 && within.some(o => o.tags.name)) console.log(`plot ${shapes.splice(i, 1)[0].id} left out, ${within.length} houses stand on it`);
 }
 const buildings = shapes.filter((b, i) => !shapes.slice(0, i).some(o => contains(o.shape, b.at))); // drawn twice in the map
+// The game draws lots house by house: those that were missing at first come last, so that all others keep their verandas.
+buildings.sort((a, b) => late.has(a.id) - late.has(b.id));
 
 // Streets.
 const streets = [], walks = [];
