@@ -29,7 +29,7 @@ void fragment() {
 	float wide = max(fwidth(at.x), fwidth(at.y));
 	float broad = noise(at * 0.35) * 0.6 + noise(at * 1.1 + 5.0) * 0.4;
 	float grain = mix(0.5, noise(at * 17.0), clamp(1.0 - wide * 6.0, 0.0, 1.0));
-	vec3 seen = pow(COLOR.rgb, vec3(2.2)) * (0.80 + 0.28 * broad) * (0.94 + 0.12 * grain);
+	vec3 seen = pow(max(COLOR.rgb, vec3(0.0)), vec3(2.2)) * (0.80 + 0.28 * broad) * (0.94 + 0.12 * grain);
 	if (level) {
 		// Rust runs across sheets, dust lies on flat roofs.
 		seen *= 0.82 + 0.36 * noise(at * vec2(0.8, 0.8) + 11.0);
