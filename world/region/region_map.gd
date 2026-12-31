@@ -128,7 +128,7 @@ func _ready() -> void:
 			_town = Workers.begin(func() -> CountryTown:
 				town.plan(self, homes, stages, line)
 				return town)
-		add_child(RoadMarkings.show_paint(_roads["paint"]))
+		add_child(RoadMarkings.show_paint(_roads["paint"], _place["look"].has("new_road")))
 	if _plants != null and DisplayServer.get_name() != "headless":
 		_plants.prime(_first_seen(), PRIMED)
 
@@ -619,6 +619,8 @@ func _fit_shader(material: Terrain3DMaterial) -> void:
 	const LEAVES: String = "			canopy *= canopy_tint * (0.7 + 0.6 * broad);\n"
 	code = code.replace(LEAVES, LEAVES + "			canopy = olive_leaves(canopy, %.3f);\n" % _place["plants"].get("olive", 0.0))
 	code = code.replace("struct material {", "#include \"res://world/region/rock_and_leaves.gdshaderinc\"\n\nstruct material {")
+	if _place["look"].has("new_road"): # tar still dark, not bleached by years of sun: how bright it is
+		code = code.replace("vec3(0.96, 1.0, 1.07), 0.7) * 1.55", "vec3(0.96, 1.0, 1.07) / max(color_map.rgb, vec3(0.3)), 1.0) * %.2f" % _place["look"]["new_road"])
 	if _place["look"].has("wall"):
 		var stone: Array = _place["look"]["wall"]
 		var rock: Color = _colour(stone[0]).srgb_to_linear()

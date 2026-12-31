@@ -3,7 +3,7 @@ extends TestCase
 
 const BYTES: int = 9_300_000 ## for every 4 km of its length; a town has many roads, and each is kept to the metre
 const CITY_BYTES: int = 12_000_000 ## the same along the superhighway, where the city never ends
-const APPROVED: Array[StringName] = [&"hells_gate", &"nairobi_park", &"mai_mahiu_town", &"longonot", &"naivasha", &"salama_emali", &"kibwezi_tsavo", &"voi_taru", &"athi_river", &"salgaa", &"meru_nithi", &"mombasa", &"ngong_hills", &"magadi", &"kericho", &"nakuru", &"thika_road", &"thika_karatina", &"nairobi", &"mombasa_city"] ## judged by its pictures, so on the start screen
+const APPROVED: Array[StringName] = [&"hells_gate", &"nairobi_park", &"mai_mahiu_town", &"longonot", &"naivasha", &"salama_emali", &"kibwezi_tsavo", &"voi_taru", &"athi_river", &"salgaa", &"meru_nithi", &"mombasa", &"ngong_hills", &"magadi", &"kericho", &"nakuru", &"thika_road", &"thika_karatina", &"nairobi", &"mombasa_city", &"ololokwe"] ## judged by its pictures, so on the start screen
 ## Flat survey posts read straight from the SRTM tile, not through the bake (x, metres above sea level, z).
 const SURVEY: Dictionary = {
 	&"hells_gate": [
@@ -40,6 +40,9 @@ const SURVEY: Dictionary = {
 	&"salgaa": [
 		Vector3(1631.8, 1946, -190.0), Vector3(905.5, 1939, 1843.0), Vector3(1803.2, 1942, -1881.6), Vector3(1044.2, 1937, 772.0), Vector3(1115.8, 1937, -1381.8), Vector3(1844.3, 1950, -1090.7), Vector3(1842.1, 1964, 527.6), Vector3(1555.9, 1967, 1258.1),
 	],
+	&"ololokwe": [
+		Vector3(2789.2, 992, -153.6), Vector3(2449.0, 957, 3594.0), Vector3(1057.5, 1034, 184.3), Vector3(1830.6, 1000, 1720.2), Vector3(2758.2, 948, -3532.6), Vector3(6.2, 1063, -1044.4), Vector3(1892.4, 1008, -2273.2), Vector3(841.1, 1036, 2887.5),
+	],
 	&"meru_nithi": [
 		Vector3(-1371.0, 1688, -2483.4), Vector3(1845.6, 1506, -1690.5), Vector3(1162.8, 1602, -3410.8), Vector3(-706.6, 1718, -3914.1), Vector3(121.4, 1599, -2429.1), Vector3(949.4, 1503, -944.1), Vector3(-1725.2, 1748, -3676.2), Vector3(-1459.9, 1648, -1455.7),
 	],
@@ -65,7 +68,7 @@ const SURVEY: Dictionary = {
 		Vector3(-1159, 1496, -2846.8), Vector3(-1432.8, 1491, 1286.4), Vector3(-1664.8, 1510, 2804.7), Vector3(1491.8, 1512, -3410.7), Vector3(833.2, 1490, 1106.8), Vector3(-130.9, 1542, 4656.8), Vector3(-1697.6, 1492, -3084.5), Vector3(474.4, 1483, -102.1),
 	],
 }
-const CENTRES: Dictionary = {&"hells_gate": Vector2(-0.92307, 36.32011), &"nairobi_park": Vector2(-1.35983, 36.84147),
+const CENTRES: Dictionary = {&"ololokwe": Vector2(0.845, 37.548), &"hells_gate": Vector2(-0.92307, 36.32011), &"nairobi_park": Vector2(-1.35983, 36.84147),
 	&"mai_mahiu_town": Vector2(-0.98394, 36.574655), &"longonot": Vector2(-0.895, 36.484), &"naivasha": Vector2(-0.757, 36.437), &"salama_emali": Vector2(-2.02089, 37.37953), &"kibwezi_tsavo": Vector2(-2.6924, 38.16546), &"voi_taru": Vector2(-3.55793, 38.75012), &"athi_river": Vector2(-1.44254, 36.98399), &"salgaa": Vector2(-0.20688, 35.84898), &"meru_nithi": Vector2(0.02656, 37.6608), &"mombasa": Vector2(-4.03048, 39.65114), &"ngong_hills": Vector2(-1.4453, 36.6497), &"magadi": Vector2(-1.891, 36.297), &"kericho": Vector2(-0.36515, 35.27088), &"nakuru": Vector2(-0.30288, 36.12002), &"thika_road": Vector2(-1.16549, 36.95288), &"thika_karatina": Vector2(-0.66022, 37.21201)} ## latitude, longitude
 ## Places with streets of houses and with traffic.
 const HOUSES: Array[StringName] = [&"mai_mahiu_town", &"longonot", &"naivasha", &"kericho", &"mombasa", &"salgaa", &"voi_taru", &"kibwezi_tsavo", &"salama_emali", &"ngong_hills", &"nakuru", &"thika_road", &"thika_karatina"]

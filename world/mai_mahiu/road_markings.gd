@@ -33,6 +33,7 @@ shader_type spatial;
 render_mode blend_mix, depth_draw_never, cull_back;
 
 uniform sampler2D grain : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform float new_paint = 0.0; // 1: white along the edges and orange dashes, as on the new highways of the north
 
 varying vec3 world;
 
@@ -57,7 +58,7 @@ void fragment() {
 	float speck = texture(grain, world.xz * 0.9).r;
 	// Paint wears off in scabs, far more in some stretches than in others.
 	float worn = smoothstep(0.30, 0.62, patch_ * 0.6 + speck * 0.4 + (broad - 0.5) * 0.9);
-	float paint = mix(0.25, 1.0, worn);
+	float paint = mix(mix(0.25, 0.8, new_paint), 1.0, worn);
 	vec3 colour = vec3(0.0);
 	float alpha = 0.0;
 
@@ -72,14 +73,16 @@ void fragment() {
 		float middle = band(x, 0.0, 0.065, soft) * lanes;
 		float dash = step(fract(s / 9.0), 1.0 / 3.0);
 		yellow_paint = middle * solid;
-		white_paint = middle * (1.0 - solid) * dash;
+		white_paint = middle * (1.0 - solid) * dash * (1.0 - new_paint);
+		yellow_paint = max(yellow_paint, middle * dash * new_paint);
 		// Edge lines, broken across the mouth of a side road. COLOR.g: 0 left mouth, 1 right.
 		float left_open = 1.0 - step(0.25, COLOR.g);
 		float right_open = step(0.75, COLOR.g);
 		float ticks = step(fract(s / 2.0), 0.5);
 		float edge = band(x, -3.85, 0.06, soft) * mix(1.0, ticks, left_open)
 				+ band(x, 3.85, 0.06, soft) * mix(1.0, ticks, right_open);
-		yellow_paint = max(yellow_paint, edge * lanes);
+		yellow_paint = max(yellow_paint, edge * lanes * (1.0 - new_paint));
+		white_paint = max(white_paint, edge * lanes * new_paint);
 		// Tyres polish and darken two tracks in each lane, with a drip of oil between them.
 		float from_lane = abs(abs(x) - 2.2);
 		float track = band(from_lane, 0.78, 0.30, 0.22) * (0.2 + 0.14 * broad);
@@ -97,7 +100,7 @@ void fragment() {
 	float white = white_paint * paint;
 	float yellow = yellow_paint * paint;
 	colour = mix(colour, vec3(0.62, 0.61, 0.56), white);
-	colour = mix(colour, vec3(0.72, 0.43, 0.015), yellow);
+	colour = mix(colour, mix(vec3(0.72, 0.43, 0.015), vec3(0.74, 0.29, 0.02), new_paint), yellow);
 	alpha = max(alpha, max(white, yellow) * 0.93);
 	if (alpha < 0.01) {
 		discard;
@@ -253,10 +256,11 @@ static func _beside(mouths: Array[Dictionary], line: PackedVector2Array) -> Arra
 
 
 ## What was gathered, to be seen.
-static func show_paint(paint: Array) -> Node3D:
+static func show_paint(paint: Array, fresh: bool = false) -> Node3D:
 	var root := Node3D.new()
 	root.name = "RoadMarkings"
 	var material := _material(SHADER)
+	material.set_shader_parameter(&"new_paint", 1.0 if fresh else 0.0)
 	var wide: ShaderMaterial = null
 	for one: Array in paint:
 		var is_wide: bool = String(one[0]).begins_with("Wide")

@@ -171,7 +171,8 @@
 				0.355,
 				0.295
 			]
-		]
+		],
+		"new_road": 0.8
 	},
 	"plants": {
 		"seed": 1973,
@@ -307,5 +308,105 @@
 			"dense": 0.42
 		},
 		"olive": 0.6
-	}
+	},
+	"wild": [
+		{
+			"kind": "goat",
+			"at": [
+				767,
+				3281
+			],
+			"roam": 20,
+			"count": 13
+		},
+		{
+			"kind": "zebra",
+			"at": [
+				996,
+				2741
+			],
+			"roam": 14,
+			"count": 9,
+			"crosses": [
+				1044,
+				2760
+			]
+		},
+		{
+			"kind": "giraffe",
+			"at": [
+				1427,
+				1922
+			],
+			"roam": 40,
+			"count": 5
+		},
+		{
+			"kind": "elephant",
+			"at": [
+				1694,
+				1034
+			],
+			"roam": 14,
+			"count": 8,
+			"crosses": [
+				1736,
+				1065
+			]
+		},
+		{
+			"kind": "cow",
+			"at": [
+				2176,
+				280
+			],
+			"roam": 28,
+			"count": 11
+		},
+		{
+			"kind": "zebra",
+			"at": [
+				2470,
+				-449
+			],
+			"roam": 38,
+			"count": 10
+		},
+		{
+			"kind": "goat",
+			"at": [
+				2336,
+				-992
+			],
+			"roam": 20,
+			"count": 12
+		},
+		{
+			"kind": "elephant",
+			"at": [
+				2169,
+				-1920
+			],
+			"roam": 30,
+			"count": 7
+		},
+		{
+			"kind": "giraffe",
+			"at": [
+				1872,
+				-2687
+			],
+			"roam": 40,
+			"count": 4
+		},
+		{
+			"kind": "cow",
+			"at": [
+				1786,
+				-3415
+			],
+			"roam": 26,
+			"count": 10
+		}
+	]
 }
