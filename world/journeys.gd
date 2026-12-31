@@ -95,6 +95,15 @@ const WAYS: Dictionary = {
 		"road": "The superhighway to Thika, Karatina and Meru", "km": 18},
 	&"thika_south": {"from": &"thika_karatina", "end": Vector2(0.0, -6142.0), "to": &"thika_road", "by": &"superhighway_north",
 		"road": "The superhighway to Nairobi", "km": 18},
+	# At Kenol the road to Murang'a leaves the highway, and at Kiganjo the road to Nyeri does.
+	&"kenol_muranga": {"from": &"thika_road", "end": Vector2(155.0, -6142.7), "led": true, "to": &"nyeri_muranga", "by": &"muranga_south",
+		"road": "The road by Kenol to Murang'a and Nyeri", "km": 55},
+	&"muranga_south": {"from": &"nyeri_muranga", "end": Vector2(-170.6, 6142.0), "to": &"thika_road", "by": &"kenol_muranga",
+		"road": "The road by Kenol to the superhighway and Nairobi", "km": 55},
+	&"kiganjo_nyeri": {"from": &"thika_karatina", "end": Vector2(17.7, 6142.0), "led": true, "to": &"nyeri_muranga", "by": &"nyeri_north",
+		"road": "The road by Kiganjo to Nyeri", "km": 32},
+	&"nyeri_north": {"from": &"nyeri_muranga", "end": Vector2(247.9, -6143.0), "to": &"thika_karatina", "by": &"kiganjo_nyeri",
+		"road": "The road by Kiganjo to Karatina and Meru", "km": 32},
 	&"karatina_north": {"from": &"thika_karatina", "end": Vector2(17.7, 6142.0), "to": &"meru_nithi", "by": &"nithi_south",
 		"road": "The road to Embu and Meru", "km": 120},
 	&"nithi_south": {"from": &"meru_nithi", "end": Vector2(-703.0, 4095.5), "to": &"thika_karatina", "by": &"karatina_north",
@@ -154,6 +163,7 @@ const TITLES: Dictionary = {&"mai_mahiu": "Mai Mahiu", &"mai_mahiu_town": "Mai M
 	&"kericho": "Kericho",
 	&"nakuru": "Elementaita and Nakuru",
 	&"thika_road": "Thika superhighway",
+	&"nyeri_muranga": "Nyeri and Murang'a",
 	&"thika_karatina": "Thika road to Karatina",
 	&"kisumu": "Kisumu",
 	&"homa_bay": "Homa Bay", &"mbita": "Mbita"}
@@ -176,12 +186,13 @@ const WHERE: Dictionary = {&"mai_mahiu": Vector2(36.62, -0.985), &"mai_mahiu_tow
 	&"kericho": Vector2(35.28, -0.37),
 	&"nakuru": Vector2(36.14, -0.33),
 	&"thika_road": Vector2(36.945, -1.165),
+	&"nyeri_muranga": Vector2(36.948, -0.421),
 	&"thika_karatina": Vector2(37.18, -0.70),
 	&"kisumu": Vector2(34.75, -0.10), &"homa_bay": Vector2(34.46, -0.52), &"mbita": Vector2(34.21, -0.42)}
 ## Places still being made: shown on the map of the country, but nobody can go there yet.
 const COMING: Dictionary = {"Karura": Vector2(36.83, -1.24)}
 ## Where a journey to a place ends, x and z on its map; elsewhere at the start of its trail.
-const GOALS: Dictionary = {&"nairobi": Vector2(-6.6, -167.4), &"nakuru": Vector2(-1295.5, 4300.5), &"thika_karatina": Vector2(-232.7, 4700.6), &"magadi": Vector2(-934.7, 1148.8), &"mombasa": Vector2(612.4, 2013.9), &"mombasa_city": Vector2(-530.0, 65.6), &"meru_nithi": Vector2(-4.5, -1650.2), &"salgaa": Vector2(-76.3, -419.0), &"athi_river": Vector2(46.1, -898.7), &"voi_taru": Vector2(-659.0, -5350.0), &"kibwezi_tsavo": Vector2(-277.0, 4980.0), &"salama_emali": Vector2(560.0, 4300.0), &"mai_mahiu_town": Vector2(1200.0, -190.0), &"longonot": Vector2(-1010.0, -690.0), &"naivasha": Vector2(-1130.0, -760.0), &"ololokwe": Vector2(1197.1, 2301.3), &"iten": Vector2(-1817.6, -3000.7)}
+const GOALS: Dictionary = {&"nairobi": Vector2(-6.6, -167.4), &"nakuru": Vector2(-1295.5, 4300.5), &"thika_karatina": Vector2(-232.7, 4700.6), &"nyeri_muranga": Vector2(954.0, -3600.0), &"magadi": Vector2(-934.7, 1148.8), &"mombasa": Vector2(612.4, 2013.9), &"mombasa_city": Vector2(-530.0, 65.6), &"meru_nithi": Vector2(-4.5, -1650.2), &"salgaa": Vector2(-76.3, -419.0), &"athi_river": Vector2(46.1, -898.7), &"voi_taru": Vector2(-659.0, -5350.0), &"kibwezi_tsavo": Vector2(-277.0, 4980.0), &"salama_emali": Vector2(560.0, 4300.0), &"mai_mahiu_town": Vector2(1200.0, -190.0), &"longonot": Vector2(-1010.0, -690.0), &"naivasha": Vector2(-1130.0, -760.0), &"ololokwe": Vector2(1197.1, 2301.3), &"iten": Vector2(-1817.6, -3000.7)}
 const HARBOUR: StringName = &"kisumu" ## where the boats to the places without a road leave
 
 
