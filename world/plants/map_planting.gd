@@ -594,11 +594,18 @@ func _farm_at(x: float, z: float) -> int:
 	return crop if _farm_ground(x, z) else -1
 
 
+## Whether the map has a forest there, which is where the cover is closed, and the rules say what it is of.
+func _in_forest(x: float, z: float) -> bool:
+	return _rules.get("trees", {}).has("forest") and _bush(x, z) > 0.95
+
+
 func _farm_ground(x: float, z: float) -> bool:
 	for town: Array in _farms.get("away", []):
 		if Vector2(x - town[0], z - town[1]).length_squared() < float(town[2]) * float(town[2]):
 			return false
 	if _heights[_post(x, z)] < float(_farms.get("above", -INF)):
+		return false
+	if _in_forest(x, z): # nobody ploughs the forest
 		return false
 	return _slope(x, z) < float(_farms["slope_deg"])
 
@@ -663,7 +670,7 @@ func _trees(out: _Tile) -> void:
 				var hollow: float = _hollow(x, z)
 				chance *= clampf(0.9 + hollow * 0.6, 0.15, 1.8) * smoothstep(0.1, 0.5, _thickness(x, z))
 				tint = _colour(greens[rng.randi_range(0, greens.size() - 1)])
-			var wood: bool = not forest.is_empty() and _bush(x, z) > 0.95
+			var wood: bool = _in_forest(x, z)
 			if wood:
 				table = forest
 				chance = _total(table) * cell_area
@@ -912,6 +919,8 @@ func _thicket(out: _Tile) -> void:
 	var dull: Array = bush["dull"]
 	var greens: Array = bush["greens"]
 	var shrubs: Dictionary = _rules["floor_shrubs"]
+	# Optional: {share, kinds: {kind: weight}, tint}, the thin undergrowth in the shade of a forest.
+	var shade: Dictionary = bush.get("shade", {})
 	var worn: Array = _rules.get("shrub_tints", []) # dry country wears its shrubs duller
 	var shrub_chance: float = _total(shrubs) * BUSH_STEP * BUSH_STEP / 100.0
 	for column: int in range(floori(out.area.position.x / BUSH_STEP), ceili(out.area.end.x / BUSH_STEP)):
@@ -939,7 +948,13 @@ func _thicket(out: _Tile) -> void:
 			var rocky: float = _rockiness(x, z, slope)
 			var bare: float = 1.0 - 0.65 * rocky
 			size *= 1.0 - 0.3 * rocky
-			if rng.randf() < floorness:
+			if not shade.is_empty() and _in_forest(x, z):
+				if rng.randf() > float(shade["share"]) * bare:
+					continue
+				kind = _index[_weighted(shade["kinds"], rng.randf())]
+				group = SHRUB
+				tint = _colour(shade["tint"])
+			elif rng.randf() < floorness:
 				# The valley floor: scattered grey-green shrubs, clumped where the cover is higher.
 				if rng.randf() > shrub_chance * bare * (0.3 + 2.0 * thick):
 					continue
@@ -1128,7 +1143,7 @@ func _ground_cover(out: _Tile) -> void:
 			if roll > clampf(0.45 + _patches.get_noise_2d(x, z), 0.05, 0.8) or clearance(x, z) < 0.8 or _in_crop(x, z):
 				continue
 			var y: float = height_at(x, z)
-			if _floorness(y, _slope(x, z)) < 0.5 and _bush(x, z) > 0.75:
+			if _floorness(y, _slope(x, z)) < 0.5 and _bush(x, z) > 0.75 and not (_rules["bush"].has("shade") and _in_forest(x, z)):
 				continue
 			var twiggy: bool = _patches.get_noise_2d(z * 2.0, x * 2.0) > 0.28
 			var size: float = rng.randf_range(0.7, 1.2)

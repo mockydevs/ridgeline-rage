@@ -118,7 +118,8 @@
 				-800,
 				200
 			]
-		]
+		],
+		"woods": true
 	},
 	"trail": {
 		"through": [
@@ -315,7 +316,7 @@
 			"boulders_below_deg": 40,
 			"on_the_floor": 0.002
 		},
-		"bush": {
+		"bush": { "shade": {"share": 0.14, "kinds": {"bush_croton": 3, "bush_wild_olive": 2, "bush_searsia": 1}, "tint": [0.86, 0.95, 0.72]},
 			"kinds": [
 				"leleshwa_a",
 				"bush_searsia",
@@ -367,6 +368,14 @@
 				"acacia_c": 0.08,
 				"euphorbia_a": 0.02,
 				"dead_tree": 0.004
+			},
+			"forest": {
+				"cypress": 0.42,
+				"tree_round_a": 0.2,
+				"tree_round_b": 0.2,
+				"eucalyptus_a": 0.12,
+				"eucalyptus_b": 0.08,
+				"grevillea": 0.04
 			}
 		},
 		"floor_shrubs": {
