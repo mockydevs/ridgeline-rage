@@ -53,6 +53,7 @@ var id: StringName
 var _place: Dictionary = {}
 var _info: Dictionary = {}
 var _size: Vector2i = Vector2i.ZERO ## posts from west to east and from north to south
+var _islands: Array = [] ## see KerbIslands.plan; there once the planting is
 var _half: Vector2 = Vector2.ZERO ## post (i, j) sits at (i, j) - _half metres
 var _heights: PackedFloat32Array = [] ## row-major
 var _control: PackedInt32Array = [] ## Terrain3D control words, same layout
@@ -115,6 +116,7 @@ func _ready() -> void:
 	Railway.put_on(self)
 	RoadParapets.put_on(self)
 	WideRoad.put_on(self)
+	KerbIslands.put_on(self, _islands)
 	RoadDecks.put_on(self)
 	FootBridges.put_on(self)
 	SteamVents.put_on(self, _place.get("vents", []), ground())
@@ -201,7 +203,10 @@ func _plan_plants() -> Workers.Job:
 	var about: Dictionary = {"heights": _heights, "across": _size.x, "cover": _cover, "control": _control, "surfaces": _info["surfaces"],
 			"lines": lines, "jumps": jumps_at, "rules": _place["plants"], "houses": houses()}
 	var ways: Array = roads()
+	var height: Callable = ground()
+	var islands: Array = _islands
 	return Workers.begin(func() -> MapPlanting:
+		islands.append_array(KerbIslands.plan(ways, height))
 		if (about["rules"] as Dictionary).has("yards"):
 			var beside := PackedVector3Array()
 			var rows := PackedVector3Array()
@@ -215,6 +220,7 @@ func _plan_plants() -> Workers.Job:
 			about["rows"] = rows
 		var planting := MapPlanting.new()
 		planting.setup(about)
+		planting.clearings.append_array(KerbIslands.bare(islands))
 		return planting)
 
 

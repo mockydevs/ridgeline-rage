@@ -268,12 +268,30 @@ function raised(w, line, y) {
 	marks.forEach((m, i) => { if (marks.slice(Math.max(0, i - 6), i + 7).some(Boolean)) y[i] = soft[i]; });
 	return marks;
 }
+// A carriageway that begins or ends in the open beside the other one, where somebody has not drawn the rest: it is led
+// over to that one, which goes both ways from there on.
+const APART = 35, LEAD = 14; // m between the two at most; points of 3 m before or after for the way over
+for (const w of geo.ways.filter(w => w.road === 'trunk' && w.one)) for (const first of [true, false]) {
+	const p = first ? w.points[0] : w.points[w.points.length - 1], away = q => Math.hypot(q[0] - p[0], q[1] - p[1]);
+	const others = geo.ways.filter(o => o !== w && o.road === 'trunk').map(o => ({ o, line: resample(o.points, 3) }));
+	if (away(first ? w.points[w.points.length - 1] : w.points[0]) < 4) break; // a roundabout
+	if (!inside(p[0], p[1]) || others.some(({ line }) => line.some(q => away(q) < 4))) continue;
+	const near = others.filter(({ o }) => o.one).map(({ o, line }) => ({ o, line, at: line.reduce((b, q, i) => away(q) < away(line[b]) ? i : b, 0) })).sort((a, b) => away(a.line[a.at]) - away(b.line[b.at]))[0];
+	if (!near || away(near.line[near.at]) > APART) continue;
+	const { o, line } = near, cut = Math.min(line.length - 1, Math.max(0, near.at + (first ? LEAD : -LEAD)));
+	if (cut < 1 || cut > line.length - 2) continue;
+	const rest = first ? line.slice(cut) : line.slice(0, cut + 1);
+	o.points = first ? line.slice(0, cut + 1) : line.slice(cut);
+	geo.ways.push({ ...o, one: false, points: rest });
+	w.points = first ? [line[cut], ...w.points] : [...w.points, line[cut]];
+	log(`a loose carriageway at ${p.map(Math.round)} led over to the other`);
+}
 const roads = geo.ways.filter(w => ROADS[w.road]).map(w => {
 	const spec = ROADS[w.road], raw = resample(w.points, 3);
 	// Through a lake it runs on a causeway.
 	const dry = p => ponds.reduce((h, l) => l.lake && wetAt(l, p[0], p[1]) ? Math.max(h, l.level + CAUSEWAY) : h, sample(plain, p[0], p[1]));
 	const y = blur(raw.map(dry), 6), up = raised(w, raw, y);
-	return { spec, points: raw.map((p, i) => ({ x: p[0], z: p[1], y: y[i], ...(up && up[i] ? { [up[i]]: true } : {}), bank: BESIDE && !spec.paint && ponds.some(l => l.lake && wetAt(l, p[0], p[1])) ? BESIDE : 0 })) };
+	return { spec, one: w.one, points: raw.map((p, i) => ({ x: p[0], z: p[1], y: y[i], ...(up && up[i] ? { [up[i]]: true } : {}), bank: BESIDE && !spec.paint && ponds.some(l => l.lake && wetAt(l, p[0], p[1])) ? BESIDE : 0 })) };
 }).filter(r => r.points.some(p => inside(p.x, p.z)));
 // Ends that meet must meet at one height.
 for (const r of roads) for (const [k, inward] of [[0, 1], [r.points.length - 1, -1]]) {
@@ -604,7 +622,7 @@ for (const r of roads) if (r.spec.kind) {
 	const decks = runs('deck'), walls = runs('steep');
 	for (const p of [...r.points, null]) {
 		if (p && inside(p.x, p.z)) part.push([r2(p.x), r2(p.z)]);
-		else { if (part.length > 1) whole.push({ kind: r.spec.kind, ...(DUAL && r.spec === ROADS.trunk ? { lanes: DUAL.lanes, gap: DUAL.gap, ...(decks.length ? { decks, walls } : {}), ...(place.strip.footbridges ? { footbridges: place.strip.footbridges.map(z => r.points.reduce((a, b) => Math.abs(a.z - z) < Math.abs(b.z - z) ? a : b)).map(p => [r2(p.x), r2(p.z)]) } : {}) } : {}), points: part }); part = []; }
+		else { if (part.length > 1) whole.push({ kind: r.spec.kind, ...(r.one && r.spec === ROADS.trunk ? { one: true } : {}), ...(DUAL && r.spec === ROADS.trunk ? { lanes: DUAL.lanes, gap: DUAL.gap, ...(decks.length ? { decks, walls } : {}), ...(place.strip.footbridges ? { footbridges: place.strip.footbridges.map(z => r.points.reduce((a, b) => Math.abs(a.z - z) < Math.abs(b.z - z) ? a : b)).map(p => [r2(p.x), r2(p.z)]) } : {}) } : {}), points: part }); part = []; }
 	}
 }
 // Small roads that traffic leaves alone: loops that nobody gets out of. Told by a place on each.
@@ -621,6 +639,7 @@ if (place.traffic) {
 	// "tracks": first points of roads that traffic finds no way through, in a knot of junctions.
 	for (const [x, z] of place.tracks || []) for (const r of whole) if (r.kind !== 'trunk' && Math.hypot(r.points[0][0] - x, r.points[0][1] - z) < 3) r.kind = 'track';
 }
+log(`${require('./lonely.js').oneWays(whole, HX, HZ)} carriageways that lead nowhere go both ways`);
 const middle = w => [0, 1].map(k => Math.round(w.points.reduce((s, p) => s + p[k], 0) / w.points.length));
 fs.writeFileSync(path.join(OUT, 'map.json'), JSON.stringify({
 	size, offset: geo.centre, surfaces: SURFACES,

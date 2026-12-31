@@ -120,7 +120,7 @@ func build(roads: Array, height: Callable) -> void:
 	town = roads.any(func(road: Dictionary) -> bool: return road.has("width"))
 	for road: Dictionary in roads:
 		var kind := StringName(road["kind"])
-		var one: bool = town and road.get("one", false)
+		var one: bool = road.get("one", false)
 		var width: float = road.get("width", 0.0)
 		if town:
 			if not TOWN.has(kind) or width < (NARROWEST.x if one else NARROWEST.y):

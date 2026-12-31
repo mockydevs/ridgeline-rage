@@ -156,6 +156,15 @@ static func _draw(feet: PackedVector3Array, from: int, to: int) -> Array:
 
 
 func _lamps(feet: PackedVector3Array) -> void:
+	var step: int = roundi(LAMPS / PIECE)
+	var places: Array[Transform3D] = []
+	for n: int in range(step, feet.size() - 1, step):
+		places.append(Transform3D(Basis(Vector3.UP, atan2(-_side(feet, n).z, _side(feet, n).x)), feet[n] + Vector3.UP * KERB))
+	stand(self, places, CHUNK / step * 2)
+
+
+## Lamp posts with an arm to either side, so many to one mesh.
+static func stand(on: Node3D, places: Array[Transform3D], each: int) -> void:
 	var tool := SurfaceTool.new()
 	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
 	ParkMesh.box(tool, Vector3(0.0, 0.25, 0.0), Vector3(0.5, 0.5, 0.5), CONCRETE)
@@ -169,11 +178,6 @@ func _lamps(feet: PackedVector3Array) -> void:
 	look.vertex_color_is_srgb = true
 	look.roughness = 0.6
 	mesh.surface_set_material(0, look)
-	var step: int = roundi(LAMPS / PIECE)
-	var each: int = CHUNK / step * 2
-	var places: Array[Transform3D] = []
-	for n: int in range(step, feet.size() - 1, step):
-		places.append(Transform3D(Basis(Vector3.UP, atan2(-_side(feet, n).z, _side(feet, n).x)), feet[n] + Vector3.UP * KERB))
 	for start: int in range(0, places.size(), each):
 		var some: Array[Transform3D] = places.slice(start, start + each)
 		var home: Vector3 = some[some.size() / 2].origin
@@ -187,7 +191,7 @@ func _lamps(feet: PackedVector3Array) -> void:
 		node.multimesh = many
 		node.position = home
 		node.visibility_range_end = SEEN_TO
-		add_child(node)
+		on.add_child(node)
 
 
 ## The lines of its lanes, as [name, strips], for RoadMarkings.
