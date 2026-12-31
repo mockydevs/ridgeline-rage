@@ -305,7 +305,6 @@
 		}
 	},
 	"paved_streets": true,
-	"old_railway": true,
 	"wild": [
 		{
 			"kind": "goat",
