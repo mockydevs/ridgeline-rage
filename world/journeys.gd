@@ -147,7 +147,7 @@ const TITLES: Dictionary = {&"mai_mahiu": "Mai Mahiu", &"mai_mahiu_town": "Mai M
 	&"kisumu": "Kisumu",
 	&"homa_bay": "Homa Bay", &"mbita": "Mbita"}
 
-## Longitude and latitude, for the map of the country.
+## Longitude and latitude, for the map of the country. Its coast is drawn coarsely: Mombasa stands where the land begins on it.
 const WHERE: Dictionary = {&"mai_mahiu": Vector2(36.62, -0.985), &"mai_mahiu_town": Vector2(36.565, -0.975), &"longonot": Vector2(36.485, -0.89), &"naivasha": Vector2(36.435, -0.745), &"hells_gate": Vector2(36.31, -0.90), &"nairobi_park": Vector2(36.80, -1.35),
 	&"nairobi": Vector2(36.8222, -1.2856),
 	&"salama_emali": Vector2(37.38, -1.99),
@@ -157,7 +157,7 @@ const WHERE: Dictionary = {&"mai_mahiu": Vector2(36.62, -0.985), &"mai_mahiu_tow
 	&"salgaa": Vector2(35.85, -0.205),
 	&"meru_nithi": Vector2(37.655, -0.12),
 	&"mombasa": Vector2(39.6, -4.02),
-	&"mombasa_city": Vector2(39.6715, -4.061),
+	&"mombasa_city": Vector2(39.6826, -4.0458),
 	&"ngong_hills": Vector2(36.64, -1.41),
 	&"magadi": Vector2(36.28, -1.88),
 	&"kericho": Vector2(35.28, -0.37),
