@@ -34,3 +34,14 @@ func test_the_nearest_squares_are_there_wherever_the_camera_goes() -> void:
 		squares.look_from(jump)
 		_check_squares(squares, jump, "jump to %s" % jump)
 	map.free()
+
+
+func test_the_rim_hangs_as_deep_as_the_ground_is_steep() -> void:
+	var size := Vector2i(1024, 1024)
+	var posts: PackedFloat32Array = []
+	posts.resize(size.x * size.y)
+	for z: int in size.y:
+		for x: int in size.x:
+			posts[z * size.x + x] = 0.0 if z < 512 else x * 1.0 # flat to the north, a slope of one in one to the south
+	check_near(GroundSquares._rim(posts, size, 500, 100), GroundSquares.SKIRT, 0.01, "on the flat")
+	check_near(GroundSquares._rim(posts, size, 500, 900), GroundSquares.SKIRT + GroundSquares.REACH, 0.01, "on the slope")

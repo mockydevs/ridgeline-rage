@@ -1,45 +1,15 @@
 {
 	"title": "Mount Longonot",
-	"centre": [-0.895, 36.484],
+	"centre": [-0.90426, 36.4656],
 	"zero": 1160,
-	"regions": [4, 4],
+	"regions": [8, 6],
+	"vents": [[-1890, 1010, 9], [-1905, 1235, 12], [-1330, 420, 8], [-1310, 1890, 10], [-420, 1610, 7]],
 	"seed": 2776,
 	"osm": "a8_corridor.json",
 	"traffic": 0.9,
 	"houses": {"shops": 16},
-	"ground": {
-		"soil": ["dust", "grass"],
-		"tint": [0.93, 0.91, 0.84],
-		"bush": [0.05, 0.36],
-		"gully": 1.0,
-		"rough": 0.45,
-		"stream": 1.4,
-		"riverine": 0.6
-	},
-	"trail": {
-		"through": [
-			[1560, -230],
-			[1100, 300],
-			[500, 700],
-			[-200, 600],
-			[-900, 1050],
-			[-1250, 480],
-			[-1348, -148],
-			[-1000, -700],
-			[-600, -1120],
-			[-150, -1500],
-			[470, -1950]
-		],
-		"clear": 14,
-		"steep": 0.2,
-		"half": 2.1,
-		"down": 0.24,
-		"up": 0.2,
-		"jumps": 8,
-		"meander": 7,
-		"surface": ["dust", "gravel"],
-		"zones": {"foot": 0.08, "lower_slope": 0.22, "ash_gullies": 0.38, "crater_view": 0.5, "park_gate": 0.66, "railway": 0.8}
-	},
+	"ground": {"soil": ["dust", "grass"], "tint": [0.93, 0.91, 0.84], "bush": [0.05, 0.36], "gully": 1.0, "rough": 0.45, "stream": 1.4, "riverine": 0.6, "woods": [[[-100, 1100], [-160, 1325], [-312, 1498], [-459, 1641], [-655, 1698], [-821, 1766], [-1000, 1835], [-1202, 1853], [-1382, 1763], [-1541, 1641], [-1624, 1460], [-1681, 1282], [-1750, 1100], [-1652, 925], [-1546, 785], [-1414, 686], [-1308, 567], [-1167, 477], [-1000, 380], [-802, 361], [-595, 399], [-417, 517], [-260, 672], [-131, 867]]], "cliffs": {"reach": 48, "from": 46, "width": 0.5, "strength": 0.45, "bed": 16, "beds": 0.3, "ragged": 0.6}},
+	"trail": {"through": [[990, -1690], [773, -1373], [673, -1103], [339, -735], [62, -459], [-369, -200], [-600, 260], [-39, 842], [-5, 1100], [-216, 1552], [-570, 1845], [-1000, 2020], [-1490, 1949], [-1914, 1628], [-2048, 1390]], "clear": 14, "steep": 0.28, "half": 2.1, "down": 0.3, "up": 0.28, "jumps": 6, "meander": 3, "surface": ["dust", "gravel"], "zones": {"park_gate": 0.03, "foot": 0.1, "lower_slope": 0.24, "ash_gullies": 0.4, "crater_view": 0.6, "south_rim": 0.76, "summit": 0.95}},
 	"look": {
 		"sward": [0.56, 0.53, 0.33],
 		"macro": [[1.0, 0.94, 0.86], [0.9, 0.88, 0.86]],
@@ -79,12 +49,12 @@
 			"boulders_below_deg": 40,
 			"on_the_floor": 0.002
 		},
-		"bush": {
+		"bush": {"shade": {"share": 0.2, "kinds": {"bush_croton": 3, "bush_wild_olive": 2, "bush_searsia": 1}, "tint": [0.86, 0.95, 0.72]}, 
 			"kinds": ["leleshwa_a", "bush_searsia", "leleshwa_b", "thorn_scrub"],
 			"dull": ["leleshwa_a", "leleshwa_b"],
 			"greens": [[1.0, 1.0, 0.9], [1.12, 1.06, 0.82], [1.06, 0.98, 0.78], [0.95, 0.96, 0.9]]
 		},
-		"trees": {
+		"trees": {"forest": {"tree_round_a": 0.3, "tree_round_b": 0.3, "acacia_b": 0.14, "tree_lone": 0.05, "cypress": 0.08}, 
 			"escarpment": {"acacia_b": 0.05, "tree_lone": 0.04, "euphorbia_a": 0.02},
 			"floor": {"acacia_a": 0.03, "acacia_b": 0.035, "acacia_c": 0.02, "euphorbia_a": 0.006, "dead_tree": 0.008}
 		},
@@ -100,10 +70,5 @@
 			"verge_tint": [1.03, 1.0, 0.86]
 		}
 	},
-	"wild": [
-		{"kind": "zebra", "at": [570, -1830], "roam": 45, "count": 10},
-		{"kind": "giraffe", "at": [1890, -600], "roam": 45, "count": 5},
-		{"kind": "buffalo", "at": [1080, -1410], "roam": 45, "count": 9},
-		{"kind": "cow", "at": [1590, -990], "roam": 25, "count": 9}
-	]
+	"wild": [{"kind": "zebra", "at": [2618, -2854], "roam": 45, "count": 10}, {"kind": "giraffe", "at": [3938, -1624], "roam": 45, "count": 5}, {"kind": "buffalo", "at": [3128, -2434], "roam": 45, "count": 9}, {"kind": "cow", "at": [3638, -2014], "roam": 25, "count": 9}, {"kind": "zebra", "at": [-2700, -1300], "roam": 40, "count": 9}, {"kind": "buffalo", "at": [-900, 1100], "roam": 45, "count": 8}, {"kind": "giraffe", "at": [1500, -900], "roam": 40, "count": 5}]
 }
