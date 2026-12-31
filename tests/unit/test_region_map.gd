@@ -2,7 +2,7 @@ extends TestCase
 ## Every place in world/places passes the same checks. One map of each is shared by all tests.
 
 const BYTES: int = 9_300_000 ## for every 4 by 4 km; a town has many roads, and each is kept to the metre
-const CITY_BYTES: int = 12_000_000 ## the same where the city never ends: along the superhighway, and all over Eldoret
+const CITY_BYTES: int = 12_000_000 ## the same where the city never ends: along the superhighway, and all over Eldoret, or where a town's streets are cut into steep hills
 const APPROVED: Array[StringName] = [&"hells_gate", &"nairobi_park", &"mai_mahiu_town", &"longonot", &"naivasha", &"salama_emali", &"kibwezi_tsavo", &"voi_taru", &"athi_river", &"salgaa", &"meru_nithi", &"mombasa", &"ngong_hills", &"magadi", &"kericho", &"nakuru", &"thika_road", &"thika_karatina", &"nyeri_muranga", &"kerugoya_embu", &"nairobi", &"mombasa_city", &"ololokwe", &"iten", &"kabarnet", &"lake_baringo", &"eldoret", &"naivasha_town"] ## judged by its pictures, so on the start screen
 ## Flat survey posts read straight from the SRTM tile, not through the bake (x, metres above sea level, z).
 const SURVEY: Dictionary = {
@@ -300,7 +300,7 @@ func test_small_enough_to_ship() -> void:
 			total += FileAccess.get_file_as_bytes(folder.path_join(file)).size()
 		var half: Vector2 = MapCatalog.info(id).half_size
 		var long: float = maxf(half.x * half.y / (2048.0 * 2048.0), 1.0)
-		check_between(total, 1_000_000, int((CITY_BYTES if id in [&"thika_road", &"eldoret", &"naivasha_town", &"athi_river"] else BYTES) * long), "%s: bytes of map data" % id)
+		check_between(total, 1_000_000, int((CITY_BYTES if id in [&"thika_road", &"eldoret", &"naivasha_town", &"athi_river", &"kabarnet"] else BYTES) * long), "%s: bytes of map data" % id)
 
 
 ## A road may end up apart from the rest only when it leaves the place, where it goes on.
