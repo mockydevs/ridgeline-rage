@@ -8,6 +8,13 @@ const PEDAL_RAMP: float = 0.2 ## s from off to full
 const STEER_SLOW_S: float = 0.2 ## s of key to full steering when slow
 const STEER_FAST_S: float = 0.5 ## and at FAST: a tap on the highway is a small move, not a swerve
 const STEER_BACK_S: float = 0.15
+## At speed only the first part of the wheel's travel bends the path, the tyres give no more than that.
+## So a held key goes that far quickly and takes its time over the rest, and it starts softly, which
+## keeps a tap small.
+const PART: float = 0.6 ## of full steering
+const PART_SLOW_S: float = 0.12 ## s of key to reach it when slow
+const PART_FAST_S: float = 0.16 ## and at FAST
+const SOFT_START: float = 1.3 ## power of the first part
 const FAST: float = 28.0 ## m/s
 
 var car_input: CarInput = CarInput.new()
@@ -59,9 +66,10 @@ func sample_car(dt: float, speed: float) -> CarInput:
 		_wheel = 0.0
 		car_input.steer = clampf(stick, -1.0, 1.0)
 	else:
-		var turn_in: float = lerpf(STEER_SLOW_S, STEER_FAST_S, clampf(absf(speed) / FAST, 0.0, 1.0))
+		var fast: float = clampf(absf(speed) / FAST, 0.0, 1.0)
+		var turn_in: float = lerpf(STEER_SLOW_S, STEER_FAST_S, fast)
 		_wheel = _ramp(_wheel, keys, dt, turn_in, STEER_BACK_S)
-		car_input.steer = _wheel
+		car_input.steer = signf(_wheel) * _travel(absf(_wheel), lerpf(PART_SLOW_S, PART_FAST_S, fast) / turn_in)
 	car_input.handbrake = Input.is_action_pressed(&"drive_handbrake")
 
 	_sample_headlamps(dt)
@@ -76,6 +84,13 @@ func sample_car(dt: float, speed: float) -> CarInput:
 	look = glance if glance != 0.0 else _digital_target(&"drive_look_right") - _digital_target(&"drive_look_left")
 	leave = _one_shot(&"drive_leave")
 	return car_input
+
+
+## Steering for a key held for this share of the whole ramp; PART of it is reached at the share `at`.
+static func _travel(held: float, at: float) -> float:
+	if held < at:
+		return PART * pow(held / at, SOFT_START)
+	return PART + (1.0 - PART) * (held - at) / (1.0 - at)
 
 
 ## As on the bike: a tap flashes, given on release; holding on switches low and high beam.

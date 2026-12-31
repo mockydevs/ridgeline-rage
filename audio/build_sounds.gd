@@ -22,6 +22,19 @@ func _initialize() -> void:
 				if _wanted(name):
 					_save(name, EngineSynth.engine_loop(kind, EngineSynth.ANCHORS[anchor], on,
 							hash([kind, anchor, on])))
+	for kind: StringName in CarSynth.ANCHORS:
+		for anchor: int in CarSynth.ANCHORS[kind].size():
+			for on: bool in [true, false]:
+				var name: String = CarSynth.file_name(kind, anchor, on)
+				if _wanted(name):
+					_save_car(name, CarSynth.engine_loop(kind, anchor, on))
+	for part: Array in [["car_road.wav", CarSynth.road], ["car_squeal.wav", CarSynth.squeal],
+			["car_scrub.wav", CarSynth.scrub], ["car_turbo.wav", CarSynth.turbo],
+			["car_murmur.wav", CarSynth.murmur],
+			["car_boom.wav", CarSynth.boom], ["car_start.wav", CarSynth.start]]:
+		if _wanted(part[0]):
+			_rng.seed = hash(part[0])
+			_save_car(part[0], (part[1] as Callable).call(_rng))
 	_make("electric_motor.wav", _electric_motor)
 	_make("electric_gears.wav", _electric_gears)
 	_make("tyre_gravel.wav", _gravel)
@@ -74,6 +87,12 @@ func _save(name: String, samples: PackedFloat32Array) -> void:
 		rate >>= 1
 	var error: Error = EngineSynth.save_wav(OUT + name, samples, rate)
 	print("%s %.2f s %s" % [name, float(samples.size()) / R, error_string(error)])
+
+
+## The sounds of the cars come at half the rate already.
+func _save_car(name: String, samples: PackedFloat32Array) -> void:
+	var error: Error = EngineSynth.save_wav(OUT + name, samples, CarSynth.RATE)
+	print("%s %.2f s %s" % [name, float(samples.size()) / CarSynth.RATE, error_string(error)])
 
 
 static func _empty(seconds: float) -> PackedFloat32Array:

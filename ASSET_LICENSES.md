@@ -18,6 +18,7 @@ Every third-party asset is listed here before it enters the project.
 | assets/textures/bike/seat_vinyl_*.jpg | https://ambientcg.com/a/Leather026 | ambientCG | CC0 1.0 | Resized to 1024 px; colour, normal (OpenGL) and roughness |
 | assets/textures/bike/seat_stitched_*.jpg | https://ambientcg.com/a/Leather034C | ambientCG | CC0 1.0 | Resized to 1024 px; colour, normal (OpenGL) and roughness |
 | assets/audio/*.wav | `audio/build_sounds.gd`, `audio/club_music.gd` | Made for this project | Project licence | Synthesised in code; no recordings or samples used |
+| assets/audio/car_*.wav | `audio/car_synth.gd`, `audio/build_sounds.gd` | Made for this project | Project licence | Synthesised in code; no recordings or samples used |
 | assets/audio/trucks/*.wav | `assets/audio/source/trucks.py` | Made for this project | Project licence | Synthesised in code; no recordings or samples used |
 | assets/people/props/panga.glb | `assets/people/props/source/panga.gd` | Made for this project | Project licence | Built and painted in code; no third-party material |
 
@@ -108,6 +109,8 @@ some clips sped up.
 | world/places/meru_nithi/map_data/* (roads, streams, houses) | https://www.openstreetmap.org/copyright | © OpenStreetMap contributors | ODbL 1.0 | Geometry only, names and tags removed; see world/places/meru_nithi/map_data/LICENSE.md. **Not covered by the MIT licence** |
 | world/places/ololokwe/map_data/* (heights) | https://www.usgs.gov/centers/eros (SRTM 1 arc-second) | U.S. Geological Survey / NASA | Public domain | Credit: U.S. Geological Survey. Resampled, evened out, detail added, roads and trail cut in |
 | world/places/ololokwe/map_data/* (roads, streams, houses) | https://www.openstreetmap.org/copyright | © OpenStreetMap contributors | ODbL 1.0 | Geometry only, names and tags removed; see world/places/ololokwe/map_data/LICENSE.md. **Not covered by the MIT licence** |
+| world/places/iten/map_data/* (heights) | https://www.usgs.gov/centers/eros (SRTM 1 arc-second) | U.S. Geological Survey / NASA | Public domain | Credit: U.S. Geological Survey. Resampled, evened out, detail added, roads and trail cut in |
+| world/places/iten/map_data/* (roads, streams, houses) | https://www.openstreetmap.org/copyright | © OpenStreetMap contributors | ODbL 1.0 | Geometry only, names and tags removed; see world/places/iten/map_data/LICENSE.md. **Not covered by the MIT licence** |
 | world/places/salgaa/map_data/* (heights) | https://www.usgs.gov/centers/eros (SRTM 1 arc-second) | U.S. Geological Survey / NASA | Public domain | Credit: U.S. Geological Survey. Resampled, evened out, detail added, roads and trail cut in |
 | world/places/salgaa/map_data/* (roads, streams, houses) | https://www.openstreetmap.org/copyright | © OpenStreetMap contributors | ODbL 1.0 | Geometry only, names and tags removed; see world/places/salgaa/map_data/LICENSE.md. **Not covered by the MIT licence** |
 | world/places/athi_river/map_data/* (heights) | https://www.usgs.gov/centers/eros (SRTM 1 arc-second) | U.S. Geological Survey / NASA | Public domain | Credit: U.S. Geological Survey. Resampled, evened out, detail added, roads and trail cut in |

@@ -27,10 +27,10 @@ const _SWARD: String = """
 		{
 			float open = smoothstep(0.6, 3.0, min(dirt_edge, tar_edge) + (fine - 0.5) * 2.0) * (1.0 - smoothstep(0.35, 0.8, cover.r));
 			float drift = texture(noise_texture, v_vertex.xz * 0.0047).r;
-			vec3 straw = vec3(%.4f, %.4f, %.4f) * (0.5 + 0.45 * broad + 0.3 * fine + 0.25 * drift);
+			vec3 straw = %s * (0.5 + 0.45 * broad + 0.3 * fine + 0.25 * drift);
 			straw = mix(straw, straw * vec3(0.72, 0.86, 0.6), smoothstep(0.5, 0.75, drift) * 0.7);
 			straw = mix(straw, vec3(0.115, 0.15, 0.035) * (0.55 + 0.5 * broad + 0.3 * fine), (1.0 - smoothstep(%.1f, %.1f, v_vertex.y + 3.0 * drift)) * 0.85);
-			vec3 thatch = lum * vec3(1.45, 1.12, 0.66);
+			vec3 thatch = lum * %s;
 			mat.albedo_height.rgb = mix(mat.albedo_height.rgb, thatch, 0.75 * open);
 			mat.albedo_height.rgb = mix(mat.albedo_height.rgb, straw / max(color_map.rgb, vec3(0.3)), open * smoothstep(25.0, 130.0, eye) * 0.92);
 		}
@@ -596,7 +596,34 @@ func _light_material(far: Dictionary) -> ShaderMaterial:
 	return material
 
 
+## The colour of standing grass for the ground's shader. "low" of the look: {sward, heights: [all of it below, none above]}.
+func _straw_at_height(straw: Color) -> String:
+	const COLOUR: String = "vec3(%.4f, %.4f, %.4f)"
+	var high: String = COLOUR % [straw.r, straw.g, straw.b]
+	if not _place["look"].has("low"):
+		return high
+	var low: Color = _colour(_place["look"]["low"]["sward"]).srgb_to_linear()
+	var heights: Array = _place["look"]["low"]["heights"]
+	return "mix(%s, %s, smoothstep(%.1f, %.1f, v_vertex.y + 60.0 * (broad - 0.5)))" % [COLOUR % [low.r, low.g, low.b], high, heights[0], heights[1]]
+
+
+## What lies between the tufts close by: dry thatch, or short green "turf" where the look has it, above the "low" ground.
+func _turf() -> String:
+	const THATCH: String = "vec3(1.45, 1.12, 0.66)"
+	var look: Dictionary = _place["look"]
+	if not look.has("turf"):
+		return THATCH
+	var turf: String = "vec3(%.3f, %.3f, %.3f)" % look["turf"]
+	if not look.has("low"):
+		return turf
+	return "mix(%s, %s, smoothstep(%.1f, %.1f, v_vertex.y))" % [THATCH, turf, look["low"]["heights"][0], look["low"]["heights"][1]]
+
+
 func _set_rock_and_leaves(material: ShaderMaterial) -> void:
+	if _place["look"].has("low"):
+		var low: Dictionary = _place["look"]["low"]
+		material.set_shader_parameter(&"low_grass", _colour(low["sward"]))
+		material.set_shader_parameter(&"low_heights", Vector2(low["heights"][0], low["heights"][1]))
 	material.set_shader_parameter(&"olive", _place["plants"].get("olive", 0.0))
 	if _place["look"].has("wall"):
 		var stone: Array = _place["look"]["wall"]
@@ -615,7 +642,7 @@ func _fit_shader(material: Terrain3DMaterial) -> void:
 		var straw: Color = _colour(_place["look"]["sward"]).srgb_to_linear()
 		var wet: Dictionary = _place["plants"].get("shore", {"below": -9000.0, "fade": 1.0}) # green where the ground stays damp
 		var damp := Vector2(wet["below"], float(wet["below"]) + float(wet["fade"]))
-		code = code.replace("		float away = smoothstep(canopy_range.x", _SWARD % [straw.r, straw.g, straw.b, damp.x, damp.y] + "		float away = smoothstep(canopy_range.x")
+		code = code.replace("		float away = smoothstep(canopy_range.x", _SWARD % [_straw_at_height(straw), damp.x, damp.y, _turf()] + "		float away = smoothstep(canopy_range.x")
 	const LEAVES: String = "			canopy *= canopy_tint * (0.7 + 0.6 * broad);\n"
 	code = code.replace(LEAVES, LEAVES + "			canopy = olive_leaves(canopy, %.3f);\n" % _place["plants"].get("olive", 0.0))
 	code = code.replace("struct material {", "#include \"res://world/region/rock_and_leaves.gdshaderinc\"\n\nstruct material {")
