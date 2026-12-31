@@ -95,35 +95,46 @@ function clipped(ring, x0, x1, z0, z1) {
 }
 const near = (p, by) => Math.abs(p[0]) < HX + by && Math.abs(p[1]) < HZ + by;
 for (const lake of geo.lakes) {
-	const ring = clipped(lake, -HX - FAR.reach + 120, HX + FAR.reach - 120, -HZ - FAR.reach + 120, HZ + FAR.reach - 120), points = [];
-	ring.forEach((a, n) => {
-		const b = ring[(n + 1) % ring.length], steps = near(a, 300) || near(b, 300) ? Math.max(1, Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) / 4)) : 1;
-		for (let k = 0; k < steps; k++) points.push({ x: lerp(a[0], b[0], k / steps), z: lerp(a[1], b[1], k / steps) });
-	});
-	if (points.length) ponds.push({ points, lake: true, level: place.lake.level });
+	const shoreOf = whole => {
+		const ring = clipped(whole, -HX - FAR.reach + 120, HX + FAR.reach - 120, -HZ - FAR.reach + 120, HZ + FAR.reach - 120), points = [];
+		ring.forEach((a, n) => {
+			const b = ring[(n + 1) % ring.length], steps = near(a, 300) || near(b, 300) ? Math.max(1, Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) / 4)) : 1;
+			for (let k = 0; k < steps; k++) points.push({ x: lerp(a[0], b[0], k / steps), z: lerp(a[1], b[1], k / steps) });
+		});
+		return points;
+	};
+	const points = shoreOf(lake);
+	if (points.length) ponds.push({ points, lake: true, level: place.lake.level, islands: (lake.islands || []).map(shoreOf).filter(p => p.length) });
 }
 // Whether a point lies inside a ring. The crossings of a row are kept: callers go row by row.
 const within = (ring, x, z) => {
-	if (within.ring !== ring || within.z !== z) {
-		Object.assign(within, { ring, z, cuts: [] });
-		for (let i = 0, k = ring.length - 1; i < ring.length; k = i++) if (ring[i].z > z !== ring[k].z > z) within.cuts.push((ring[k].x - ring[i].x) * (z - ring[i].z) / (ring[k].z - ring[i].z) + ring[i].x);
+	if (ring.z !== z) {
+		Object.assign(ring, { z, cuts: [] });
+		for (let i = 0, k = ring.length - 1; i < ring.length; k = i++) if (ring[i].z > z !== ring[k].z > z) ring.cuts.push((ring[k].x - ring[i].x) * (z - ring[i].z) / (ring[k].z - ring[i].z) + ring[i].x);
 	}
 	let odd = false;
-	for (const cut of within.cuts) if (x < cut) odd = !odd;
+	for (const cut of ring.cuts) if (x < cut) odd = !odd;
 	return odd;
 };
-const BANK = 26, shores = corridor(ponds.map(p => ({ points: [...p.points, p.points[0]] })), BANK), shore = new Float32Array(W * D).fill(99); // m from the water's edge, below 0 in it
+const onIsland = (pond, x, z) => !!pond.islands && pond.islands.some(i => within(i, x, z));
+const wetAt = (pond, x, z) => within(pond.points, x, z) && !onIsland(pond, x, z);
+// A lake and the dams beside it are measured apart: the shore of the one must not dig away the bank of the other.
+const shoresOf = some => some.length ? corridor(some.flatMap(p => [p.points, ...(p.islands || [])]).map(p => ({ points: [...p, p[0]] })), BANK) : null;
+const BANK = 26, damShores = shoresOf(ponds.filter(p => !p.lake)), lakeShores = shoresOf(ponds.filter(p => p.lake)), shore = new Float32Array(W * D).fill(99); // m from the water's edge, below 0 in it
 for (const pond of ponds) {
+	const shores = pond.lake ? lakeShores : damShores;
 	const rim = pond.points.filter(p => inside(p.x, p.z)).map(p => base[(row(p.z) >> 1) * (W / 2) + (col(p.x) >> 1)]).sort((a, b) => a - b);
 	pond.level ??= Math.round(rim[(rim.length * 0.35) | 0] * 4) / 4;
 	const xs = pond.points.map(p => p.x), zs = pond.points.map(p => p.z);
 	const x0 = col(Math.min(...xs) - BANK) & ~1, x1 = col(Math.max(...xs) + BANK), z0 = row(Math.min(...zs) - BANK) & ~1, z1 = row(Math.max(...zs) + BANK);
 	for (let z = z0; z <= z1; z += 2) for (let x = x0; x <= x1; x += 2) {
-		const i = z * W + x, j = (z >> 1) * (W / 2) + (x >> 1), wet = within(pond.points, x - HX, z - HZ), d = Math.min(shores.dist[i], BANK);
-		if (!wet && d >= BANK) continue;
-		const from = base[j], to = wet ? pond.level - 0.12 - place.ground.ponds * smooth(0, 16, d) : Math.max(pond.level + 0.05 + 0.5 * smooth(0, 9, d), Math.min(from, pond.level + 0.05 + d * 0.16));
+		const i = z * W + x, j = (z >> 1) * (W / 2) + (x >> 1), wet = wetAt(pond, x - HX, z - HZ), d = Math.min(shores.dist[i], BANK);
+		// The heights are older than the lake is high now: an island they do not know stands low out of the water.
+		const from = !wet && onIsland(pond, x - HX, z - HZ) ? Math.max(base[j], pond.level + 0.05 + d * 0.06) : base[j];
+		if (!wet && d >= BANK) { base[j] = Math.round(from / COARSE_STEP) * COARSE_STEP; continue; }
+		const to = wet ? pond.level - 0.12 - place.ground.ponds * smooth(0, 16, d) : Math.max(pond.level + 0.05 + 0.5 * smooth(0, 9, d), Math.min(from, pond.level + 0.05 + d * 0.16));
 		base[j] = Math.round(lerp(to, from, wet ? 0 : smooth(9, BANK, d)) / COARSE_STEP) * COARSE_STEP;
-		for (const k of [i, i + 1, i + W, i + W + 1]) shore[k] = wet ? -d : d;
+		for (const k of [i, i + 1, i + W, i + W + 1]) shore[k] = Math.min(shore[k], wet ? -d : d);
 	}
 }
 const plain = doubled(base, W / 2, D / 2), height = plain.slice();
@@ -215,9 +226,9 @@ function raised(w, line, y) {
 const roads = geo.ways.filter(w => ROADS[w.road]).map(w => {
 	const spec = ROADS[w.road], raw = resample(w.points, 3);
 	// Through a lake it runs on a causeway.
-	const dry = p => ponds.reduce((h, l) => l.lake && within(l.points, p[0], p[1]) ? Math.max(h, l.level + CAUSEWAY) : h, sample(plain, p[0], p[1]));
+	const dry = p => ponds.reduce((h, l) => l.lake && wetAt(l, p[0], p[1]) ? Math.max(h, l.level + CAUSEWAY) : h, sample(plain, p[0], p[1]));
 	const y = blur(raw.map(dry), 6), up = raised(w, raw, y);
-	return { spec, points: raw.map((p, i) => ({ x: p[0], z: p[1], y: y[i], ...(up && up[i] ? { [up[i]]: true } : {}), bank: BESIDE && !spec.paint && ponds.some(l => l.lake && within(l.points, p[0], p[1])) ? BESIDE : 0 })) };
+	return { spec, points: raw.map((p, i) => ({ x: p[0], z: p[1], y: y[i], ...(up && up[i] ? { [up[i]]: true } : {}), bank: BESIDE && !spec.paint && ponds.some(l => l.lake && wetAt(l, p[0], p[1])) ? BESIDE : 0 })) };
 }).filter(r => r.points.some(p => inside(p.x, p.z)));
 // Ends that meet must meet at one height.
 for (const r of roads) for (const [k, inward] of [[0, 1], [r.points.length - 1, -1]]) {
@@ -493,7 +504,7 @@ for (let z = 0; z < fd; z++) for (let x = 0; x < fw; x++) far[z * fw + x] = Math
 // The far country is drawn coarsely: under a lake it is kept well below the water, on its shore a little above.
 for (const pond of ponds.filter(p => p.lake)) for (let z = 0; z < fd; z++) for (let x = 0; x < fw; x++) {
 	const i = z * fw + x;
-	if (Math.abs(far[i] - pond.level) < 12) far[i] = within(pond.points, x * FAR.step - HX - FAR.reach, z * FAR.step - HZ - FAR.reach) ? pond.level - 6 : Math.max(far[i], pond.level + 0.75);
+	if (Math.abs(far[i] - pond.level) < 12) far[i] = wetAt(pond, x * FAR.step - HX - FAR.reach, z * FAR.step - HZ - FAR.reach) ? pond.level - 6 : Math.max(far[i], pond.level + 0.75);
 }
 write('far.bin', fw, fd, floats(far));
 

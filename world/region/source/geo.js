@@ -67,7 +67,10 @@ function read(folder, place, heightsOnly) {
 		}));
 	const local = p => { const c = toCountry(p.lat, p.lon); return [c[0] - cx, c[1] - cz]; };
 	const lakes = place.lake ? elements.filter(e => e.type === 'relation' && e.members && e.tags && e.tags.natural === 'water')
-		.map(e => ring(e.members.filter(m => m.role === 'outer' && m.geometry).map(m => m.geometry.map(local)))) : [];
+		.map(e => {
+			const of = role => e.members.filter(m => m.role === role && m.geometry).map(m => m.geometry.map(local));
+			return Object.assign(ring(of('outer')), { islands: rings(of('inner')) });
+		}) : [];
 	if (place.lake && place.lake.bed) lakes.push(...beds(elevation, place.lake));
 	return { elevation, ways, lakes, centre: [cx, cz] };
 }
@@ -130,6 +133,22 @@ function ring(pieces) {
 	}
 	if (gap(line[0], line[line.length - 1]) < 1) line.pop();
 	return line;
+}
+
+// The shores of islands: each comes whole or in pieces of its own.
+function rings(pieces) {
+	const done = [], same = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) < 1;
+	while (pieces.length) {
+		let line = pieces.shift();
+		while (!same(line[0], line[line.length - 1])) {
+			const end = line[line.length - 1], n = pieces.findIndex(p => same(p[0], end) || same(p[p.length - 1], end));
+			if (n < 0) throw new Error('the shore of an island is not closed');
+			const [next] = pieces.splice(n, 1);
+			line = line.concat((same(next[0], end) ? next : next.reverse()).slice(1));
+		}
+		done.push(line.slice(0, -1));
+	}
+	return done;
 }
 
 module.exports = { open };
