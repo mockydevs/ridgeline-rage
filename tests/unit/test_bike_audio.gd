@@ -52,16 +52,23 @@ func _all_files() -> PackedStringArray:
 func _is_loop(file: String) -> bool:
 	return file.begins_with("club_") or file == "beast_thrash.wav" or file.begins_with("engine_") or file.begins_with("tyre_") or file.begins_with("electric_") \
 			or file.begins_with("amb_") \
+			or (file.begins_with("car_") and file != "car_start.wav") \
 			or file in ["wind.wav", "chain.wav"]
 
 
 func test_sound_files_exist_and_stay_small() -> void:
 	var total: int = 0
+	var cars: int = 0 # the cars have a budget of their own
 	for file: String in _all_files():
-		total += FileAccess.get_file_as_bytes(DIR + file).size()
+		var size: int = FileAccess.get_file_as_bytes(DIR + file).size()
+		if file.begins_with("car_"):
+			cars += size
+		else:
+			total += size
 	for file: String in _engine_files():
 		check(FileAccess.file_exists(DIR + file), "missing " + file)
 	check(total > 1000000 and total < 12 * 1024 * 1024, "audio is %d bytes" % total)
+	check(cars > 500000 and cars < 2560 * 1024, "car audio is %d bytes" % cars)
 
 
 func test_no_file_clips_or_clicks() -> void:

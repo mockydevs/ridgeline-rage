@@ -14,12 +14,6 @@ const HELD: float = 0.35 ## s on the brake before letting go of it is heard
 const SHIFT_REST: float = 2.5 ## s between two changes of gear that let air out
 const CAB: StringName = &"Cab"
 
-var inside: float = 0.0: ## 1 in the cab, where the engine is heard through its floor
-	set(value):
-		inside = value
-		for name: StringName in _voices:
-			(_voices[name] as AudioStreamPlayer).bus = _bus(name)
-
 var boost: float = 0.0
 var shots: Dictionary = {} ## name -> how often it was heard
 var _braked: float = 0.0
@@ -40,6 +34,21 @@ func setup(car: Car) -> void:
 		AudioServer.add_bus_effect(at, floor_and_seat)
 
 
+## In the cab the engine is heard through its floor.
+func _moved() -> void:
+	for name: StringName in _voices:
+		(_voices[name] as AudioStreamPlayer).bus = _bus(name)
+
+
+## The shell of a small car is not that of a cab, which has a bus of its own.
+func _within() -> float:
+	return 0.0
+
+
+func _starter_pitch() -> float:
+	return 0.62
+
+
 ## The two loops nearest to these revs and how loud each is.
 static func mix_at(rpm: float, top: float) -> Array:
 	var last: int = 0
@@ -53,6 +62,8 @@ static func mix_at(rpm: float, top: float) -> Array:
 
 
 func _engine(delta: float) -> void:
+	if _starting > 0.0:
+		return
 	var drive: CarDrivetrain = _car.drivetrain
 	var id: StringName = _car.spec.id
 	_load = lerpf(_load, clampf(drive.drive_pedal, 0.0, 1.0), 1.0 - exp(-delta / 0.12))
@@ -126,7 +137,7 @@ func _own(name: StringName) -> bool:
 func _bus(name: StringName) -> StringName:
 	if _own(name):
 		return CAB if inside > 0.5 else &"Engine"
-	return &"Impacts" if name in [&"horn", &"second_horn"] else (&"Wind" if name == &"wind" else &"Ground")
+	return &"Impacts" if name == &"second_horn" else super(name)
 
 
 func _loop(name: StringName) -> AudioStreamPlayer:
