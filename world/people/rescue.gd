@@ -495,7 +495,7 @@ func _go_to(medic: Medics.Medic, to: Vector3, pace: float, delta: float) -> bool
 		_first = true
 		return true
 	medic.one.sidles = false
-	medic.one.step(delta, medics.towards(medic, to, pace, delta), null)
+	medic.one.step(delta, medics._apart(medic, medics.towards(medic, to, pace, delta)), null)
 	return false
 
 
@@ -532,7 +532,7 @@ func _kneel(delta: float) -> void:
 			kneels.helps = Helping.begin(one, patient, one.way_to(to))
 			kneels.helps.dresses = _dress
 		else:
-			one.step(delta, medics.towards(kneels, to, Medics.HURRIES, delta), null)
+			one.step(delta, medics._apart(kneels, medics.towards(kneels, to, Medics.HURRIES, delta)), null)
 			return
 	kneels.helps.keeps = true
 	if kneels.helps.stage == Helping.Stage.TAKES:

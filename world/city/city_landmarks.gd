@@ -652,6 +652,10 @@ static func _platform_roof(parts: LandmarkParts, ring: PackedVector2Array, _tall
 			most = maxf(most, entry["ground"].call(at + v * half.y * x))
 		spots.append(at)
 		tops.append(most + 0.5)
+	for n: int in [0, many]:
+		var end: Array[Vector3] = [LandmarkParts.up(spots[n] - v * half.y, tops[n] - 2.0), LandmarkParts.up(spots[n] + v * half.y, tops[n] - 2.0), LandmarkParts.up(spots[n] + v * half.y, tops[n]), LandmarkParts.up(spots[n] - v * half.y, tops[n])]
+		ParkMesh.quad(parts.stone, end[0], end[1], end[2], end[3], LandmarkParts.up(spots[n], 0.0), paving)
+		parts.faces.append_array([end[0], end[1], end[2], end[0], end[2], end[3]])
 	for n: int in many:
 		var a: Vector2 = spots[n]
 		var b: Vector2 = spots[n + 1]

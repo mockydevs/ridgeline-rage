@@ -14,6 +14,7 @@ const LANDING_CLEAR: float = 38.0 ## m round the landing where nothing is put
 const HIGH: float = 1.9 ## m, of a fence
 const MARKET: int = 7 ## stalls at a landing
 const STALL_LUCK: float = 0.32 ## that a stall wants to stand at one place of a shop front
+const TRACK: float = 1.8 ## m a train needs on either side of the middle of its track
 const GATE: float = 1.6 ## m, half of it
 const BOARDS: String = "res://assets/signs/shop_signs.png"
 
@@ -29,6 +30,7 @@ var _houses: Array = []
 var _rings: Array[PackedVector2Array] = []
 var _boxes: Array[Rect2] = []
 var _half: float = 0.0
+var _tracks: Dictionary = {} # see ParkMesh.sort_lines()
 var _landing := Vector2(INF, INF)
 var _cells: Dictionary = {} # Vector2i -> PackedInt32Array of houses
 var _yards: Dictionary = {} # Vector2i -> Array of PackedVector2Array
@@ -43,6 +45,7 @@ func setup(map: CityMap) -> void:
 	_keep = map.keep_clear()
 	_houses = map.buildings()
 	_half = map.extent().x * 0.5
+	_tracks = ParkMesh.sort_lines(map.rails(), TRACK + 3.0)
 	if Landings.ALL.has(map.id):
 		_landing = Vector2(Landings.ALL[map.id]["stand"].x, Landings.ALL[map.id]["stand"].z)
 	for index: int in _houses.size():
@@ -139,9 +142,11 @@ func house_at(at: Vector2, own: int = -1) -> int:
 
 
 ## Whether nothing is in the way here: no house but `own` nearer than `margin` (3 m at most), no
-## street, no water, not the landing.
+## street, no railway track, no water, not the landing.
 func is_free(at: Vector2, margin: float, own: int = -1, landing: bool = false) -> bool:
 	if absf(at.x) > _half - 4.0 or absf(at.y) > _half - 4.0 or _map.street_clearance(Vector3(at.x, 0.0, at.y)) < margin:
+		return false
+	if ParkMesh.is_near(at, _tracks, TRACK + minf(margin, 3.0)):
 		return false
 	if _map.ground_at(at) < (0.35 if landing else 0.6):
 		return false
