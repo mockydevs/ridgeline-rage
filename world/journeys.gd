@@ -92,9 +92,9 @@ const WAYS: Dictionary = {
 	&"superhighway_south": {"from": &"thika_road", "end": Vector2(-3.2, 6143.0), "to": &"nairobi", "by": &"nairobi_north",
 		"road": "The superhighway to the middle of Nairobi", "km": 15},
 	&"superhighway_north": {"from": &"thika_road", "end": Vector2(155.0, -6142.7), "to": &"thika_karatina", "by": &"thika_south",
-		"road": "The superhighway to Thika, Karatina and Meru", "km": 18},
+		"road": "The superhighway to Thika, Karatina and Meru", "km": 18, "beyond": 60},
 	&"thika_south": {"from": &"thika_karatina", "end": Vector2(0.0, -6142.0), "to": &"thika_road", "by": &"superhighway_north",
-		"road": "The superhighway to Nairobi", "km": 18},
+		"road": "The superhighway to Nairobi", "km": 18, "beyond": 60},
 	# At Kenol the road to Murang'a leaves the highway, and at Kiganjo the road to Nyeri does.
 	&"kenol_muranga": {"from": &"thika_road", "end": Vector2(155.0, -6142.7), "led": true, "to": &"nyeri_muranga", "by": &"muranga_south",
 		"road": "The road by Kenol to Murang'a and Nyeri", "km": 55},
@@ -246,9 +246,10 @@ static func plan(from: StringName, to: StringName, side: StringName = &"", mode:
 	return none
 
 
-## The kilometres of a way as they count for a choice of roads.
+## The kilometres of a way as they count for a choice of roads. "beyond": those of the real road that lie
+## inside the map it leads through, made short there (Thika to Karatina), which another road would save.
 static func _dear(way: StringName, mode: Route.Mode) -> int:
-	var km: int = WAYS[way]["km"]
+	var km: int = WAYS[way]["km"] + WAYS[way].get("beyond", 0)
 	if WAYS[way].has("plain") and mode in [Route.Mode.SCENIC, Route.Mode.OFF_ROAD]:
 		km += 60
 	if not WAYS[way].has("dirt"):

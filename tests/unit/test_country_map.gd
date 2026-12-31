@@ -233,3 +233,12 @@ func test_the_line_waits_for_somebody_beside_the_road() -> void:
 		guidance.update(Vector3(1358.0, 664.0, -1156.0), Vector3.FORWARD.rotated(Vector3.UP, n), 1.0 + n * 0.25)
 	check(guidance.reroute_count == 0 and guidance.route.points == line, "the line stays, %d reroutes" % guidance.reroute_count)
 	map.node.free()
+
+
+## Nyeri lies nearer to Nairobi by Kenol, and nearer to Karatina and Meru by Kiganjo.
+func test_two_roads_to_nyeri() -> void:
+	check(Journeys.plan(&"thika_road", &"nyeri_muranga") == [&"kenol_muranga"], "from Nairobi by Kenol")
+	check(Journeys.plan(&"nyeri_muranga", &"thika_road") == [&"muranga_south"], "to Nairobi by Kenol")
+	check(Journeys.plan(&"thika_karatina", &"nyeri_muranga") == [&"kiganjo_nyeri"], "from Karatina by Kiganjo")
+	check(Journeys.plan(&"meru_nithi", &"nyeri_muranga") == [&"nithi_south", &"kiganjo_nyeri"], "from Meru by Kiganjo")
+	check(Journeys.plan(&"thika_road", &"thika_karatina") == [&"superhighway_north"], "to Karatina on the superhighway")
