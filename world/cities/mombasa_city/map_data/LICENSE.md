@@ -11,4 +11,4 @@ Heights come from the Shuttle Radar Topography Mission (SRTM) 1 arc-second data,
 **U.S. Geological Survey** (public domain).
 
 Names and all tags have been removed; kinds, widths and most numbers of floors are our own estimates. The files are rebuilt by
-`node world/city/source/bake_city.js nairobi <folder with the source data>`; the source data is not part of this repository.
+`node world/city/source/bake_city.js mombasa_city <folder with the source data>`; the source data is not part of this repository.
