@@ -1,19 +1,20 @@
 {
 	"title": "Ngong Hills",
 	"centre": [
-		-1.4453,
+		-1.40826,
 		36.6497
 	],
 	"zero": 1160,
 	"regions": [
 		4,
-		4
+		12
 	],
+	"turbines": {"facing": 80, "at": [[-1800, -3960], [-1800, -3780], [-1840, -3600], [-880, -3580], [-1820, -3420], [-1440, -3360], [-1820, -3160], [-1420, -3160], [-1040, -3140], [-1660, -3080], [-1500, -3000], [-960, -2980], [-1820, -2980], [-1120, -2900], [-1680, -2860], [-1420, -2800], [-1240, -2760], [-1580, -2700], [-1420, -2620], [-1380, -2440], [-920, -2440], [-1200, -2440], [-1380, -2260], [-1180, -2260], [-1000, -2260], [-1300, -2100], [-1160, -1980], [-1440, -1780], [-1480, -1600], [-1320, -1520]]},
 	"seed": 2460,
 	"osm": "ngong_hills.json",
 	"traffic": 0.9,
 	"rare": {"tractor": 0.05, "coach": 0.2, "lorry": 0.6},
-	"houses": {"shops": 16, "fill": {"from": -2048, "to": 2048, "share": 0.35, "tall": 3}},
+	"houses": {"shops": 16, "fill": [{"from": -6144, "to": -4550, "west": -500, "east": 2048, "share": 0.6, "tall": 4, "close": 5}, {"from": -4550, "to": 6144, "west": 100, "east": 2048, "share": 0.3, "tall": 3}]},
 	"ground": {
 		"soil": [
 			"grass",
@@ -32,54 +33,24 @@
 		"rough": 0.25,
 		"calm": 24,
 		"stream": 0.8,
-		"ponds": 1.4
+		"ponds": 1.4,
+		"woods": true,
+		"town": [[650, -5250, 260], [350, -5500, 200]]
 	},
 	"trail": {
-		"through": [
-			[
-				-1302,
-				-1960
-			],
-			[
-				-1148,
-				-1120
-			],
-			[
-				-700,
-				-280
-			],
-			[
-				-590,
-				420
-			],
-			[
-				-140,
-				1120
-			],
-			[
-				280,
-				1820
-			]
-		],
+		"through": [[-1470, -3300], [-1330, -2400], [-1200, -1500], [-1180, -500], [-1230, 400], [-1280, 1500], [-1290, 2150], [-1148, 2976], [-700, 3816], [-590, 4516], [-140, 5216], [280, 5916]],
 		"clear": 12,
 		"steep": 0.24,
 		"half": 1.8,
 		"down": 0.25,
 		"up": 0.22,
 		"jumps": 6,
-		"meander": 5,
+		"meander": 4,
 		"surface": [
 			"murram",
 			"dust"
 		],
-		"zones": {
-			"north_peak": 0.08,
-			"ridge": 0.25,
-			"four_sisters": 0.42,
-			"windy_saddle": 0.58,
-			"south_peak": 0.72,
-			"corner_road": 0.88
-		}
+		"zones": {"wind_farm": 0.03, "ngong_forest": 0.2, "north_peak": 0.4, "ridge": 0.52, "four_sisters": 0.65, "windy_saddle": 0.76, "south_peak": 0.86, "corner_road": 0.95}
 	},
 	"look": {
 		"macro": [
@@ -184,7 +155,7 @@
 			"boulders_below_deg": 40,
 			"on_the_floor": 0.002
 		},
-		"bush": {
+		"bush": {"shade": {"share": 0.14, "kinds": {"bush_croton": 3, "bush_wild_olive": 2, "bush_searsia": 1}, "tint": [0.86, 0.95, 0.72]}, 
 			"kinds": [
 				"leleshwa_a",
 				"bush_searsia",
@@ -219,7 +190,7 @@
 			]
 		},
 		"trees": {
-			"escarpment": {
+			"forest": {"cypress": 0.3, "tree_round_a": 0.26, "tree_round_b": 0.26, "eucalyptus_a": 0.16, "eucalyptus_b": 0.12}, "escarpment": {
 				"acacia_b": 0.05,
 				"tree_lone": 0.03
 			},
@@ -290,51 +261,5 @@
 			]
 		}
 	},
-	"wild": [
-		{
-			"kind": "cow",
-			"at": [
-				1588,
-				-252
-			],
-			"roam": 26,
-			"count": 10
-		},
-		{
-			"kind": "goat",
-			"at": [
-				-1962,
-				673
-			],
-			"roam": 20,
-			"count": 12
-		},
-		{
-			"kind": "goat",
-			"at": [
-				1055,
-				954
-			],
-			"roam": 25,
-			"count": 12
-		},
-		{
-			"kind": "cow",
-			"at": [
-				-789,
-				1199
-			],
-			"roam": 26,
-			"count": 10
-		},
-		{
-			"kind": "goat",
-			"at": [
-				-1122,
-				361
-			],
-			"roam": 26,
-			"count": 12
-		}
-	]
+	"wild": [{"kind": "cow", "at": [1588, 3844], "roam": 26, "count": 10}, {"kind": "goat", "at": [-1962, 4769], "roam": 20, "count": 12}, {"kind": "goat", "at": [1055, 5050], "roam": 25, "count": 12}, {"kind": "cow", "at": [-789, 5295], "roam": 26, "count": 10}, {"kind": "goat", "at": [-1122, 4457], "roam": 26, "count": 12}, {"kind": "cow", "at": [-900, -3300], "roam": 26, "count": 12}, {"kind": "goat", "at": [1100, -1800], "roam": 24, "count": 12}, {"kind": "goat", "at": [-1500, 700], "roam": 22, "count": 12}]
 }

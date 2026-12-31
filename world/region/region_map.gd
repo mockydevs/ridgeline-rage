@@ -118,6 +118,7 @@ func _ready() -> void:
 	RoadDecks.put_on(self)
 	FootBridges.put_on(self)
 	SteamVents.put_on(self, _place.get("vents", []), ground())
+	WindTurbines.put_on(self, _place.get("turbines", {}), ground())
 	# Last, for the network of the roads takes longest: until here it has been worked out on other cores.
 	if has_traffic() and DisplayServer.get_name() != "headless":
 		_roads = _work.take_roads()

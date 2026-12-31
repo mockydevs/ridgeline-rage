@@ -102,7 +102,7 @@ static func every() -> Array[Info]:
 		_add_place(MOMBASA, "Mariakani and Mombasa", 6144.0, true, false, 2048.0)
 		_add_place(KINUNGI, "Kinungi and the Kinangop edge", 4096.0, true, false, 3072.0)
 		_add_place(KARURA, "Karura Forest", 2048.0, true, false, 3072.0)
-		_add_place(NGONG_HILLS, "Ngong Hills", 2048.0, true, false)
+		_add_place(NGONG_HILLS, "Ngong Hills", 6144.0, true, false, 2048.0)
 		_add_place(MAGADI, "Lake Magadi", 2048.0, true, false)
 		_add_place(KERICHO, "Kericho", 3072.0, true, false, 2048.0)
 		_add_place(NAKURU, "Elementaita and Nakuru", 6144.0, true, false, 2048.0)
