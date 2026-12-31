@@ -12,6 +12,7 @@ signal beaten ## has no strength left and goes down
 enum Mood { CALM, ASIDE, STUMBLES, FLEES, SPENT, DOWN, HIDES }
 
 const THINKS: float = 0.08 ## s between two looks round
+const ROUND_TABLES: float = 2.4 ## m to the side at which one gets past a table
 const SEES: Vector2 = Vector2(2.3, 1.25) ## s before it is there that a vehicle is minded, from the front and from behind
 const ROOM: float = 0.55 ## m between a shoulder and what passes
 const TIGHT: float = 1.5 ## m within which something fast makes one lean away
@@ -666,6 +667,30 @@ func way_to(at: Vector3) -> Vector3:
 				if (not free.is_valid() or bool(free.call(by))) and _clear(from, by, 0.0) and _clear(by, at, 0.6):
 					return by
 	return Vector3.INF
+
+
+## The same round two corners, as between the tables of a market: the first of them, or INF.
+func way_round(at: Vector3) -> Vector3:
+	var first: Vector3 = way_to(at)
+	if first != Vector3.INF:
+		return first
+	var from: Vector3 = person.global_position
+	var mine: Array[Vector3] = []
+	var theirs: Array[Vector3] = []
+	for n: int in 8:
+		var off: Vector3 = Vector3(ROUND_TABLES, 0.0, 0.0).rotated(Vector3.UP, n * TAU / 8.0)
+		if (not free.is_valid() or bool(free.call(from + off))) and _clear(from, from + off, 0.0):
+			mine.append(from + off)
+		if (not free.is_valid() or bool(free.call(at + off))) and _clear(at + off, at, 0.6):
+			theirs.append(at + off)
+	var least: float = INF
+	for a: Vector3 in mine:
+		for b: Vector3 in theirs:
+			var far: float = from.distance_to(a) + a.distance_to(b) + b.distance_to(at)
+			if far < least and _clear(a, b, 0.0):
+				least = far
+				first = a
+	return first
 
 
 ## Whether somebody can walk straight from one place to the other, but for the last `short` m.

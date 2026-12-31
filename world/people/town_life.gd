@@ -267,7 +267,7 @@ func _mind_the_fallen(n: int, delta: float) -> void:
 			return
 	var who: int = _helper_for(at)
 	if who >= 0:
-		_helps[who] = Helping.begin(reactions[who], reactions[n], reactions[who].way_to(at))
+		_helps[who] = Helping.begin(reactions[who], reactions[n], reactions[who].way_round(at))
 
 
 ## The nearest in front of a blow, or -1.
@@ -506,7 +506,7 @@ func _helper_for(at: Vector3) -> int:
 		if _at[n] < 0 or n == busy or n == _robs or _helps[n] != null or _brawls[n] != null or not reactions[n].is_calm() or _posts[_at[n]].has("stall"):
 			continue
 		var away: float = people[n].global_position.distance_to(at)
-		if away < least and reactions[n].way_to(at) != Vector3.INF:
+		if away < least and reactions[n].way_round(at) != Vector3.INF:
 			least = away
 			best = n
 	return best
