@@ -21,6 +21,21 @@ const WALL_CLEARANCE: float = 0.4 ## metres kept from geometry the camera ray hi
 const GROUND_CLEARANCE: float = 0.6
 const GROUND_SEARCH: float = 50.0
 const GLIDES: float = 0.9 ## s
+# What a car's camera does besides following, all of it small. See feel_car.
+const PULL_PER_ACCEL: float = 0.07 ## m further back for each m/s^2 gained, nearer under the brakes
+const PULL_MOST: float = 0.45 ## m
+const KICK_PER_ACCEL: float = 0.9 ## degrees of view for each m/s^2 gained
+const KICK_MOST: float = 3.0
+const ACCEL_RATE: float = 3.0 ## per second; how softly the two of them come and go
+const INSIDE_OPENS: float = 4.0 ## degrees the view from the seat widens by, at full speed
+const RUMBLE: float = 0.012 ## m on rough ground at speed
+const RUMBLE_FROM: float = 16.7 ## m/s under which tarmac gives none
+const KNOCK: float = 0.05 ## m over the worst kerb
+const KNOCK_FROM: float = 1.0 ## m/s of wheel travel that is felt as a knock
+const KNOCK_FULL: float = 5.0
+const BUFFET: float = 0.01 ## m, the wind above
+const BUFFET_FROM: float = 36.0 ## m/s, 130 km/h
+const INSIDE_SHARE: float = 0.2 ## of the movement felt from the seat: the cabin trembles on its own
 
 var target: Node3D
 ## Where the camera sits and aims: a bike's by default, set otherwise for something bigger.
@@ -28,6 +43,15 @@ var base_distance: float = BASE_DISTANCE
 var height: float = HEIGHT
 var look_height: float = LOOK_HEIGHT
 var look_yaw: float = 0.0 ## rad the aim is turned from straight ahead, left positive
+## Strength of everything feel_car adds: 0 switches it off, for whoever it makes unwell.
+@export_range(0.0, 1.0) var motion: float = 1.0
+
+var _pull: float = 0.0 ## m
+var _kick: float = 0.0 ## degrees
+var _knock: float = 0.0 ## 0 to 1
+var _went: float = NAN ## the car's forward speed a frame ago
+var _springs: PackedFloat32Array = []
+var _time: float = 0.0
 
 var _has_state: bool = false
 var _direction: Vector3 = Vector3.FORWARD ## smoothed horizontal direction the camera sits behind
@@ -55,7 +79,58 @@ func snap() -> void:
 	_has_state = false
 	_has_last_origin = false
 	_comes = 1.0
+	_pull = 0.0
+	_kick = 0.0
+	_knock = 0.0
+	_went = NAN
+	_springs.clear()
 	advance(0.0)
+
+
+## What the driver's car is doing, once a frame: the camera hangs back as it gains speed and closes up
+## under the brakes, and trembles with the ground, the kerbs and the wind. Returns how far the picture is
+## to be moved sideways and up, m. inside: the view is from the seat, which is not placed by advance().
+func feel_car(car: Car, dt: float, inside: bool) -> Vector2:
+	if dt <= 0.0:
+		return Vector2.ZERO
+	_time += dt
+	var forward: float = car.forward_speed()
+	var speed: float = car.linear_velocity.length()
+	var accel: float = 0.0 if is_nan(_went) else clampf((forward - _went) / dt, -10.0, 10.0)
+	_went = forward
+	if forward < 0.0:
+		accel = 0.0
+	var soft: float = 1.0 - exp(-ACCEL_RATE * dt)
+	_pull = lerpf(_pull, clampf(accel * PULL_PER_ACCEL, -PULL_MOST, PULL_MOST), soft)
+	_kick = lerpf(_kick, clampf(accel * KICK_PER_ACCEL, 0.0, KICK_MOST), soft)
+	if inside:
+		var wide: float = CarCabin.FOV + INSIDE_OPENS * motion * clampf(speed / FULL_EFFECT_SPEED, 0.0, 1.0)
+		fov = lerpf(fov, wide, 1.0 - exp(-FOV_RATE * dt))
+
+	var rough: float = 0.0
+	var hit: float = 0.0
+	var first: bool = _springs.size() != car.wheels.size()
+	if first:
+		_springs.resize(car.wheels.size())
+	for i: int in car.wheels.size():
+		var wheel: WheelProbe = car.wheels[i]
+		if wheel.contact:
+			if wheel.surface_id == &"tarmac":
+				rough = maxf(rough, 0.3 * smoothstep(RUMBLE_FROM, FULL_EFFECT_SPEED, speed))
+			else:
+				rough = maxf(rough, smoothstep(2.0, 22.0, speed))
+		if not first:
+			hit = maxf(hit, (wheel.compression - _springs[i]) / dt)
+		_springs[i] = wheel.compression
+	_knock = maxf(_knock * exp(-7.0 * dt), smoothstep(KNOCK_FROM, KNOCK_FULL, hit))
+
+	# Waves whose periods do not divide each other, so that it never beats like a machine.
+	var moved := Vector2(sin(_time * 83.0) + sin(_time * 131.0), sin(_time * 97.0) + sin(_time * 149.0)) \
+			* (0.5 * RUMBLE * rough)
+	var wind: float = BUFFET * smoothstep(BUFFET_FROM, BUFFET_FROM + 10.0, speed)
+	moved += Vector2(sin(_time * 19.0) + sin(_time * 31.0), sin(_time * 23.0)) * (0.5 * wind)
+	moved.y -= KNOCK * _knock * cos(_time * 38.0)
+	return moved * motion * (INSIDE_SHARE if inside else 1.0)
 
 
 ## Goes from there to the ideal spot in a moment, for example when the player has got in.
@@ -83,8 +158,8 @@ func advance(dt: float) -> void:
 		wanted = heading.lerp(travel, blend).normalized()
 
 	var fraction: float = clampf(speed / FULL_EFFECT_SPEED, 0.0, 1.0)
-	var distance: float = base_distance + SPEED_DISTANCE_GAIN * fraction
-	var fov_wanted: float = lerpf(FOV_REST, FOV_FULL_SPEED, fraction)
+	var distance: float = base_distance + SPEED_DISTANCE_GAIN * fraction + _pull * motion
+	var fov_wanted: float = lerpf(FOV_REST, FOV_FULL_SPEED, fraction) + _kick * motion
 	var ideal_offset: Vector3 = -wanted * distance + Vector3.UP * height
 
 	if _has_state:
