@@ -185,3 +185,30 @@ func test_the_small_map_looks_only_at_the_route_close_by() -> void:
 		if Vector2(route.points[n].x, route.points[n].z).distance_to(at) < 300.0:
 			check(looked.has(n), "point %d is close and not drawn" % n)
 	overlay.free()
+
+
+## The line on the round map runs where the route does, and never over the rim.
+func test_the_small_map_cuts_the_route_at_its_rim() -> void:
+	var route := Route.new()
+	for n: int in 2000:
+		route.points.append(Vector3(sin(n * 0.01) * 300.0, 0.0, n * 3.0))
+	var overlay := GuidanceHud.MinimapOverlay.new(null)
+	var at := Vector2(-150.0, 3000.0)
+	var forward := Vector2(0.6, 0.8)
+	var lines: Array[PackedVector2Array] = overlay.lines_inside(route, at, forward, 200.0, 300.0, 95.0)
+	check(lines.size() >= 1, "no line")
+	for line: PackedVector2Array in lines:
+		for p: Vector2 in line:
+			check(p.distance_to(Vector2(100.0, 100.0)) < 95.2, "%s is over the rim" % p)
+	var inside: int = 0
+	for point: Vector3 in route.points:
+		var there: Vector2 = GuidanceHud.world_to_minimap(Vector2(point.x, point.z), at, forward, 200.0, 300.0)
+		if there.distance_to(Vector2(100.0, 100.0)) < 90.0:
+			inside += 1
+			var off: float = INF
+			for line: PackedVector2Array in lines:
+				for i: int in line.size() - 1:
+					off = minf(off, Geometry2D.get_closest_point_to_segment(there, line[i], line[i + 1]).distance_to(there))
+			check(off < 0.5, "a point at %s is %.1f from the line" % [there, off])
+	check(inside > 50, "only %d points looked at" % inside)
+	overlay.free()

@@ -97,7 +97,7 @@ func _ready() -> void:
 	for shortcut: Dictionary in _info["shortcuts"]:
 		_shortcuts.append(_curve(shortcut["points"]))
 	var planting: Workers.Job = _plan_plants()
-	_build_collision(_work.heights)
+	_build_collision()
 	_build_far()
 	if planting != null:
 		_build_plants(planting.result())
@@ -509,13 +509,13 @@ static func _curve(points: Array) -> Curve3D:
 
 # Collision.
 
-func _build_collision(heights: Image) -> void:
+func _build_collision() -> void:
 	_ground = GroundTiles.new()
 	_ground.name = "Ground"
 	add_child(_ground)
 	var lines: Array[Curve3D] = [_trail]
 	lines.append_array(_shortcuts)
-	_ground.setup(heights, _half, lines)
+	_ground.setup(_heights, _size.x, _half, lines)
 
 
 ## Builds whatever collision is still to come, for those who cannot wait for it.
