@@ -361,3 +361,57 @@ func test_farms_lie_in_rows_clear_of_the_road_and_the_low_ground() -> void:
 	check(counts.get(&"maize_a", 0) > 600, "maize: %s" % counts)
 	check(counts.get(&"coffee", 0) > 200, "coffee: %s" % counts)
 	check(counts.get(&"cypress_hedge", 0) > 100, "hedges: %s" % counts)
+
+
+func test_town_trees_stand_beside_houses_and_streets_but_never_in_them() -> void:
+	var size: int = 256
+	var heights := PackedFloat32Array()
+	var cover := PackedByteArray()
+	var control := PackedInt32Array()
+	heights.resize(size * size)
+	control.resize(size * size)
+	cover.resize(size * size * 4) # all of it swept yard, as in the middle of a town
+	var road: Array = []
+	for n: int in 81:
+		road.append([-120.0 + n * 3.0, 0.0])
+	var roads := PackedVector3Array()
+	for point: Array in road:
+		roads.append(Vector3(point[0], point[1], 3.4))
+	var houses: Array = []
+	for n: int in 8:
+		houses.append([-98.0 + n * 28.0, 22.0, PI, 12.0, 9.0, 1, 0]) # their doors to the street
+		houses.append([-98.0 + n * 28.0, -30.0, 0.3, 14.0, 8.0, 2, 1])
+	var rules: Dictionary = {"seed": 5, "rock": {"surfaces": [], "slope_deg": [40, 60]}, "yards": {
+			"trees": {"jacaranda": 1, "banana": 1}, "share": 2.0, "bushes": {"bougainvillea": 1}, "bush_share": 2.0,
+			"rows": {"grevillea": 1}, "row_share": 1.0}}
+	var planting := MapPlanting.new()
+	planting.setup({"heights": heights, "cover": cover, "control": control, "surfaces": [], "rules": rules, "lines": [],
+			"houses": houses, "roads": roads, "rows": MapPlanting.beside(road, 3.4)})
+	var whole: MapPlanting._Tile = MapPlanting._Tile.new(planting, Rect2(-96, -96, 192, 192))
+	planting._yard_plants(whole)
+	var parts: Dictionary = {}
+	for corner: Vector2 in [Vector2(-96, -96), Vector2(0, -96), Vector2(-96, 0), Vector2(0, 0)]:
+		var tile: MapPlanting._Tile = MapPlanting._Tile.new(planting, Rect2(corner, Vector2(96, 96)))
+		planting._yard_plants(tile)
+		_count_places(planting, tile, parts)
+	var all: Dictionary = {}
+	_count_places(planting, whole, all)
+	check(all.size() > 30 and parts.size() == all.size() and parts.has_all(all.keys()), "the same in one tile as in four: %d, %d" % [all.size(), parts.size()])
+	var counts: Dictionary = {}
+	for at: Vector3 in all:
+		var kind: StringName = all[at]
+		counts[kind] = counts.get(kind, 0) + 1
+		check(absf(at.z) > 3.4 + 2.5, "%s off the road at %s" % [kind, at])
+		for house: Array in houses:
+			var from: Vector2 = Vector2(at.x - house[0], at.z - house[1]).rotated(house[2])
+			check(absf(from.x) > house[3] * 0.5 + 0.8 or absf(from.y) > house[4] * 0.5 + 0.8, "%s clear of the walls at %s" % [kind, at])
+	check(counts.get(&"grevillea", 0) > 15, "a row along the street: %s" % counts)
+	check(counts.get(&"jacaranda", 0) > 3 and counts.get(&"banana", 0) > 3 and counts.get(&"bougainvillea", 0) > 5, "yards: %s" % counts)
+
+
+## Adds the place of every plant of a tile, with its kind.
+func _count_places(planting: MapPlanting, tile: MapPlanting._Tile, into: Dictionary) -> void:
+	for cell: Vector2i in tile.cells:
+		for key: int in tile.cells[cell]:
+			for at: Transform3D in MapPlanting.transforms(PackedFloat32Array(tile.cells[cell][key])):
+				into[at.origin.snapped(Vector3.ONE * 0.01)] = planting.kind_name(key / 16)

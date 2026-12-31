@@ -215,6 +215,7 @@
 		}
 	},
 	"plants": {
+		"yards": {"trees": {"palm": 5, "banana": 2, "tree_round_a": 2, "tree_round_b": 1}, "share": 1.0, "bushes": {"bougainvillea": 2, "bush_croton": 1}, "bush_share": 0.35, "rows": {"palm": 3, "tree_round_b": 1}, "row_share": 0.5},
 		"seed": 2776,
 		"valley_floor": {
 			"height": [

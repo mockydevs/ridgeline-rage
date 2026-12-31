@@ -206,6 +206,7 @@
 		}
 	},
 	"plants": {
+		"yards": {"trees": {"tree_round_a": 4, "acacia_a": 2, "acacia_c": 1, "jacaranda": 1, "palm": 0.3}, "share": 0.6, "bushes": {"bougainvillea": 2, "bush_croton": 1, "sisal": 1}, "bush_share": 0.25, "rows": {"tree_round_a": 3, "jacaranda": 1, "acacia_c": 1}, "row_share": 0.35},
 		"seed": 2776,
 		"valley_floor": {
 			"height": [

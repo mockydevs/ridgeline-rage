@@ -197,8 +197,20 @@ func _plan_plants() -> Workers.Job:
 	for kind: StringName in PlantLibrary.kinds():
 		PlantLibrary.scene_info(kind)
 	var about: Dictionary = {"heights": _heights, "across": _size.x, "cover": _cover, "control": _control, "surfaces": _info["surfaces"],
-			"lines": lines, "jumps": jumps_at, "rules": _place["plants"]}
+			"lines": lines, "jumps": jumps_at, "rules": _place["plants"], "houses": houses()}
+	var ways: Array = roads()
 	return Workers.begin(func() -> MapPlanting:
+		if (about["rules"] as Dictionary).has("yards"):
+			var beside := PackedVector3Array()
+			var rows := PackedVector3Array()
+			for road: Dictionary in ways:
+				var half: float = RoadNet.half_of(road, float(RoadsidePlaces.ROAD_HALF.get(StringName(road["kind"]), 2.0)))
+				for point: Array in road["points"]:
+					beside.append(Vector3(point[0], point[1], half))
+				if StringName(road["kind"]) in RoadsidePlaces.PAVED_KINDS:
+					rows.append_array(MapPlanting.beside(road["points"], half))
+			about["roads"] = beside
+			about["rows"] = rows
 		var planting := MapPlanting.new()
 		planting.setup(about)
 		return planting)
