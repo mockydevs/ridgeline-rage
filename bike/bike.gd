@@ -33,7 +33,15 @@ const TRACTION_FROM: Array[float] = [1.0, 1.5]
 const TRACTION_TO: Array[float] = [1.7, 2.8]
 const TRACTION_SPEED: float = 4.0 ## m/s, the least speed slip is measured against
 
+## Braking hard the rear wheel goes light, and near locking it has nothing left to hold the tail in line:
+## the assisted rider keeps it turning, off the brake and on the clutch, the faster the more.
+const REAR_BRAKE_SLIP: float = 0.45 ## peaks at speed
+const REAR_BRAKE_SPEED: Vector2 = Vector2(6.0, 16.0) ## m/s over which it comes in
 const CRASH_LEAN: float = deg_to_rad(65.0)
+const ENDO_ARM_PITCH: float = deg_to_rad(15.0) ## rear lifted with nose down past this while braking front
+const ENDO_KEEP_PITCH: float = deg_to_rad(25.0) ## stays armed even if the rider lets go mid-flip
+const ENDO_CRASH_PITCH: float = deg_to_rad(65.0) ## relative to the front contact normal
+const ENDO_GRACE: float = 0.6 ## s after losing front contact to finish detecting a vault over the bars
 const CRASH_SPEED_CHANGE: float = 4.0 ## m/s in one step; suspension never does this
 ## A wheel has its suspension and tyre to take a blow that the body has not. Per assist level.
 const CRASH_WHEEL_SPEED_CHANGE: Array[float] = [8.0, 7.0, 4.0]
@@ -65,6 +73,8 @@ var _previous_contacts: int = 0
 ## m/s of blow the wheels held back last step: not given to the bike, but still felt by the rider.
 var _withheld: Vector3 = Vector3.ZERO
 var _has_previous: bool = false
+var _endo_left: float = 0.0
+var _endo_normal: Vector3 = Vector3.UP
 var _neutral: RiderInput = RiderInput.new()
 var _rider_shape: CollisionShape3D
 
@@ -137,6 +147,8 @@ func reset_to(ground_transform: Transform3D) -> void:
 	_has_previous = false
 	_previous_contacts = 0
 	_withheld = Vector3.ZERO
+	_endo_left = 0.0
+	_endo_normal = Vector3.UP
 	reset_physics_interpolation()
 
 
@@ -170,8 +182,9 @@ func apply_state(state: BikeState) -> void:
 	front_wheel.spin = state.front_wheel_speed
 	rear_wheel.spin = state.rear_wheel_speed
 	drivetrain.reset()
-	drivetrain.gear = state.gear
+	drivetrain.gear = clampi(state.gear, 1, spec.overall_ratios.size()) # it may come from another bike
 	drivetrain.rpm = state.rpm
+	drivetrain.set_demand(state.throttle)
 	_road_speed = state.linear_velocity.dot(-global_basis.z) / spec.rear_radius
 	balance.reset(lean_angle(), state.steer * Balance.MAX_BAR)
 	balance.lean_rate_target = state.angular_velocity.dot(-global_basis.z)
@@ -181,6 +194,8 @@ func apply_state(state: BikeState) -> void:
 	air_time = 0.0
 	_has_previous = false
 	_withheld = Vector3.ZERO
+	_endo_left = 0.0
+	_endo_normal = Vector3.UP
 	reset_physics_interpolation()
 
 
@@ -231,7 +246,9 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 	var felt: Vector3 = change + _withheld
 	_withheld = Vector3.ZERO
 
-	_rider = move_toward(_rider, clampf(rider.weight, -1.0, 1.0), RIDER_SHIFT_RATE * dt)
+	# In assisted modes the rider braces back under hard front braking unless leaning forward for a stoppie.
+	var brace: float = -0.55 * rider.front_brake if assist != Assist.SIMULATION and rider.weight <= 0.0 else 0.0
+	_rider = move_toward(_rider, clampf(rider.weight + brace, -1.0, 1.0), RIDER_SHIFT_RATE * dt)
 	_set_com(_com_base_z() - spec.rider_shift * _rider)
 	var com: Vector3 = b * center_of_mass
 
@@ -284,7 +301,7 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 			state.apply_torque(level_right * -spin.dot(level_right) * inertia.x * (4.0 if assist == Assist.ARCADE else 2.5))
 		# Ease the front brake off before the rear wheel leaves the ground.
 		var rear_share: float = rear_wheel.load / (mass * Balance.GRAVITY)
-		front_brake *= lerpf(0.8, 1.0, smoothstep(0.0, 0.1, rear_share))
+		front_brake *= lerpf(0.90, 1.0, smoothstep(0.0, 0.1, rear_share))
 		if front_wheel.contact and not rear_wheel.contact:
 			front_brake *= 1.0 - smoothstep(0.03, 0.2, -ground_pitch)
 		# Easing off is part of catching a slide.
@@ -329,6 +346,7 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 		var damper: float = clampf(pitch_rate * inertia.x * Balance.PITCH_DAMPING[assist],
 				-Balance.PITCH_DAMPING_LIMIT[assist], Balance.PITCH_DAMPING_LIMIT[assist])
 		state.apply_torque(-level * damper)
+		_update_endo(dt, forward, rider.front_brake)
 		_check_crash(state, lean, up, forward, velocity, felt, grounded, was_airborne)
 
 	air_time = 0.0 if grounded else air_time + dt
@@ -351,16 +369,19 @@ func _feel_ground(dt: float, grip: float, forward: Vector3, velocity: Vector3, s
 			continue
 		var surface: SurfaceSpec = _surface(wheel.point)
 		var peak: float = deg_to_rad(spec.peak_slip_angle_deg) * surface.slip_scale
-		slip = maxf(slip, absf(wheel.slip_angle) / peak)
+		var lat: float = absf(wheel.slip_angle) / peak
+		var lon: float = wheel.kappa / (spec.peak_slip_ratio * surface.slip_scale)
+		# Combine longitudinal slip only while cornering so straight braking stays full strength.
+		slip = maxf(slip, Vector2(lat, lon * smoothstep(0.15, 0.5, lat)).length())
 		used = maxf(used, wheel.long_use)
 		normal += wheel.normal
 		if wheel.front:
 			var patch: Vector3 = velocity + spin.cross(wheel.point - origin - b * center_of_mass)
-			balance.drift = atan2(patch.dot(b.x), maxf(patch.dot(forward), 1.0))
+			balance.drift = atan2(patch.dot(level_right), maxf(patch.dot(forward), 1.0))
 			balance.drift_window = peak
 		else:
 			var rear: Vector3 = velocity + spin.cross(wheel.point - origin - b * center_of_mass)
-			balance.feel_rear(dt, atan2(rear.dot(b.x), maxf(rear.dot(forward), 1.0)), peak)
+			balance.feel_rear(dt, atan2(rear.dot(level_right), maxf(rear.dot(forward), 1.0)), peak, 0.0 if input == null else maxf(input.front_brake, input.rear_brake))
 	balance.long_use = lerpf(balance.long_use, minf(used, Balance.LONG_USE_MAX), 1.0 - exp(-dt / 0.1))
 	if normal != Vector3.ZERO:
 		var tilt: float = asin(clampf(normal.normalized().dot(level_right), -1.0, 1.0))
@@ -493,8 +514,11 @@ func _wheel(state: PhysicsDirectBodyState3D, wheel: WheelProbe, heading: Vector3
 				most = lerpf(most, Balance.BRAKE_SLIP_LEANED[assist],
 						smoothstep(Balance.BRAKE_LEAN_FROM, Balance.BRAKE_LEAN_FULL, absf(balance.lean_target)))
 				most = minf(most, spare_slip)
+				if not wheel.front:
+					most = minf(most, lerpf(1.2, REAR_BRAKE_SLIP, smoothstep(REAR_BRAKE_SPEED.x, REAR_BRAKE_SPEED.y, absf(vx))))
 				if wheel.kappa * signf(vx) < -most * peak:
 					braking = 0.0
+					torque_in = maxf(torque_in, 0.0)
 			wheel.spin += (torque_in - force.y * radius) / spin_inertia * h
 			# Brakes and rolling drag only ever slow the wheel, never turn it backwards.
 			wheel.spin = move_toward(wheel.spin, 0.0, (braking + rolling) / spin_inertia * h)
@@ -509,6 +533,19 @@ func _wheel(state: PhysicsDirectBodyState3D, wheel: WheelProbe, heading: Vector3
 	return wheel_inertia * (wheel.spin - before)
 
 
+func _update_endo(dt: float, forward: Vector3, front_brake: float) -> void:
+	if rear_wheel.contact:
+		_endo_left = 0.0
+		return
+	if front_wheel.contact:
+		var nose_down: float = -asin(clampf(forward.dot(front_wheel.normal), -1.0, 1.0))
+		if (front_brake > 0.1 and nose_down > ENDO_ARM_PITCH) or (_endo_left > 0.0 and nose_down > ENDO_KEEP_PITCH):
+			_endo_normal = front_wheel.normal
+			_endo_left = ENDO_GRACE
+			return
+	_endo_left = maxf(_endo_left - dt, 0.0)
+
+
 func _check_crash(state: PhysicsDirectBodyState3D, lean: float, up: Vector3, forward: Vector3,
 		velocity: Vector3, change: Vector3, grounded: bool, was_airborne: bool) -> void:
 	var speed_change: float = change.length()
@@ -519,6 +556,10 @@ func _check_crash(state: PhysicsDirectBodyState3D, lean: float, up: Vector3, for
 	var bad: bool = speed_change > (CRASH_SPEED_CHANGE if hit_body else CRASH_WHEEL_SPEED_CHANGE[assist])
 	bad = bad or (change - up * change.dot(up)).length() > CRASH_SPEED_CHANGE
 	bad = bad or (touching and (absf(lean) > CRASH_LEAN or up.y < 0.2))
+	if _endo_left > 0.0 and not rear_wheel.contact:
+		var along_normal: float = forward.dot(_endo_normal)
+		if along_normal < -sin(ENDO_CRASH_PITCH) or (along_normal < 0.0 and up.dot(_endo_normal) < 0.0):
+			bad = true
 	if grounded and was_airborne and air_time > 0.25:
 		var normal: Vector3 = front_wheel.normal if front_wheel.contact else rear_wheel.normal
 		if absf(asin(clampf(forward.dot(normal), -1.0, 1.0))) > CRASH_LANDING_PITCH[assist]:

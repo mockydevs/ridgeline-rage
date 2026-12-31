@@ -34,6 +34,20 @@ const ASSIST_NAMES: PackedStringArray = ["ARCADE", "STANDARD", "SIMULATION"]
 ## Heading per zone, as in RideHarness: 0 faces -Z. Zones not listed are ridden towards -Z.
 const ZONE_HEADINGS: Dictionary = {&"hill": PI * 0.5, &"berm": -PI * 0.5}
 ## Parts other people make. Each is used only when its script is in the project.
+const LOOK_LEAN_GAIN: float = 0.25 ## share of lean angle turned into corner look-ahead
+const LOOK_YAW_MAX: float = 0.18 ## rad most camera look-into-corner
+const LOOK_RATE: float = 4.0 ## 1/s smoothing for corner look-ahead
+const RUMBLE_MOST: float = 0.018 ## m of chase-camera rumble at high speed on the roughest ground
+const LANDING_SHAKE_V: float = 0.08 ## m vertical impulse on a full landing thump
+const LANDING_SHAKE_H: float = 0.04
+const LANDING_MIN_AIR: float = 0.15 ## s airborne before touchdown shakes the camera
+const SURFACE_ROUGHNESS: Dictionary = {
+	&"tarmac": 0.0,
+	&"hardpack": 0.25, &"dry_rock": 0.25, &"wet_rock": 0.25,
+	&"dry_murram": 0.55, &"wet_murram": 0.55, &"snow": 0.55,
+	&"grass": 0.65, &"mud": 0.65,
+	&"loose_dirt": 0.85, &"gravel": 0.85,
+}
 const RIDER_PATH: String = "res://rider/rider_figure.gd"
 const AUDIO_PATH: String = "res://audio/bike_audio.gd"
 const EFFECTS_PATH: String = "res://vfx/bike_effects.gd"
@@ -107,6 +121,10 @@ var _lying: Transform3D
 var _upright: Transform3D
 var _asking: bool = false ## throttle or steering was already held
 var _message_left: float = 0.0
+var _look_yaw: float = 0.0
+var _landing_shake: float = 0.0
+var _shake_time: float = 0.0
+var _was_air_time: float = 0.0
 ## Visual pose at the last two physics steps: steer (rad), front and rear compression (m),
 ## front and rear wheel spin angle (rad). Interpolated in sync_visual.
 var _pose_previous: PackedFloat32Array = PackedFloat32Array()
@@ -673,6 +691,7 @@ func _process(delta: float) -> void:
 		return
 	sync_visual()
 	_update_extras(delta)
+	_update_camera_feel(delta)
 	if bike == null:
 		return
 	if jobs != null:
@@ -911,6 +930,36 @@ func _on_recovered() -> void:
 	_rider.call(&"on_respawn")
 
 
+## Turns the chase camera slightly into corners and adds light ground rumble and landing thump.
+func _update_camera_feel(delta: float) -> void:
+	if _camera == null or bike == null or off.active:
+		return
+	var grounded: bool = bike.front_wheel.contact or bike.rear_wheel.contact
+	if grounded and _was_air_time > LANDING_MIN_AIR and not bike.is_crashed:
+		var strength: float = clampf((_was_air_time - LANDING_MIN_AIR) * 0.9, 0.25, 1.0)
+		_landing_shake = maxf(_landing_shake, strength)
+	_was_air_time = 0.0 if grounded else bike.air_time
+	_landing_shake = move_toward(_landing_shake, 0.0, delta * 3.0)
+
+	var wanted_yaw: float = 0.0
+	if not bike.is_crashed and crash_stage == Crash.NONE and bike.forward_speed() > 2.0:
+		wanted_yaw = clampf(-bike.lean_angle() * LOOK_LEAN_GAIN, -LOOK_YAW_MAX, LOOK_YAW_MAX)
+	_look_yaw = lerpf(_look_yaw, wanted_yaw, 1.0 - exp(-LOOK_RATE * delta))
+	_camera.look_yaw = _look_yaw
+
+	var rumble: float = 0.0
+	if grounded and not bike.is_crashed and crash_stage == Crash.NONE:
+		var rough: float = float(SURFACE_ROUGHNESS.get(_surface_id(), 0.25))
+		rumble = rough * smoothstep(3.0, 30.0, absf(bike.forward_speed())) * RUMBLE_MOST
+	_shake_time += delta
+	if rumble > 0.0 or _landing_shake > 0.0:
+		_camera.h_offset = sin(_shake_time * 53.0) * (rumble + _landing_shake * LANDING_SHAKE_H)
+		_camera.v_offset = sin(_shake_time * 41.0 + 0.7) * (rumble * 0.8 + _landing_shake * LANDING_SHAKE_V)
+	else:
+		_camera.h_offset = 0.0
+		_camera.v_offset = 0.0
+
+
 func _let_go_of_bike() -> void:
 	crash_stage = Crash.NONE
 	bike.freeze = false
@@ -956,6 +1005,13 @@ func _place(target: Transform3D) -> void:
 	_respawn_origin = bike.global_position
 	_pose_previous = _pose_now()
 	_pose_current = _pose_previous
+	_look_yaw = 0.0
+	_landing_shake = 0.0
+	_shake_time = 0.0
+	_was_air_time = 0.0
+	_camera.look_yaw = 0.0
+	_camera.h_offset = 0.0
+	_camera.v_offset = 0.0
 	_camera.target = bike
 	_camera.snap()
 	sync_visual()

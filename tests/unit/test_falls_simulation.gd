@@ -1,18 +1,19 @@
 extends TestCase
 ## The help against falling is for the assisted levels only. SIMULATION rides the same scripted
-## path as it did before that help existed; the numbers were recorded from that older code.
+## path as it did before that help existed. The numbers were recorded anew when the automatic gearbox
+## began to shift by the throttle; with the older box the ride was still the one of that older code.
 
 const SAMPLE: int = 90 ## steps between recorded points
 ## x, y, z, lean (rad), speed (m/s).
 const RECORDED: Array = [
-	[-20.107042, -0.096888, 170.380463, 0.139294, 13.637233],
-	[-19.677822, -0.097437, 159.677307, 0.258877, 15.042392],
-	[-17.724699, -0.097418, 147.985275, 0.253712, 16.446484],
-	[-14.296594, -0.094242, 136.826706, -0.248037, 14.974880],
-	[-11.104486, -0.105114, 125.499168, -0.322058, 16.020649],
-	[-9.669087, 0.036616, 113.303566, 0.015694, 16.380775],
-	[-8.465657, -0.096731, 100.414604, 0.003253, 17.983288],
-	[-7.280138, -0.100668, 86.532082, -0.000209, 19.135635],
+	[-20.106937, -0.096924, 170.597778, 0.139507, 13.379989],
+	[-19.652306, -0.098616, 160.042206, 0.256700, 14.604799],
+	[-17.742662, -0.097441, 148.732712, 0.254198, 15.882528],
+	[-14.416812, -0.096813, 137.965012, -0.241569, 14.535703],
+	[-11.296060, -0.092550, 127.038513, -0.193347, 15.542521],
+	[-9.133628, 0.053849, 115.222420, 0.001037, 15.978672],
+	[-7.234127, -0.095233, 102.640869, 0.007087, 17.820000],
+	[-5.397390, -0.101603, 89.120575, -0.000321, 18.514805],
 ]
 ## Another processor's rounding moves the path by about 0.012 over the 90 m; the help on the lean
 ## alone would move it by 0.06.

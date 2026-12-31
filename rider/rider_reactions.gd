@@ -43,6 +43,7 @@ var _lean: float = 0.0
 var _lean_rate: float = 0.0
 var _rate_average: float = 0.0
 var _wobble: float = 0.0
+var _bump: float = 0.0 ## g above 1.25 of an ordinary bump, below the hard-landing threshold
 var _blow: float = 0.0 ## g over the usual of the landing that is being taken, 0 when none is
 var _next_fidget: float = 1.0
 var _clock: float = 0.0
@@ -84,6 +85,7 @@ func reset(seed_: int, lean: float) -> void:
 	_lean_rate = 0.0
 	_rate_average = 0.0
 	_wobble = 0.0
+	_bump = 0.0
 	_blow = 0.0
 	_clock = 0.0
 	buzz_time = 0.0
@@ -127,6 +129,11 @@ func update(dt: float, lean: float, speed: float, jolt: Vector3, load_: float, r
 	var sideways := Vector3(jolt.x, 0.0, jolt.z)
 	if sideways.length() > 0.9:
 		hit(hips + Vector3(0.0, 0.5, 0.0), -sideways * 18.0, hips, speed)
+	# Ordinary bumps stay below the hard-landing threshold once smoothed, so let the trunk give softly here.
+	var bump: float = clampf(load_ - 1.25, 0.0, 0.85)
+	if bump > _bump:
+		_sway_speed.x += bump - _bump
+	_bump = bump
 	# A hard landing folds the trunk and drops the chin, by as much as the blow grows.
 	if load_ > 2.1 or _blow > 0.0 and load_ > 1.6:
 		var blow: float = clampf(load_ - 1.5, _blow, 2.5)

@@ -15,9 +15,9 @@ func test_every_bike_stands_on_it() -> void:
 		check(_lowest(bike.stand) > 0.16, "%s: folded, nothing scrapes: %.2f m" % [id, _lowest(bike.stand)])
 		bike.stand.out = 1.0
 		bike.rotation.z = SideStand.LEANS
+		bike.position.y = SideStand.UNLADEN # nobody sits on it, as wherever one is parked (see OffBike)
 		check_near(_lowest(bike.stand), 0.0, 0.012, "%s: leaning, its foot is on the ground" % id)
 		check(_gap(bike, bike.stand.position) < 0.03, "%s: it hangs on the frame: %.3f m off" % [id, _gap(bike, bike.stand.position)])
-		bike.rotation.z = 0.0
 		bike.free()
 
 

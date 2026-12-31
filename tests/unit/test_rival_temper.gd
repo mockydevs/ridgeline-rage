@@ -31,12 +31,12 @@ class Brawl extends RefCounted:
 	var attacks: Array[int] = []
 	var most_on_first: int = 0 ## tempers going for rider 0 at once
 	var closed_on_first: Dictionary = {} ## who ever went for rider 0
+	var home: PackedFloat32Array = [] ## where each started, across the line; a shove does not move it
 
 	## Riders hold their line: a little steering back to where each started.
 	func ride(seconds: float) -> void:
-		var home: PackedFloat32Array = []
-		for bike: Bike in rig.bikes:
-			home.append(bike.global_position.x)
+		for i: int in range(home.size(), rig.bikes.size()):
+			home.append(rig.bikes[i].global_position.x)
 		for n: int in int(seconds / Rig.DT):
 			claims.pass_time(Rig.DT)
 			for i: int in rig.bikes.size():
