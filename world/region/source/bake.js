@@ -243,7 +243,8 @@ for (const half of [...new Set(roads.map(r => r.spec.half))].sort((a, b) => a - 
 log(`${roads.length} roads, ${streams.length} streams`);
 
 // --- the trail ---
-const grid = buildGrid(geo, size, place.trail.clear);
+// Only a line that is searched for needs the grid: it takes minutes where there are many houses.
+const grid = place.trail.on_roads && !(place.shortcuts || []).length ? null : buildGrid(geo, size, place.trail.clear);
 // The shortest way by road through some points, as [x, z] every 4 m.
 function along(through) {
 	const nodes = new Map(), key = p => Math.round(p[0] * 2) + ',' + Math.round(p[1] * 2);
@@ -346,7 +347,7 @@ if (place.houses) {
 	// Where nobody has drawn the houses of a town, some stand along its streets.
 	const more = [], F = H.fill, left = { road: 0, tarmac: 0, water: 0, house: 0, steep: 0 };
 	// "near": metres from the highway beyond which no house stands, where a city has far too many to draw.
-	const highway = H.near ? corridor(roads.filter(r => r.spec === ROADS.trunk), H.near) : null;
+	const highway = H.near ? corridor(roads.filter(r => r.spec === ROADS.trunk).map(r => ({ points: r.points.filter((p, i) => i % 10 === 0 || i === r.points.length - 1) })), H.near) : null; // every 30 m will do for so far
 	if (F) roads.forEach((r, n) => {
 		if (!r.spec.kind || r.spec.kind === 'track') return;
 		for (const side of [-1, 1]) for (let s = 4, k = 0; ; k++) {
