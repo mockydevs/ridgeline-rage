@@ -133,10 +133,14 @@ const WAYS: Dictionary = {
 		"road": "The road to the Ngong Hills and Magadi", "km": 30},
 	&"ngong_east": {"from": &"ngong_hills", "end": Vector2(2045.4, -314.2), "to": &"nairobi_park", "by": &"nairobi_park_ngong",
 		"road": "The road to Nairobi", "km": 30},
-	&"ngong_west": {"from": &"ngong_hills", "end": Vector2(-2047.4, 839.3), "to": &"magadi", "by": &"magadi_north",
-		"road": "The road down to Lake Magadi", "km": 85},
-	&"magadi_north": {"from": &"magadi", "end": Vector2(1602.9, -2046.5), "to": &"ngong_hills", "by": &"ngong_west",
-		"road": "The road up to the Ngong Hills", "km": 85},
+	&"ngong_west": {"from": &"ngong_hills", "end": Vector2(-2047.4, 839.3), "to": &"olorgesailie", "by": &"olorgesailie_east",
+		"road": "The Magadi road to Mount Olorgesailie", "km": 50},
+	&"olorgesailie_east": {"from": &"olorgesailie", "end": Vector2(4093.2, 2173.3), "to": &"ngong_hills", "by": &"ngong_west",
+		"road": "The road up to the Ngong Hills", "km": 50},
+	&"olorgesailie_west": {"from": &"olorgesailie", "end": Vector2(-4093.2, -1490.3), "to": &"magadi", "by": &"magadi_north",
+		"road": "The road down to Lake Magadi", "km": 35},
+	&"magadi_north": {"from": &"magadi", "end": Vector2(1602.9, -2046.5), "to": &"olorgesailie", "by": &"olorgesailie_west",
+		"road": "The road by Mount Olorgesailie to the Ngong Hills", "km": 35},
 	&"salgaa_south": {"from": &"salgaa", "end": Vector2(-1.2, 2047.2), "to": &"kericho", "by": &"kericho_north",
 		"road": "The highway to Kericho and Kisumu", "km": 78},
 	# At Mau Summit, some way south of the map, the road to Eldoret leaves that to Kericho.
@@ -149,6 +153,14 @@ const WAYS: Dictionary = {
 	&"iten_west": {"from": &"iten", "end": Vector2(-3069.4, -1708.9), "to": &"eldoret", "by": &"eldoret_iten",
 		"road": "The road to Eldoret, Salgaa and Nakuru", "km": 28},
 	# Two roads meet at Marigat, south of the lake: that from Nakuru and that over the hills of Kabarnet.
+	&"mai_mahiu_town_suswa": {"from": &"mai_mahiu_town", "end": Vector2(-2048.0, 1163.7), "led": true, "to": &"suswa", "by": &"suswa_east",
+		"road": "The Narok road and the track to Mount Suswa", "km": 38},
+	&"suswa_east": {"from": &"suswa", "end": Vector2(4094.2, -3585.8), "to": &"mai_mahiu_town", "by": &"mai_mahiu_town_suswa",
+		"road": "The track down to Mai Mahiu", "km": 38},
+	&"nakuru_menengai": {"from": &"nakuru", "end": Vector2(-967.6, 6142.7), "led": true, "to": &"menengai", "by": &"menengai_west",
+		"road": "The road up to the rim of Menengai Crater", "km": 9},
+	&"menengai_west": {"from": &"menengai", "end": Vector2(-3069.9, 1180.1), "to": &"nakuru", "by": &"nakuru_menengai",
+		"road": "The road down to Nakuru", "km": 9},
 	&"nakuru_baringo": {"from": &"nakuru", "end": Vector2(-967.6, 6142.7), "led": true, "to": &"lake_baringo", "by": &"baringo_south",
 		"road": "The road by Mogotio and Marigat to Lake Baringo", "km": 115},
 	&"baringo_south": {"from": &"lake_baringo", "end": Vector2(-1236.6, 4095.1), "to": &"nakuru", "by": &"nakuru_baringo",
@@ -184,6 +196,9 @@ const TITLES: Dictionary = {&"mai_mahiu": "Mai Mahiu", &"mai_mahiu_town": "Mai M
 	&"naivasha_town": "Naivasha town",
 	&"iten": "Iten and the Kerio Valley",
 	&"kabarnet": "Kabarnet and the Tugen Hills",
+	&"menengai": "Menengai Crater",
+	&"suswa": "Mount Suswa",
+	&"olorgesailie": "Mount Olorgesailie",
 	&"lake_baringo": "Lake Baringo",
 	&"mombasa": "Mariakani and Mombasa",
 	&"mombasa_city": "Mombasa city centre",
@@ -212,6 +227,9 @@ const WHERE: Dictionary = {&"mai_mahiu": Vector2(36.62, -0.985), &"mai_mahiu_tow
 	&"naivasha_town": Vector2(36.434, -0.71),
 	&"iten": Vector2(35.522, 0.641),
 	&"kabarnet": Vector2(35.748, 0.484),
+	&"menengai": Vector2(36.079, -0.2),
+	&"suswa": Vector2(36.35, -1.15),
+	&"olorgesailie": Vector2(36.428, -1.729),
 	&"lake_baringo": Vector2(36.009, 0.617),
 	&"mombasa": Vector2(39.6, -4.02),
 	&"mombasa_city": Vector2(39.6826, -4.0458),
@@ -227,7 +245,7 @@ const WHERE: Dictionary = {&"mai_mahiu": Vector2(36.62, -0.985), &"mai_mahiu_tow
 ## Places still being made: shown on the map of the country, but nobody can go there yet.
 const COMING: Dictionary = {"Karura": Vector2(36.83, -1.24)}
 ## Where a journey to a place ends, x and z on its map; elsewhere at the start of its trail.
-const GOALS: Dictionary = {&"kabarnet": Vector2(-587.9, -939.0), &"naivasha_town": Vector2(-398.0, -990.0), &"eldoret": Vector2(-560.0, -548.0), &"nairobi": Vector2(-6.6, -167.4), &"nakuru": Vector2(-1295.5, 4300.5), &"thika_karatina": Vector2(-232.7, 4700.6), &"nyeri_muranga": Vector2(954.0, -3600.0), &"kerugoya_embu": Vector2(527.0, 3517.0), &"magadi": Vector2(-934.7, 1148.8), &"mombasa": Vector2(612.4, 2013.9), &"mombasa_city": Vector2(-530.0, 65.6), &"meru_nithi": Vector2(-4.5, -1650.2), &"salgaa": Vector2(-76.3, -419.0), &"athi_river": Vector2(46.1, -898.7), &"voi_taru": Vector2(-659.0, -5350.0), &"kibwezi_tsavo": Vector2(-277.0, 4980.0), &"salama_emali": Vector2(560.0, 4300.0), &"mai_mahiu_town": Vector2(1200.0, -190.0), &"longonot": Vector2(-1010.0, -690.0), &"naivasha": Vector2(-1130.0, -760.0), &"ololokwe": Vector2(1197.1, 2301.3), &"iten": Vector2(-1817.6, -3000.7)}
+const GOALS: Dictionary = {&"olorgesailie": Vector2(904.0, 2261.2), &"suswa": Vector2(2198.8, -3462.3), &"menengai": Vector2(-444.8, 1445.5), &"kabarnet": Vector2(-587.9, -939.0), &"naivasha_town": Vector2(-398.0, -990.0), &"eldoret": Vector2(-560.0, -548.0), &"nairobi": Vector2(-6.6, -167.4), &"nakuru": Vector2(-1295.5, 4300.5), &"thika_karatina": Vector2(-232.7, 4700.6), &"nyeri_muranga": Vector2(954.0, -3600.0), &"kerugoya_embu": Vector2(527.0, 3517.0), &"magadi": Vector2(-934.7, 1148.8), &"mombasa": Vector2(612.4, 2013.9), &"mombasa_city": Vector2(-530.0, 65.6), &"meru_nithi": Vector2(-4.5, -1650.2), &"salgaa": Vector2(-76.3, -419.0), &"athi_river": Vector2(46.1, -898.7), &"voi_taru": Vector2(-659.0, -5350.0), &"kibwezi_tsavo": Vector2(-277.0, 4980.0), &"salama_emali": Vector2(560.0, 4300.0), &"mai_mahiu_town": Vector2(1200.0, -190.0), &"longonot": Vector2(-1010.0, -690.0), &"naivasha": Vector2(-1130.0, -760.0), &"ololokwe": Vector2(1197.1, 2301.3), &"iten": Vector2(-1817.6, -3000.7)}
 const HARBOUR: StringName = &"kisumu" ## where the boats to the places without a road leave
 
 

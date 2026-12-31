@@ -23,6 +23,7 @@ const RANGES: Array[Array] = [
 const STRIDE: int = 16
 
 const TREE_STEP: float = 9.0
+const LAVA: int = 147 ## what the bake writes for the edge of a flow of lava, which is bare but no road: 0.6 m
 const BUSH_STEP: float = 2.35
 const ROCK_STEP: float = 10.0
 const GRASS_STEP: float = 0.9
@@ -231,6 +232,8 @@ func _bush(x: float, z: float) -> float:
 ## Metres outside the nearest road or trail edge on the cover map, no more than about 4.
 func _map_edge(x: float, z: float) -> float:
 	var i: int = _post(x, z) * 4
+	if _cover[i + 2] == LAVA and _cover[i + 3] > LAVA and _rules["rock"].has("lava") and _rockiness(x, z, 0.0) > 0.4:
+		return EDGE_FAR
 	return mini(_cover[i + 2], _cover[i + 3]) / 32.0 - 4.0
 
 
@@ -975,6 +978,8 @@ func _boulders(out: _Tile) -> void:
 	# Optional: on a cliff nothing loose stays up.
 	var steepest: float = _rules["rock"].get("boulders_below_deg", 90.0)
 	var loose: float = _rules["rock"].get("on_the_floor", 0.07)
+	# Optional: how much of a flow of lava is broken up into loose dark blocks.
+	var lava: float = _rules["rock"].get("lava", 0.0)
 	var from: Vector2i = Vector2i((out.area.position / ROCK_STEP).floor()) - Vector2i.ONE
 	var to: Vector2i = Vector2i((out.area.end / ROCK_STEP).ceil()) + Vector2i.ONE
 	for column: int in range(from.x, to.x):
@@ -992,15 +997,21 @@ func _boulders(out: _Tile) -> void:
 				chance = loose
 			elif _hollow(cx, cz) < -0.5:
 				chance += 0.15
+			var flow: bool = lava > 0.0 and slope < 30.0 and _rockiness(cx, cz, 0.0) > 0.4
+			if flow:
+				chance = lava
 			if roll > chance or _in_crop(cx, cz):
 				continue
-			for i: int in rng.randi_range(2, 6):
+			for i: int in rng.randi_range(4, 9) if flow else rng.randi_range(2, 6):
 				var x: float = cx + rng.randf_range(-4.5, 4.5)
 				var z: float = cz + rng.randf_range(-4.5, 4.5)
 				var size: float = rng.randf_range(0.8, 1.7)
 				var name: String = kinds[rng.randi_range(0, kinds.size() - 1)]
 				var tint: Color = Color(rng.randf_range(1.3, 1.6), rng.randf_range(1.05, 1.2),
 						rng.randf_range(0.72, 0.88))
+				if flow:
+					size *= rng.randf_range(0.45, 1.0)
+					tint = Color(0.36, 0.37, 0.39) * rng.randf_range(0.8, 1.2)
 				var yaw: float = rng.randf() * TAU
 				var kind: int = _index[StringName(name)]
 				if not out.area.has_point(Vector2(x, z)) or not _solid_room(x, z, _radius[kind] * size):

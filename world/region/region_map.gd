@@ -117,6 +117,7 @@ func _ready() -> void:
 	WideRoad.put_on(self)
 	RoadDecks.put_on(self)
 	FootBridges.put_on(self)
+	SteamVents.put_on(self, _place.get("vents", []), ground())
 	# Last, for the network of the roads takes longest: until here it has been worked out on other cores.
 	if has_traffic() and DisplayServer.get_name() != "headless":
 		_roads = _work.take_roads()
@@ -433,7 +434,7 @@ func houses() -> Array:
 
 ## Whether cars and lorries are about.
 func has_traffic() -> bool:
-	return _place.has("traffic")
+	return float(_place.get("traffic", 0.0)) > 0.0
 
 
 ## How full its roads are against the highway from Nairobi to Mombasa, and who seldom comes there.
