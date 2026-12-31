@@ -37,7 +37,8 @@ var _roads: Dictionary = {} # Vector2i -> Array of [a, b, half its width]
 var _highway_half: float = RoadsidePlaces.ROAD_HALF[&"trunk"] ## m, of the highway that the markets are looked for along
 var _homes: Dictionary = {} # Vector2i -> Array of RegionHouses.House
 var _taken: PackedVector3Array = [] # x, z, radius: taxi stages and trails
-var _ponds: Array = [] # [box, ring, level]
+var _ponds: Dictionary = {} # Vector2i -> Array of [box, ring, level]
+var _yards: Dictionary = {} # Vector2i -> Array of Transform3D, the stalls about there
 var _random := RandomNumberGenerator.new()
 
 
@@ -97,7 +98,10 @@ func plan(map: RegionMap, houses: Array[RegionHouses.House], stages: Array, trai
 		var box := Rect2(ring[0], Vector2.ZERO)
 		for at: Vector2 in ring:
 			box = box.expand(at)
-		_ponds.append([box, ring, float(pond["level"])])
+		var wet: Array = [box, ring, float(pond["level"])]
+		for x: int in range(floori(box.position.x / CELL), floori(box.end.x / CELL) + 1):
+			for y: int in range(floori(box.position.y / CELL), floori(box.end.y / CELL) + 1):
+				(_ponds.get_or_add(Vector2i(x, y), []) as Array).append(wet)
 	for stage: Dictionary in stages:
 		var at: Vector3 = (stage["frame"] as Transform3D).origin
 		_taken.append(Vector3(at.x, at.z, 11.0))
@@ -203,6 +207,12 @@ func _row(line: PackedVector2Array, from: int, side: Vector2, wanted: int) -> bo
 		return false
 	for stands: Transform3D in found:
 		stalls.append(stands)
+		var middle := Vector2(stands.origin.x, stands.origin.z)
+		var low: Vector2i = _cell(middle - Vector2.ONE * 3.0)
+		var high: Vector2i = _cell(middle + Vector2.ONE * 3.0)
+		for x: int in range(low.x, high.x + 1):
+			for y: int in range(low.y, high.y + 1):
+				(_yards.get_or_add(Vector2i(x, y), []) as Array).append(stands)
 		var face: Vector3 = -stands.basis.z
 		posts.append({"at": _on_ground(stands * MarketStall.SELLER), "face": face, "talks": true, "stall": stalls.size() - 1, "table": stands})
 		if _random.randf() < 0.6:
@@ -263,6 +273,7 @@ func _paths_along(road: Dictionary) -> void:
 	if not big and not (road["points"] as Array).any(func(p: Array) -> bool: return _houses_near(Vector2(p[0], p[1]), 80.0).size() >= LANE_HOUSES / 2):
 		return
 	var line: PackedVector2Array = RoadNet.centre_line(road["points"])
+	var edge: Vector2 = _map.extent() * 0.5 - Vector2.ONE * 48.0
 	var out: float = RoadNet.half_of(road, float(RoadsidePlaces.ROAD_HALF.get(StringName(road["kind"]), 2.0))) + (1.9 if big else 0.7)
 	for side: float in [1.0, -1.0]:
 		var way := PackedVector3Array()
@@ -272,7 +283,7 @@ func _paths_along(road: Dictionary) -> void:
 			var flat: Vector2 = line[n] + ahead.orthogonal() * side * out
 			if n % 12 == 1:
 				lived = _houses_near(flat, 80.0).size() >= (3 if big else LANE_HOUSES)
-			if lived and absf(flat.x) < 2000.0 and absf(flat.y) < 2000.0 and road_clearance(Vector3(flat.x, 0.0, flat.y)) > 0.45 and _is_open(flat, 0.3, true):
+			if lived and absf(flat.x) < edge.x and absf(flat.y) < edge.y and _is_open(flat, 0.45, true):
 				way.append(_on_ground(Vector3(flat.x, 0.0, flat.y)))
 				continue
 			_keep(way)
@@ -301,7 +312,7 @@ func ground_at(at: Vector2) -> float:
 
 func water_depth(at: Vector3) -> float:
 	var flat := Vector2(at.x, at.z)
-	for pond: Array in _ponds:
+	for pond: Array in _ponds.get(_cell(flat), []):
 		if (pond[0] as Rect2).has_point(flat):
 			var deep: float = float(pond[2]) - float(_height.call(at))
 			if deep > 0.0 and Geometry2D.is_point_in_polygon(flat, pond[1]):
@@ -336,7 +347,7 @@ func house_at(at: Vector2, margin: float = 0.2) -> int:
 
 
 func _in_yard(at: Vector2) -> bool:
-	for stands: Transform3D in stalls:
+	for stands: Transform3D in _yards.get(_cell(at), []):
 		if absf(stands.origin.x - at.x) < 3.0 and absf(stands.origin.z - at.y) < 3.0:
 			var rel: Vector3 = stands.affine_inverse() * Vector3(at.x, stands.origin.y, at.y)
 			if absf(rel.x) < 1.5 and absf(rel.z) < 1.2:

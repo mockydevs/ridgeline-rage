@@ -81,7 +81,7 @@ static func every() -> Array[Info]:
 		_add_place(NAIROBI_PARK, "Nairobi National Park", 2048.0, true, false)
 		# The road from Mai Mahiu to Naivasha: people live along it, so nobody races there either.
 		_add_place(MAI_MAHIU_TOWN, "Mai Mahiu town", 2048.0, true, false)
-		_add_place(LONGONOT, "Mount Longonot", 2048.0, true, false)
+		_add_place(LONGONOT, "Mount Longonot", 3072.0, true, false, 4096.0)
 		_add_place(ELDORET, "Eldoret", 4096.0, true, false, 3072.0)
 		_add_place(ITEN, "Iten and the Kerio Valley", 4096.0, true, false, 3072.0)
 		_add_place(KABARNET, "Kabarnet and the Tugen Hills", 3072.0, true, false, 4096.0)
@@ -102,7 +102,7 @@ static func every() -> Array[Info]:
 		_add_place(MOMBASA, "Mariakani and Mombasa", 6144.0, true, false, 2048.0)
 		_add_place(KINUNGI, "Kinungi and the Kinangop edge", 4096.0, true, false, 3072.0)
 		_add_place(KARURA, "Karura Forest", 2048.0, true, false, 3072.0)
-		_add_place(NGONG_HILLS, "Ngong Hills", 2048.0, true, false)
+		_add_place(NGONG_HILLS, "Ngong Hills", 6144.0, true, false, 2048.0)
 		_add_place(MAGADI, "Lake Magadi", 2048.0, true, false)
 		_add_place(KERICHO, "Kericho", 3072.0, true, false, 2048.0)
 		_add_place(NAKURU, "Elementaita and Nakuru", 6144.0, true, false, 2048.0)

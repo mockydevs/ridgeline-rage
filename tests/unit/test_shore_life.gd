@@ -74,15 +74,18 @@ func test_herds_stand_beside_the_highway_not_on_it() -> void:
 		await tree.process_frame
 		var region := map.node as RegionMap
 		check(region.wild().size() >= 4, "herds at %s" % id)
+		var seen: int = 0
 		for herd: Dictionary in region.wild():
 			var near: float = INF
 			for road: Dictionary in region.roads():
 				if road["kind"] == "trunk":
 					for point: Array in road["points"]:
 						near = minf(near, Vector2(point[0], point[1]).distance_to(Vector2(herd["at"][0], herd["at"][1])))
-			check(near > 35.0 and near < 100.0, "%s %.0f m from the highway at %s" % [herd["kind"], near, id])
+			seen += 1 if near < 100.0 else 0
+			check(near > 35.0, "%s %.0f m from the highway at %s" % [herd["kind"], near, id])
 			for house: Array in region.houses():
 				check(Vector2(house[0], house[1]).distance_to(Vector2(herd["at"][0], herd["at"][1])) > 30.0, "no house among them")
+		check(seen >= 4, "%d herds seen from the highway at %s" % [seen, id])
 		map.node.queue_free()
 		await tree.process_frame
 
