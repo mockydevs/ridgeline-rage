@@ -15,6 +15,11 @@ const TREADS: Dictionary[String, Array] = {
 }
 
 
+## m the chain and its sprockets stand further out than usual, to pass beside a wide rear tyre.
+static func chain_out(look: BikeLook) -> float:
+	return maxf(look.rear_tyre_width * 0.5 + 0.013 - 0.075, 0.0)
+
+
 ## Brake calipers are colour keyed to the chassis family.
 static func caliper_paint(look: BikeLook) -> Material:
 	var colours: Dictionary[String, Color] = {"perimeter": Color(0.7, 0.45, 0.06), "trellis": Color(0.55, 0.04, 0.03),
@@ -95,11 +100,12 @@ static func wheel(kit: MeshKit, look: BikeLook, centre: Vector3, radius: float, 
 		var teeth: int = 44 if kit.detail == 0 else 12
 		var ring: Array[PackedVector3Array] = []
 		for sx: float in [-0.079, -0.071]:
+			var out_: float = sx - chain_out(look)
 			var loop := PackedVector3Array()
 			for i: int in teeth * 2:
 				var a: float = TAU * i / (teeth * 2)
 				var r: float = sprocket if i % 2 == 0 else sprocket - 0.009
-				loop.append(centre + Vector3(sx, cos(a) * r, sin(a) * r))
+				loop.append(centre + Vector3(out_, cos(a) * r, sin(a) * r))
 			ring.append(loop)
 		kit.loft(BikeMaterials.alloy(), ring)
 
@@ -295,8 +301,9 @@ static func swingarm(kit: MeshKit, look: BikeLook, at: BikeLayout) -> void:
 	kit.box(caliper_paint(look), caliper, Vector3(0.045, 0.05, 0.09), Basis(Vector3.RIGHT, 0.3))
 
 	# Chain: two runs and a half wrap round each sprocket, on the left.
-	var front: Vector3 = p + Vector3(-0.075, 0.0, -0.075)
-	var rear: Vector3 = b + Vector3(-0.075, 0, 0)
+	var out_: float = 0.075 + chain_out(look)
+	var front: Vector3 = p + Vector3(-out_, 0.0, -0.075)
+	var rear: Vector3 = b + Vector3(-out_, 0, 0)
 	var rr: float = 0.102 * at.rear_radius / 0.33
 	var fr: float = 0.038
 	var loop := PackedVector3Array()
@@ -311,10 +318,10 @@ static func swingarm(kit: MeshKit, look: BikeLook, at: BikeLayout) -> void:
 		BikeDetails.chain(kit, loop)
 	else:
 		kit.tube(BikeMaterials.dark_metal(), loop, PackedFloat32Array([0.0085]), 5)
-	BikeDetails.swingarm(kit, at)
+	BikeDetails.swingarm(kit, at, chain_out(look))
 	kit.disc(BikeMaterials.alloy(), front, Vector3.RIGHT, fr - 0.005, 0.012, 12)
 	if kit.detail < 2:
-		kit.box(BikeMaterials.plastic(Color(0.05, 0.05, 0.05)), p.lerp(b, 0.72) + Vector3(-0.092, 0.068, 0),
+		kit.box(BikeMaterials.plastic(Color(0.05, 0.05, 0.05)), p.lerp(b, 0.72) + Vector3(-0.092 - chain_out(look), 0.068, 0),
 			Vector3(0.022, 0.014, 0.16), Basis(Vector3.RIGHT, atan2(p.y - b.y, b.z - p.z)), 0.004)
 
 

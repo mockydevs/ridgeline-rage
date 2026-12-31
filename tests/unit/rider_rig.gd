@@ -18,6 +18,9 @@ func _init(p_case: TestCase, id: StringName, at: Vector3 = Vector3(0.0, 50.0, 0.
 	bike.freeze = true
 	bike.position = at
 	case.tree.root.add_child(bike)
+	# It stands on its springs, as it does under its own weight.
+	bike.front_wheel.compression = bike._static_sag(true)
+	bike.rear_wheel.compression = bike._static_sag(false)
 	visual = BikeVisual.new()
 	bike.add_child(visual)
 	visual.set_detail(2)

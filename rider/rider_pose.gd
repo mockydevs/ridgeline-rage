@@ -94,6 +94,8 @@ class Mounts extends RefCounted:
 	var grips: Array[Transform3D] = [Transform3D.IDENTITY, Transform3D.IDENTITY] ## left, right
 	var pegs: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
 	var seat: Vector3 = Vector3.ZERO
+	## Height of the ground under the feet: the springs have let the bike down to it.
+	var ground: float = 0.1
 	var knee_width: float = 0.19 ## half width where the knees meet the tank
 
 
@@ -220,7 +222,7 @@ func solve(intent: Intent, mounts: Mounts) -> void:
 			# Just off the ground, which is nearer in bike space the further the bike leans over it.
 			var tilt: float = clampf(intent.lean * s, -0.9, 0.9)
 			var down := Vector3(s * 0.47, 0.0, mounts.pegs[side].z - 0.36)
-			down.y = clampf((0.13 + 0.47 * sin(tilt)) / cos(tilt), 0.12, mounts.pegs[side].y - 0.05)
+			down.y = clampf((mounts.ground + 0.03 + 0.47 * sin(tilt)) / cos(tilt), mounts.ground + 0.02, mounts.pegs[side].y - 0.05)
 			contact = contact.lerp(down, out) + Vector3(s * 0.05, 0.08, 0.0) * sin(out * PI)
 		contact.z += intent.foot_shift[side]
 		var catching: float = saving if _save * s > 0.0 else 0.0
@@ -229,7 +231,7 @@ func solve(intent: Intent, mounts: Mounts) -> void:
 			var tilt: float = clampf(intent.lean * s, -0.9, 0.9)
 			# A save plants the boot wider and ahead, where it can push.
 			var wide: float = 0.44 + 0.1 * catching
-			var down := Vector3(s * wide, clampf((0.1 + wide * sin(tilt)) / cos(tilt), 0.08, mounts.pegs[side].y - 0.05), mounts.pegs[side].z - 0.02 - 0.16 * catching)
+			var down := Vector3(s * wide, clampf((mounts.ground + wide * sin(tilt)) / cos(tilt), mounts.ground - 0.02, mounts.pegs[side].y - 0.05), mounts.pegs[side].z - 0.02 - 0.16 * catching)
 			contact = contact.lerp(down, dab) + Vector3(s * 0.05, 0.07, 0.0) * sin(dab * PI)
 		# Fast corners: the inside leg reaches forward, clear of the ground.
 		var ahead_leg: float = clampf(intent.corner * s, 0.0, 1.0)
