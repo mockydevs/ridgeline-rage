@@ -1,30 +1,34 @@
 class_name Railway
 extends Node3D
-## The standard gauge railway of a place, where its map has one: the track on its banks, the bridges, and the
-## trains. The banks and cuttings themselves are part of the ground (see world/region/source/rail.js).
+## A railway of a place, where its map has one: the track on its banks, the bridges, and the trains. An old one of
+## metre gauge lies on the ground, crosses the roads on the level and has no trains. The banks and cuttings themselves are part of the ground (see world/region/source/rail.js).
 
 const CHUNK: int = 24 ## pieces of track that change their level of detail together
 const DETAIL_TO: float = 240.0
 const TRACK_TO: float = 1800.0
+const METRE: float = 0.7 ## how wide the old track is beside the standard one
 
 var line: PackedVector3Array = [] ## the top of the rails, from north to south
 var bridges: Array = [] ## [from, to] of the points between which it runs on one
-var trains: Trains
+var narrow: bool = false ## the old metre gauge
+var trains: Trains ## null on the old one
 
 
-## Puts it up on a place that has one.
+## Puts them up on a place that has any. Returns the first.
 static func put_on(region: RegionMap) -> Railway:
-	if region.rail().is_empty():
-		return null
-	var made := Railway.new()
-	made.name = "Railway"
-	region.add_child(made)
-	made.setup(region)
-	return made
+	var first: Railway = null
+	for about: Dictionary in region.rail():
+		var made := Railway.new()
+		made.name = "Railway"
+		region.add_child(made, true)
+		made.setup(region, about)
+		if first == null:
+			first = made
+	return first
 
 
-func setup(region: RegionMap) -> void:
-	var about: Dictionary = region.rail()[0]
+func setup(region: RegionMap, about: Dictionary) -> void:
+	narrow = about.get("old", false)
 	for point: Array in about["points"]:
 		line.append(Vector3(point[0], point[1], point[2]))
 	bridges = about["bridges"]
@@ -39,6 +43,8 @@ func setup(region: RegionMap) -> void:
 		viaduct.build(line.slice(int(bridge[0]), int(bridge[1]) + 1), region.height_far, clear, true)
 	if DisplayServer.get_name() != "headless":
 		_build_track()
+	if narrow:
+		return
 	trains = Trains.new()
 	trains.name = "Trains"
 	add_child(trains)
@@ -59,7 +65,7 @@ func _build_track() -> void:
 		if not on_bridge(n):
 			var along: Vector3 = line[n + 1] - line[n]
 			var right: Vector3 = Vector3.UP.cross(along).normalized()
-			run.append(Transform3D(Basis(right, along.cross(right).normalized(), along), line[n]))
+			run.append(Transform3D(Basis(right * (METRE if narrow else 1.0), along.cross(right).normalized(), along), line[n]))
 		if run.size() >= CHUNK or not run.is_empty() and (on_bridge(n) or n == line.size() - 2):
 			_many(near, run, 0.0, DETAIL_TO, look)
 			_many(far, run, DETAIL_TO, TRACK_TO, look)
