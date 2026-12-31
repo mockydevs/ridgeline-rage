@@ -265,7 +265,8 @@ for (let z = 0; z < n; z++) for (let x = 0; x < n; x++) {
 }
 // Where nobody has drawn the houses of a city yet, ordinary ones of our own stand along its streets, wall to wall in
 // short rows: "fill": [{ around: [x, z, radius] or nothing for everywhere, wide: [m], deep: [m], row: houses in a row,
-// gap: m between rows, back: m behind the pavement, homes: the part of them away from main streets that are no shops }], the first that fits a place counts. "open": [x, z, radius] stays bare.
+// gap: m between rows, back: m behind the pavement, homes: the part of them away from main streets that are no shops,
+// behind: rows of homes behind those on the street, with lanes of `lane` m between }], the first that fits a place counts. "open": [x, z, radius] stays bare.
 let filled = 0;
 if (place.fill) {
 	const PLOT = 40, plots = new Map(), key = (x, z) => Math.floor(x / PLOT) * 4096 + Math.floor(z / PLOT);
@@ -284,26 +285,26 @@ if (place.fill) {
 	for (const w of walks) if (w.area) put(w.line, 2, { shape: w.line, room: 1 });
 	const fits = l => l.every(p => inside(p, HALF) && !(shore.length && fromShore(p) < 14)) && !(place.open || []).some(([x, z, r]) => l.some(p => Math.hypot(p[0] - x, p[1] - z) < r))
 		&& cellsOf(l, 0).every(k => (plots.get(k) || []).every(o => o.of !== undefined && o.of === l.of || apart(l, o.shape) >= o.room));
-	streets.forEach((s, number) => {
+	for (let depth = 0; depth <= Math.max(...place.fill.map(f => f.behind || 0)); depth++) streets.forEach((s, number) => {
 		if (s.round || s.bridge || s.kind === 'service') return;
 		for (const side of [1, -1]) for (let i = 1, along = 0; i < s.line.length; i++) {
 			const [a, b] = [s.line[i - 1], s.line[i]], long = Math.hypot(b[0] - a[0], b[1] - a[1]), u = [(b[0] - a[0]) / long, (b[1] - a[1]) / long], v = [-u[1] * side, u[0] * side];
 			let row = 0;
 			for (let at = 1; at < long - 5;) {
-				const luck = k => hash(number * 131 + i * 17 + Math.round(at * 10), k + side, place.seed);
+				const luck = k => hash(number * 131 + i * 17 + Math.round(at * 10) + depth * 7919, k + side, place.seed);
 				const from = [a[0] + u[0] * at, a[1] + u[1] * at], rule = place.fill.find(f => !f.around || Math.hypot(from[0] - f.around[0], from[1] - f.around[1]) < f.around[2]);
-				if (!rule) { at += 8; continue; }
-				const wide = Math.min(rule.wide[0] + luck(1) * (rule.wide[1] - rule.wide[0]), long - at - 0.5), deep = rule.deep[0] + luck(2) * (rule.deep[1] - rule.deep[0]), front = s.width / 2 + s.walk + rule.back;
+				if (!rule || depth > (rule.behind || 0)) { at += 8; continue; }
+				const wide = Math.min(rule.wide[0] + luck(1) * (rule.wide[1] - rule.wide[0]), long - at - 0.5), deep = rule.deep[0] + luck(2) * (rule.deep[1] - rule.deep[0]), front = s.width / 2 + s.walk + rule.back + depth * (rule.deep[1] + (rule.lane || 0));
 				const spot = (x, d) => [from[0] + u[0] * x + v[0] * (front + d), from[1] + u[1] * x + v[1] * (front + d)];
 				let shape = null;
 				for (const part of [1, 0.75, 0.55]) {
 					const l = ring([spot(0, 0), spot(wide, 0), spot(wide, deep * part), spot(0, deep * part)]);
-					l.of = `${number}/${side}/${i}`;
+					l.of = `${number}/${side}/${i}/${depth}`;
 					if (wide >= rule.wide[0] * 0.8 && l.length === 4 && fits(l)) { shape = l; break; }
 				}
 				if (!shape) { at += 3; row = 0; continue; }
-				put(shape, 4, { shape: [...shape], room: 1.5, of: shape.of });
-				made.push(asMade({ id: 90000000 + filled * 7, tags: rule.homes && !lead.includes(s) && luck(3) < rule.homes ? { building: 'house' } : {}, shape: [...shape], size: area(shape), at: middle(shape) }));
+				put(shape, 4, { shape: [...shape], room: depth ? rule.lane * 0.8 : 1.5, of: shape.of });
+				made.push(asMade({ id: 90000000 + filled * 7, tags: depth || rule.homes && !lead.includes(s) && luck(3) < rule.homes ? { building: 'house' } : {}, shape: [...shape], size: area(shape), at: middle(shape) }));
 				filled++;
 				row++;
 				at += wide + 0.02;

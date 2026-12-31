@@ -9,7 +9,7 @@ const PARAPET: float = 0.8 ## m
 const WALK: float = 1.35 ## m from the walk up to the foot of the battlements
 const LEANS: float = 0.9 ## m that the foot stands out
 const GATE := Vector2(3.4, 4.2) ## m: wide, high
-const OCHRE := Color(0.60, 0.40, 0.215)
+const OCHRE := Color(0.52, 0.325, 0.165)
 const RED := Color(0.42, 0.150, 0.110)
 const IRON := Color(0.10, 0.10, 0.105)
 
@@ -113,11 +113,19 @@ func _walls(ring: PackedVector2Array, plan: Dictionary) -> void:
 			var s: float = cuts[n]
 			var t: float = cuts[n + 1]
 			var open: bool = i == gated and n == 1
-			_piece([foot[i].lerp(foot[next], s), ring[i].lerp(ring[next], s), behind[i].lerp(behind[next], s), court[i].lerp(court[next], s)],
-					[foot[i].lerp(foot[next], t), ring[i].lerp(ring[next], t), behind[i].lerp(behind[next], t), court[i].lerp(court[next], t)],
+			var ends: Array = []
+			for part: float in [s, t]:
+				var at: Vector2 = ring[i].lerp(ring[next], part)
+				if i == gated and part > 0.0 and part < 1.0:
+					# The passage runs straight through the wall.
+					var square: Vector2 = LandmarkParts.out_of(ring, i)
+					ends.append([at + square * LEANS, at, at - square * PARAPET, at - square * THICK])
+				else:
+					ends.append([foot[i].lerp(foot[next], part), at, behind[i].lerp(behind[next], part), court[i].lerp(court[next], part)])
+			_piece(ends[0], ends[1],
 					out, top, along + s * long, along + t * long, open)
 		if i == gated:
-			_gate(ring[i].lerp(ring[next], opens), foot[i].lerp(foot[next], opens), (ring[next] - ring[i]).normalized(), LandmarkParts.out_of(ring, i))
+			_gate(ring[i].lerp(ring[next], opens), ring[i].lerp(ring[next], opens) + LandmarkParts.out_of(ring, i) * LEANS, (ring[next] - ring[i]).normalized(), LandmarkParts.out_of(ring, i))
 		elif long > 14.0:
 			_gun_ports(ring[i], ring[next], LandmarkParts.out_of(ring, i), top)
 		_battlements(ring[i], ring[next], LandmarkParts.out_of(ring, i), top, along)
@@ -155,7 +163,7 @@ func _piece(s: Array, t: Array, out: Vector3, top: float, u0: float, u1: float, 
 	_old(foot_s, foot_t, LandmarkParts.up(t[1], top), LandmarkParts.up(s[1], top), out, u0, u1, top, OCHRE)
 	_old(LandmarkParts.up(s[2], walk), LandmarkParts.up(t[2], walk), LandmarkParts.up(t[2], top), LandmarkParts.up(s[2], top), -out, u0, u1, top + 0.8, OCHRE.darkened(0.2))
 	_old(LandmarkParts.up(s[1], top), LandmarkParts.up(t[1], top), LandmarkParts.up(t[2], top), LandmarkParts.up(s[2], top), Vector3.UP, u0, u1, top + 1.0, OCHRE.darkened(0.3))
-	_old(LandmarkParts.up(s[2], walk), LandmarkParts.up(t[2], walk), LandmarkParts.up(t[3], walk), LandmarkParts.up(s[3], walk), Vector3.UP, u0, u1, top + 4.0, Color(0.50, 0.43, 0.33))
+	_old(LandmarkParts.up(s[2], walk), LandmarkParts.up(t[2], walk), LandmarkParts.up(t[3], walk), LandmarkParts.up(s[3], walk), Vector3.UP, u0, u1, top + 4.0, Color(0.36, 0.31, 0.24))
 	_old(in_s, in_t, LandmarkParts.up(t[3], walk), LandmarkParts.up(s[3], walk), -out, u0, u1, top, OCHRE.darkened(0.12))
 
 
