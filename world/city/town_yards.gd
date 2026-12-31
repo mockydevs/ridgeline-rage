@@ -7,7 +7,7 @@ extends Node3D
 
 const CELL: float = 16.0
 const YARD_KINDS: Array[String] = ["house", "public", "office"]
-const SHADE: Array[StringName] = [&"tree_round_a", &"tree_round_b", &"grevillea", &"jacaranda", &"eucalyptus_b", &"bougainvillea"]
+const SHADE: Array[StringName] = [&"tree_round_a", &"tree_round_b", &"grevillea", &"jacaranda", &"eucalyptus_b", &"bougainvillea", &"mast_tree", &"nandi_flame", &"terminalia"]
 const OPEN: Array[StringName] = [&"acacia_b", &"tree_round_b", &"bush_croton", &"tree_lone", &"bush_searsia", &"acacia_c", &"euphorbia_a", &"grevillea"]
 const OPEN_STEP: float = 26.0 ## m between the places where a tree may stand on open ground
 const LANDING_CLEAR: float = 38.0 ## m round the landing where nothing is put

@@ -41,7 +41,7 @@
 		"far": {"grass": [0.57, 0.49, 0.31], "soil": [0.5, 0.38, 0.25], "rock": [0.55, 0.4, 0.29], "bush": [0.03, 0.34]}
 	},
 	"plants": {
-		"yards": {"trees": {"tree_round_a": 4, "acacia_a": 2, "acacia_c": 1, "jacaranda": 0.3, "palm": 0.3}, "share": 0.6, "bushes": {"bougainvillea": 2, "bush_croton": 1, "sisal": 1}, "bush_share": 0.25, "rows": {"tree_round_a": 3, "jacaranda": 0.4, "acacia_c": 1}, "row_share": 0.35},
+		"yards": {"trees": {"tree_round_a": 4, "terminalia": 0.6, "mast_tree": 0.4, "acacia_a": 2, "acacia_c": 1, "jacaranda": 0.3, "palm": 0.3}, "share": 0.6, "bushes": {"bougainvillea": 2, "bush_croton": 1, "sisal": 1}, "bush_share": 0.25, "rows": {"tree_round_a": 3, "terminalia": 1.5, "acacia_c": 1, "jacaranda": 0.4, "mast_tree": 0.4}, "row_share": 0.35},
 		"olive": 0.5,
 		"seed": 1750,
 		"valley_floor": {"height": [5000, 5100], "slope_deg": [9, 20]},

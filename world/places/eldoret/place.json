@@ -206,7 +206,7 @@
 		]
 	},
 	"plants": {
-		"yards": {"trees": {"jacaranda": 3, "grevillea": 3, "tree_round_a": 2, "tree_round_b": 1, "cypress": 1, "banana": 3}, "share": 1.0, "bushes": {"bougainvillea": 2, "hedge": 1, "bush_croton": 1}, "bush_share": 0.4, "rows": {"jacaranda": 3, "grevillea": 2, "tree_round_b": 1}, "row_share": 0.6},
+		"yards": {"trees": {"jacaranda": 1.5, "nandi_flame": 0.8, "mast_tree": 0.8, "terminalia": 0.7, "grevillea": 3, "tree_round_a": 2, "tree_round_b": 1, "cypress": 1, "banana": 3}, "share": 1.0, "bushes": {"bougainvillea": 2, "hedge": 1, "bush_croton": 1}, "bush_share": 0.4, "rows": {"terminalia": 4, "jacaranda": 1.2, "nandi_flame": 1, "tree_round_b": 1.5, "grevillea": 1.2, "mast_tree": 0.6}, "row_share": 0.6},
 		"olive": 0,
 		"seed": 2090,
 		"valley_floor": {
