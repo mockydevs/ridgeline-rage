@@ -31,7 +31,15 @@
 		"calm": 24,
 		"stream": 1.4,
 		"riverine": 0.8,
-		"cliffs": {"reach": 72, "from": 105, "width": 0.5, "strength": 0.7, "bed": 26, "beds": 0.1, "ragged": 0.3}
+		"cliffs": {
+			"reach": 72,
+			"from": 105,
+			"width": 0.5,
+			"strength": 0.7,
+			"bed": 26,
+			"beds": 0.1,
+			"ragged": 0.3
+		}
 	},
 	"trail": {
 		"through": [
@@ -151,7 +159,19 @@
 				0.08,
 				0.6
 			]
-		}
+		},
+		"wall": [
+			[
+				0.42,
+				0.36,
+				0.35
+			],
+			[
+				0.5,
+				0.355,
+				0.295
+			]
+		]
 	},
 	"plants": {
 		"seed": 1973,
@@ -286,6 +306,6 @@
 			],
 			"dense": 0.42
 		},
-		"olive": 0.5
+		"olive": 0.6
 	}
 }
