@@ -406,6 +406,12 @@ func test_town_trees_stand_beside_houses_and_streets_but_never_in_them() -> void
 			var from: Vector2 = Vector2(at.x - house[0], at.z - house[1]).rotated(house[2])
 			check(absf(from.x) > house[3] * 0.5 + 0.8 or absf(from.y) > house[4] * 0.5 + 0.8, "%s clear of the walls at %s" % [kind, at])
 	check(counts.get(&"grevillea", 0) > 15, "a row along the street: %s" % counts)
+	planting = MapPlanting.new()
+	planting.setup({"heights": heights, "cover": cover, "control": control, "surfaces": [], "rules": rules, "lines": [],
+			"houses": houses.slice(0, 2), "roads": roads, "rows": MapPlanting.beside(road, 3.4)})
+	var lonely: MapPlanting._Tile = MapPlanting._Tile.new(planting, Rect2(-96, -96, 192, 192))
+	planting._street_trees(lonely, Color.WHITE)
+	check(lonely.cells.is_empty(), "no avenue for two houses")
 	check(counts.get(&"jacaranda", 0) > 3 and counts.get(&"banana", 0) > 3 and counts.get(&"bougainvillea", 0) > 5, "yards: %s" % counts)
 
 
