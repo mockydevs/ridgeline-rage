@@ -43,10 +43,12 @@ const LOW_CELL: float = 2.0
 const HOME_CELL: float = 24.0
 ## m from a road's edge to a trunk in a yard: people walk between.
 const YARD_ROAD: float = 3.0
-## Trees along a street: m from one to the next, m from the edge of the road, and m within which a house stands.
+## Trees along a street: m from one to the next, m from the edge of the road, and how many houses stand within how
+## many m: one farm by the highway has no avenue.
 const ROW_STEP: float = 13.0
 const ROW_OUT: float = 3.6
 const ROW_HOUSE: float = 70.0
+const ROW_HOUSES: int = 4
 ## m a yard's plants stand at most from the middle of their house.
 const YARD_REACH: float = 40.0
 ## Nothing solid comes nearer than this to the edge of anything wheels or trains use.
@@ -821,7 +823,7 @@ func _street_trees(out: _Tile, tint: Color) -> void:
 				if not area.has_point(at) or out.rng.randf() > float(_yards.get("row_share", 0.0)):
 					continue
 				var wall: float = _wall_distance(at)
-				if wall < 1.2 or wall > ROW_HOUSE or _road_distance(at) < YARD_ROAD or line_clearance(at.x, at.y) < YARD_ROAD:
+				if wall < 1.2 or _houses_about(at, ROW_HOUSE) < ROW_HOUSES or _road_distance(at) < YARD_ROAD or line_clearance(at.x, at.y) < YARD_ROAD:
 					continue
 				if is_low(at.x, at.y) or _slope(at.x, at.y) > 25.0:
 					continue
@@ -868,6 +870,17 @@ func _wall_distance(at: Vector2) -> float:
 				var from: Vector2 = (at - Vector2(house[0], house[1])).rotated(house[2])
 				best = minf(best, Vector2(maxf(absf(from.x) - house[3] * 0.5, 0.0), maxf(absf(from.y) - house[4] * 0.5, 0.0)).length())
 	return best
+
+
+func _houses_about(at: Vector2, reach: float) -> int:
+	var count: int = 0
+	var low := Vector2i(((at - Vector2(reach, reach)) / HOME_CELL).floor())
+	var high := Vector2i(((at + Vector2(reach, reach)) / HOME_CELL).floor())
+	for x: int in range(low.x, high.x + 1):
+		for z: int in range(low.y, high.y + 1):
+			for house: Array in _homes.get(Vector2i(x, z), []):
+				count += 1 if at.distance_squared_to(Vector2(house[0], house[1])) < reach * reach else 0
+	return count
 
 
 ## Metres to the edge of the nearest road.
