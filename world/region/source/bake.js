@@ -343,9 +343,9 @@ const houses = [];
 if (place.houses) {
 	const STEEP = 6; // m of ground from the lowest to the highest under a house: nobody builds one over more
 	const H = place.houses, streets = corridor(roads.filter(r => r.spec.kind), 45), taken = new Uint8Array(W * D);
-	// "fill": { from, to: z between which it holds, share of the plots built on, tall: most floors on tarmac }.
+	// "fill": { from, to: z between which it holds, share of the plots built on, tall: most floors on tarmac }, or several of them.
 	// Where nobody has drawn the houses of a town, some stand along its streets.
-	const more = [], F = H.fill, left = { road: 0, tarmac: 0, water: 0, house: 0, steep: 0 };
+	const more = [], F = H.fill && [H.fill].flat(), filled = z => F && F.find(f => z > f.from && z < f.to), left = { road: 0, tarmac: 0, water: 0, house: 0, steep: 0 };
 	// "near": metres from the highway beyond which no house stands, where a city has far too many to draw.
 	const highway = H.near ? corridor(roads.filter(r => r.spec === ROADS.trunk).map(r => ({ points: r.points.filter((p, i) => i % 10 === 0 || i === r.points.length - 1) })), H.near) : null; // every 30 m will do for so far
 	if (F) roads.forEach((r, n) => {
@@ -356,7 +356,8 @@ if (place.houses) {
 			if (!a || !b) break;
 			s += long + 1.5 + 9 * pick(2) ** 2;
 			const l = Math.hypot(b.x - a.x, b.z - a.z);
-			if (l < 1 || pick(3) > (F.share ?? 0.8) || a.z < F.from || a.z > F.to) continue;
+			const town = filled(a.z);
+			if (l < 1 || !town || pick(3) > (town.share ?? 0.8)) continue;
 			const ux = (b.x - a.x) / l, uz = (b.z - a.z) / l, off = side * (r.spec.half + (r.spec.tar ? 6 : 3.5) + 2 * pick(4) + deep / 2), x = r.points[i].x - uz * off, z = r.points[i].z + ux * off;
 			more.push({ building: true, points: [[-1, -1], [1, -1], [1, 1], [-1, 1], [-1, -1]].map(([p, q]) => [x + ux * p * long / 2 - uz * q * deep / 2, z + uz * p * long / 2 + ux * q * deep / 2]) });
 		}
@@ -411,7 +412,7 @@ if (place.houses) {
 		for (let out = 1; out < 22; out += 2) tar = Math.min(tar, tarEdge[postAt(x + nx * (back / 2 + out), z + nz * (back / 2 + out))]);
 		// "flats": { share of the bigger houses that are blocks of flats, tall: their most floors }.
 		const flat = H.flats && face > 9 && back > 8 && face < 45 && hash(Math.round(x), Math.round(z), seed + 81) < H.flats.share;
-		const floors = flat ? 3 + Math.floor(hash(Math.round(x), Math.round(z), seed + 82) * (H.flats.tall - 2)) : face > 9 && back > 7 && roll > (tar < 9 ? 0.45 : 0.86) ? (F && tar < 9 && z > F.from && z < F.to ? 2 + Math.floor(hash(Math.round(x), Math.round(z), seed + 80) ** 2 * ((F.tall ?? 2) - 1)) : 2) : 1;
+		const floors = flat ? 3 + Math.floor(hash(Math.round(x), Math.round(z), seed + 82) * (H.flats.tall - 2)) : face > 9 && back > 7 && roll > (tar < 9 ? 0.45 : 0.86) ? (tar < 9 && filled(z) ? 2 + Math.floor(hash(Math.round(x), Math.round(z), seed + 80) ** 2 * ((filled(z).tall ?? 2) - 1)) : 2) : 1;
 		houses.push([r2(x), r2(z), Math.round(Math.atan2(nx, nz) * 1000) / 1000, r2(face), r2(back), floors, shop && (tar < 9 || roll > 0.6) ? 1 : 0]);
 	}
 	// The yard round a house is swept: bare earth, nothing grows against the wall.

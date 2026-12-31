@@ -27,6 +27,7 @@ const NAKURU: StringName = &"nakuru"
 const THIKA_ROAD: StringName = &"thika_road"
 const THIKA_KARATINA: StringName = &"thika_karatina"
 const NYERI_MURANGA: StringName = &"nyeri_muranga"
+const KERUGOYA_EMBU: StringName = &"kerugoya_embu"
 const NAIROBI: StringName = &"nairobi"
 const KISUMU: StringName = &"kisumu"
 const MOMBASA_CITY: StringName = &"mombasa_city"
@@ -90,6 +91,7 @@ static func every() -> Array[Info]:
 		_add_place(THIKA_ROAD, "Thika superhighway", 6144.0, true, false, 2048.0)
 		_add_place(THIKA_KARATINA, "Thika road to Karatina", 6144.0, true, false, 2048.0)
 		_add_place(NYERI_MURANGA, "Nyeri and Murang'a", 6144.0, true, false, 2048.0)
+		_add_place(KERUGOYA_EMBU, "Kerugoya and Embu", 6144.0, true, false, 2048.0)
 		_maps.append(Info.new(TEST_PARK, "Test park", 256.0, false, func() -> Node3D: return TestPark.new()))
 		_add_city(NAIROBI, "Nairobi city centre", true)
 		_add_city(MOMBASA_CITY, "Mombasa city centre", true)

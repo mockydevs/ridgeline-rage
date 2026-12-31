@@ -1,0 +1,484 @@
+{
+	"title": "Kerugoya and Embu",
+	"strip": {
+		"towards": [
+			0,
+			1
+		],
+		"swing": 70,
+		"pieces": [
+			{
+				"osm": "kerugoya_kutus.json",
+				"at": [
+					-0.512,
+					37.292
+				],
+				"highway": [
+					"C74"
+				],
+				"towards": [
+					0.6,
+					0.8
+				],
+				"from": -6144,
+				"to": 500,
+				"lift": 0,
+				"aside": 1300
+			},
+			{
+				"osm": "embu.json",
+				"at": [
+					-0.5385,
+					37.4575
+				],
+				"highway": [
+					"B6",
+					"A9"
+				],
+				"towards": [
+					0.8,
+					0.6
+				],
+				"from": 1700,
+				"to": 6144,
+				"lift": -40
+			}
+		],
+		"rail": false
+	},
+	"zero": 1150,
+	"regions": [
+		4,
+		12
+	],
+	"seed": 5230,
+	"traffic": 1,
+	"houses": {
+		"shops": 16,
+		"fill": [
+			{
+				"from": -6100,
+				"to": -3900,
+				"share": 0.38,
+				"tall": 4
+			},
+			{
+				"from": 1900,
+				"to": 6100,
+				"share": 0.5,
+				"tall": 5
+			}
+		]
+	},
+	"ground": {
+		"soil": [
+			"grass",
+			"murram"
+		],
+		"tint": [
+			0.9,
+			0.97,
+			0.8
+		],
+		"bush": [
+			0.3,
+			0.3
+		],
+		"gully": 0.9,
+		"rough": 0.25,
+		"calm": 24,
+		"stream": 0.8,
+		"ponds": 1.4
+	},
+	"trail": {
+		"through": [
+			[
+				1786,
+				-4468
+			],
+			[
+				1191,
+				-2538
+			],
+			[
+				-112,
+				-270
+			]
+		],
+		"clear": 14,
+		"half": 2.1,
+		"down": 0.24,
+		"up": 0.2,
+		"jumps": 8,
+		"meander": 7,
+		"surface": [
+			"dust",
+			"gravel"
+		],
+		"zones": {
+			"ridge_farms": 0.05,
+			"tea_ridge": 0.3,
+			"river_side": 0.6,
+			"last_climb": 0.88
+		},
+		"on_roads": true
+	},
+	"look": {
+		"macro": [
+			[
+				1,
+				0.94,
+				0.86
+			],
+			[
+				0.9,
+				0.88,
+				0.86
+			]
+		],
+		"green_heights": [
+			5000,
+			5100
+		],
+		"sky": {
+			"top": [
+				0.2,
+				0.39,
+				0.7
+			],
+			"horizon": [
+				0.72,
+				0.75,
+				0.79
+			]
+		},
+		"haze": {
+			"colour": [
+				0.62,
+				0.69,
+				0.79
+			],
+			"begin": 2500,
+			"end": 52000
+		},
+		"sun": {
+			"towards": [
+				0.62,
+				-0.62,
+				-0.48
+			],
+			"colour": [
+				1,
+				0.91,
+				0.76
+			],
+			"energy": 1.9
+		},
+		"far": {
+			"grass": [
+				0.33,
+				0.45,
+				0.2
+			],
+			"soil": [
+				0.4,
+				0.43,
+				0.22
+			],
+			"rock": [
+				0.42,
+				0.36,
+				0.26
+			],
+			"bush": [
+				0.3,
+				0.45
+			]
+		},
+		"sward": [
+			0.42,
+			0.5,
+			0.24
+		],
+		"turf": [
+			0.85,
+			1.05,
+			0.42
+		]
+	},
+	"plants": {
+		"olive": 0,
+		"seed": 2291,
+		"valley_floor": {
+			"height": [
+				5000,
+				5100
+			],
+			"slope_deg": [
+				9,
+				20
+			]
+		},
+		"rock": {
+			"surfaces": [
+				"dry_rock"
+			],
+			"slope_deg": [
+				38,
+				50
+			],
+			"boulders_below_deg": 40,
+			"on_the_floor": 0.002
+		},
+		"bush": {
+			"kinds": [
+				"bush_croton",
+				"bush_searsia",
+				"bush_wild_olive",
+				"bush_croton"
+			],
+			"dull": [
+				"bush_wild_olive",
+				"bush_searsia"
+			],
+			"greens": [
+				[
+					1,
+					1,
+					0.9
+				],
+				[
+					1.05,
+					1.1,
+					0.8
+				],
+				[
+					0.95,
+					1.05,
+					0.78
+				],
+				[
+					0.9,
+					0.98,
+					0.85
+				]
+			]
+		},
+		"trees": {
+			"groves": 1,
+			"escarpment": {
+				"grevillea": 0.16,
+				"eucalyptus_a": 0.05,
+				"eucalyptus_b": 0.04,
+				"eucalyptus_c": 0.03,
+				"tree_round_a": 0.09,
+				"tree_round_b": 0.08,
+				"jacaranda": 0.006,
+				"banana": 0.1
+			},
+			"floor": {
+				"grevillea": 0.16,
+				"eucalyptus_a": 0.05,
+				"eucalyptus_b": 0.04,
+				"eucalyptus_c": 0.03,
+				"tree_round_a": 0.09,
+				"tree_round_b": 0.08,
+				"jacaranda": 0.006,
+				"banana": 0.1
+			}
+		},
+		"floor_shrubs": {
+			"bush_croton": 0.5,
+			"bush_wild_olive": 0.35,
+			"napier": 0.6,
+			"bush_searsia": 0.25,
+			"banana": 0.06
+		},
+		"boulders": [
+			"boulder_b",
+			"boulder_c",
+			"boulder_d",
+			"boulder_d",
+			"boulder_e",
+			"rock_slab"
+		],
+		"grass": {
+			"dense": 0.8,
+			"green": [
+				"grass_tuft",
+				"grass_verge_a",
+				"grass_oat_pale"
+			],
+			"dry": [
+				[
+					"grass_tuft",
+					"grass_verge_a",
+					"grass_tuft"
+				],
+				[
+					"grass_tuft",
+					"grass_verge_b",
+					"grass_tuft"
+				],
+				[
+					"grass_tuft",
+					"grass_verge_a",
+					"grass_tuft"
+				]
+			],
+			"verge": [
+				"grass_verge_a",
+				"grass_verge_b",
+				"grass_tuft"
+			],
+			"green_tint": [
+				0.8,
+				0.92,
+				0.58
+			],
+			"bleached": 0.8,
+			"dry_tint": [
+				0.76,
+				0.92,
+				0.55
+			],
+			"verge_tint": [
+				0.8,
+				0.95,
+				0.6
+			]
+		}
+	},
+	"wild": [
+		{
+			"kind": "cow",
+			"at": [
+				-1333,
+				-6095
+			],
+			"roam": 14,
+			"count": 7
+		},
+		{
+			"kind": "goat",
+			"at": [
+				-743,
+				-5250
+			],
+			"roam": 14,
+			"count": 10
+		},
+		{
+			"kind": "cow",
+			"at": [
+				-899,
+				-4362
+			],
+			"roam": 13,
+			"count": 5
+		},
+		{
+			"kind": "cow",
+			"at": [
+				-906,
+				-3495
+			],
+			"roam": 14,
+			"count": 7
+		},
+		{
+			"kind": "goat",
+			"at": [
+				-787,
+				-2596
+			],
+			"roam": 14,
+			"count": 10
+		},
+		{
+			"kind": "cow",
+			"at": [
+				-846,
+				-1721
+			],
+			"roam": 13,
+			"count": 5
+		},
+		{
+			"kind": "cow",
+			"at": [
+				-964,
+				-836
+			],
+			"roam": 14,
+			"count": 7
+		},
+		{
+			"kind": "goat",
+			"at": [
+				-1257,
+				29
+			],
+			"roam": 14,
+			"count": 10
+		},
+		{
+			"kind": "cow",
+			"at": [
+				-911,
+				954
+			],
+			"roam": 13,
+			"count": 5
+		},
+		{
+			"kind": "cow",
+			"at": [
+				-40,
+				1825
+			],
+			"roam": 14,
+			"count": 7
+		},
+		{
+			"kind": "goat",
+			"at": [
+				23,
+				2730
+			],
+			"roam": 14,
+			"count": 10
+		},
+		{
+			"kind": "cow",
+			"at": [
+				-288,
+				3584
+			],
+			"roam": 13,
+			"count": 5
+		},
+		{
+			"kind": "cow",
+			"at": [
+				607,
+				4469
+			],
+			"roam": 14,
+			"count": 7
+		},
+		{
+			"kind": "goat",
+			"at": [
+				51,
+				5346
+			],
+			"roam": 14,
+			"count": 10
+		}
+	],
+	"far": {
+		"step": 160,
+		"reach": 32000
+	}
+}
