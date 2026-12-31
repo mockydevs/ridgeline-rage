@@ -234,17 +234,18 @@ func _drown_trees(stands: Array) -> void:
 	var info: Dictionary = PlantLibrary.scene_info(&"dead_tree")
 	var mesh: Mesh = info["meshes"][0]
 	var tops: PackedVector3Array = _tops(mesh)
-	var places: Array[Transform3D] = []
+	# A stand each: how far off they are drawn is measured from the middle of what is drawn together.
 	for stand: Dictionary in stands:
+		var places: Array[Transform3D] = []
 		for spot: Vector3 in _spots(stand["at"], float(stand["spread"]), int(stand["count"]), [0.35, 9.0], false, 7.0):
 			var place := Transform3D(Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3.ONE * _rng.randf_range(0.8, 1.3)), spot + Vector3.DOWN * 0.15)
 			places.append(place)
 			for top: Vector3 in tops:
 				perches.append(place * top)
-	if not places.is_empty():
-		var trees: MultiMeshInstance3D = _multi(mesh, places)
-		trees.name = "Drowned"
-		trees.visibility_range_end = 1200.0
+		if not places.is_empty():
+			var trees: MultiMeshInstance3D = _multi(mesh, places)
+			trees.name = "Drowned"
+			trees.visibility_range_end = 1200.0
 
 
 ## Points high up on the branches, apart from one another.

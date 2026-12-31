@@ -23,6 +23,7 @@ const NGONG_HILLS: StringName = &"ngong_hills"
 const MAGADI: StringName = &"magadi"
 const KERICHO: StringName = &"kericho"
 const ITEN: StringName = &"iten"
+const LAKE_BARINGO: StringName = &"lake_baringo"
 const NAKURU: StringName = &"nakuru"
 const THIKA_ROAD: StringName = &"thika_road"
 const THIKA_KARATINA: StringName = &"thika_karatina"
@@ -74,6 +75,7 @@ static func every() -> Array[Info]:
 		_add_place(MAI_MAHIU_TOWN, "Mai Mahiu town", 2048.0, true, false)
 		_add_place(LONGONOT, "Mount Longonot", 2048.0, true, false)
 		_add_place(ITEN, "Iten and the Kerio Valley", 4096.0, true, false, 3072.0)
+		_add_place(LAKE_BARINGO, "Lake Baringo", 4096.0, true, false, 3072.0)
 		_add_place(OLOLOKWE, "Mount Ololokwe", 4096.0, true, false, 3072.0)
 		_add_place(NAIVASHA, "Lake Naivasha", 2048.0, true, false)
 		# The road to Mombasa: towns at their real size, the road between them made short (see source/strip.js).

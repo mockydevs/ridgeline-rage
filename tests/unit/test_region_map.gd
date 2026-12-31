@@ -3,7 +3,7 @@ extends TestCase
 
 const BYTES: int = 9_300_000 ## for every 4 by 4 km; a town has many roads, and each is kept to the metre
 const CITY_BYTES: int = 12_000_000 ## the same along the superhighway, where the city never ends
-const APPROVED: Array[StringName] = [&"hells_gate", &"nairobi_park", &"mai_mahiu_town", &"longonot", &"naivasha", &"salama_emali", &"kibwezi_tsavo", &"voi_taru", &"athi_river", &"salgaa", &"meru_nithi", &"mombasa", &"ngong_hills", &"magadi", &"kericho", &"nakuru", &"thika_road", &"thika_karatina", &"nyeri_muranga", &"kerugoya_embu", &"nairobi", &"mombasa_city", &"ololokwe", &"iten"] ## judged by its pictures, so on the start screen
+const APPROVED: Array[StringName] = [&"hells_gate", &"nairobi_park", &"mai_mahiu_town", &"longonot", &"naivasha", &"salama_emali", &"kibwezi_tsavo", &"voi_taru", &"athi_river", &"salgaa", &"meru_nithi", &"mombasa", &"ngong_hills", &"magadi", &"kericho", &"nakuru", &"thika_road", &"thika_karatina", &"nyeri_muranga", &"kerugoya_embu", &"nairobi", &"mombasa_city", &"ololokwe", &"iten", &"lake_baringo"] ## judged by its pictures, so on the start screen
 ## Flat survey posts read straight from the SRTM tile, not through the bake (x, metres above sea level, z).
 const SURVEY: Dictionary = {
 	&"hells_gate": [
@@ -39,6 +39,9 @@ const SURVEY: Dictionary = {
 	],
 	&"salgaa": [
 		Vector3(1631.8, 1946, -190.0), Vector3(905.5, 1939, 1843.0), Vector3(1803.2, 1942, -1881.6), Vector3(1044.2, 1937, 772.0), Vector3(1115.8, 1937, -1381.8), Vector3(1844.3, 1950, -1090.7), Vector3(1842.1, 1964, 527.6), Vector3(1555.9, 1967, 1258.1),
+	],
+	&"lake_baringo": [
+		Vector3(-2409.2, 1107, -3662.8), Vector3(-955.9, 1135, -2526.4), Vector3(-1914.5, 1124, -1021.3), Vector3(1517.9, 1012, -837.0), Vector3(-2440.1, 1102, 1036.6), Vector3(-2378.3, 1064, 3616.6), Vector3(559.3, 1067, -2710.7), Vector3(126.4, 992, 698.7),
 	],
 	&"iten": [
 		Vector3(-2696.4, 2331, -3586.5), Vector3(-2789.2, 2370, -23.3), Vector3(-1923.4, 2389, -2020.0), Vector3(735.9, 1960, 1082.5), Vector3(1045.2, 1978, -3463.7), Vector3(-1521.4, 2372, 2065.4), Vector3(-2047.0, 2367, 3478.4), Vector3(1292.5, 1959, -1897.1),
@@ -77,10 +80,12 @@ const SURVEY: Dictionary = {
 		Vector3(-1159, 1496, -2846.8), Vector3(-1432.8, 1491, 1286.4), Vector3(-1664.8, 1510, 2804.7), Vector3(1491.8, 1512, -3410.7), Vector3(833.2, 1490, 1106.8), Vector3(-130.9, 1542, 4656.8), Vector3(-1697.6, 1492, -3084.5), Vector3(474.4, 1483, -102.1),
 	],
 }
-const CENTRES: Dictionary = {&"kerugoya_embu": Vector2(-0.52872, 37.31146), &"nyeri_muranga": Vector2(-0.46255, 36.95227), &"iten": Vector2(0.6409, 35.522), &"ololokwe": Vector2(0.845, 37.548), &"hells_gate": Vector2(-0.92307, 36.32011), &"nairobi_park": Vector2(-1.35983, 36.84147),
+const CENTRES: Dictionary = {&"lake_baringo": Vector2(0.61743, 36.00942), &"kerugoya_embu": Vector2(-0.52872, 37.31146), &"nyeri_muranga": Vector2(-0.46255, 36.95227), &"iten": Vector2(0.6409, 35.522), &"ololokwe": Vector2(0.845, 37.548), &"hells_gate": Vector2(-0.92307, 36.32011), &"nairobi_park": Vector2(-1.35983, 36.84147),
 	&"mai_mahiu_town": Vector2(-0.98394, 36.574655), &"longonot": Vector2(-0.895, 36.484), &"naivasha": Vector2(-0.757, 36.437), &"salama_emali": Vector2(-2.02089, 37.37953), &"kibwezi_tsavo": Vector2(-2.6924, 38.16546), &"voi_taru": Vector2(-3.55793, 38.75012), &"athi_river": Vector2(-1.44254, 36.98399), &"salgaa": Vector2(-0.20688, 35.84898), &"meru_nithi": Vector2(0.02656, 37.6608), &"mombasa": Vector2(-4.03048, 39.65114), &"ngong_hills": Vector2(-1.4453, 36.6497), &"magadi": Vector2(-1.891, 36.297), &"kericho": Vector2(-0.36515, 35.27088), &"nakuru": Vector2(-0.30288, 36.12002), &"thika_road": Vector2(-1.16549, 36.95288), &"thika_karatina": Vector2(-0.66022, 37.21201)} ## latitude, longitude
 ## Places with streets of houses and with traffic.
-const HOUSES: Array[StringName] = [&"iten", &"mai_mahiu_town", &"longonot", &"naivasha", &"kericho", &"mombasa", &"salgaa", &"voi_taru", &"kibwezi_tsavo", &"salama_emali", &"ngong_hills", &"nakuru", &"thika_road", &"thika_karatina", &"nyeri_muranga", &"kerugoya_embu"]
+const HOUSES: Array[StringName] = [&"lake_baringo", &"iten", &"mai_mahiu_town", &"longonot", &"naivasha", &"kericho", &"mombasa", &"salgaa", &"voi_taru", &"kibwezi_tsavo", &"salama_emali", &"ngong_hills", &"nakuru", &"thika_road", &"thika_karatina", &"nyeri_muranga", &"kerugoya_embu"]
+## Small towns have as many houses as really stand there: at least so many, and so many shops.
+const SMALL_TOWNS: Dictionary = {&"lake_baringo": [300, 20]}
 ## Somewhere the ground beside the trail must stand as a cliff: metres of climb within 330 m.
 const WALLS: Dictionary = {&"hells_gate": [[&"narrows", 110.0], [&"red_walls", 140.0]]}
 
@@ -89,7 +94,7 @@ const WALLS: Dictionary = {&"hells_gate": [[&"narrows", 110.0], [&"red_walls", 1
 const CHECKS: Array[StringName] = [&"_heights_follow_the_survey", &"_place_knows_where_it_is_in_kenya", &"_collision_matches_queries",
 		&"_trail_can_be_ridden", &"_zones_are_in_order_and_the_finish_is_at_the_end", &"_walls_stand_beside_the_trail",
 		&"_tint_stays_near_white", &"_cars_can_get_about", &"_surfaces",
-		&"_water_stays_in_the_dams", &"_houses_stand_beside_the_roads", &"_lake_naivasha",
+		&"_water_stays_in_the_dams", &"_houses_stand_beside_the_roads", &"_lake_naivasha", &"_lake_baringo",
 		&"_the_town_meets_the_escarpment", &"_traffic_on_the_new_roads"]
 
 var _only: StringName = &"" ## the place looked at now, or every one
@@ -135,7 +140,10 @@ func test_every_place() -> void:
 	for list: Array in [WALLS.keys(), HOUSES]:
 		for id: StringName in list:
 			check(places.has(id), "%s is there" % id)
+	var asked: String = OS.get_environment("REGION_PLACE") # while working on one place: only that one
 	for id: StringName in places:
+		if asked != "" and asked != id:
+			continue
 		var start: int = Time.get_ticks_msec()
 		_built = RegionMap.new(id)
 		tree.root.add_child(_built)
@@ -370,7 +378,8 @@ func _houses_stand_beside_the_roads() -> void:
 	for id: StringName in _of(HOUSES):
 		var map: RegionMap = await _map(id)
 		var made: RegionHouses = map.get_node("Houses")
-		check(made.houses.size() == map.houses().size() and made.houses.size() > 800, "%s: %d houses" % [id, made.houses.size()])
+		var least: Array = SMALL_TOWNS.get(id, [800, 50])
+		check(made.houses.size() == map.houses().size() and made.houses.size() > least[0], "%s: %d houses" % [id, made.houses.size()])
 		var on_road: int = 0
 		var wet: int = 0
 		var shops: int = 0
@@ -383,7 +392,7 @@ func _houses_stand_beside_the_roads() -> void:
 					wet += 1 if map.height_at(at) < pond["level"] and Geometry2D.is_point_in_polygon(corner, pond["ring"]) else 0
 			check(house.inside > house.low and house.inside - house.low < 9.0, "%s: floor over the ground at %s" % [id, house.at])
 		check(on_road == 0 and wet == 0, "%s: %d corners on tarmac, %d in water" % [id, on_road, wet])
-		check(shops > 50, "%s: %d shops" % [id, shops])
+		check(shops > least[1], "%s: %d shops" % [id, shops])
 		var space: PhysicsDirectSpaceState3D = map.get_world_3d().direct_space_state
 		for n: int in range(0, made.houses.size(), 97):
 			var house: RegionHouses.House = made.houses[n]
@@ -410,6 +419,25 @@ func _lake_naivasha() -> void:
 	var trail: Curve3D = map.trail()
 	for s: int in range(0, int(trail.get_baked_length()), 10):
 		check(trail.sample_baked(s).y > lake["level"], "the trail is dry at %d m" % s)
+
+
+## The lake has islands, and the pond close to its shore keeps its bank.
+func _lake_baringo() -> void:
+	if _only != &"lake_baringo":
+		return
+	var map: RegionMap = await _map(&"lake_baringo")
+	var lake: Dictionary = map.ponds().filter(func(pond: Dictionary) -> bool: return pond["lake"])[0]
+	check(map.height_at(Vector3(2568.0, 0.0, -136.0)) > lake["level"], "the small island by the town is dry")
+	check(map.height_at(Vector3(2568.0, 0.0, 300.0)) < lake["level"], "and the lake lies round it")
+	check(map.height_far(6900.0, 200.0) > lake["level"] + 20.0, "the big island stands far out")
+	for pond: Dictionary in map.ponds():
+		if pond["lake"]:
+			continue
+		for point: Vector2 in Geometry2D.offset_polygon(pond["ring"], 5.0)[0]:
+			check(map.height_at(Vector3(point.x, 0.0, point.y)) > pond["level"] - 0.1, "the bank of the pond holds at %s" % point)
+	var trail: Curve3D = map.trail()
+	for s: int in range(0, int(trail.get_baked_length()), 10):
+		check(trail.sample_baked(s).y > lake["level"] + 5.0, "the trail is dry at %d m" % s)
 
 
 ## The town's map meets the escarpment's: the road crosses from one to the other at one place and height.
