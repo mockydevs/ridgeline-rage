@@ -165,6 +165,7 @@
 		]
 	},
 	"plants": {
+		"yards": {"trees": {"jacaranda": 4, "grevillea": 2, "tree_round_a": 3, "tree_round_b": 1, "cypress": 1, "acacia_a": 1, "banana": 1}, "share": 1.0, "bushes": {"bougainvillea": 2, "hedge": 1, "bush_croton": 1}, "bush_share": 0.35, "rows": {"jacaranda": 3, "grevillea": 1, "tree_round_b": 2}, "row_share": 0.6},
 		"seed": 1884,
 		"valley_floor": {
 			"height": [

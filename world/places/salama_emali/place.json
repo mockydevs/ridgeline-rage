@@ -70,10 +70,10 @@
 	],
 	"seed": 1850,
 	"traffic": 1.0,
-	"houses": {
-		"shops": 16
-	},
+	"houses": {"shops": 22, "fill": [{"from": 2300, "to": 6100, "share": 0.6, "tall": 4, "close": 4}, {"from": -750, "to": 750, "share": 0.6, "tall": 4, "close": 4}, {"from": -6100, "to": -2100, "share": 0.5, "tall": 3, "close": 4}]},
+	"paved_streets": true,
 	"ground": {
+		"town": [[-153, -610, 240], [213, -526, 240], [217, -281, 240], [291, 3000, 240], [261, 3817, 240], [624, 3844, 240], [617, 4209, 240], [556, 4567, 240], [941, 4234, 240]],
 		"soil": [
 			"murram",
 			"hardpack"
@@ -234,6 +234,7 @@
 		}
 	},
 	"plants": {
+		"yards": {"trees": {"tree_round_a": 4, "acacia_a": 2, "acacia_c": 1, "jacaranda": 0.3, "palm": 0.3}, "share": 0.6, "bushes": {"bougainvillea": 2, "bush_croton": 1, "sisal": 1}, "bush_share": 0.25, "rows": {"tree_round_a": 3, "jacaranda": 0.4, "acacia_c": 1}, "row_share": 0.35},
 		"seed": 2776,
 		"valley_floor": {
 			"height": [

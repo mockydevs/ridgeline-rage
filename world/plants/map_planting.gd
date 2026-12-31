@@ -39,6 +39,16 @@ const FARM_BLOCK: float = 144.0
 const LINE_CELL: float = 8.0
 const LINE_REACH: float = 8.0
 const LOW_CELL: float = 2.0
+## Yards: houses and road points are looked up in squares this wide, m.
+const HOME_CELL: float = 24.0
+## m from a road's edge to a trunk in a yard: people walk between.
+const YARD_ROAD: float = 3.0
+## Trees along a street: m from one to the next, m from the edge of the road, and m within which a house stands.
+const ROW_STEP: float = 13.0
+const ROW_OUT: float = 3.6
+const ROW_HOUSE: float = 70.0
+## m a yard's plants stand at most from the middle of their house.
+const YARD_REACH: float = 40.0
 ## Nothing solid comes nearer than this to the edge of anything wheels or trains use.
 const SOLID_CLEAR: float = 1.25
 ## Seconds of warning turned into metres of clear view at trail speeds.
@@ -73,6 +83,10 @@ var clearings := PackedVector3Array()
 var worn := PackedVector3Array()
 var _tea: Dictionary = {} ## the fields of tea, if any grows here: see _in_tea
 var _farms: Dictionary = {} ## the small fields of the farms, if there are any: see _farm_at
+var _yards: Dictionary = {} ## what grows beside the houses, if anything: see _yard_plants
+var _homes: Dictionary = {} # cell -> Array of houses, each a line of map.json
+var _tarmac: Dictionary = {} # cell -> PackedVector3Array of the points of all roads: x, z and half the width
+var _rows: Dictionary = {} # cell -> PackedVector3Array of the places for trees along the streets, see beside()
 var _dry_above: float = -INF ## m: nothing of the land grows lower than this, in the lake
 var _species: FastNoiseLite = FastNoiseLite.new()
 var _patches: FastNoiseLite = FastNoiseLite.new()
@@ -81,7 +95,8 @@ var _patches: FastNoiseLite = FastNoiseLite.new()
 ## data: heights (row-major, size x size posts 1 m apart, centred on the origin), cover (four bytes
 ## a post: bush, darkening, distance to unpaved and to paved edges), control (Terrain3D words),
 ## surfaces (id of each texture slot), lines (each {points: PackedVector3Array, half:
-## PackedFloat32Array, sight: bool}), jumps (each [line index, metres along it]), rules.
+## PackedFloat32Array, sight: bool}), jumps (each [line index, metres along it]), rules, and for yards
+## houses (as in map.json) and roads (PackedVector3Array: x, z and half the width, every few metres) and rows (see beside()).
 func setup(data: Dictionary) -> void:
 	_heights = data["heights"]
 	_cover = data["cover"]
@@ -94,6 +109,23 @@ func setup(data: Dictionary) -> void:
 	_seed = int(_rules.get("seed", 1))
 	_tea = _rules.get("tea", {})
 	_farms = _rules.get("farms", {})
+	_yards = _rules.get("yards", {})
+	if not _yards.is_empty():
+		for house: Array in data.get("houses", []):
+			var home := Vector2i(floori(house[0] / HOME_CELL), floori(house[1] / HOME_CELL))
+			if not _homes.has(home):
+				_homes[home] = []
+			(_homes[home] as Array).append(house)
+		for point: Vector3 in data.get("roads", PackedVector3Array()):
+			var square := Vector2i(floori(point.x / HOME_CELL), floori(point.y / HOME_CELL))
+			if not _tarmac.has(square):
+				_tarmac[square] = PackedVector3Array()
+			_tarmac[square].append(point) # with "as" it would go into a copy
+		for spot: Vector3 in data.get("rows", PackedVector3Array()):
+			var where := Vector2i(floori(spot.x / HOME_CELL), floori(spot.y / HOME_CELL))
+			if not _rows.has(where):
+				_rows[where] = PackedVector3Array()
+			_rows[where].append(spot)
 	_dry_above = float((_rules.get("shore", {}) as Dictionary).get("water", -INF)) + 0.1
 	var ids: Array = data["surfaces"]
 	for slot: int in ids.size():
@@ -323,6 +355,8 @@ func big_tile(tile: Vector2i) -> Dictionary:
 		_tea_rows(out)
 	if not _farms.is_empty():
 		_farm_rows(out)
+	if not _homes.is_empty():
+		_yard_plants(out)
 	return out.result()
 
 
@@ -736,6 +770,115 @@ func _tea_rows(out: _Tile) -> void:
 			var tint: Color = _colour(tints[posmod(hash(Vector2i(field.y, field.x)), tints.size())])
 			out.add(kind, SHRUB, at.x, height_at(at.x, at.y) - 0.03, at.y, Vector2(size, size),
 					yaw + (PI if out.rng.randf() < 0.5 else 0.0), 0.8, tint)
+
+
+## Trees and bushes that people have planted beside their houses. The rules' "yards": {trees: {kind: weight}, share: of
+## the houses that have one, bushes: {kind: weight}, bush_share, tint}. The map calls a swept yard bare, so
+## these look at the walls and the roads themselves.
+func _yard_plants(out: _Tile) -> void:
+	var rng: RandomNumberGenerator = out.rng
+	var tint: Color = _colour(_yards.get("tint", [1, 1, 1]))
+	var near: Rect2 = out.area.grow(YARD_REACH)
+	for column: int in range(floori(near.position.x / HOME_CELL), ceili(near.end.x / HOME_CELL)):
+		for row: int in range(floori(near.position.y / HOME_CELL), ceili(near.end.y / HOME_CELL)):
+			for house: Array in _homes.get(Vector2i(column, row), []):
+				# From the house, not the tile: whatever tile it falls in, it is the same tree.
+				out.seed_cell(roundi(house[0] * 10.0), roundi(house[1] * 10.0), 10)
+				for far: float in [3.0, 18.0]:
+					_yard_plant(out, rng, house, true, far, tint)
+					_yard_plant(out, rng, house, false, 3.0, tint)
+	if _yards.has("rows"):
+		_street_trees(out, tint)
+
+
+## Places for trees on both sides of a road, x and z, with a number from 0 to 1 that all of one road share.
+static func beside(road: Array, half: float) -> PackedVector3Array:
+	var spots := PackedVector3Array()
+	var own: float = absi(hash(Vector2i(roundi(road[0][0]), roundi(road[0][1])))) % 1000 / 1000.0
+	var run: float = ROW_STEP * 0.5
+	for n: int in range(1, road.size()):
+		var last := Vector2(road[n - 1][0], road[n - 1][1])
+		var here := Vector2(road[n][0], road[n][1])
+		run += last.distance_to(here)
+		if run < ROW_STEP:
+			continue
+		run = 0.0
+		var aside: Vector2 = (here - last).normalized().orthogonal() * (half + ROW_OUT)
+		for at: Vector2 in [here + aside, here - aside]:
+			spots.append(Vector3(at.x, at.y, own))
+	return spots
+
+
+## Trees in rows along the paved streets, one kind to a street. The yards' "rows": {kind: weight}, row_share: of the
+## places that have their tree. Only where houses stand: outside a town the road runs through open country.
+func _street_trees(out: _Tile, tint: Color) -> void:
+	var area: Rect2 = out.area
+	for column: int in range(floori(area.position.x / HOME_CELL), ceili(area.end.x / HOME_CELL)):
+		for row: int in range(floori(area.position.y / HOME_CELL), ceili(area.end.y / HOME_CELL)):
+			for spot: Vector3 in _rows.get(Vector2i(column, row), PackedVector3Array()):
+				var at := Vector2(spot.x, spot.y)
+				out.seed_cell(roundi(at.x * 10.0), roundi(at.y * 10.0), 11)
+				if not area.has_point(at) or out.rng.randf() > float(_yards.get("row_share", 0.0)):
+					continue
+				var wall: float = _wall_distance(at)
+				if wall < 1.2 or wall > ROW_HOUSE or _road_distance(at) < YARD_ROAD or line_clearance(at.x, at.y) < YARD_ROAD:
+					continue
+				if is_low(at.x, at.y) or _slope(at.x, at.y) > 25.0:
+					continue
+				var size: float = out.rng.randf_range(0.8, 1.05)
+				out.add(_index[_weighted(_yards["rows"], spot.z)], TREE, at.x, height_at(at.x, at.y) - 0.05, at.y,
+						Vector2(size, size), out.rng.randf() * TAU, 0.0, tint)
+
+
+func _yard_plant(out: _Tile, rng: RandomNumberGenerator, house: Array, tree: bool, far: float, tint: Color) -> void:
+	# Every number is drawn each time, so that one plant left out does not move the next.
+	var roll: float = rng.randf()
+	var pick: float = rng.randf()
+	var side: int = rng.randi_range(0, 2)
+	var off: float = rng.randf()
+	var aside: float = rng.randf_range(-0.5, 0.5)
+	var size: float = rng.randf_range(0.7, 1.05)
+	var yaw: float = rng.randf() * TAU
+	if roll > float(_yards.get("share" if tree else "bush_share", 0.0)) * 0.5: # two are tried
+		return
+	var kind: int = _index[_weighted(_yards["trees" if tree else "bushes"], pick)]
+	var room: float = 2.0 if tree else _radius[kind] * size * 0.6 + 0.3 # m from the wall
+	var front := Vector2(sin(house[2]), cos(house[2]))
+	var along := Vector2(front.y, -front.x)
+	var out_of: Vector2 = [-front, along, -along][side] # behind it or beside it, never before its door
+	var deep: float = (house[4] if side == 0 else house[3]) * 0.5
+	var wide: float = house[3] if side == 0 else house[4]
+	var at: Vector2 = Vector2(house[0], house[1]) + out_of * (deep + room + off * far) + out_of.orthogonal() * wide * aside
+	if at.distance_squared_to(Vector2(house[0], house[1])) > YARD_REACH * YARD_REACH or not out.area.has_point(at):
+		return
+	if _wall_distance(at) < room or _road_distance(at) < YARD_ROAD or line_clearance(at.x, at.y) < YARD_ROAD:
+		return
+	if is_low(at.x, at.y) or _slope(at.x, at.y) > 25.0 or _in_crop(at.x, at.y):
+		return
+	out.add(kind, TREE if tree else SHRUB, at.x, height_at(at.x, at.y) - 0.05, at.y, Vector2(size, size), yaw, 0.0, tint)
+
+
+## Metres to the wall of the nearest house, for places no further than a square from one.
+func _wall_distance(at: Vector2) -> float:
+	var best: float = INF
+	var cell := Vector2i((at / HOME_CELL).floor())
+	for x: int in range(cell.x - 3, cell.x + 4):
+		for z: int in range(cell.y - 3, cell.y + 4):
+			for house: Array in _homes.get(Vector2i(x, z), []):
+				var from: Vector2 = (at - Vector2(house[0], house[1])).rotated(house[2])
+				best = minf(best, Vector2(maxf(absf(from.x) - house[3] * 0.5, 0.0), maxf(absf(from.y) - house[4] * 0.5, 0.0)).length())
+	return best
+
+
+## Metres to the edge of the nearest road.
+func _road_distance(at: Vector2) -> float:
+	var best: float = INF
+	var cell := Vector2i((at / HOME_CELL).floor())
+	for x: int in range(cell.x - 1, cell.x + 2):
+		for z: int in range(cell.y - 1, cell.y + 2):
+			for point: Vector3 in _tarmac.get(Vector2i(x, z), PackedVector3Array()):
+				best = minf(best, at.distance_to(Vector2(point.x, point.y)) - point.z)
+	return best
 
 
 func _thicket(out: _Tile) -> void:

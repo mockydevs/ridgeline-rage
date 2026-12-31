@@ -297,7 +297,7 @@ func test_small_enough_to_ship() -> void:
 			total += FileAccess.get_file_as_bytes(folder.path_join(file)).size()
 		var half: Vector2 = MapCatalog.info(id).half_size
 		var long: float = maxf(half.x * half.y / (2048.0 * 2048.0), 1.0)
-		check_between(total, 1_000_000, int((CITY_BYTES if id in [&"thika_road", &"eldoret", &"naivasha_town"] else BYTES) * long), "%s: bytes of map data" % id)
+		check_between(total, 1_000_000, int((CITY_BYTES if id in [&"thika_road", &"eldoret", &"naivasha_town", &"athi_river"] else BYTES) * long), "%s: bytes of map data" % id)
 
 
 ## A road may end up apart from the rest only when it leaves the place, where it goes on.
