@@ -27,6 +27,7 @@ var posts: Array[Dictionary] = [] ## see TownLife
 var ways: Array[PackedVector3Array] = [] ## see Passers
 var markets: PackedVector2Array = []
 var herders: int = 0
+var power: PowerLines
 var life: TownLife
 var passers: Passers
 
@@ -110,13 +111,15 @@ func plan(map: RegionMap, houses: Array[RegionHouses.House], stages: Array, trai
 	for road: Dictionary in map.roads():
 		if road["kind"] == "trunk" and markets.size() < _most_markets():
 			_highway_half = RoadNet.half_of(road, float(RoadsidePlaces.ROAD_HALF[&"trunk"]))
-			_markets_along(RoadNet.centre_line(road["points"]))
+			_markets_along(RoadNet.centre_line(road["points"]), road.get("one", false))
 	for herd: Dictionary in map.wild():
 		if herd["kind"] in HERDED:
 			_herder(Vector2(herd["at"][0], herd["at"][1]), float(herd["roam"]))
 	for road: Dictionary in map.roads():
 		if StringName(road["kind"]) in WALKED:
 			_paths_along(road)
+	power = PowerLines.plan(self, map.roads())
+	add_child(power)
 
 
 ## Puts up the stalls and lets the people come.
@@ -147,7 +150,8 @@ static func _cell(at: Vector2) -> Vector2i:
 	return Vector2i((at / CELL).floor())
 
 
-func _houses_near(at: Vector2, reach: float) -> Array:
+## Those whose middle is no further from there.
+func houses_near(at: Vector2, reach: float) -> Array:
 	var found: Array = []
 	var span: int = ceili(reach / CELL)
 	var home: Vector2i = _cell(at)
@@ -164,7 +168,7 @@ func _most_markets() -> int:
 
 
 ## Rows of stalls where houses stand along this highway, on the side with more of them.
-func _markets_along(line: PackedVector2Array) -> void:
+func _markets_along(line: PackedVector2Array, one_way: bool) -> void:
 	var step: int = maxi(roundi(20.0 / RoadNet.STEP), 1)
 	for n: int in range(step, line.size() - step, step):
 		if markets.size() >= _most_markets():
@@ -174,14 +178,14 @@ func _markets_along(line: PackedVector2Array) -> void:
 			continue
 		if Array(markets).any(func(other: Vector2) -> bool: return other.distance_to(at) < APART):
 			continue
-		var near: Array = _houses_near(at, NEAR_ROAD)
+		var near: Array = houses_near(at, NEAR_ROAD)
 		if near.size() < VILLAGE:
 			continue
 		var along: Vector2 = (line[n + 1] - line[n - 1]).normalized()
 		var left := Vector2(along.y, -along.x)
 		var on_left: int = near.filter(func(house: RegionHouses.House) -> bool: return (house.at - at).dot(left) > 0.0).size()
 		var side: Vector2 = left if on_left * 2 >= near.size() else -left
-		for way: Vector2 in [side, -side]:
+		for way: Vector2 in [left] if one_way else [side, -side]:
 			if _row(line, n, way, clampi(near.size() / 2, STALLS.x, STALLS.y)):
 				markets.append(at)
 				break
@@ -270,19 +274,20 @@ func _show_stalls() -> void:
 func _paths_along(road: Dictionary) -> void:
 	var big: bool = road["kind"] == "trunk"
 	# Far from the houses nobody walks, and most lanes are far from any.
-	if not big and not (road["points"] as Array).any(func(p: Array) -> bool: return _houses_near(Vector2(p[0], p[1]), 80.0).size() >= LANE_HOUSES / 2):
+	if not big and not (road["points"] as Array).any(func(p: Array) -> bool: return houses_near(Vector2(p[0], p[1]), 80.0).size() >= LANE_HOUSES / 2):
 		return
 	var line: PackedVector2Array = RoadNet.centre_line(road["points"])
 	var edge: Vector2 = _map.extent() * 0.5 - Vector2.ONE * 48.0
 	var out: float = RoadNet.half_of(road, float(RoadsidePlaces.ROAD_HALF.get(StringName(road["kind"]), 2.0))) + (1.9 if big else 0.7)
-	for side: float in [1.0, -1.0]:
+	# Between the two ways of a highway nobody walks.
+	for side: float in [1.0] if road.get("one", false) else [1.0, -1.0]:
 		var way := PackedVector3Array()
 		var lived: bool = false
 		for n: int in range(1, line.size() - 1):
 			var ahead: Vector2 = (line[n + 1] - line[n - 1]).normalized()
 			var flat: Vector2 = line[n] + ahead.orthogonal() * side * out
 			if n % 12 == 1:
-				lived = _houses_near(flat, 80.0).size() >= (3 if big else LANE_HOUSES)
+				lived = houses_near(flat, 80.0).size() >= (3 if big else LANE_HOUSES)
 			if lived and absf(flat.x) < edge.x and absf(flat.y) < edge.y and _is_open(flat, 0.45, true):
 				way.append(_on_ground(Vector3(flat.x, 0.0, flat.y)))
 				continue
@@ -344,6 +349,11 @@ func house_at(at: Vector2, margin: float = 0.2) -> int:
 		if absf(rel.dot(house.along)) < house.long * 0.5 + margin and absf(rel.dot(house.out)) < house.deep * 0.5 + margin:
 			return house.number
 	return -1
+
+
+## Whether something may be put up there, so far from all that stands.
+func is_free(at: Vector2, margin: float) -> bool:
+	return _is_open(at, margin, false)
 
 
 func _in_yard(at: Vector2) -> bool:

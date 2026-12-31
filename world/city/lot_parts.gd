@@ -348,19 +348,9 @@ func _bed(plot: Dictionary) -> void:
 	_planter(plot, 0.0, float(plot["wide"]) * 0.82, 2.4, 0.45, [CONCRETE, STONE, Color(0.50, 0.27, 0.20)][_random.randi() % 3])
 
 
-## A wire that hangs through by `slack`, as two bands that cross.
 func _wire(a: Vector3, b: Vector3, slack: float, thick: float) -> void:
-	var tool: SurfaceTool = _wires
-	_used[tool] = true
-	var side: Vector3 = (b - a).cross(Vector3.UP).normalized()
-	var before: Vector3 = a
-	for n: int in range(1, 7):
-		var t: float = n / 6.0
-		var here: Vector3 = a.lerp(b, t) + Vector3.DOWN * slack * 4.0 * t * (1.0 - t)
-		for off: Vector3 in [Vector3.UP * thick * 0.5, side * thick * 0.5]:
-			for corner: Vector3 in [before - off, before + off, here + off, before - off, here + off, here - off]:
-				tool.add_vertex(corner)
-		before = here
+	_used[_wires] = true
+	PowerLines.wire(_wires, a, b, slack, thick * 0.5, 6)
 
 
 ## A stalk of maize with leaves that bend over, or a low plant of greens.

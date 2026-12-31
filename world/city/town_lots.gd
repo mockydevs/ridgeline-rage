@@ -7,6 +7,7 @@ extends Node3D
 
 const CHUNK: float = 128.0 ## m, of what is drawn and left out together
 const SEEN: float = 420.0 ## m
+const WIRES_SEEN: float = 230.0
 const CROPS_SEEN: float = 130.0
 const AHEAD: float = 60.0 ## m further than that a piece is made
 const BUNCH: int = 4500 ## corners of triangles to bump into that are set up in one frame
@@ -61,7 +62,7 @@ func setup(map: CityMap, yards: TownYards) -> void:
 		if not map.is_big(): # its wires lie under the pavements
 			_line_poles(streets[index])
 		_line_trees(streets[index])
-	_materials = [_plain(), CityMap.sheet_material(), _black(), _leaf()]
+	_materials = [_plain(), CityMap.sheet_material(), PowerLines.wire_material(WIRES_SEEN), _leaf()]
 	_crops = [LotParts.crop(true), LotParts.crop(false)]
 
 
@@ -320,7 +321,7 @@ func _stand(key: Vector2i, parts: LotParts) -> void:
 	piece.name = "Piece_%d_%d" % [key.x, key.y]
 	_shown[key] = piece
 	add_child(piece)
-	for part: Array in [[parts.solid, 0, SEEN, true], [parts.soft, 0, CROPS_SEEN * 1.5, false], [parts.iron, 1, SEEN, true], [parts.wires, 2, 190.0, false]]:
+	for part: Array in [[parts.solid, 0, SEEN, true], [parts.soft, 0, CROPS_SEEN * 1.5, false], [parts.iron, 1, SEEN, true], [parts.wires, 2, WIRES_SEEN, false]]:
 		if not (part[0] as Array).is_empty():
 			_steps.append(_stand_mesh.bind(piece, part[0], _materials[part[1]], float(part[2]) + CHUNK * 0.7, part[3]))
 	for first: int in range(0, parts.faces.size(), BUNCH):
@@ -389,14 +390,6 @@ static func _plain() -> StandardMaterial3D:
 	plain.metallic_specular = 0.2
 	plain.cull_mode = BaseMaterial3D.CULL_DISABLED
 	return plain
-
-
-static func _black() -> StandardMaterial3D:
-	var black := StandardMaterial3D.new()
-	black.albedo_color = Color(0.03, 0.03, 0.035)
-	black.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	black.cull_mode = BaseMaterial3D.CULL_DISABLED
-	return black
 
 
 static func _leaf() -> StandardMaterial3D:
