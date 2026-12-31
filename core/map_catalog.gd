@@ -29,6 +29,7 @@ const KABARNET: StringName = &"kabarnet"
 const MENENGAI: StringName = &"menengai"
 const SUSWA: StringName = &"suswa"
 const OLORGESAILIE: StringName = &"olorgesailie"
+const KARURA: StringName = &"karura"
 const LAKE_BARINGO: StringName = &"lake_baringo"
 const NAKURU: StringName = &"nakuru"
 const THIKA_ROAD: StringName = &"thika_road"
@@ -98,6 +99,7 @@ static func every() -> Array[Info]:
 		_add_place(SALGAA, "Salgaa", 2048.0, true, false)
 		_add_place(MERU_NITHI, "Meru and Nithi Bridge", 4096.0, true, false, 2048.0)
 		_add_place(MOMBASA, "Mariakani and Mombasa", 6144.0, true, false, 2048.0)
+		_add_place(KARURA, "Karura Forest", 2048.0, true, false, 3072.0)
 		_add_place(NGONG_HILLS, "Ngong Hills", 2048.0, true, false)
 		_add_place(MAGADI, "Lake Magadi", 2048.0, true, false)
 		_add_place(KERICHO, "Kericho", 3072.0, true, false, 2048.0)

@@ -635,6 +635,8 @@ func _trees(out: _Tile) -> void:
 	var greens: Array = _rules["bush"]["greens"]
 	var cell_area: float = TREE_STEP * TREE_STEP / 100.0
 	var groves: float = _rules["trees"].get("groves", 0.0)
+	# Optional: what stands where the map has a forest, which is where the cover is closed.
+	var forest: Dictionary = _rules["trees"].get("forest", {})
 	for column: int in range(floori(out.area.position.x / TREE_STEP), ceili(out.area.end.x / TREE_STEP)):
 		for row: int in range(floori(out.area.position.y / TREE_STEP), ceili(out.area.end.y / TREE_STEP)):
 			out.seed_cell(column, row, 1)
@@ -661,8 +663,14 @@ func _trees(out: _Tile) -> void:
 				var hollow: float = _hollow(x, z)
 				chance *= clampf(0.9 + hollow * 0.6, 0.15, 1.8) * smoothstep(0.1, 0.5, _thickness(x, z))
 				tint = _colour(greens[rng.randi_range(0, greens.size() - 1)])
+			var wood: bool = not forest.is_empty() and _bush(x, z) > 0.95
+			if wood:
+				table = forest
+				chance = _total(table) * cell_area
+				size *= 1.2
+				tint = _colour(greens[rng.randi_range(0, greens.size() - 1)])
 			# In wet hills trees stand in groves, dark and closed, with fields between them.
-			if groves > 0.0:
+			if groves > 0.0 and not wood:
 				chance *= lerpf(1.0, lerpf(0.3, 3.0, smoothstep(-0.12, 0.22, _patches.get_noise_2d(x * 0.35 + 900.0, z * 0.35))), groves)
 			if roll > chance or _rockiness(x, z, slope) > 0.7 or is_low(x, z) or pick > 0.12 and _in_crop(x, z):
 				continue

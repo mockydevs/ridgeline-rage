@@ -167,6 +167,21 @@ const lava = look.lava ? field((x, z) => {
 	const bend = 90 * fbm(x / 210, z / 210, seed + 95);
 	return near * smooth(-0.08, 0.1, fbm((x + bend) / 330, (z - bend) / 190, seed + 96));
 }) : null;
+// "woods" of the ground: true or [[[x, z], ...], ...], outlines the map lacks: the forests of the map, 1 inside. Their edge wanders by a few metres.
+let woods = null;
+if (look.woods) {
+	const inside = new Float32Array((W / 4 + 2) * (D / 4 + 2)), across = W / 4 + 2;
+	for (const points of [...geo.ways.filter(w => w.wood && w.points.length > 3).map(w => w.points), ...look.woods === true ? [] : look.woods]) {
+		const zs = points.map(p => p[1]);
+		for (let r = Math.max(0, Math.floor((Math.min(...zs) + HZ) / 4)); r <= Math.min(D / 4 + 1, Math.ceil((Math.max(...zs) + HZ) / 4)); r++) {
+			const cuts = [], at = r * 4 - HZ;
+			points.forEach((a, n) => { const b = points[(n + 1) % points.length]; if (a[1] > at !== b[1] > at) cuts.push(a[0] + (at - a[1]) / (b[1] - a[1]) * (b[0] - a[0])); });
+			cuts.sort((a, b) => a - b);
+			for (let n = 0; n + 1 < cuts.length; n += 2) for (let c = Math.max(0, Math.ceil((cuts[n] + HX) / 4)); c <= Math.min(across - 1, (cuts[n + 1] + HX) / 4); c++) inside[r * across + c] = 1;
+		}
+	}
+	woods = field((x, z) => inside[Math.round((z + HZ) / 4) * across + Math.round((x + HX) / 4)]);
+}
 for (let i = 0; i < W * D; i++) {
 	const x = i % W, z = (i / W) | 0, wx = x - HX, wz = z - HZ, s = slope[i] = steepness(i);
 	const wet = nat.wet[(z >> 1) * (W / 2) + (x >> 1)], patch = patches(wx, wz);
@@ -187,6 +202,13 @@ for (let i = 0; i < W * D; i++) {
 		setGround(i, ROCK, GRAVEL, 0.55 - 0.5 * smooth(0.5, 0.8, flow));
 		yard[i] = 0.6; // LAVA of map_planting.gd: the ground's shader draws no grass here, but blocks and bushes may stand
 		cover[i * 4] = Math.round(cover[i * 4] / 17 * (thickets(wx, wz) > 0.12 ? 0.7 : 0.14)) * 17;
+	}
+	if (woods) {
+		// The planting takes closed cover for forest, so nothing else may be as thick.
+		if (woods(wx + 5 * mottle(wx, wz), wz - 5 * mottle(wx, wz)) > 0.5 && s < 0.9) {
+			cover[i * 4] = Math.round(beside * 15) * 17;
+			setGround(i, GRASS, DUST, 0.15 + 0.3 * Math.abs(mottle(wx, wz))); // fallen leaves
+		} else cover[i * 4] = Math.min(cover[i * 4], 13 * 17);
 	}
 	if (shore[i] < 14) setGround(i, shore[i] < 1.5 ? DUST : soilB, shore[i] < 1.5 ? DUST : soilA, smooth(3, 14, shore[i] + 5 * patch));
 }
@@ -209,6 +231,11 @@ const ROADS = {
 };
 // "paved_streets": true gives tarmac to the streets that have it in the map data; without it they are all of earth.
 if (place.paved_streets) for (const w of geo.ways) if (['unclassified', 'residential'].includes(w.road) && /^(asphalt|paved|concrete|paving_stones)$/.test(w.surface)) w.road = 'paved_street';
+// "wood_paths": the paths through the woods drawn in "woods" are tracks that one can ride.
+if (place.wood_paths) for (const w of geo.ways) if (['path', 'footway', 'bridleway', 'cycleway'].includes(w.road)) {
+	const [x, z] = w.points[w.points.length >> 1];
+	if (place.ground.woods.some(ring => ring.reduce((odd, a, n) => { const b = ring[(n + 1) % ring.length]; return a[1] > z !== b[1] > z && x < a[0] + (z - a[1]) / (b[1] - a[1]) * (b[0] - a[0]) ? !odd : odd; }, false))) w.road = 'track';
+}
 // Two carriageways: as wide as all their lanes, and what the game needs to know of them.
 const DUAL = place.strip && place.strip.dual;
 if (DUAL) ROADS.trunk.half = require('./strip.js').halfOf(DUAL);
@@ -299,7 +326,17 @@ function along(through) {
 		const n = node(a), m = node(b), d = Math.hypot(a[0] - b[0], a[1] - b[1]) * (T.on_roads === 'earth' && ROADS[w.road].tar ? 12 : 1); // "earth": tarmac only where nothing else leads there
 		n.to.push([m, d]); m.to.push([n, d]);
 	}
-	const all = [...nodes.values()], near = p => all.reduce((a, b) => Math.hypot(a.at[0] - p[0], a.at[1] - p[1]) < Math.hypot(b.at[0] - p[0], b.at[1] - p[1]) ? a : b);
+	// Only of the network that hangs together: a lone path near a point leads nowhere.
+	let all = [];
+	const met = new Set();
+	for (const first of nodes.values()) {
+		if (met.has(first)) continue;
+		const group = [first];
+		met.add(first);
+		for (let i = 0; i < group.length; i++) for (const [m] of group[i].to) if (!met.has(m)) { met.add(m); group.push(m); }
+		if (group.length > all.length) all = group;
+	}
+	const near = p => all.reduce((a, b) => Math.hypot(a.at[0] - p[0], a.at[1] - p[1]) < Math.hypot(b.at[0] - p[0], b.at[1] - p[1]) ? a : b);
 	const points = [];
 	for (let i = 0; i + 1 < through.length; i++) {
 		const from = near(through[i]), goal = near(through[i + 1]), cost = new Map([[from, 0]]), came = new Map(), open = new Set([from]);
