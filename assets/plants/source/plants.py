@@ -744,7 +744,7 @@ def beans(p):
                 base = v(x, p.u(0.0, 0.1), row) + out * p.u(0.0, 0.07)
                 along = norm(out * p.u(0.35, 1.3) + UP)
                 p.leaf(base, along, rotate(side_of(along), along, p.u(-0.5, 0.5)), size, size, C_CLIMBER,
-                       norm(UP + out * 0.6), wind=(0.0, 0.4, 0.8), phase=n + k, ao=0.75)
+                       norm(UP + out * 0.6), wind=(0.0, 0.4, 0.8), phase=n + k, ao=1.0)
     p.flush_cards(keep=3, grow=1.6)
 
 
