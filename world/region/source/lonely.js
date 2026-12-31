@@ -78,4 +78,27 @@ function alleys(ways, beyond, counts) {
 	return count;
 }
 
-module.exports = { settle, clearEnds, gather, alleys };
+// A road that goes one way needs another that leads to where it begins and one that leads on from where it ends, or the
+// edge of the place. Where the map has none it goes both ways, and so do those that then lead nowhere because of it.
+function oneWays(roads, hx, hz) {
+	const cars = roads.filter(r => DRIVEN.includes(r.kind)), far = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+	const box = cars.map(r => [0, 1].map(k => [Math.min(...r.points.map(p => p[k])) - REACH, Math.max(...r.points.map(p => p[k])) + REACH]));
+	const served = (r, start) => {
+		const p = r.points[start ? 0 : r.points.length - 1];
+		if (Math.abs(p[0]) > hx - 12 || Math.abs(p[1]) > hz - 12 || far(r.points[0], r.points[r.points.length - 1]) < REACH) return true;
+		return cars.some((o, n) => {
+			if (o === r || [0, 1].some(k => p[k] < box[n][k][0] || p[k] > box[n][k][1])) return false;
+			// One that only begins there does not lead there, nor does one lead on that only ends there.
+			const ring = far(o.points[0], o.points[o.points.length - 1]) < REACH, line = !o.one || ring ? o.points : start ? o.points.slice(1) : o.points.slice(0, -1);
+			return line.some(q => far(q, p) < REACH) && (!o.one || ring || far(start ? o.points[0] : o.points[o.points.length - 1], p) > REACH);
+		});
+	};
+	let count = 0;
+	for (let more = true; more;) {
+		more = false;
+		for (const r of cars) if (r.one && !(served(r, true) && served(r, false))) { delete r.one; count++; more = true; }
+	}
+	return count;
+}
+
+module.exports = { settle, clearEnds, gather, alleys, oneWays };

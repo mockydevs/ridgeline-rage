@@ -213,6 +213,10 @@ static func judge(roads: Array, height: Callable) -> Dictionary:
 			var line: PackedVector2Array = RoadNet.centre_line(roads[n]["points"])
 			var found: Dictionary = analyse(line, height)
 			found["line"] = line
+			if roads[n].get("one", false): # nobody comes the other way
+				var free := PackedByteArray()
+				free.resize((found["solid"] as PackedByteArray).size())
+				found["solid"] = free
 			return found)
 	var made: Array = Workers.reckoned(work)
 	var result: Dictionary = {}
