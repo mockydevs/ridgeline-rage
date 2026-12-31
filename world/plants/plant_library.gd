@@ -6,6 +6,7 @@ extends RefCounted
 const FOLDER: String = "res://assets/plants/"
 const LEVELS: Array[String] = ["near", "mid", "far"]
 const MAX_PUSHERS: int = 4
+const FAR_TILES: int = 80 ## of tex_far.png; SLOTS in plant_billboard.gdshader
 
 static var _meta: Dictionary = {}
 static var _order: Array[StringName] = []
@@ -204,8 +205,8 @@ static func _set_boxes(material: ShaderMaterial) -> void:
 	_load_meta()
 	var boxes: PackedVector4Array = PackedVector4Array()
 	var extras: PackedVector4Array = PackedVector4Array()
-	boxes.resize(64)
-	extras.resize(64)
+	boxes.resize(FAR_TILES)
+	extras.resize(FAR_TILES)
 	for kind: StringName in _order:
 		var board: Dictionary = _meta[kind].get("billboard", {})
 		if board.is_empty():

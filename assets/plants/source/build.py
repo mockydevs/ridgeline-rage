@@ -42,7 +42,7 @@ CANOPY = {"bush_sand_olive": 3, "bush_croton": 3, "bush_searsia": 4, "bush_wild_
           "leleshwa_a": 1, "tree_round_a": 0.6}
 
 
-# These get two more far crowns each, in the free tiles after the last plant.
+# These get two more far crowns each, in tiles of their own (see impostor.place).
 SHAPED = ["leleshwa_a", "bush_sand_olive", "bush_croton", "bush_searsia", "bush_wild_olive", "climber",
           "tree_round_a", "tree_round_b"]
 
@@ -130,11 +130,17 @@ def main():
     previous = None
     if wanted:
         with open(json_path) as handle:
-            built = {entry["kind"]: entry for entry in json.load(handle)["kinds"]}
+            before = json.load(handle)
+        built = {entry["kind"]: entry for entry in before["kinds"]}
+        canopy_before = before["canopy"]
         previous = read_png(far_path)
         rows = impostor.ROWS * impostor.TILE
+        if previous.shape[0] < rows:  # more rows since: the old tiles stay where they are
+            previous = np.vstack((previous, np.zeros((rows - previous.shape[0],) + previous.shape[1:])))
         if previous.shape[0] != rows:
             raise SystemExit("tex_far.png has another layout: run a full build")
+    if impostor.place(len(plants.PLANTS) - 1) >= impostor.COLUMNS * impostor.ROWS or 2 * len(SHAPED) > impostor.SHAPES:
+        raise SystemExit("tex_far.png has no room for more")
     sheet = impostor.Sheet(painted, previous)
     for slot, (kind, spec) in enumerate(plants.PLANTS.items()):
         if wanted and kind not in wanted:
@@ -149,10 +155,8 @@ def main():
             far, billboard = sheet.far(Builder, near, category, slot)
             billboard["soil"] = 0.22 if category == "grass" else 0.0
             if kind in SHAPED:
-                first = len(plants.PLANTS) + 2 * SHAPED.index(kind)
-                if first + 2 > impostor.COLUMNS * impostor.ROWS:
-                    raise SystemExit("tex_far.png has no room for more crown shapes")
-                billboard["more"] = [sheet.far(Builder, near, category, first + i, i + 1)[1] for i in range(2)]
+                first = 2 * SHAPED.index(kind)
+                billboard["more"] = [sheet.far(Builder, near, category, -1 - first - i, i + 1)[1] for i in range(2)]
             billboard["shrink"] = [68.0, 97.0] if category == "grass" else (
                 [DISTANCES[category][2] * 0.8, DISTANCES[category][2]] if category != "tree" else [0.0, 0.0])
         levels = [near, mid, far]
@@ -173,14 +177,17 @@ def main():
         built[kind] = describe(kind, levels, "rock", spec[3], {"type": spec[2]})
         print(kind, built[kind]["triangles"], built[kind]["height"], built[kind]["radius"])
     write_png(far_path, sheet.image)
-    grown = {name: (plants.grow(name, 0), weight) for name, weight in CANOPY.items()}
-    means = []
-    for suffix, seed in (("", 77), ("_b", 1201)):
-        colour_map, normal_map, mean = impostor.canopy(painted, grown, seed)
-        write_png(os.path.join(OUT, "tex_canopy%s.png" % suffix), colour_map)
-        write_png(os.path.join(OUT, "tex_canopy%s_normal.png" % suffix), normal_map)
-        means.append(mean)
-    mean = [round(sum(m[i] for m in means) / len(means), 4) for i in range(3)]
+    if wanted and not set(wanted) & set(CANOPY):  # nothing in the canopy has changed
+        mean = canopy_before["colour"]
+    else:
+        grown = {name: (plants.grow(name, 0), weight) for name, weight in CANOPY.items()}
+        means = []
+        for suffix, seed in (("", 77), ("_b", 1201)):
+            colour_map, normal_map, mean = impostor.canopy(painted, grown, seed)
+            write_png(os.path.join(OUT, "tex_canopy%s.png" % suffix), colour_map)
+            write_png(os.path.join(OUT, "tex_canopy%s_normal.png" % suffix), normal_map)
+            means.append(mean)
+        mean = [round(sum(m[i] for m in means) / len(means), 4) for i in range(3)]
     meta = [built[kind] for kind in list(plants.PLANTS) + list(rocks.ROCKS) if kind in built]
     with open(json_path, "w", newline="\n") as handle:
         json.dump({"kinds": meta, "canopy": {

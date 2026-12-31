@@ -34,6 +34,8 @@ const TEA_ROW: float = 1.75
 const TEA_ALONG: float = 2.6
 const TEA_BEND: float = 9.0
 const TEA_WAVE: float = 0.024
+## Farms: m across a block of fields that all lie one way.
+const FARM_BLOCK: float = 144.0
 const LINE_CELL: float = 8.0
 const LINE_REACH: float = 8.0
 const LOW_CELL: float = 2.0
@@ -70,6 +72,7 @@ var clearings := PackedVector3Array()
 ## the rim; nothing that hides them grows there. Set through PlantStreamer.wear_ground.
 var worn := PackedVector3Array()
 var _tea: Dictionary = {} ## the fields of tea, if any grows here: see _in_tea
+var _farms: Dictionary = {} ## the small fields of the farms, if there are any: see _farm_at
 var _dry_above: float = -INF ## m: nothing of the land grows lower than this, in the lake
 var _species: FastNoiseLite = FastNoiseLite.new()
 var _patches: FastNoiseLite = FastNoiseLite.new()
@@ -90,6 +93,7 @@ func setup(data: Dictionary) -> void:
 	_rules = data["rules"]
 	_seed = int(_rules.get("seed", 1))
 	_tea = _rules.get("tea", {})
+	_farms = _rules.get("farms", {})
 	_dry_above = float((_rules.get("shore", {}) as Dictionary).get("water", -INF)) + 0.1
 	var ids: Array = data["surfaces"]
 	for slot: int in ids.size():
@@ -317,6 +321,8 @@ func big_tile(tile: Vector2i) -> Dictionary:
 	_boulders(out)
 	if not _tea.is_empty():
 		_tea_rows(out)
+	if not _farms.is_empty():
+		_farm_rows(out)
 	return out.result()
 
 
@@ -504,6 +510,60 @@ func _in_tea(x: float, z: float) -> bool:
 	return _slope(x, z) < float(_tea["slope_deg"])
 
 
+## Whether a field is there, of tea or of a farm: no weeds, bush or boulders stand in it.
+func _in_crop(x: float, z: float) -> bool:
+	return _in_tea(x, z) or _farm_at(x, z) >= 0
+
+
+## How the fields of a block lie: the turn of their rows.
+func _block_turn(block: Vector2i) -> float:
+	return posmod(hash(Vector3i(block.x, block.y, _seed + 31)), 1000) * 0.001 * PI
+
+
+static func _field_key(block: Vector2i, field: Vector2i, salt: int) -> Vector4i:
+	return Vector4i(block.x * 4099 + block.y, field.x, field.y, salt)
+
+
+## What grows on a field, as a place in the rules' "crops", or -1 where it lies fallow.
+func _crop_of(block: Vector2i, field: Vector2i) -> int:
+	var roll: float = posmod(hash(_field_key(block, field, _seed)), 10000) * 0.0001
+	var crops: Array = _farms["crops"]
+	for i: int in crops.size():
+		roll -= float(crops[i]["share"])
+		if roll < 0.0:
+			return i
+	return -1
+
+
+## The crop that grows there, or -1. The rules' "farms": {field: [m along the rows, m across them], lane: m left between
+## two, slope_deg: none lies on steeper ground, above: m, none lies lower, away: [[x, z, r]] as for the tea, crops: [{share: of all fields, kinds,
+## tints, row: m from row to row, along: m from plant to plant}], edges: [{share: of all fields, kind, step: m}] what
+## stands in a line along one side}.
+func _farm_at(x: float, z: float) -> int:
+	if _farms.is_empty():
+		return -1
+	var block := Vector2i(floori(x / FARM_BLOCK), floori(z / FARM_BLOCK))
+	var at: Vector2 = Vector2(x, z).rotated(_block_turn(block))
+	var wide := Vector2(_farms["field"][0], _farms["field"][1])
+	var field: Vector2i = Vector2i((at / wide).floor())
+	var crop: int = _crop_of(block, field)
+	if crop < 0:
+		return -1
+	var inside: Vector2 = at - Vector2(field) * wide
+	if minf(minf(inside.x, inside.y), minf(wide.x - inside.x, wide.y - inside.y)) < float(_farms["lane"]) * 0.5:
+		return -1
+	return crop if _farm_ground(x, z) else -1
+
+
+func _farm_ground(x: float, z: float) -> bool:
+	for town: Array in _farms.get("away", []):
+		if Vector2(x - town[0], z - town[1]).length_squared() < float(town[2]) * float(town[2]):
+			return false
+	if _heights[_post(x, z)] < float(_farms.get("above", -INF)):
+		return false
+	return _slope(x, z) < float(_farms["slope_deg"])
+
+
 static func _colour(list: Array) -> Color:
 	return Color(list[0], list[1], list[2])
 
@@ -565,12 +625,91 @@ func _trees(out: _Tile) -> void:
 			# In wet hills trees stand in groves, dark and closed, with fields between them.
 			if groves > 0.0:
 				chance *= lerpf(1.0, lerpf(0.3, 3.0, smoothstep(-0.12, 0.22, _patches.get_noise_2d(x * 0.35 + 900.0, z * 0.35))), groves)
-			if roll > chance or _rockiness(x, z, slope) > 0.7 or is_low(x, z) or pick > 0.12 and _in_tea(x, z):
+			if roll > chance or _rockiness(x, z, slope) > 0.7 or is_low(x, z) or pick > 0.12 and _in_crop(x, z):
 				continue
 			var kind: int = _index[_weighted(table, rng.randf())]
 			if not _solid_room(x, z, _solid[kind] * size) or clearance(x, z) < 2.2:
 				continue
 			out.add(kind, TREE, x, y - 0.03, z, Vector2(size, size), rng.randf() * TAU, 0.0, tint)
+
+
+## The fields of the farms: rows of each one's crop, and what is planted along its edge.
+func _farm_rows(out: _Tile) -> void:
+	var wide := Vector2(_farms["field"][0], _farms["field"][1])
+	var from: Vector2i = Vector2i((out.area.position / FARM_BLOCK).floor())
+	var to: Vector2i = Vector2i((out.area.end / FARM_BLOCK).ceil())
+	for bx: int in range(from.x, to.x):
+		for bz: int in range(from.y, to.y):
+			var block := Vector2i(bx, bz)
+			var here: Rect2 = Rect2(Vector2(block) * FARM_BLOCK, Vector2(FARM_BLOCK, FARM_BLOCK)).intersection(out.area)
+			if not here.has_area():
+				continue
+			var turn: float = _block_turn(block)
+			var box := Rect2(here.position.rotated(turn), Vector2.ZERO)
+			for corner: Vector2 in [Vector2(here.end.x, here.position.y), Vector2(here.position.x, here.end.y), here.end]:
+				box = box.expand(corner.rotated(turn))
+			for fx: int in range(floori(box.position.x / wide.x), ceili(box.end.x / wide.x)):
+				for fz: int in range(floori(box.position.y / wide.y), ceili(box.end.y / wide.y)):
+					var field := Vector2i(fx, fz)
+					var crop: int = _crop_of(block, field)
+					if crop >= 0:
+						_farm_field(out, here, turn, Rect2(Vector2(field) * wide, wide), crop, posmod(hash(_field_key(block, field, _seed + 17)), 9973))
+					_farm_edge(out, here, turn, Rect2(Vector2(field) * wide, wide), posmod(hash(_field_key(block, field, _seed + 5)), 10000) * 0.0001)
+
+
+func _farm_field(out: _Tile, here: Rect2, turn: float, field: Rect2, crop: int, roll: int) -> void:
+	var what: Dictionary = _farms["crops"][crop]
+	var kinds: Array = what["kinds"]
+	var tints: Array = what["tints"]
+	# A field is sown in one week, of one seed: one age and one green all over.
+	var kind: int = _index[StringName(kinds[roll % kinds.size()])]
+	var tint: Color = _colour(tints[(roll / 7) % tints.size()])
+	var grown: float = 0.88 + 0.24 * ((roll % 101) / 100.0)
+	var row: float = what["row"]
+	var along: float = what["along"]
+	var lane: float = float(_farms["lane"]) * 0.5
+	var rows: int = floori((field.size.y - 2.0 * lane) / row)
+	var count: int = floori((field.size.x - 2.0 * lane) / along)
+	for r: int in rows:
+		for n: int in count:
+			var at: Vector2 = (field.position + Vector2(lane + (n + 0.5) * along, lane + (r + 0.5) * row)).rotated(-turn)
+			if not here.has_point(at) or clearance(at.x, at.y) < 2.0 or not _farm_ground(at.x, at.y):
+				continue
+			if _rockiness(at.x, at.y, _slope(at.x, at.y)) > 0.7 or _tall[kind] > LOW_HEIGHT and is_low(at.x, at.y):
+				continue
+			out.seed_cell(roundi(at.x * 10.0), roundi(at.y * 10.0), 8)
+			if out.rng.randf() < 0.03: # a gap where nothing came up
+				continue
+			var size: float = out.rng.randf_range(0.92, 1.08)
+			out.add(kind, SHRUB, at.x, height_at(at.x, at.y) - 0.03, at.y, Vector2(size, size * grown),
+					turn + (PI if out.rng.randf() < 0.5 else 0.0), 0.5, tint)
+
+
+func _farm_edge(out: _Tile, here: Rect2, turn: float, field: Rect2, roll: float) -> void:
+	for edge: Dictionary in _farms.get("edges", []):
+		roll -= float(edge["share"])
+		if roll >= 0.0:
+			continue
+		var kind: int = _index[StringName(edge["kind"])]
+		var step: float = edge["step"]
+		var close: bool = edge.get("close", false) # a hedge: each length turned along the line and touching the next
+		for n: int in floori(field.size.x / step):
+			var at: Vector2 = (field.position + Vector2((n + 0.5) * step, 0.0)).rotated(-turn)
+			if not here.has_point(at):
+				continue
+			out.seed_cell(roundi(at.x * 10.0), roundi(at.y * 10.0), 9)
+			var size: float = out.rng.randf_range(0.95, 1.05) if close else out.rng.randf_range(0.7, 1.2)
+			if not close:
+				at += Vector2(out.rng.randf_range(-0.5, 0.5), out.rng.randf_range(-0.4, 0.4))
+				if not here.has_point(at) or out.rng.randf() < 0.15:
+					continue
+			if clearance(at.x, at.y) < 2.0 or not _farm_ground(at.x, at.y) or is_low(at.x, at.y):
+				continue
+			if _solid[kind] > 0.0 and not _solid_room(at.x, at.y, _solid[kind] * size):
+				continue
+			out.add(kind, SHRUB, at.x, height_at(at.x, at.y) - 0.05, at.y, Vector2(size, size),
+					turn if close else out.rng.randf() * TAU, 0.3 if close else 0.0, _colour(edge.get("tint", [1, 1, 1])))
+		return
 
 
 ## Tea in rows, each bush touching the next.
@@ -619,7 +758,7 @@ func _thicket(out: _Tile) -> void:
 			if thick < 0.04:
 				continue
 			var clear: float = clearance(x, z)
-			if clear < 0.35 or _in_tea(x, z):
+			if clear < 0.35 or _in_crop(x, z):
 				continue
 			var y: float = height_at(x, z)
 			var slope: float = _slope(x, z)
@@ -697,7 +836,7 @@ func _boulders(out: _Tile) -> void:
 				chance = loose
 			elif _hollow(cx, cz) < -0.5:
 				chance += 0.15
-			if roll > chance or _in_tea(cx, cz):
+			if roll > chance or _in_crop(cx, cz):
 				continue
 			for i: int in rng.randi_range(2, 6):
 				var x: float = cx + rng.randf_range(-4.5, 4.5)
@@ -732,7 +871,7 @@ func _grass(out: _Tile) -> void:
 			out.seed_cell(column, row, 4)
 			var x: float = (column + rng.randf()) * GRASS_STEP
 			var z: float = (row + rng.randf()) * GRASS_STEP
-			if not out.area.has_point(Vector2(x, z)) or clearance(x, z) < 0.3 or _in_tea(x, z):
+			if not out.area.has_point(Vector2(x, z)) or clearance(x, z) < 0.3 or _in_crop(x, z):
 				continue
 			var thick: float = _thickness(x, z)
 			var y: float = height_at(x, z)
@@ -811,7 +950,7 @@ func _ground_cover(out: _Tile) -> void:
 			if not out.area.has_point(Vector2(x, z)):
 				continue
 			var roll: float = rng.randf()
-			if roll > clampf(0.45 + _patches.get_noise_2d(x, z), 0.05, 0.8) or clearance(x, z) < 0.8 or _in_tea(x, z):
+			if roll > clampf(0.45 + _patches.get_noise_2d(x, z), 0.05, 0.8) or clearance(x, z) < 0.8 or _in_crop(x, z):
 				continue
 			var y: float = height_at(x, z)
 			if _floorness(y, _slope(x, z)) < 0.5 and _bush(x, z) > 0.75:

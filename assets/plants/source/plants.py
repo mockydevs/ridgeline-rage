@@ -703,6 +703,121 @@ def hedge(p):
     p.flush_cards(keep=3, grow=1.6)
 
 
+def maize(p, height, ripe):
+    """Two rows of maize, 2.4 m long: stalks in line, each with arching blades to both sides."""
+    for row in (-0.4, 0.4):
+        for n in range(7):
+            tall = height * p.u(0.86, 1.1)
+            foot = v(-1.2 + (n + 0.5) * 2.4 / 7 + p.u(-0.07, 0.07), -0.05, row + p.u(-0.05, 0.05))
+            stalk = bent(foot, norm(UP + p.around() * 0.06), tall, UP, 4, 0.01, p.r)
+            phase = n * 1.7 + row
+            p.tube(stalk, 0.016, 0.007, 3, SUCCULENT, height, (0.0, 0.5), phase)
+            # The blades stand in one plane, by turns to either side, most of them across the row.
+            plane = rotate(v(0, 0, 1), UP, p.u(-0.9, 0.9))
+            blades = 8
+            for k in range(blades):
+                t = 0.14 + 0.78 * k / (blades - 1)
+                heading = plane * (1 if k % 2 else -1)
+                long = tall * (0.42 - 0.35 * (t - 0.55) ** 2) * p.u(0.9, 1.1)
+                p.leaf(path_at(stalk, t)[0], norm(heading * 0.62 + UP), norm(np.cross(heading, UP)), long, long * 0.56, C_NAPIER,
+                       norm(UP + heading * 0.35), wind=(0.0, 0.8, 0.7), phase=phase + k, ao=0.45 + 0.55 * t, segments=3,
+                       droop=p.u(1.1, 1.9))
+            if ripe:
+                for turn in (0.0, 1.57):  # the tassel
+                    p.b.card(stalk[-1] - v(0, 0.06, 0), UP, rotate(v(1, 0, 0), UP, turn + n), 0.3, 0.13, C_GREY, UP,
+                             wind=(0.0, 0.6, 0.6), phase=phase)
+                if n % 2 == 0 and p.lod == 0:  # a cob in its husk
+                    at = path_at(stalk, 0.5)[0]
+                    p.tube([at, at + plane * 0.05 + v(0, 0.12, 0), at + plane * 0.075 + v(0, 0.24, 0)], 0.028, 0.012, 4,
+                           SUCCULENT, height, (0.0, 0.3), phase)
+    p.flush_cards(keep=2, grow=1.35)
+
+
+def beans(p):
+    """Two low, leafy rows, 2.4 m long, of beans or potatoes, with earth between them."""
+    for row in (-0.4, 0.4):
+        for n in range(8):
+            x = -1.2 + (n + 0.5) * 2.4 / 8 + p.u(-0.04, 0.04)
+            for k in range(9):
+                out = rotate(v(1, 0, 0), UP, k * 2.39996 + n)
+                size = p.u(0.26, 0.36)
+                base = v(x, p.u(0.0, 0.1), row) + out * p.u(0.0, 0.07)
+                along = norm(out * p.u(0.35, 1.3) + UP)
+                p.leaf(base, along, rotate(side_of(along), along, p.u(-0.5, 0.5)), size, size, C_CLIMBER,
+                       norm(UP + out * 0.6), wind=(0.0, 0.4, 0.8), phase=n + k, ao=0.75)
+    p.flush_cards(keep=3, grow=1.6)
+
+
+def cypress(p, height):
+    """Mexican cypress: a straight stem and a narrow, closed cone of dark, feathery, upswept sprays."""
+    def wide(t):
+        return height * 0.19 * (1.02 - t) ** 0.8 * min(1.0, 0.45 + t * 3.0)
+
+    trunk = bent(v(0, -0.2, 0), UP, height * 0.97, UP, 8, 0.02, p.r)
+    p.tube(trunk, 0.016 * height, 0.02, 8, SHRUB_BARK, height, swell=1.3, repeats=2)
+    for t in (0.2, 0.38, 0.56, 0.74):  # dark within
+        crown_core(p, v(0, height * t, 0), wide(t + 0.05) * 0.55, height * 0.13)
+    count = 620
+    for k in range(count):
+        t = 0.07 + 0.92 * (1.0 - math.sqrt(1.0 - (k + 0.5) / count))
+        out = rotate(v(1, 0, 0), UP, k * 2.39996 + p.u(-0.3, 0.3))
+        # Boughs stand out unevenly, so that the outline is ragged and there is shade between them.
+        bough = 0.86 + 0.16 * math.sin(k * 2.39996 * 3.0 + t * 40.0)
+        depth = p.u(0.62, 1.0)
+        size = (1.15 - 0.6 * t) * p.u(0.8, 1.15)
+        along = norm(out * p.u(0.55, 1.1) + UP * 0.85)
+        base = v(0, height * t - size * 0.3, 0) + out * max(wide(t) * bough * depth - size * 0.35, 0.03)
+        p.leaf(base, along, rotate(side_of(along), along, p.u(-0.9, 0.9)), size, size * 0.8, C_GREVILLEA, norm(out + UP * 0.45),
+               wind=(trunk_weight(height * t, height), 0.35, 0.5), phase=k * 0.05, ao=(0.35 + 0.65 * (depth - 0.62) / 0.38))
+    p.flush_cards(keep=3, grow=1.7)
+
+
+def coffee(p, height):
+    """A coffee bush: a few stems, and tier over tier of level branches that bend down under glossy leaves."""
+    for s in range(3):
+        lean = rotate(v(1, 0, 0), UP, s * 2.1 + 0.4)
+        stem = bent(lean * 0.06 + v(0, -0.05, 0), norm(UP + lean * 0.16), height * p.u(0.86, 0.97), UP, 5, 0.02, p.r)
+        p.tube(stem, 0.028, 0.009, 4, SHRUB_BARK, height)
+        for k in range(17):
+            t = 0.16 + 0.82 * k / 16
+            origin = path_at(stem, min(t, 0.999))[0]
+            out = norm(rotate(lean, UP, k * 2.39996 * 0.5 + p.u(-0.4, 0.4)) + lean * 0.35)
+            reach = height * (0.46 * (1.06 - t) ** 0.6 * min(1.0, 0.6 + t)) * p.u(0.8, 1.1)
+            branch = bent(origin, norm(out + UP * 0.35), reach, norm(out - UP * 0.5), 4)
+            if k % 2 == 0:
+                p.tube(branch, 0.01, 0.004, 3, SHRUB_BARK, height, (0.0, 0.4), k, cap=False)
+            for n in range(4):
+                at, _ = path_at(branch, min(0.3 + 0.23 * n, 0.999))[:2]
+                along = norm(out * 0.9 + UP * p.u(-0.15, 0.5) + side_of(out) * (0.7 if n % 2 else -0.7))
+                size = p.u(0.4, 0.54)
+                p.leaf(at - along * size * 0.15, along, rotate(side_of(along), along, p.u(-0.5, 0.5)), size, size, C_BROADLEAF,
+                       norm(UP + out * 0.7), wind=(0.0, 0.3, 0.6), phase=k + n, ao=0.42 + 0.33 * t + 0.08 * n)
+    p.flush_cards(keep=3, grow=1.65)
+
+
+def cypress_hedge(p):
+    """2.5 m of the clipped cypress that stands round a homestead: dense, feathery, a little uneven on top."""
+    length, width, height = 2.5, 1.0, 1.9
+    core_box(p, length - 0.02, height - 0.2, width - 0.3, 0.0)
+    for i in range(560):
+        face = i % 7
+        x = p.u(-length / 2, length / 2)
+        y = p.u(0.0, height - 0.3)
+        if face == 6:  # the ends, seen where a hedge stops
+            sign = p.r.choice((-1, 1))
+            base, n = v(sign * (length / 2 - 0.08), y, p.u(-width / 2, width / 2) * 0.75), v(sign, 0.3, 0)
+        elif face < 4:
+            sign = 1 if face % 2 else -1
+            base, n = v(x, y, sign * (width / 2 - 0.12)), v(0, 0.3, sign)
+        else:
+            base, n = v(x, height - 0.28 + p.u(-0.05, 0.06), p.u(-width / 2, width / 2) * 0.75), UP
+        along = norm(norm(n) * p.u(0.25, 0.7) + UP * 0.8 + p.around() * 0.3)
+        size = p.u(0.3, 0.42)
+        p.leaf(base, along, rotate(side_of(along), along, p.u(-1.2, 1.2)), size, size, C_GREVILLEA, norm(n + UP * 0.2),
+               wind=(0.0, 0.1, 0.5), phase=i, ao=0.45 + 0.55 * min(base[1] / height, 1.0))
+    p.flush_cards(keep=3, grow=1.6)
+
+
 def eucalyptus(p, height):
     """A tall pale bole, and limbs that climb steeply and carry their leaves in hanging tufts, with sky between them."""
     base = v(0, -0.2, 0)
@@ -922,6 +1037,13 @@ PLANTS = {
     "palm": (palm, (11.0,), "tree", 0.0, 0.2, 0.2),
     "jacaranda": (jacaranda, (9.0, 4.8), "tree", 0.0, 0.3, 0.2),
     "bougainvillea": (bush, (C_BOUGAINVILLEA, 2.4, 1.5, 9, 24, 0.7, 0.1), "bush", 0.3, 0.0, 1.0),
+    # The farms of the highlands.
+    "maize_a": (maize, (2.3, True), "crop", 0.6, 0.0, 26.0),
+    "maize_b": (maize, (1.15, False), "crop", 0.6, 0.0, 26.0),
+    "beans": (beans, (), "crop", 0.7, 0.0, 26.0),
+    "coffee": (coffee, (2.0,), "crop", 0.3, 0.0, 14.0),
+    "cypress": (cypress, (13.0,), "tree", 0.0, 0.26, 0.4),
+    "cypress_hedge": (cypress_hedge, (), "crop", 0.2, 0.0, 30.0),
 }
 
 

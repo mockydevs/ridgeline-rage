@@ -1675,6 +1675,200 @@
    }
   },
   {
+   "kind": "maize_a",
+   "category": "crop",
+   "height": 2.705,
+   "radius": 1.852,
+   "triangles": [
+    1266,
+    378,
+    2
+   ],
+   "distances": [
+    30.0,
+    80.0,
+    600.0
+   ],
+   "density": 26.0,
+   "collision": {
+    "type": "none"
+   },
+   "billboard": {
+    "slot": 64,
+    "half": 1.852,
+    "low": -0.184,
+    "high": 2.672,
+    "radius": 1.852,
+    "soil": 0.0,
+    "shrink": [
+     480.0,
+     600.0
+    ]
+   }
+  },
+  {
+   "kind": "maize_b",
+   "category": "crop",
+   "height": 1.233,
+   "radius": 1.571,
+   "triangles": [
+    1050,
+    322,
+    2
+   ],
+   "distances": [
+    30.0,
+    80.0,
+    600.0
+   ],
+   "density": 26.0,
+   "collision": {
+    "type": "none"
+   },
+   "billboard": {
+    "slot": 65,
+    "half": 1.571,
+    "low": -0.187,
+    "high": 1.265,
+    "radius": 1.571,
+    "soil": 0.0,
+    "shrink": [
+     480.0,
+     600.0
+    ]
+   }
+  },
+  {
+   "kind": "beans",
+   "category": "crop",
+   "height": 0.417,
+   "radius": 1.418,
+   "triangles": [
+    288,
+    96,
+    2
+   ],
+   "distances": [
+    30.0,
+    80.0,
+    600.0
+   ],
+   "density": 26.0,
+   "collision": {
+    "type": "none"
+   },
+   "billboard": {
+    "slot": 66,
+    "half": 1.418,
+    "low": -0.207,
+    "high": 0.581,
+    "radius": 1.418,
+    "soil": 0.0,
+    "shrink": [
+     480.0,
+     600.0
+    ]
+   }
+  },
+  {
+   "kind": "coffee",
+   "category": "crop",
+   "height": 2.001,
+   "radius": 1.238,
+   "triangles": [
+    1188,
+    505,
+    2
+   ],
+   "distances": [
+    30.0,
+    80.0,
+    600.0
+   ],
+   "density": 14.0,
+   "collision": {
+    "type": "none"
+   },
+   "billboard": {
+    "slot": 67,
+    "half": 1.208,
+    "low": -0.151,
+    "high": 2.074,
+    "radius": 1.238,
+    "soil": 0.0,
+    "shrink": [
+     480.0,
+     600.0
+    ]
+   }
+  },
+  {
+   "kind": "cypress",
+   "category": "tree",
+   "height": 12.764,
+   "radius": 2.499,
+   "triangles": [
+    1680,
+    624,
+    2
+   ],
+   "distances": [
+    45.0,
+    130.0,
+    900.0
+   ],
+   "density": 0.4,
+   "collision": {
+    "type": "cylinder",
+    "radius": 0.26,
+    "height": 6.0
+   },
+   "billboard": {
+    "slot": 68,
+    "half": 2.433,
+    "low": -0.278,
+    "high": 12.179,
+    "radius": 2.499,
+    "soil": 0.0,
+    "shrink": [
+     0.0,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "cypress_hedge",
+   "category": "crop",
+   "height": 2.115,
+   "radius": 1.577,
+   "triangles": [
+    1130,
+    384,
+    2
+   ],
+   "distances": [
+    30.0,
+    80.0,
+    600.0
+   ],
+   "density": 30.0,
+   "collision": {
+    "type": "none"
+   },
+   "billboard": {
+    "slot": 69,
+    "half": 1.577,
+    "low": -0.218,
+    "high": 2.114,
+    "radius": 1.577,
+    "soil": 0.0,
+    "shrink": [
+     480.0,
+     600.0
+    ]
+   }
+  },
+  {
    "kind": "boulder_a",
    "category": "rock",
    "height": 0.205,
