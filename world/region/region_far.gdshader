@@ -13,6 +13,8 @@ uniform vec2 bush = vec2(0.1, 0.5); // on the flats, and added on the slopes
 uniform sampler2D cover_map : repeat_disable, filter_linear;
 
 uniform sampler2D noise_texture : filter_linear_mipmap, repeat_enable;
+uniform vec3 low_grass : source_color = vec3(0.5); // of the ground below these heights, where a place reaches from wet highland to dry valley
+uniform vec2 low_heights = vec2(-9001.0, -9000.0);
 uniform float olive = 0.0;
 uniform float walls = 0.0; // whether the place has rock faces of its own colours
 uniform vec3 wall_rock : source_color = vec3(0.4);
@@ -57,7 +59,7 @@ void fragment() {
 	float broad = noise(at.xz / 700.0) * 0.65 + noise(at.xz / 190.0) * 0.35;
 	float fine = noise(at.xz / 57.0) * 0.6 + noise(at.xz / 17.0) * 0.4;
 	float steep = 1.0 - normalize(facing).y;
-	vec3 ground = mix(grass, soil, smoothstep(0.45, 0.7, broad));
+	vec3 ground = mix(mix(low_grass, grass, smoothstep(low_heights.x, low_heights.y, at.y + 60.0 * (broad - 0.5))), soil, smoothstep(0.45, 0.7, broad));
 	float cover = bush.x + smoothstep(0.004, 0.035, steep) * bush.y + (broad - 0.5) * 1.1 * (bush.x + bush.y) + (fine - 0.5) * 0.7;
 	vec3 leaves = texture(canopy, at.xz / 210.0).rgb * canopy_tint * (0.85 + 0.7 * noise(at.xz / 310.0));
 	leaves = olive_leaves(leaves, olive);
