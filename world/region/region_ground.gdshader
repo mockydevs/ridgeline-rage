@@ -13,6 +13,8 @@ uniform vec2 size = vec2(4096.0);
 uniform vec4 sward = vec4(0.0); // linear, and whether there is any
 uniform vec2 damp = vec2(-9000.0, -8999.0);
 uniform vec3 macro = vec3(1.0);
+uniform vec3 low_grass : source_color = vec3(0.5); // of the ground below these heights, where a place reaches from wet highland to dry valley
+uniform vec2 low_heights = vec2(-9001.0, -9000.0);
 uniform float olive = 0.0;
 uniform float walls = 0.0; // whether the place has rock faces of its own colours
 uniform vec3 wall_rock : source_color = vec3(0.4);
@@ -40,7 +42,7 @@ void fragment() {
 	float dirt = cover.b * (255.0 / 32.0) - 4.0;
 	if (sward.a > 0.0) {
 		float open = smoothstep(0.6, 3.0, min(dirt, tar) + (fine - 0.5) * 2.0) * (1.0 - smoothstep(0.35, 0.8, cover.r));
-		vec3 straw = sward.rgb * (0.5 + 0.45 * broad + 0.3 * fine + 0.25 * drift);
+		vec3 straw = mix(low_grass, sward.rgb, smoothstep(low_heights.x, low_heights.y, at.y + 60.0 * (broad - 0.5))) * (0.5 + 0.45 * broad + 0.3 * fine + 0.25 * drift);
 		straw = mix(straw, straw * vec3(0.72, 0.86, 0.6), smoothstep(0.5, 0.75, drift) * 0.7);
 		straw = mix(straw, vec3(0.115, 0.15, 0.035) * (0.55 + 0.5 * broad + 0.3 * fine), (1.0 - smoothstep(damp.x, damp.y, at.y + 3.0 * drift)) * 0.85);
 		colour = mix(colour, straw, open * 0.92);

@@ -79,7 +79,7 @@ for (const i of beds.touched) {
 // --- dams: a hollow with a bank all round it, so that the water stands level ---
 const ponds = geo.ways.filter(w => w.pond && (place.ground.ponds || 0) > 0 && w.points.every(p => inside(p[0], p[1]))).map(w => ({ points: resample([...w.points], 3).map(p => ({ x: p[0], z: p[1] })) }));
 // --- a lake that goes on beyond the place: its shore is followed closely here and roughly further out ---
-const FAR = { step: 60, reach: 11400 };
+const FAR = place.far ?? { step: 60, reach: 11400 }; // m; a place that looks out over a wide valley gives its own
 // The part of a ring of [x, z] between these limits.
 function clipped(ring, x0, x1, z0, z1) {
 	for (const [k, limit, sign] of [[0, x0, 1], [0, x1, -1], [1, z0, 1], [1, z1, -1]]) {
