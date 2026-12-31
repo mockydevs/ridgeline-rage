@@ -98,7 +98,7 @@ function rows({ source, size, rules, grids, height, wet, from, to }) {
 			rocky = smooth(cliffs.from, cliffs.from + 25, rise);
 			if (rocky > 0) {
 				// The same foot and rim, but the climb between them gathered into a face, ragged in plan.
-				const t = clamp((h - a) / rise + 0.10 * fbm(wx / 38, wz / 38, rules.seed + 3) + 0.05 * noise(wx / 9, wz / 9, rules.seed + 4), 0, 1);
+				const t = clamp((h - a) / rise + (cliffs.ragged ?? 1) * (0.10 * fbm(wx / 38, wz / 38, rules.seed + 3) + 0.05 * noise(wx / 9, wz / 9, rules.seed + 4)), 0, 1);
 				h = lerp(h, a + rise * smooth(0.5 - cliffs.width / 2, 0.5 + cliffs.width / 2, t), rocky * cliffs.strength);
 			}
 		}
@@ -109,7 +109,7 @@ function rows({ source, size, rules, grids, height, wet, from, to }) {
 			// Beds of rock: a steep riser and a ledge, wandering up and down along the wall.
 			const p = cliffs.bed, warp = 7 * fbm(wx / 90, wz / 90, rules.seed + 5) + 1.6 * noise(wx / 15, wz / 15, rules.seed + 6);
 			const t = (h + warp) / p, f = t - Math.floor(t);
-			h = lerp(h, (Math.floor(t) + smooth(0.3, 0.7, f)) * p - warp, rocky * 0.8);
+			h = lerp(h, (Math.floor(t) + smooth(0.3, 0.7, f)) * p - warp, rocky * (cliffs.beds ?? 0.8));
 		}
 		h += rules.rough * (fbm(wx / 18, wz / 18, rules.seed + 7) + 0.3 * noise(wx / 5, wz / 5, rules.seed + 8)) * (1 + 1.5 * rocky);
 		height[i] = h;

@@ -10,6 +10,7 @@ const HELLS_GATE: StringName = &"hells_gate"
 const NAIROBI_PARK: StringName = &"nairobi_park"
 const MAI_MAHIU_TOWN: StringName = &"mai_mahiu_town"
 const LONGONOT: StringName = &"longonot"
+const OLOLOKWE: StringName = &"ololokwe"
 const NAIVASHA: StringName = &"naivasha"
 const SALAMA_EMALI: StringName = &"salama_emali"
 const KIBWEZI_TSAVO: StringName = &"kibwezi_tsavo"
@@ -69,6 +70,7 @@ static func every() -> Array[Info]:
 		# The road from Mai Mahiu to Naivasha: people live along it, so nobody races there either.
 		_add_place(MAI_MAHIU_TOWN, "Mai Mahiu town", 2048.0, true, false)
 		_add_place(LONGONOT, "Mount Longonot", 2048.0, true, false)
+		_add_place(OLOLOKWE, "Mount Ololokwe", 4096.0, true, false, 3072.0)
 		_add_place(NAIVASHA, "Lake Naivasha", 2048.0, true, false)
 		# The road to Mombasa: towns at their real size, the road between them made short (see source/strip.js).
 		_add_place(SALAMA_EMALI, "Salama to Emali", 6144.0, true, false, 2048.0)

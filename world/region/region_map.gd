@@ -36,6 +36,16 @@ const _SWARD: String = """
 		}
 """
 
+## Bare rock faces in the place's own colours, "wall" of the look: [rock, rust]. What is read by east and north alone
+## runs down a wall in streaks, as the water does.
+const _WALL: String = """
+		{
+			float face = 1.0 - abs(normalize(cross(dFdx(v_vertex), dFdy(v_vertex))).y);
+			vec3 stone = wall_colour(v_vertex, vec3(%.4f, %.4f, %.4f), vec3(%.4f, %.4f, %.4f), noise_texture) * (0.75 + 1.2 * lum);
+			mat.albedo_height.rgb = mix(mat.albedo_height.rgb, stone / max(color_map.rgb, vec3(0.3)), smoothstep(0.17, 0.32, face + (fine - 0.5) * 0.12));
+		}
+"""
+
 static var comes_in: Vector2 = Vector2.INF ## where the player comes into the next place that is built, if known
 
 static var whole: bool = false ## all of the ground on the graphics card at once, for comparing
@@ -52,6 +62,7 @@ var _surface_ids: Array[StringName] = [] ## by texture slot
 var _trail: Curve3D
 var _shortcuts: Array[Curve3D] = []
 var _terrain: Terrain3D
+var _far_material: ShaderMaterial
 var _squares: GroundSquares ## the ground a square at a time, null when all of it is drawn as one
 var _camera: Camera3D
 var _far_posts: PackedFloat32Array = []
@@ -117,7 +128,7 @@ func _ready() -> void:
 			_town = Workers.begin(func() -> CountryTown:
 				town.plan(self, homes, stages, line)
 				return town)
-		add_child(RoadMarkings.show_paint(_roads["paint"]))
+		add_child(RoadMarkings.show_paint(_roads["paint"], _place["look"].has("new_road")))
 	if _plants != null and DisplayServer.get_name() != "headless":
 		_plants.prime(_first_seen(), PRIMED)
 
@@ -572,8 +583,11 @@ func _light_material(far: Dictionary) -> ShaderMaterial:
 	material.set_shader_parameter(&"canopy", canopy["albedo_height"])
 	material.set_shader_parameter(&"canopy_tile", canopy["tile_metres"])
 	material.set_shader_parameter(&"canopy_tint", MaiMahiuScenery.CANOPY_TINT)
-	material.set_shader_parameter(&"noise_texture", RenderingServer.material_get_param(_terrain.material.get_material_rid(), &"noise_texture"))
+	var noise: Variant = RenderingServer.material_get_param(_terrain.material.get_material_rid(), &"noise_texture")
+	material.set_shader_parameter(&"noise_texture", noise)
+	_far_material.set_shader_parameter(&"noise_texture", noise)
 	material.set_shader_parameter(&"size", Vector2(_size))
+	_set_rock_and_leaves(material)
 	if look.has("sward"):
 		var straw: Color = _colour(look["sward"]).srgb_to_linear()
 		material.set_shader_parameter(&"sward", Vector4(straw.r, straw.g, straw.b, 1.0))
@@ -582,21 +596,44 @@ func _light_material(far: Dictionary) -> ShaderMaterial:
 	return material
 
 
+func _set_rock_and_leaves(material: ShaderMaterial) -> void:
+	material.set_shader_parameter(&"olive", _place["plants"].get("olive", 0.0))
+	if _place["look"].has("wall"):
+		var stone: Array = _place["look"]["wall"]
+		material.set_shader_parameter(&"walls", 1.0)
+		material.set_shader_parameter(&"wall_rock", _colour(stone[0]))
+		material.set_shader_parameter(&"wall_rust", _colour(stone[1]))
+
+
 ## The shared ground shader was written for a square of four regions.
 func _fit_shader(material: Terrain3DMaterial) -> void:
 	var shader: Shader = material.shader_override
 	if shader == null:
 		return
+	var code: String = shader.code # changed in one go: half of it does not compile
 	if _place["look"].has("sward"):
 		var straw: Color = _colour(_place["look"]["sward"]).srgb_to_linear()
 		var wet: Dictionary = _place["plants"].get("shore", {"below": -9000.0, "fade": 1.0}) # green where the ground stays damp
 		var damp := Vector2(wet["below"], float(wet["below"]) + float(wet["fade"]))
-		shader.code = shader.code.replace("		float away = smoothstep(canopy_range.x", _SWARD % [straw.r, straw.g, straw.b, damp.x, damp.y] + "		float away = smoothstep(canopy_range.x")
+		code = code.replace("		float away = smoothstep(canopy_range.x", _SWARD % [straw.r, straw.g, straw.b, damp.x, damp.y] + "		float away = smoothstep(canopy_range.x")
+	const LEAVES: String = "			canopy *= canopy_tint * (0.7 + 0.6 * broad);\n"
+	code = code.replace(LEAVES, LEAVES + "			canopy = olive_leaves(canopy, %.3f);\n" % _place["plants"].get("olive", 0.0))
+	code = code.replace("struct material {", "#include \"res://world/region/rock_and_leaves.gdshaderinc\"\n\nstruct material {")
+	if _place["look"].has("new_road"): # tar still dark, not bleached by years of sun: how bright it is
+		code = code.replace("vec3(0.96, 1.0, 1.07), 0.7) * 1.55", "vec3(0.96, 1.0, 1.07) / max(color_map.rgb, vec3(0.3)), 1.0) * %.2f" % _place["look"]["new_road"])
+	if _place["look"].has("wall"):
+		var stone: Array = _place["look"]["wall"]
+		var rock: Color = _colour(stone[0]).srgb_to_linear()
+		var rust: Color = _colour(stone[1]).srgb_to_linear()
+		code = code.replace("		float away = smoothstep(canopy_range.x",
+				_WALL % [rock.r, rock.g, rock.b, rust.r, rust.g, rust.b] + "		float away = smoothstep(canopy_range.x")
 	if _size == Vector2i(4096, 4096):
+		shader.code = code
 		material.shader_override = shader
 		return
-	shader.code = shader.code.replace("(v_vertex.xz + vec2(2048.5)) / 4096.0",
+	code = code.replace("(v_vertex.xz + vec2(2048.5)) / 4096.0",
 			"(v_vertex.xz + vec2(%.1f, %.1f)) / vec2(%.1f, %.1f)" % [_half.x + 0.5, _half.y + 0.5, _size.x, _size.y])
+	shader.code = code
 	material.shader_override = shader
 
 
@@ -736,8 +773,10 @@ func _build_far() -> void:
 	shader.set_shader_parameter(&"soil", _colour(look["soil"]))
 	shader.set_shader_parameter(&"rock", _colour(look["rock"]))
 	shader.set_shader_parameter(&"bush", Vector2(look["bush"][0], look["bush"][1]))
+	_set_rock_and_leaves(shader)
 	var instance := MeshInstance3D.new()
 	instance.name = "FarCountry"
+	_far_material = shader
 	instance.mesh = mesh
 	instance.material_override = shader
 	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

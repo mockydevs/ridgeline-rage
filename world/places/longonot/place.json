@@ -66,6 +66,7 @@
 		}
 	},
 	"plants": {
+		"olive": 0.45,
 		"seed": 2776,
 		"valley_floor": {
 			"height": [5000, 5100],
