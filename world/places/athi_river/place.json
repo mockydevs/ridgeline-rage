@@ -26,16 +26,10 @@
 	],
 	"seed": 1448,
 	"traffic": 1.0,
-	"houses": {
-		"shops": 16,
-		"fill": {
-			"from": -2000,
-			"to": 2000,
-			"share": 0.3,
-			"tall": 4
-		}
-	},
+	"houses": {"shops": 20, "fill": [{"from": -1000, "to": 1200, "west": -1300, "east": 1000, "share": 0.7, "tall": 6, "close": 4}, {"from": -2000, "to": 2000, "share": 0.3, "tall": 4}]},
+	"paved_streets": true,
 	"ground": {
+		"town": [[-1776, -205, 240], [-992, -572, 240], [-999, 197, 240], [-1008, 613, 240], [-651, 157, 240], [-618, 996, 240], [-187, -1784, 240], [-171, -1384, 240], [-190, -968, 240], [-147, -651, 240], [161, -982, 240], [171, -579, 240], [227, -221, 240], [212, 168, 240], [232, 635, 240], [207, 1048, 240], [656, -999, 240], [528, -513, 240], [497, 569, 240], [582, 1014, 240], [599, 1403, 240], [991, -1311, 240], [956, 997, 240], [982, 1415, 240], [1038, 1781, 240], [1381, 1806, 240]],
 		"soil": [
 			"hardpack",
 			"grass"
@@ -174,7 +168,7 @@
 		}
 	},
 	"plants": {
-		"yards": {"trees": {"tree_round_a": 4, "acacia_a": 2, "acacia_c": 1, "jacaranda": 1, "palm": 0.3}, "share": 0.6, "bushes": {"bougainvillea": 2, "bush_croton": 1, "sisal": 1}, "bush_share": 0.25, "rows": {"tree_round_a": 3, "jacaranda": 1, "acacia_c": 1}, "row_share": 0.35},
+		"yards": {"trees": {"tree_round_a": 4, "acacia_a": 2, "acacia_c": 1, "jacaranda": 0.3, "palm": 0.3}, "share": 0.6, "bushes": {"bougainvillea": 2, "bush_croton": 1, "sisal": 1}, "bush_share": 0.25, "rows": {"tree_round_a": 3, "jacaranda": 0.4, "acacia_c": 1}, "row_share": 0.35},
 		"seed": 2776,
 		"valley_floor": {
 			"height": [
