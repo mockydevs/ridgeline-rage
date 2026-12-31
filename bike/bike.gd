@@ -33,6 +33,10 @@ const TRACTION_FROM: Array[float] = [1.0, 1.5]
 const TRACTION_TO: Array[float] = [1.7, 2.8]
 const TRACTION_SPEED: float = 4.0 ## m/s, the least speed slip is measured against
 
+## Braking hard the rear wheel goes light, and near locking it has nothing left to hold the tail in line:
+## the assisted rider keeps it turning, off the brake and on the clutch, the faster the more.
+const REAR_BRAKE_SLIP: float = 0.45 ## peaks at speed
+const REAR_BRAKE_SPEED: Vector2 = Vector2(6.0, 16.0) ## m/s over which it comes in
 const CRASH_LEAN: float = deg_to_rad(65.0)
 const ENDO_ARM_PITCH: float = deg_to_rad(15.0) ## rear lifted with nose down past this while braking front
 const ENDO_KEEP_PITCH: float = deg_to_rad(25.0) ## stays armed even if the rider lets go mid-flip
@@ -510,8 +514,11 @@ func _wheel(state: PhysicsDirectBodyState3D, wheel: WheelProbe, heading: Vector3
 				most = lerpf(most, Balance.BRAKE_SLIP_LEANED[assist],
 						smoothstep(Balance.BRAKE_LEAN_FROM, Balance.BRAKE_LEAN_FULL, absf(balance.lean_target)))
 				most = minf(most, spare_slip)
+				if not wheel.front:
+					most = minf(most, lerpf(1.2, REAR_BRAKE_SLIP, smoothstep(REAR_BRAKE_SPEED.x, REAR_BRAKE_SPEED.y, absf(vx))))
 				if wheel.kappa * signf(vx) < -most * peak:
 					braking = 0.0
+					torque_in = maxf(torque_in, 0.0)
 			wheel.spin += (torque_in - force.y * radius) / spin_inertia * h
 			# Brakes and rolling drag only ever slow the wheel, never turn it backwards.
 			wheel.spin = move_toward(wheel.spin, 0.0, (braking + rolling) / spin_inertia * h)

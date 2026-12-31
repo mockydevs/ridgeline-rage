@@ -32,6 +32,8 @@ const SELF_ALIGN: Array[float] = [1.0, 1.0, 0.0]
 const ALIGN_FROM: float = 0.3 ## peaks of rear slip beyond the usual that are left alone
 const ALIGN_USUAL: float = 1.2 ## most peaks of rear slip that can ever count as usual
 const ALIGN_SETTLES: float = 1.0 ## s for a held slip to become usual
+const ALIGN_STRAIGHT: float = deg_to_rad(2.0) ## lean asked for up to which the bike goes straight on
+const ALIGN_BEND: float = deg_to_rad(10.0)
 const ALIGN_MOST: float = 0.3 ## rad of bar at most
 const SLIDE_THROTTLE_EASE: Array[float] = [0.75, 0.65, 0.0] ## share of throttle let go
 const SLIDE_BRAKE_EASE: Array[float] = [0.95, 0.85, 0.0] ## share of brake let go
@@ -79,6 +81,7 @@ var drift: float = 0.0 ## rad the front patch moves off the nose, right positive
 var drift_window: float = 0.2 ## rad either side of that in which the front tyre still grips
 var rear_drift: float = 0.0 ## rad the rear patch has stepped out beyond ordinary cornering
 var rear_usual: float = 0.0 ## rad of rear slip the rider has grown used to
+var asked_lean: float = 0.0 ## rad the rider wants, before the bike has got there
 var supported_lean: float = 0.0 ## rad, the lean the actual sideways force holds up
 var long_use: float = 0.0 ## share of grip that braking or driving has taken
 var bank: float = 0.0 ## rad the ground tips across the path, positive falling to the right
@@ -104,6 +107,7 @@ func reset(lean: float = 0.0, steer: float = 0.0) -> void:
 	drift = 0.0
 	rear_drift = 0.0
 	rear_usual = 0.0
+	asked_lean = 0.0
 	supported_lean = 0.0
 	long_use = 0.0
 	bank = 0.0
@@ -119,9 +123,12 @@ func feel_grip(dt: float, grip: float) -> float:
 
 ## Where the rear patch is going, `out` rad off the nose, right positive; `peak` rad is its grip peak.
 func feel_rear(dt: float, out: float, peak: float) -> void:
-	rear_usual = clampf(lerpf(rear_usual, out, 1.0 - exp(-dt / ALIGN_SETTLES)), -ALIGN_USUAL * peak, ALIGN_USUAL * peak)
+	# Only a bend makes a slip usual. Going straight, a tail that creeps out is caught from the start.
+	var bend: float = smoothstep(ALIGN_STRAIGHT, ALIGN_BEND, maxf(absf(lean_target), absf(asked_lean)))
+	var usual: float = ALIGN_USUAL * peak * bend
+	rear_usual = clampf(lerpf(rear_usual, out, 1.0 - exp(-dt / ALIGN_SETTLES)), -usual, usual)
 	var excess: float = out - rear_usual
-	rear_drift = signf(excess) * maxf(absf(excess) - ALIGN_FROM * peak, 0.0)
+	rear_drift = signf(excess) * maxf(absf(excess) - ALIGN_FROM * peak * bend, 0.0)
 
 
 ## What the tyres are doing, for the slide reflex. `sideways_slip` is the worse tyre's slip angle in
@@ -159,6 +166,7 @@ func update_target(dt: float, stick: float, speed: float, grip: float, assist: i
 		var built: float = maxf(supported_lean * signf(wanted), 0.0) + LEAN_AHEAD
 		if absf(wanted) > built:
 			wanted = lerpf(wanted, built * signf(wanted), smoothstep(LEAN_AHEAD_SPEED.x, LEAN_AHEAD_SPEED.y, speed))
+	asked_lean = wanted
 	shaken = move_toward(shaken, 0.0, dt / SHAKEN_SECONDS)
 	if slide > 0.0:
 		# The stick still counts: the lean gives way towards what is holding, never all the way.

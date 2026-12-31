@@ -414,3 +414,29 @@ func test_camera_feel_and_rider_bump_sway() -> void:
 	rider.free()
 	bump.free()
 	_cleanup(parts)
+
+
+## A road is never quite even: the least nudge must die out under the brakes, not grow until the tail comes round.
+func test_braking_hard_from_speed_stays_in_line() -> void:
+	for model: BikeModel in BikeCatalog.bikes():
+		for nudge: float in [0.06, -0.06]:
+			var parts: Array = _spawn(model.id, &"tarmac", Bike.Assist.STANDARD)
+			var bike: Bike = parts[1]
+			var input: RiderInput = parts[2]
+			await _launch(bike, minf(145.0, bike.spec.top_speed_kmh if "top_speed_kmh" in bike.spec else 145.0) / 3.6)
+			bike.angular_velocity.y += nudge
+			var lean: float = 0.0
+			var slip: float = 0.0
+			var steps: int = 0
+			while bike.forward_speed() > 1.0 and steps < 1200 and not bike.is_crashed:
+				input.front_brake = move_toward(input.front_brake, 1.0, 0.05)
+				input.rear_brake = input.front_brake * 0.6
+				await tree.physics_frame
+				steps += 1
+				lean = maxf(lean, absf(bike.lean_angle()))
+				if bike.forward_speed() > 6.0:
+					slip = maxf(slip, absf(bike.rear_wheel.slip_angle))
+			check(not bike.is_crashed, "%s fell under the brakes at %.0f km/h" % [model.id, bike.forward_speed() * 3.6])
+			check(rad_to_deg(lean) < 10.0, "%s leaned over to %.0f degrees under the brakes" % [model.id, rad_to_deg(lean)])
+			check(rad_to_deg(slip) < 4.0, "%s: the tail came round by %.1f degrees" % [model.id, rad_to_deg(slip)])
+			_cleanup(parts)
