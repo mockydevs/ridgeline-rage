@@ -17,8 +17,9 @@ const FAR_INTERVAL: float = 1.0 / 30.0 ## s between pose updates at detail 2
 const ABSORB_STEP: float = 1.0 / 240.0
 const ABSORB_STIFFNESS: float = 310.0 ## 1/s^2, legs as a spring at about 2.8 Hz
 const ABSORB_DAMPING: float = 19.0 ## 1/s
+const RISE_DAMPING: float = 58.0 ## 1/s, upward extension never snaps or bounces past standing
 const LANDING_DEEP: float = 0.27 ## m the hips go down in the hardest landing
-const LANDING_DAMPING: float = 75.0 ## 1/s, on the way up again
+const LANDING_DAMPING: float = 145.0 ## 1/s, on the way up again
 const LANDING_LASTS: float = 1.1 ## s
 const TRUNK_RATE: float = 6.0 ## 1/s, how fast the trunk follows the turning bars
 const TRUNK_LAG: float = 0.08 ## m, the most the elbows make up for
@@ -125,6 +126,7 @@ func update_pose(delta: float) -> void:
 		_mounts.grips[side] = _visual.grip_transform(side == 1)
 		_mounts.pegs[side] = _visual.peg_transform(side == 1).origin
 	_mounts.seat = _visual.seat_transform().origin
+	_mounts.ground = _ground_height()
 	_think(clampf(delta, 0.0, 0.1))
 	# Too far off to make out.
 	var fighting: bool = overlay != null and _detail < 2
@@ -157,6 +159,15 @@ func update_pose(delta: float) -> void:
 	if fighting:
 		overlay.restore(intent)
 	_fresh = false
+
+
+## The ground beside the feet, in the bike's space: its origin lies as far under it as the springs
+## have given.
+func _ground_height() -> float:
+	if not is_instance_valid(_bike) or _bike.spec == null:
+		return 0.1
+	var along: float = clampf(_mounts.pegs[0].z / _bike.spec.wheelbase + 0.5, 0.0, 1.0)
+	return lerpf(_bike.front_wheel.compression, _bike.rear_wheel.compression, along)
 
 
 ## A blow to the rider: a kick, another bike, a branch. `impulse` is in N s, both in world space.
@@ -255,6 +266,7 @@ func seat_now(bike_transform: Transform3D) -> Transform3D:
 		_mounts.grips[side] = _visual.grip_transform(side == 1)
 		_mounts.pegs[side] = _visual.peg_transform(side == 1).origin
 	_mounts.seat = _visual.seat_transform().origin
+	_mounts.ground = _ground_height()
 	global_transform = bike_transform
 	pose.solve(still, _mounts)
 	return bike_transform
@@ -545,7 +557,9 @@ func _think(dt: float) -> void:
 	elif _fell > 0.0:
 		_landed = maxf(_landed, smoothstep(1.5, 5.0, _fell))
 		_fell = 0.0
-	_landed = move_toward(_landed, 0.0, dt / LANDING_LASTS)
+	# Hold landing damping while the hips are still deep and rising back up.
+	if intent.absorb > -0.03 or _absorb_speed <= 0.0:
+		_landed = move_toward(_landed, 0.0, dt / LANDING_LASTS)
 	var absorb: float = clampf((1.0 - load_) * 0.075, lerpf(-0.17, -LANDING_DEEP, _landed), 0.05)
 
 	if snap:
@@ -591,7 +605,10 @@ func _think(dt: float) -> void:
 		var steps: int = ceili(dt / ABSORB_STEP)
 		for i: int in steps:
 			var h: float = dt / steps
-			var damping: float = lerpf(ABSORB_DAMPING, LANDING_DAMPING, _landed) if _absorb_speed > 0.0 else ABSORB_DAMPING
+			var damping: float = ABSORB_DAMPING
+			if _absorb_speed > 0.0:
+				var deep: float = smoothstep(0.015, 0.09, -intent.absorb)
+				damping = lerpf(RISE_DAMPING, LANDING_DAMPING, maxf(_landed, deep))
 			_absorb_speed += (ABSORB_STIFFNESS * (absorb - intent.absorb) - damping * _absorb_speed) * h
 			intent.absorb = clampf(intent.absorb + _absorb_speed * h, -LANDING_DEEP, 0.07)
 

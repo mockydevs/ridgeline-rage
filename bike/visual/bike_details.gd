@@ -103,7 +103,7 @@ static func chassis(kit: MeshKit, look: BikeLook, at: BikeLayout) -> void:
 				Vector3(0.07, at.head_bottom_y, at.steer_point(at.head_bottom_y).z + 0.07)], 0.004)
 
 
-static func swingarm(kit: MeshKit, at: BikeLayout) -> void:
+static func swingarm(kit: MeshKit, at: BikeLayout, chain_out: float = 0.0) -> void:
 	if kit.detail > 1:
 		return
 	var p: Vector3 = at.pivot
@@ -116,8 +116,8 @@ static func swingarm(kit: MeshKit, at: BikeLayout) -> void:
 		kit.bolt(BikeMaterials.alloy(), p.lerp(b, 0.3) + Vector3(side * 0.128, 0, 0), Vector3(side, 0, 0), 0.008)
 	# Guide under the run in to the rear sprocket.
 	var rr: float = 0.102 * at.rear_radius / 0.33
-	kit.box(BikeMaterials.matte(), b + Vector3(-0.078, -rr - 0.016, -0.07), Vector3(0.028, 0.026, 0.09), Basis.IDENTITY, 0.008)
-	kit.rod(BikeMaterials.dark_metal(), b + Vector3(-0.092, -rr - 0.01, -0.09), p.lerp(b, 0.76) + Vector3(-0.1, -0.02, 0), 0.007, 6)
+	kit.box(BikeMaterials.matte(), b + Vector3(-0.078 - chain_out, -rr - 0.016, -0.07), Vector3(0.028, 0.026, 0.09), Basis.IDENTITY, 0.008)
+	kit.rod(BikeMaterials.dark_metal(), b + Vector3(-0.092 - chain_out, -rr - 0.01, -0.09), p.lerp(b, 0.76) + Vector3(-0.1 - chain_out, -0.02, 0), 0.007, 6)
 
 
 ## Individual plates and rollers along a closed chain path.

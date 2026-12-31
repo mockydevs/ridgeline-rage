@@ -41,7 +41,7 @@ idle_rpm = 1500.0
 overall_ratios = PackedFloat32Array(29, 20.5, 15.8, 12.8, 10.8, 9.25)
 engine_brake_torque = 5.0
 shift_time = 0.16
-front_brake_torque = 380.0
+front_brake_torque = 440.0
 rear_brake_torque = 200.0
 drag_area = 0.65
 

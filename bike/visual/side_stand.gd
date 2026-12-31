@@ -5,6 +5,8 @@ extends MeshInstance3D
 
 const LEANS: float = 0.17 ## rad to the left when the bike stands on it
 const REACHES := Vector3(-0.17, 0.0, -0.03) ## m out and forwards from its hinge, where its foot stands
+## m a parked bike stands higher than it is set to, its springs rid of the rider: the foot reaches so much further.
+const UNLADEN: float = BikeBoarding.RISES
 const FOLDED := Vector3(-0.10, 0.05, 1.0) ## which way it points when folded
 
 var out: float = 0.0: ## 0 folded away, 1 on the ground
@@ -39,7 +41,7 @@ static func shape(kit: MeshKit, metal: Material, from: Vector3) -> void:
 ## Sets it to the height of the ground in the bike's space, in the middle.
 func prop(ground: float) -> void:
 	_made = reach(position, 0.0)
-	_way = reach(position, ground)
+	_way = reach(position, ground - UNLADEN)
 	_put()
 
 

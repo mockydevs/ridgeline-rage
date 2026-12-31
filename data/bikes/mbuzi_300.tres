@@ -47,7 +47,7 @@ redline_rpm = 8000.0
 overall_ratios = PackedFloat32Array(44, 35, 28, 19, 14, 11)
 engine_brake_torque = 6.0
 shift_time = 0.1
-front_brake_torque = 320.0
+front_brake_torque = 400.0
 rear_brake_torque = 170.0
 drag_area = 0.55
 

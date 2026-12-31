@@ -5,10 +5,10 @@ extends RefCounted
 
 const GRAVITY: float = 9.8
 const MAX_BAR: float = 0.6 ## rad of steering at full lock
-const REFERENCE_RATE: float = 7.5 ## rad/s, how quickly the rider commits to a new lean
-const TRACK_RATE: float = 12.0 ## rad/s, how hard the lean is held to that
+const REFERENCE_RATE: float = 9.0 ## rad/s, how quickly the rider commits to a new lean
+const TRACK_RATE: float = 14.0 ## rad/s, how hard the lean is held to that
 const YAW_FEEDBACK: float = 3.0
-const COUNTERSTEER: float = 0.015
+const COUNTERSTEER: float = 0.032
 
 # Per assist level: ARCADE, STANDARD, SIMULATION.
 const LEAN_GRIP_USE: Array[float] = [0.92, 0.88, 1.0] ## share of grip the full stick asks for
@@ -33,7 +33,7 @@ const ALIGN_FROM: float = 0.3 ## peaks of rear slip beyond the usual that are le
 const ALIGN_USUAL: float = 1.2 ## most peaks of rear slip that can ever count as usual
 const ALIGN_SETTLES: float = 1.0 ## s for a held slip to become usual
 const ALIGN_MOST: float = 0.3 ## rad of bar at most
-const SLIDE_THROTTLE_EASE: Array[float] = [0.5, 0.3, 0.0] ## share of throttle let go
+const SLIDE_THROTTLE_EASE: Array[float] = [0.75, 0.65, 0.0] ## share of throttle let go
 const SLIDE_BRAKE_EASE: Array[float] = [0.95, 0.85, 0.0] ## share of brake let go
 const SAVE_TORQUE: Array[float] = [1200.0, 1000.0, 0.0] ## N m a foot or the hips add to ROLL_LIMIT
 const SAVE_BUDGET: Array[float] = [3.0, 2.0, 0.0] ## s of saving at full strength
@@ -55,12 +55,16 @@ const SHAKEN_SECONDS: float = 2.5
 ## Braking takes a tyre's side grip first, so the brakes come off earlier than the lean gives way.
 const BRAKE_SLIP_FROM: float = 0.35 ## sideways slip in peaks
 const BRAKE_SLIP_FULL: float = 1.1
-const SLIP_FROM: float = 1.0 ## sideways slip, in peaks, at which the reflex starts
-const SLIP_FULL: float = 2.2
+const SLIP_FROM: float = 0.85 ## sideways slip, in peaks, at which the reflex starts
+const SLIP_FULL: float = 1.8
 const EXCESS_FROM: float = deg_to_rad(15.0) ## lean beyond what the sideways force holds up
 const EXCESS_FULL: float = deg_to_rad(30.0)
 const FALLING_FROM: float = deg_to_rad(3.0) ## lean beyond what the rider asked for
 const FALLING_FULL: float = deg_to_rad(9.0)
+## At speed the path takes a moment to bend. A rider leans in as the turn builds and not ahead of it, or
+## there is nothing to hold the bike up and it falls on past the lean that was asked for.
+const LEAN_AHEAD: float = deg_to_rad(18.0) ## beyond what the sideways force already holds up
+const LEAN_AHEAD_SPEED: Vector2 = Vector2(18.0, 30.0) ## m/s over which it comes in
 const LEAST_LEAN: float = 0.15 ## rad still asked for on the worst ground
 const LONG_USE_MAX: float = 0.85
 const GRIP_RATE: float = 2.0 ## grip units per second, so that a surface edge is not a step
@@ -148,9 +152,13 @@ func update_target(dt: float, stick: float, speed: float, grip: float, assist: i
 		var turning: float = tan(absf(clampf(stick, -1.0, 1.0)) * minf(by_grip, by_speed)) / grip
 		spare = sqrt(maxf(1.0 - turning * turning, 0.0))
 		# Braking and driving leave less to corner with, and ground falling away outwards less still.
-		by_grip = atan(grip * minf(LEAN_GRIP_USE[assist], sqrt(1.0 - long_use * long_use)))
+		by_grip = atan(grip * LEAN_GRIP_USE[assist] * sqrt(1.0 - long_use * long_use))
 		by_grip = maxf(by_grip + minf(bank * signf(stick), 0.0), LEAST_LEAN)
 	var wanted: float = clampf(stick, -1.0, 1.0) * minf(by_grip, by_speed)
+	if assist != Bike.Assist.SIMULATION:
+		var built: float = maxf(supported_lean * signf(wanted), 0.0) + LEAN_AHEAD
+		if absf(wanted) > built:
+			wanted = lerpf(wanted, built * signf(wanted), smoothstep(LEAN_AHEAD_SPEED.x, LEAN_AHEAD_SPEED.y, speed))
 	shaken = move_toward(shaken, 0.0, dt / SHAKEN_SECONDS)
 	if slide > 0.0:
 		# The stick still counts: the lean gives way towards what is holding, never all the way.
@@ -169,22 +177,29 @@ func update_target(dt: float, stick: float, speed: float, grip: float, assist: i
 func update_steer(dt: float, stick: float, speed: float, lean: float, yaw_rate: float, wheelbase: float,
 		slide_steer: float = 0.0, align: float = 0.0) -> float:
 	var v: float = maxf(speed, 1.5)
+	var v2: float = maxf(v * v, 1.0)
 	var lean_tan: float = tan(clampf(lean, -1.1, 1.1))
 	var wanted_yaw: float = -GRAVITY * lean_tan / v
-	var on_ground: float = atan(wheelbase * GRAVITY * lean_tan / (v * v)) \
-			+ YAW_FEEDBACK * (yaw_rate - wanted_yaw) * wheelbase / v \
-			- COUNTERSTEER * lean_rate_target * smoothstep(4.0, 9.0, speed)
+	# High-speed bikes cannot throw big opposite lock without turning the front tyre into a spin lever.
+	var speed_cap: float = clampf(atan(wheelbase * 10.0 / v2) + 0.03, 0.03, 0.15)
+	var yaw_fix: float = clampf(YAW_FEEDBACK * (yaw_rate - wanted_yaw) * wheelbase / v, -speed_cap, speed_cap)
+	# Scale countersteer down with speed so the same bar push does not overload the front tyre.
+	var cs: float = COUNTERSTEER * clampf(11.0 / v, 0.45, 1.0)
+	var on_ground: float = atan(wheelbase * GRAVITY * lean_tan / v2) \
+			+ yaw_fix \
+			- cs * lean_rate_target * smoothstep(4.0, 9.0, speed)
 	# The steering axis leans with the bike, so the bars must turn further than the track.
 	var by_lean: float = atan(tan(clampf(on_ground, -1.0, 1.0)) / maxf(cos(lean), 0.5))
 	var by_bar: float = clampf(stick, -1.0, 1.0) * MAX_BAR
 	var wanted: float = clampf(lerpf(by_bar, by_lean, smoothstep(2.0, 5.0, speed)), -MAX_BAR, MAX_BAR)
-	# A rear that steps out leaves the front pointing the wrong way; let it follow the road.
-	wanted = clampf(wanted + clampf(rear_drift, -ALIGN_MOST, ALIGN_MOST) * align * smoothstep(4.0, 9.0, speed),
+	var safe_bar: float = clampf(atan(wheelbase * 10.0 / v2) + 0.03, 0.03, ALIGN_MOST)
+	wanted = clampf(wanted + clampf(rear_drift, -safe_bar, safe_bar) * align * smoothstep(4.0, 9.0, speed),
 			-MAX_BAR, MAX_BAR)
 	if slide > 0.0:
 		# Into the slide: keep the front wheel near where its patch is really going.
 		var into: float = clampf(wanted, drift - drift_window, drift + drift_window)
-		wanted = clampf(lerpf(wanted, into, slide * slide_steer), -MAX_BAR, MAX_BAR)
+		var cap: float = clampf(atan(wheelbase * 12.0 / v2) + 0.05, 0.05, MAX_BAR)
+		wanted = clampf(lerpf(wanted, into, slide * slide_steer), -cap, cap)
 	steer_angle = move_toward(steer_angle, wanted, 4.0 * dt)
 	return steer_angle
 
