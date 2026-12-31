@@ -14,6 +14,7 @@ const LANDING_CLEAR: float = 38.0 ## m round the landing where nothing is put
 const HIGH: float = 1.9 ## m, of a fence
 const MARKET: int = 7 ## stalls at a landing
 const STALL_LUCK: float = 0.32 ## that a stall wants to stand at one place of a shop front
+const INLAND: Array[StringName] = [&"jacaranda", &"grevillea", &"eucalyptus_b", &"acacia_b", &"acacia_c", &"euphorbia_a"] ## palms stand for these by the sea
 const TRACK: float = 1.8 ## m a train needs on either side of the middle of its track
 const GATE: float = 1.6 ## m, half of it
 const BOARDS: String = "res://assets/signs/shop_signs.png"
@@ -73,7 +74,7 @@ func setup(map: CityMap) -> void:
 		var kind: String = _houses[index]["kind"]
 		if named.has(index) and kind not in YARD_KINDS:
 			continue # a hospital or a bank is no market shop
-		if map.is_tower(index) or modelled.has(index):
+		if map.is_tower(index) or map.is_old(index) or modelled.has(index):
 			continue
 		if kind == "shops" or kind == "kiosk":
 			_shop(sheets, stone, boards, index)
@@ -147,6 +148,8 @@ func house_at(at: Vector2, own: int = -1) -> int:
 func is_free(at: Vector2, margin: float, own: int = -1, landing: bool = false) -> bool:
 	if absf(at.x) > _half - 4.0 or absf(at.y) > _half - 4.0 or _map.street_clearance(Vector3(at.x, 0.0, at.y)) < margin:
 		return false
+	if _map.in_fort(at, margin + 1.5):
+		return false
 	if ParkMesh.is_near(at, _tracks, TRACK + minf(margin, 3.0)):
 		return false
 	if _map.ground_at(at) < (0.35 if landing else 0.6):
@@ -168,6 +171,8 @@ func is_free(at: Vector2, margin: float, own: int = -1, landing: bool = false) -
 
 
 func _plant(kind: StringName, at: Vector2, size: float) -> void:
+	if _map.has_palms() and kind in INLAND:
+		kind = &"palm"
 	var turned := Basis(Vector3.UP, _random.randf() * TAU).scaled(Vector3.ONE * size)
 	if _keep.plant_in_the_way(kind, at, size):
 		return

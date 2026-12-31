@@ -10,6 +10,9 @@ extends Node3D
 const CITIES: String = "res://world/cities"
 const TEXTURES: String = "res://world/mai_mahiu/textures"
 const APRON: float = 12.0 ## times as far out as the land reaches
+const BEACH: float = 1.12 ## as many times the map's size out, land by the open sea has gone under water
+const SEA_BED: float = -6.0 ## m
+const SEAWARD: float = -0.15 ## how far round from the direction of the sea that goes, as a cosine
 const KERB: float = 0.12 ## m the pavements stand over the road
 const SLABS_TO: float = 420.0 ## m the slabs are drawn to; the ground is painted like them beyond
 const DECK: float = 1.1 ## m the piers stand over the lake
@@ -40,6 +43,7 @@ var _material: ShaderMaterial
 var _ground: Node3D
 var _piers: Array[PackedVector2Array] = []
 var _decks: Array[Deck] = []
+var _fort: PackedVector2Array = []
 var _b_grid: Dictionary = {} # Vector2i (16 m) -> Array[int], built lazily for shop_side()
 var _shop_sides: Dictionary = {} # index -> side, asked for several times
 var _keep: RefCounted # see keep_clear()
@@ -147,6 +151,43 @@ func light_windows(part: float) -> void:
 ## Whether this is the middle of a big city: paved between its buildings, with grass only on its lawns.
 func is_big() -> bool:
 	return _place.has("core")
+
+
+## Whether OldTown draws this building.
+func is_old(index: int) -> bool:
+	if not _place.has("old"):
+		return false
+	var building: Dictionary = _info["buildings"][index]
+	var corner: Array = building["shape"][0]
+	var zone: Array = _place["old"]
+	return int(building["floors"]) <= 4 and building["kind"] in ["shops", "house", "flats"] \
+			and Vector2(corner[0], corner[1]).distance_to(Vector2(zone[0], zone[1])) < float(zone[2])
+
+
+## Whether another building than this one stands at a place on the map.
+func house_near(at: Vector2, own: int) -> bool:
+	if _b_grid.is_empty():
+		_index_buildings()
+	return _house_at_other(at, own) >= 0
+
+
+## Whether a place lies in the old fort, or less than `margin` m from its walls.
+func in_fort(at: Vector2, margin: float) -> bool:
+	if not _place.has("fort"):
+		return false
+	if _fort.is_empty():
+		_fort = SeaFort._ring(_place["fort"]["ring"])
+	if Geometry2D.is_point_in_polygon(at, _fort):
+		return true
+	for i: int in _fort.size():
+		if Geometry2D.get_closest_point_to_segment(at, _fort[i], _fort[(i + 1) % _fort.size()]).distance_to(at) < margin:
+			return true
+	return false
+
+
+## Whether coconut palms stand along the streets, as by the sea.
+func has_palms() -> bool:
+	return _place.get("palms", false)
 
 
 ## Whether CityTowers draws this building.
@@ -367,6 +408,8 @@ func _ground_material(fields: Texture2D) -> ShaderMaterial:
 	material.set_shader_parameter(&"land", _half * 2.0)
 	material.set_shader_parameter(&"reach", _field_far)
 	material.set_shader_parameter(&"paved", 1.0 if is_big() else 0.0)
+	if _place.has("old"):
+		material.set_shader_parameter(&"old_lanes", Vector3(_place["old"][0], _place["old"][1], _place["old"][2]))
 	for texture: String in ["tarmac", "dust", "gravel", "litter"]:
 		material.set_shader_parameter(StringName(texture), load(TEXTURES.path_join(texture + "_albedo.webp")))
 	material.set_shader_parameter(&"tarmac_normal", load(TEXTURES.path_join("tarmac_normal.webp")))
@@ -625,6 +668,14 @@ func _build_lake() -> void:
 
 
 ## Looks only: plain country from the edge of the land out into the haze.
+## The land beyond the map's edge, `part` times as far out. Towards the open sea ("sea": [x, z]) it dips under the water.
+func _apron_at(edge: Vector3, part: float) -> Vector3:
+	var high: float = edge.y
+	if _place.has("sea") and Vector2(edge.x, edge.z).normalized().dot(Vector2(_place["sea"][0], _place["sea"][1]).normalized()) > SEAWARD:
+		high = minf(high, SEA_BED)
+	return Vector3(edge.x * part, high, edge.z * part)
+
+
 func _build_apron() -> void:
 	var tool := SurfaceTool.new()
 	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -644,12 +695,14 @@ func _build_apron() -> void:
 		var b: Vector2i = edge[(n + 1) % edge.size()]
 		var near_a := Vector3(a.x * _step - _half, _heights[a.y * _columns + a.x], a.y * _step - _half)
 		var near_b := Vector3(b.x * _step - _half, _heights[b.y * _columns + b.x], b.y * _step - _half)
-		var far_a := Vector3(near_a.x * APRON, near_a.y, near_a.z * APRON)
-		var far_b := Vector3(near_b.x * APRON, near_b.y, near_b.z * APRON)
-		for corner: Vector3 in [near_a, far_a, near_b, near_b, far_a, far_b]:
+		var shore_a: Vector3 = _apron_at(near_a, BEACH)
+		var shore_b: Vector3 = _apron_at(near_b, BEACH)
+		var far_a: Vector3 = _apron_at(near_a, APRON)
+		var far_b: Vector3 = _apron_at(near_b, APRON)
+		for corner: Vector3 in [near_a, shore_a, near_b, near_b, shore_a, shore_b, shore_a, far_a, shore_b, shore_b, far_a, far_b]:
 			tool.add_vertex(corner)
 	var earth := StandardMaterial3D.new()
-	earth.albedo_color = Color(0.42, 0.40, 0.25)
+	earth.albedo_color = Color(0.24, 0.30, 0.15) if has_palms() else Color(0.42, 0.40, 0.25)
 	earth.roughness = 1.0
 	earth.cull_mode = BaseMaterial3D.CULL_DISABLED
 	var instance := MeshInstance3D.new()
@@ -791,6 +844,7 @@ func show_blocks() -> void:
 	var straw := SurfaceTool.new()
 	var tanks: Array[Transform3D] = []
 	var towers := PackedInt32Array()
+	var old := PackedInt32Array()
 	var index: int = -1
 	var named: Dictionary = TownServices.houses(self)
 	for tool: SurfaceTool in [walls, decks, iron, straw]:
@@ -799,6 +853,9 @@ func show_blocks() -> void:
 	for building: Dictionary in _info["buildings"]:
 		index += 1
 		if modelled.has(index):
+			continue
+		if is_old(index):
+			old.append(index)
 			continue
 		if is_tower(index):
 			towers.append(index)
@@ -915,12 +972,24 @@ func show_blocks() -> void:
 		var tall := CityTowers.new()
 		add_child(tall)
 		tall.build(self, towers)
+	if not old.is_empty():
+		var quarter := OldTown.new()
+		add_child(quarter)
+		quarter.build(self, old)
+	if _place.has("fort"):
+		var fort := SeaFort.new()
+		add_child(fort)
+		fort.build(self, _place["fort"])
 	if not modelled.is_empty():
 		var known := CityLandmarks.new()
 		add_child(known)
 		known.build(self, modelled)
 	if _info.has("viaducts"):
 		Viaducts.put_on(self, _info["viaducts"])
+	for at: Array in _place.get("tusks", []):
+		var tusks := Tusks.new()
+		add_child(tusks)
+		tusks.build(self, Vector2(at[0], at[1]))
 	if _place.has("conference_tower"):
 		var centre := ConferenceTower.new()
 		add_child(centre)
