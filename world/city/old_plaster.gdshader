@@ -6,7 +6,7 @@ varying vec3 out_of;
 
 void vertex() {
 	place = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	out_of = NORMAL;
+	out_of = mat3(MODEL_MATRIX) * NORMAL;
 }
 
 float hash(vec2 p) {

@@ -35,24 +35,25 @@ func build(map: CityMap, which: PackedInt32Array) -> void:
 	var stuff := ShaderMaterial.new()
 	stuff.shader = preload("res://world/city/old_plaster.gdshader")
 	for made: Array in Workers.together(work):
-		var middle: Vector2 = made[2]
-		for n: int in 2:
-			var parts: LandmarkParts = made[n]
-			var mesh: ArrayMesh = parts.stone.commit()
-			if mesh.get_surface_count() == 0:
-				continue
-			mesh.surface_set_material(0, stuff)
-			parts.glass.commit(mesh)
-			if mesh.get_surface_count() > 1:
-				mesh.surface_set_material(1, CityLandmarks.glass())
-			var shown := MeshInstance3D.new()
-			shown.mesh = mesh
-			shown.position = Vector3(middle.x, 0.0, middle.y)
-			if n == 1:
-				shown.visibility_range_end = FINE
-				shown.visibility_range_end_margin = 10.0
-				shown.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			add_child(shown)
+		var middle: Vector2 = made[3]
+		var parts: LandmarkParts = made[0]
+		var mesh: ArrayMesh = parts.stone.commit()
+		mesh.surface_set_material(0, stuff)
+		parts.glass.commit(mesh)
+		if mesh.get_surface_count() > 1:
+			mesh.surface_set_material(1, CityLandmarks.glass())
+		var shown := MeshInstance3D.new()
+		shown.mesh = mesh
+		shown.position = Vector3(middle.x, 0.0, middle.y)
+		add_child(shown)
+		for n: int in [1, 2]:
+			for many: MultiMeshInstance3D in (made[n] as Boxes).shown(stuff):
+				many.position = shown.position
+				if n == 2:
+					many.visibility_range_end = FINE
+					many.visibility_range_end_margin = 10.0
+					many.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				add_child(many)
 		var body := StaticBody3D.new()
 		var shape := CollisionShape3D.new()
 		var faces := ConcavePolygonShape3D.new()
@@ -64,16 +65,17 @@ func build(map: CityMap, which: PackedInt32Array) -> void:
 		add_child(body)
 
 
-## On another thread: [what is always seen, what is seen from near, the middle].
+## On another thread: [walls and roofs, boxes always seen, boxes seen from near, the middle].
 static func _draw(map: CityMap, which: PackedInt32Array, middle: Vector2) -> Array:
 	var far := LandmarkParts.new()
-	var near := LandmarkParts.new()
+	var far_boxes := Boxes.new()
+	var near_boxes := Boxes.new()
 	for index: int in which:
-		_house(map, index, middle, far, near)
-	return [far, near, middle]
+		_house(map, index, middle, far, far_boxes, near_boxes)
+	return [far, far_boxes, near_boxes, middle]
 
 
-static func _house(map: CityMap, index: int, middle: Vector2, far: LandmarkParts, near: LandmarkParts) -> void:
+static func _house(map: CityMap, index: int, middle: Vector2, far: LandmarkParts, far_boxes: Boxes, near_boxes: Boxes) -> void:
 	var building: Dictionary = map.buildings()[index]
 	var ring := PackedVector2Array()
 	var low: float = INF
@@ -101,7 +103,10 @@ static func _house(map: CityMap, index: int, middle: Vector2, far: LandmarkParts
 	far.solid(ring, low - 0.5, top)
 	for level: int in range(1, floors + 1):
 		var y: float = foot + STOREY * level
-		near.bands(ring, y - 0.1, y, 0.1, 0.16, 0.07, trim)
+		for i: int in ring.size():
+			var next: int = (i + 1) % ring.size()
+			var along: Vector2 = ring[next] - ring[i]
+			near_boxes.box(LandmarkParts.up((ring[i] + ring[next]) * 0.5, y - 0.05), Vector3(along.length() + 0.16, 0.16, 0.16), trim, SeaFort._turned(along.normalized()))
 	_roof(far, ring, top, luck, paint)
 	for i: int in ring.size():
 		var a: Vector2 = ring[i]
@@ -111,7 +116,7 @@ static func _house(map: CityMap, index: int, middle: Vector2, far: LandmarkParts
 		# Where the next house stands wall to wall nobody has a window.
 		if long < 2.6 or i != front and map.house_near((a + b) * 0.5 + middle + out * 1.4, index):
 			continue
-		_side(far, near, a, b, out, foot, floors, i == front, wood, trim, luck)
+		_side(far, far_boxes, near_boxes, a, b, out, foot, floors, i == front, wood, trim, luck)
 
 
 static func _roof(far: LandmarkParts, ring: PackedVector2Array, top: float, luck: RandomNumberGenerator, paint: Color) -> void:
@@ -148,7 +153,7 @@ static func _roof(far: LandmarkParts, ring: PackedVector2Array, top: float, luck
 
 
 ## One side of a house: windows in rows, and on the street a door and perhaps balconies.
-static func _side(far: LandmarkParts, near: LandmarkParts, a: Vector2, b: Vector2, out: Vector2, foot: float, floors: int, street: bool,
+static func _side(far: LandmarkParts, far_boxes: Boxes, near_boxes: Boxes, a: Vector2, b: Vector2, out: Vector2, foot: float, floors: int, street: bool,
 		wood: Color, trim: Color, luck: RandomNumberGenerator) -> void:
 	var long: float = a.distance_to(b)
 	var way: Vector2 = (b - a) / long
@@ -161,7 +166,7 @@ static func _side(far: LandmarkParts, near: LandmarkParts, a: Vector2, b: Vector
 		for level: int in floors:
 			var y: float = foot + STOREY * level
 			if level == 0 and n == door:
-				_door(far, near, at, way, out, foot, trim, turned)
+				_door(far, far_boxes, near_boxes, at, way, out, foot, trim, turned)
 				continue
 			var size := Vector2(1.0, 1.75) if level > 0 else Vector2(0.95, 1.35)
 			var sill: float = y + (0.75 if level > 0 else 1.05)
@@ -169,59 +174,59 @@ static func _side(far: LandmarkParts, near: LandmarkParts, a: Vector2, b: Vector
 			var front: Vector2 = at + out * 0.035
 			far.pane([LandmarkParts.up(front - side, sill), LandmarkParts.up(front + side, sill), LandmarkParts.up(front + side, sill + size.y), LandmarkParts.up(front - side, sill + size.y)], LandmarkParts.up(out, 0.0),
 					[Vector2(n * 2.0, level), Vector2(n * 2.0 + 1.0, level), Vector2(n * 2.0 + 1.0, level + 1.0), Vector2(n * 2.0, level + 1.0)], Color(0.035, 0.04, 0.045))
-			ParkMesh.box(near.stone, LandmarkParts.up(at + out * 0.08, sill - 0.07), Vector3(size.x + 0.3, 0.12, 0.24), trim, turned)
+			near_boxes.box(LandmarkParts.up(at + out * 0.08, sill - 0.07), Vector3(size.x + 0.3, 0.12, 0.24), trim, turned)
 			if arched and level > 0:
-				CityLandmarks._round_head(near, at + out * 0.03, way, out, sill + size.y - 0.25, size.x * 0.5 + 0.12, 0.75, trim)
-				CityLandmarks._round_head(near, at + out * 0.05, way, out, sill + size.y - 0.25, size.x * 0.5, 0.62, wood.darkened(0.3))
+				near_boxes.head(at + out * 0.03, way, out, sill + size.y - 0.25, size.x * 0.5 + 0.12, 0.75, trim)
+				near_boxes.head(at + out * 0.05, way, out, sill + size.y - 0.25, size.x * 0.5, 0.62, wood.darkened(0.3))
 			else:
-				ParkMesh.box(near.stone, LandmarkParts.up(at + out * 0.06, sill + size.y + 0.08), Vector3(size.x + 0.3, 0.14, 0.18), trim, turned)
+				near_boxes.box(LandmarkParts.up(at + out * 0.06, sill + size.y + 0.08), Vector3(size.x + 0.3, 0.14, 0.18), trim, turned)
 			if level == 0:
 				for k: int in 5:
-					ParkMesh.box(near.stone, LandmarkParts.up(at + way * (k - 2) * 0.19 + out * 0.07, sill + size.y * 0.5), Vector3(0.025, size.y, 0.025), SHUT, turned)
+					near_boxes.box(LandmarkParts.up(at + way * (k - 2) * 0.19 + out * 0.07, sill + size.y * 0.5), Vector3(0.025, size.y, 0.025), SHUT, turned)
 			else:
 				# Shutters: some lie back against the wall, some are pulled to.
 				var opens: float = luck.randf()
 				for hand: float in [1.0, -1.0]:
 					var leaf: Vector2 = at + way * hand * (size.x * (0.77 if opens < 0.6 else 0.25)) + out * 0.075
-					ParkMesh.box(near.stone, LandmarkParts.up(leaf, sill + size.y * 0.5), Vector3(size.x * 0.49, size.y, 0.045), wood, turned)
+					near_boxes.box(LandmarkParts.up(leaf, sill + size.y * 0.5), Vector3(size.x * 0.49, size.y, 0.045), wood, turned)
 					for k: int in 6:
-						ParkMesh.box(near.stone, LandmarkParts.up(leaf + out * 0.03, sill + size.y * (k + 0.5) / 6.0), Vector3(size.x * 0.38, 0.05, 0.03), wood.lightened(0.12), turned)
+						near_boxes.box(LandmarkParts.up(leaf + out * 0.03, sill + size.y * (k + 0.5) / 6.0), Vector3(size.x * 0.38, 0.05, 0.03), wood.lightened(0.12), turned)
 	if street and floors > 1 and long > 4.0:
 		var kind: float = luck.randf()
 		if kind < 0.45:
 			for level: int in range(1, floors):
-				_balcony(far, near, a + way * 0.25, b - way * 0.25, out, foot + STOREY * level, wood, turned, level == floors - 1)
+				_balcony(far, far_boxes, near_boxes, a + way * 0.25, b - way * 0.25, out, foot + STOREY * level, wood, turned, level == floors - 1)
 		elif kind < 0.7:
 			var at: Vector2 = a + way * long * (luck.randi() % many + 0.5) / many
-			_balcony(far, near, at - way * 1.15, at + way * 1.15, out, foot + STOREY, wood, turned, true)
+			_balcony(far, far_boxes, near_boxes, at - way * 1.15, at + way * 1.15, out, foot + STOREY, wood, turned, true)
 
 
 ## A gallery of wood before a storey: brackets under it, posts and crossed rails, and a roof with a fringe over the topmost.
-static func _balcony(far: LandmarkParts, near: LandmarkParts, a: Vector2, b: Vector2, out: Vector2, y: float, wood: Color, turned: Basis, last: bool) -> void:
+static func _balcony(far: LandmarkParts, far_boxes: Boxes, near_boxes: Boxes, a: Vector2, b: Vector2, out: Vector2, y: float, wood: Color, turned: Basis, last: bool) -> void:
 	const DEEP: float = 1.15
 	var long: float = a.distance_to(b)
 	var way: Vector2 = (b - a) / long
 	var middle: Vector2 = (a + b) * 0.5 + out * DEEP * 0.5
-	ParkMesh.box(far.stone, LandmarkParts.up(middle, y - 0.02), Vector3(long, 0.13, DEEP), wood.darkened(0.1), turned)
+	far_boxes.box(LandmarkParts.up(middle, y - 0.02), Vector3(long, 0.13, DEEP), wood.darkened(0.1), turned)
 	var bays: int = maxi(roundi(long / 1.6), 1)
 	for n: int in bays + 1:
 		var at: Vector2 = a + way * long * n / bays
 		var edge: Vector2 = at + out * (DEEP - 0.06)
-		ParkMesh.beam(near.stone, LandmarkParts.up(at + out * 0.03, y - 0.95), LandmarkParts.up(at + out * DEEP * 0.85, y - 0.1), 0.1, wood)
-		ParkMesh.beam(far.stone, LandmarkParts.up(edge, y), LandmarkParts.up(edge, y + 2.75), 0.09, wood)
+		near_boxes.beam(LandmarkParts.up(at + out * 0.03, y - 0.95), LandmarkParts.up(at + out * DEEP * 0.85, y - 0.1), 0.1, wood)
+		far_boxes.beam(LandmarkParts.up(edge, y), LandmarkParts.up(edge, y + 2.75), 0.09, wood)
 		if n == bays:
 			continue
 		var other: Vector2 = edge + way * long / bays
-		ParkMesh.beam(near.stone, LandmarkParts.up(edge, y + 0.18), LandmarkParts.up(other, y + 0.9), 0.045, wood)
-		ParkMesh.beam(near.stone, LandmarkParts.up(edge, y + 0.9), LandmarkParts.up(other, y + 0.18), 0.045, wood)
+		near_boxes.beam(LandmarkParts.up(edge, y + 0.18), LandmarkParts.up(other, y + 0.9), 0.045, wood)
+		near_boxes.beam(LandmarkParts.up(edge, y + 0.9), LandmarkParts.up(other, y + 0.18), 0.045, wood)
 		# Carved corners under the beam.
 		for hand: Array in [[edge, 1.0], [other, -1.0]]:
-			ParkMesh.beam(near.stone, LandmarkParts.up(hand[0], y + 2.3), LandmarkParts.up((hand[0] as Vector2) + way * 0.4 * float(hand[1]), y + 2.7), 0.06, wood)
+			near_boxes.beam(LandmarkParts.up(hand[0], y + 2.3), LandmarkParts.up((hand[0] as Vector2) + way * 0.4 * float(hand[1]), y + 2.7), 0.06, wood)
 	var rail: Vector2 = (a + b) * 0.5 + out * (DEEP - 0.06)
 	for high: float in [0.15, 0.95, 2.72]:
-		ParkMesh.box(far.stone, LandmarkParts.up(rail, y + high), Vector3(long, 0.08, 0.08), wood, turned)
+		far_boxes.box(LandmarkParts.up(rail, y + high), Vector3(long, 0.08, 0.08), wood, turned)
 	for end: Vector2 in [a, b]:
-		ParkMesh.beam(near.stone, LandmarkParts.up(end, y + 0.95), LandmarkParts.up(end + out * DEEP, y + 0.95), 0.07, wood)
+		near_boxes.beam(LandmarkParts.up(end, y + 0.95), LandmarkParts.up(end + out * DEEP, y + 0.95), 0.07, wood)
 	if last:
 		var lip: Vector2 = out * (DEEP + 0.35)
 		var sheet := Color(0.42, 0.27, 0.20)
@@ -229,19 +234,75 @@ static func _balcony(far: LandmarkParts, near: LandmarkParts, a: Vector2, b: Vec
 			ParkMesh.quad(far.stone, LandmarkParts.up(a + out * 0.02, y + 3.2 + 0.01 * side), LandmarkParts.up(b + out * 0.02, y + 3.2 + 0.01 * side), LandmarkParts.up(b + lip, y + 2.78 + 0.01 * side), LandmarkParts.up(a + lip, y + 2.78 + 0.01 * side), Vector3.UP * side, sheet if side > 0.0 else sheet.darkened(0.5))
 		for n: int in int(long / 0.32):
 			var at: Vector2 = a + way * (n + 0.5) * long / int(long / 0.32) + lip
-			ParkMesh.triangle(near.stone, LandmarkParts.up(at - way * 0.16, y + 2.79), LandmarkParts.up(at + way * 0.16, y + 2.79), LandmarkParts.up(at, y + 2.55), LandmarkParts.up(out, 0.0), wood)
+			near_boxes.box(LandmarkParts.up(at, y + 2.69), Vector3(0.21, 0.2, 0.025), wood, turned)
 
 
 ## Two heavy leaves with rows of brass studs and a carved post between them, in an arch, over a red step.
-static func _door(far: LandmarkParts, near: LandmarkParts, at: Vector2, way: Vector2, out: Vector2, foot: float, trim: Color, turned: Basis) -> void:
+static func _door(far: LandmarkParts, far_boxes: Boxes, near_boxes: Boxes, at: Vector2, way: Vector2, out: Vector2, foot: float, trim: Color, turned: Basis) -> void:
 	var wood := Color(0.17, 0.095, 0.055)
-	CityLandmarks._round_head(far, at + out * 0.03, way, out, foot, 1.02, 3.0, trim.darkened(0.15))
-	CityLandmarks._round_head(far, at + out * 0.05, way, out, foot, 0.84, 2.82, wood.darkened(0.25))
+	far_boxes.head(at + out * 0.03, way, out, foot, 1.02, 3.0, trim.darkened(0.15))
+	far_boxes.head(at + out * 0.05, way, out, foot, 0.84, 2.82, wood.darkened(0.25))
 	for hand: float in [1.0, -1.0]:
 		var leaf: Vector2 = at + way * hand * 0.40 + out * 0.08
-		ParkMesh.box(near.stone, LandmarkParts.up(leaf, foot + 1.02), Vector3(0.72, 2.0, 0.06), wood, turned)
+		near_boxes.box(LandmarkParts.up(leaf, foot + 1.02), Vector3(0.72, 2.0, 0.06), wood, turned)
 		for k: int in 12:
-			ParkMesh.box(near.stone, LandmarkParts.up(leaf + way * (k % 3 - 1) * 0.22 + out * 0.045, foot + 0.35 + 0.44 * (k / 3)), Vector3(0.05, 0.05, 0.05), Color(0.52, 0.40, 0.18), turned)
-	ParkMesh.box(near.stone, LandmarkParts.up(at + out * 0.11, foot + 1.05), Vector3(0.12, 2.1, 0.08), wood.lightened(0.1), turned)
-	ParkMesh.box(near.stone, LandmarkParts.up(at + out * 0.09, foot + 2.12), Vector3(1.66, 0.18, 0.1), wood.lightened(0.1), turned)
-	ParkMesh.box(far.stone, LandmarkParts.up(at + out * 0.2, foot - 0.05), Vector3(2.0, 0.26, 0.5), Color(0.46, 0.17, 0.13), turned)
+			near_boxes.box(LandmarkParts.up(leaf + way * (k % 3 - 1) * 0.22 + out * 0.045, foot + 0.35 + 0.44 * (k / 3)), Vector3(0.05, 0.05, 0.05), Color(0.52, 0.40, 0.18), turned)
+	near_boxes.box(LandmarkParts.up(at + out * 0.11, foot + 1.05), Vector3(0.12, 2.1, 0.08), wood.lightened(0.1), turned)
+	near_boxes.box(LandmarkParts.up(at + out * 0.09, foot + 2.12), Vector3(1.66, 0.18, 0.1), wood.lightened(0.1), turned)
+	far_boxes.box(LandmarkParts.up(at + out * 0.2, foot - 0.05), Vector3(2.0, 0.26, 0.5), Color(0.46, 0.17, 0.13), turned)
+
+
+## The same box again and again, and a few round-headed boards: hundreds of thousands of them, too many to draw one by one.
+class Boxes extends RefCounted:
+	static var _meshes: Dictionary = {} # Vector2(half, high) of a board, or Vector2.ZERO for the box -> Mesh
+
+	var _places: Dictionary = {} # the same -> PackedFloat32Array as MultiMesh.buffer wants it
+
+
+	func box(at: Vector3, size: Vector3, colour: Color, turned: Basis = Basis.IDENTITY) -> void:
+		_put(Vector2.ZERO, turned.x * size.x, turned.y * size.y, turned.z * size.z, at, colour)
+
+
+	func beam(from: Vector3, to: Vector3, thick: float, colour: Color) -> void:
+		var along: Vector3 = to - from
+		var z: Vector3 = along.normalized()
+		var x: Vector3 = (Vector3.UP if absf(z.y) < 0.99 else Vector3.RIGHT).cross(z).normalized()
+		_put(Vector2.ZERO, x * thick, z.cross(x) * thick, along, (from + to) * 0.5, colour)
+
+
+	func head(at: Vector2, way: Vector2, out: Vector2, foot: float, half: float, high: float, colour: Color) -> void:
+		var z := Vector3(out.x, 0.0, out.y)
+		_put(Vector2(half, high), Vector3.UP.cross(z), Vector3.UP, z, LandmarkParts.up(at, foot), colour)
+
+
+	func _put(what: Vector2, x: Vector3, y: Vector3, z: Vector3, at: Vector3, colour: Color) -> void:
+		if not _places.has(what):
+			_places[what] = PackedFloat32Array()
+		_places[what].append_array([x.x, y.x, z.x, at.x, x.y, y.y, z.y, at.y, x.z, y.z, z.z, at.z, colour.r, colour.g, colour.b, 1.0])
+
+
+	func shown(stuff: Material) -> Array[MultiMeshInstance3D]:
+		var result: Array[MultiMeshInstance3D] = []
+		for what: Vector2 in _places:
+			var many := MultiMesh.new()
+			many.transform_format = MultiMesh.TRANSFORM_3D
+			many.use_colors = true
+			many.mesh = _mesh(what)
+			many.instance_count = (_places[what] as PackedFloat32Array).size() / 16
+			many.buffer = _places[what]
+			var instance := MultiMeshInstance3D.new()
+			instance.multimesh = many
+			instance.material_override = stuff
+			result.append(instance)
+		return result
+
+
+	static func _mesh(what: Vector2) -> Mesh:
+		if not _meshes.has(what):
+			var parts := LandmarkParts.new()
+			if what == Vector2.ZERO:
+				ParkMesh.box(parts.stone, Vector3.ZERO, Vector3.ONE, Color.WHITE)
+			else:
+				CityLandmarks._round_head(parts, Vector2.ZERO, Vector2.RIGHT, Vector2.DOWN, 0.0, what.x, what.y, Color.WHITE)
+			_meshes[what] = parts.stone.commit()
+		return _meshes[what]
