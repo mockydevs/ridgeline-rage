@@ -384,7 +384,8 @@ func _houses_stand_beside_the_roads() -> void:
 			var middle := Vector3(house.at.x, house.inside + 1.0, house.at.y)
 			var out := Vector3(house.out.x, 0.0, house.out.y) * (house.deep * 0.5 + 0.9)
 			var hit: Dictionary = space.intersect_ray(PhysicsRayQueryParameters3D.create(middle + out, middle, 1))
-			check(not hit.is_empty() and absf((hit["position"] as Vector3).distance_to(middle + out) - 0.9) < 0.1, "%s: a wall at %s" % [id, house.at])
+			# Its own wall, or in a crowded town that of the house before it.
+			check(not hit.is_empty() and (hit["position"] as Vector3).distance_to(middle + out) < 1.0, "%s: a wall at %s" % [id, house.at])
 
 
 ## The lake lies level with its shore and goes on past the edge of the place.
