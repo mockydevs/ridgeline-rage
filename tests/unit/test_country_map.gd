@@ -93,7 +93,7 @@ func test_quick_road_or_scenic_road_to_naivasha() -> void:
 
 func test_every_leg_can_be_driven() -> void:
 	var dirt_ways: int = 0
-	for place: StringName in [&"mai_mahiu", &"mai_mahiu_town", &"longonot", &"naivasha", &"hells_gate", &"nairobi_park", &"salama_emali", &"kibwezi_tsavo", &"voi_taru", &"athi_river", &"salgaa", &"meru_nithi", &"ololokwe", &"iten", &"mombasa", &"ngong_hills", &"magadi", &"kericho", &"nakuru", &"thika_road", &"thika_karatina", &"nyeri_muranga"]:
+	for place: StringName in [&"mai_mahiu", &"mai_mahiu_town", &"longonot", &"naivasha", &"hells_gate", &"nairobi_park", &"salama_emali", &"kibwezi_tsavo", &"voi_taru", &"athi_river", &"salgaa", &"meru_nithi", &"ololokwe", &"iten", &"mombasa", &"ngong_hills", &"magadi", &"kericho", &"nakuru", &"thika_road", &"thika_karatina", &"nyeri_muranga", &"kerugoya_embu"]:
 		var map := RideMap.new(place)
 		tree.root.add_child(map.node)
 		var net: RoadNet = NavNet.for_map(map, null)
@@ -240,5 +240,5 @@ func test_two_roads_to_nyeri() -> void:
 	check(Journeys.plan(&"thika_road", &"nyeri_muranga") == [&"kenol_muranga"], "from Nairobi by Kenol")
 	check(Journeys.plan(&"nyeri_muranga", &"thika_road") == [&"muranga_south"], "to Nairobi by Kenol")
 	check(Journeys.plan(&"thika_karatina", &"nyeri_muranga") == [&"kiganjo_nyeri"], "from Karatina by Kiganjo")
-	check(Journeys.plan(&"meru_nithi", &"nyeri_muranga") == [&"nithi_south", &"kiganjo_nyeri"], "from Meru by Kiganjo")
+	check(Journeys.plan(&"meru_nithi", &"nyeri_muranga") == [&"nithi_south", &"kerugoya_north", &"kiganjo_nyeri"], "from Meru by Embu and Kiganjo")
 	check(Journeys.plan(&"thika_road", &"thika_karatina") == [&"superhighway_north"], "to Karatina on the superhighway")
