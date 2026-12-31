@@ -9,6 +9,10 @@ extends Node3D
 ## is dropped again.
 const BIG_REACH: float = 450.0
 const SMALL_REACH: float = 110.0
+## Beyond the big tiles there are only trees, each a card, up to here.
+const WOOD_REACH: float = 1500.0
+const WOOD_RAGGED: float = 450.0 ## m by which their far end is uneven
+const WOOD_LATER: float = 400.0 ## how much later they are made than what is as near
 const KEEP: float = 48.0
 ## The same around a bike, camera or none: what it can hit must be there.
 const BIKE_REACH: float = 110.0
@@ -26,7 +30,7 @@ const RAGGED: Array[float] = [0.0, 100.0, 40.0, 30.0, 60.0, 20.0, 10.0]
 
 var planting: MapPlanting
 var solids: PlantField
-var _tiles: Dictionary = {} # Vector3i(x, z, 1 big / 0 small) -> _Record
+var _tiles: Dictionary = {} # Vector3i(x, z, 2 wood / 1 big / 0 small) -> _Record
 var _waiting: Array[Vector3i] = [] ## wanted and not yet started, nearest last
 var _running: Array[_Record] = []
 var _crew: int = -1 ## the group of workers making tiles for a loading screen, -1 when there is none
@@ -190,7 +194,7 @@ func _physics_process(_delta: float) -> void:
 	var here: PackedVector3Array = _bike_positions()
 	for point: Vector3 in here:
 		# Only big tiles contain collision objects. Small vegetation streams visually.
-		for tile: Vector2i in _around(point, MUST_REACH, true):
+		for tile: Vector2i in _around(point, MUST_REACH, 1):
 			_need(Vector3i(tile.x, tile.y, 1))
 	solids.set_bikes(_bikes)
 
@@ -270,22 +274,28 @@ static func _distance(rect: Rect2, at: Vector2) -> float:
 	return at.distance_to(at.clamp(rect.position, rect.end))
 
 
-func _around(point: Vector3, reach: float, big: bool) -> Array[Vector2i]:
-	var size: int = MapPlanting.BIG_TILE if big else MapPlanting.SMALL_TILE
+func _around(point: Vector3, reach: float, sort: int) -> Array[Vector2i]:
+	var size: int = MapPlanting.TILES[sort]
 	var at: Vector2 = Vector2(point.x, point.z)
 	var found: Array[Vector2i] = []
 	for x: int in range(floori((at.x - reach) / size), floori((at.x + reach) / size) + 1):
 		for z: int in range(floori((at.y - reach) / size), floori((at.y + reach) / size) + 1):
 			var rect: Rect2 = Rect2(x * size, z * size, size, size)
-			if _distance(rect, at) <= reach and planting.covers(rect.get_center()):
+			if _distance(rect, at) <= reach and (planting.covers(rect.get_center()) or sort == 2 and _reaches_in(rect)):
 				found.append(Vector2i(x, z))
 	return found
+
+
+## Whether any corner of a tile lies on the map: a wide one may, with its middle beyond the edge.
+func _reaches_in(rect: Rect2) -> bool:
+	return planting.covers(rect.position) or planting.covers(rect.end) or planting.covers(Vector2(rect.position.x, rect.end.y)) \
+			or planting.covers(Vector2(rect.end.x, rect.position.y))
 
 
 func _record(key: Vector3i) -> _Record:
 	var record: _Record = _Record.new()
 	record.key = key
-	var size: int = MapPlanting.BIG_TILE if key.z == 1 else MapPlanting.SMALL_TILE
+	var size: int = MapPlanting.TILES[key.z]
 	record.rect = Rect2(key.x * size, key.y * size, size, size)
 	_tiles[key] = record
 	return record
@@ -298,30 +308,30 @@ func _plan() -> void:
 	var wanted: Dictionary = {} # key -> how soon, smaller first
 	var kept: Dictionary = {}
 	var points: Array[Vector3] = []
-	var reaches: Array[Vector2] = [] # big, small
+	var reaches: Array[Vector3] = [] # small, big, wood
 	if _has_eye:
 		var lead: Vector3 = (_velocity * LEAD).limit_length(80.0)
 		points.append(_eye)
-		reaches.append(Vector2(_big_reach, SMALL_REACH))
+		reaches.append(Vector3(SMALL_REACH, _big_reach, WOOD_REACH))
 		points.append(_eye + lead)
-		reaches.append(Vector2(_big_reach, SMALL_REACH))
+		reaches.append(Vector3(SMALL_REACH, _big_reach, -1.0)) # the far trees have time
 	for bike: Vector3 in _bike_positions():
 		points.append(bike)
-		reaches.append(Vector2(BIKE_REACH, -1.0 if not _has_eye else SMALL_REACH * 0.5))
+		reaches.append(Vector3(-1.0 if not _has_eye else SMALL_REACH * 0.5, BIKE_REACH, -1.0))
 	for n: int in points.size():
 		var at: Vector2 = Vector2(points[n].x, points[n].z)
-		for big: int in 2:
-			var reach: float = reaches[n].x if big == 1 else reaches[n].y
+		for sort: int in 3:
+			var reach: float = reaches[n][sort]
 			if reach < 0.0:
 				continue
-			for tile: Vector2i in _around(points[n], reach + KEEP, big == 1):
-				var key: Vector3i = Vector3i(tile.x, tile.y, big)
-				var size: int = MapPlanting.BIG_TILE if big == 1 else MapPlanting.SMALL_TILE
+			for tile: Vector2i in _around(points[n], reach + KEEP, sort):
+				var key: Vector3i = Vector3i(tile.x, tile.y, sort)
+				var size: int = MapPlanting.TILES[sort]
 				var distance: float = _distance(Rect2(tile * size, Vector2(size, size)), at)
 				kept[key] = true
 				if distance <= reach:
 					# Near low growth matters before far bush.
-					var urgency: float = distance if big == 0 else distance * 0.6
+					var urgency: float = [distance, distance * 0.6, distance + WOOD_LATER][sort]
 					wanted[key] = minf(wanted.get(key, INF), urgency)
 	_waiting.clear()
 	for key: Vector3i in wanted:
@@ -501,7 +511,8 @@ func _add_cards(record: _Record, group: int, buffer: PackedFloat32Array, bounds:
 		return
 	var ranges: Array = MapPlanting.RANGES[group]
 	var mesh: ArrayMesh = PlantLibrary.ranged_mesh(PlantLibrary.card_mesh(),
-			Vector3(ranges[1], ranges[2], RAGGED[group]))
+			Vector3(ranges[1], ranges[2], RAGGED[group])) if record.key.z != 2 else PlantLibrary.ranged_mesh(PlantLibrary.card_mesh(),
+			Vector3(ranges[2], WOOD_REACH, WOOD_RAGGED), RAGGED[group])
 	mesh.custom_aabb = AABB()
 	record.drawn.append(_draw(mesh, buffer, bounds, false))
 
