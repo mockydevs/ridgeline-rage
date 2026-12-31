@@ -5,13 +5,43 @@ extends TestCase
 func _places() -> Array[StringName]:
 	var found: Array[StringName] = []
 	for id: String in DirAccess.get_directories_at(RegionMap.PLACES):
-		if _info(id).has("rail"):
+		if _info(id).has("rail") and not _info(id)["rail"][0].get("old", false):
 			found.append(StringName(id))
 	return found
 
 
 func _info(id: String) -> Dictionary:
 	return JSON.parse_string(FileAccess.get_file_as_string(RegionMap.PLACES.path_join(id).path_join("map_data/map.json")))
+
+
+## The metre gauge line of Eldoret lies on the ground, flush with every road that crosses it, and nothing runs on it.
+func test_the_old_line_crosses_roads_on_the_level() -> void:
+	var map := RegionMap.new(&"eldoret")
+	tree.root.add_child(map)
+	check(map.rail().size() > 10, "the line and the tracks of its yard")
+	var squares: Dictionary = {}
+	for road: Dictionary in map.roads():
+		for p: Array in road["points"]:
+			squares[Vector2i(floori(p[0] / 4.0), floori(p[1] / 4.0))] = true
+	var long: float = 0.0
+	var crossings: int = 0
+	for about: Dictionary in map.rail():
+		var points: Array = about["points"]
+		for n: int in points.size():
+			var at := Vector3(points[n][0], points[n][1], points[n][2])
+			var over: float = at.y - map.height_at(at)
+			check_between(over, -0.25, 1.6, "rails over the ground at %.0f, %.0f" % [at.x, at.z])
+			if squares.has(Vector2i(floori(at.x / 4.0), floori(at.z / 4.0))):
+				crossings += 1
+				check_between(over, -0.25, 0.3, "flush with the road at %.0f, %.0f" % [at.x, at.z])
+			if n > 0:
+				long += at.distance_to(Vector3(points[n - 1][0], points[n - 1][1], points[n - 1][2]))
+	print("     %.1f km of track, %d crossings" % [long / 1000.0, crossings])
+	check(long > 8000.0 and crossings > 5, "it is there, and is crossed")
+	for made: Node in map.get_children():
+		if made is Railway:
+			check(made.trains == null, "no trains")
+	map.free()
 
 
 func test_a_lorry_fits_under_every_bridge_and_no_road_runs_into_a_bank() -> void:

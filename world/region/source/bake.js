@@ -251,9 +251,21 @@ for (const half of [...new Set(roads.map(r => r.spec.half))].sort((a, b) => a - 
 		if (d <= half + 0.5) setGround(i, spec.tar ? TARMAC : MURRAM, spec.tar ? TARMAC : HARD, spec.tar ? 0 : 0.4);
 	}
 }
+// Lanes that are mapped side by side leave strips a metre or two wide between them, each with its shoulder of earth:
+// what has tarmac close by on both sides is tarmac too.
+const seams = [];
+for (let z = 5; z < D - 5; z++) for (let x = 5; x < W - 5; x++) {
+	const i = z * W + x;
+	if (tarEdge[i] < -1 || tarEdge[i] > 1.6) continue;
+	const tar = (dx, dz) => { for (let n = 1; n <= 4; n++) if (tarEdge[i + dz * n * W + dx * n] < -1) return true; return false; };
+	if (tar(1, 0) && tar(-1, 0) || tar(0, 1) && tar(0, -1) || tar(1, 1) && tar(-1, -1) || tar(1, -1) && tar(-1, 1)) seams.push(i);
+}
+for (const i of seams) { tarEdge[i] = -1.2; setGround(i, TARMAC, TARMAC, 0); }
+log(`${seams.length} m2 of tarmac between lanes`);
 log(`${roads.length} roads, ${streams.length} streams`);
 
 // --- the trail ---
+const T = place.trail;
 // Only a line that is searched for needs the grid: it takes minutes where there are many houses.
 const grid = place.trail.on_roads && !(place.shortcuts || []).length ? null : buildGrid(geo, size, place.trail.clear);
 // The shortest way by road through some points, as [x, z] every 4 m.
@@ -266,7 +278,7 @@ function along(through) {
 	for (const w of geo.ways) if (ROADS[w.road] && !ROADS[w.road].paint) for (let i = 0; i + 1 < w.points.length; i++) {
 		const [a, b] = [w.points[i], w.points[i + 1]];
 		if (!inside(a[0], a[1]) || !inside(b[0], b[1]) || !about(a) || !about(b)) continue;
-		const n = node(a), m = node(b), d = Math.hypot(a[0] - b[0], a[1] - b[1]);
+		const n = node(a), m = node(b), d = Math.hypot(a[0] - b[0], a[1] - b[1]) * (T.on_roads === 'earth' && ROADS[w.road].tar ? 12 : 1); // "earth": tarmac only where nothing else leads there
 		n.to.push([m, d]); m.to.push([n, d]);
 	}
 	const all = [...nodes.values()], near = p => all.reduce((a, b) => Math.hypot(a.at[0] - p[0], a.at[1] - p[1]) < Math.hypot(b.at[0] - p[0], b.at[1] - p[1]) ? a : b);
@@ -289,7 +301,6 @@ function along(through) {
 }
 const roadAt = (x, z) => { const v = onRoad[postAt(x, z)]; return Number.isNaN(v) ? null : v; };
 const before = height.slice(), groundAt = (x, z) => sample(before, x, z);
-const T = place.trail;
 // Where nobody may leave the tracks the line follows them.
 const line = T.on_roads ? along(T.through) : meander(route(grid, T.through, T.steep), seed + 30, T.meander ?? 6, []);
 const main = design(line, groundAt, roadAt, { half: T.half, seed: seed + 31, maxDown: T.down, maxUp: T.up });
@@ -322,7 +333,8 @@ if (shortcuts.length) carve(shortcuts);
 carve([main]);
 
 // --- the railway: banks and cuttings are part of the ground, its bridges are put up in the game ---
-const rail = geo.ways.filter(w => w.railway).map(w => {
+// "old_railway": true lays the metre gauge line of the place, with the tracks of its yards.
+const rail = geo.ways.filter(w => w.railway || place.old_railway && w.rail === 'rail').flatMap(w => {
 	const squares = new Map(), SQUARE = 32, key = (x, z) => Math.floor(x / SQUARE) + ',' + Math.floor(z / SQUARE);
 	const add = (p, half) => { const k = key(p.x, p.z); if (!squares.has(k)) squares.set(k, []); squares.get(k).push([p.x, p.z, p.y, half]); };
 	for (const r of roads) if (r.spec.kind) for (const p of r.points) add(p, r.spec.half);
@@ -331,21 +343,23 @@ const rail = geo.ways.filter(w => w.railway).map(w => {
 	const over = (x, z, reach) => around(x, z).reduce((h, p) => Math.hypot(p[0] - x, p[1] - z) - p[3] < reach ? Math.max(h ?? -Infinity, p[2]) : h, null);
 	const room = (x, z) => around(x, z).reduce((d, p) => Math.min(d, Math.hypot(p[0] - x, p[1] - z) - p[3]), 99);
 	const ground = (x, z) => inside(x, z) ? sample(height, x, z) : geo.elevation(x, z);
-	return railway.profile(w.points, ground, over, room, inside);
+	return w.railway ? railway.profile(w.points, ground, over, room, inside) : railway.old(w.points, ground, over, inside);
 });
-for (const { points, bridges } of rail) {
+const paved = new Uint8Array(W * D); // where an old line runs through a road, that keeps its surface
+if (rail.some(r => r.old)) for (let i = 0; i < W * D; i++) paved[i] = Math.min(tarEdge[i], dirtEdge[i]) < 0.6 ? 1 : 0;
+for (const { points, bridges, old, low } of rail) {
 	const raised = i => bridges.some(([a, b]) => i >= a && i < b), RAILS = 0.55; // m from the bed up to the top of the rails
-	const legs = points.slice(1).map((p, i) => ({ points: [points[i], p].map(q => ({ x: q[0], y: q[1] - RAILS, z: q[2] })), raised: raised(i) }));
+	const legs = points.slice(1).map((p, i) => ({ points: [points[i], p].map((q, k) => ({ x: q[0], y: q[1] - (old ? low[i + k] : RAILS), z: q[2] })), raised: raised(i) }));
 	const near = corridor(legs, 30);
 	for (const i of near.touched) {
 		const d = near.dist[i], { line: leg, a, b, t } = near.at(i);
-		clearOf[i] = Math.min(clearOf[i], d - (leg.raised ? 6 : 10));
-		if (leg.raised) continue;
+		clearOf[i] = Math.min(clearOf[i], d - (old ? 3 : leg.raised ? 6 : 10));
+		if (leg.raised || paved[i]) continue;
 		height[i] = bench(height[i], lerp(a.y, b.y, t), d, railway.HALF, 1.0, 0.65);
 		dirtEdge[i] = Math.min(dirtEdge[i], d - railway.HALF);
 		if (d <= railway.HALF + 0.3) setGround(i, GRAVEL, GRAVEL, 0);
 	}
-	log(`railway ${((points.length - 1) * railway.STEP / 1000).toFixed(1)} km, ${bridges.length} bridges, ${Math.round(bridges.reduce((s, [a, b]) => s + b - a, 0) * railway.STEP)} m of them`);
+	if (!old) log(`railway ${((points.length - 1) * railway.STEP / 1000).toFixed(1)} km, ${bridges.length} bridges, ${Math.round(bridges.reduce((s, [a, b]) => s + b - a, 0) * railway.STEP)} m of them`);
 }
 
 // --- houses: the real footprints as rectangles, their fronts to the road ---
@@ -354,9 +368,9 @@ const houses = [];
 if (place.houses) {
 	const STEEP = 6; // m of ground from the lowest to the highest under a house: nobody builds one over more
 	const H = place.houses, streets = corridor(roads.filter(r => r.spec.kind), 45), taken = new Uint8Array(W * D);
-	// "fill": { from, to: z between which it holds, share of the plots built on, tall: most floors on tarmac }, or several of them.
+	// "fill": { from, to: z between which it holds, west, east: the same for x where it is not the whole width, share of the plots built on, tall: most floors on tarmac, close: m from the road where they stand wall to wall }, or several of them.
 	// Where nobody has drawn the houses of a town, some stand along its streets.
-	const more = [], F = H.fill && [H.fill].flat(), filled = z => F && F.find(f => z > f.from && z < f.to), left = { road: 0, tarmac: 0, water: 0, house: 0, steep: 0 };
+	const more = [], F = H.fill && [H.fill].flat(), filled = (x, z) => F && F.find(f => z > f.from && z < f.to && x > (f.west ?? -Infinity) && x < (f.east ?? Infinity)), left = { road: 0, tarmac: 0, water: 0, house: 0, steep: 0 };
 	// "near": metres from the highway beyond which no house stands, where a city has far too many to draw.
 	const highway = H.near ? corridor(roads.filter(r => r.spec === ROADS.trunk).map(r => ({ points: r.points.filter((p, i) => i % 10 === 0 || i === r.points.length - 1) })), H.near) : null; // every 30 m will do for so far
 	if (F) roads.forEach((r, n) => {
@@ -365,11 +379,11 @@ if (place.houses) {
 			const pick = m => hash(n * 2 + (side + 1) / 2, k, seed + 70 + m), long = 7 + 11 * pick(0) ** 1.5 + (r.spec.tar ? 5 : 0), deep = 7 + 6 * pick(1);
 			const i = Math.round((s + long / 2) / 3), a = r.points[i - 1], b = r.points[i + 1];
 			if (!a || !b) break;
-			s += long + 1.5 + 9 * pick(2) ** 2;
 			const l = Math.hypot(b.x - a.x, b.z - a.z);
-			const town = filled(a.z);
+			const town = filled(a.x, a.z);
+			s += long + 1.5 + (town && town.close ? 2.5 : 9) * pick(2) ** 2;
 			if (l < 1 || !town || pick(3) > (town.share ?? 0.8)) continue;
-			const ux = (b.x - a.x) / l, uz = (b.z - a.z) / l, off = side * (r.spec.half + (r.spec.tar ? 6 : 3.5) + 2 * pick(4) + deep / 2), x = r.points[i].x - uz * off, z = r.points[i].z + ux * off;
+			const ux = (b.x - a.x) / l, uz = (b.z - a.z) / l, off = side * (r.spec.half + (town.close ?? (r.spec.tar ? 6 : 3.5)) + (town.close ? 0.5 : 2) * pick(4) + deep / 2), x = r.points[i].x - uz * off, z = r.points[i].z + ux * off;
 			more.push({ building: true, points: [[-1, -1], [1, -1], [1, 1], [-1, 1], [-1, -1]].map(([p, q]) => [x + ux * p * long / 2 - uz * q * deep / 2, z + uz * p * long / 2 + ux * q * deep / 2]) });
 		}
 	});
@@ -423,7 +437,7 @@ if (place.houses) {
 		for (let out = 1; out < 22; out += 2) tar = Math.min(tar, tarEdge[postAt(x + nx * (back / 2 + out), z + nz * (back / 2 + out))]);
 		// "flats": { share of the bigger houses that are blocks of flats, tall: their most floors }.
 		const flat = H.flats && face > 9 && back > 8 && face < 45 && hash(Math.round(x), Math.round(z), seed + 81) < H.flats.share;
-		const floors = flat ? 3 + Math.floor(hash(Math.round(x), Math.round(z), seed + 82) * (H.flats.tall - 2)) : face > 9 && back > 7 && roll > (tar < 9 ? 0.45 : 0.86) ? (tar < 9 && filled(z) ? 2 + Math.floor(hash(Math.round(x), Math.round(z), seed + 80) ** 2 * ((filled(z).tall ?? 2) - 1)) : 2) : 1;
+		const floors = flat ? 3 + Math.floor(hash(Math.round(x), Math.round(z), seed + 82) * (H.flats.tall - 2)) : face > 9 && back > 7 && roll > (tar < 9 ? 0.45 : 0.86) ? (tar < 9 && filled(x, z) ? 2 + Math.floor(hash(Math.round(x), Math.round(z), seed + 80) ** 2 * ((filled(x, z).tall ?? 2) - 1)) : 2) : 1;
 		houses.push([r2(x), r2(z), Math.round(Math.atan2(nx, nz) * 1000) / 1000, r2(face), r2(back), floors, shop && (tar < 9 || roll > 0.6) ? 1 : 0]);
 	}
 	// The yard round a house is swept: bare earth, nothing grows against the wall.
@@ -437,6 +451,15 @@ if (place.houses) {
 			if (d < 3) cover[i * 4] = 0;
 			if (clearOf[i] > 1 && d < 2 + 2.5 * noise(a / 5, b / 5, seed + 61)) setGround(i, DUST, soilB === HARD ? GRAVEL : soilB, 0.25 + 0.3 * noise(a / 7, b / 7, seed + 62));
 		}
+	}
+	// "town" of the ground: [[x, z, r]], where so many people walk that only corners stay green.
+	for (const [tx, tz, r] of place.ground.town || []) for (let b = row(tz - r); b <= row(tz + r); b++) for (let a = col(tx - r); a <= col(tx + r); a++) {
+		const wx = a - HX, wz = b - HZ, i = b * W + a, trodden = 1 - smooth(0.7, 1, Math.hypot(wx - tx, wz - tz) / r);
+		if (trodden <= 0 || shore[i] < 6 || slope[i] > 0.5 || beds.dist[i] < 14) continue;
+		if (0.5 + 1.1 * fbm(wx / 22, wz / 22, seed + 90) > 0.86 * trodden) continue;
+		yard[i] = Math.min(yard[i], -0.3);
+		cover[i * 4] = 0;
+		if (clearOf[i] > 1) setGround(i, HARD, noise(wx / 9, wz / 9, seed + 91) > 0.1 ? DUST : GRAVEL, 0.2 + 0.45 * Math.abs(noise(wx / 6, wz / 6, seed + 92)));
 	}
 	log(`${houses.length} houses, ${more.length} plots along the streets; left out for ${JSON.stringify(left)}`);
 }
@@ -547,7 +570,7 @@ fs.writeFileSync(path.join(OUT, 'map.json'), JSON.stringify({
 	zones, trail, shortcuts: shortcuts.map((t, n) => ({ from: cuts[n][0], to: cuts[n][1], points: path3(t) })),
 	jumps: extras.jumps.map(j => ({ s: lengthTo(trail, j.s), height: j.height })), dips: extras.dips.map(s => lengthTo(trail, s)),
 	...(ponds.length ? { ponds: ponds.map(p => ({ level: p.level, ...(p.lake ? { lake: true } : {}), points: p.points.map(q => [r2(q.x), r2(q.z)]) })) } : {}),
-	...(rail.length ? { rail: rail.map(({ points, bridges }) => ({ points: points.map(p => p.map(r2)), bridges })) } : {}),
+	...(rail.length ? { rail: rail.map(({ points, bridges, old }) => ({ ...(old ? { old } : {}), points: points.map(p => p.map(r2)), bridges })) } : {}),
 	roads: whole, buildings: houses.length ? [] : geo.ways.filter(w => w.building).map(middle).filter(p => inside(p[0], p[1])),
 	...(houses.length ? { houses } : {}),
 }) + '\n');

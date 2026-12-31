@@ -26,6 +26,9 @@ const CLOSE: float = 0.02 ## m of ground allowed to stand off a piece before it 
 const FINEST: int = 3 ## quarterings at most
 const CHUNK: float = 160.0 ## m of road to one mesh
 const SEEN_TO: float = 650.0 ## m
+const LINE_IN: float = 0.4 ## m that an edge line lies within the tarmac of another main road before it is left out
+const DUST_OUT: float = 1.7 ## m beyond that tarmac within which no dust gathers: the strip between two carriageways
+const CELL: float = 16.0
 const MOUTH: float = 9.0 ## m either side of a side road's middle where the edge line is broken
 
 const SHADER: String = """
@@ -70,7 +73,12 @@ void fragment() {
 		white_paint = 1.0;
 	} else {
 		float lanes = step(0.5, COLOR.a);
-		float middle = band(x, 0.0, 0.065, soft) * lanes;
+		// What another main road takes away here: the dust left and right, the edge lines, the middle.
+		int gone = int(round(COLOR.b * 64.0));
+		float dust_here = float((gone & (x < 0.0 ? 1 : 2)) == 0);
+		float edge_here = float((gone & (x < 0.0 ? 4 : 8)) == 0);
+		float middle_here = float((gone & 16) == 0);
+		float middle = band(x, 0.0, 0.065, soft) * lanes * middle_here;
 		float dash = step(fract(s / 9.0), 1.0 / 3.0);
 		yellow_paint = middle * solid;
 		white_paint = middle * (1.0 - solid) * dash * (1.0 - new_paint);
@@ -81,6 +89,7 @@ void fragment() {
 		float ticks = step(fract(s / 2.0), 0.5);
 		float edge = band(x, -3.85, 0.06, soft) * mix(1.0, ticks, left_open)
 				+ band(x, 3.85, 0.06, soft) * mix(1.0, ticks, right_open);
+		edge *= edge_here;
 		yellow_paint = max(yellow_paint, edge * lanes * (1.0 - new_paint));
 		white_paint = max(white_paint, edge * lanes * new_paint);
 		// Tyres polish and darken two tracks in each lane, with a drip of oil between them.
@@ -90,7 +99,7 @@ void fragment() {
 		alpha = (track + oil) * lanes;
 		colour = vec3(0.010, 0.009, 0.008);
 		// Dust and grit blown and dragged in over the broken edge.
-		float dusty = smoothstep(3.55, 4.55, abs(x) + (patch_ - 0.5) * 1.3 + (speck - 0.5) * 0.7);
+		float dusty = smoothstep(3.55, 4.55, abs(x) + (patch_ - 0.5) * 1.3 + (speck - 0.5) * 0.7) * dust_here;
 		float fade = 1.0 - smoothstep(4.35, 4.6, abs(x));
 		float dust = dusty * fade * 0.8 * lanes;
 		colour = mix(colour, vec3(0.30, 0.185, 0.105) * (0.8 + 0.5 * speck), dust / max(dust + alpha, 0.001));
@@ -222,6 +231,7 @@ static func build(roads: Array, height: Callable) -> Node3D:
 ## All the paint, as [name, Strips]: can be done on another core. net and judged: made of the same roads.
 static func gather(roads: Array, height: Callable, net: RoadNet, judged: Dictionary) -> Array:
 	var mouths: Array[Dictionary] = _mouths(net)
+	var main_roads: Dictionary = _main_roads(roads, judged)
 	var work: Array[Callable] = []
 	var n: int = 0
 	for road: int in judged:
@@ -231,13 +241,62 @@ static func gather(roads: Array, height: Callable, net: RoadNet, judged: Diction
 					WideRoad.gather(paint, str(n), roads[road], judged[road]["line"], _beside(mouths, judged[road]["line"]), height, side)))
 		else:
 			work.append(_apart.bind(func(paint: Array) -> void:
-				_ribbon(paint, "Road%d" % n, judged[road]["line"], judged[road], _beside(mouths, judged[road]["line"]), height)))
+				_ribbon(paint, "Road%d" % n, judged[road]["line"], judged[road], _beside(mouths, judged[road]["line"]), height, main_roads, road)))
 		n += 1
 	work.append(_apart.bind(func(paint: Array) -> void: _bars(paint, mouths, height)))
 	var all: Array = []
 	for some: Array in Workers.reckoned(work):
 		all.append_array(some)
 	return all
+
+
+## The middles of the main roads by squares of the map: cell -> Array of [from, to, road, first or last of it].
+static func _main_roads(roads: Array, judged: Dictionary) -> Dictionary:
+	var cells: Dictionary = {}
+	for road: int in judged:
+		if WideRoad.is_wide(roads[road]):
+			continue
+		var line: PackedVector2Array = _even(judged[road]["line"], SAMPLE)
+		for i: int in line.size() - 1:
+			var box := Rect2(line[i], Vector2.ZERO).expand(line[i + 1]).grow(HALF_WIDTH + DUST_OUT)
+			var piece: Array = [line[i], line[i + 1], road, i == 0, i == line.size() - 2]
+			for z: int in range(floori(box.position.y / CELL), floori(box.end.y / CELL) + 1):
+				for x: int in range(floori(box.position.x / CELL), floori(box.end.x / CELL) + 1):
+					cells.get_or_add(Vector2i(x, z), []).append(piece)
+	return cells
+
+
+## How far it is from the middle of the nearest main road but this one. Where that one only ends beside the place, it is
+## the same way going on, and does not count.
+static func _to_another(main_roads: Dictionary, road: int, at: Vector2) -> float:
+	var least: float = INF
+	for piece: Array in main_roads.get(Vector2i((at / CELL).floor()), []):
+		if piece[2] == road:
+			continue
+		var from: Vector2 = piece[0]
+		var way: Vector2 = (piece[1] as Vector2) - from
+		var t: float = (at - from).dot(way) / maxf(way.length_squared(), 0.0001)
+		if piece[3] and t < 0.0 or piece[4] and t > 1.0:
+			continue
+		least = minf(least, at.distance_to(from + way * clampf(t, 0.0, 1.0)))
+	return least
+
+
+## What is not painted here for another main road, for the shader: 1 and 2 the dust on the left and right, 4 and 8 the
+## edge lines, 16 the middle.
+static func _gone(section: Array, main_roads: Dictionary, road: int) -> int:
+	var gone: int = 0
+	var middle: Vector2 = section[0]
+	var right: Vector2 = section[1]
+	for side: int in 2:
+		var out: Vector2 = right * (1.0 if side == 1 else -1.0)
+		if _to_another(main_roads, road, middle + out * HALF_WIDTH) < HALF_WIDTH + DUST_OUT:
+			gone |= 1 << side
+		if _to_another(main_roads, road, middle + out * 3.85) < HALF_WIDTH - LINE_IN:
+			gone |= 4 << side
+	if _to_another(main_roads, road, middle) < HALF_WIDTH - LINE_IN:
+		gone |= 16
+	return gone
 
 
 static func _apart(fill: Callable) -> Array:
@@ -319,7 +378,7 @@ static func _mouths(net: RoadNet) -> Array[Dictionary]:
 
 
 static func _ribbon(paint: Array, label: String, line: PackedVector2Array, judged: Dictionary,
-		mouths: Array[Dictionary], height: Callable) -> void:
+		mouths: Array[Dictionary], height: Callable, main_roads: Dictionary = {}, road: int = -1) -> void:
 	var even: PackedVector2Array = _even(line, STEP)
 	var at: PackedFloat32Array = judged["at"]
 	var solid: PackedByteArray = judged["solid"]
@@ -340,8 +399,8 @@ static func _ribbon(paint: Array, label: String, line: PackedVector2Array, judge
 		var section: Array = sections[n]
 		var here: float = section[2]
 		var index: int = clampi(at.bsearch(here), 0, at.size() - 1)
-		# Read by the shader: unbroken or not, which edge line is open, not a bar, lane paint.
-		var colour := Color(solid[index], _open_side(section, mouths), 0.0, 1.0)
+		# Read by the shader: unbroken or not, which edge line is open, not a bar but what is left out, lane paint.
+		var colour := Color(solid[index], _open_side(section, mouths), _gone(section, main_roads, road) / 64.0, 1.0)
 		var row: Array[Vector3] = []
 		for k: int in ACROSS + 1:
 			var across: float = lerpf(-HALF_WIDTH, HALF_WIDTH, float(k) / ACROSS)

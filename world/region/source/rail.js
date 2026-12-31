@@ -81,4 +81,25 @@ function profile(line, ground, over, room, inside) {
 	};
 }
 
-module.exports = { alignment, profile, GAUGE, HALF, STEP };
+// The old metre gauge line, one real track after another: it lies on the ground as it finds it, and runs level
+// through every road it meets, the rails sunk into it. low: how far the bed is under the rails there, in m.
+function old(points, ground, over, inside) {
+	const line = even(points);
+	if (far(line[line.length - 1], points[points.length - 1]) > 1) line.push(points[points.length - 1]);
+	const crossed = line.map(p => over(p[0], p[1], 2)), y = blur(line.map(p => ground(p[0], p[1])), 4).map(v => v + 0.3);
+	const EASE = 5, runs = [];
+	const level = y.map((v, i) => {
+		let near = EASE, at = null;
+		for (let k = -EASE + 1; k < EASE; k++) if (crossed[i + k] != null && Math.abs(k) < near) { near = Math.abs(k); at = crossed[i + k] + 0.02; }
+		return { y: at === null ? v : lerp(at, v, near / EASE), low: 0.05 + 0.5 * near / EASE };
+	});
+	// Only what lies inside the place, in as many pieces as that makes.
+	line.forEach((p, i) => {
+		if (!inside(p[0], p[1])) return;
+		if (!i || !inside(line[i - 1][0], line[i - 1][1])) runs.push([]);
+		runs[runs.length - 1].push({ point: [p[0], level[i].y, p[1]], low: level[i].low });
+	});
+	return runs.filter(run => run.length > 2).map(run => ({ old: true, points: run.map(r => r.point), low: run.map(r => r.low), bridges: [] }));
+}
+
+module.exports = { alignment, profile, old, GAUGE, HALF, STEP };
