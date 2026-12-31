@@ -1,0 +1,26 @@
+{
+	"title": "Mombasa city centre",
+	"centre": [-4.0610, 39.6715],
+	"zero": 0,
+	"size": 1900,
+	"land": 2304,
+	"lake": [1120, -300],
+	"seed": 1593,
+	"osm": "mombasa.json",
+	"narrowest": 3,
+	"core": {"within": 700, "floors": [3, 7]},
+	"open": [[-604, 64, 26]],
+	"fill": [
+		{"around": [850, -120, 330], "wide": [7, 11], "deep": [9, 13], "row": 7, "gap": 3, "back": 0.6, "homes": 0.45},
+		{"around": [-100, 0, 720], "wide": [11, 20], "deep": [12, 18], "row": 4, "gap": 5, "back": 1},
+		{"wide": [10, 15], "deep": [9, 13], "row": 1, "gap": 9, "back": 4, "homes": 0.8}
+	],
+	"start": {"at": [-700, 60], "towards": [-604, 60]},
+	"look": {
+		"sky": {"top": [0.16, 0.38, 0.74], "horizon": [0.76, 0.83, 0.88]},
+		"haze": {"colour": [0.70, 0.78, 0.82], "begin": 300, "end": 9000},
+		"sun": {"towards": [0.45, -0.80, 0.30], "colour": [1.0, 0.95, 0.85], "energy": 2.0}
+	},
+	"tusks": [[-604, 53.8], [-604, 66.0]],
+	"landmarks": []
+}

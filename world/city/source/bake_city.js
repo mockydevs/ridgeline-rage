@@ -181,7 +181,7 @@ for (const s of single) for (let i = 1; i < s.line.length; i++) {
 // What a building is, from its tags where they say it, else from its size and where it stands.
 const lead = streets.filter(s => /trunk|primary|secondary/.test(s.kind));
 const near = (p, list) => list.reduce((m, s) => { for (let i = 1; i < s.line.length; i++) m = Math.min(m, toSegment(p, s.line[i - 1], s.line[i])); return m; }, Infinity);
-const made = buildings.map(b => {
+const asMade = b => {
 	const t = b.tags, luck = hash(b.id % 100003, 7, place.seed), main = near(b.at, lead) - Math.sqrt(b.size) / 2, any = near(b.at, streets) - Math.sqrt(b.size) / 2;
 	let kind = /school|college|university|hospital|church|mosque|temple|place_of_worship|townhall|police|courthouse|library/.test([t.amenity, t.building].join()) ? 'public'
 		: t.amenity === 'marketplace' ? 'market' : /warehouse|industrial|shed|hangar/.test(t.building) ? 'godown'
@@ -199,7 +199,8 @@ const made = buildings.map(b => {
 		+ (place.core && /shops|office|flats/.test(kind) && b.size > 110 && Math.hypot(...b.at) < place.core.within ? Math.floor((b.size > 260 ? 1 : 0.5) * (place.core.floors[0] - 2 + luck * (place.core.floors[1] - place.core.floors[0]))) : 0);
 	const high = tall > 6 && Math.abs(tall / known - 3.2) > 0.15 && tall / known > 2.4 && tall / known < 7 ? { high: r2(tall) } : {}, paint = /^#[0-9a-f]{6}$/i.test(t['building:colour'] || '') ? { paint: t['building:colour'].slice(1).toLowerCase() } : {};
 	return { shape: b.shape.map(p => p.map(r2)), floors: known > 0 ? known : guess, known: known > 0, ...high, ...paint, kind, seed: Math.floor(hash(b.id % 100003, 3, place.seed) * 65536) };
-});
+};
+const made = buildings.map(asMade);
 
 // Roads on piers over the streets: each a line with its width, and at each end whether it comes down to the ground there.
 const viaducts = elements.filter(e => /^motorway/.test(e.tags.highway || '')).map(e => ({ link: /link/.test(e.tags.highway), up: !!e.tags.bridge, layer: parseInt(e.tags.layer, 10) || 0, line: local(e) })).filter(v => v.line.some(p => inside(p, LAND)))
@@ -258,6 +259,55 @@ function fromShore(q) {
 for (let z = 0; z < n; z++) for (let x = 0; x < n; x++) {
 	const h = soft[(z + REACH * 4) * m + x + REACH * 4], d = shore.length ? fromShore([x * STEP - LAND, z * STEP - LAND]) : Infinity;
 	heights.push(r2(d < 0 ? Math.max(-3.5, d * 0.2) : Math.min(shore.length ? Math.max(h, 1) : h, d * 0.25)));
+}
+// Where nobody has drawn the houses of a city yet, ordinary ones of our own stand along its streets, wall to wall in
+// short rows: "fill": [{ around: [x, z, radius] or nothing for everywhere, wide: [m], deep: [m], row: houses in a row,
+// gap: m between rows, back: m behind the pavement, homes: the part of them away from main streets that are no shops }], the first that fits a place counts. "open": [x, z, radius] stays bare.
+let filled = 0;
+if (place.fill) {
+	const PLOT = 40, plots = new Map(), key = (x, z) => Math.floor(x / PLOT) * 4096 + Math.floor(z / PLOT);
+	const cellsOf = (l, by) => { const xs = l.map(p => p[0]), zs = l.map(p => p[1]), out = []; for (let x = Math.floor((Math.min(...xs) - by) / PLOT); x <= (Math.max(...xs) + by) / PLOT; x++) for (let z = Math.floor((Math.min(...zs) - by) / PLOT); z <= (Math.max(...zs) + by) / PLOT; z++) out.push(key(x * PLOT, z * PLOT)); return out; };
+	const put = (l, by, what) => cellsOf(l, by).forEach(k => plots.has(k) ? plots.get(k).push(what) : plots.set(k, [what]));
+	const cross = (a, b, c, d) => { const o = (p, q, r) => Math.sign((q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])); return o(a, b, c) !== o(a, b, d) && o(c, d, a) !== o(c, d, b); };
+	const edges = l => l.map((q, i) => [q, l[(i + 1) % l.length]]);
+	// Metres between two outlines, 0 where they lie over one another.
+	const apart = (a, b) => contains(a, b[0]) || contains(b, a[0]) || edges(a).some(e => edges(b).some(f => cross(...e, ...f))) ? 0
+		: Math.min(...a.flatMap(p => edges(b).map(f => toSegment(p, ...f))), ...b.flatMap(p => edges(a).map(e => toSegment(p, ...e))));
+	for (const b of buildings) put(b.shape, 4, { shape: b.shape, room: 1.5 });
+	for (const a of areas) put(a.shape, 4, { shape: a.shape, room: 1 });
+	const ways = [...streets.map(s => [s.line, s.width / 2 + s.walk + 0.4]), ...walks.filter(w => !w.area).map(w => [w.line, w.width / 2 + 0.5]), ...rails.map(l => [l, 9])];
+	for (const [line, room] of ways) for (let i = 1; i < line.length; i++) put([line[i - 1], line[i]], room, { shape: [line[i - 1], line[i]], room });
+	for (const w of walks) if (w.area) put(w.line, 2, { shape: w.line, room: 1 });
+	const fits = l => l.every(p => inside(p, HALF) && !(shore.length && fromShore(p) < 14)) && !(place.open || []).some(([x, z, r]) => l.some(p => Math.hypot(p[0] - x, p[1] - z) < r))
+		&& cellsOf(l, 0).every(k => (plots.get(k) || []).every(o => o.of !== undefined && o.of === l.of || apart(l, o.shape) >= o.room));
+	streets.forEach((s, number) => {
+		if (s.round || s.bridge || s.kind === 'service') return;
+		for (const side of [1, -1]) for (let i = 1, along = 0; i < s.line.length; i++) {
+			const [a, b] = [s.line[i - 1], s.line[i]], long = Math.hypot(b[0] - a[0], b[1] - a[1]), u = [(b[0] - a[0]) / long, (b[1] - a[1]) / long], v = [-u[1] * side, u[0] * side];
+			let row = 0;
+			for (let at = 1; at < long - 5;) {
+				const luck = k => hash(number * 131 + i * 17 + Math.round(at * 10), k + side, place.seed);
+				const from = [a[0] + u[0] * at, a[1] + u[1] * at], rule = place.fill.find(f => !f.around || Math.hypot(from[0] - f.around[0], from[1] - f.around[1]) < f.around[2]);
+				if (!rule) { at += 8; continue; }
+				const wide = Math.min(rule.wide[0] + luck(1) * (rule.wide[1] - rule.wide[0]), long - at - 0.5), deep = rule.deep[0] + luck(2) * (rule.deep[1] - rule.deep[0]), front = s.width / 2 + s.walk + rule.back;
+				const spot = (x, d) => [from[0] + u[0] * x + v[0] * (front + d), from[1] + u[1] * x + v[1] * (front + d)];
+				let shape = null;
+				for (const part of [1, 0.75, 0.55]) {
+					const l = ring([spot(0, 0), spot(wide, 0), spot(wide, deep * part), spot(0, deep * part)]);
+					l.of = `${number}/${side}/${i}`;
+					if (wide >= rule.wide[0] * 0.8 && l.length === 4 && fits(l)) { shape = l; break; }
+				}
+				if (!shape) { at += 3; row = 0; continue; }
+				put(shape, 4, { shape: [...shape], room: 1.5, of: shape.of });
+				made.push(asMade({ id: 90000000 + filled * 7, tags: rule.homes && !lead.includes(s) && luck(3) < rule.homes ? { building: 'house' } : {}, shape: [...shape], size: area(shape), at: middle(shape) }));
+				filled++;
+				row++;
+				at += wide + 0.02;
+				if (row >= rule.row) { at += rule.gap; row = 0; }
+			}
+		}
+	});
+	console.log(`${filled} houses of our own where the map has none`);
 }
 // Berths: [x, z, radius] in which the lake is deep enough for a boat, also under the pier.
 for (const [x, z, r] of place.dredged || []) for (let i = 0; i < heights.length; i++) {

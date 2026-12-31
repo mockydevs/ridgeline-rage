@@ -921,6 +921,10 @@ func show_blocks() -> void:
 		known.build(self, modelled)
 	if _info.has("viaducts"):
 		Viaducts.put_on(self, _info["viaducts"])
+	for at: Array in _place.get("tusks", []):
+		var tusks := Tusks.new()
+		add_child(tusks)
+		tusks.build(self, Vector2(at[0], at[1]))
 	if _place.has("conference_tower"):
 		var centre := ConferenceTower.new()
 		add_child(centre)
