@@ -13,6 +13,12 @@ uniform vec2 size = vec2(4096.0);
 uniform vec4 sward = vec4(0.0); // linear, and whether there is any
 uniform vec2 damp = vec2(-9000.0, -8999.0);
 uniform vec3 macro = vec3(1.0);
+uniform float olive = 0.0;
+uniform float walls = 0.0; // whether the place has rock faces of its own colours
+uniform vec3 wall_rock : source_color = vec3(0.4);
+uniform vec3 wall_rust : source_color = vec3(0.4);
+
+#include "res://world/region/rock_and_leaves.gdshaderinc"
 
 varying vec3 at;
 
@@ -39,10 +45,14 @@ void fragment() {
 		straw = mix(straw, vec3(0.115, 0.15, 0.035) * (0.55 + 0.5 * broad + 0.3 * fine), (1.0 - smoothstep(damp.x, damp.y, at.y + 3.0 * drift)) * 0.85);
 		colour = mix(colour, straw, open * 0.92);
 	}
+	if (walls > 0.0) {
+		float face = 1.0 - abs(normalize(cross(dFdx(at), dFdy(at))).y);
+		colour = mix(colour, wall_colour(at, wall_rock.rgb, wall_rust.rgb, noise_texture), smoothstep(0.17, 0.32, face + (fine - 0.5) * 0.12));
+	}
 	float round_about = textureLod(cover_map, uv, 3.5).r;
 	float bush = smoothstep(0.08, 0.45, max(cover.r, round_about * 0.8) + (fine - 0.5) * 0.3);
 	vec3 leaves = mix(texture(canopy, at.xz / canopy_tile).rgb, texture(canopy, at.xz / canopy_tile * 0.21 + 0.5).rgb, 0.5);
-	colour = mix(colour, leaves * canopy_tint * (0.7 + 0.6 * broad), bush);
+	colour = mix(colour, olive_leaves(leaves * canopy_tint * (0.7 + 0.6 * broad), olive), bush);
 	ALBEDO = colour * macro;
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.0;

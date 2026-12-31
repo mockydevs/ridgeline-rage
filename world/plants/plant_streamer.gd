@@ -61,7 +61,7 @@ class _Record:
 
 func setup(p_planting: MapPlanting) -> void:
 	planting = p_planting
-	PlantLibrary.bleach(planting.bleached())
+	PlantLibrary.bleach(planting.bleached(), planting.olive())
 	solids = PlantField.new()
 	solids.name = "Solids"
 	add_child(solids)

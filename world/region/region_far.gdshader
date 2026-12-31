@@ -12,6 +12,14 @@ uniform vec2 bush = vec2(0.1, 0.5); // on the flats, and added on the slopes
 // The bush cover of the place, to carry on from its edge.
 uniform sampler2D cover_map : repeat_disable, filter_linear;
 
+uniform sampler2D noise_texture : filter_linear_mipmap, repeat_enable;
+uniform float olive = 0.0;
+uniform float walls = 0.0; // whether the place has rock faces of its own colours
+uniform vec3 wall_rock : source_color = vec3(0.4);
+uniform vec3 wall_rust : source_color = vec3(0.4);
+
+#include "res://world/region/rock_and_leaves.gdshaderinc"
+
 varying vec3 at;
 varying vec3 facing;
 
@@ -52,6 +60,7 @@ void fragment() {
 	vec3 ground = mix(grass, soil, smoothstep(0.45, 0.7, broad));
 	float cover = bush.x + smoothstep(0.004, 0.035, steep) * bush.y + (broad - 0.5) * 1.1 * (bush.x + bush.y) + (fine - 0.5) * 0.7;
 	vec3 leaves = texture(canopy, at.xz / 210.0).rgb * canopy_tint * (0.85 + 0.7 * noise(at.xz / 310.0));
+	leaves = olive_leaves(leaves, olive);
 	cover = clamp(cover, 0.0, 1.0);
 	// Over the first few hundred metres the colours of the square give way to those of the distance.
 	float away = max(length(max(abs(at.xz) - half_size, vec2(0.0))), 0.0) + (broad - 0.5) * 500.0;
@@ -61,7 +70,8 @@ void fragment() {
 		cover = mix(cover, smoothstep(0.12, 0.6, edge_cover(at.xz + warp) + (fine - 0.5) * 0.7), near);
 	}
 	vec3 colour = mix(ground * (0.8 + 0.4 * fine), leaves, cover);
-	colour = mix(colour, rock, smoothstep(0.24, 0.36, steep + (fine - 0.5) * 0.14));
+	vec3 bare = walls > 0.0 ? wall_colour(at, wall_rock, wall_rust, noise_texture) : rock;
+	colour = mix(colour, bare, smoothstep(0.24, 0.36, steep + (fine - 0.5) * 0.14));
 	ALBEDO = colour;
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.0;

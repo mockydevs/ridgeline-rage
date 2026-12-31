@@ -172,6 +172,7 @@
 		]
 	},
 	"plants": {
+		"olive": 0.12,
 		"seed": 1884,
 		"valley_floor": {
 			"height": [
@@ -229,25 +230,11 @@
 			]
 		},
 		"trees": {
-			"escarpment": {
-				"grevillea": 0.09,
-				"eucalyptus_a": 0.05,
-				"banana": 0.09,
-				"eucalyptus_b": 0.04
-			},
-			"floor": {
-				"grevillea": 0.09,
-				"eucalyptus_a": 0.05,
-				"banana": 0.09,
-				"eucalyptus_b": 0.04
-			}
+			"groves": 1.0,
+			"escarpment": {"grevillea": 0.1, "eucalyptus_a": 0.05, "eucalyptus_b": 0.04, "eucalyptus_c": 0.03, "tree_round_a": 0.09, "tree_round_b": 0.08, "jacaranda": 0.006, "banana": 0.1},
+			"floor": {"grevillea": 0.1, "eucalyptus_a": 0.05, "eucalyptus_b": 0.04, "eucalyptus_c": 0.03, "tree_round_a": 0.09, "tree_round_b": 0.08, "jacaranda": 0.006, "banana": 0.1}
 		},
-		"floor_shrubs": {
-			"bush_croton": 0.25,
-			"bush_wild_olive": 0.12,
-			"napier": 0.3,
-			"bush_searsia": 0.12
-		},
+		"floor_shrubs": {"bush_croton": 0.5, "bush_wild_olive": 0.35, "napier": 0.6, "bush_searsia": 0.25, "banana": 0.06},
 		"boulders": [
 			"boulder_b",
 			"boulder_c",
@@ -257,6 +244,7 @@
 			"rock_slab"
 		],
 		"grass": {
+			"dense": 0.8,
 			"green": [
 				"grass_tuft",
 				"grass_straw",
@@ -279,16 +267,13 @@
 					"grass_tuft"
 				]
 			],
-			"verge": [
-				"grass_straw",
-				"grass_red_oat",
-				"grass_oat_pale"
-			],
+			"verge": ["grass_verge_a", "grass_verge_b", "grass_tuft"],
 			"green_tint": [
 				0.7,
 				0.95,
 				0.5
 			],
+			"bleached": 0.8,
 			"dry_tint": [
 				0.72,
 				0.92,
