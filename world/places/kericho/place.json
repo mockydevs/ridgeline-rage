@@ -29,7 +29,24 @@
 	"seed": 3760,
 	"traffic": 1.0,
 	"houses": {
-		"shops": 16
+		"shops": 18,
+		"fill": [
+			{
+				"from": -2050,
+				"to": -950,
+				"west": -350,
+				"east": 700,
+				"share": 0.75,
+				"tall": 6,
+				"close": 4
+			},
+			{
+				"from": -2400,
+				"to": 2200,
+				"share": 0.12,
+				"tall": 3
+			}
+		]
 	},
 	"ground": {
 		"soil": [
@@ -49,7 +66,54 @@
 		"rough": 0.25,
 		"calm": 24,
 		"stream": 0.8,
-		"ponds": 1.4
+		"ponds": 1.4,
+		"town": [
+			[
+				50,
+				-1750,
+				300
+			],
+			[
+				150,
+				-1450,
+				330
+			],
+			[
+				-150,
+				-1350,
+				260
+			],
+			[
+				350,
+				-1200,
+				260
+			],
+			[
+				-568,
+				-592,
+				200
+			],
+			[
+				-626,
+				-201,
+				200
+			],
+			[
+				-594,
+				154,
+				200
+			],
+			[
+				-214,
+				188,
+				200
+			],
+			[
+				977,
+				973,
+				200
+			]
+		]
 	},
 	"trail": {
 		"through": [
@@ -231,10 +295,34 @@
 		},
 		"trees": {
 			"groves": 1.0,
-			"escarpment": {"grevillea": 0.1, "eucalyptus_a": 0.05, "eucalyptus_b": 0.04, "eucalyptus_c": 0.03, "tree_round_a": 0.09, "tree_round_b": 0.08, "jacaranda": 0.006, "banana": 0.1},
-			"floor": {"grevillea": 0.1, "eucalyptus_a": 0.05, "eucalyptus_b": 0.04, "eucalyptus_c": 0.03, "tree_round_a": 0.09, "tree_round_b": 0.08, "jacaranda": 0.006, "banana": 0.1}
+			"escarpment": {
+				"grevillea": 0.1,
+				"eucalyptus_a": 0.05,
+				"eucalyptus_b": 0.04,
+				"eucalyptus_c": 0.03,
+				"tree_round_a": 0.09,
+				"tree_round_b": 0.08,
+				"jacaranda": 0.006,
+				"banana": 0.1
+			},
+			"floor": {
+				"grevillea": 0.1,
+				"eucalyptus_a": 0.05,
+				"eucalyptus_b": 0.04,
+				"eucalyptus_c": 0.03,
+				"tree_round_a": 0.09,
+				"tree_round_b": 0.08,
+				"jacaranda": 0.006,
+				"banana": 0.1
+			}
 		},
-		"floor_shrubs": {"bush_croton": 0.5, "bush_wild_olive": 0.35, "napier": 0.6, "bush_searsia": 0.25, "banana": 0.06},
+		"floor_shrubs": {
+			"bush_croton": 0.5,
+			"bush_wild_olive": 0.35,
+			"napier": 0.6,
+			"bush_searsia": 0.25,
+			"banana": 0.06
+		},
 		"boulders": [
 			"boulder_b",
 			"boulder_c",
@@ -267,7 +355,11 @@
 					"grass_tuft"
 				]
 			],
-			"verge": ["grass_verge_a", "grass_verge_b", "grass_tuft"],
+			"verge": [
+				"grass_verge_a",
+				"grass_verge_b",
+				"grass_tuft"
+			],
 			"green_tint": [
 				0.7,
 				0.95,
@@ -357,5 +449,6 @@
 			"count": 12
 		}
 	],
-	"alleys": 500
+	"alleys": 500,
+	"paved_streets": true
 }
