@@ -75,7 +75,9 @@ for (let i = shapes.length - 1; i >= 0; i--) {
 	if (within.length > 1 && within.some(o => o.tags.name)) within.forEach(o => late.add(o.id));
 	if (within.length > 1 && within.some(o => o.tags.name)) console.log(`plot ${shapes.splice(i, 1)[0].id} left out, ${within.length} houses stand on it`);
 }
-const buildings = shapes.filter((b, i) => !shapes.slice(0, i).some(o => contains(o.shape, b.at))); // drawn twice in the map
+// The houses inside an old fort belong to it, see sea_fort.gd.
+const fort = place.fort && ring(place.fort.ring);
+const buildings = shapes.filter((b, i) => !(fort && (contains(fort, b.at) || b.shape.some(p => contains(fort, p)))) && !shapes.slice(0, i).some(o => contains(o.shape, b.at))); // drawn twice in the map
 // The game draws lots house by house: those that were missing at first come last, so that all others keep their verandas.
 buildings.sort((a, b) => late.has(a.id) - late.has(b.id));
 
@@ -196,6 +198,7 @@ const asMade = b => {
 	const known = read.floors || said || (tall > 6 ? Math.max(1, Math.round(tall / 3.5)) : 0);
 	const guess = { kiosk: 1, market: 1, godown: 1, house: 1, public: 2, flats: lawn(b.at) ? 2 : 4, office: 3 + Math.floor(luck * 4), shops: main < 22 ? 2 + (luck > 0.55) : 1 + (luck > 0.45) + (luck > 0.88) }[kind]
 		// The middle of a big city: "core": { within: m of its centre, floors: the fewest and most of a big block }.
+		+ (place.old && /shops|house|flats/.test(kind) && Math.hypot(b.at[0] - place.old[0], b.at[1] - place.old[1]) < place.old[2] ? Math.max(0, 2 - { shops: main < 22 ? 2 : 1, house: 1, flats: 3 }[kind]) + (luck > 0.8 && kind === 'house') : 0)
 		+ (place.core && /shops|office|flats/.test(kind) && b.size > 110 && Math.hypot(...b.at) < place.core.within ? Math.floor((b.size > 260 ? 1 : 0.5) * (place.core.floors[0] - 2 + luck * (place.core.floors[1] - place.core.floors[0]))) : 0);
 	const high = tall > 6 && Math.abs(tall / known - 3.2) > 0.15 && tall / known > 2.4 && tall / known < 7 ? { high: r2(tall) } : {}, paint = /^#[0-9a-f]{6}$/i.test(t['building:colour'] || '') ? { paint: t['building:colour'].slice(1).toLowerCase() } : {};
 	return { shape: b.shape.map(p => p.map(r2)), floors: known > 0 ? known : guess, known: known > 0, ...high, ...paint, kind, seed: Math.floor(hash(b.id % 100003, 3, place.seed) * 65536) };
@@ -275,6 +278,7 @@ if (place.fill) {
 		: Math.min(...a.flatMap(p => edges(b).map(f => toSegment(p, ...f))), ...b.flatMap(p => edges(a).map(e => toSegment(p, ...e))));
 	for (const b of buildings) put(b.shape, 4, { shape: b.shape, room: 1.5 });
 	for (const a of areas) put(a.shape, 4, { shape: a.shape, room: 1 });
+	if (fort) put(fort, 14, { shape: fort, room: 13 });
 	const ways = [...streets.map(s => [s.line, s.width / 2 + s.walk + 0.4]), ...walks.filter(w => !w.area).map(w => [w.line, w.width / 2 + 0.5]), ...rails.map(l => [l, 9])];
 	for (const [line, room] of ways) for (let i = 1; i < line.length; i++) put([line[i - 1], line[i]], room, { shape: [line[i - 1], line[i]], room });
 	for (const w of walks) if (w.area) put(w.line, 2, { shape: w.line, room: 1 });
@@ -331,6 +335,14 @@ for (const s of place.level || []) for (let i = 0; i < heights.length; i++) {
 	if (off > 40) continue;
 	const high = s.high[0] + (s.high[1] - s.high[0]) * clamp(along / long, 0, 1);
 	heights[i] = r2(clamp(heights[i], high - s.bank * off, high + s.bank * off));
+}
+// The court of a fort is level, the ground by the sea outside its lower walls too, and a dry moat runs before those towards the town.
+if (fort) for (let i = 0; i < heights.length; i++) {
+	const q = [(i % n) * STEP - LAND, Math.floor(i / n) * STEP - LAND], f = place.fort, sea = q[0] > f.shore;
+	const off = Math.min(...fort.map((p, k) => toSegment(q, p, fort[(k + 1) % fort.length])));
+	if (contains(fort, q)) heights[i] = sea ? f.court - 5 : f.court;
+	else if (Math.hypot(q[0] - f.gate[0], q[1] - f.gate[1]) < 13) heights[i] = f.court;
+	else if (!sea && off < 26) heights[i] = r2(Math.min(heights[i], f.court - f.moat + Math.max(0, off - 9) * 0.55));
 }
 // Bridges over water: a deck high enough for a boat, and the land raised to meet it at both ends.
 const CLEAR = 3.8, RISE = 0.045, LAP = 10; // m over the lake, slope of the ramps, m the deck lies on the land

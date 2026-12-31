@@ -40,6 +40,7 @@ var _material: ShaderMaterial
 var _ground: Node3D
 var _piers: Array[PackedVector2Array] = []
 var _decks: Array[Deck] = []
+var _fort: PackedVector2Array = []
 var _b_grid: Dictionary = {} # Vector2i (16 m) -> Array[int], built lazily for shop_side()
 var _shop_sides: Dictionary = {} # index -> side, asked for several times
 var _keep: RefCounted # see keep_clear()
@@ -147,6 +148,43 @@ func light_windows(part: float) -> void:
 ## Whether this is the middle of a big city: paved between its buildings, with grass only on its lawns.
 func is_big() -> bool:
 	return _place.has("core")
+
+
+## Whether OldTown draws this building.
+func is_old(index: int) -> bool:
+	if not _place.has("old"):
+		return false
+	var building: Dictionary = _info["buildings"][index]
+	var corner: Array = building["shape"][0]
+	var zone: Array = _place["old"]
+	return int(building["floors"]) <= 4 and building["kind"] in ["shops", "house", "flats"] \
+			and Vector2(corner[0], corner[1]).distance_to(Vector2(zone[0], zone[1])) < float(zone[2])
+
+
+## Whether another building than this one stands at a place on the map.
+func house_near(at: Vector2, own: int) -> bool:
+	if _b_grid.is_empty():
+		_index_buildings()
+	return _house_at_other(at, own) >= 0
+
+
+## Whether a place lies in the old fort, or less than `margin` m from its walls.
+func in_fort(at: Vector2, margin: float) -> bool:
+	if not _place.has("fort"):
+		return false
+	if _fort.is_empty():
+		_fort = SeaFort._ring(_place["fort"]["ring"])
+	if Geometry2D.is_point_in_polygon(at, _fort):
+		return true
+	for i: int in _fort.size():
+		if Geometry2D.get_closest_point_to_segment(at, _fort[i], _fort[(i + 1) % _fort.size()]).distance_to(at) < margin:
+			return true
+	return false
+
+
+## Whether coconut palms stand along the streets, as by the sea.
+func has_palms() -> bool:
+	return _place.get("palms", false)
 
 
 ## Whether CityTowers draws this building.
@@ -791,6 +829,7 @@ func show_blocks() -> void:
 	var straw := SurfaceTool.new()
 	var tanks: Array[Transform3D] = []
 	var towers := PackedInt32Array()
+	var old := PackedInt32Array()
 	var index: int = -1
 	var named: Dictionary = TownServices.houses(self)
 	for tool: SurfaceTool in [walls, decks, iron, straw]:
@@ -799,6 +838,9 @@ func show_blocks() -> void:
 	for building: Dictionary in _info["buildings"]:
 		index += 1
 		if modelled.has(index):
+			continue
+		if is_old(index):
+			old.append(index)
 			continue
 		if is_tower(index):
 			towers.append(index)
@@ -915,6 +957,14 @@ func show_blocks() -> void:
 		var tall := CityTowers.new()
 		add_child(tall)
 		tall.build(self, towers)
+	if not old.is_empty():
+		var quarter := OldTown.new()
+		add_child(quarter)
+		quarter.build(self, old)
+	if _place.has("fort"):
+		var fort := SeaFort.new()
+		add_child(fort)
+		fort.build(self, _place["fort"])
 	if not modelled.is_empty():
 		var known := CityLandmarks.new()
 		add_child(known)

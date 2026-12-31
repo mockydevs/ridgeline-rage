@@ -12,7 +12,7 @@ const MODELS: Dictionary[String, String] = {
 	"mosque": "_mosque", "round_tower": "_round_tower", "assembly": "_assembly", "clock_tower": "_clock_tower",
 	"bronze_tower": "_bronze_tower", "tan_tower": "_tan_tower",
 	"stone_gables": "_stone_gables", "platform_roof": "_platform_roof", "town_hall": "_town_hall",
-	"blue_belts": "_blue_belts", "ribbed_domes": "_ribbed_domes",
+	"cone_minaret": "_cone_minaret", "blue_belts": "_blue_belts", "ribbed_domes": "_ribbed_domes",
 }
 
 const OPEN: Array[String] = ["platform_roof"] ## one can walk in under these
@@ -27,13 +27,19 @@ static func light(part: float) -> void:
 		_glass.set_shader_parameter(&"evening", part)
 
 
-## some: Dictionary of building number -> its entry in city.json.
-func build(map: CityMap, some: Dictionary) -> void:
-	name = "Landmarks"
+## The windows of all landmarks, lit in the evening.
+static func glass() -> ShaderMaterial:
 	if _glass == null:
 		_glass = ShaderMaterial.new()
 		_glass.shader = preload("res://world/city/landmark_glass.gdshader")
 		light(_lit)
+	return _glass
+
+
+## some: Dictionary of building number -> its entry in city.json.
+func build(map: CityMap, some: Dictionary) -> void:
+	name = "Landmarks"
+	glass()
 	var stuff := StandardMaterial3D.new()
 	stuff.vertex_color_use_as_albedo = true
 	stuff.vertex_color_is_srgb = true
@@ -732,6 +738,41 @@ static func _town_hall(parts: LandmarkParts, ring: PackedVector2Array, _tall: fl
 		parts.slab(LandmarkParts.block(face + out * (1.5 - n * 0.4), u, 3.6, 0.5 - n * 0.1), 0.0, 0.14 * (n + 1), Color(0.55, 0.53, 0.49))
 	ParkMesh.post(parts.stone, LandmarkParts.up(middle - out * 1.0, top), 6.0, 0.07, 0.04, 6, Color(0.75, 0.75, 0.75))
 	parts.roof(ring, wing + 0.46, Color(0.50, 0.49, 0.46))
+
+
+## A small old mosque: plain white walls with barred windows, and at its corner a white minaret like a tall cone with a
+## rounded head.
+static func _cone_minaret(parts: LandmarkParts, ring: PackedVector2Array, _tall: float, entry: Dictionary, _at: Vector2) -> void:
+	var white := Color(0.89, 0.88, 0.85)
+	var high: float = 5.6
+	parts.wall(ring, 0.0, high, white)
+	parts.roof(ring, high - 0.6, Color(0.62, 0.61, 0.58))
+	parts.bands(ring, high - 0.12, high, 0.12, 0.14, 0.08, white)
+	var front: int = _facing(ring, Vector2(entry["front"][0], entry["front"][1]))
+	for i: int in ring.size():
+		var a: Vector2 = ring[i]
+		var b: Vector2 = ring[(i + 1) % ring.size()]
+		var out: Vector2 = LandmarkParts.out_of(ring, i)
+		var along: Vector2 = (b - a).normalized()
+		var many: int = int(a.distance_to(b) / 3.4)
+		for n: int in many:
+			var at: Vector2 = a.lerp(b, (n + 0.5) / many)
+			if i == front and n == many - 1:
+				_arch(parts, at + out * 0.03, along, out, 0.0, 0.95, 3.0, Color(0.16, 0.10, 0.07))
+				continue
+			var side: Vector2 = along * 0.5
+			var pane: Vector2 = at + out * 0.03
+			parts.pane([LandmarkParts.up(pane - side, 1.1), LandmarkParts.up(pane + side, 1.1), LandmarkParts.up(pane + side, 2.8), LandmarkParts.up(pane - side, 2.8)], LandmarkParts.up(out, 0.0),
+					[Vector2(n, 0), Vector2(n + 1, 0), Vector2(n + 1, 1), Vector2(n, 1)], DARK)
+			for k: int in 5:
+				var bar: Vector2 = at + along * (k - 2) * 0.2 + out * 0.07
+				ParkMesh.beam(parts.stone, LandmarkParts.up(bar, 1.1), LandmarkParts.up(bar, 2.8), 0.04, Color(0.80, 0.77, 0.66))
+	var way: Vector2 = (ring[(front + 1) % ring.size()] - ring[front]).normalized()
+	var foot: Vector2 = ring[front] + way * 2.3 - LandmarkParts.out_of(ring, front) * 2.3
+	parts.lathe(foot, [Vector2(2.2, 0.0), Vector2(2.0, high), Vector2(1.75, 8.0), Vector2(1.45, 11.0), Vector2(1.22, 13.0), Vector2(1.0, 14.0), Vector2(0.62, 14.8), Vector2(0.2, 15.25), Vector2(0.12, 15.6), Vector2(0.0, 15.9)], 24, white)
+	for n: int in 4:
+		var out: Vector2 = Vector2.from_angle(TAU * n / 4.0 + 0.6)
+		_arch(parts, foot + out * 1.36, Vector2(-out.y, out.x), out, 12.0, 0.26, 0.85, Color(0.06, 0.05, 0.05))
 
 
 ## Pale walls with a belt of blue glass round every storey, stepping up and down along the way, and its cut corners all
