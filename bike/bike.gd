@@ -182,7 +182,7 @@ func apply_state(state: BikeState) -> void:
 	front_wheel.spin = state.front_wheel_speed
 	rear_wheel.spin = state.rear_wheel_speed
 	drivetrain.reset()
-	drivetrain.gear = state.gear
+	drivetrain.gear = clampi(state.gear, 1, spec.overall_ratios.size()) # it may come from another bike
 	drivetrain.rpm = state.rpm
 	drivetrain.set_demand(state.throttle)
 	_road_speed = state.linear_velocity.dot(-global_basis.z) / spec.rear_radius
@@ -381,7 +381,7 @@ func _feel_ground(dt: float, grip: float, forward: Vector3, velocity: Vector3, s
 			balance.drift_window = peak
 		else:
 			var rear: Vector3 = velocity + spin.cross(wheel.point - origin - b * center_of_mass)
-			balance.feel_rear(dt, atan2(rear.dot(level_right), maxf(rear.dot(forward), 1.0)), peak)
+			balance.feel_rear(dt, atan2(rear.dot(level_right), maxf(rear.dot(forward), 1.0)), peak, 0.0 if input == null else maxf(input.front_brake, input.rear_brake))
 	balance.long_use = lerpf(balance.long_use, minf(used, Balance.LONG_USE_MAX), 1.0 - exp(-dt / 0.1))
 	if normal != Vector3.ZERO:
 		var tilt: float = asin(clampf(normal.normalized().dot(level_right), -1.0, 1.0))
