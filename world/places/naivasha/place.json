@@ -8,7 +8,7 @@
 	"traffic": 0.9,
 	"houses": {"shops": 16},
 	"lake": {"level": 724},
-	"ground": {
+	"ground": { "woods": true,
 		"soil": ["grass", "hardpack"],
 		"tint": [0.94, 0.96, 0.86],
 		"bush": [0.02, 0.26],
@@ -86,7 +86,7 @@
 			"dull": ["leleshwa_a", "leleshwa_b"],
 			"greens": [[1.0, 1.0, 0.9], [1.12, 1.06, 0.82], [1.06, 0.98, 0.78], [0.95, 0.96, 0.9]]
 		},
-		"trees": {
+		"trees": { "forest": {"acacia_a": 0.34, "acacia_b": 0.2, "acacia_c": 0.16, "tree_round_a": 0.05, "dead_tree": 0.01},
 			"escarpment": {"acacia_b": 0.05, "tree_lone": 0.03},
 			"floor": {"acacia_a": 0.045, "acacia_b": 0.06, "acacia_c": 0.035, "dead_tree": 0.002}
 		},

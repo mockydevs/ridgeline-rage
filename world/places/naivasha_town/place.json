@@ -35,7 +35,7 @@
 	"lake": {
 		"level": 724
 	},
-	"ground": {
+	"ground": { "woods": true,
 		"soil": [
 			"grass",
 			"hardpack"
@@ -471,7 +471,7 @@
 				]
 			]
 		},
-		"trees": {
+		"trees": { "forest": {"acacia_a": 0.34, "acacia_b": 0.2, "acacia_c": 0.16, "tree_round_a": 0.05, "dead_tree": 0.01},
 			"escarpment": {
 				"acacia_b": 0.05,
 				"tree_lone": 0.03

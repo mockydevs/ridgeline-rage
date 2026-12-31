@@ -421,3 +421,59 @@ func _count_places(planting: MapPlanting, tile: MapPlanting._Tile, into: Diction
 		for key: int in tile.cells[cell]:
 			for at: Transform3D in MapPlanting.transforms(PackedFloat32Array(tile.cells[cell][key])):
 				into[at.origin.snapped(Vector3.ONE * 0.01)] = planting.kind_name(key / 16)
+
+
+func test_a_forest_stands_only_where_the_map_has_one() -> void:
+	var size: int = 256
+	var heights := PackedFloat32Array()
+	var cover := PackedByteArray()
+	var control := PackedInt32Array()
+	heights.resize(size * size)
+	control.resize(size * size)
+	cover.resize(size * size * 4)
+	for i: int in size * size:
+		cover[i * 4] = 255 if i % size < 128 else 200 # wood to the west, thick bush to the east
+		cover[i * 4 + 2] = 255
+		cover[i * 4 + 3] = 255
+	var rules: Dictionary = {"seed": 5, "rock": {"surfaces": [], "slope_deg": [40, 60]}, "bush": {"greens": [[1, 1, 1]]},
+			"valley_floor": {"height": [-20, -10], "slope_deg": [9, 20]},
+			"trees": {"escarpment": {"acacia_a": 0.0}, "floor": {"acacia_a": 0.0}, "forest": {"cypress": 1.2}}}
+	var planting := MapPlanting.new()
+	planting.setup({"heights": heights, "cover": cover, "control": control, "surfaces": [], "rules": rules, "lines": []})
+	var wood: MapPlanting._Tile = MapPlanting._Tile.new(planting, Rect2(-96, -96, 90, 192))
+	planting._trees(wood)
+	var bush: MapPlanting._Tile = MapPlanting._Tile.new(planting, Rect2(6, -96, 90, 192))
+	planting._trees(bush)
+	var trees: Dictionary = {}
+	_count_places(planting, wood, trees)
+	check(trees.size() > 60, "a closed wood, %d trees" % trees.size())
+	check(bush.cells.is_empty(), "none in the bush")
+
+
+func test_in_the_shade_of_a_forest_little_grows_and_nobody_ploughs() -> void:
+	var size: int = 256
+	var heights := PackedFloat32Array()
+	var cover := PackedByteArray()
+	var control := PackedInt32Array()
+	heights.resize(size * size)
+	control.resize(size * size)
+	cover.resize(size * size * 4)
+	for i: int in size * size:
+		cover[i * 4] = 255 if i % size < 128 else 200 # wood to the west, thick bush to the east
+		cover[i * 4 + 2] = 255
+		cover[i * 4 + 3] = 255
+	var rules: Dictionary = {"seed": 5, "rock": {"surfaces": [], "slope_deg": [40, 60]}, "floor_shrubs": {"thorn_scrub": 0.1},
+			"bush": {"greens": [[1, 1, 1]], "kinds": ["thorn_scrub"], "dull": ["leleshwa_a", "leleshwa_b"],
+				"shade": {"share": 0.14, "kinds": {"bush_croton": 1}, "tint": [1, 1, 1]}},
+			"farms": {"field": [30, 20], "lane": 1, "slope_deg": 20, "crops": []},
+			"valley_floor": {"height": [-20, -10], "slope_deg": [9, 20]},
+			"trees": {"escarpment": {"acacia_a": 0.0}, "floor": {"acacia_a": 0.0}, "forest": {"cypress": 1.2}}}
+	var planting := MapPlanting.new()
+	planting.setup({"heights": heights, "cover": cover, "control": control, "surfaces": [], "rules": rules, "lines": []})
+	var found: Array[Dictionary] = [{}, {}]
+	for n: int in 2:
+		var tile: MapPlanting._Tile = MapPlanting._Tile.new(planting, Rect2(-96 if n == 0 else 6, -96, 90, 192))
+		planting._thicket(tile)
+		_count_places(planting, tile, found[n])
+	check(found[0].size() > 20 and found[0].size() * 3 < found[1].size(), "%d bushes under the trees, %d outside" % [found[0].size(), found[1].size()])
+	check(not planting._farm_ground(-50.0, 0.0) and planting._farm_ground(50.0, 0.0), "fields only outside the forest")

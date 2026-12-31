@@ -1,0 +1,458 @@
+{
+	"title": "Karura Forest",
+	"zero": 1400,
+	"regions": [
+		6,
+		4
+	],
+	"seed": 1893,
+	"traffic": 1.2,
+	"houses": {
+		"shops": 14,
+		"fill": [
+			{
+				"from": -2048,
+				"to": 2048,
+				"west": 1300,
+				"east": 3072,
+				"share": 0.3,
+				"tall": 5
+			}
+		]
+	},
+	"ground": {
+		"soil": [
+			"grass",
+			"murram"
+		],
+		"tint": [
+			0.9,
+			0.97,
+			0.8
+		],
+		"bush": [
+			0.14,
+			0.3
+		],
+		"gully": 0.9,
+		"rough": 0.25,
+		"calm": 24,
+		"stream": 0.8,
+		"ponds": 1.4,
+		"woods": [
+			[
+				[
+					-1472,
+					-1547
+				],
+				[
+					-965,
+					-1317
+				],
+				[
+					-512,
+					-1280
+				],
+				[
+					-165,
+					-1317
+				],
+				[
+					181,
+					-1157
+				],
+				[
+					608,
+					-891
+				],
+				[
+					1035,
+					-811
+				],
+				[
+					1381,
+					-757
+				],
+				[
+					1451,
+					-277
+				],
+				[
+					1461,
+					469
+				],
+				[
+					1195,
+					843
+				],
+				[
+					981,
+					1109
+				],
+				[
+					341,
+					907
+				],
+				[
+					-192,
+					1056
+				],
+				[
+					-619,
+					1029
+				],
+				[
+					-1312,
+					923
+				],
+				[
+					-1659,
+					976
+				],
+				[
+					-1872,
+					469
+				],
+				[
+					-1979,
+					213
+				],
+				[
+					-1525,
+					149
+				],
+				[
+					-1312,
+					-117
+				],
+				[
+					-1205,
+					-757
+				],
+				[
+					-1525,
+					-1024
+				]
+			]
+		],
+		"riverine": 0.8
+	},
+	"trail": {
+		"through": [
+			[
+				-1125,
+				-811
+			],
+			[
+				-512,
+				-491
+			],
+			[
+				661,
+				-197
+			],
+			[
+				1195,
+				320
+			],
+			[
+				21,
+				203
+			],
+			[
+				-672,
+				43
+			],
+			[
+				-869,
+				896
+			],
+			[
+				-1472,
+				976
+			]
+		],
+		"clear": 14,
+		"half": 2.1,
+		"down": 0.24,
+		"up": 0.2,
+		"jumps": 0,
+		"meander": 7,
+		"surface": [
+			"dust",
+			"gravel"
+		],
+		"zones": {
+			"gate": 0.03,
+			"tall_trees": 0.15,
+			"river_path": 0.4,
+			"old_quarry": 0.65,
+			"cedar_hill": 0.85
+		},
+		"on_roads": "earth"
+	},
+	"look": {
+		"macro": [
+			[
+				1,
+				0.94,
+				0.86
+			],
+			[
+				0.9,
+				0.88,
+				0.86
+			]
+		],
+		"green_heights": [
+			5000,
+			5100
+		],
+		"sky": {
+			"top": [
+				0.2,
+				0.39,
+				0.7
+			],
+			"horizon": [
+				0.72,
+				0.75,
+				0.79
+			]
+		},
+		"haze": {
+			"colour": [
+				0.62,
+				0.69,
+				0.79
+			],
+			"begin": 2500,
+			"end": 52000
+		},
+		"sun": {
+			"towards": [
+				0.62,
+				-0.62,
+				-0.48
+			],
+			"colour": [
+				1,
+				0.91,
+				0.76
+			],
+			"energy": 1.9
+		},
+		"far": {
+			"grass": [
+				0.33,
+				0.45,
+				0.2
+			],
+			"soil": [
+				0.4,
+				0.43,
+				0.22
+			],
+			"rock": [
+				0.42,
+				0.36,
+				0.26
+			],
+			"bush": [
+				0.3,
+				0.45
+			]
+		},
+		"sward": [
+			0.42,
+			0.5,
+			0.24
+		],
+		"turf": [
+			0.85,
+			1.05,
+			0.42
+		]
+	},
+	"plants": {
+		"yards": {
+			"trees": {
+				"jacaranda": 3,
+				"grevillea": 3,
+				"tree_round_a": 2,
+				"tree_round_b": 1,
+				"cypress": 1,
+				"banana": 3
+			},
+			"share": 1.0,
+			"bushes": {
+				"bougainvillea": 2,
+				"hedge": 1,
+				"bush_croton": 1
+			},
+			"bush_share": 0.4,
+			"rows": {
+				"jacaranda": 3,
+				"grevillea": 2,
+				"tree_round_b": 1
+			},
+			"row_share": 0.6
+		},
+		"olive": 0.0,
+		"seed": 1893,
+		"valley_floor": {
+			"height": [
+				5000,
+				5100
+			],
+			"slope_deg": [
+				9,
+				20
+			]
+		},
+		"rock": {
+			"surfaces": [
+				"dry_rock"
+			],
+			"slope_deg": [
+				38,
+				50
+			],
+			"boulders_below_deg": 40,
+			"on_the_floor": 0.002
+		},
+		"bush": {
+			"kinds": [
+				"bush_croton",
+				"bush_searsia",
+				"bush_wild_olive",
+				"bush_croton"
+			],
+			"dull": [
+				"bush_wild_olive",
+				"bush_searsia"
+			],
+			"greens": [
+				[
+					1,
+					1,
+					0.9
+				],
+				[
+					1.05,
+					1.1,
+					0.8
+				],
+				[
+					0.95,
+					1.05,
+					0.78
+				],
+				[
+					0.9,
+					0.98,
+					0.85
+				]
+			]
+		},
+		"trees": {
+			"groves": 1.0,
+			"escarpment": {
+				"eucalyptus_a": 0.05,
+				"eucalyptus_b": 0.04,
+				"eucalyptus_c": 0.03,
+				"tree_round_a": 0.09,
+				"tree_round_b": 0.08,
+				"jacaranda": 0.006,
+				"cypress": 0.035
+			},
+			"floor": {
+				"eucalyptus_a": 0.05,
+				"eucalyptus_b": 0.04,
+				"eucalyptus_c": 0.03,
+				"tree_round_a": 0.09,
+				"tree_round_b": 0.08,
+				"jacaranda": 0.006,
+				"cypress": 0.035
+			},
+			"forest": {
+				"eucalyptus_a": 0.12,
+				"eucalyptus_b": 0.1,
+				"eucalyptus_c": 0.06,
+				"tree_round_a": 0.32,
+				"tree_round_b": 0.32,
+				"cypress": 0.1,
+				"grevillea": 0.08
+			}
+		},
+		"floor_shrubs": {
+			"bush_croton": 0.5,
+			"bush_wild_olive": 0.35,
+			"napier": 0.6,
+			"bush_searsia": 0.25,
+			"banana": 0.06
+		},
+		"boulders": [
+			"boulder_b",
+			"boulder_c",
+			"boulder_d",
+			"boulder_d",
+			"boulder_e",
+			"rock_slab"
+		],
+		"grass": {
+			"dense": 0.8,
+			"green": [
+				"grass_tuft",
+				"grass_verge_a",
+				"grass_oat_pale"
+			],
+			"dry": [
+				[
+					"grass_tuft",
+					"grass_verge_a",
+					"grass_tuft"
+				],
+				[
+					"grass_tuft",
+					"grass_verge_b",
+					"grass_tuft"
+				],
+				[
+					"grass_tuft",
+					"grass_verge_a",
+					"grass_tuft"
+				]
+			],
+			"verge": [
+				"grass_verge_a",
+				"grass_verge_b",
+				"grass_tuft"
+			],
+			"green_tint": [
+				0.8,
+				0.92,
+				0.58
+			],
+			"bleached": 0.8,
+			"dry_tint": [
+				0.76,
+				0.92,
+				0.55
+			],
+			"verge_tint": [
+				0.8,
+				0.95,
+				0.6
+			]
+		}
+	},
+	"centre": [
+		-1.2385,
+		36.831
+	],
+	"osm": "karura.json",
+	"highway": "A2",
+	"wood_paths": true,
+	"alleys": 800
+}

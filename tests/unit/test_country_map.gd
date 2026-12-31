@@ -5,7 +5,7 @@ const PATH: String = "user://test_country/profile.json"
 
 
 func test_ways_through_the_country() -> void:
-	check(Array(Journeys.plan(&"hells_gate", &"nairobi_park")) == [&"hells_gate_east", &"naivasha_north", &"mai_mahiu_east"], "by way of Naivasha and Mai Mahiu")
+	check(Array(Journeys.plan(&"hells_gate", &"nairobi_park")) == [&"hells_gate_east", &"naivasha_north", &"kinungi_south", &"mai_mahiu_east"], "by way of Naivasha and Mai Mahiu")
 	check(Journeys.km_of(Journeys.plan(&"hells_gate", &"nairobi_park")) == 123, "123 km")
 	check(CountryMap.about(&"mai_mahiu", &"kisumu", &"low").begins_with("275 km"), "275 km from the foot of the escarpment")
 	check(Journeys.plan(&"kisumu", &"kisumu").is_empty() and Journeys.plan(&"kisumu", &"mbita").is_empty(), "no road")
@@ -16,7 +16,7 @@ func test_ways_through_the_country() -> void:
 	for from: StringName in Journeys.WHERE:
 		for to: StringName in Journeys.WHERE:
 			var legs: Array[StringName] = CountryMap.legs(from, to)
-			check(legs[0] == from and legs[-1] == to and legs.size() <= 15, "%s to %s" % [from, to])
+			check(legs[0] == from and legs[-1] == to and legs.size() <= 16, "%s to %s" % [from, to])
 			check(not CountryMap.about(from, to).is_empty(), "something to say about it")
 	for place: StringName in Journeys.TITLES:
 		check(Journeys.WHERE.has(place), "%s is on the map" % place)
@@ -77,14 +77,14 @@ func test_the_way_ahead_is_in_the_picture_when_it_opens() -> void:
 
 
 func test_highway_or_trail_down_the_escarpment() -> void:
-	check(Array(Journeys.plan(&"mai_mahiu", &"kisumu", &"high", Route.Mode.FASTEST)) == [&"mai_mahiu_north", &"naivasha_town_road", &"naivasha_town_north", &"nakuru_south", &"salgaa_south", &"kericho_south"], "by the highway, through Salgaa and Kericho")
+	check(Array(Journeys.plan(&"mai_mahiu", &"kisumu", &"high", Route.Mode.FASTEST)) == [&"mai_mahiu_north", &"kinungi_north", &"naivasha_town_road", &"naivasha_town_north", &"nakuru_south", &"salgaa_south", &"kericho_south"], "by the highway, through Salgaa and Kericho")
 	check(Array(Journeys.plan(&"mai_mahiu", &"kisumu", &"high", Route.Mode.OFF_ROAD)) == [&"mai_mahiu_village", &"mai_mahiu_west", &"mai_mahiu_town_north", &"longonot_north", &"naivasha_town_road", &"naivasha_town_north", &"nakuru_south", &"salgaa_south", &"kericho_south"], "down the trail")
 	check(Array(Journeys.plan(&"mai_mahiu", &"kisumu", &"low")) == [&"mai_mahiu_west", &"mai_mahiu_town_north", &"longonot_north", &"naivasha_town_road", &"naivasha_town_north", &"nakuru_south", &"salgaa_south", &"kericho_south"], "straight on from the foot")
 	check(Array(Journeys.plan(&"kisumu", &"nairobi_park", &"", Route.Mode.OFF_ROAD)) == [&"kisumu_kericho", &"kericho_north", &"salgaa_north", &"nakuru_north", &"naivasha_town_south", &"naivasha_south", &"longonot_east", &"mai_mahiu_town_east", &"mai_mahiu_climb", &"mai_mahiu_east"], "and up it")
 
 
 func test_quick_road_or_scenic_road_to_naivasha() -> void:
-	check(Array(Journeys.plan(&"mai_mahiu", &"naivasha", &"high", Route.Mode.FASTEST)) == [&"mai_mahiu_north"], "quickest by the upper highway")
+	check(Array(Journeys.plan(&"mai_mahiu", &"naivasha", &"high", Route.Mode.FASTEST)) == [&"mai_mahiu_north", &"kinungi_north"], "quickest by the upper highway")
 	check(Array(Journeys.plan(&"mai_mahiu", &"naivasha", &"high", Route.Mode.SCENIC))
 			== [&"mai_mahiu_down", &"mai_mahiu_west", &"mai_mahiu_town_north", &"longonot_north"], "past the volcano when there is time")
 	check(Array(Journeys.plan(&"mai_mahiu", &"hells_gate", &"high", Route.Mode.OFF_ROAD))
@@ -93,7 +93,7 @@ func test_quick_road_or_scenic_road_to_naivasha() -> void:
 
 func test_every_leg_can_be_driven() -> void:
 	var dirt_ways: int = 0
-	for place: StringName in [&"mai_mahiu", &"mai_mahiu_town", &"longonot", &"naivasha", &"naivasha_town", &"hells_gate", &"nairobi_park", &"salama_emali", &"kibwezi_tsavo", &"voi_taru", &"athi_river", &"salgaa", &"meru_nithi", &"ololokwe", &"eldoret", &"iten", &"kabarnet", &"menengai", &"suswa", &"olorgesailie", &"lake_baringo", &"mombasa", &"ngong_hills", &"magadi", &"kericho", &"nakuru", &"thika_road", &"thika_karatina", &"nyeri_muranga", &"kerugoya_embu"]:
+	for place: StringName in [&"mai_mahiu", &"mai_mahiu_town", &"longonot", &"naivasha", &"naivasha_town", &"hells_gate", &"nairobi_park", &"salama_emali", &"kibwezi_tsavo", &"voi_taru", &"athi_river", &"salgaa", &"meru_nithi", &"ololokwe", &"eldoret", &"iten", &"kabarnet", &"menengai", &"suswa", &"olorgesailie",&"karura", &"kinungi", &"lake_baringo", &"mombasa", &"ngong_hills", &"magadi", &"kericho", &"nakuru", &"thika_road", &"thika_karatina", &"nyeri_muranga", &"kerugoya_embu"]:
 		var map := RideMap.new(place)
 		tree.root.add_child(map.node)
 		var net: RoadNet = NavNet.for_map(map, null)
@@ -162,6 +162,11 @@ func test_the_journey_leads_from_place_to_place() -> void:
 	await _ready_(game)
 	await tree.process_frame
 	await tree.process_frame
+	check(game.profile.place == &"kinungi" and game._next == &"kinungi_north", "through Kinungi, on by %s" % game._next)
+	game.travel(&"kinungi_north")
+	await _ready_(game)
+	await tree.process_frame
+	await tree.process_frame
 	guidance = game.session.guidance
 	check(guidance != null, "led there too")
 	if guidance == null:
@@ -181,6 +186,8 @@ func test_the_journey_leads_from_place_to_place() -> void:
 	await tree.process_frame
 	check(guidance.has_route(), "led back towards the lake")
 	game.travel(&"naivasha_north")
+	await _ready_(game)
+	game.travel(&"kinungi_south")
 	await _ready_(game)
 	await tree.process_frame
 	await tree.process_frame
