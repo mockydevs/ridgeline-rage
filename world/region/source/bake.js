@@ -79,7 +79,7 @@ for (const i of dug.touched) {
 // --- rivers: cut so that the water in them always falls; what crosses them does so as if they were not there ---
 const { flowing, falling, gorge, GORGE, bedded, bridged, REACH } = require('./rivers.js');
 const rivers = flowing(geo.ways, (x, z) => base[(row(z) >> 1) * (W / 2) + (col(x) >> 1)], (x, z) => Math.abs(x) < HX - 6 && Math.abs(z) < HZ - 6, place.ground.widest_river);
-const falls = place.ground.falls ? falling(rivers, place.ground.falls, place.ground.highest_fall) : []; // "falls": m that water drops at least where it falls
+const falls = place.ground.falls ? falling(rivers, place.ground.falls, place.ground.highest_fall, place.ground.fall_slope) : []; // "falls": m that water drops at least where it falls
 for (const fall of falls) {
 	const xs = [fall.at, ...fall.pool].map(p => p[0]), zs = [fall.at, ...fall.pool].map(p => p[1]);
 	for (let z = Math.max(row(Math.min(...zs) - GORGE) >> 1, 0); z <= Math.min(row(Math.max(...zs) + GORGE) >> 1, D / 2 - 1); z++) for (let x = Math.max(col(Math.min(...xs) - GORGE) >> 1, 0); x <= Math.min(col(Math.max(...xs) + GORGE) >> 1, W / 2 - 1); x++) {
@@ -211,6 +211,11 @@ if (look.woods) {
 		const wx = c * 4 - HX, wz = r * 4 - HZ, h = base[Math.min(r * 2, D / 2 - 1) * (W / 2) + Math.min(c * 2, W / 2 - 1)];
 		const line = lerp(look.wooded[0], look.wooded[1], clamp(0.5 + 1.4 * fbm(wx / 170, wz / 170, seed + 41), 0, 1));
 		if (h < line && fbm(wx / 75, wz / 75, seed + 42) < 0.3) inside[r * across + c] = 1;
+	}
+	// "forests" of the ground: {across: m, more: -0.3 to 0.3}, closed forest in great patches with open grass between them, thicker by the streams.
+	if (look.forests) for (let r = 0; r <= D / 4 + 1; r++) for (let c = 0; c < across; c++) {
+		const wx = c * 4 - HX, wz = r * 4 - HZ, wet = nat.wet[Math.min(r * 2, D / 2 - 1) * (W / 2) + Math.min(c * 2, W / 2 - 1)];
+		if (fbm(wx / look.forests.across, wz / look.forests.across, seed + 43) + 0.3 * fbm(wx / 60, wz / 60, seed + 44) + 0.2 * smooth(0.5, 2, wet) + (look.forests.more || 0) > 0) inside[r * across + c] = 1;
 	}
 	woods = field((x, z) => inside[Math.round((z + HZ) / 4) * across + Math.round((x + HX) / 4)]);
 }
