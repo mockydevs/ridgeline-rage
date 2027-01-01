@@ -242,7 +242,9 @@ for (let i = 0; i < W * D; i++) {
 	}
 	if (woods) {
 		// The planting takes closed cover for forest, so nothing else may be as thick.
-		if (woods(wx + 5 * mottle(wx, wz), wz - 5 * mottle(wx, wz)) > 0.5 && s < 0.9) {
+		// "gallery": m from a river to which tall trees follow it, in an uneven line with gaps.
+		const lined = look.gallery && riverside && riverside.dist[i] < look.gallery * (0.35 + 1.5 * patch + 0.6 * mottle(wx, wz));
+		if ((lined || woods(wx + 5 * mottle(wx, wz), wz - 5 * mottle(wx, wz)) > 0.5) && s < 0.9) {
 			cover[i * 4] = Math.round(beside * 15) * 17;
 			setGround(i, GRASS, DUST, 0.15 + 0.3 * Math.abs(mottle(wx, wz))); // fallen leaves
 		} else cover[i * 4] = Math.min(cover[i * 4], 13 * 17);
@@ -266,6 +268,8 @@ const ROADS = {
 	path: { half: 0.6, paint: true }, footway: { half: 0.6, paint: true },
 	paved_street: { kind: 'tertiary', half: 3.0, tar: true },
 };
+// "gravel": true: the highway itself is of earth, as out on the plains. It keeps its bridges.
+if (place.gravel) ROADS.trunk = { kind: 'trunk', half: 3.6, tar: false };
 // "paved_streets": true gives tarmac to the streets that have it in the map data; without it they are all of earth.
 if (place.paved_streets) for (const w of geo.ways) if (['unclassified', 'residential'].includes(w.road) && /^(asphalt|paved|concrete|paving_stones)$/.test(w.surface)) w.road = 'paved_street';
 // "wood_paths": the paths through the woods drawn in "woods" are tracks that one can ride.
@@ -338,7 +342,7 @@ for (const r of roads) for (const [k, inward] of [[0, 1], [r.points.length - 1, 
 	if (near) { const by = near.y - end.y; for (let n = 0; n < 14 && r.points[k + n * inward]; n++) r.points[k + n * inward].y += by * (1 - n / 14); }
 }
 // Where a road with tarmac crosses a river it has a bridge: the ground beside it drops at once to the water.
-const spans = riverside ? roads.filter(r => r.spec.tar && r.spec.kind).flatMap(r => bridged(r, rivers, (x, z) => riverside.dist[postAt(x, z)])) : [];
+const spans = riverside ? roads.filter(r => (r.spec.tar || r.spec === ROADS.trunk) && r.spec.kind).flatMap(r => bridged(r, rivers, (x, z) => riverside.dist[postAt(x, z)])) : [];
 const onRoad = new Float32Array(W * D).fill(NaN);
 for (const half of [...new Set(roads.map(r => r.spec.half))].sort((a, b) => a - b)) {
 	const group = roads.filter(r => r.spec.half === half), { spec } = group[0], near = corridor(group, half + 12 + BESIDE);
@@ -698,6 +702,7 @@ if (place.traffic) {
 	for (const [x, z] of place.tracks || []) for (const r of whole) if (r.kind !== 'trunk' && Math.hypot(r.points[0][0] - x, r.points[0][1] - z) < 3) r.kind = 'track';
 }
 log(`${require('./lonely.js').oneWays(whole, HX, HZ)} carriageways that lead nowhere go both ways`);
+if (place.gravel) for (const r of whole) if (r.kind === 'trunk') r.kind = 'unclassified'; // what the traffic calls it
 const middle = w => [0, 1].map(k => Math.round(w.points.reduce((s, p) => s + p[k], 0) / w.points.length));
 fs.writeFileSync(path.join(OUT, 'map.json'), JSON.stringify({
 	size, offset: geo.centre, surfaces: SURFACES,
