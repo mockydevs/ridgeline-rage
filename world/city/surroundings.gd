@@ -3,7 +3,7 @@ extends Node3D
 ## What lies round a city, to be seen and not entered: the real hills out to the horizon, and the real houses and streets
 ## of the next kilometres with trees between them (map_data/around.json, see source/surroundings.js).
 
-const HOUSE_CHUNK: float = 320.0 ## m, one MultiMesh
+const HOUSE_CHUNK: float = 640.0 ## m, one MultiMesh
 const HOUSES_TO: float = 3400.0 ## m
 const TREES_TO: float = 1500.0
 const SEAM: float = 130.0 ## m over which the heights of the city give way to the coarser ones
