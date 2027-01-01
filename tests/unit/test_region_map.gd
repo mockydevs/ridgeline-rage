@@ -162,6 +162,8 @@ const CHECKS: Array[StringName] = [&"_heights_follow_the_survey", &"_place_knows
 		&"_water_stays_in_the_dams", &"_houses_stand_beside_the_roads", &"_lake_naivasha", &"_lake_baringo",
 		&"_the_town_meets_the_escarpment", &"_traffic_on_the_new_roads"]
 
+const SHARES: int = 4
+
 var _only: StringName = &"" ## the place looked at now, or every one
 var _built: RegionMap
 
@@ -200,14 +202,21 @@ func _ray(map: RegionMap, x: float, z: float) -> float:
 	return NAN
 
 
+## Which share of the places this file looks at: there are too many for one machine. test_region_map_b, _c and _d have the others.
+func _share() -> int:
+	return 0
+
+
 func test_every_place() -> void:
 	var places: Array[StringName] = _places()
 	for list: Array in [WALLS.keys(), HOUSES]:
 		for id: StringName in list:
 			check(places.has(id), "%s is there" % id)
 	var asked: String = OS.get_environment("REGION_PLACE") # while working on one place: only that one
-	for id: StringName in places:
-		if asked != "" and asked != id:
+	places.sort_custom(func(a: StringName, b: StringName) -> bool: return String(a) < String(b))
+	for n: int in places.size():
+		var id: StringName = places[n]
+		if (n % SHARES != _share()) if asked == "" else (asked != id or _share() != 0):
 			continue
 		var start: int = Time.get_ticks_msec()
 		_built = RegionMap.new(id)
