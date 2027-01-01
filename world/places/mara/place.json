@@ -1,0 +1,474 @@
+{
+	"title": "Maasai Mara",
+	"centre": [
+		-1.445,
+		35.215
+	],
+	"zero": 1400,
+	"regions": [
+		8,
+		8
+	],
+	"seed": 1948,
+	"osm": "mara.json",
+	"highway": "C14",
+	"gravel": true,
+	"traffic": 0.5,
+	"rare": {
+		"tractor": 0.02,
+		"coach": 0.1,
+		"lorry": 0.3
+	},
+	"houses": {
+		"shops": 14
+	},
+	"ground": {
+		"woods": true,
+		"soil": [
+			"grass",
+			"murram"
+		],
+		"tint": [
+			0.97,
+			0.97,
+			0.86
+		],
+		"bush": [
+			0.0,
+			0.18
+		],
+		"gully": 0.3,
+		"rough": 0.2,
+		"calm": 40,
+		"stream": 1.6,
+		"ponds": 1.0,
+		"riverine": 1.0
+	},
+	"trail": {
+		"on_roads": true,
+		"through": [
+			[
+				-720,
+				300
+			],
+			[
+				-920,
+				1340
+			],
+			[
+				250,
+				1800
+			],
+			[
+				1800,
+				2150
+			],
+			[
+				2693,
+				2700
+			],
+			[
+				2620,
+				3500
+			],
+			[
+				1400,
+				3500
+			],
+			[
+				400,
+				3200
+			],
+			[
+				-990,
+				2311
+			],
+			[
+				-1500,
+				2330
+			],
+			[
+				-2230,
+				2092
+			],
+			[
+				-2880,
+				2050
+			],
+			[
+				-1900,
+				1240
+			]
+		],
+		"half": 1.8,
+		"down": 0.2,
+		"up": 0.2,
+		"jumps": 0,
+		"surface": [
+			"murram",
+			"hardpack"
+		],
+		"zones": {
+			"talek_gate": 0.02,
+			"river_plain": 0.2,
+			"lion_hill": 0.5,
+			"wide_plains": 0.75
+		}
+	},
+	"wild": [
+		{
+			"kind": "zebra",
+			"at": [
+				-1010,
+				820
+			],
+			"roam": 40,
+			"count": 12
+		},
+		{
+			"kind": "zebra",
+			"at": [
+				700,
+				1960
+			],
+			"roam": 50,
+			"count": 14
+		},
+		{
+			"kind": "elephant",
+			"at": [
+				-470,
+				1560
+			],
+			"roam": 35,
+			"count": 9
+		},
+		{
+			"kind": "giraffe",
+			"at": [
+				1700,
+				2080
+			],
+			"roam": 40,
+			"count": 6
+		},
+		{
+			"kind": "buffalo",
+			"at": [
+				2570,
+				2900
+			],
+			"roam": 35,
+			"count": 14
+		},
+		{
+			"kind": "pride",
+			"at": [
+				2420,
+				3590
+			],
+			"roam": 25,
+			"count": 6
+		},
+		{
+			"kind": "zebra",
+			"at": [
+				800,
+				3680
+			],
+			"roam": 50,
+			"count": 14
+		},
+		{
+			"kind": "pride",
+			"at": [
+				-290,
+				2560
+			],
+			"roam": 25,
+			"count": 5
+		},
+		{
+			"kind": "buffalo",
+			"at": [
+				-1700,
+				2220
+			],
+			"roam": 35,
+			"count": 12
+		},
+		{
+			"kind": "giraffe",
+			"at": [
+				-2500,
+				1930
+			],
+			"roam": 40,
+			"count": 5
+		},
+		{
+			"kind": "elephant",
+			"at": [
+				-2700,
+				1400
+			],
+			"roam": 35,
+			"count": 8
+		},
+		{
+			"kind": "cow",
+			"at": [
+				750,
+				-1900
+			],
+			"roam": 25,
+			"count": 14
+		},
+		{
+			"kind": "goat",
+			"at": [
+				900,
+				-900
+			],
+			"roam": 22,
+			"count": 14
+		}
+	],
+	"far": {
+		"step": 120,
+		"reach": 31200
+	},
+	"plants": {
+		"olive": 0.45,
+		"seed": 1948,
+		"valley_floor": {
+			"height": [
+				5000,
+				5100
+			],
+			"slope_deg": [
+				12,
+				24
+			]
+		},
+		"rock": {
+			"surfaces": [
+				"dry_rock"
+			],
+			"slope_deg": [
+				38,
+				50
+			],
+			"boulders_below_deg": 40,
+			"on_the_floor": 0.0015
+		},
+		"bush": {
+			"kinds": [
+				"thorn_scrub",
+				"bush_searsia",
+				"bush_sand_olive",
+				"thorn_scrub"
+			],
+			"dull": [
+				"leleshwa_a",
+				"leleshwa_b"
+			],
+			"greens": [
+				[
+					0.74,
+					0.68,
+					0.5
+				],
+				[
+					0.82,
+					0.74,
+					0.54
+				],
+				[
+					0.66,
+					0.65,
+					0.5
+				],
+				[
+					0.78,
+					0.7,
+					0.5
+				]
+			]
+		},
+		"trees": {
+			"escarpment": {
+				"acacia_b": 0.05,
+				"tree_lone": 0.03
+			},
+			"floor": {
+				"acacia_a": 0.006,
+				"acacia_b": 0.007,
+				"acacia_c": 0.005,
+				"dead_tree": 0.002
+			},
+			"forest": {
+				"acacia_c": 0.5,
+				"acacia_a": 0.5,
+				"tree_lone": 0.25
+			}
+		},
+		"floor_shrubs": {
+			"thorn_scrub": 0.12,
+			"leleshwa_a": 0.07,
+			"bush_sand_olive": 0.07,
+			"bush_searsia": 0.05,
+			"whistling_thorn": 0.03
+		},
+		"shrub_tints": [
+			[
+				0.82,
+				0.86,
+				0.6
+			],
+			[
+				0.92,
+				0.92,
+				0.66
+			],
+			[
+				0.74,
+				0.8,
+				0.56
+			]
+		],
+		"boulders": [
+			"boulder_b",
+			"boulder_c",
+			"boulder_d",
+			"boulder_d",
+			"boulder_e",
+			"rock_slab"
+		],
+		"grass": {
+			"dense": 0.95,
+			"tall": 1.12,
+			"green": [
+				"grass_tuft",
+				"grass_straw",
+				"grass_oat_pale"
+			],
+			"dry": [
+				[
+					"grass_straw",
+					"grass_oat_pale",
+					"grass_straw",
+					"grass_red_oat"
+				],
+				[
+					"grass_oat_pale",
+					"grass_straw"
+				],
+				[
+					"grass_straw",
+					"grass_oat_pale",
+					"grass_tuft"
+				]
+			],
+			"verge": [
+				"grass_straw",
+				"grass_red_oat",
+				"grass_oat_pale"
+			],
+			"green_tint": [
+				0.92,
+				0.98,
+				0.7
+			],
+			"bleached": 0.75,
+			"dry_tint": [
+				0.98,
+				1.0,
+				0.82
+			],
+			"verge_tint": [
+				1.0,
+				1.0,
+				0.82
+			]
+		}
+	},
+	"look": {
+		"macro": [
+			[
+				1.0,
+				0.97,
+				0.86
+			],
+			[
+				0.9,
+				0.9,
+				0.82
+			]
+		],
+		"green_heights": [
+			5000,
+			5100
+		],
+		"sward": [
+			0.7,
+			0.59,
+			0.36
+		],
+		"sky": {
+			"top": [
+				0.17,
+				0.37,
+				0.71
+			],
+			"horizon": [
+				0.72,
+				0.77,
+				0.82
+			]
+		},
+		"haze": {
+			"colour": [
+				0.67,
+				0.72,
+				0.78
+			],
+			"begin": 1900,
+			"end": 34000
+		},
+		"sun": {
+			"towards": [
+				0.6,
+				-0.66,
+				-0.45
+			],
+			"colour": [
+				1.0,
+				0.93,
+				0.8
+			],
+			"energy": 1.9
+		},
+		"far": {
+			"grass": [
+				0.6,
+				0.52,
+				0.32
+			],
+			"soil": [
+				0.47,
+				0.39,
+				0.26
+			],
+			"rock": [
+				0.5,
+				0.42,
+				0.32
+			],
+			"bush": [
+				0.02,
+				0.3
+			]
+		}
+	}
+}
