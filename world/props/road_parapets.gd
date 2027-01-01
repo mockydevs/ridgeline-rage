@@ -9,9 +9,11 @@ const THICK: float = 0.28
 const FOOTWAY: float = 1.6 ## m from the edge of a smaller road to its wall
 const BEAM: float = 0.5 ## m from the tarmac down to the opening under it
 const PIECE: float = 4.0 ## m
+const SPAN: float = 14.0 ## m from pillar to pillar, about
 const CONCRETE := Color(0.66, 0.64, 0.59)
 
 var walls: int = 0 ## pieces that stand
+var pillars: int = 0
 
 
 static func put_on(region: RegionMap, over_rivers: Array = []) -> RoadParapets:
@@ -99,7 +101,21 @@ func _over_rivers(region: RegionMap, bridges: Array) -> void:
 			if top - water > 0.25:
 				ParkMesh.box(tool, Vector3(face.x, (top + water - 1.0) * 0.5, face.y), Vector3(THICK + 0.06, top - water + 1.0, minf(float(bridge["wide"]), long - 2.5)),
 						Color(0.035, 0.035, 0.03), Basis.looking_at(Vector3(way.x, 0.0, way.y)))
+				_pillars(tool, face, way, out, minf(float(bridge["wide"]), long - 2.5), top, water)
 	_show(tool)
+
+
+## A wide river is crossed in spans: pillars stand in the opening, each with a broader cap under the deck and a foot
+## that parts the water.
+func _pillars(tool: SurfaceTool, face: Vector2, way: Vector2, out: Vector2, wide: float, top: float, water: float) -> void:
+	var spans: int = roundi(wide / SPAN)
+	var turned: Basis = Basis.looking_at(Vector3(way.x, 0.0, way.y))
+	for n: int in range(1, spans):
+		var at: Vector2 = face + way * (float(n) / spans - 0.5) * wide + out * 0.3
+		ParkMesh.box(tool, Vector3(at.x, (top + water - 1.4) * 0.5, at.y), Vector3(0.7, top - water + 1.4, 1.3), CONCRETE.darkened(0.08), turned)
+		ParkMesh.box(tool, Vector3(at.x, top - 0.2, at.y), Vector3(0.9, 0.4, 2.6), CONCRETE, turned)
+		ParkMesh.box(tool, Vector3(at.x, water - 0.2, at.y), Vector3(1.3, 0.8, 1.9), CONCRETE.darkened(0.3), turned)
+		pillars += 1
 
 
 func _show(tool: SurfaceTool) -> void:
