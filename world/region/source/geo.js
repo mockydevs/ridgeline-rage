@@ -68,9 +68,14 @@ function read(folder, place, heightsOnly) {
 		}));
 	const local = p => { const c = toCountry(p.lat, p.lon); return [c[0] - cx, c[1] - cz]; };
 	const lakes = place.lake ? elements.filter(e => e.type === 'relation' && e.members && e.tags && e.tags.natural === 'water')
-		.map(e => {
+		.flatMap(e => {
 			const of = role => e.members.filter(m => m.role === role && m.geometry).map(m => m.geometry.map(local));
-			return Object.assign(ring(of('outer')), { islands: rings(of('inner')) });
+			// Waters of their own may lie beside the great one.
+			const shores = of('outer'), found = [];
+			while (shores.length) found.push(ring(shores));
+			found.sort((a, b) => b.length - a.length);
+			const far = place.regions ? Math.max(...place.regions) * 512 : 8192; // m: twice as far as the place reaches
+			return found.filter((line, n) => !n || line.some(p => Math.abs(p[0]) < far && Math.abs(p[1]) < far)).map((line, n) => Object.assign(line, { islands: n ? [] : rings(of('inner')) }));
 		}) : [];
 	if (place.lake && place.lake.coast === 'islands') lakes.push(archipelago(elements.filter(e => e.type === 'way' && e.geometry && e.tags && e.tags.natural === 'coastline').map(e => e.geometry.map(local))));
 	else if (place.lake && place.lake.coast) lakes.push(sea(elements.filter(e => e.type === 'way' && e.geometry && e.tags && e.tags.natural === 'coastline').map(e => e.geometry.map(local)),
@@ -119,6 +124,7 @@ function sea(lines, waters) {
 	const start = open.findIndex(l => !open.some(o => o !== l && meets(o[o.length - 1], l[0])));
 	if (start > 0) open.unshift(...open.splice(start, 1));
 	let line = ring(open);
+	if (open.length) throw new Error('the coast closes before its last ' + open.length + ' pieces');
 	for (const water of waters) {
 		const on = water.slice(1), same = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]) < 1, met = line.map(p => on.findIndex(q => same(p, q)));
 		const first = met.findIndex(k => k >= 0), last = met.length - 1 - [...met].reverse().findIndex(k => k >= 0);
@@ -177,10 +183,10 @@ function beds(elevation, { bed, even: rounds = 2 }) {
 	});
 }
 
-// The shore of a lake comes in pieces, in any order and direction: laid end to end.
+// The shore of a lake comes in pieces, in any order and direction: laid end to end until it closes. What is left stays in `pieces`.
 function ring(pieces) {
 	const line = pieces.shift(), gap = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
-	while (pieces.length) {
+	while (pieces.length && (line.length < 4 || gap(line[0], line[line.length - 1]) >= 1)) {
 		const end = line[line.length - 1];
 		let best = 0, back = false, least = Infinity;
 		pieces.forEach((p, n) => { for (const flip of [false, true]) { const d = gap(end, p[flip ? p.length - 1 : 0]); if (d < least) { least = d; best = n; back = flip; } } });

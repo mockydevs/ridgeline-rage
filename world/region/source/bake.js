@@ -117,6 +117,7 @@ function clipped(ring, x0, x1, z0, z1) {
 	return ring;
 }
 const near = (p, by) => Math.abs(p[0]) < HX + by && Math.abs(p[1]) < HZ + by;
+if (geo.lakes.length && !(place.ground.ponds > 0)) throw new Error('"ponds" of the ground is missing: m that the bed of the lake falls from its shore');
 for (const lake of geo.lakes) {
 	const shoreOf = whole => {
 		const ring = clipped(whole, -HX - FAR.reach + 120, HX + FAR.reach - 120, -HZ - FAR.reach + 120, HZ + FAR.reach - 120), points = [];
@@ -739,14 +740,19 @@ write('far.bin', fw, fd, floats(far));
 const SEA = { half: Math.max(HX, HZ) + 4000, n: 512 };
 if (BEACH) {
 	const sea = ponds.filter(p => p.lake), lines = sea.flatMap(p => [p.points, ...(p.islands || [])]), grid = new Float32Array(SEA.n * SEA.n);
-	for (let z = 0; z < SEA.n; z++) for (let x = 0; x < SEA.n; x++) {
-		const px = (x + 0.5) / SEA.n * 2 * SEA.half - SEA.half, pz = (z + 0.5) / SEA.n * 2 * SEA.half - SEA.half;
-		let least = 1500 * 1500;
-		for (const line of lines) for (let i = 0, k = line.length - 1; i < line.length; k = i++) {
-			const a = line[k], b = line[i], vx = b.x - a.x, vz = b.z - a.z, l = vx * vx + vz * vz, t = l ? clamp(((px - a.x) * vx + (pz - a.z) * vz) / l, 0, 1) : 0;
-			least = Math.min(least, (a.x + t * vx - px) ** 2 + (a.z + t * vz - pz) ** 2);
+	const NO_FURTHER = 1500, least = new Float64Array(SEA.n * SEA.n).fill(NO_FURTHER * NO_FURTHER), at = n => (n + 0.5) / SEA.n * 2 * SEA.half - SEA.half;
+	const first = v => Math.max(0, Math.floor((v - NO_FURTHER + SEA.half) / (2 * SEA.half) * SEA.n) - 1), last = v => Math.min(SEA.n - 1, Math.ceil((v + NO_FURTHER + SEA.half) / (2 * SEA.half) * SEA.n) + 1);
+	// Each piece of the shore only tells the spots that it can matter to.
+	for (const line of lines) for (let i = 0, k = line.length - 1; i < line.length; k = i++) {
+		const a = line[k], b = line[i], vx = b.x - a.x, vz = b.z - a.z, l = vx * vx + vz * vz, x0 = first(Math.min(a.x, b.x)), x1 = last(Math.max(a.x, b.x)), z1 = last(Math.max(a.z, b.z));
+		for (let z = first(Math.min(a.z, b.z)); z <= z1; z++) for (let x = x0; x <= x1; x++) {
+			const px = at(x), pz = at(z), t = l ? clamp(((px - a.x) * vx + (pz - a.z) * vz) / l, 0, 1) : 0, n = z * SEA.n + x;
+			least[n] = Math.min(least[n], (a.x + t * vx - px) ** 2 + (a.z + t * vz - pz) ** 2);
 		}
-		grid[z * SEA.n + x] = Math.round(Math.sqrt(least) * 4) / 4 * (sea.some(p => wetAt(p, px, pz)) ? 1 : -1);
+	}
+	for (let z = 0; z < SEA.n; z++) for (let x = 0; x < SEA.n; x++) {
+		const n = z * SEA.n + x;
+		grid[n] = Math.round(Math.sqrt(least[n]) * 4) / 4 * (sea.some(p => wetAt(p, at(x), at(z))) ? 1 : -1);
 	}
 	write('sea.bin', SEA.n, SEA.n, floats(grid));
 	log('the sea');
