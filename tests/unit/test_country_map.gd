@@ -16,7 +16,9 @@ func test_ways_through_the_country() -> void:
 	for from: StringName in Journeys.WHERE:
 		for to: StringName in Journeys.WHERE:
 			var legs: Array[StringName] = CountryMap.legs(from, to)
-			check(legs[0] == from and legs[-1] == to and legs.size() <= 18, "%s to %s" % [from, to])
+			check(legs[0] == from and legs[-1] == to, "%s to %s" % [from, to])
+			for stop: StringName in legs:
+				check(legs.count(stop) == 1, "%s to %s comes through %s twice" % [from, to, stop])
 			check(not CountryMap.about(from, to).is_empty(), "something to say about it")
 	for place: StringName in Journeys.TITLES:
 		check(Journeys.WHERE.has(place), "%s is on the map" % place)
