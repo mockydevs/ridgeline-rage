@@ -42,7 +42,36 @@
 		"calm": 40,
 		"stream": 1.6,
 		"ponds": 1.0,
-		"riverine": 1.0
+		"riverine": 1.0,
+		"riverine_wide": 20,
+		"town": [
+			[
+				50,
+				-430,
+				240
+			],
+			[
+				300,
+				-420,
+				230
+			],
+			[
+				430,
+				-30,
+				210
+			],
+			[
+				180,
+				20,
+				190
+			],
+			[
+				-380,
+				-330,
+				170
+			]
+		],
+		"gallery": 30
 	},
 	"trail": {
 		"on_roads": true,
@@ -119,8 +148,8 @@
 		{
 			"kind": "zebra",
 			"at": [
-				-1010,
-				820
+				-937,
+				830
 			],
 			"roam": 40,
 			"count": 12
@@ -128,8 +157,8 @@
 		{
 			"kind": "zebra",
 			"at": [
-				700,
-				1960
+				638,
+				2003
 			],
 			"roam": 50,
 			"count": 14
@@ -137,8 +166,8 @@
 		{
 			"kind": "elephant",
 			"at": [
-				-470,
-				1560
+				-504,
+				1609
 			],
 			"roam": 35,
 			"count": 9
@@ -146,8 +175,8 @@
 		{
 			"kind": "giraffe",
 			"at": [
-				1700,
-				2080
+				1697,
+				2150
 			],
 			"roam": 40,
 			"count": 6
@@ -155,8 +184,8 @@
 		{
 			"kind": "buffalo",
 			"at": [
-				2570,
-				2900
+				2626,
+				2888
 			],
 			"roam": 35,
 			"count": 14
@@ -164,8 +193,8 @@
 		{
 			"kind": "pride",
 			"at": [
-				2420,
-				3590
+				2493,
+				3600
 			],
 			"roam": 25,
 			"count": 6
@@ -173,8 +202,8 @@
 		{
 			"kind": "zebra",
 			"at": [
-				800,
-				3680
+				792,
+				3619
 			],
 			"roam": 50,
 			"count": 14
@@ -182,8 +211,8 @@
 		{
 			"kind": "pride",
 			"at": [
-				-290,
-				2560
+				-352,
+				2603
 			],
 			"roam": 25,
 			"count": 5
@@ -191,8 +220,8 @@
 		{
 			"kind": "buffalo",
 			"at": [
-				-1700,
-				2220
+				-1762,
+				2263
 			],
 			"roam": 35,
 			"count": 12
@@ -200,8 +229,8 @@
 		{
 			"kind": "giraffe",
 			"at": [
-				-2500,
-				1930
+				-2562,
+				1973
 			],
 			"roam": 40,
 			"count": 5
@@ -209,8 +238,8 @@
 		{
 			"kind": "elephant",
 			"at": [
-				-2700,
-				1400
+				-2661,
+				1468
 			],
 			"roam": 35,
 			"count": 8
@@ -308,9 +337,10 @@
 				"dead_tree": 0.002
 			},
 			"forest": {
-				"acacia_c": 0.5,
-				"acacia_a": 0.5,
-				"tree_lone": 0.25
+				"tree_round_a": 0.4,
+				"tree_round_b": 0.4,
+				"tree_lone": 0.1,
+				"acacia_c": 0.2
 			}
 		},
 		"floor_shrubs": {
@@ -350,46 +380,43 @@
 			"tall": 1.12,
 			"green": [
 				"grass_tuft",
-				"grass_straw",
-				"grass_oat_pale"
+				"grass_straw"
 			],
 			"dry": [
 				[
 					"grass_straw",
-					"grass_oat_pale",
-					"grass_straw",
-					"grass_red_oat"
-				],
-				[
-					"grass_oat_pale",
+					"grass_tuft",
 					"grass_straw"
 				],
 				[
 					"grass_straw",
 					"grass_oat_pale",
 					"grass_tuft"
+				],
+				[
+					"grass_straw",
+					"grass_tuft"
 				]
 			],
 			"verge": [
 				"grass_straw",
-				"grass_red_oat",
-				"grass_oat_pale"
+				"grass_tuft"
 			],
 			"green_tint": [
-				0.92,
+				0.86,
 				0.98,
-				0.7
+				0.6
 			],
-			"bleached": 0.75,
+			"bleached": 0.4,
 			"dry_tint": [
-				0.98,
+				0.9,
 				1.0,
-				0.82
+				0.66
 			],
 			"verge_tint": [
+				0.95,
 				1.0,
-				1.0,
-				0.82
+				0.72
 			]
 		}
 	},
@@ -411,9 +438,9 @@
 			5100
 		],
 		"sward": [
-			0.7,
-			0.59,
-			0.36
+			0.62,
+			0.57,
+			0.33
 		],
 		"sky": {
 			"top": [
@@ -451,9 +478,9 @@
 		},
 		"far": {
 			"grass": [
-				0.6,
+				0.55,
 				0.52,
-				0.32
+				0.3
 			],
 			"soil": [
 				0.47,

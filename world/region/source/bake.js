@@ -242,7 +242,9 @@ for (let i = 0; i < W * D; i++) {
 	}
 	if (woods) {
 		// The planting takes closed cover for forest, so nothing else may be as thick.
-		if (woods(wx + 5 * mottle(wx, wz), wz - 5 * mottle(wx, wz)) > 0.5 && s < 0.9) {
+		// "gallery": m from a river to which tall trees follow it, in an uneven line with gaps.
+		const lined = look.gallery && riverside && riverside.dist[i] < look.gallery * (0.35 + 1.5 * patch + 0.6 * mottle(wx, wz));
+		if ((lined || woods(wx + 5 * mottle(wx, wz), wz - 5 * mottle(wx, wz)) > 0.5) && s < 0.9) {
 			cover[i * 4] = Math.round(beside * 15) * 17;
 			setGround(i, GRASS, DUST, 0.15 + 0.3 * Math.abs(mottle(wx, wz))); // fallen leaves
 		} else cover[i * 4] = Math.min(cover[i * 4], 13 * 17);
