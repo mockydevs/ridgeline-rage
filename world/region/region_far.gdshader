@@ -19,6 +19,8 @@ uniform float olive = 0.0;
 uniform float walls = 0.0; // whether the place has rock faces of its own colours
 uniform vec3 wall_rock : source_color = vec3(0.4);
 uniform vec3 wall_rust : source_color = vec3(0.4);
+uniform vec4 alpine = vec4(9000.0, 9001.0, 9000.0, 9001.0); // from and to which height scree, and snow
+uniform vec3 scree_stone : source_color = vec3(0.4);
 
 #include "res://world/region/rock_and_leaves.gdshaderinc"
 
@@ -74,6 +76,9 @@ void fragment() {
 	vec3 colour = mix(ground * (0.8 + 0.4 * fine), leaves, cover);
 	vec3 bare = walls > 0.0 ? wall_colour(at, wall_rock, wall_rust, noise_texture) : rock;
 	colour = mix(colour, bare, smoothstep(0.24, 0.36, steep + (fine - 0.5) * 0.14));
+	if (alpine.x < 8999.0) {
+		colour = alpine_colour(colour, at, 1.0 - steep, alpine.xy, alpine.zw, scree_stone, noise_texture);
+	}
 	ALBEDO = colour;
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.0;

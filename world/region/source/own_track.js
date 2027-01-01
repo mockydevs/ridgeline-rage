@@ -1,6 +1,7 @@
 // Tracks for a place without map data, from its heights alone: the easiest way between the points that place.json names
 // under "drawn": {tracks}, each a list of [x, z]. Writes the file that the place reads as its "osm".
 // "woods" under it: {above, hollow, most}: clumps of forest in the hollows of the high ground, craters for the most part.
+// "tarns" under it: {most}: small lakes in the hollows that have no way out.
 //   node world/region/source/own_track.js <place> <folder with the source data>
 'use strict';
 const fs = require('fs'), path = require('path');
@@ -64,5 +65,30 @@ if (woods) {
 		elements.push({ type: 'way', id: elements.length + 1, tags: { natural: 'wood' }, geometry: [...ring, ring[0]].map(p => { const [lat, lon] = toLatLon(cx + p[0], cz + p[1]); return { lat: +lat.toFixed(6), lon: +lon.toFixed(6) }; }) });
 	}
 	console.log(`${taken.length} woods in ${spots.length} hollow spots`);
+}
+const tarns = place.drawn.tarns;
+if (tarns) {
+	// The land filled until all water could run off: what is then deeper than before is a hollow without a way out.
+	const full = new Float32Array(W * D).fill(Infinity), shelves = [], low = high.reduce((a, b) => Math.min(a, b)), put = (i, h) => { full[i] = h; (shelves[((h - low) * 2) | 0] ??= []).push(i); };
+	for (let i = 0; i < W * D; i++) { const x = i % W, z = (i / W) | 0; if (!x || !z || x === W - 1 || z === D - 1) put(i, high[i]); }
+	for (let n = 0; n < shelves.length; n++) while (shelves[n] && shelves[n].length) {
+		const i = shelves[n].pop(), x = i % W, z = (i / W) | 0;
+		for (const [dx, dz] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) { const nx = x + dx, nz = z + dz, j = nz * W + nx; if (nx >= 0 && nz >= 0 && nx < W && nz < D && full[j] === Infinity) put(j, Math.max(high[j], full[i])); }
+	}
+	const seen = new Uint8Array(W * D), found = [];
+	for (let i = 0; i < W * D; i++) if (!seen[i] && full[i] - high[i] > 0.6) {
+		const cells = [], open = [i]; seen[i] = 1;
+		while (open.length) { const c = open.pop(); cells.push(c); for (const j of [c + 1, c - 1, c + W, c - W]) if (!seen[j] && full[j] - high[j] > 0.6) { seen[j] = 1; open.push(j); } }
+		found.push(cells);
+	}
+	let made = 0;
+	for (const cells of found.sort((a, b) => b.length - a.length).slice(0, tarns.most)) {
+		const xs = cells.map(c => (c % W) * CELL - HX), zs = cells.map(c => ((c / W) | 0) * CELL - HZ), n = cells.length, mx = xs.reduce((a, b) => a + b) / n, mz = zs.reduce((a, b) => a + b) / n;
+		const xx = xs.reduce((s, x) => s + (x - mx) ** 2, 0) / n + 60, zz = zs.reduce((s, z) => s + (z - mz) ** 2, 0) / n + 60, xz = xs.reduce((s, x, k) => s + (x - mx) * (zs[k] - mz), 0) / n;
+		const turn = 0.5 * Math.atan2(2 * xz, xx - zz), mid = (xx + zz) / 2, off = Math.hypot((xx - zz) / 2, xz), long = Math.max(1.7 * Math.sqrt(mid + off), 18), short = Math.max(1.7 * Math.sqrt(Math.max(mid - off, 1)), 14), ring = [];
+		for (let k = 0; k < 24; k++) { const a = k * Math.PI / 12, r = 1 + 0.13 * Math.sin(a * 2 + mx) + 0.1 * Math.sin(a * 3 + mz), u = Math.cos(a) * long * r, w = Math.sin(a) * short * r; ring.push([mx + u * Math.cos(turn) - w * Math.sin(turn), mz + u * Math.sin(turn) + w * Math.cos(turn)]); }
+		elements.push({ type: 'way', id: elements.length + 1, tags: { natural: 'water' }, geometry: [...ring, ring[0]].map(p => { const [lat, lon] = toLatLon(cx + p[0], cz + p[1]); return { lat: +lat.toFixed(6), lon: +lon.toFixed(6) }; }) });
+		console.log(`tarn ${long | 0} by ${short | 0} m at ${mx | 0}, ${mz | 0}, ${(full[cells[0]] + place.zero) | 0} m high`); made++;
+	}
 }
 fs.writeFileSync(path.join(DIR, place.osm), JSON.stringify({ elements }));

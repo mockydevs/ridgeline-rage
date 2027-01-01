@@ -267,7 +267,7 @@ def leleshwa(p, height, stems):
 
 
 def blade(p, base, heading, length, width, rise, droop, column, segments=6, fold=0.45, wind=0.2,
-          phase=0.0, ao=1.0, spine=False, twist=0.0):
+          phase=0.0, ao=1.0, spine=False, twist=0.0, blunt=2.2):
     """A thick, V-folded succulent leaf growing from a rosette."""
     if p.lod == 1:
         segments = max(2, segments // 2)
@@ -280,7 +280,7 @@ def blade(p, base, heading, length, width, rise, droop, column, segments=6, fold
         if s:
             direction = norm(direction - UP * droop / segments)
             point = point + direction * (length / segments)
-        w = width * (0.55 + 0.45 * math.sin(math.pi * min(t * 1.5, 1.0) * 0.5)) * max(1.0 - t ** 2.2, 0.03)
+        w = width * (0.55 + 0.45 * math.sin(math.pi * min(t * 1.5, 1.0) * 0.5)) * max(1.0 - t ** blunt, 0.03)
         across = rotate(side, direction, twist * t)
         above = norm(np.cross(across, direction))
         lift = above * w * fold
@@ -1076,6 +1076,58 @@ def nandi_flame(p, height, radius):
     p.flush_cards(keep=3, grow=1.6)
 
 
+# ------------------------------------------------------------------ Mount Kenya, above the trees
+
+def rosette(p, centre, up, count, length, width, phase, wind=0.1, blunt=2.2):
+    """A cabbage of thick leaves: the oldest hang, the youngest stand upright in the middle."""
+    side = side_of(up)
+    for i in range(count):
+        age = i / count
+        heading = norm(rotate(side, up, i * 2.39996 + phase) + up * 0.02)
+        blade(p, centre + up * (0.02 + length * 0.3 * age) + heading * length * 0.1 * (1.0 - age), heading,
+              length * p.u(0.88, 1.08) * (1.0 - 0.45 * age ** 2), width * (1.0 - 0.3 * age), lerp(-0.25, 1.45, age ** 0.75),
+              lerp(0.55, -0.4, age), SUCCULENT, segments=4, fold=0.25, phase=phase + i, ao=0.5 + 0.5 * age, wind=wind, blunt=blunt)
+
+
+def groundsel(p, height, heads):
+    """Giant groundsel: a thick stem in a coat of its own dead leaves, forked like a candlestick, a cabbage on each arm."""
+    fork = height * p.u(0.4, 0.5)
+    stem = bezier(v(0, -0.15, 0), v(0, fork * 0.3, 0), v(p.u(-0.1, 0.1), fork * 0.7, p.u(-0.1, 0.1)), v(0, fork, 0), 6)
+    p.tube(stem, 0.17, 0.15, 9, SHRUB_BARK, height, repeats=2, swell=1.35, cap=False)
+    turn = p.u(0, 6.28)
+    for k in range(heads):
+        angle = turn + k * 2 * math.pi / heads
+        out = v(math.cos(angle), 0, math.sin(angle)) * (0.0 if heads == 1 else p.u(0.5, 0.85))
+        tip = v(0, height * p.u(0.82, 1.0) - 0.3, 0) + out
+        arm = bezier(stem[-1], stem[-1] + out * 0.7 + UP * 0.1, tip - UP * (tip[1] - fork) * 0.5, tip, 6)
+        p.tube(arm, 0.13, 0.12, 8, SHRUB_BARK, height, (0.0, 0.15), k, repeats=2, cap=False)
+        # Dead leaves hang round the arm like thatch, and round the upper half of the stem.
+        for ring in range(11):
+            at, along = path_at(arm, 0.99 * ring / 10)
+            for n in range(9):
+                heading = rotate(side_of(along), along, n * math.pi / 4.5 + ring * 0.4)
+                blade(p, at + heading * 0.09, heading, p.u(0.3, 0.44), 0.15, p.u(-0.9, -0.5), 0.7, FIBRE, segments=2, fold=0.1,
+                      phase=k + n, ao=p.u(0.5, 0.85), wind=0.05, blunt=4.0)
+        rosette(p, tip, norm(UP + out * 0.25), 46, p.u(0.5, 0.62), 0.25, k * 1.9, blunt=4.5)
+
+
+def lobelia(p, height, hairy):
+    """Giant lobelia: a low rosette and out of it one tall spike, shaggy with silver hairs or set with close bracts."""
+    rosette(p, v(0, 0.14, 0), UP, 40, 0.42, 0.095, 0.0)
+    if height <= 0.0:
+        return
+    spike = bezier(v(0, 0.1, 0), v(0, height * 0.35, 0), v(0.03, height * 0.7, 0.02), v(0.05, height, 0.02), 7)
+    p.tube(spike, 0.11, 0.05 if hairy else 0.018, 8, DEAD if hairy else SUCCULENT, height * 2, (0.0, 0.3), 0.0)
+    rows = int(height * (15 if hairy else 21))
+    for i in range(rows * 9):
+        t = 0.14 + 0.85 * (i / (rows * 9))
+        at, along = path_at(spike, t)
+        heading = rotate(side_of(along), along, i * 2.39996)
+        size = (0.3 if hairy else 0.2) * (1.05 - 0.45 * t)
+        blade(p, at + heading * (0.07 if hairy else 0.09 * (1.0 - t)), heading, size * p.u(0.85, 1.15), 0.05 if hairy else 0.1, -0.2 if hairy else 0.55,
+              0.9 if hairy else -0.3, DEAD if hairy else SUCCULENT, segments=2, fold=0.2, phase=i, ao=p.u(0.75, 1.0), wind=0.25)
+
+
 # ------------------------------------------------------------------ catalogue
 
 # name: (grower, arguments, category, bend, collision radius, density per 100 m2)
@@ -1141,6 +1193,12 @@ PLANTS = {
     "terminalia": (terminalia, (9.5, 4.3), "tree", 0.0, 0.24, 0.2),
     "mast_tree": (mast_tree, (11.0,), "tree", 0.0, 0.18, 0.3),
     "nandi_flame": (nandi_flame, (10.5, 3.9), "tree", 0.0, 0.34, 0.2),
+    # Mount Kenya, above the trees.
+    "groundsel_a": (groundsel, (3.6, 3), "tree", 0.0, 0.2, 1.0),
+    "groundsel_b": (groundsel, (2.2, 1), "tree", 0.0, 0.2, 1.0),
+    "lobelia_a": (lobelia, (1.7, True), "shrub", 0.1, 0.0, 3.0),
+    "lobelia_b": (lobelia, (1.25, False), "shrub", 0.1, 0.0, 3.0),
+    "lobelia_c": (lobelia, (0.0, False), "shrub", 0.1, 0.0, 3.0),
 }
 
 

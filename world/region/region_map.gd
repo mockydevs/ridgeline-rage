@@ -46,6 +46,15 @@ const _WALL: String = """
 		}
 """
 
+## Scree and snow high on a mountain, "alpine" of the look: {scree: [from, to], snow: [from, to], stone}.
+const _ALPINE: String = """
+		{
+			vec3 seen = mat.albedo_height.rgb * max(color_map.rgb, vec3(0.3));
+			seen = alpine_colour(seen, v_vertex, abs(normalize(cross(dFdx(v_vertex), dFdy(v_vertex))).y), vec2(%.1f, %.1f), vec2(%.1f, %.1f), vec3(%.4f, %.4f, %.4f) * (0.55 + 1.6 * lum), noise_texture);
+			mat.albedo_height.rgb = seen / max(color_map.rgb, vec3(0.3));
+		}
+"""
+
 static var comes_in: Vector2 = Vector2.INF ## where the player comes into the next place that is built, if known
 
 static var whole: bool = false ## all of the ground on the graphics card at once, for comparing
@@ -657,6 +666,10 @@ func _set_rock_and_leaves(material: ShaderMaterial) -> void:
 		material.set_shader_parameter(&"low_grass", _colour(low["sward"]))
 		material.set_shader_parameter(&"low_heights", Vector2(low["heights"][0], low["heights"][1]))
 	material.set_shader_parameter(&"olive", _place["plants"].get("olive", 0.0))
+	if _place["look"].has("alpine"):
+		var high: Dictionary = _place["look"]["alpine"]
+		material.set_shader_parameter(&"alpine", Vector4(high["scree"][0], high["scree"][1], high["snow"][0], high["snow"][1]))
+		material.set_shader_parameter(&"scree_stone", _colour(high["stone"]))
 	if _place["look"].has("wall"):
 		var stone: Array = _place["look"]["wall"]
 		material.set_shader_parameter(&"walls", 1.0)
@@ -686,6 +699,11 @@ func _fit_shader(material: Terrain3DMaterial) -> void:
 		var rust: Color = _colour(stone[1]).srgb_to_linear()
 		code = code.replace("		float away = smoothstep(canopy_range.x",
 				_WALL % [rock.r, rock.g, rock.b, rust.r, rust.g, rust.b] + "		float away = smoothstep(canopy_range.x")
+	if _place["look"].has("alpine"):
+		var high: Dictionary = _place["look"]["alpine"]
+		var stone: Color = _colour(high["stone"]).srgb_to_linear()
+		code = code.replace("		float away = smoothstep(canopy_range.x",
+				_ALPINE % [high["scree"][0], high["scree"][1], high["snow"][0], high["snow"][1], stone.r, stone.g, stone.b] + "		float away = smoothstep(canopy_range.x")
 	if _size == Vector2i(4096, 4096):
 		shader.code = code
 		material.shader_override = shader

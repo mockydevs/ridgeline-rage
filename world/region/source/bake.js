@@ -206,7 +206,7 @@ for (let i = 0; i < W * D; i++) {
 	else if (s > 0.42) setGround(i, soilB, GRAVEL, smooth(0.36, 0.62, s + 0.25 * patch));
 	else setGround(i, soilA, soilB, smooth(-0.25, 0.3, patch + 0.35 * mottle(wx, wz)));
 	// Bush: in the gullies and on broken slopes, thin on the open ground, none on the faces.
-	const bush = look.bush[0] + look.bush[1] * smooth(0.12, 0.5, s) + 0.3 * smooth(0.5, 2, wet) + 0.9 * thickets(wx, wz);
+	const bush = look.bush[0] + look.bush[1] * smooth(0.12, 0.5, s) + (look.thickets ?? 1) * (0.3 * smooth(0.5, 2, wet) + 0.9 * thickets(wx, wz)); // no thickets high on a mountain
 	// Along the streams, dry or not, the roots find water: a ribbon of thicket and trees through open grass.
 	const banks = look.riverine ? look.riverine * (1 - smooth(6, 34 + 14 * patch, streamside.dist[i])) : 0;
 	const beside = smooth(2, 20, shore[i]); // game keeps the ground bare round its water

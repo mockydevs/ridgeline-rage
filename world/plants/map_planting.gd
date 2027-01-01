@@ -83,6 +83,8 @@ var _solid: PackedFloat32Array = [] # reach of the collision shape at size 1, 0 
 var _card: PackedInt32Array = [] # far card slot, -1 when the far level is a mesh
 var _segments: Dictionary = {} # cell -> Array of [Vector2, Vector2, half]
 var _low: Dictionary = {} # cell -> true
+## Scree and ice: nothing grows higher than this, and already less below it.
+var none_above: float = INF
 ## Trodden ground where nothing grows: x, z and radius. Set through PlantStreamer.clear_ground.
 var clearings := PackedVector3Array()
 ## Ground where animals lie: x, z and radius. Grass is short and thin in the middle and as everywhere at
@@ -106,6 +108,7 @@ var _patches: FastNoiseLite = FastNoiseLite.new()
 ## PackedFloat32Array, sight: bool}), jumps (each [line index, metres along it]), rules, and for yards
 ## ponds (see RegionMap.ponds), houses (as in map.json) and roads (PackedVector3Array: x, z and half the width, every few metres) and rows (see beside()).
 func setup(data: Dictionary) -> void:
+	none_above = (data["rules"] as Dictionary).get("none_above", INF)
 	_heights = data["heights"]
 	_cover = data["cover"]
 	_control = data["control"]
@@ -456,6 +459,8 @@ class _Tile:
 	func add(kind: int, group: int, x: float, y: float, z: float, size: Vector2, yaw: float,
 			align: float, tint: Color) -> void:
 		if y < planting._dry_above or only_trees and (group != TREE or planting._card[kind] < 0):
+			return
+		if y > planting.none_above - 130.0 and y > planting.none_above - 130.0 * (0.5 + 0.5 * sin(x * 0.031) * sin(z * 0.027)):
 			return
 		if not planting._ponds.is_empty() and planting.in_pond(x, y, z):
 			return
@@ -1087,6 +1092,8 @@ func _boulders(out: _Tile) -> void:
 				var name: String = kinds[rng.randi_range(0, kinds.size() - 1)]
 				var tint: Color = Color(rng.randf_range(1.3, 1.6), rng.randf_range(1.05, 1.2),
 						rng.randf_range(0.72, 0.88))
+				if _rules["rock"].has("grey"): # a mountain of old grey lava
+					tint = Color(0.66, 0.72, 0.78) * rng.randf_range(0.75, 1.1)
 				if flow:
 					size *= rng.randf_range(0.45, 1.0)
 					tint = Color(0.36, 0.37, 0.39) * rng.randf_range(0.8, 1.2)
