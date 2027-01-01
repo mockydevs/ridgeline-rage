@@ -334,6 +334,8 @@ func _many(title: String, mesh: Mesh, material: Material, places: Array[Transfor
 	for n: int in places.size():
 		many.set_instance_transform(n, places[n])
 	var instance := MultiMeshInstance3D.new()
+	# Nothing of it moves. And Godot 4.8 writes what it smooths from the main thread, which is not the one that draws.
+	instance.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	instance.name = title
 	instance.multimesh = many
 	instance.material_override = material

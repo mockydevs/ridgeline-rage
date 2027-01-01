@@ -1105,7 +1105,7 @@ func go_to_job() -> void:
 
 func _quit() -> void:
 	if quit_requested.get_connections().is_empty():
-		get_tree().quit()
+		Game.end_program(get_tree(), 0)
 	else:
 		quit_requested.emit()
 

@@ -89,6 +89,11 @@ func test_the_lights_of_nairobi_stand_by_its_streets() -> void:
 	lights.setup(net, city)
 	tree.root.add_child(lights)
 	lights.build()
+	# Godot 4.8 writes the grouped meshes that it smooths from the main thread, which must not touch what the drawing thread owns.
+	var groups: Array[Node] = lights.find_children("*", "MultiMeshInstance3D", true, false)
+	check(groups.size() >= 4, "masts, arms, heads and lenses: %d" % groups.size())
+	for group: Node in groups:
+		check(group.physics_interpolation_mode == Node.PHYSICS_INTERPOLATION_MODE_OFF, "%s stands still" % group.name)
 	print("     %d crossings with lights" % lights.sites.size())
 	check(lights.sites.size() >= 12 and lights.sites.size() <= 40, "%d crossings with lights" % lights.sites.size())
 	for site: Dictionary in lights.sites:

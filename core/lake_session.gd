@@ -2962,7 +2962,7 @@ func _build_overlay() -> void:
 	_pause_menu.menu_button.get_parent().add_child(_blood_button)
 	_pause_menu.quit_requested.connect(func() -> void:
 		if quit_requested.get_connections().is_empty():
-			get_tree().quit()
+			Game.end_program(get_tree(), 0)
 		else:
 			quit_requested.emit())
 	_pause_menu.menu_requested.connect(func() -> void: menu_requested.emit())

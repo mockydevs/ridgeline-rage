@@ -47,6 +47,10 @@ var _build_ms: Dictionary[StringName, float] = {} ## how long each screen took t
 func _ready() -> void:
 	if SmokeTest.wanted():
 		add_child.call_deferred(SmokeTest.new(self))
+	# The window's own cross and Alt+F4 must leave the same way as the Quit button does.
+	if threaded_drawing():
+		get_tree().auto_accept_quit = false
+	get_tree().node_added.connect(_hold_still)
 	_original_limit = Engine.max_fps
 	if profile_path != PlayerProfile.DEFAULT_PATH and graphics_path == "user://graphics.json":
 		graphics_path = ""
@@ -360,7 +364,32 @@ func quit_game() -> void:
 	if quit_action.is_valid():
 		quit_action.call()
 	else:
-		get_tree().quit()
+		end_program(get_tree(), 0)
+
+
+## Whether the pictures are made on a thread of their own: "thread_model" of the project's settings.
+static func threaded_drawing() -> bool:
+	return not RenderingServer.is_on_render_thread() and DisplayServer.get_name() != "headless"
+
+
+## Grouped meshes stand still, or whoever moves their parts does so in every frame: nothing for the engine to smooth between
+## two physics steps. And it must not: Godot 4.8 writes what it smooths in them from the main thread, which fails when the
+## drawing has a thread of its own, and then their places are lost. One that is to be smoothed after all says so itself.
+static func _hold_still(node: Node) -> void:
+	if node is MultiMeshInstance3D and node.physics_interpolation_mode == Node.PHYSICS_INTERPOLATION_MODE_INHERIT:
+		node.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+
+
+## Ends the program. Whatever is to be kept must have been saved before.
+static func end_program(tree: SceneTree, code: int) -> void:
+	if code == 0 and threaded_drawing():
+		# With drawing on its own thread, Godot 4.8's clean-up frees the graphics device from the wrong one: an
+		# error every time and now and then a crash, even in an empty project. So we end our own process and leave
+		# the clean-up to the system. A failure still goes the ordinary way, the only one that carries its exit code.
+		AudioServer.set_bus_mute(0, true)
+		if OS.kill(OS.get_process_id()) == OK:
+			return
+	tree.quit(code)
 
 
 func _save() -> void:
@@ -501,6 +530,7 @@ func _apply_graphics(options: GraphicsSettings) -> void:
 func _exit_tree() -> void:
 	Engine.max_fps = _original_limit
 	RegionWork.forget()
+	get_tree().node_added.disconnect(_hold_still)
 
 
 func _keep_choice() -> void:
@@ -698,6 +728,8 @@ func _notification(what: int) -> void:
 	# The window's own cross and Alt+F4 end the game without asking anybody.
 	if what == NOTIFICATION_WM_CLOSE_REQUEST:
 		_save()
+		if not get_tree().auto_accept_quit:
+			end_program.call_deferred(get_tree(), 0) # the garage hears of it after us and saves too
 	# The sign is above everything, the pause menu too.
 	if what == NOTIFICATION_PAUSED and _sign != null:
 		_sign.visible = false
