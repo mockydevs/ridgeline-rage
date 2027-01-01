@@ -1,12 +1,12 @@
 extends TestCase
 ## The highway brings the player over the causeway into the real middle of Mombasa, and out again.
 
-const WAYS: Dictionary = {&"mombasa": &"mombasa_island", &"mombasa_city": &"mombasa_city_north"}
+const WAYS: Dictionary = {&"mombasa_island": &"mombasa", &"mombasa_city_north": &"mombasa_city", &"mombasa_city_south": &"mombasa_city", &"diani_north": &"diani"}
 
 
 func test_both_ends_lie_on_the_road() -> void:
-	for place: StringName in WAYS:
-		var way: StringName = WAYS[place]
+	for way: StringName in WAYS:
+		var place: StringName = WAYS[way]
 		var map := RideMap.new(place)
 		tree.root.add_child(map.node)
 		await tree.process_frame

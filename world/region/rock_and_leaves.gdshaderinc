@@ -28,7 +28,7 @@ vec3 beach_colour(vec3 under, vec3 at, float sea, sampler2D noise_map) {
 	float close = texture(noise_map, at.xz * 0.23).r;
 	vec3 sand = vec3(0.60, 0.53, 0.415) * (0.86 + 0.16 * close + 0.25 * wide);
 	sand *= mix(0.62, 1.0, smoothstep(sea + 0.15, sea + 0.6, at.y + 0.5 * wide));
-	return mix(sand, under, smoothstep(sea + 1.9, sea + 2.7, at.y + 2.2 * wide));
+	return mix(sand, under, smoothstep(sea + 2.5, sea + 3.5, at.y + 0.9 * wide));
 }
 
 // Bush of dry country is grey-green from afar as it is close by.
