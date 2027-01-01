@@ -515,3 +515,21 @@ func test_mangroves_keep_to_the_tide() -> void:
 				check(at.origin.z <= 40.0, "on the shores that have them")
 	check(count > 200, "a closed belt: %d" % count)
 	check(wet > count / 3, "many stand in the water: %d" % wet)
+
+func test_farms_keep_to_the_land_of_the_map() -> void:
+	var size: int = 256
+	var heights := PackedFloat32Array()
+	var cover := PackedByteArray()
+	var control := PackedInt32Array()
+	heights.resize(size * size)
+	control.resize(size * size)
+	cover.resize(size * size * 4)
+	cover.fill(0)
+	var rules: Dictionary = {"seed": 5, "rock": {"surfaces": [], "slope_deg": [40, 60]}, "farms": {"field": [30, 20], "lane": 2.0, "slope_deg": 18,
+			"crops": [{"share": 1.0, "kinds": ["beans"], "tints": [[1, 1, 1]], "row": 1.7, "along": 2.4}], "land": [[-64, -16, 32], [-64, -8, 32], [0, 120, 128]]}}
+	var planting := MapPlanting.new()
+	planting.setup({"heights": heights, "cover": cover, "control": control, "surfaces": [], "rules": rules, "lines": []})
+	for at: Vector2 in [Vector2(-63.9, -15.9), Vector2(31.9, -0.1), Vector2(127.9, 127.9)]:
+		check(planting._farm_ground(at.x, at.y), "farmland at %s" % at)
+	for at: Vector2 in [Vector2(-64.1, -10), Vector2(32.1, -10), Vector2(0, -16.1), Vector2(0, 0.1), Vector2(128.5, 125), Vector2(-500, 0)]:
+		check(not planting._farm_ground(at.x, at.y), "none at %s" % at)

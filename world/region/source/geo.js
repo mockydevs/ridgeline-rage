@@ -83,7 +83,8 @@ function read(folder, place, heightsOnly) {
 	});
 	const woods = inPieces(t => t.natural === 'wood' || t.landuse === 'forest'), tidal = t => t.natural === 'wetland' && t.wetland === 'mangrove';
 	const mangroves = [...inPieces(tidal), ...elements.filter(e => e.type === 'way' && e.geometry && e.geometry.length > 3 && e.tags && tidal(e.tags)).map(e => ({ outer: [e.geometry.map(local)], glades: [] }))];
-	return { elevation, ways, lakes, woods, mangroves, centre: [cx, cz] };
+	const fields = [...inPieces(t => t.landuse === 'farmland'), ...elements.filter(e => e.type === 'way' && e.geometry && e.geometry.length > 3 && e.tags && e.tags.landuse === 'farmland').map(e => ({ outer: [e.geometry.map(local)], glades: [] }))];
+	return { elevation, ways, lakes, woods, mangroves, fields, centre: [cx, cz] };
 }
 
 // "coast": "islands" of the lake: the sea is everywhere and every land in it an island. Where the map data cuts a land off,

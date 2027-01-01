@@ -813,13 +813,15 @@ func _has_beach() -> bool:
 	return (_place.get("lake", {}) as Dictionary).has("beach")
 
 
-## The place's rules for plants. Where its mangroves are the map's own, the map data says in which squares they stand.
+## The place's rules for plants. Where its mangroves or its farms are the map's own, the map data says where they lie.
 func _plant_rules() -> Dictionary:
 	var rules: Dictionary = _place["plants"]
-	if not _info.has("mangroves"):
-		return rules
-	rules = rules.duplicate()
-	rules["mangroves"] = (rules["mangroves"] as Dictionary).merged({"in": _info["mangroves"]}, true)
+	if _info.has("mangroves") or _info.has("farmland"):
+		rules = rules.duplicate()
+	if _info.has("mangroves"):
+		rules["mangroves"] = (rules["mangroves"] as Dictionary).merged({"in": _info["mangroves"]}, true)
+	if _info.has("farmland"):
+		rules["farms"] = (rules["farms"] as Dictionary).merged({"land": _info["farmland"]})
 	return rules
 
 

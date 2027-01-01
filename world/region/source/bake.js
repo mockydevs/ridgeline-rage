@@ -203,6 +203,17 @@ if (place.lake && place.lake.mangroves) {
 	}
 	log(`${geo.mangroves.length} stands of mangroves in ${tidal.length} strips`);
 }
+// "mapped" of the farms: they lie only on the farmland of the map, told as strips of 8 m: [west, north, east].
+const farmland = [];
+if (place.plants.farms && place.plants.farms.mapped) {
+	const land = painted(ringsOf(geo.fields));
+	for (let r = 0; r < D / 4; r += 2) for (let c = 0, from = -1; c <= W / 4; c++) {
+		const is = c < W / 4 && land[(r + 1) * ACROSS4 + c] > 0;
+		if (is && from < 0) from = c;
+		if (!is && from >= 0) { farmland.push([from * 4 - HX, r * 4 - HZ, c * 4 - HX]); from = -1; }
+	}
+	log(`${geo.fields.length} farms in ${farmland.length} strips`);
+}
 const plain = doubled(base, W / 2, D / 2), height = plain.slice();
 const crossed = uncut ? doubled(uncut, W / 2, D / 2) : plain; // what the roads lie on: over a river they go on a bank
 
@@ -709,6 +720,10 @@ for (let z = 0; z < th; z++) for (let x = 0; x < tw; x++) {
 	const dark = lava ? smooth(0.3, 0.75, lava(wx, wz)) : 0; // fresh lava is nearly black, the texture of the rock is not
 	look.tint.forEach((c, k) => tint[(z * tw + x) * 4 + k] = Math.round(clamp((c + [0.08, 0.01, -0.08][k] * warm + 0.07 * pale) * shade, TINT_LOW, 1) * (1 - dark * [0.7, 0.62, 0.52][k]) * 255));
 }
+// Watered land is greener than what lies round it, also where its crops are too far away to be drawn.
+const fieldsIn = new Map();
+for (const [x0, z0, x1] of farmland) for (let x = x0; x < x1; x += 4) { const n = Math.floor((z0 + HZ) / TINT) * tw + Math.floor((x + HX) / TINT); fieldsIn.set(n, (fieldsIn.get(n) || 0) + 32 / (TINT * TINT)); }
+for (const [n, share] of fieldsIn) [0.7, 0.93, 0.78].forEach((c, k) => tint[n * 4 + k] = Math.round(Math.max(Math.min(tint[n * 4 + k], TINT_LOW * 255), tint[n * 4 + k] * lerp(1, c, Math.min(1, share)))));
 write('tint.bin', tw, th, tint);
 
 const fw = Math.floor(2 * (HX + FAR.reach) / FAR.step) + 1, fd = Math.floor(2 * (HZ + FAR.reach) / FAR.step) + 1;
@@ -784,6 +799,7 @@ fs.writeFileSync(path.join(OUT, 'map.json'), JSON.stringify({
 	roads: whole, buildings: houses.length ? [] : geo.ways.filter(w => w.building).map(middle).filter(p => inside(p[0], p[1])),
 	...(BEACH ? { sea: 2 * SEA.half } : {}),
 	...(tidal.length ? { mangroves: tidal } : {}),
+	...(farmland.length ? { farmland } : {}),
 	...(houses.length ? { houses } : {}),
 }) + '\n');
 if (rivers.length) fs.writeFileSync(path.join(OUT, 'rivers.json'), JSON.stringify({
