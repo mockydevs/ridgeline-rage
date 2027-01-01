@@ -63,7 +63,8 @@ function read(folder, place, heightsOnly) {
 		.map(e => ({
 			// "town_roads": [numbers] of main roads that are no highway but a town's own, as the road along a beach.
 			// "highway" of a place: the number of the road that is its highway, where that is not a trunk road.
-			road: place.highway && e.tags.ref === place.highway ? 'trunk' : (place.town_roads || []).includes(e.tags.ref) ? 'secondary' : e.tags.highway, rail: e.tags.railway, water: e.tags.waterway, dry: e.tags.intermittent === 'yes', wide: parseFloat(e.tags.width) || 0, pond: e.tags.natural === 'water', wood: e.tags.natural === 'wood' || e.tags.landuse === 'forest', building: !!e.tags.building, surface: e.tags.surface, one: e.tags.oneway === 'yes' || ['roundabout', 'circular'].includes(e.tags.junction),
+			// "rivers" of a place: numbers of ways drawn as streams that are rivers with water all year.
+			road: place.highway && e.tags.ref === place.highway ? 'trunk' : (place.town_roads || []).includes(e.tags.ref) ? 'secondary' : e.tags.highway, rail: e.tags.railway, water: (place.rivers || []).includes(e.id) ? 'river' : e.tags.waterway, dry: e.tags.intermittent === 'yes', wide: parseFloat(e.tags.width) || 0, pond: e.tags.natural === 'water', wood: e.tags.natural === 'wood' || e.tags.landuse === 'forest', building: !!e.tags.building, surface: e.tags.surface, one: e.tags.oneway === 'yes' || ['roundabout', 'circular'].includes(e.tags.junction),
 			points: e.geometry.map(p => { const c = toCountry(p.lat, p.lon); return [c[0] - cx, c[1] - cz]; }),
 		}));
 	const local = p => { const c = toCountry(p.lat, p.lon); return [c[0] - cx, c[1] - cz]; };

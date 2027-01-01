@@ -302,6 +302,34 @@ func _node_of(at: Vector2, nodes: PackedVector2Array, squares: Dictionary[Vector
 	return nodes.size() - 1
 
 
+## A road that ends at another one a few metres from where that is cut already, as at a small roundabout, has a junction
+## to itself and would meet nothing: it belongs to the nearer junction of the road it touches.
+func _reach_out(lines: Array, ends: Array, nodes: PackedVector2Array) -> void:
+	var meet: PackedInt32Array = []
+	meet.resize(nodes.size())
+	var near: Dictionary[Vector2i, PackedInt32Array] = {}
+	for n: int in lines.size():
+		_note_box(near, _box(lines[n][1]), n)
+		for node: int in ends[n]:
+			meet[node] += 1
+	for n: int in lines.size():
+		for side: int in 2:
+			if meet[ends[n][side]] != 1:
+				continue
+			var end: Vector2 = lines[n][1][-side]
+			var least: float = JOIN
+			for m: int in near.get(Vector2i((end / SQUARE).floor()), PackedInt32Array()):
+				if m == n:
+					continue
+				for at: Vector2 in lines[m][1]:
+					if at.distance_to(end) >= least:
+						continue
+					var node: int = ends[m][0] if nodes[ends[m][0]].distance_to(end) < nodes[ends[m][1]].distance_to(end) else ends[m][1]
+					if node != ends[n][1 - side] and nodes[node].distance_to(end) < JOIN * 2.0:
+						least = at.distance_to(end)
+						ends[n][side] = node
+
+
 func _make_lanes(lines: Array) -> void:
 	var nodes := PackedVector2Array()
 	var squares: Dictionary[Vector2i, PackedInt32Array] = {}
@@ -309,6 +337,8 @@ func _make_lanes(lines: Array) -> void:
 	for entry: Array in lines:
 		var line: PackedVector2Array = entry[1]
 		ends.append([_node_of(line[0], nodes, squares), _node_of(line[-1], nodes, squares)])
+	if not town:
+		_reach_out(lines, ends, nodes)
 	node_degrees.resize(nodes.size())
 	node_degrees.fill(0)
 	var room: PackedFloat32Array = [] # m of street given over to each junction
