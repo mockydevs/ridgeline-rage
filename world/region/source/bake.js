@@ -272,6 +272,8 @@ const ROADS = {
 if (place.gravel) ROADS.trunk = { kind: 'trunk', half: 3.6, tar: false };
 // "paved_streets": true gives tarmac to the streets that have it in the map data; without it they are all of earth.
 if (place.paved_streets) for (const w of geo.ways) if (['unclassified', 'residential'].includes(w.road) && /^(asphalt|paved|concrete|paving_stones)$/.test(w.surface)) w.road = 'paved_street';
+// "true_surfaces": true lets a main side road that is unpaved in the map data be of earth; without it they all have tarmac.
+if (place.true_surfaces) for (const w of geo.ways) if (/^(secondary|tertiary)/.test(w.road) && !/^(asphalt|paved|concrete|paving_stones)$/.test(w.surface)) w.road = 'unclassified';
 // "wood_paths": the paths through the woods drawn in "woods" are tracks that one can ride.
 if (place.wood_paths) for (const w of geo.ways) if (['path', 'footway', 'bridleway', 'cycleway'].includes(w.road)) {
 	const [x, z] = w.points[w.points.length >> 1];
@@ -327,11 +329,20 @@ for (const w of geo.ways.filter(w => w.road === 'trunk' && w.one)) for (const fi
 	w.points = first ? [line[cut], ...w.points] : [...w.points, line[cut]];
 	log(`a loose carriageway at ${p.map(Math.round)} led over to the other`);
 }
+// "road_grade": the steepest that a road of the place may climb, metres to the metre. Where the land is steeper the road
+// is cut into it above and lies on a bank below, half and half.
+function eased(line, y) {
+	if (!place.road_grade) return y;
+	const low = [...y], high = [...y], step = i => place.road_grade * Math.hypot(line[i][0] - line[i - 1][0], line[i][1] - line[i - 1][1]);
+	for (let i = 1; i < y.length; i++) { low[i] = Math.min(low[i], low[i - 1] + step(i)); high[i] = Math.max(high[i], high[i - 1] - step(i)); }
+	for (let i = y.length - 1; i > 0; i--) { low[i - 1] = Math.min(low[i - 1], low[i] + step(i)); high[i - 1] = Math.max(high[i - 1], high[i] - step(i)); }
+	return y.map((_, i) => (low[i] + high[i]) / 2);
+}
 const roads = geo.ways.filter(w => ROADS[w.road]).map(w => {
 	const spec = ROADS[w.road], raw = resample(w.points, 3);
 	// Through a lake it runs on a causeway.
 	const dry = p => ponds.reduce((h, l) => l.lake && wetAt(l, p[0], p[1]) ? Math.max(h, l.level + CAUSEWAY) : h, sample(crossed, p[0], p[1]));
-	const y = blur(raw.map(dry), 6), up = raised(w, raw, y);
+	const y = eased(raw, blur(raw.map(dry), 6)), up = raised(w, raw, y);
 	return { spec, one: w.one, points: raw.map((p, i) => ({ x: p[0], z: p[1], y: y[i], ...(up && up[i] ? { [up[i]]: true } : {}), bank: BESIDE && !spec.paint && ponds.some(l => l.lake && wetAt(l, p[0], p[1])) ? BESIDE : 0 })) };
 }).filter(r => r.points.some(p => inside(p.x, p.z)));
 // Ends that meet must meet at one height.
