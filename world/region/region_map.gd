@@ -55,6 +55,19 @@ const _ALPINE: String = """
 		}
 """
 
+## White sand by the sea, where the place's "lake" is one with a beach.
+const _BEACH: String = """{
+		vec4 cover = texture(cover_map, (v_vertex.xz + vec2(2048.5)) / 4096.0);
+		float dirt = cover.b * (255.0 / 32.0) - 4.0;
+		float trodden = (1.0 - smoothstep(-0.6, 0.9, dirt + texture(noise_texture, v_vertex.xz * 0.19).r - 0.5));
+		vec3 seen = mat.albedo_height.rgb * max(color_map.rgb, vec3(0.3));
+		float lum = dot(mat.albedo_height.rgb, vec3(0.3, 0.6, 0.1));
+		vec3 sand = beach_colour(seen, v_vertex, %.2f, noise_texture) * (1.0 - 0.14 * trodden);
+		seen = mix(seen, sand, smoothstep(0.3, 1.2, cover.a * (255.0 / 32.0) - 4.0));
+		mat.albedo_height.rgb = seen / max(color_map.rgb, vec3(0.3));
+	}
+"""
+
 static var comes_in: Vector2 = Vector2.INF ## where the player comes into the next place that is built, if known
 
 static var whole: bool = false ## all of the ground on the graphics card at once, for comparing
@@ -138,6 +151,7 @@ func _ready() -> void:
 	SteamVents.put_on(self, _place.get("vents", []), ground())
 	Geysers.put_on(self, _place.get("geysers", []), ground())
 	WindTurbines.put_on(self, _place.get("turbines", {}), ground())
+	_put_boats(_place.get("boats", {}))
 	# Last, for the network of the roads takes longest: until here it has been worked out on other cores.
 	if has_traffic() and DisplayServer.get_name() != "headless":
 		_roads = _work.take_roads()
@@ -671,6 +685,8 @@ func _set_rock_and_leaves(material: ShaderMaterial) -> void:
 		var high: Dictionary = _place["look"]["alpine"]
 		material.set_shader_parameter(&"alpine", Vector4(high["scree"][0], high["scree"][1], high["snow"][0], high["snow"][1]))
 		material.set_shader_parameter(&"scree_stone", _colour(high["stone"]))
+	if _has_beach():
+		material.set_shader_parameter(&"beach", float(_place["lake"]["level"]))
 	if _place["look"].has("wall"):
 		var stone: Array = _place["look"]["wall"]
 		material.set_shader_parameter(&"walls", 1.0)
@@ -705,6 +721,8 @@ func _fit_shader(material: Terrain3DMaterial) -> void:
 		var stone: Color = _colour(high["stone"]).srgb_to_linear()
 		code = code.replace("		float away = smoothstep(canopy_range.x",
 				_ALPINE % [high["scree"][0], high["scree"][1], high["snow"][0], high["snow"][1], stone.r, stone.g, stone.b] + "		float away = smoothstep(canopy_range.x")
+	if _has_beach(): # over everything else, the trail along it too; only tar stays
+		code = code.replace("// Macro variation. 2 lookups", _BEACH % float(_place["lake"]["level"]) + "	// Macro variation. 2 lookups")
 	if _size == Vector2i(4096, 4096):
 		shader.code = code
 		material.shader_override = shader
@@ -749,6 +767,36 @@ static func _colour(list: Array) -> Color:
 	return Color(list[0], list[1], list[2])
 
 
+## "boats" of a place by the sea: {sailing: [x, z] of the middle of each one's round, beached: see BeachedBoats}.
+func _put_boats(boats: Dictionary) -> void:
+	if boats.is_empty():
+		return
+	var ashore := BeachedBoats.new()
+	ashore.name = "BeachedBoats"
+	add_child(ashore)
+	ashore.setup(self, boats["beached"])
+	var level: float = _place["lake"]["level"]
+	var sailing := FishingBoats.new()
+	sailing.name = "FishingBoats"
+	add_child(sailing)
+	sailing.setup((boats["sailing"] as Array).map(func(at: Array) -> Vector3: return Vector3(at[0], level, at[1])))
+
+
+func _has_beach() -> bool:
+	return (_place.get("lake", {}) as Dictionary).has("beach")
+
+
+## The sea, where a place has a beach: how far each spot is from the shore comes from the map data.
+func _sea() -> ShaderMaterial:
+	var water := ShaderMaterial.new()
+	water.shader = load("res://world/shore/sea.gdshader")
+	water.set_shader_parameter(&"ripples", load(TEXTURE_DIR.path_join("dust_normal.webp")))
+	water.set_shader_parameter(&"from_shore", ImageTexture.create_from_image(_work._picture("sea.bin", true)))
+	water.set_shader_parameter(&"across", float(_info["sea"]))
+	water.set_shader_parameter(&"reef", float(_place["lake"]["beach"]["reef"]))
+	return water
+
+
 ## Still water behind the dams, a little wider than its shore: the ground hides the edge.
 func _build_ponds() -> void:
 	for pond: Dictionary in ponds():
@@ -781,7 +829,7 @@ func _build_ponds() -> void:
 		var instance := MeshInstance3D.new()
 		instance.name = "Pond"
 		instance.mesh = mesh
-		instance.material_override = water
+		instance.material_override = _sea() if _has_beach() and pond["lake"] else water
 		instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(instance, true)
 

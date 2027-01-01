@@ -940,7 +940,7 @@ def palm(p, height):
     """Coconut: a thin ringed trunk that leans and straightens, and a round head of long feathers:
     young ones upright, the oldest hanging down against the trunk."""
     trunk = bent(v(0, -0.2, 0), norm(v(0.34, 1, 0.1)), height, UP, 8, 0.03, p.r)
-    p.tube(trunk, 0.19, 0.12, 9, FIBRE, height, swell=1.7, repeats=2, v_scale=0.5)
+    p.tube(trunk, 0.19, 0.12, 9, SHRUB_BARK, height, swell=1.7, repeats=2, v_scale=0.5)
     crown = trunk[-1]
     count = 28
     for n in range(count):
