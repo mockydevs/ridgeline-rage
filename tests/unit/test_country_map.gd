@@ -95,7 +95,7 @@ func test_quick_road_or_scenic_road_to_naivasha() -> void:
 
 func test_every_leg_can_be_driven() -> void:
 	var dirt_ways: int = 0
-	for place: StringName in [&"busia", &"bungoma", &"kakamega_forest", &"kakamega", &"migori", &"kisii", &"ruma", &"kwale", &"narok", &"kilifi", &"mara", &"shimba", &"mai_mahiu", &"mai_mahiu_town", &"longonot", &"naivasha", &"naivasha_town", &"hells_gate", &"nairobi_park", &"salama_emali", &"kibwezi_tsavo", &"voi_taru", &"athi_river", &"salgaa", &"meru_nithi", &"ololokwe", &"eldoret", &"iten", &"kabarnet", &"menengai", &"bogoria", &"chyulu", &"mount_kenya", &"aberdares", &"samburu", &"diani", &"amboseli", &"taita", &"suswa", &"olorgesailie",&"karura", &"kinungi", &"lake_baringo", &"mombasa", &"ngong_hills", &"magadi", &"kericho", &"nakuru", &"thika_road", &"thika_karatina", &"nyeri_muranga", &"kerugoya_embu"]:
+	for place: StringName in [&"kitale", &"malindi", &"busia", &"bungoma", &"kakamega_forest", &"kakamega", &"migori", &"kisii", &"ruma", &"kwale", &"narok", &"kilifi", &"mara", &"shimba", &"mai_mahiu", &"mai_mahiu_town", &"longonot", &"naivasha", &"naivasha_town", &"hells_gate", &"nairobi_park", &"salama_emali", &"kibwezi_tsavo", &"voi_taru", &"athi_river", &"salgaa", &"meru_nithi", &"ololokwe", &"eldoret", &"iten", &"kabarnet", &"menengai", &"bogoria", &"chyulu", &"mount_kenya", &"aberdares", &"samburu", &"diani", &"amboseli", &"taita", &"suswa", &"olorgesailie",&"karura", &"kinungi", &"lake_baringo", &"mombasa", &"ngong_hills", &"magadi", &"kericho", &"nakuru", &"thika_road", &"thika_karatina", &"nyeri_muranga", &"kerugoya_embu"]:
 		var map := RideMap.new(place)
 		tree.root.add_child(map.node)
 		var net: RoadNet = NavNet.for_map(map, null)

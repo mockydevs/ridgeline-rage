@@ -87,7 +87,9 @@ function read(folder, place, heightsOnly) {
 // are closed far out, round by the right. A creek is drawn as a water of its own (waters): where one meets the shore in a
 // line across its mouth, the shore goes round it instead.
 function sea(lines, waters) {
-	let line = ring(lines.map(l => [...l]));
+	const closed = l => l.length > 3 && Math.hypot(l[0][0] - l[l.length - 1][0], l[0][1] - l[l.length - 1][1]) < 1;
+	const round = lines.filter(l => closed(l)); // islets: the shore is the line that does not close
+	let line = ring(lines.filter(l => !closed(l)).map(l => [...l]));
 	for (const water of waters) {
 		const on = water.slice(1), same = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]) < 1, met = line.map(p => on.findIndex(q => same(p, q)));
 		const first = met.findIndex(k => k >= 0), last = met.length - 1 - [...met].reverse().findIndex(k => k >= 0);
@@ -98,7 +100,7 @@ function sea(lines, waters) {
 	}
 	const FAR = 16000, kept = line.filter(p => Math.abs(p[1]) < FAR);
 	const first = kept[0], last = kept[kept.length - 1], east = Math.max(...kept.map(p => p[0])) + FAR;
-	return [...kept, [last[0], Math.sign(last[1]) * FAR], [east, Math.sign(last[1]) * FAR], [east, Math.sign(first[1]) * FAR], [first[0], Math.sign(first[1]) * FAR]];
+	return Object.assign([...kept, [last[0], Math.sign(last[1]) * FAR], [east, Math.sign(last[1]) * FAR], [east, Math.sign(first[1]) * FAR], [first[0], Math.sign(first[1]) * FAR]], { islands: round.map(l => l.slice(0, -1)) });
 }
 
 // A lake that nobody has drawn: the ground that lies flat below a height. Its bed is read from the
