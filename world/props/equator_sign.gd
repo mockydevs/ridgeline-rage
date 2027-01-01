@@ -63,7 +63,7 @@ static func put_on(map: RegionMap) -> void:
 		board.visibility_range_end = 500.0
 		for side: float in [1.0, -1.0]:
 			_words(board, "EQUATOR", 0.12, 0.0040, side)
-			_words(board, "0°  LATITUDE", -0.38, 0.0021, side)
+			_words(board, "LATITUDE 0°", -0.42, 0.0029, side)
 		map.add_child(board, true)
 
 
