@@ -52,7 +52,7 @@
 			"beds": 0.3,
 			"ragged": 0.6
 		},
-		"ponds": 1.8
+		"ponds": 0.7
 	},
 	"trail": {
 		"through": [
@@ -512,8 +512,8 @@
 					-1436,
 					-3300
 				],
-				"spread": 50,
-				"count": 60
+				"spread": 75,
+				"count": 138
 			},
 			{
 				"kind": "flamingo",
@@ -521,8 +521,8 @@
 					-1436,
 					-2600
 				],
-				"spread": 50,
-				"count": 70
+				"spread": 75,
+				"count": 161
 			},
 			{
 				"kind": "flamingo",
@@ -530,8 +530,8 @@
 					-1205,
 					-1900
 				],
-				"spread": 50,
-				"count": 60
+				"spread": 75,
+				"count": 138
 			},
 			{
 				"kind": "flamingo",
@@ -539,8 +539,8 @@
 					1659,
 					-1900
 				],
-				"spread": 50,
-				"count": 50
+				"spread": 75,
+				"count": 114
 			},
 			{
 				"kind": "flamingo",
@@ -548,8 +548,8 @@
 					-976,
 					-1300
 				],
-				"spread": 50,
-				"count": 70
+				"spread": 75,
+				"count": 161
 			},
 			{
 				"kind": "flamingo",
@@ -557,8 +557,8 @@
 					-718,
 					-700
 				],
-				"spread": 50,
-				"count": 80
+				"spread": 75,
+				"count": 184
 			},
 			{
 				"kind": "flamingo",
@@ -566,8 +566,8 @@
 					-508,
 					-210
 				],
-				"spread": 50,
-				"count": 60
+				"spread": 75,
+				"count": 138
 			},
 			{
 				"kind": "flamingo",
@@ -575,8 +575,8 @@
 					-313,
 					250
 				],
-				"spread": 50,
-				"count": 90
+				"spread": 75,
+				"count": 206
 			},
 			{
 				"kind": "flamingo",
@@ -584,8 +584,8 @@
 					2308,
 					250
 				],
-				"spread": 50,
-				"count": 60
+				"spread": 75,
+				"count": 138
 			},
 			{
 				"kind": "flamingo",
@@ -593,8 +593,8 @@
 					-54,
 					700
 				],
-				"spread": 50,
-				"count": 80
+				"spread": 75,
+				"count": 184
 			},
 			{
 				"kind": "flamingo",
@@ -602,8 +602,8 @@
 					2308,
 					700
 				],
-				"spread": 50,
-				"count": 50
+				"spread": 75,
+				"count": 114
 			},
 			{
 				"kind": "flamingo",
@@ -611,8 +611,8 @@
 					171,
 					1300
 				],
-				"spread": 50,
-				"count": 70
+				"spread": 75,
+				"count": 161
 			},
 			{
 				"kind": "flamingo",
@@ -620,8 +620,8 @@
 					428,
 					1800
 				],
-				"spread": 50,
-				"count": 70
+				"spread": 75,
+				"count": 161
 			},
 			{
 				"kind": "flamingo",
@@ -629,8 +629,8 @@
 					657,
 					2200
 				],
-				"spread": 50,
-				"count": 60
+				"spread": 75,
+				"count": 138
 			},
 			{
 				"kind": "flamingo",
@@ -638,8 +638,8 @@
 					2339,
 					2200
 				],
-				"spread": 50,
-				"count": 50
+				"spread": 75,
+				"count": 114
 			}
 		]
 	}

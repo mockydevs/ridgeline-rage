@@ -213,6 +213,7 @@ func _plan_plants() -> Workers.Job:
 	var height: Callable = ground()
 	var islands: Array = _islands
 	var rivers: Rivers = _rivers
+	var springs: Array = _place.get("geysers", [])
 	return Workers.begin(func() -> MapPlanting:
 		islands.append_array(KerbIslands.plan(ways, height))
 		rivers.plan(height)
@@ -231,6 +232,7 @@ func _plan_plants() -> Workers.Job:
 		planting.setup(about)
 		planting.clearings.append_array(KerbIslands.bare(islands))
 		rivers.keep_plants_out(planting)
+		planting.clearings.append_array(Geysers.bare(springs))
 		return planting)
 
 
