@@ -392,3 +392,18 @@ func test_drawing_has_its_own_thread() -> void:
 	check(int(ProjectSettings.get_setting("rendering/driver/threads/thread_model")) == 2, "pictures are made beside the game's own work")
 	# Without a screen there is nothing to clean up on the wrong thread: an ordinary way out, with its exit code.
 	check(not Game.threaded_drawing() and tree.auto_accept_quit, "tests and the smoke test end as they always did")
+
+
+func test_grouped_meshes_are_not_smoothed() -> void:
+	var game: Game = await _start(_path("still"))
+	var plain := MultiMeshInstance3D.new()
+	game.add_child(plain)
+	check(plain.physics_interpolation_mode == Node.PHYSICS_INTERPOLATION_MODE_OFF, "the engine leaves them alone")
+	var own := MultiMeshInstance3D.new()
+	own.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_ON
+	game.add_child(own)
+	check(own.physics_interpolation_mode == Node.PHYSICS_INTERPOLATION_MODE_ON, "unless they ask for it")
+	var car := Node3D.new()
+	game.add_child(car)
+	check(car.physics_interpolation_mode == Node.PHYSICS_INTERPOLATION_MODE_INHERIT, "what moves is still smoothed")
+	await _end(game)
