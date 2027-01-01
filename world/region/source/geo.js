@@ -72,7 +72,8 @@ function read(folder, place, heightsOnly) {
 			const of = role => e.members.filter(m => m.role === role && m.geometry).map(m => m.geometry.map(local));
 			return Object.assign(ring(of('outer')), { islands: rings(of('inner')) });
 		}) : [];
-	if (place.lake && place.lake.coast) lakes.push(sea(elements.filter(e => e.type === 'way' && e.geometry && e.tags && e.tags.natural === 'coastline').map(e => e.geometry.map(local)),
+	if (place.lake && place.lake.coast === 'islands') lakes.push(archipelago(elements.filter(e => e.type === 'way' && e.geometry && e.tags && e.tags.natural === 'coastline').map(e => e.geometry.map(local))));
+	else if (place.lake && place.lake.coast) lakes.push(sea(elements.filter(e => e.type === 'way' && e.geometry && e.tags && e.tags.natural === 'coastline').map(e => e.geometry.map(local)),
 		elements.filter(e => e.type === 'way' && e.geometry && e.tags && e.tags.natural === 'water').map(e => e.geometry.map(local))));
 	else if (place.lake && place.lake.bed) lakes.push(...beds(elevation, place.lake));
 	// A forest drawn in pieces, with its glades. A piece that the data cuts off is left out.
@@ -81,6 +82,27 @@ function read(folder, place, heightsOnly) {
 		return { outer: of('outer'), glades: of('inner') };
 	});
 	return { elevation, ways, lakes, woods, centre: [cx, cz] };
+}
+
+// "coast": "islands" of the lake: the sea is everywhere and every land in it an island. Where the map data cuts a land off,
+// far outside the place, its ends are joined: straight, or round by the north for the mainland.
+function archipelago(lines) {
+	const FAR = 16000, same = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) < 1, left = lines.filter(l => l.length > 1).map(l => [...l]), lands = [];
+	while (left.length) {
+		let land = left.shift();
+		for (let more = true; more && !same(land[0], land[land.length - 1]);) {
+			const end = land[land.length - 1], after = left.findIndex(l => same(l[0], end)), before = left.findIndex(l => same(l[l.length - 1], land[0]));
+			more = after >= 0 || before >= 0;
+			if (after >= 0) land = land.concat(left.splice(after, 1)[0].slice(1));
+			else if (before >= 0) land = left.splice(before, 1)[0].slice(0, -1).concat(land);
+		}
+		const first = land[0], last = land[land.length - 1];
+		if (same(first, last)) land.pop();
+		// Land lies to the left of its shore: a shore that runs from the west to the east has all of it to the north.
+		else if (last[0] - first[0] > 6000) land.push([last[0], -FAR], [first[0], -FAR]);
+		if (land.length > 2) lands.push(land);
+	}
+	return Object.assign([[-FAR, -FAR], [FAR, -FAR], [FAR, FAR], [-FAR, FAR]], { islands: lands });
 }
 
 // "coast": true of the lake: the sea, whose shore the map data has as lines with the water to the right of them. They

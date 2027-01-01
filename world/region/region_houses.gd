@@ -60,8 +60,8 @@ class House extends RefCounted:
 var houses: Array[House] = []
 
 
-## `lines` as in map.json; `height` may be called from other threads.
-func setup(lines: Array, height: Callable) -> void:
+## `lines` as in map.json; `height` may be called from other threads; `coral` as for CoralHouses, where a place has such.
+func setup(lines: Array, height: Callable, coral: Dictionary = {}) -> void:
 	name = "Houses"
 	var cells: Dictionary = {} # cell -> Array of House
 	for n: int in lines.size():
@@ -77,7 +77,7 @@ func setup(lines: Array, height: Callable) -> void:
 		return
 	var work: Array[Callable] = []
 	for cell: Vector2i in cells:
-		work.append(_draw.bind(cells[cell], (Vector2(cell) + Vector2(0.5, 0.5)) * CELL))
+		work.append(_draw.bind(cells[cell], (Vector2(cell) + Vector2(0.5, 0.5)) * CELL, coral))
 	var walls := ShaderMaterial.new()
 	walls.shader = load("res://world/city/house_wall.gdshader")
 	walls.set_shader_parameter(&"storey", FLOOR)
@@ -95,6 +95,18 @@ func setup(lines: Array, height: Callable) -> void:
 			boards.visibility_range_end = BOARDS_TO + CELL * 0.71
 			boards.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			add_child(boards, true)
+		for part: int in 2 if not coral.is_empty() else 0:
+			var mesh: ArrayMesh = (made[4 + part] as SurfaceTool).commit()
+			if mesh.get_surface_count() == 0:
+				continue
+			var top := MeshInstance3D.new()
+			top.name = "Thatch" if part == 1 else "Plaster"
+			top.mesh = mesh
+			var stuff := ShaderMaterial.new()
+			stuff.shader = load("res://world/city/thatch.gdshader" if part == 1 else "res://world/city/old_plaster.gdshader")
+			top.material_override = stuff
+			top.position = Vector3(made[2].x, 0.0, made[2].y)
+			add_child(top, true)
 		for part: int in 2:
 			var instance := MeshInstance3D.new()
 			instance.name = "Roofs" if part == 1 else "Walls"
@@ -119,26 +131,38 @@ func _make_solid(list: Array) -> void:
 	add_child(body, true)
 
 
-## On another thread: [walls, roofs, middle, boards or null].
-static func _draw(list: Array, middle: Vector2) -> Array:
+## On another thread: [walls, roofs, middle, boards or null, plaster, thatch].
+static func _draw(list: Array, middle: Vector2, coral: Dictionary = {}) -> Array:
 	var walls := SurfaceTool.new()
 	var roofs := SurfaceTool.new()
 	walls.begin(Mesh.PRIMITIVE_TRIANGLES)
 	roofs.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var boards := SurfaceTool.new()
 	boards.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var plaster := SurfaceTool.new()
+	plaster.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var straw := SurfaceTool.new()
+	straw.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var signs: int = 0
 	for house: House in list:
-		_add_walls(walls, house, middle)
-		_add_roof(roofs, house, middle)
+		_add_walls(walls, house, middle, CoralHouses.paint(house) if not coral.is_empty() else CityMap.PAINTS[house.number % CityMap.PAINTS.size()].darkened(float(house.number / 7 % 10) * 0.022))
+		match CoralHouses.kind(house, coral):
+			CoralHouses.FLAT:
+				CoralHouses.flat_roof(plaster, house, middle)
+				_add_canopy(roofs, house, middle)
+			CoralHouses.THATCH:
+				CoralHouses.thatch_roof(straw, plaster, house, middle)
+				_add_canopy(roofs, house, middle)
+			_:
+				_add_roof(roofs, house, middle)
 		if house.shop:
 			signs += _add_boards(boards, house, middle)
-	roofs.generate_tangents()
-	return [walls, roofs, middle, boards if signs > 0 else null]
+	if list.any(func(house: House) -> bool: return CoralHouses.kind(house, coral) == CoralHouses.IRON or house.shop):
+		roofs.generate_tangents()
+	return [walls, roofs, middle, boards if signs > 0 else null, plaster, straw]
 
 
-static func _add_walls(tool: SurfaceTool, house: House, middle: Vector2) -> void:
-	var paint: Color = CityMap.PAINTS[house.number % CityMap.PAINTS.size()].darkened(float(house.number / 7 % 10) * 0.022)
+static func _add_walls(tool: SurfaceTool, house: House, middle: Vector2, paint: Color) -> void:
 	var ring: PackedVector2Array = house.corners()
 	var top: float = house.roof()
 	var foot: float = house.low - 0.4
@@ -211,7 +235,12 @@ static func _add_roof(tool: SurfaceTool, house: House, middle: Vector2) -> void:
 	for side: Array in [[at[3], at[0]], [at[1], at[2]]]:
 		var under: Vector2 = (side[0] + side[1]) * 0.5
 		CityMap.slope(tool, [Vector3(side[0].x, top, side[0].y), Vector3(side[1].x, top, side[1].y), Vector3(under.x, eave + rise - 0.05, under.y)])
+	_add_canopy(tool, house, middle)
+
+
+static func _add_canopy(tool: SurfaceTool, house: House, middle: Vector2) -> void:
 	if house.shop:
+		tool.set_color(CityMap.SHEETS[house.number / 11 % CityMap.SHEETS.size()].darkened(float(house.number % 4) * 0.05))
 		var ring: PackedVector2Array = house.corners()
 		var right: Vector2 = ring[0] - middle
 		var left: Vector2 = ring[1] - middle

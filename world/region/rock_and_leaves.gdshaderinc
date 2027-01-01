@@ -23,6 +23,14 @@ vec3 alpine_colour(vec3 under, vec3 at, float up, vec2 scree, vec2 snow, vec3 st
 }
 
 // The white sand of a coral beach, up to some height over the sea and dark where the waves have just been.
+// An island of sand: whatever is bare there, and not green, is as pale as the beach.
+vec3 sandy_colour(vec3 seen, vec3 at, sampler2D noise_map) {
+	float wide = texture(noise_map, at.xz * 0.013).r - 0.5;
+	float close = texture(noise_map, at.xz * 0.23).r;
+	float bare = smoothstep(0.0, 0.22, (seen.r - seen.g) / max(seen.r, 0.01));
+	return mix(seen, vec3(0.53, 0.465, 0.365) * (0.84 + 0.2 * close + 0.3 * wide), bare * 0.88);
+}
+
 vec3 beach_colour(vec3 under, vec3 at, float sea, sampler2D noise_map) {
 	float wide = texture(noise_map, at.xz * 0.013).r - 0.5;
 	float close = texture(noise_map, at.xz * 0.23).r;

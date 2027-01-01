@@ -46,6 +46,7 @@ const BUNGOMA: StringName = &"bungoma"
 const BUSIA: StringName = &"busia"
 const KITALE: StringName = &"kitale"
 const MALINDI: StringName = &"malindi"
+const LAMU: StringName = &"lamu"
 const SHIMBA: StringName = &"shimba"
 const MARA: StringName = &"mara"
 const KILIFI: StringName = &"kilifi"
@@ -127,6 +128,7 @@ static func every() -> Array[Info]:
 		_add_place(BUSIA, "Busia", 3072.0, true, false)
 		_add_place(KITALE, "Kitale", 3072.0, true, false)
 		_add_place(MALINDI, "Malindi", 3072.0, true, false)
+		_add_place(LAMU, "Lamu", 3072.0, true, false)
 		_add_place(SHIMBA, "Shimba Hills", 4096.0, true, false)
 		_add_place(MARA, "Maasai Mara", 4096.0, true, false)
 		_add_place(KILIFI, "Kilifi Creek", 4096.0, true, false)
