@@ -14,6 +14,7 @@ static var _info: Dictionary = {}
 static var _materials: Dictionary = {}
 static var _card: ArrayMesh
 static var _shadows: Dictionary = {}
+static var _crowns: Dictionary = {}
 static var _variants: Dictionary = {} # [material name, level range] -> ShaderMaterial
 static var _ranged: Dictionary = {} # [mesh, level range] -> ArrayMesh
 
@@ -111,8 +112,8 @@ static func canopy() -> Dictionary:
 ## What a tree casts from farther away: one small lump for each part of its crown where there are leaves,
 ## and its trunk. Solid, so it is far cheaper than the leaves, and it still has the tree's own outline.
 static func crown_shadow(kind: StringName) -> ArrayMesh:
-	if _shadows.has(kind):
-		return _shadows[kind]
+	if _crowns.has(kind):
+		return _crowns[kind]
 	var info: Dictionary = scene_info(kind)
 	var mesh: Mesh = (info["meshes"] as Array[Mesh])[1]
 	var size: float = maxf(float(info["billboard"]["radius"]) * 0.36, 0.4)
@@ -152,7 +153,7 @@ static func crown_shadow(kind: StringName) -> ArrayMesh:
 		surface.add_vertex(Vector3(0.0, top, 0.0))
 		surface.add_vertex(b)
 	var made: ArrayMesh = surface.commit()
-	_shadows[kind] = made
+	_crowns[kind] = made
 	return made
 
 

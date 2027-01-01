@@ -7,6 +7,8 @@ extends Node3D
 
 ## Metres around the camera within which big and small tiles are kept, and the slack before a tile
 ## is dropped again.
+const SHADE_LEAVES: float = 6.0 ## m: as far a tree's own leaves cast its shade
+const SHADE_CROWN: float = 34.0 ## m: and as far the small lumps in its outline
 const BIG_REACH: float = 450.0
 const SMALL_REACH: float = 110.0
 ## Beyond the big tiles there are only trees, each a card, up to here.
@@ -495,13 +497,22 @@ func _add_cell(record: _Record, at: Vector3i) -> void:
 		made.append(_draw(PlantLibrary.ranged_mesh(meshes[1], Vector3(near, middle, 0.0)), buffer, bounds,
 				group == MapPlanting.ROCK_BIG, maxf(near - slack, 0.0), middle + slack))
 		if lumps:
-			# Alpha-tested leaves are dear in every shadow cascade: a small solid lump casts instead,
-			# for bush only close by.
-			var lump: RID = _draw(PlantLibrary.shadow_mesh(kind, 0.0 if group == MapPlanting.BUSH else 0.38),
-					buffer, bounds, true, 0.0, (near + 8.0 if group == MapPlanting.BUSH else middle) + slack)
-			RenderingServer.instance_geometry_set_cast_shadows_setting(lump,
-					RenderingServer.SHADOW_CASTING_SETTING_SHADOWS_ONLY)
-			made.append(lump)
+			# Alpha-tested leaves are dear in every shadow cascade: of a tree they cast only close by, then
+			# small lumps in the outline of its crown, then one; of a bush, and only close by, one always.
+			var shades: Array[Array] = [[PlantLibrary.shadow_mesh(kind), 0.0, near + 8.0 + slack]]
+			if group == MapPlanting.TREE:
+				shades = [
+					[PlantLibrary.ranged_mesh(meshes[1], Vector3(0.0, 9000.0, 0.0)), 0.0, SHADE_LEAVES + slack],
+					[PlantLibrary.crown_shadow(kind), SHADE_LEAVES + slack, SHADE_CROWN + slack],
+					[PlantLibrary.shadow_mesh(kind, 0.38), SHADE_CROWN + slack, middle + slack],
+				]
+			for shade: Array in shades:
+				if shade[2] <= shade[1]:
+					continue
+				var lump: RID = _draw(shade[0], buffer, bounds, true, shade[1], shade[2])
+				RenderingServer.instance_geometry_set_cast_shadows_setting(lump,
+						RenderingServer.SHADOW_CASTING_SETTING_SHADOWS_ONLY)
+				made.append(lump)
 	record.cells[at] = made
 
 
