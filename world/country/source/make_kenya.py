@@ -20,6 +20,9 @@ def near(p,m=0.6): return any(33.9-m<x[0]<41.95+m and -4.75-m<x[1]<5.1+m for x i
 res={'source':'Natural Earth, public domain, naturalearthdata.com'}
 f=[f for f in load('c10.geojson') if f['properties']['ADMIN']=='Kenya'][0]
 res['outline']=r(simple(max(lines(f['geometry']),key=len),.008))
+# The island of Lamu is missing in it: drawn by hand, roughly, and joined to its neighbour.
+lamu=res['outline'].index([40.921,-2.271])+1
+res['outline'][lamu:lamu]=[[40.912,-2.29],[40.912,-2.325],[40.87,-2.358],[40.838,-2.345],[40.834,-2.3],[40.85,-2.262],[40.884,-2.248]]
 res['neighbours']=[r(simple(p,.02)) for f in load('c10.geojson') if f['properties']['ADMIN'] in('Uganda','United Republic of Tanzania','Ethiopia','Somalia','South Sudan') for p in lines(f['geometry'])if near(p) and len(p)>40]
 res['lakes']=[r(simple(p,.012)) for f in load('l10.geojson') for p in lines(f['geometry']) if near(p,0) and len(p)>25]
 roads=[[q[:2] for q in p] for f in load('roads.geojson') if f['geometry'] for p in lines(f['geometry']) if near(p,.2)]
