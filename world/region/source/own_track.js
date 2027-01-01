@@ -1,5 +1,5 @@
 // Tracks for a place without map data, from its heights alone: the easiest way between the points that place.json names
-// under "drawn": {tracks}, each a list of [x, z]. Writes the file that the place reads as its "osm".
+// under "drawn": {tracks}, each a list of [x, z], or {road: its kind, line: the list} for more than a track. Writes the file that the place reads as its "osm".
 // "woods" under it: {above, hollow, most}: clumps of forest in the hollows of the high ground, craters for the most part.
 // "streams" under it: {least: km2 that a river drains, short: m, wide: m more for every km2, widest, feeds}: where the water runs together.
 // "tarns" under it: {most}: small lakes in the hollows that have no way out.
@@ -28,6 +28,7 @@ function easiest(from, to) {
 			const j = nz * W + nx, run = Math.hypot(dx, dz), steep = Math.abs(high[j] - high[i]) / (run * CELL);
 			// Lying across a steep slope is dear as well: it has to be dug in.
 			const lean = Math.hypot(high[j + 1] - high[j - 1] || 0, high[j + W] - high[j - W] || 0) / (2 * CELL);
+			if (place.lake && high[j] < place.lake.bed) continue; // not through the sea
 			const c2 = c + run * (1 + 12 * steep + 400 * Math.max(steep - 0.1, 0) ** 2 * 10 + 3 * lean) * (used[j] ? 0.4 : 1);
 			if (c2 < cost[j]) { cost[j] = c2; came[j] = i; (shelves[c2 * 4 | 0] ??= []).push([c2, j]); }
 		}
@@ -38,12 +39,14 @@ function easiest(from, to) {
 }
 
 const [cx, cz] = toCountry(...place.centre).map(Math.round), elements = [];
-for (const route of place.drawn.tracks) {
+for (const one of place.drawn.tracks) {
+	const route = one.line || one, road = one.road || 'unclassified';
 	let line = [];
 	for (let i = 1; i < route.length; i++) line.push(...easiest(route[i - 1], route[i]).slice(line.length ? 1 : 0));
+	if (line.length < 4) { console.log('no way for a track'); continue; }
 	for (const p of line) used[Math.round((p[1] + HZ) / CELL) * W + Math.round((p[0] + HX) / CELL)] = 1;
 	for (let n = 0; n < 5; n++) line = line.map((p, i) => i && i < line.length - 1 ? [(line[i - 1][0] + 2 * p[0] + line[i + 1][0]) / 4, (line[i - 1][1] + 2 * p[1] + line[i + 1][1]) / 4] : p);
-	elements.push({ type: 'way', id: elements.length + 1, tags: { highway: 'unclassified', surface: 'unpaved' }, geometry: line.map(p => { const [lat, lon] = toLatLon(cx + p[0], cz + p[1]); return { lat: +lat.toFixed(6), lon: +lon.toFixed(6) }; }) });
+	elements.push({ type: 'way', id: elements.length + 1, tags: { highway: road, surface: one.road && road !== 'unclassified' ? 'asphalt' : 'unpaved' }, geometry: line.map(p => { const [lat, lon] = toLatLon(cx + p[0], cz + p[1]); return { lat: +lat.toFixed(6), lon: +lon.toFixed(6) }; }) });
 	const ups = line.map(p => geo.elevation(p[0], p[1]) + place.zero);
 	console.log(`track of ${line.length} points, ${Math.min(...ups) | 0} to ${Math.max(...ups) | 0} m`);
 }

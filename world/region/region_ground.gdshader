@@ -21,6 +21,7 @@ uniform vec3 wall_rock : source_color = vec3(0.4);
 uniform vec3 wall_rust : source_color = vec3(0.4);
 uniform vec4 alpine = vec4(9000.0, 9001.0, 9000.0, 9001.0); // from and to which height scree, and snow
 uniform vec3 scree_stone : source_color = vec3(0.4);
+uniform float beach = -9000.0; // height of the sea, where there is one with a beach
 
 #include "res://world/region/rock_and_leaves.gdshaderinc"
 
@@ -55,6 +56,9 @@ void fragment() {
 	}
 	if (alpine.x < 8999.0) {
 		colour = alpine_colour(colour, at, abs(normalize(cross(dFdx(at), dFdy(at))).y), alpine.xy, alpine.zw, scree_stone, noise_texture);
+	}
+	if (beach > -8999.0) {
+		colour = beach_colour(colour, at, beach, noise_texture);
 	}
 	float round_about = textureLod(cover_map, uv, 3.5).r;
 	float bush = smoothstep(0.08, 0.45, max(cover.r, round_about * 0.8) + (fine - 0.5) * 0.3);

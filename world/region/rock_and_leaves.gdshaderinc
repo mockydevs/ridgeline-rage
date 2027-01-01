@@ -22,6 +22,15 @@ vec3 alpine_colour(vec3 under, vec3 at, float up, vec2 scree, vec2 snow, vec3 st
 	return mix(under, vec3(0.80, 0.85, 0.92) * (0.88 + 0.12 * close), white);
 }
 
+// The white sand of a coral beach, up to some height over the sea and dark where the waves have just been.
+vec3 beach_colour(vec3 under, vec3 at, float sea, sampler2D noise_map) {
+	float wide = texture(noise_map, at.xz * 0.013).r - 0.5;
+	float close = texture(noise_map, at.xz * 0.23).r;
+	vec3 sand = vec3(0.60, 0.53, 0.415) * (0.86 + 0.16 * close + 0.25 * wide);
+	sand *= mix(0.62, 1.0, smoothstep(sea + 0.15, sea + 0.6, at.y + 0.5 * wide));
+	return mix(sand, under, smoothstep(sea + 1.9, sea + 2.7, at.y + 2.2 * wide));
+}
+
 // Bush of dry country is grey-green from afar as it is close by.
 vec3 olive_leaves(vec3 green, float share) {
 	return mix(green, dot(green, vec3(0.3, 0.6, 0.1)) * vec3(1.18, 1.2, 0.74), share);

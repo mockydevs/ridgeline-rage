@@ -143,7 +143,9 @@ const onIsland = (pond, x, z) => !!pond.islands && pond.islands.some(i => within
 const wetAt = (pond, x, z) => within(pond.points, x, z) && !onIsland(pond, x, z);
 // A lake and the dams beside it are measured apart: the shore of the one must not dig away the bank of the other.
 const shoresOf = some => some.length ? corridor(some.flatMap(p => [p.points, ...(p.islands || [])]).map(p => ({ points: [...p, p[0]] })), BANK) : null;
-const BANK = 26, damShores = shoresOf(ponds.filter(p => !p.lake)), lakeShores = shoresOf(ponds.filter(p => p.lake)), shore = new Float32Array(W * D).fill(99); // m from the water's edge, below 0 in it
+// "beach" of the lake: { wide: m of sand that rises from the water, reef: m off the shore where the swell breaks }.
+const BEACH = place.lake && place.lake.beach;
+const BANK = BEACH ? BEACH.wide : 26, damShores = shoresOf(ponds.filter(p => !p.lake)), lakeShores = shoresOf(ponds.filter(p => p.lake)), shore = new Float32Array(W * D).fill(99); // m from the water's edge, below 0 in it
 for (const pond of ponds) {
 	const shores = pond.lake ? lakeShores : damShores;
 	const rim = pond.points.filter(p => inside(p.x, p.z)).map(p => base[(row(p.z) >> 1) * (W / 2) + (col(p.x) >> 1)]).sort((a, b) => a - b);
@@ -155,8 +157,8 @@ for (const pond of ponds) {
 		// The heights are older than the lake is high now: an island they do not know stands low out of the water.
 		const from = !wet && onIsland(pond, x - HX, z - HZ) ? Math.max(base[j], pond.level + 0.05 + d * 0.06) : base[j];
 		if (!wet && d >= BANK) { base[j] = Math.round(from / COARSE_STEP) * COARSE_STEP; continue; }
-		const to = wet ? pond.level - 0.12 - place.ground.ponds * smooth(0, 16, d) : Math.max(pond.level + 0.05 + 0.5 * smooth(0, 9, d), Math.min(from, pond.level + 0.05 + d * 0.16));
-		base[j] = Math.round(lerp(to, from, wet ? 0 : smooth(9, BANK, d)) / COARSE_STEP) * COARSE_STEP;
+		const to = BEACH && pond.lake ? wet ? pond.level - 0.05 - place.ground.ponds * smooth(0, BANK, d) : pond.level + 0.05 + 0.07 * d : wet ? pond.level - 0.12 - place.ground.ponds * smooth(0, 16, d) : Math.max(pond.level + 0.05 + 0.5 * smooth(0, 9, d), Math.min(from, pond.level + 0.05 + d * 0.16));
+		base[j] = Math.round(lerp(to, from, wet ? 0 : smooth(BEACH && pond.lake ? BANK * 0.55 : 9, BANK, d)) / COARSE_STEP) * COARSE_STEP;
 		for (const k of [i, i + 1, i + W, i + W + 1]) shore[k] = Math.min(shore[k], wet ? -d : d);
 	}
 }
@@ -639,6 +641,22 @@ for (const pond of ponds.filter(p => p.lake)) for (let z = 0; z < fd; z++) for (
 	if (Math.abs(far[i] - pond.level) < 12) far[i] = wetAt(pond, x * FAR.step - HX - FAR.reach, z * FAR.step - HZ - FAR.reach) ? pond.level - 6 : Math.max(far[i], pond.level + 0.75);
 }
 write('far.bin', fw, fd, floats(far));
+// The sea knows how far each spot is from its shore.
+const SEA = { half: Math.max(HX, HZ) + 4000, n: 512 };
+if (BEACH) {
+	const sea = ponds.filter(p => p.lake), lines = sea.flatMap(p => [p.points, ...(p.islands || [])]), grid = new Float32Array(SEA.n * SEA.n);
+	for (let z = 0; z < SEA.n; z++) for (let x = 0; x < SEA.n; x++) {
+		const px = (x + 0.5) / SEA.n * 2 * SEA.half - SEA.half, pz = (z + 0.5) / SEA.n * 2 * SEA.half - SEA.half;
+		let least = 1500 * 1500;
+		for (const line of lines) for (let i = 0, k = line.length - 1; i < line.length; k = i++) {
+			const a = line[k], b = line[i], vx = b.x - a.x, vz = b.z - a.z, l = vx * vx + vz * vz, t = l ? clamp(((px - a.x) * vx + (pz - a.z) * vz) / l, 0, 1) : 0;
+			least = Math.min(least, (a.x + t * vx - px) ** 2 + (a.z + t * vz - pz) ** 2);
+		}
+		grid[z * SEA.n + x] = Math.round(Math.sqrt(least) * 4) / 4 * (sea.some(p => wetAt(p, px, pz)) ? 1 : -1);
+	}
+	write('sea.bin', SEA.n, SEA.n, floats(grid));
+	log('the sea');
+}
 
 const path3 = t => t.map(p => [r2(p.x), r2(sample(height, p.x, p.z)), r2(p.z), r2(p.w)]);
 const lengthTo = (points, n) => { let s = 0; for (let i = 1; i <= n; i++) s += Math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1], points[i][2] - points[i - 1][2]); return Math.round(s * 10) / 10; };
@@ -684,6 +702,7 @@ fs.writeFileSync(path.join(OUT, 'map.json'), JSON.stringify({
 	...(ponds.length ? { ponds: ponds.map(p => ({ level: p.level, ...(p.lake ? { lake: true } : {}), points: p.points.map(q => [r2(q.x), r2(q.z)]) })) } : {}),
 	...(rail.length ? { rail: rail.map(({ points, bridges, old }) => ({ ...(old ? { old } : {}), points: points.map(p => p.map(r2)), bridges })) } : {}),
 	roads: whole, buildings: houses.length ? [] : geo.ways.filter(w => w.building).map(middle).filter(p => inside(p[0], p[1])),
+	...(BEACH ? { sea: 2 * SEA.half } : {}),
 	...(houses.length ? { houses } : {}),
 }) + '\n');
 if (rivers.length) fs.writeFileSync(path.join(OUT, 'rivers.json'), JSON.stringify({
