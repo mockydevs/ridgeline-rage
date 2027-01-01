@@ -1,0 +1,529 @@
+{
+	"title": "Shimba Hills",
+	"centre": [
+		-4.235,
+		39.4
+	],
+	"zero": 100,
+	"regions": [
+		8,
+		8
+	],
+	"seed": 4481,
+	"osm": "shimba.json",
+	"traffic": 0.25,
+	"rare": {
+		"tractor": 0.05,
+		"coach": 0.1,
+		"lorry": 0.2
+	},
+	"drawn": {
+		"tracks": [
+			{
+				"road": "primary",
+				"line": [
+					[
+						4500,
+						-1900
+					],
+					[
+						3300,
+						-1500
+					],
+					[
+						2300,
+						-1100
+					],
+					[
+						1400,
+						-1300
+					],
+					[
+						700,
+						-500
+					],
+					[
+						400,
+						500
+					],
+					[
+						-300,
+						1100
+					],
+					[
+						-900,
+						1700
+					],
+					[
+						-1500,
+						2700
+					],
+					[
+						-2300,
+						3600
+					],
+					[
+						-2600,
+						4500
+					]
+				]
+			},
+			[
+				[
+					1400,
+					-1300
+				],
+				[
+					2400,
+					-2600
+				],
+				[
+					3300,
+					-3400
+				],
+				[
+					3600,
+					-4500
+				]
+			],
+			[
+				[
+					700,
+					-500
+				],
+				[
+					2000,
+					200
+				],
+				[
+					2700,
+					900
+				],
+				[
+					3900,
+					1200
+				]
+			],
+			[
+				[
+					2700,
+					900
+				],
+				[
+					2400,
+					2100
+				],
+				[
+					1200,
+					2200
+				],
+				[
+					-300,
+					1100
+				]
+			]
+		],
+		"streams": {
+			"least": 2.0,
+			"short": 800,
+			"wide": 0.35,
+			"widest": 6
+		}
+	},
+	"ground": {
+		"woods": true,
+		"soil": [
+			"grass",
+			"murram"
+		],
+		"tint": [
+			0.9,
+			0.95,
+			0.78
+		],
+		"bush": [
+			0.02,
+			0.15
+		],
+		"thickets": 0.5,
+		"gully": 0.6,
+		"rough": 0.25,
+		"calm": 24,
+		"stream": 0.8,
+		"ponds": 1.4,
+		"riverine": 0.9,
+		"falls": 7,
+		"highest_fall": 22,
+		"widest_river": 6,
+		"fall_slope": 0.2,
+		"forests": {
+			"across": 420,
+			"more": 0.02
+		}
+	},
+	"trail": {
+		"through": [
+			[
+				3500,
+				-3500
+			],
+			[
+				2700,
+				-2900
+			],
+			[
+				2000,
+				-2000
+			],
+			[
+				1900,
+				-700
+			],
+			[
+				2600,
+				300
+			],
+			[
+				1700,
+				1100
+			],
+			[
+				700,
+				1500
+			],
+			[
+				-300,
+				300
+			],
+			[
+				-700,
+				1900
+			],
+			[
+				-1700,
+				2000
+			],
+			[
+				-2500,
+				3000
+			]
+		],
+		"clear": 12,
+		"steep": 0.3,
+		"half": 1.8,
+		"down": 0.26,
+		"up": 0.23,
+		"jumps": 7,
+		"meander": 6,
+		"surface": [
+			"murram",
+			"dust"
+		],
+		"zones": {
+			"kwale_ridge": 0.04,
+			"rainforest": 0.25,
+			"sable_grassland": 0.45,
+			"elephant_valley": 0.65,
+			"giriama_point": 0.85
+		}
+	},
+	"look": {
+		"macro": [
+			[
+				1.0,
+				0.94,
+				0.86
+			],
+			[
+				0.9,
+				0.88,
+				0.86
+			]
+		],
+		"green_heights": [
+			-50,
+			60
+		],
+		"sky": {
+			"top": [
+				0.14,
+				0.36,
+				0.72
+			],
+			"horizon": [
+				0.7,
+				0.77,
+				0.83
+			]
+		},
+		"haze": {
+			"colour": [
+				0.68,
+				0.74,
+				0.79
+			],
+			"begin": 1900,
+			"end": 34000
+		},
+		"sun": {
+			"towards": [
+				0.62,
+				-0.62,
+				-0.48
+			],
+			"colour": [
+				1.0,
+				0.91,
+				0.76
+			],
+			"energy": 1.9
+		},
+		"far": {
+			"grass": [
+				0.41,
+				0.47,
+				0.25
+			],
+			"soil": [
+				0.46,
+				0.4,
+				0.26
+			],
+			"rock": [
+				0.4,
+				0.35,
+				0.29
+			],
+			"bush": [
+				0.03,
+				0.2
+			]
+		},
+		"sward": [
+			0.43,
+			0.48,
+			0.26
+		],
+		"wall": [
+			[
+				0.43,
+				0.37,
+				0.31
+			],
+			[
+				0.47,
+				0.36,
+				0.27
+			]
+		],
+		"low": {
+			"sward": [
+				0.48,
+				0.52,
+				0.28
+			],
+			"heights": [
+				40,
+				160
+			]
+		},
+		"turf": [
+			0.82,
+			0.98,
+			0.5
+		]
+	},
+	"plants": {
+		"olive": 0.3,
+		"seed": 4481,
+		"valley_floor": {
+			"height": [
+				20,
+				110
+			],
+			"slope_deg": [
+				14,
+				26
+			]
+		},
+		"rock": {
+			"surfaces": [
+				"dry_rock"
+			],
+			"slope_deg": [
+				38,
+				50
+			],
+			"boulders_below_deg": 40,
+			"on_the_floor": 0.0001
+		},
+		"bush": {
+			"shade": {
+				"share": 0.14,
+				"kinds": {
+					"bush_croton": 3,
+					"bush_wild_olive": 2,
+					"bush_searsia": 1
+				},
+				"tint": [
+					0.86,
+					0.95,
+					0.72
+				]
+			},
+			"kinds": [
+				"bush_croton",
+				"bush_searsia",
+				"bush_wild_olive",
+				"bush_croton"
+			],
+			"dull": [
+				"leleshwa_a",
+				"leleshwa_b"
+			],
+			"greens": [
+				[
+					1.0,
+					1.0,
+					0.9
+				],
+				[
+					1.12,
+					1.06,
+					0.82
+				],
+				[
+					1.06,
+					0.98,
+					0.78
+				],
+				[
+					0.95,
+					0.96,
+					0.9
+				]
+			]
+		},
+		"trees": {
+			"forest": {
+				"tree_round_a": 0.6,
+				"tree_round_b": 0.6,
+				"palm": 0.12,
+				"tree_fern": 0.1
+			},
+			"escarpment": {
+				"tree_round_b": 0.03,
+				"tree_round_a": 0.03,
+				"palm": 0.03,
+				"tree_lone": 0.01
+			},
+			"floor": {
+				"palm": 0.12,
+				"tree_round_a": 0.06,
+				"tree_round_b": 0.05,
+				"tree_lone": 0.02
+			}
+		},
+		"floor_shrubs": {
+			"bush_croton": 0.35,
+			"bush_searsia": 0.2,
+			"bush_wild_olive": 0.2
+		},
+		"boulders": [
+			"boulder_b",
+			"boulder_c",
+			"boulder_d",
+			"boulder_d",
+			"boulder_e",
+			"rock_slab"
+		],
+		"grass": {
+			"dense": 1.0,
+			"green": [
+				"grass_tuft",
+				"grass_verge_a",
+				"grass_oat_pale"
+			],
+			"dry": [
+				[
+					"grass_oat_pale",
+					"grass_tuft",
+					"grass_verge_a"
+				],
+				[
+					"grass_tuft",
+					"grass_oat_pale",
+					"grass_tuft"
+				],
+				[
+					"grass_verge_a",
+					"grass_oat_pale",
+					"grass_tuft"
+				]
+			],
+			"verge": [
+				"grass_verge_a",
+				"grass_verge_b",
+				"grass_tuft"
+			],
+			"green_tint": [
+				0.84,
+				0.94,
+				0.62
+			],
+			"bleached": 0.15,
+			"dry_tint": [
+				0.82,
+				0.96,
+				0.62
+			],
+			"verge_tint": [
+				0.88,
+				0.98,
+				0.66
+			]
+		}
+	},
+	"far": {
+		"step": 120,
+		"reach": 31200
+	},
+	"wild": [
+		{
+			"kind": "elephant",
+			"at": [
+				1900,
+				1000
+			],
+			"roam": 45,
+			"count": 8
+		},
+		{
+			"kind": "buffalo",
+			"at": [
+				900,
+				-1900
+			],
+			"roam": 45,
+			"count": 12
+		},
+		{
+			"kind": "giraffe",
+			"at": [
+				-900,
+				600
+			],
+			"roam": 45,
+			"count": 4
+		},
+		{
+			"kind": "buffalo",
+			"at": [
+				-2000,
+				2300
+			],
+			"roam": 40,
+			"count": 10
+		}
+	]
+}

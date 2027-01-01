@@ -65,10 +65,11 @@ function flowing(ways, ground, inside, widest = 12) {
 // Changes the heights of the water. [{ at: [x, z] of the edge, way: [x, z] downstream, top, foot, wide, pool: [[x, z], …] below it }]
 const STEEP = 0.34, APART = 150; // m between two falls of one stretch
 // "highest": m that one fall may drop; a longer steep stretch becomes a staircase of them.
-function falling(rivers, least, highest = Infinity) {
+// "slope": how steep the bed is where it begins to fall.
+function falling(rivers, least, highest = Infinity, slope = STEEP) {
 	const found = [];
 	for (const river of rivers) {
-		const line = river.points, steep = line.map((p, n) => { const a = line[Math.max(n - 3, 0)], b = line[Math.min(n + 3, line.length - 1)]; return (a.y - b.y) / (6 * STEP) > STEEP; });
+		const line = river.points, steep = line.map((p, n) => { const a = line[Math.max(n - 3, 0)], b = line[Math.min(n + 3, line.length - 1)]; return (a.y - b.y) / (6 * STEP) > slope; });
 		for (let n = 4; n < line.length - 12; n++) {
 			if (!steep[n]) continue;
 			let end = n;
