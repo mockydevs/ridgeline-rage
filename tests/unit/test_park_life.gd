@@ -178,6 +178,10 @@ func test_giraffe_live_as_a_loose_herd() -> void:
 	_herd_life("giraffe", 5)
 
 
+func test_wildebeest_live_as_a_great_herd() -> void:
+	_herd_life("wildebeest", 26)
+
+
 func test_buffalo_live_as_a_close_herd() -> void:
 	_herd_life("buffalo", 12)
 
