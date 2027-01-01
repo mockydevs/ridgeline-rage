@@ -111,6 +111,11 @@ function rows({ source, size, rules, grids, height, wet, from, to }) {
 			const t = (h + warp) / p, f = t - Math.floor(t);
 			h = lerp(h, (Math.floor(t) + smooth(0.3, 0.7, f)) * p - warp, rocky * (cliffs.beds ?? 0.8));
 		}
+		// "hollows": [{at, long, wide, turn, floor}]: level marshes, sunk into the plain round them.
+		for (const low of rules.hollows || []) {
+			const a = wx - low.at[0], b = wz - low.at[1], c = Math.cos(low.turn), s = Math.sin(low.turn), away = Math.hypot((a * c + b * s) / low.long, (b * c - a * s) / low.wide) * 2 * (1 + 0.5 * fbm(wx / 170, wz / 170, rules.seed + 11));
+			if (away < 1.1) h = lerp(low.floor, h, smooth(0.62, 1.1, away));
+		}
 		h += rules.rough * (fbm(wx / 18, wz / 18, rules.seed + 7) + 0.3 * noise(wx / 5, wz / 5, rules.seed + 8)) * (1 + 1.5 * rocky);
 		// The survey cuts sharp summits short. "peaks": [{at, foot (m round it), up (m)}] gives them back, with ribs and gullies down their sides.
 		for (const peak of rules.peaks || []) {

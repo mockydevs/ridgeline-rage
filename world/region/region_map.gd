@@ -134,6 +134,7 @@ func _ready() -> void:
 	if DisplayServer.get_name() != "headless":
 		PondReeds.put_on(self, float(_place.get("pond_reeds", 0.55)), _rivers.shores())
 	build_sky(self, _place["look"])
+	FarMountain.put_on(self, _place["look"], float(_place["zero"]))
 	if _info.has("houses"):
 		var houses := RegionHouses.new()
 		houses.setup(_info["houses"], ground())
