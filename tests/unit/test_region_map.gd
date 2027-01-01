@@ -1,7 +1,7 @@
 extends TestCase
 ## Every place in world/places passes the same checks. One map of each is shared by all tests.
 
-const BYTES: int = 9_300_000 ## for every 4 by 4 km; a town has many roads, and each is kept to the metre
+const BYTES: int = 9_500_000 ## for every 4 by 4 km; a town has many roads and a valley its rivers, and each is kept to the metre
 const CITY_BYTES: int = 12_000_000 ## the same where the city never ends: along the superhighway, and all over Eldoret, or where a town's streets are cut into steep hills
 const APPROVED: Array[StringName] = [&"hells_gate", &"nairobi_park", &"mai_mahiu_town", &"longonot", &"naivasha", &"salama_emali", &"kibwezi_tsavo", &"voi_taru", &"athi_river", &"salgaa", &"meru_nithi", &"mombasa", &"ngong_hills", &"magadi", &"kericho", &"nakuru", &"thika_road", &"thika_karatina", &"nyeri_muranga", &"kerugoya_embu", &"nairobi", &"mombasa_city", &"ololokwe", &"iten", &"kabarnet", &"lake_baringo", &"eldoret", &"naivasha_town", &"menengai", &"suswa", &"olorgesailie", &"karura", &"kinungi"] ## judged by its pictures, so on the start screen
 ## Flat survey posts read straight from the SRTM tile, not through the bake (x, metres above sea level, z).

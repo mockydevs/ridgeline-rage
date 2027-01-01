@@ -77,18 +77,18 @@ for (const i of dug.touched) {
 	if (!(x & 1) && !(z & 1)) base[j] = Math.round((base[j] - place.ground.stream * (1 - smooth(1, 8, dug.dist[i]))) / COARSE_STEP) * COARSE_STEP;
 }
 // --- rivers: cut so that the water in them always falls; what crosses them does so as if they were not there ---
-const { flowing, bedded, REACH } = require('./rivers.js');
+const { flowing, bedded, bridged, REACH } = require('./rivers.js');
 const rivers = flowing(geo.ways, (x, z) => base[(row(z) >> 1) * (W / 2) + (col(x) >> 1)], (x, z) => Math.abs(x) < HX - 6 && Math.abs(z) < HZ - 6);
-const uncut = rivers.length ? base.slice() : null;
+const uncut = rivers.length ? base.slice() : null, riverside = rivers.length ? corridor(rivers, REACH) : null;
 if (rivers.length) {
-	const near = corridor(rivers, REACH);
+	const near = riverside;
 	for (const i of near.touched) {
 		const x = i % W, z = (i / W) | 0, j = (z >> 1) * (W / 2) + (x >> 1);
 		if (x & 1 || z & 1) continue;
 		const { line, a, b, t } = near.at(i);
 		base[j] = Math.round(bedded(base[j], lerp(a.y, b.y, t), near.dist[i], line.wide) / COARSE_STEP) * COARSE_STEP;
 	}
-	log(`${rivers.length} rivers, ${(rivers.reduce((s, r) => s + r.points.length, 0) * 4 / 1000).toFixed(1)} km`);
+	log(`${rivers.length} rivers, ${(rivers.reduce((s, r) => s + r.points.length, 0) * 4 / 1000).toFixed(1)} km, rising at ${rivers.reduce((s, r) => s + r.points.filter((p, n) => n && p.y > r.points[n - 1].y + 0.05).length, 0)} points`);
 }
 // --- dams: a hollow with a bank all round it, so that the water stands level ---
 const ponds = geo.ways.filter(w => w.pond && (place.ground.ponds || 0) > 0 && w.points.every(p => inside(p[0], p[1]))).map(w => ({ points: resample([...w.points], 3).map(p => ({ x: p[0], z: p[1] })) }));
@@ -315,6 +315,8 @@ for (const r of roads) for (const [k, inward] of [[0, 1], [r.points.length - 1, 
 	for (const o of roads) if (o !== r && !o.spec.paint) for (const q of o.points) { const d = Math.hypot(q.x - end.x, q.z - end.z); if (d < least) { least = d; near = q; } }
 	if (near) { const by = near.y - end.y; for (let n = 0; n < 14 && r.points[k + n * inward]; n++) r.points[k + n * inward].y += by * (1 - n / 14); }
 }
+// Where a road with tarmac crosses a river it has a bridge: the ground beside it drops at once to the water.
+const spans = riverside ? roads.filter(r => r.spec.tar && r.spec.kind).flatMap(r => bridged(r, rivers, (x, z) => riverside.dist[postAt(x, z)])) : [];
 const onRoad = new Float32Array(W * D).fill(NaN);
 for (const half of [...new Set(roads.map(r => r.spec.half))].sort((a, b) => a - b)) {
 	const group = roads.filter(r => r.spec.half === half), { spec } = group[0], near = corridor(group, half + 12 + BESIDE);
@@ -325,7 +327,7 @@ for (const half of [...new Set(roads.map(r => r.spec.half))].sort((a, b) => a - 
 		if (spec.paint) continue;
 		if (a.deck && b.deck) { if (d <= half + 0.5 && Number.isNaN(onRoad[i])) setGround(i, TARMAC, TARMAC, 0); continue; }
 		const y = lerp(a.y, b.y, t);
-		if (d <= half + 0.6) { height[i] = y; onRoad[i] = y; } else if (Number.isNaN(onRoad[i])) height[i] = bench(height[i], y, d, half + 0.6 + Math.max(a.bank, b.bank), 1.0, a.steep || b.steep ? 99 : 0.8);
+		if (d <= half + 0.6) { height[i] = y; onRoad[i] = y; } else if (Number.isNaN(onRoad[i])) height[i] = bench(height[i], y, d, half + 0.6 + Math.max(a.bank, b.bank), 1.0, a.steep || b.steep || a.drop && b.drop ? 99 : 0.8);
 		if (d <= half + 0.5) setGround(i, spec.tar ? TARMAC : MURRAM, spec.tar ? TARMAC : HARD, spec.tar ? 0 : 0.4);
 	}
 }
@@ -420,6 +422,9 @@ function carve(lines) {
 if (shortcuts.length) carve(shortcuts);
 carve([main]);
 
+// A trail along the bed of a river has the water sink into the gravel.
+for (const river of rivers) for (const p of river.points) for (const t of [main, ...shortcuts]) for (const q of t) if (Math.abs(q.x - p.x) < 9 && Math.abs(q.z - p.z) < 9 && Math.hypot(q.x - p.x, q.z - p.z) < river.wide / 2 + 4) p.y = Math.min(p.y, sample(height, q.x, q.z) - 0.15);
+
 // --- the railway: banks and cuttings are part of the ground, its bridges are put up in the game ---
 // "old_railway": true lays the metre gauge line of the place, with the tracks of its yards.
 const rail = geo.ways.filter(w => w.railway || place.old_railway && w.rail === 'rail').flatMap(w => {
@@ -501,7 +506,7 @@ if (place.houses) {
 			under = []; free = true; foot = Infinity; head = -Infinity;
 			for (let a = -long / 2 - 1; a <= long / 2 + 1 && free; a += 1) for (let b = -deep / 2 - 1; b <= deep / 2 + 1; b += 1) {
 				const i = postAt(x + a * ux - b * uz, z + a * uz + b * ux), wall = Math.abs(a) < long / 2 - CLOSE && Math.abs(b) < deep / 2 - CLOSE;
-				why = clearOf[i] < 0.8 ? 'road' : tarEdge[i] < (H.kerb ?? 3) ? 'tarmac' : shore[i] < 8 ? 'water' : taken[i] && wall ? 'house' : null;
+				why = clearOf[i] < 0.8 ? 'road' : tarEdge[i] < (H.kerb ?? 3) ? 'tarmac' : shore[i] < 8 || riverside && riverside.dist[i] < REACH && riverside.dist[i] < riverside.at(i).line.wide / 2 + 2.5 ? 'water' : taken[i] && wall ? 'house' : null;
 				if (why) { free = false; break; }
 				if (wall) under.push(i);
 				foot = Math.min(foot, height[i]); head = Math.max(head, height[i]);
@@ -666,7 +671,12 @@ fs.writeFileSync(path.join(OUT, 'map.json'), JSON.stringify({
 	roads: whole, buildings: houses.length ? [] : geo.ways.filter(w => w.building).map(middle).filter(p => inside(p[0], p[1])),
 	...(houses.length ? { houses } : {}),
 }) + '\n');
-if (rivers.length) fs.writeFileSync(path.join(OUT, 'rivers.json'), JSON.stringify(rivers.map(r => ({ wide: r.wide, points: r.points.map(p => [r2(p.x), r2(p.y), r2(p.z)]) }))) + '\n');
+if (rivers.length) fs.writeFileSync(path.join(OUT, 'rivers.json'), JSON.stringify({
+	rivers: rivers.map(r => ({ wide: r.wide, points: r.points.map(p => [r2(p.x), r2(p.y), r2(p.z)]) })),
+	// sides: where no other road lies beside it.
+	bridges: spans.map(({ at, way, half, long, wide, water }) => ({ at: at.map(r2), way: way.map(r2), half, long, wide, water: r2(water),
+		sides: [-1, 1].filter(s => [-0.4, 0, 0.4].every(k => tarEdge[postAt(at[0] - way[1] * s * (half + 2.2) + way[0] * long * k, at[2] + way[0] * s * (half + 2.2) + way[1] * long * k)] > 0.8)) })),
+}) + '\n');
 run(pictures);
 let total = 0;
 for (const name of fs.readdirSync(OUT).filter(n => /^(map\.json|rivers\.json|.*\.bin)$/.test(n))) {

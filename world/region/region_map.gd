@@ -98,6 +98,7 @@ func _ready() -> void:
 	_trail = _curve(_info["trail"])
 	for shortcut: Dictionary in _info["shortcuts"]:
 		_shortcuts.append(_curve(shortcut["points"]))
+	_rivers = Rivers.of(id)
 	var planting: Workers.Job = _plan_plants()
 	_build_collision()
 	_build_far()
@@ -117,7 +118,7 @@ func _ready() -> void:
 		add_child(houses)
 	RoadsidePlaces.put_on(self)
 	Railway.put_on(self)
-	RoadParapets.put_on(self)
+	RoadParapets.put_on(self, _rivers.bridges)
 	WideRoad.put_on(self)
 	KerbIslands.put_on(self, _islands)
 	_rivers.name = "Rivers"
@@ -210,8 +211,7 @@ func _plan_plants() -> Workers.Job:
 	var ways: Array = roads()
 	var height: Callable = ground()
 	var islands: Array = _islands
-	var rivers: Rivers = Rivers.of(id)
-	_rivers = rivers
+	var rivers: Rivers = _rivers
 	return Workers.begin(func() -> MapPlanting:
 		islands.append_array(KerbIslands.plan(ways, height))
 		rivers.plan(height)

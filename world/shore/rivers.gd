@@ -12,6 +12,8 @@ const WATER: Shader = preload("res://world/shore/river.gdshader")
 
 ## Each [middle: Vector2, to the right: Vector2, level, metres of water on the left, on the right].
 var runs: Array = []
+## Where roads with tarmac cross them (see RoadParapets).
+var bridges: Array = []
 var _lines: Array = []
 var _meshes: Array = [] # [middle, arrays]
 
@@ -20,7 +22,9 @@ static func of(id: StringName) -> Rivers:
 	var made := Rivers.new()
 	var path: String = "res://world/places/%s/map_data/rivers.json" % id
 	if FileAccess.file_exists(path):
-		made._lines = JSON.parse_string(FileAccess.get_file_as_string(path))
+		var told: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(path))
+		made._lines = told["rivers"]
+		made.bridges = told["bridges"]
 	return made
 
 

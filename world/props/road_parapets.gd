@@ -1,25 +1,31 @@
 class_name RoadParapets
 extends Node3D
 ## The concrete walls along a road bridge, with posts, a pipe rail on top and striped ends, as solid as they look.
-## Told where by "bridges" in the place's place.json: {"at": [x, z], "long": m}.
+## Told where by "bridges" in the place's place.json: {"at": [x, z], "long": m}, and by those in rivers.json.
 
 const ASIDE: float = 5.5 ## m from the middle of the highway
 const HIGH: float = 0.85
 const THICK: float = 0.28
+const FOOTWAY: float = 1.6 ## m from the edge of a smaller road to its wall
+const BEAM: float = 0.5 ## m from the tarmac down to the opening under it
 const PIECE: float = 4.0 ## m
 const CONCRETE := Color(0.66, 0.64, 0.59)
 
 var walls: int = 0 ## pieces that stand
 
 
-static func put_on(region: RegionMap) -> RoadParapets:
-	if region.bridges().is_empty():
+static func put_on(region: RegionMap, over_rivers: Array = []) -> RoadParapets:
+	if region.bridges().is_empty() and over_rivers.is_empty():
 		return null
 	var made := RoadParapets.new()
 	made.name = "Parapets"
 	region.add_child(made)
 	for bridge: Dictionary in region.bridges():
 		made.build(region, Vector2(bridge["at"][0], bridge["at"][1]), float(bridge["long"]))
+	over_rivers = over_rivers.filter(func(bridge: Dictionary) -> bool: return not region.bridges().any(func(other: Dictionary) -> bool:
+			return Vector2(other["at"][0], other["at"][1]).distance_to(Vector2(bridge["at"][0], bridge["at"][2])) < float(other["long"])))
+	if not over_rivers.is_empty():
+		made._over_rivers(region, over_rivers)
 	return made
 
 
@@ -47,6 +53,56 @@ func build(region: RegionMap, at: Vector2, long: float) -> void:
 				ends.append(Vector3(foot.x, region.height_far(on.x, on.y), foot.y))
 			_piece(tool, body, ends[0], ends[1], n == 0 or n == count - 1)
 			walls += 1
+	_show(tool)
+
+
+## Smaller ones, each with a footway beside the tarmac and an opening for the water below.
+func _over_rivers(region: RegionMap, bridges: Array) -> void:
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var body := StaticBody3D.new()
+	add_child(body)
+	for bridge: Dictionary in bridges:
+		var middle := Vector2(bridge["at"][0], bridge["at"][2])
+		var way := Vector2(bridge["way"][0], bridge["way"][1]).normalized()
+		var long: float = bridge["long"]
+		var water: float = bridge["water"]
+		var count: int = maxi(roundi(long / PIECE), 2)
+		# A highway of two carriageways has walls of its own, this one stands outside them.
+		var footway: float = FOOTWAY if float(bridge["half"]) < 10.0 else RoadDecks.LEDGE + 0.45
+		for side: float in bridge["sides"]:
+			var out := Vector2(-way.y, way.x) * side
+			for n: int in count:
+				var ends: Array[Vector3] = []
+				for share: float in [float(n) / count, float(n + 1) / count]:
+					var on: Vector2 = middle + way * (share - 0.5) * long
+					var foot: Vector2 = on + out * (float(bridge["half"]) + footway)
+					ends.append(Vector3(foot.x, region.height_far(on.x, on.y), foot.y))
+				_piece(tool, body, ends[0], ends[1], n == 0 or n == count - 1)
+				walls += 1
+				var turned: Basis = Basis.looking_at(ends[1] - ends[0])
+				var at: Vector3 = (ends[0] + ends[1]) * 0.5
+				var piece: float = ends[0].distance_to(ends[1]) + 0.02
+				# Down into the bed, and the footway with the ground gone from under it.
+				ParkMesh.box(tool, Vector3(at.x, (at.y + water - 1.4) * 0.5, at.z), Vector3(THICK, maxf(at.y - water + 1.4, 0.5), piece), CONCRETE, turned)
+				var slab := Vector3(footway - 0.3, 0.3, piece)
+				var lies: Vector3 = at - Vector3(out.x, 0.0, out.y) * slab.x * 0.5 - Vector3.UP * 0.03
+				ParkMesh.box(tool, lies, slab, CONCRETE.darkened(0.06), turned)
+				var box := BoxShape3D.new()
+				box.size = slab
+				var shape := CollisionShape3D.new()
+				shape.shape = box
+				shape.transform = Transform3D(turned, lies)
+				body.add_child(shape)
+			var face: Vector2 = middle + out * (float(bridge["half"]) + footway)
+			var top: float = region.height_far(middle.x, middle.y) - BEAM
+			if top - water > 0.25:
+				ParkMesh.box(tool, Vector3(face.x, (top + water - 1.0) * 0.5, face.y), Vector3(THICK + 0.06, top - water + 1.0, minf(float(bridge["wide"]), long - 2.5)),
+						Color(0.035, 0.035, 0.03), Basis.looking_at(Vector3(way.x, 0.0, way.y)))
+	_show(tool)
+
+
+func _show(tool: SurfaceTool) -> void:
 	var shown := MeshInstance3D.new()
 	shown.mesh = tool.commit()
 	var look := ShaderMaterial.new()
