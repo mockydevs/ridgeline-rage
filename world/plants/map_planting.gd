@@ -27,6 +27,7 @@ const RANGES: Array[Array] = [
 const STRIDE: int = 16
 
 const TREE_STEP: float = 9.0
+const LAND: int = 8 ## m; the squares in which mapped farmland is told
 const MANGROVE_STEP: float = 3.6
 const LAVA: int = 147 ## what the bake writes for the edge of a flow of lava, which is bare but no road: 0.6 m
 const BUSH_STEP: float = 2.35
@@ -94,6 +95,7 @@ var clearings := PackedVector3Array()
 var worn := PackedVector3Array()
 var _tea: Dictionary = {} ## the fields of tea, if any grows here: see _in_tea
 var _farms: Dictionary = {} ## the small fields of the farms, if there are any: see _farm_at
+var _farmland := PackedByteArray() ## 1 for each square of LAND metres that the map has as farmland, if the rules tell
 var _yards: Dictionary = {} ## what grows beside the houses, if anything: see _yard_plants
 var _homes: Dictionary = {} # cell -> Array of houses, each a line of map.json
 var _tarmac: Dictionary = {} # cell -> PackedVector3Array of the points of all roads: x, z and half the width
@@ -124,6 +126,12 @@ func setup(data: Dictionary) -> void:
 	_tea = _rules.get("tea", {})
 	_farms = _rules.get("farms", {})
 	_yards = _rules.get("yards", {})
+	if _farms.has("land"):
+		_farmland.resize((_size / LAND) * (_deep / LAND))
+		for strip: Array in _farms["land"]:
+			var line: int = (int(strip[1]) + _half_deep) / LAND * (_size / LAND)
+			for column: int in range((int(strip[0]) + _half) / LAND, (int(strip[2]) + _half + LAND / 2) / LAND):
+				_farmland[line + column] = 1
 	if not _yards.is_empty():
 		for house: Array in data.get("houses", []):
 			var home := Vector2i(floori(house[0] / HOME_CELL), floori(house[1] / HOME_CELL))
@@ -642,7 +650,7 @@ func _crop_of(block: Vector2i, field: Vector2i) -> int:
 
 
 ## The crop that grows there, or -1. The rules' "farms": {field: [m along the rows, m across them], lane: m left between
-## two, slope_deg: none lies on steeper ground, above: m, none lies lower, away: [[x, z, r]] as for the tea, crops: [{share: of all fields, kinds,
+## two, slope_deg: none lies on steeper ground, land: [[west, north, east]] strips of LAND metres outside of which none lies, above: m, none lies lower, away: [[x, z, r]] as for the tea, crops: [{share: of all fields, kinds,
 ## tints, row: m from row to row, along: m from plant to plant}], edges: [{share: of all fields, kind, step: m}] what
 ## stands in a line along one side}.
 func _farm_at(x: float, z: float) -> int:
@@ -667,6 +675,10 @@ func _in_forest(x: float, z: float) -> bool:
 
 
 func _farm_ground(x: float, z: float) -> bool:
+	if not _farmland.is_empty():
+		var at := Vector2i(floori(x) + _half, floori(z) + _half_deep)
+		if at.x < 0 or at.y < 0 or at.x >= _size or at.y >= _deep or _farmland[at.y / LAND * (_size / LAND) + at.x / LAND] == 0:
+			return false
 	for town: Array in _farms.get("away", []):
 		if Vector2(x - town[0], z - town[1]).length_squared() < float(town[2]) * float(town[2]):
 			return false
