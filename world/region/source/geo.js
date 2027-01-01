@@ -75,7 +75,12 @@ function read(folder, place, heightsOnly) {
 	if (place.lake && place.lake.coast) lakes.push(sea(elements.filter(e => e.type === 'way' && e.geometry && e.tags && e.tags.natural === 'coastline').map(e => e.geometry.map(local)),
 		elements.filter(e => e.type === 'way' && e.geometry && e.tags && e.tags.natural === 'water').map(e => e.geometry.map(local))));
 	else if (place.lake && place.lake.bed) lakes.push(...beds(elevation, place.lake));
-	return { elevation, ways, lakes, centre: [cx, cz] };
+	// A forest drawn in pieces, with its glades. A piece that the data cuts off is left out.
+	const woods = elements.filter(e => e.type === 'relation' && e.members && e.tags && (e.tags.natural === 'wood' || e.tags.landuse === 'forest')).map(e => {
+		const of = role => { try { return rings(e.members.filter(m => m.role === role && m.geometry).map(m => m.geometry.filter(Boolean).map(local)).filter(l => l.length > 1)); } catch { return []; } };
+		return { outer: of('outer'), glades: of('inner') };
+	});
+	return { elevation, ways, lakes, woods, centre: [cx, cz] };
 }
 
 // "coast": true of the lake: the sea, whose shore the map data has as lines with the water to the right of them. They
@@ -163,7 +168,7 @@ function rings(pieces) {
 		let line = pieces.shift();
 		while (!same(line[0], line[line.length - 1])) {
 			const end = line[line.length - 1], n = pieces.findIndex(p => same(p[0], end) || same(p[p.length - 1], end));
-			if (n < 0) throw new Error('the shore of an island is not closed');
+			if (n < 0) throw new Error('a ring is not closed');
 			const [next] = pieces.splice(n, 1);
 			line = line.concat((same(next[0], end) ? next : next.reverse()).slice(1));
 		}

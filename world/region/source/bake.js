@@ -200,13 +200,15 @@ const lava = look.lava ? field((x, z) => {
 let woods = null;
 if (look.woods) {
 	const inside = new Float32Array((W / 4 + 2) * (D / 4 + 2)), across = W / 4 + 2;
-	for (const points of [...geo.ways.filter(w => w.wood && w.points.length > 3).map(w => w.points), ...look.woods === true ? [] : look.woods]) {
+	const drawn = [...geo.woods.flatMap(w => [...w.outer.map(points => ({ points, is: 1 })), ...w.glades.map(points => ({ points, is: 0 }))]),
+		...[...geo.ways.filter(w => w.wood && w.points.length > 3).map(w => w.points), ...look.woods === true ? [] : look.woods].map(points => ({ points, is: 1 }))];
+	for (const { points, is } of drawn) {
 		const zs = points.map(p => p[1]);
 		for (let r = Math.max(0, Math.floor((Math.min(...zs) + HZ) / 4)); r <= Math.min(D / 4 + 1, Math.ceil((Math.max(...zs) + HZ) / 4)); r++) {
 			const cuts = [], at = r * 4 - HZ;
 			points.forEach((a, n) => { const b = points[(n + 1) % points.length]; if (a[1] > at !== b[1] > at) cuts.push(a[0] + (at - a[1]) / (b[1] - a[1]) * (b[0] - a[0])); });
 			cuts.sort((a, b) => a - b);
-			for (let n = 0; n + 1 < cuts.length; n += 2) for (let c = Math.max(0, Math.ceil((cuts[n] + HX) / 4)); c <= Math.min(across - 1, (cuts[n + 1] + HX) / 4); c++) inside[r * across + c] = 1;
+			for (let n = 0; n + 1 < cuts.length; n += 2) for (let c = Math.max(0, Math.ceil((cuts[n] + HX) / 4)); c <= Math.min(across - 1, (cuts[n + 1] + HX) / 4); c++) inside[r * across + c] = is;
 		}
 	}
 	// "wooded" of the ground: [from, to], the height up to which a mountain is forest: closed below the first, in tongues up to the second.
@@ -516,6 +518,7 @@ for (const { points, bridges, old, low } of rail) {
 // --- houses: the real footprints as rectangles, their fronts to the road ---
 // Each is [x, z, turn, length, depth, floors, shop]: turn is the angle of its front side, which looks towards +z when that is 0.
 const houses = [];
+let sheds = 0;
 if (place.houses) {
 	const STEEP = 6; // m of ground from the lowest to the highest under a house: nobody builds one over more
 	const H = place.houses, streets = corridor(roads.filter(r => r.spec.kind), 45), taken = new Uint8Array(W * D);
@@ -553,6 +556,8 @@ if (place.houses) {
 		}
 		if (!best || !near([best.x, best.z], -30) || Math.min(best.long, best.deep) < 2.6 || Math.max(best.long, best.deep) > 70) continue;
 		if (highway && highway.which(postAt(best.x, best.z)) < 0) continue;
+		// "sheds": { under: m2, at: [x, z], beyond: m }: outhouses smaller than that are left out further from there, where every hut has been drawn.
+		if (H.sheds && best.long * best.deep < H.sheds.under && Math.hypot(best.x - H.sheds.at[0], best.z - H.sheds.at[1]) > H.sheds.beyond) { sheds++; continue; }
 		// Every post under it and a step round it must be free.
 		const CLOSE = 0.5, TRIMS = [0, 1, 2, 3.2]; // m that a house may reach into the next one: in a town they stand wall to wall
 		const { x, z, ux, uz } = best;
@@ -612,7 +617,7 @@ if (place.houses) {
 		cover[i * 4] = 0;
 		if (clearOf[i] > 1) setGround(i, HARD, noise(wx / 9, wz / 9, seed + 91) > 0.1 ? DUST : GRAVEL, 0.2 + 0.45 * Math.abs(noise(wx / 6, wz / 6, seed + 92)));
 	}
-	log(`${houses.length} houses, ${more.length} plots along the streets; left out for ${JSON.stringify(left)}`);
+	log(`${houses.length} houses, ${sheds} sheds left out, ${more.length} plots along the streets; left out for ${JSON.stringify(left)}`);
 }
 log(`trail ${main.length} m, ${shortcuts.length} shortcuts, deepest cut or fill ${deepest.toFixed(1)} m`);
 

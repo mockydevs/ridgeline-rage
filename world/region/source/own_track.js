@@ -134,5 +134,5 @@ if (tarns || streams) {
 	}
 }
 // "onto" under it: a file of real map data, whose roads, houses and woods are taken as they are; only the water is ours.
-if (place.drawn.onto) for (const e of JSON.parse(fs.readFileSync(path.join(DIR, place.drawn.onto))).elements) if (e.type === 'way' && e.tags && !e.tags.waterway) elements.push(e);
+if (place.drawn.onto) for (const e of JSON.parse(fs.readFileSync(path.join(DIR, place.drawn.onto))).elements) if (e.tags && (e.type === 'way' ? !e.tags.waterway : e.tags.natural === 'wood')) elements.push(e);
 fs.writeFileSync(path.join(DIR, place.osm), JSON.stringify({ elements }));
