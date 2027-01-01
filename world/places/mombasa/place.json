@@ -209,6 +209,7 @@
 		}
 	},
 	"plants": {
+		"mangroves": {"kinds": {"mangrove_a": 1, "mangrove_b": 1.3}, "heights": [500.7, 503.2], "in": [[-2048, -6144, 2048, 6144]], "share": 0.7},
 		"yards": {"trees": {"palm": 5, "banana": 2, "tree_round_a": 2, "tree_round_b": 1}, "share": 1.0, "bushes": {"bougainvillea": 2, "bush_croton": 1}, "bush_share": 0.35, "rows": {"palm": 3, "tree_round_b": 1, "terminalia": 0.8, "mast_tree": 0.6}, "row_share": 0.5},
 		"seed": 2776,
 		"valley_floor": {
@@ -268,12 +269,14 @@
 		},
 		"trees": {
 			"escarpment": {
+				"baobab_a": 0.004, "baobab_b": 0.0048,
 				"palm": 0.11,
 				"banana": 0.03,
 				"tree_lone": 0.02,
 				"tree_round_a": 0.03
 			},
 			"floor": {
+				"baobab_a": 0.004, "baobab_b": 0.0048,
 				"palm": 0.11,
 				"banana": 0.03,
 				"tree_lone": 0.02,

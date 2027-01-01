@@ -484,3 +484,34 @@ func test_the_far_shader_has_room_for_every_plant() -> void:
 	var code: String = (load("res://world/plants/plant_billboard.gdshader") as Shader).code
 	check(code.contains("SLOTS = %d;" % PlantLibrary.FAR_TILES), "as many places as the sheet has")
 	check(code.contains("boxes[SLOTS]") and code.contains("extras[SLOTS]"), "and lists as long")
+
+
+func test_mangroves_keep_to_the_tide() -> void:
+	var size: int = 256
+	var heights := PackedFloat32Array()
+	var cover := PackedByteArray()
+	var control := PackedInt32Array()
+	heights.resize(size * size)
+	control.resize(size * size)
+	cover.resize(size * size * 4)
+	cover.fill(255) # no road near by
+	for i: int in size * size:
+		heights[i] = 95.0 + (i % size) * 0.05 # a shore that rises to the east; the water stands at 100
+	var rules: Dictionary = {"seed": 5, "rock": {"surfaces": [], "slope_deg": [40, 60]},
+			"shore": {"water": 100.0, "below": 102.0, "fade": 4, "trees": {"palm": 0.3}},
+			"mangroves": {"kinds": {"mangrove_a": 1.0, "mangrove_b": 1.0}, "heights": [98.5, 101.0], "in": [[-96, -96, 96, 40]], "share": 1.5}}
+	var planting := MapPlanting.new()
+	planting.setup({"heights": heights, "cover": cover, "control": control, "surfaces": [], "rules": rules, "lines": []})
+	var tile: MapPlanting._Tile = MapPlanting._Tile.new(planting, Rect2(-96, -96, 192, 192))
+	planting._mangroves(tile)
+	var wet: int = 0
+	var count: int = 0
+	for cell: Vector2i in tile.cells:
+		for key: int in tile.cells[cell]:
+			for at: Transform3D in MapPlanting.transforms(PackedFloat32Array(tile.cells[cell][key])):
+				count += 1
+				wet += int(at.origin.y < 100.0)
+				check(at.origin.y > 98.4 and at.origin.y < 101.0, "within the tide: %.1f" % at.origin.y)
+				check(at.origin.z <= 40.0, "on the shores that have them")
+	check(count > 200, "a closed belt: %d" % count)
+	check(wet > count / 3, "many stand in the water: %d" % wet)

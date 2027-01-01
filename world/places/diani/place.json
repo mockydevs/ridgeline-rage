@@ -534,14 +534,18 @@
 				"tree_round_a": 0.05,
 				"tree_round_b": 0.05,
 				"banana": 0.02,
-				"tree_lone": 0.02
+				"tree_lone": 0.02,
+				"baobab_a": 0.006,
+				"baobab_b": 0.0072
 			},
 			"floor": {
 				"palm": 0.16,
 				"tree_round_a": 0.05,
 				"tree_round_b": 0.05,
 				"banana": 0.02,
-				"tree_lone": 0.02
+				"tree_lone": 0.02,
+				"baobab_a": 0.006,
+				"baobab_b": 0.0072
 			}
 		},
 		"floor_shrubs": {
