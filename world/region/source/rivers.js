@@ -65,16 +65,17 @@ function flowing(ways, ground, inside, widest = 12) {
 // Changes the heights of the water. [{ at: [x, z] of the edge, way: [x, z] downstream, top, foot, wide, pool: [[x, z], …] below it }]
 const STEEP = 0.34, APART = 150; // m between two falls of one stretch
 // "highest": m that one fall may drop; a longer steep stretch becomes a staircase of them.
-// "slope": how steep the bed is where it begins to fall.
-function falling(rivers, least, highest = Infinity, slope = STEEP) {
+// "slope": how steep the bed is where it begins to fall. "apart": m of a steep stretch for each fall.
+// "over": m of flat bed that do not end a steep stretch, where the heights are too coarse for one high fall.
+function falling(rivers, least, highest = Infinity, slope = STEEP, apart = APART, over = 3 * STEP) {
 	const found = [];
 	for (const river of rivers) {
 		const line = river.points, steep = line.map((p, n) => { const a = line[Math.max(n - 3, 0)], b = line[Math.min(n + 3, line.length - 1)]; return (a.y - b.y) / (6 * STEP) > slope; });
 		for (let n = 4; n < line.length - 12; n++) {
 			if (!steep[n]) continue;
 			let end = n;
-			while (end + 1 < line.length - 8 && (steep[end + 1] || steep[end + 2] || steep[end + 3])) end++;
-			const drop = line[n].y - line[end].y, parts = Math.max(1, Math.round((end - n) * STEP / APART), Math.ceil(drop / highest));
+			while (end + 1 < line.length - 8 && steep.slice(end + 1, end + 1 + Math.round(over / STEP)).includes(true)) end++;
+			const drop = line[n].y - line[end].y, parts = Math.max(1, Math.round((end - n) * STEP / apart), Math.ceil(drop / highest));
 			if (drop >= least) for (let k = 0; k < parts; k++) {
 				const from = n + Math.round((end - n) * k / parts), to = n + Math.round((end - n) * (k + 1) / parts), top = line[from].y, foot = line[to].y;
 				if (top - foot < least * 0.6) continue;

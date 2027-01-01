@@ -1,0 +1,632 @@
+{
+	"title": "Nyahururu",
+	"centre": [
+		0.04,
+		36.365
+	],
+	"zero": 1850,
+	"regions": [
+		8,
+		8
+	],
+	"seed": 3636,
+	"osm": "nyahururu_osm.json",
+	"highway": "A4",
+	"true_surfaces": true,
+	"road_grade": 0.2,
+	"traffic": 1.2,
+	"paved_streets": true,
+	"houses": {
+		"shops": 30,
+		"sheds": {
+			"under": 30,
+			"at": [
+				0,
+				300
+			],
+			"beyond": 1400
+		},
+		"fill": [
+			{
+				"from": -500,
+				"to": 1300,
+				"west": -700,
+				"east": 900,
+				"share": 0.5,
+				"tall": 3
+			},
+			{
+				"from": -2700,
+				"to": 2700,
+				"west": -1900,
+				"east": 1500,
+				"share": 0.25,
+				"tall": 1
+			},
+			{
+				"from": -4000,
+				"to": 4000,
+				"share": 0.08,
+				"tall": 1
+			}
+		]
+	},
+	"ground": {
+		"woods": true,
+		"falls": 18,
+		"fall_slope": 0.13,
+		"falls_apart": 700,
+		"soil": [
+			"grass",
+			"murram"
+		],
+		"tint": [
+			0.88,
+			0.94,
+			0.76
+		],
+		"bush": [
+			0.08,
+			0.2
+		],
+		"gully": 0.6,
+		"rough": 0.28,
+		"calm": 24,
+		"stream": 0.8,
+		"ponds": 1.4,
+		"riverine": 0.9,
+		"widest_river": 9,
+		"town": [
+			[
+				-1500,
+				300,
+				215
+			],
+			[
+				-1200,
+				300,
+				215
+			],
+			[
+				-1200,
+				600,
+				215
+			],
+			[
+				-1200,
+				900,
+				215
+			],
+			[
+				-900,
+				300,
+				215
+			],
+			[
+				-900,
+				600,
+				215
+			],
+			[
+				-900,
+				1500,
+				215
+			],
+			[
+				-600,
+				-2400,
+				215
+			],
+			[
+				-600,
+				-2100,
+				215
+			],
+			[
+				-600,
+				0,
+				215
+			],
+			[
+				-600,
+				300,
+				215
+			],
+			[
+				-600,
+				600,
+				215
+			],
+			[
+				-600,
+				1800,
+				215
+			],
+			[
+				-300,
+				0,
+				215
+			],
+			[
+				-300,
+				1800,
+				215
+			],
+			[
+				0,
+				-600,
+				215
+			],
+			[
+				0,
+				600,
+				215
+			]
+		],
+		"falls_over": 120
+	},
+	"trail": {
+		"through": [
+			[
+				450,
+				-600
+			],
+			[
+				300,
+				-1100
+			],
+			[
+				150,
+				-1700
+			],
+			[
+				350,
+				-2200
+			],
+			[
+				0,
+				-2750
+			],
+			[
+				-700,
+				-3200
+			],
+			[
+				-1500,
+				-3050
+			],
+			[
+				-2200,
+				-2500
+			],
+			[
+				-2600,
+				-1700
+			]
+		],
+		"clear": 12,
+		"steep": 0.24,
+		"half": 2.0,
+		"down": 0.28,
+		"up": 0.26,
+		"jumps": 7,
+		"meander": 6,
+		"surface": [
+			"murram",
+			"dust"
+		],
+		"zones": {
+			"gorge_rim": 0.05,
+			"forest_edge": 0.3,
+			"river_side": 0.6,
+			"highland_farms": 0.8
+		}
+	},
+	"look": {
+		"macro": [
+			[
+				1,
+				0.94,
+				0.86
+			],
+			[
+				0.9,
+				0.88,
+				0.86
+			]
+		],
+		"green_heights": [
+			5000,
+			5100
+		],
+		"sky": {
+			"top": [
+				0.2,
+				0.39,
+				0.7
+			],
+			"horizon": [
+				0.72,
+				0.75,
+				0.79
+			]
+		},
+		"haze": {
+			"colour": [
+				0.62,
+				0.69,
+				0.79
+			],
+			"begin": 4000,
+			"end": 75000
+		},
+		"sun": {
+			"towards": [
+				0.62,
+				-0.62,
+				-0.48
+			],
+			"colour": [
+				1,
+				0.91,
+				0.76
+			],
+			"energy": 1.9
+		},
+		"far": {
+			"grass": [
+				0.33,
+				0.45,
+				0.2
+			],
+			"soil": [
+				0.4,
+				0.43,
+				0.22
+			],
+			"rock": [
+				0.42,
+				0.36,
+				0.26
+			],
+			"bush": [
+				0.3,
+				0.45
+			]
+		},
+		"sward": [
+			0.42,
+			0.5,
+			0.24
+		],
+		"turf": [
+			0.85,
+			1.05,
+			0.42
+		],
+		"wall": [
+			[
+				0.3,
+				0.285,
+				0.27
+			],
+			[
+				0.37,
+				0.32,
+				0.27
+			]
+		]
+	},
+	"wild": [
+		{
+			"kind": "cow",
+			"at": [
+				-1900,
+				-2500
+			],
+			"roam": 22,
+			"count": 7
+		},
+		{
+			"kind": "goat",
+			"at": [
+				-400,
+				-2900
+			],
+			"roam": 22,
+			"count": 7
+		},
+		{
+			"kind": "cow",
+			"at": [
+				1900,
+				1500
+			],
+			"roam": 22,
+			"count": 7
+		},
+		{
+			"kind": "goat",
+			"at": [
+				-2400,
+				1800
+			],
+			"roam": 22,
+			"count": 7
+		}
+	],
+	"far": {
+		"step": 180,
+		"reach": 54000
+	},
+	"plants": {
+		"yards": {
+			"trees": {
+				"cypress": 2.5,
+				"grevillea": 2.5,
+				"eucalyptus_a": 1.5,
+				"jacaranda": 1,
+				"tree_round_a": 2,
+				"tree_round_b": 1.5
+			},
+			"share": 1.0,
+			"bushes": {
+				"bougainvillea": 2,
+				"hedge": 1,
+				"bush_croton": 1
+			},
+			"bush_share": 0.4,
+			"rows": {
+				"jacaranda": 2,
+				"cypress": 1.5,
+				"grevillea": 2,
+				"tree_round_b": 1.5
+			},
+			"row_share": 0.6
+		},
+		"olive": 0,
+		"seed": 3636,
+		"valley_floor": {
+			"height": [
+				5000,
+				5100
+			],
+			"slope_deg": [
+				13,
+				24
+			]
+		},
+		"rock": {
+			"surfaces": [
+				"dry_rock"
+			],
+			"slope_deg": [
+				38,
+				50
+			],
+			"boulders_below_deg": 40,
+			"on_the_floor": 0.002,
+			"grey": true
+		},
+		"bush": {
+			"kinds": [
+				"bush_croton",
+				"bush_searsia",
+				"bush_wild_olive",
+				"bush_croton"
+			],
+			"dull": [
+				"bush_wild_olive",
+				"bush_searsia"
+			],
+			"greens": [
+				[
+					1,
+					1,
+					0.9
+				],
+				[
+					1.05,
+					1.1,
+					0.8
+				],
+				[
+					0.95,
+					1.05,
+					0.78
+				],
+				[
+					0.9,
+					0.98,
+					0.85
+				]
+			]
+		},
+		"trees": {
+			"groves": 1,
+			"escarpment": {
+				"cypress": 0.3,
+				"tree_round_a": 0.28,
+				"tree_round_b": 0.28,
+				"eucalyptus_a": 0.04,
+				"tree_lone": 0.05
+			},
+			"forest": {
+				"cypress": 0.3,
+				"tree_round_a": 0.28,
+				"tree_round_b": 0.28,
+				"eucalyptus_a": 0.04,
+				"tree_lone": 0.05
+			},
+			"floor": {
+				"cypress": 0.07,
+				"eucalyptus_a": 0.06,
+				"eucalyptus_b": 0.05,
+				"eucalyptus_c": 0.03,
+				"grevillea": 0.07,
+				"tree_round_a": 0.05,
+				"tree_round_b": 0.05,
+				"acacia_a": 0.02,
+				"jacaranda": 0.003
+			}
+		},
+		"floor_shrubs": {
+			"bush_croton": 0.5,
+			"bush_wild_olive": 0.35,
+			"napier": 0.6,
+			"bush_searsia": 0.25
+		},
+		"boulders": [
+			"boulder_b",
+			"boulder_c",
+			"boulder_d",
+			"boulder_d",
+			"boulder_e",
+			"rock_slab"
+		],
+		"grass": {
+			"dense": 0.8,
+			"green": [
+				"grass_tuft",
+				"grass_verge_a",
+				"grass_oat_pale"
+			],
+			"dry": [
+				[
+					"grass_tuft",
+					"grass_verge_a",
+					"grass_tuft"
+				],
+				[
+					"grass_tuft",
+					"grass_verge_b",
+					"grass_tuft"
+				],
+				[
+					"grass_tuft",
+					"grass_verge_a",
+					"grass_tuft"
+				]
+			],
+			"verge": [
+				"grass_verge_a",
+				"grass_verge_b",
+				"grass_tuft"
+			],
+			"green_tint": [
+				0.8,
+				0.92,
+				0.58
+			],
+			"bleached": 0.8,
+			"dry_tint": [
+				0.76,
+				0.92,
+				0.55
+			],
+			"verge_tint": [
+				0.8,
+				0.95,
+				0.6
+			]
+		},
+		"farms": {
+			"field": [
+				34,
+				21
+			],
+			"lane": 2.2,
+			"slope_deg": 27,
+			"crops": [
+				{
+					"share": 0.2,
+					"kinds": [
+						"maize_a",
+						"maize_a",
+						"maize_b"
+					],
+					"tints": [
+						[
+							0.92,
+							0.95,
+							0.85
+						],
+						[
+							1.05,
+							1.02,
+							0.8
+						],
+						[
+							0.8,
+							0.9,
+							0.85
+						],
+						[
+							1.25,
+							1.08,
+							0.7
+						]
+					],
+					"row": 1.65,
+					"along": 2.4
+				},
+				{
+					"share": 0.28,
+					"kinds": [
+						"beans"
+					],
+					"tints": [
+						[
+							0.85,
+							0.9,
+							0.8
+						],
+						[
+							1.0,
+							0.98,
+							0.75
+						]
+					],
+					"row": 1.7,
+					"along": 2.4
+				},
+				{
+					"share": 0.07,
+					"kinds": [
+						"napier"
+					],
+					"tints": [
+						[
+							0.85,
+							0.95,
+							0.85
+						]
+					],
+					"row": 1.3,
+					"along": 1.2
+				}
+			],
+			"edges": [
+				{
+					"share": 0.2,
+					"kind": "napier",
+					"step": 1.3
+				},
+				{
+					"share": 0.24,
+					"kind": "cypress_hedge",
+					"step": 2.4,
+					"close": true
+				},
+				{
+					"share": 0.12,
+					"kind": "grevillea",
+					"step": 7
+				}
+			]
+		}
+	},
+	"rivers": [
+		28944989
+	]
+}

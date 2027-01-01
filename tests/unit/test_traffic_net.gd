@@ -193,3 +193,31 @@ func test_a_dead_end_is_known_from_the_turning_before_it() -> void:
 		check(net.leads_nowhere(link.id) == (link.points[0].x < 0.0), "the turning at %s" % link.points[0].round())
 	check(seen == 4, "%d turnings off the highway, not 4" % seen)
 	rig.close()
+
+
+## The small roundabout of Nyahururu: some of its links end a few metres from where the circle is cut for another one.
+func test_every_road_joins_a_small_roundabout() -> void:
+	var roads: Array = []
+	for road: Array in [["trunk", true, [[-11.9, 2.8], [-11.9, -0.3], [-11.1, -3.2], [-9.6, -5.8], [-7.5, -7.9], [-4.9, -9.5], [-1.9, -10.1], [1.1, -9.9], [4.0, -9.0], [6.5, -7.4], [8.6, -5.1], [9.8, -2.3], [10.2, 0.6], [9.9, 3.6], [8.8, 6.4], [6.9, 8.8], [4.5, 10.6], [1.7, 11.7], [-1.3, 12.0], [-4.3, 11.5], [-7.0, 10.1], [-9.2, 8.1], [-10.9, 5.6], [-11.9, 2.8]]],
+			["trunk", true, [[6.4, 9.4], [5.9, 12.2], [5.3, 15.0], [4.8, 17.7], [4.2, 20.5], [3.7, 23.2], [3.1, 26.0]]],
+			["tertiary", false, [[24.0, -2.3], [21.5, -0.9], [19.1, 0.5], [16.6, 1.8], [14.1, 3.2], [11.7, 4.6], [9.2, 6.0]]],
+			["trunk", true, [[-5.6, -25.4], [-3.9, -22.9], [-2.2, -20.4], [-0.5, -17.8], [1.2, -15.3], [2.9, -12.7], [4.6, -10.2], [6.3, -7.7]]],
+			["trunk", true, [[-8.2, 9.3], [-11.1, 9.0], [-14, 8.6], [-16.9, 8.2], [-19.8, 7.9], [-22.6, 7.5], [-25.5, 7.2], [-28.4, 6.8]]],
+			["trunk", true, [[3.1, 26.0], [1.8, 23.6], [0.5, 21.2], [-0.8, 18.7], [-2.1, 16.3], [-3.4, 13.8], [-4.7, 11.4]]],
+			["tertiary", false, [[8.5, -5.3], [11.6, -4.7], [14.7, -4.1], [17.8, -3.5], [20.9, -2.9], [24.0, -2.3]]],
+			["trunk", true, [[-8.3, -7.4], [-7.8, -10.4], [-7.4, -13.4], [-7.0, -16.4], [-6.5, -19.4], [-6.1, -22.4], [-5.6, -25.4]]],
+			["trunk", true, [[-28.4, 6.8], [-25.8, 5.2], [-23.3, 3.5], [-20.8, 1.9], [-18.2, 0.3], [-15.7, -1.4], [-13.1, -3], [-10.6, -4.6]]]]:
+		roads.append(TrafficRig.road(road[0], road[2]))
+		if road[1]:
+			roads[-1]["one"] = true
+	# The streets that the links come from: each goes on away from the circle.
+	for from: Vector2 in [Vector2(3.1, 26.0), Vector2(24.0, -2.3), Vector2(-5.6, -25.4), Vector2(-28.4, 6.8)]:
+		var far: Vector2 = from + from.normalized() * 200.0
+		roads.append(TrafficRig.road("trunk", [[from.x, from.y], [far.x, far.y]]))
+	var net := RoadNet.new()
+	net.build(roads, func(_at: Vector3) -> float: return 0.0)
+	var left: PackedVector3Array = []
+	for lane: RoadNet.Lane in net.lanes:
+		if lane.next.is_empty():
+			left.append(lane.points[-1].round())
+	check(net.lanes.size() > 20 and left.is_empty(), "of %d lanes some end at the roundabout: %s" % [net.lanes.size(), left])
