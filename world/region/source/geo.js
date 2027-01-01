@@ -77,11 +77,13 @@ function read(folder, place, heightsOnly) {
 		elements.filter(e => e.type === 'way' && e.geometry && e.tags && e.tags.natural === 'water').map(e => e.geometry.map(local))));
 	else if (place.lake && place.lake.bed) lakes.push(...beds(elevation, place.lake));
 	// A forest drawn in pieces, with its glades. A piece that the data cuts off is left out.
-	const woods = elements.filter(e => e.type === 'relation' && e.members && e.tags && (e.tags.natural === 'wood' || e.tags.landuse === 'forest')).map(e => {
+	const inPieces = is => elements.filter(e => e.type === 'relation' && e.members && e.tags && is(e.tags)).map(e => {
 		const of = role => { try { return rings(e.members.filter(m => m.role === role && m.geometry).map(m => m.geometry.filter(Boolean).map(local)).filter(l => l.length > 1)); } catch { return []; } };
 		return { outer: of('outer'), glades: of('inner') };
 	});
-	return { elevation, ways, lakes, woods, centre: [cx, cz] };
+	const woods = inPieces(t => t.natural === 'wood' || t.landuse === 'forest'), tidal = t => t.natural === 'wetland' && t.wetland === 'mangrove';
+	const mangroves = [...inPieces(tidal), ...elements.filter(e => e.type === 'way' && e.geometry && e.geometry.length > 3 && e.tags && tidal(e.tags)).map(e => ({ outer: [e.geometry.map(local)], glades: [] }))];
+	return { elevation, ways, lakes, woods, mangroves, centre: [cx, cz] };
 }
 
 // "coast": "islands" of the lake: the sea is everywhere and every land in it an island. Where the map data cuts a land off,
@@ -111,7 +113,11 @@ function archipelago(lines) {
 function sea(lines, waters) {
 	const closed = l => l.length > 3 && Math.hypot(l[0][0] - l[l.length - 1][0], l[0][1] - l[l.length - 1][1]) < 1;
 	const round = lines.filter(l => closed(l)); // islets: the shore is the line that does not close
-	let line = ring(lines.filter(l => !closed(l)).map(l => [...l]));
+	// The first piece is the one that no other runs into: the map data has them in any order.
+	const open = lines.filter(l => !closed(l)).map(l => [...l]), meets = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) < 1;
+	const start = open.findIndex(l => !open.some(o => o !== l && meets(o[o.length - 1], l[0])));
+	if (start > 0) open.unshift(...open.splice(start, 1));
+	let line = ring(open);
 	for (const water of waters) {
 		const on = water.slice(1), same = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]) < 1, met = line.map(p => on.findIndex(q => same(p, q)));
 		const first = met.findIndex(k => k >= 0), last = met.length - 1 - [...met].reverse().findIndex(k => k >= 0);

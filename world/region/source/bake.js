@@ -165,6 +165,44 @@ for (const pond of ponds) {
 		for (const k of [i, i + 1, i + W, i + W + 1]) shore[k] = Math.min(shore[k], wet ? -d : d);
 	}
 }
+// Paints rings of [x, z] into a grid of one point per 4 m, the later ones over the earlier.
+const ACROSS4 = W / 4 + 2;
+function painted(rings, grid = new Float32Array(ACROSS4 * (D / 4 + 2))) {
+	for (const { points, is } of rings) {
+		const zs = points.map(p => p[1]);
+		for (let r = Math.max(0, Math.floor((Math.min(...zs) + HZ) / 4)); r <= Math.min(D / 4 + 1, Math.ceil((Math.max(...zs) + HZ) / 4)); r++) {
+			const cuts = [], at = r * 4 - HZ;
+			points.forEach((a, n) => { const b = points[(n + 1) % points.length]; if (a[1] > at !== b[1] > at) cuts.push(a[0] + (at - a[1]) / (b[1] - a[1]) * (b[0] - a[0])); });
+			cuts.sort((a, b) => a - b);
+			for (let n = 0; n + 1 < cuts.length; n += 2) for (let c = Math.max(0, Math.ceil((cuts[n] + HX) / 4)); c <= Math.min(ACROSS4 - 1, (cuts[n + 1] + HX) / 4); c++) grid[r * ACROSS4 + c] = is;
+		}
+	}
+	return grid;
+}
+const ringsOf = some => some.flatMap(w => [...w.outer.map(points => ({ points, is: 1 })), ...w.glades.map(points => ({ points, is: 0 }))]);
+// "mangroves" of the lake: the map's own stands of them. Their ground is mud that the tide covers and bares; their edges
+// are softened over some 10 m. The planting is told in which squares of 32 m they stand.
+const tidal = [];
+if (place.lake && place.lake.mangroves) {
+	let stand = painted(ringsOf(geo.mangroves));
+	const marked = new Set();
+	stand.forEach((v, n) => { if (v) marked.add(`${((n % ACROSS4) / 8) | 0},${((n / ACROSS4 | 0) / 8) | 0}`); });
+	for (let r = 0; r < D / 32; r++) for (let c = 0, from = -1; c <= W / 32; c++) {
+		const is = c < W / 32 && marked.has(`${c},${r}`);
+		if (is && from < 0) from = c;
+		if (!is && from >= 0) { tidal.push([from * 32 - HX, r * 32 - HZ, c * 32 - HX, r * 32 + 32 - HZ]); from = -1; }
+	}
+	for (let k = 0; k < 2; k++) stand = stand.map((v, n) => (v * 2 + (stand[n - 1] || 0) + (stand[n + 1] || 0) + (stand[n - ACROSS4] || 0) + (stand[n + ACROSS4] || 0)) / 6);
+	for (let z = 0; z < D; z += 2) for (let x = 0; x < W; x += 2) {
+		const c = (x / 4) | 0, r = (z / 4) | 0, fx = x / 4 - c, fz = z / 4 - r, n = r * ACROSS4 + c;
+		const on = smooth(0.15, 0.85, lerp(lerp(stand[n], stand[n + 1], fx), lerp(stand[n + ACROSS4], stand[n + ACROSS4 + 1], fx), fz));
+		if (on <= 0) continue;
+		const j = (z >> 1) * (W / 2) + (x >> 1), mud = place.lake.level + 0.05 + 0.5 * fbm((x - HX) / 42, (z - HZ) / 42, seed + 45);
+		base[j] = Math.round(lerp(base[j], mud, on) / COARSE_STEP) * COARSE_STEP;
+		if (on > 0.5) for (const k of [z * W + x, z * W + x + 1, (z + 1) * W + x, (z + 1) * W + x + 1]) shore[k] = Math.min(shore[k], 1);
+	}
+	log(`${geo.mangroves.length} stands of mangroves in ${tidal.length} strips`);
+}
 const plain = doubled(base, W / 2, D / 2), height = plain.slice();
 const crossed = uncut ? doubled(uncut, W / 2, D / 2) : plain; // what the roads lie on: over a river they go on a bank
 
@@ -199,18 +237,9 @@ const lava = look.lava ? field((x, z) => {
 // "woods" of the ground: true or [[[x, z], ...], ...], outlines the map lacks: the forests of the map, 1 inside. Their edge wanders by a few metres.
 let woods = null;
 if (look.woods) {
-	const inside = new Float32Array((W / 4 + 2) * (D / 4 + 2)), across = W / 4 + 2;
-	const drawn = [...geo.woods.flatMap(w => [...w.outer.map(points => ({ points, is: 1 })), ...w.glades.map(points => ({ points, is: 0 }))]),
-		...[...geo.ways.filter(w => w.wood && w.points.length > 3).map(w => w.points), ...look.woods === true ? [] : look.woods].map(points => ({ points, is: 1 }))];
-	for (const { points, is } of drawn) {
-		const zs = points.map(p => p[1]);
-		for (let r = Math.max(0, Math.floor((Math.min(...zs) + HZ) / 4)); r <= Math.min(D / 4 + 1, Math.ceil((Math.max(...zs) + HZ) / 4)); r++) {
-			const cuts = [], at = r * 4 - HZ;
-			points.forEach((a, n) => { const b = points[(n + 1) % points.length]; if (a[1] > at !== b[1] > at) cuts.push(a[0] + (at - a[1]) / (b[1] - a[1]) * (b[0] - a[0])); });
-			cuts.sort((a, b) => a - b);
-			for (let n = 0; n + 1 < cuts.length; n += 2) for (let c = Math.max(0, Math.ceil((cuts[n] + HX) / 4)); c <= Math.min(across - 1, (cuts[n + 1] + HX) / 4); c++) inside[r * across + c] = is;
-		}
-	}
+	const across = ACROSS4;
+	const inside = painted([...ringsOf(geo.woods),
+		...[...geo.ways.filter(w => w.wood && w.points.length > 3).map(w => w.points), ...look.woods === true ? [] : look.woods].map(points => ({ points, is: 1 }))]);
 	// "wooded" of the ground: [from, to], the height up to which a mountain is forest: closed below the first, in tongues up to the second.
 	if (look.wooded) for (let r = 0; r <= D / 4 + 1; r++) for (let c = 0; c < across; c++) {
 		const wx = c * 4 - HX, wz = r * 4 - HZ, h = base[Math.min(r * 2, D / 2 - 1) * (W / 2) + Math.min(c * 2, W / 2 - 1)];
@@ -754,6 +783,7 @@ fs.writeFileSync(path.join(OUT, 'map.json'), JSON.stringify({
 	...(rail.length ? { rail: rail.map(({ points, bridges, old }) => ({ ...(old ? { old } : {}), points: points.map(p => p.map(r2)), bridges })) } : {}),
 	roads: whole, buildings: houses.length ? [] : geo.ways.filter(w => w.building).map(middle).filter(p => inside(p[0], p[1])),
 	...(BEACH ? { sea: 2 * SEA.half } : {}),
+	...(tidal.length ? { mangroves: tidal } : {}),
 	...(houses.length ? { houses } : {}),
 }) + '\n');
 if (rivers.length) fs.writeFileSync(path.join(OUT, 'rivers.json'), JSON.stringify({

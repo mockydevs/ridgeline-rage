@@ -238,7 +238,7 @@ func _plan_plants() -> Workers.Job:
 	for kind: StringName in PlantLibrary.kinds():
 		PlantLibrary.scene_info(kind)
 	var about: Dictionary = {"heights": _heights, "across": _size.x, "cover": _cover, "control": _control, "surfaces": _info["surfaces"],
-			"lines": lines, "jumps": jumps_at, "rules": _place["plants"], "houses": houses(), "ponds": ponds()}
+			"lines": lines, "jumps": jumps_at, "rules": _plant_rules(), "houses": houses(), "ponds": ponds()}
 	var ways: Array = roads()
 	var height: Callable = ground()
 	var islands: Array = _islands
@@ -811,6 +811,16 @@ func _put_boats(boats: Dictionary) -> void:
 
 func _has_beach() -> bool:
 	return (_place.get("lake", {}) as Dictionary).has("beach")
+
+
+## The place's rules for plants. Where its mangroves are the map's own, the map data says in which squares they stand.
+func _plant_rules() -> Dictionary:
+	var rules: Dictionary = _place["plants"]
+	if not _info.has("mangroves"):
+		return rules
+	rules = rules.duplicate()
+	rules["mangroves"] = (rules["mangroves"] as Dictionary).merged({"in": _info["mangroves"]}, true)
+	return rules
 
 
 ## The sea, where a place has a beach: how far each spot is from the shore comes from the map data.
