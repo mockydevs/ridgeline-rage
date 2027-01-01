@@ -70,6 +70,17 @@ if (woods) {
 	}
 	console.log(`${taken.length} woods in ${spots.length} hollow spots`);
 }
+// "pools" under it: [[x, z, long, wide, turn]], water on a plain too flat to hold any by its heights; "groves": [[x, z, wide]], trees.
+const blob = (x, z, long, wide, turn) => {
+	const ring = [], c = Math.cos(turn), s = Math.sin(turn), n = Math.max(36, Math.round(long / 25));
+	for (let k = 0; k < n; k++) {
+		const a = k / n * 2 * Math.PI, r = 1 + 0.16 * Math.sin(a * 3 + x) + 0.11 * Math.sin(a * 7 + z) + 0.06 * Math.sin(a * 13 + x + z), p = Math.cos(a) * r * long / 2, q = Math.sin(a) * r * wide / 2;
+		ring.push([x + p * c - q * s, z + p * s + q * c]);
+	}
+	return [...ring, ring[0]].map(p => { const [lat, lon] = toLatLon(cx + p[0], cz + p[1]); return { lat: +lat.toFixed(6), lon: +lon.toFixed(6) }; });
+};
+for (const [x, z, long, wide, turn] of place.drawn.pools || []) elements.push({ type: 'way', id: elements.length + 1, tags: { natural: 'water' }, geometry: blob(x, z, long, wide, turn) });
+for (const [x, z, wide] of place.drawn.groves || []) elements.push({ type: 'way', id: elements.length + 1, tags: { natural: 'wood' }, geometry: blob(x, z, wide, wide * 0.8, x) });
 const tarns = place.drawn.tarns, streams = place.drawn.streams;
 if (tarns || streams) {
 	// Where a river comes in, none goes out. The land filled until all water could run off: what is then deeper than before is a hollow without a way out.

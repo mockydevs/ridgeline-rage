@@ -88,7 +88,12 @@ void fragment() {
 	vec2 dy = dFdy(texels);
 	float mip = max(0.0, 0.5 * log2(max(dot(dx, dx), dot(dy, dy))));
 	ALPHA = texel.a * (1.0 + mip * coverage_boost);
-	ALPHA_SCISSOR_THRESHOLD = 0.45;
+	// Where a thin crown has run together in the small pictures, as many of its cells stay as there were leaves:
+	// it is seen through still, and not a solid urn. The cells lie fast on the plant, so nothing flickers.
+	vec2 cell = floor(texels / exp2(floor(mip)));
+	float pick = fract(52.9829189 * fract(dot(cell, vec2(0.06711056, 0.00583715))));
+	float thin = smoothstep(0.75, 0.35, texel.a) * smoothstep(0.5, 1.5, mip);
+	ALPHA_SCISSOR_THRESHOLD = mix(0.45, 0.25 + 0.75 * pick, thin);
 	vec3 colour = plant_colour(texel.rgb, plant_tint, plant_height);
 	float straw = plant_straw(colour, bleached);
 	colour = plant_bleached(colour, straw);

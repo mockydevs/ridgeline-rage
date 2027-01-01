@@ -131,8 +131,9 @@ class Sheet:
             screen = np.stack((px * RENDER, py * RENDER), axis=1)
             draw(tex, alpha, near.surfaces[name], screen, points[:, 1] * sin + points[:, 2] * cos,
                  colour, depth, wood if name == "solid" else leaves)
-        # Trunks and limbs are thinner than a far texel: widen them or they fade out of the mipmaps.
-        for _ in range(5):
+        # Trunks and limbs are thinner than a far texel: widen them or they fade out of the mipmaps. Not the many
+        # thin stems of a shrub: they would run together into a solid urn.
+        for _ in range(0 if category == "shrub" else 5):
             for axis, shift in ((1, 1), (1, -1)):
                 grown = np.roll(wood, shift, axis) & ~wood & ~leaves
                 colour[grown] = np.roll(colour, shift, axis)[grown]
@@ -141,7 +142,8 @@ class Sheet:
         if category in ("bush", "shrub", "tree"):
             # A distant crown is read by its shaded skirt more than by its leaves.
             rise = np.linspace(1.0, 0.0, RENDER)[:, None]
-            colour = colour * (0.56 + 0.46 * np.clip((rise - 0.08) * 2.6, 0, 1))[:, :, None]
+            skirt = 0.8 if category == "shrub" else 0.56
+            colour = colour * (skirt + (1.02 - skirt) * np.clip((rise - 0.08) * 2.6, 0, 1))[:, :, None]
         colour = colour * cover[:, :, None]
         for _ in range(2):
             colour, cover = halve(colour), halve(cover)

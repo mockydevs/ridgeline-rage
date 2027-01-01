@@ -186,7 +186,7 @@ def thorn_shrub(p, height, stems, spread, leaf_count, galls):
         base = p.around() * p.u(0.0, 0.18) + v(0, -0.08, 0)
         stem = bent(base, direction, height * p.u(0.7, 1.05), norm(direction + UP), 5, 0.22, p.r)
         phase = s * 1.3
-        p.tube(stem, 0.022 * height ** 0.6, 0.006, 5, SHRUB_BARK, height, (0.0, 0.7), phase)
+        p.tube(stem, 0.0115 * height ** 0.6, 0.004, 5, SHRUB_BARK, height, (0.0, 0.7), phase)
         for k in range(9):
             origin, d = path_at(stem, p.u(0.25, 0.95))
             twig_dir = norm(rotate(d, p.around(), p.u(0.6, 1.3)) + UP * 0.3)
@@ -1186,8 +1186,8 @@ PLANTS = {
     "acacia_a": (acacia, (6.0, 3.8, 4), "tree", 0.0, 0.24, 0.25),
     "acacia_b": (acacia, (7.4, 4.8, 5), "tree", 0.0, 0.30, 0.2),
     "acacia_c": (acacia, (8.8, 5.4, 5), "tree", 0.0, 0.34, 0.15),
-    "whistling_thorn": (thorn_shrub, (2.3, 8, 0.6, 2, True), "shrub", 0.6, 0.0, 2.0),
-    "thorn_scrub": (thorn_shrub, (1.2, 11, 1.3, 2, False), "shrub", 0.8, 0.0, 2.5),
+    "whistling_thorn": (thorn_shrub, (2.3, 8, 0.75, 3, True), "shrub", 0.6, 0.0, 2.0),
+    "thorn_scrub": (thorn_shrub, (1.2, 12, 1.7, 3, False), "shrub", 0.8, 0.0, 2.5),
     "euphorbia_a": (euphorbia, (5.6, 10), "tree", 0.0, 0.26, 0.15),
     "euphorbia_b": (euphorbia, (7.6, 11), "tree", 0.0, 0.34, 0.1),
     "leleshwa_a": (leleshwa, (2.2, 7), "shrub", 0.5, 0.0, 2.0),

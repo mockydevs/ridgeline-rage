@@ -105,11 +105,11 @@
   {
    "kind": "whistling_thorn",
    "category": "shrub",
-   "height": 2.739,
-   "radius": 1.252,
+   "height": 2.483,
+   "radius": 1.279,
    "triangles": [
-    2888,
-    936,
+    2992,
+    960,
     2
    ],
    "distances": [
@@ -123,10 +123,10 @@
    },
    "billboard": {
     "slot": 3,
-    "half": 1.004,
-    "low": -0.147,
-    "high": 2.502,
-    "radius": 1.252,
+    "half": 1.279,
+    "low": -0.123,
+    "high": 2.349,
+    "radius": 1.279,
     "soil": 0.0,
     "shrink": [
      240.0,
@@ -137,11 +137,11 @@
   {
    "kind": "thorn_scrub",
    "category": "shrub",
-   "height": 1.495,
-   "radius": 1.187,
+   "height": 1.445,
+   "radius": 1.058,
    "triangles": [
-    3971,
-    1287,
+    4488,
+    1440,
     2
    ],
    "distances": [
@@ -155,10 +155,10 @@
    },
    "billboard": {
     "slot": 4,
-    "half": 1.187,
-    "low": -0.146,
-    "high": 1.44,
-    "radius": 1.187,
+    "half": 1.058,
+    "low": -0.121,
+    "high": 1.328,
+    "radius": 1.058,
     "soil": 0.0,
     "shrink": [
      240.0,
