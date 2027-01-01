@@ -300,7 +300,7 @@ const WHERE: Dictionary = {&"mai_mahiu": Vector2(36.62, -0.985), &"mai_mahiu_tow
 	&"samburu": Vector2(37.5455, 0.5826),
 	&"mombasa": Vector2(39.6, -4.02),
 	&"mombasa_city": Vector2(39.6826, -4.0458),
-	&"diani": Vector2(39.59, -4.29),
+	&"diani": Vector2(39.568, -4.287),
 	&"ngong_hills": Vector2(36.64, -1.41),
 	&"magadi": Vector2(36.28, -1.88),
 	&"kericho": Vector2(35.28, -0.37),
