@@ -95,6 +95,7 @@ var _homes: Dictionary = {} # cell -> Array of houses, each a line of map.json
 var _tarmac: Dictionary = {} # cell -> PackedVector3Array of the points of all roads: x, z and half the width
 var _rows: Dictionary = {} # cell -> PackedVector3Array of the places for trees along the streets, see beside()
 var _dry_above: float = -INF ## m: nothing of the land grows lower than this, in the lake
+var _ponds: Dictionary = {} # cell -> Array of [level, ring]: nothing of the land grows in them either
 var _species: FastNoiseLite = FastNoiseLite.new()
 var _patches: FastNoiseLite = FastNoiseLite.new()
 
@@ -103,7 +104,7 @@ var _patches: FastNoiseLite = FastNoiseLite.new()
 ## a post: bush, darkening, distance to unpaved and to paved edges), control (Terrain3D words),
 ## surfaces (id of each texture slot), lines (each {points: PackedVector3Array, half:
 ## PackedFloat32Array, sight: bool}), jumps (each [line index, metres along it]), rules, and for yards
-## houses (as in map.json) and roads (PackedVector3Array: x, z and half the width, every few metres) and rows (see beside()).
+## ponds (see RegionMap.ponds), houses (as in map.json) and roads (PackedVector3Array: x, z and half the width, every few metres) and rows (see beside()).
 func setup(data: Dictionary) -> void:
 	_heights = data["heights"]
 	_cover = data["cover"]
@@ -134,6 +135,9 @@ func setup(data: Dictionary) -> void:
 				_rows[where] = PackedVector3Array()
 			_rows[where].append(spot)
 	_dry_above = float((_rules.get("shore", {}) as Dictionary).get("water", -INF)) + 0.1
+	for pond: Dictionary in data.get("ponds", []):
+		if not pond["lake"]:
+			_add_pond(pond["level"], pond["ring"])
 	var ids: Array = data["surfaces"]
 	for slot: int in ids.size():
 		if String(ids[slot]) in _rules["rock"]["surfaces"]:
@@ -164,6 +168,24 @@ func setup(data: Dictionary) -> void:
 			_add_sight(line["points"], line["half"])
 	for jump: Array in data.get("jumps", []):
 		_add_landing(data["lines"][jump[0]], jump[1])
+
+
+func _add_pond(level: float, shore: PackedVector2Array) -> void:
+	for ring: PackedVector2Array in Geometry2D.offset_polygon(shore, 3.0): # as far as its water is drawn
+		var box := Rect2(ring[0], Vector2.ZERO)
+		for at: Vector2 in ring:
+			box = box.expand(at)
+		for x: int in range(floori(box.position.x / HOME_CELL), floori(box.end.x / HOME_CELL) + 1):
+			for z: int in range(floori(box.position.y / HOME_CELL), floori(box.end.y / HOME_CELL) + 1):
+				(_ponds.get_or_add(Vector2i(x, z), []) as Array).append([level, ring])
+
+
+## Whether the ground there, y high, lies under the water of a pond or just at its edge.
+func in_pond(x: float, y: float, z: float) -> bool:
+	for pond: Array in _ponds.get(Vector2i(floori(x / HOME_CELL), floori(z / HOME_CELL)), []):
+		if y < float(pond[0]) + 0.05 and Geometry2D.is_point_in_polygon(Vector2(x, z), pond[1]):
+			return true
+	return false
 
 
 ## How pale the dry grass is here, 0 to 1 (see PlantLibrary.bleach).
@@ -428,6 +450,8 @@ class _Tile:
 	func add(kind: int, group: int, x: float, y: float, z: float, size: Vector2, yaw: float,
 			align: float, tint: Color) -> void:
 		if y < planting._dry_above or only_trees and (group != TREE or planting._card[kind] < 0):
+			return
+		if not planting._ponds.is_empty() and planting.in_pond(x, y, z):
 			return
 		for spot: Vector3 in _bare:
 			if Vector2(x - spot.x, z - spot.y).length_squared() < spot.z * spot.z:

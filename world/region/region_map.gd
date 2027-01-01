@@ -107,6 +107,8 @@ func _ready() -> void:
 	_work.control = null
 	_work.tint = null
 	_build_ponds()
+	if DisplayServer.get_name() != "headless":
+		PondReeds.put_on(self, float(_place.get("pond_reeds", 0.55)))
 	build_sky(self, _place["look"])
 	if _info.has("houses"):
 		var houses := RegionHouses.new()
@@ -201,7 +203,7 @@ func _plan_plants() -> Workers.Job:
 	for kind: StringName in PlantLibrary.kinds():
 		PlantLibrary.scene_info(kind)
 	var about: Dictionary = {"heights": _heights, "across": _size.x, "cover": _cover, "control": _control, "surfaces": _info["surfaces"],
-			"lines": lines, "jumps": jumps_at, "rules": _place["plants"], "houses": houses()}
+			"lines": lines, "jumps": jumps_at, "rules": _place["plants"], "houses": houses(), "ponds": ponds()}
 	var ways: Array = roads()
 	var height: Callable = ground()
 	var islands: Array = _islands
