@@ -139,7 +139,9 @@ const CENTRES: Dictionary = {&"mara": Vector2(-1.445, 35.215), &"shimba": Vector
 ## Places with streets of houses and with traffic.
 const HOUSES: Array[StringName] = [&"mara", &"taita", &"diani", &"kinungi", &"karura", &"kabarnet", &"naivasha_town", &"eldoret", &"lake_baringo", &"iten", &"mai_mahiu_town", &"longonot", &"naivasha", &"kericho", &"mombasa", &"salgaa", &"voi_taru", &"kibwezi_tsavo", &"salama_emali", &"ngong_hills", &"nakuru", &"thika_road", &"thika_karatina", &"nyeri_muranga", &"kerugoya_embu"]
 ## Small towns have as many houses as really stand there: at least so many, and so many shops.
-const SMALL_TOWNS: Dictionary = {&"lake_baringo": [300, 20]}
+const SMALL_TOWNS: Dictionary = {&"lake_baringo": [300, 20], &"mara": [1200, 30]}
+## Where the main road itself is of earth ("gravel" in place.json): traffic knows it as a side road.
+const EARTH_ROADS: Array[StringName] = [&"mara"]
 ## Somewhere the ground beside the trail must stand as a cliff: metres of climb within 330 m.
 const WALLS: Dictionary = {&"hells_gate": [[&"narrows", 110.0], [&"red_walls", 140.0]]}
 
@@ -517,8 +519,8 @@ func _traffic_on_the_new_roads() -> void:
 		if traffic != null:
 			var trunk: float = 0.0
 			for lane: RoadNet.Lane in traffic.net.lanes:
-				trunk += lane.length if lane.kind == &"trunk" else 0.0
-			check(trunk > 4000.0, "%s: %.0f m of highway lanes" % [id, trunk])
+				trunk += lane.length if lane.kind == (&"unclassified" if id in EARTH_ROADS else &"trunk") else 0.0
+			check(trunk > 4000.0, "%s: %.0f m of main road lanes" % [id, trunk])
 			traffic.free()
 	if _only in [&"ngong_hills", &"mombasa"]:
 		_who_comes(_only)
