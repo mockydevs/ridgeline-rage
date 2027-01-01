@@ -748,6 +748,20 @@ def beans(p):
     p.flush_cards(keep=3, grow=1.6)
 
 
+def wheat(p, height):
+    """Ripe wheat as it stands in a great field: a close carpet, 2.4 m long and 1.6 m deep, all of one height."""
+    for row in range(4):
+        for n in range(8):
+            foot = v(-1.2 + (n + 0.5) * 0.3 + p.u(-0.06, 0.06), -0.04, -0.6 + row * 0.4 + p.u(-0.07, 0.07))
+            lean = p.around() * 0.1
+            tall, across, cell = height * p.u(0.92, 1.06), rotate(v(1, 0, 0), UP, p.u(-0.8, 0.8)), C_OAT_PALE if (n + row) % 3 else C_STRAW
+            if p.lod == 1 and (n + row) % 2:
+                continue
+            p.b.card(foot, norm(UP + lean), across, tall, 0.62 if p.lod == 0 else 0.95, cell, norm(UP + lean * 2.0),
+                     wind=(0.0, 0.7, 0.3), phase=n * 0.5 + row, ao=p.u(0.86, 1.0), segments=2 if p.lod == 0 else 1,
+                     droop=p.u(0.0, 0.15), material="grass")
+
+
 def cypress(p, height):
     """Mexican cypress: a straight stem and a narrow, closed cone of dark, feathery, upswept sprays."""
     def wide(t):
@@ -1294,6 +1308,8 @@ PLANTS = {
     # The coast.
     "baobab_a": (baobab, (13.5, 1.75, 7), "tree", 0.0, 1.75, 0.02),
     "baobab_b": (baobab, (10.5, 1.15, 6), "tree", 0.0, 1.15, 0.03),
+    # The great wheat fields of Narok.
+    "wheat": (wheat, (0.85,), "crop", 0.8, 0.0, 26.0),
 }
 
 

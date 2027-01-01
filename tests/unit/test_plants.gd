@@ -477,3 +477,10 @@ func test_in_the_shade_of_a_forest_little_grows_and_nobody_ploughs() -> void:
 		_count_places(planting, tile, found[n])
 	check(found[0].size() > 20 and found[0].size() * 3 < found[1].size(), "%d bushes under the trees, %d outside" % [found[0].size(), found[1].size()])
 	check(not planting._farm_ground(-50.0, 0.0) and planting._farm_ground(50.0, 0.0), "fields only outside the forest")
+
+
+func test_the_far_shader_has_room_for_every_plant() -> void:
+	# A plant beyond the end of its lists is simply not drawn in the distance.
+	var code: String = (load("res://world/plants/plant_billboard.gdshader") as Shader).code
+	check(code.contains("SLOTS = %d;" % PlantLibrary.FAR_TILES), "as many places as the sheet has")
+	check(code.contains("boxes[SLOTS]") and code.contains("extras[SLOTS]"), "and lists as long")
