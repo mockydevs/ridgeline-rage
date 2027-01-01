@@ -90,7 +90,14 @@ function read(folder, place, heightsOnly) {
 	const woods = inPieces(t => t.natural === 'wood' || t.landuse === 'forest'), tidal = t => t.natural === 'wetland' && t.wetland === 'mangrove';
 	const mangroves = [...inPieces(tidal), ...elements.filter(e => e.type === 'way' && e.geometry && e.geometry.length > 3 && e.tags && tidal(e.tags)).map(e => ({ outer: [e.geometry.map(local)], glades: [] }))];
 	const fields = [...inPieces(t => t.landuse === 'farmland'), ...elements.filter(e => e.type === 'way' && e.geometry && e.geometry.length > 3 && e.tags && e.tags.landuse === 'farmland').map(e => ({ outer: [e.geometry.map(local)], glades: [] }))];
-	return { elevation, ways, lakes, woods, mangroves, fields, centre: [cx, cz] };
+	// "river_banks" of the ground: numbers of the relations whose outer lines are the real banks of its rivers.
+	const drawn = (place.ground && place.ground.river_banks) || [], far = place.regions ? Math.max(...place.regions) * 512 + 400 : 8192;
+	const banks = elements.filter(e => e.type === 'relation' && e.members && drawn.includes(e.id)).flatMap(e => e.members.filter(m => m.role !== 'inner' && m.geometry).flatMap(m => {
+		const line = m.geometry.map(p => p && local(p));
+		return line.slice(1).map((p, n) => [line[n], p]).filter(([a, b]) => a && b && Math.max(Math.abs(a[0]), Math.abs(a[1])) < far);
+	}));
+	if (drawn.length && !banks.length) throw new Error('none of the "river_banks" are in the map data');
+	return { elevation, ways, banks, lakes, woods, mangroves, fields, centre: [cx, cz] };
 }
 
 // "coast": "islands" of the lake: the sea is everywhere and every land in it an island. Where the map data cuts a land off,

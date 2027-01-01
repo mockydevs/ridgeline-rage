@@ -52,9 +52,11 @@ func _follow(points: Array, wide: float, height: Callable) -> void:
 		var way: Vector2 = (Vector2(to[0], to[2]) - Vector2(from[0], from[2])).normalized()
 		var right := Vector2(-way.y, way.x)
 		var reach: Array[float] = [0.0, 0.0]
+		# Between its real banks a river is not as wide everywhere.
+		var half: float = (float(points[n][3]) if (points[n] as Array).size() > 3 else wide) * 0.5
 		for side: int in 2:
 			var off: float = 1.0
-			while off < wide * 0.5 + 2.0 and height.call(Vector3(at.x + right.x * off * (side * 2 - 1), 0.0, at.y + right.y * off * (side * 2 - 1))) < level:
+			while off < half + 2.0 and height.call(Vector3(at.x + right.x * off * (side * 2 - 1), 0.0, at.y + right.y * off * (side * 2 - 1))) < level:
 				off += 0.75
 			reach[side] = off + 0.5
 		run.append([at, right, level, reach[0], reach[1]])
@@ -76,7 +78,7 @@ func depth(at: Vector2, ground: float) -> float:
 	for run: Array in runs:
 		for n: int in run.size():
 			var off: Vector2 = at - run[n][0]
-			if off.length_squared() < 400.0 and absf(off.cross(run[n][1])) < STEP and off.dot(run[n][1]) > -run[n][3] and off.dot(run[n][1]) < run[n][4]:
+			if absf(off.cross(run[n][1])) < STEP and off.dot(run[n][1]) > -run[n][3] and off.dot(run[n][1]) < run[n][4]:
 				return maxf(float(run[n][2]) - ground, 0.0)
 	return 0.0
 
