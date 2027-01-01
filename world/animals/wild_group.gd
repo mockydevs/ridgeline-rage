@@ -19,6 +19,8 @@ const OFF_ROAD: float = 7.5 ## m past the middle at which it is out of their way
 ## way for a slow car, at a walk and at a trot; `far` how far they run, at least and at most.
 const HERDS: Dictionary = {
 	"zebra": {"count": [7, 14, 10], "apart": [2.5, 3.5, 6.5], "foot": [30.0, 18.0], "fast": 45.0, "near": 18.0, "close": 7.0, "far": [72.0, 98.0]},
+	# Many, close together, and nervous: all of them go when one does.
+	"wildebeest": {"count": [8, 26, 18], "apart": [2.0, 2.8, 5.5], "foot": [34.0, 20.0], "fast": 48.0, "near": 19.0, "close": 8.0, "far": [75.0, 110.0]},
 	# Loosely together, curious, and off at a slow-looking gallop when it gets too close.
 	"giraffe": {"count": [2, 8, 5], "apart": [5.0, 8.0, 15.0], "foot": [38.0, 20.0], "fast": 40.0, "near": 13.0, "close": 6.0, "far": [80.0, 120.0]},
 	# Close together, and hard to move: they stand and stare.

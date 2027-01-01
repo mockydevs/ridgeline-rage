@@ -155,13 +155,13 @@
 			"count": 12
 		},
 		{
-			"kind": "zebra",
+			"kind": "wildebeest",
 			"at": [
 				638,
 				2003
 			],
-			"roam": 50,
-			"count": 14
+			"roam": 55,
+			"count": 26
 		},
 		{
 			"kind": "elephant",
@@ -218,13 +218,13 @@
 			"count": 5
 		},
 		{
-			"kind": "buffalo",
+			"kind": "wildebeest",
 			"at": [
 				-1762,
 				2263
 			],
-			"roam": 35,
-			"count": 12
+			"roam": 55,
+			"count": 26
 		},
 		{
 			"kind": "giraffe",
@@ -261,6 +261,42 @@
 			],
 			"roam": 22,
 			"count": 14
+		},
+		{
+			"kind": "zebra",
+			"at": [
+				700,
+				2040
+			],
+			"roam": 45,
+			"count": 8
+		},
+		{
+			"kind": "wildebeest",
+			"at": [
+				860,
+				3590
+			],
+			"roam": 55,
+			"count": 22
+		},
+		{
+			"kind": "wildebeest",
+			"at": [
+				-1900,
+				2290
+			],
+			"roam": 55,
+			"count": 24
+		},
+		{
+			"kind": "wildebeest",
+			"at": [
+				-905,
+				900
+			],
+			"roam": 45,
+			"count": 20
 		}
 	],
 	"far": {

@@ -21,6 +21,7 @@ const FUR: Dictionary = {
 	"zebra": {"length": 0.020, "cell": 0.001, "lie": 0.75, "shells": 8, "eyes": false},
 	"giraffe": {"length": 0.022, "cell": 0.001, "lie": 0.75, "shells": 8, "eyes": false},
 	"buffalo": {"length": 0.030, "cell": 0.0012, "lie": 0.82, "shells": 6, "eyes": false},
+	"wildebeest": {"length": 0.022, "cell": 0.001, "lie": 0.78, "shells": 6, "eyes": false},
 	"cow": {"length": 0.016, "cell": 0.0011, "lie": 0.85, "shells": 5, "eyes": false},
 	"goat": {"length": 0.030, "cell": 0.0013, "lie": 0.75, "shells": 5, "eyes": false},
 	"warthog": {"length": 0.022, "cell": 0.0019, "lie": 0.74, "shells": 5, "eyes": false},
