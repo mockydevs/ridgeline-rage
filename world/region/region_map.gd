@@ -154,6 +154,7 @@ func _ready() -> void:
 	add_child(_rivers)
 	RoadDecks.put_on(self)
 	FootBridges.put_on(self)
+	EquatorSign.put_on(self)
 	SteamVents.put_on(self, _place.get("vents", []), ground())
 	Geysers.put_on(self, _place.get("geysers", []), ground())
 	WindTurbines.put_on(self, _place.get("turbines", {}), ground())
@@ -244,6 +245,7 @@ func _plan_plants() -> Workers.Job:
 	var islands: Array = _islands
 	var rivers: Rivers = _rivers
 	var springs: Array = _place.get("geysers", [])
+	var boards: PackedVector3Array = EquatorSign.bare(self)
 	return Workers.begin(func() -> MapPlanting:
 		islands.append_array(KerbIslands.plan(ways, height))
 		rivers.plan(height)
@@ -261,6 +263,7 @@ func _plan_plants() -> Workers.Job:
 		var planting := MapPlanting.new()
 		planting.setup(about)
 		planting.clearings.append_array(KerbIslands.bare(islands))
+		planting.clearings.append_array(boards)
 		rivers.keep_plants_out(planting)
 		planting.clearings.append_array(Geysers.bare(springs))
 		return planting)
