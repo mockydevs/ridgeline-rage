@@ -17,7 +17,7 @@ const LEVEL: float = 0.3 ## m a raised bed may fall from end to end
 const LANDING: float = 95.0 ## m round the boats that stay open, for the market
 const POLES: float = 38.0 ## m from pole to pole
 const TREES: float = 17.0 ## m between trees along a street
-const STREET_TREES: Array[StringName] = [&"jacaranda", &"tree_round_b", &"grevillea", &"jacaranda", &"tree_round_a", &"bougainvillea"]
+const STREET_TREES: Array[StringName] = [&"terminalia", &"jacaranda", &"tree_round_b", &"grevillea", &"terminalia", &"nandi_flame", &"mast_tree", &"bougainvillea"]
 const COUNTRY: int = 5 ## the kinds of a small town; those after them are of a big city, which has kiosks too
 enum Kind { GARDEN, UNFINISHED, KIOSKS, HEAPS, WASHING, SEATS, BED }
 

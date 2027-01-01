@@ -7,7 +7,7 @@ extends Node3D
 
 const CELL: float = 16.0
 const YARD_KINDS: Array[String] = ["house", "public", "office"]
-const SHADE: Array[StringName] = [&"tree_round_a", &"tree_round_b", &"grevillea", &"jacaranda", &"eucalyptus_b", &"bougainvillea"]
+const SHADE: Array[StringName] = [&"tree_round_a", &"tree_round_b", &"grevillea", &"jacaranda", &"eucalyptus_b", &"bougainvillea", &"mast_tree", &"nandi_flame", &"terminalia"]
 const OPEN: Array[StringName] = [&"acacia_b", &"tree_round_b", &"bush_croton", &"tree_lone", &"bush_searsia", &"acacia_c", &"euphorbia_a", &"grevillea"]
 const OPEN_STEP: float = 26.0 ## m between the places where a tree may stand on open ground
 const LANDING_CLEAR: float = 38.0 ## m round the landing where nothing is put
@@ -434,7 +434,7 @@ func _shop(sheets: SurfaceTool, stone: SurfaceTool, boards: SurfaceTool, index: 
 			continue
 		var corner := Vector2(number % 4, number / 4) * 0.25
 		var low: float = inside + (2.24 if roofed else 2.55)
-		_board(boards, middle - half, middle + half, low, low + half.length() * 0.42, corner, out)
+		board(boards, middle - half, middle + half, low, low + half.length() * 0.42, corner, out)
 
 
 ## Stalls before a shop, and who stands or walks there.
@@ -634,7 +634,7 @@ static func _at(at: Vector2, high: float) -> Vector3:
 
 
 ## The words must read from outside, so left is where a reader standing there has it.
-static func _board(tool: SurfaceTool, p: Vector2, q: Vector2, foot: float, top: float, corner: Vector2, out: Vector2) -> void:
+static func board(tool: SurfaceTool, p: Vector2, q: Vector2, foot: float, top: float, corner: Vector2, out: Vector2) -> void:
 	var right := Vector3.UP.cross(Vector3(out.x, 0.0, out.y))
 	if Vector3(q.x - p.x, 0.0, q.y - p.y).dot(right) < 0.0:
 		var other: Vector2 = p

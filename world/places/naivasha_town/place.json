@@ -389,7 +389,7 @@
 		"sward": [0.55, 0.51, 0.33]
 	},
 	"plants": {
-		"yards": {"trees": {"jacaranda": 4, "grevillea": 2, "tree_round_a": 3, "tree_round_b": 1, "cypress": 1, "acacia_a": 1, "banana": 1}, "share": 1.0, "bushes": {"bougainvillea": 2, "hedge": 1, "bush_croton": 1}, "bush_share": 0.35, "rows": {"jacaranda": 3, "grevillea": 1, "tree_round_b": 2}, "row_share": 0.6},
+		"yards": {"trees": {"jacaranda": 2.2, "nandi_flame": 0.4, "mast_tree": 0.8, "terminalia": 1, "grevillea": 2, "tree_round_a": 3, "tree_round_b": 1, "cypress": 1, "acacia_a": 1, "banana": 1}, "share": 1.0, "bushes": {"bougainvillea": 2, "hedge": 1, "bush_croton": 1}, "bush_share": 0.35, "rows": {"terminalia": 3, "jacaranda": 2, "tree_round_b": 1.5, "grevillea": 0.8, "mast_tree": 0.6, "nandi_flame": 0.4}, "row_share": 0.6},
 		"olive": 0.4,
 		"seed": 1885,
 		"valley_floor": {

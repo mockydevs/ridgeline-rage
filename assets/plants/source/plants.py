@@ -983,6 +983,99 @@ def jacaranda(p, height, spread):
     p.flush_cards(keep=3, grow=1.65)
 
 
+# ------------------------------------------------------------------ the streets of the towns
+
+def terminalia(p, height, spread):
+    """Umbrella tree: a straight stem and flat plates of small leaves, one over the other with light between."""
+    trunk = bent(v(0, -0.2, 0), UP, height * 0.97, UP, 9, 0.03, p.r)
+    p.tube(trunk, 0.02 * height, 0.02, 8, SHRUB_BARK, height, swell=1.4, repeats=2)
+    tiers = 6
+    for i in range(tiers):
+        t = lerp(0.36, 0.985, (i / (tiers - 1)) ** 0.9)
+        origin = path_at(trunk, min(t, 0.999))[0]
+        wide = spread * (1.0 - 0.72 * (i / (tiers - 1)) ** 1.5) * p.u(0.9, 1.08)
+        arms = 7 if i < tiers - 1 else 4
+        turn = p.u(0, 6.28)
+        for k in range(arms):
+            out = rotate(v(1, 0, 0), UP, 2 * math.pi * k / arms + turn + p.u(-0.25, 0.25))
+            reach = wide * p.u(0.78, 1.08)
+            limb = bezier(origin, origin + out * reach * 0.3 + UP * 0.3, origin + out * reach * 0.7 + UP * 0.38,
+                          origin + out * reach + UP * 0.12, 4)
+            phase = i * 1.7 + k
+            p.tube(limb, 0.0058 * height * (1.25 - 0.6 * t), 0.008, 4, SHRUB_BARK, height, (0.0, 0.5), phase, cap=False)
+            sprays = int(21 * reach / spread) + 6
+            for n in range(sprays):
+                f = math.sqrt((n + 0.6) / sprays)
+                at = path_at(limb, min(0.12 + 0.88 * f, 0.999))[0]
+                side = norm(np.cross(out, UP)) * (1 if n % 2 else -1)
+                size = 0.95 * p.u(0.8, 1.2)
+                along = norm(out * p.u(0.4, 1.0) + side * p.u(0.2, 1.2) + UP * p.u(-0.05, 0.4))
+                base = at + side * reach * 0.3 * f * p.u(0.0, 1.0) + UP * p.u(-0.06, 0.12)
+                face = norm(UP + p.around() * p.u(0.2, 0.95))
+                face = norm(face - along * np.dot(face, along))
+                p.leaf(base, along, norm(np.cross(along, face)), size, size * 0.95, C_SAND_OLIVE,
+                       norm(UP * 0.9 + out * 0.5 * f), wind=(trunk_weight(at[1], height), 0.6, 1.0),
+                       phase=phase + n * 0.5, ao=min(1.0, 0.5 + 0.28 * f + 0.25 * t), material="leafy")
+    p.flush_cards(keep=3, grow=1.7)
+
+
+def mast_tree(p, height):
+    """Mast tree, the 'ashoka' of gates and drives: a narrow dark column of long leaves that all hang down."""
+    def wide(t):
+        return height * 0.088 * min(1.0, 0.55 + 2.6 * t) * (1.0 - t ** 5) ** 0.7
+
+    trunk = bent(v(0, -0.2, 0), UP, height * 0.97, UP, 8, 0.015, p.r)
+    p.tube(trunk, 0.012 * height, 0.015, 7, SHRUB_BARK, height, swell=1.3, repeats=2)
+    for t in (0.24, 0.42, 0.6, 0.78):  # dark within
+        crown_core(p, v(0, height * t, 0), wide(t) * 0.6, height * 0.12)
+    count = 430
+    for k in range(count):
+        t = 0.1 + 0.9 * (k + 0.5) / count
+        out = rotate(v(1, 0, 0), UP, k * 2.39996 + p.u(-0.3, 0.3))
+        depth = p.u(0.6, 1.12)
+        size = height * 0.085 * p.u(0.8, 1.2)
+        along = norm(out * p.u(0.25, 0.6) - UP)
+        base = v(0, height * t, 0) + out * wide(t) * depth * 0.72
+        if t > 0.97:  # the leading shoot
+            size *= 0.6
+            along = norm(out * 0.5 + UP)
+            base = v(0, height * (t - 0.045), 0) + out * 0.05
+        p.leaf(base, along, rotate(side_of(along), along, p.u(-0.8, 0.8)), size, size * 0.72, C_SEARSIA,
+               norm(out + UP * 0.35), wind=(trunk_weight(height * t, height), 0.35, 0.8), phase=k * 0.07,
+               ao=0.42 + 0.58 * (depth - 0.6) / 0.52, material="leafy")
+    p.flush_cards(keep=3, grow=1.7)
+
+
+def nandi_flame(p, height, radius):
+    """Nandi flame: a tall, dense, dark crown with scarlet flowers that stand up from its outside."""
+    fork = v(p.u(-0.2, 0.2), height * 0.3, p.u(-0.2, 0.2))
+    p.tube(bezier(v(0, -0.15, 0), v(0, height * 0.1, 0), lerp(v(0, 0, 0), fork, 0.7), fork, 6),
+           0.03 * height, 0.023 * height, 8, SHRUB_BARK, height, repeats=2, swell=1.5, cap=False)
+    crown = v(0, height * 0.63, 0)
+    turn = p.u(0, 6.28)
+    clumps = 16
+    for i in range(clumps):
+        y = 1.0 - 1.7 * (i + 0.5) / clumps
+        ring = math.sqrt(max(1.0 - y * y, 0.0))
+        out = v(math.cos(i * 2.39996 + turn) * ring, y, math.sin(i * 2.39996 + turn) * ring)
+        lump = radius * p.u(0.36, 0.5)
+        centre = crown + out * v(radius - lump * 0.5, height * 0.34 - lump * 0.4, radius - lump * 0.5) * p.u(0.88, 1.1)
+        clump(p, centre, lump, 34, 0.9, C_CROTON, crown, height, i * 1.3)
+        if i % 2 == 0:
+            limb = bezier(fork, lerp(fork, centre, 0.25) + UP * height * 0.08, lerp(fork, centre, 0.7), centre, 4)
+            p.tube(limb, 0.014 * height, 0.008, 4, SHRUB_BARK, height, (0.0, 0.4), i, cap=False)
+        if y < -0.45:
+            continue
+        for n in range(12):
+            a = p.around()
+            tip = centre + norm(out * 0.8 + a * 0.75 + UP * 0.55) * lump * p.u(0.92, 1.12)
+            along = norm(UP + a * 0.5 + out * 0.35)
+            size = p.u(0.42, 0.62)
+            p.leaf(tip - along * size * 0.3, along, rotate(side_of(along), along, p.u(0, 3.1)), size, size * 1.3, C_FLOWER,
+                   norm(out * 0.6 + UP), wind=(trunk_weight(tip[1], height), 0.6, 0.8), phase=i + n, ao=p.u(0.85, 1.0))
+    p.flush_cards(keep=3, grow=1.6)
+
+
 # ------------------------------------------------------------------ catalogue
 
 # name: (grower, arguments, category, bend, collision radius, density per 100 m2)
@@ -1044,6 +1137,10 @@ PLANTS = {
     "coffee": (coffee, (2.0,), "crop", 0.3, 0.0, 14.0),
     "cypress": (cypress, (13.0,), "tree", 0.0, 0.26, 0.4),
     "cypress_hedge": (cypress_hedge, (), "crop", 0.2, 0.0, 30.0),
+    # The streets of the towns.
+    "terminalia": (terminalia, (9.5, 4.3), "tree", 0.0, 0.24, 0.2),
+    "mast_tree": (mast_tree, (11.0,), "tree", 0.0, 0.18, 0.3),
+    "nandi_flame": (nandi_flame, (10.5, 3.9), "tree", 0.0, 0.34, 0.2),
 }
 
 

@@ -7,6 +7,8 @@ extends Node3D
 
 const CELL: float = 512.0 ## m, the squares they are drawn in
 const FLOOR: float = 3.0 ## m from floor to floor
+const BOARDS_TO: float = 190.0 ## m, from where the boards of the shops are seen
+const BOARDED: int = 6 ## of ten shops have one
 const EAVES: float = 0.5 ## m a roof reaches over the wall
 const SILL: float = 0.18 ## m the floor stands over the ground in front of the door
 const RISE_MOST: float = 2.6 ## m
@@ -80,7 +82,19 @@ func setup(lines: Array, height: Callable) -> void:
 	walls.shader = load("res://world/city/house_wall.gdshader")
 	walls.set_shader_parameter(&"storey", FLOOR)
 	var sheets: StandardMaterial3D = CityMap.sheet_material()
+	var paint := StandardMaterial3D.new()
+	paint.albedo_texture = preload(TownYards.BOARDS)
+	paint.roughness = 0.6
 	for made: Array in Workers.together(work):
+		if made[3] != null:
+			var boards := MeshInstance3D.new()
+			boards.name = "Boards"
+			boards.mesh = (made[3] as SurfaceTool).commit()
+			boards.material_override = paint
+			boards.position = Vector3(made[2].x, 0.0, made[2].y)
+			boards.visibility_range_end = BOARDS_TO + CELL * 0.71
+			boards.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			add_child(boards, true)
 		for part: int in 2:
 			var instance := MeshInstance3D.new()
 			instance.name = "Roofs" if part == 1 else "Walls"
@@ -105,17 +119,22 @@ func _make_solid(list: Array) -> void:
 	add_child(body, true)
 
 
-## On another thread: [walls, roofs, middle].
+## On another thread: [walls, roofs, middle, boards or null].
 static func _draw(list: Array, middle: Vector2) -> Array:
 	var walls := SurfaceTool.new()
 	var roofs := SurfaceTool.new()
 	walls.begin(Mesh.PRIMITIVE_TRIANGLES)
 	roofs.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var boards := SurfaceTool.new()
+	boards.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var signs: int = 0
 	for house: House in list:
 		_add_walls(walls, house, middle)
 		_add_roof(roofs, house, middle)
+		if house.shop:
+			signs += _add_boards(boards, house, middle)
 	roofs.generate_tangents()
-	return [walls, roofs, middle]
+	return [walls, roofs, middle, boards if signs > 0 else null]
 
 
 static func _add_walls(tool: SurfaceTool, house: House, middle: Vector2) -> void:
@@ -136,6 +155,33 @@ static func _add_walls(tool: SurfaceTool, house: House, middle: Vector2) -> void
 		for corner: Array in [[b, top, 0.0], [a, top, long], [a, foot, long], [b, top, 0.0], [a, foot, long], [b, foot, 0.0]]:
 			tool.set_uv(Vector2(corner[2], corner[1] - house.inside))
 			tool.add_vertex(Vector3(corner[0].x, corner[1], corner[0].y))
+
+
+## Painted boards that say what is sold: on the edge of the canopy, one to a shop, and a bigger one on some walls above.
+static func _add_boards(tool: SurfaceTool, house: House, middle: Vector2) -> int:
+	var bays: int = CityMap.bays(house.long)
+	if bays == 0:
+		return 0
+	var made: int = 0
+	var wide: float = (house.long - 0.8) / bays
+	var left: Vector2 = house.corners()[1] - middle
+	for bay: int in bays:
+		var number: int = absi(hash(Vector2i(house.number, bay)))
+		var at: Vector2 = left + house.along * (0.4 + (bay + 0.5) * wide)
+		var corner := Vector2(number % 4, number / 4 % 4) * 0.25
+		if number / 16 % 10 < BOARDED:
+			var half: float = minf(wide * 0.44, 1.15)
+			var edge: Vector2 = at + house.out * (CANOPY + 0.02)
+			var foot: float = house.inside + 2.42
+			TownYards.board(tool, edge - house.along * half, edge + house.along * half, foot, foot + half * 0.44, corner, house.out)
+			made += 1
+		elif house.floors > 1 and number / 160 % 3 == 0:
+			var half: float = minf(wide * 0.47, 1.5)
+			var wall: Vector2 = at + house.out * 0.06
+			var foot: float = house.inside + FLOOR - 0.1
+			TownYards.board(tool, wall - house.along * half, wall + house.along * half, foot, foot + half * 0.44, corner, house.out)
+			made += 1
+	return made
 
 
 static func _add_roof(tool: SurfaceTool, house: House, middle: Vector2) -> void:
