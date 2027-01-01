@@ -35,6 +35,7 @@ var _heights: PackedFloat32Array = [] ## row-major, _columns to a row
 var _columns: int = 0
 var _step: float = 8.0
 var _half: float = 512.0
+var _country: CitySurroundings ## null where nothing is known of them
 var _fields: PackedByteArray = []
 var _field_size: int = 0
 var _field_step: float = 0.5
@@ -183,6 +184,11 @@ func in_fort(at: Vector2, margin: float) -> bool:
 		if Geometry2D.get_closest_point_to_segment(at, _fort[i], _fort[(i + 1) % _fort.size()]).distance_to(at) < margin:
 			return true
 	return false
+
+
+## Whether a house between the city and the edge of its land stands there, or less than `margin` m away.
+func outer_house_at(at: Vector2, margin: float) -> bool:
+	return _country != null and _country.house_at(at, margin)
 
 
 ## Whether coconut palms stand along the streets, as by the sea.
@@ -690,6 +696,18 @@ func _build_apron() -> void:
 		edge.append(Vector2i(last - i, last))
 	for i: int in last:
 		edge.append(Vector2i(0, last - i))
+	var around: String = _path("map_data/around.json")
+	if CitySurroundings.known(around):
+		var rim := PackedVector3Array()
+		for at: Vector2i in edge:
+			rim.append(Vector3(at.x * _step - _half, _heights[at.y * _columns + at.x], at.y * _step - _half))
+		var country := CitySurroundings.new()
+		country.name = "Surroundings"
+		_country = country
+		add_child(country)
+		country.setup(around, _half, _land, rim, {"palms": has_palms(), "water": _place.has("lake"),
+				"grass": Color(0.40, 0.46, 0.24) if has_palms() else Color(0.44, 0.45, 0.26), "soil": Color(0.60, 0.52, 0.40) if has_palms() else Color(0.55, 0.42, 0.30)})
+		return
 	for n: int in edge.size():
 		var a: Vector2i = edge[n]
 		var b: Vector2i = edge[(n + 1) % edge.size()]
