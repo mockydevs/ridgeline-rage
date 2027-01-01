@@ -1,0 +1,481 @@
+{
+	"title": "Ruma National Park",
+	"centre": [
+		-0.63,
+		34.26
+	],
+	"zero": 1000,
+	"regions": [
+		8,
+		8
+	],
+	"seed": 3426,
+	"osm": "ruma.json",
+	"traffic": 0.12,
+	"rare": {
+		"tractor": 0.05,
+		"coach": 0.1,
+		"lorry": 0.2
+	},
+	"drawn": {
+		"tracks": [
+			[
+				[
+					4500,
+					2900
+				],
+				[
+					3000,
+					2300
+				],
+				[
+					1500,
+					1500
+				],
+				[
+					600,
+					300
+				],
+				[
+					700,
+					-1200
+				],
+				[
+					1300,
+					-2600
+				],
+				[
+					1500,
+					-4500
+				]
+			],
+			[
+				[
+					600,
+					300
+				],
+				[
+					-500,
+					1400
+				],
+				[
+					-900,
+					2700
+				],
+				[
+					-600,
+					4500
+				]
+			],
+			[
+				[
+					1500,
+					1500
+				],
+				[
+					2600,
+					300
+				],
+				[
+					2500,
+					-1300
+				],
+				[
+					1300,
+					-2600
+				]
+			]
+		],
+		"woods": {
+			"above": 1560,
+			"hollow": 7,
+			"most": 45
+		}
+	},
+	"ground": {
+		"woods": true,
+		"soil": [
+			"grass",
+			"murram"
+		],
+		"tint": [
+			0.95,
+			0.95,
+			0.78
+		],
+		"bush": [
+			0.03,
+			0.2
+		],
+		"gully": 0.35,
+		"rough": 0.25,
+		"calm": 24,
+		"stream": 0.8,
+		"ponds": 1.4
+	},
+	"trail": {
+		"through": [
+			[
+				3300,
+				2950
+			],
+			[
+				1900,
+				2450
+			],
+			[
+				300,
+				1900
+			],
+			[
+				-900,
+				900
+			],
+			[
+				-1500,
+				-200
+			],
+			[
+				-1000,
+				-1500
+			],
+			[
+				200,
+				-2200
+			],
+			[
+				2000,
+				-3100
+			],
+			[
+				3200,
+				-2400
+			]
+		],
+		"clear": 12,
+		"steep": 0.25,
+		"half": 1.8,
+		"down": 0.26,
+		"up": 0.23,
+		"jumps": 9,
+		"meander": 6,
+		"surface": [
+			"murram",
+			"dust"
+		],
+		"zones": {
+			"valley_gate": 0.05,
+			"grass_plain": 0.3,
+			"escarpment_foot": 0.5,
+			"river_woods": 0.7,
+			"north_plain": 0.9
+		}
+	},
+	"look": {
+		"macro": [
+			[
+				1.0,
+				0.94,
+				0.86
+			],
+			[
+				0.9,
+				0.88,
+				0.86
+			]
+		],
+		"green_heights": [
+			150,
+			420
+		],
+		"sky": {
+			"top": [
+				0.2,
+				0.39,
+				0.7
+			],
+			"horizon": [
+				0.72,
+				0.75,
+				0.79
+			]
+		},
+		"haze": {
+			"colour": [
+				0.62,
+				0.69,
+				0.79
+			],
+			"begin": 2500,
+			"end": 52000
+		},
+		"sun": {
+			"towards": [
+				0.62,
+				-0.62,
+				-0.48
+			],
+			"colour": [
+				1.0,
+				0.91,
+				0.76
+			],
+			"energy": 1.9
+		},
+		"far": {
+			"grass": [
+				0.41,
+				0.47,
+				0.25
+			],
+			"soil": [
+				0.46,
+				0.4,
+				0.26
+			],
+			"rock": [
+				0.4,
+				0.35,
+				0.29
+			],
+			"bush": [
+				0.03,
+				0.2
+			]
+		},
+		"sward": [
+			0.43,
+			0.48,
+			0.26
+		],
+		"wall": [
+			[
+				0.43,
+				0.37,
+				0.31
+			],
+			[
+				0.47,
+				0.36,
+				0.27
+			]
+		],
+		"low": {
+			"sward": [
+				0.53,
+				0.52,
+				0.29
+			],
+			"heights": [
+				260,
+				560
+			]
+		},
+		"turf": [
+			0.82,
+			0.98,
+			0.5
+		]
+	},
+	"plants": {
+		"olive": 0.3,
+		"seed": 3426,
+		"valley_floor": {
+			"height": [
+				260,
+				400
+			],
+			"slope_deg": [
+				14,
+				26
+			]
+		},
+		"rock": {
+			"surfaces": [
+				"dry_rock"
+			],
+			"slope_deg": [
+				38,
+				50
+			],
+			"boulders_below_deg": 40,
+			"on_the_floor": 0.0005
+		},
+		"bush": {
+			"shade": {
+				"share": 0.14,
+				"kinds": {
+					"bush_croton": 3,
+					"bush_wild_olive": 2,
+					"bush_searsia": 1
+				},
+				"tint": [
+					0.86,
+					0.95,
+					0.72
+				]
+			},
+			"kinds": [
+				"bush_croton",
+				"bush_searsia",
+				"bush_wild_olive",
+				"leleshwa_a"
+			],
+			"dull": [
+				"leleshwa_a",
+				"leleshwa_b"
+			],
+			"greens": [
+				[
+					1.0,
+					1.0,
+					0.9
+				],
+				[
+					1.12,
+					1.06,
+					0.82
+				],
+				[
+					1.06,
+					0.98,
+					0.78
+				],
+				[
+					0.95,
+					0.96,
+					0.9
+				]
+			]
+		},
+		"trees": {
+			"forest": {
+				"tree_round_a": 0.42,
+				"tree_round_b": 0.42,
+				"cypress": 0.08
+			},
+			"escarpment": {
+				"tree_lone": 0.012,
+				"tree_round_b": 0.012,
+				"tree_round_a": 0.008,
+				"acacia_b": 0.008
+			},
+			"floor": {
+				"acacia_a": 0.03,
+				"acacia_b": 0.035,
+				"tree_lone": 0.01
+			}
+		},
+		"floor_shrubs": {
+			"bush_croton": 0.1,
+			"bush_wild_olive": 0.08,
+			"leleshwa_a": 0.12,
+			"bush_searsia": 0.08
+		},
+		"boulders": [
+			"boulder_b",
+			"boulder_c",
+			"boulder_d",
+			"boulder_d",
+			"boulder_e",
+			"rock_slab"
+		],
+		"grass": {
+			"dense": 1.0,
+			"green": [
+				"grass_tuft",
+				"grass_verge_a",
+				"grass_oat_pale"
+			],
+			"dry": [
+				[
+					"grass_red_oat",
+					"grass_oat_pale",
+					"grass_straw"
+				],
+				[
+					"grass_straw",
+					"grass_oat_pale",
+					"grass_dry"
+				],
+				[
+					"grass_grey",
+					"grass_dry",
+					"grass_tuft"
+				]
+			],
+			"verge": [
+				"grass_verge_a",
+				"grass_verge_b",
+				"grass_tuft"
+			],
+			"green_tint": [
+				0.84,
+				0.94,
+				0.62
+			],
+			"bleached": 0.2,
+			"dry_tint": [
+				0.82,
+				0.96,
+				0.62
+			],
+			"verge_tint": [
+				0.88,
+				0.98,
+				0.66
+			]
+		}
+	},
+	"far": {
+		"step": 120,
+		"reach": 24000
+	},
+	"wild": [
+		{
+			"kind": "giraffe",
+			"at": [
+				1700,
+				600
+			],
+			"roam": 45,
+			"count": 7
+		},
+		{
+			"kind": "zebra",
+			"at": [
+				200,
+				900
+			],
+			"roam": 45,
+			"count": 14
+		},
+		{
+			"kind": "giraffe",
+			"at": [
+				-300,
+				-1500
+			],
+			"roam": 45,
+			"count": 4
+		},
+		{
+			"kind": "zebra",
+			"at": [
+				2200,
+				-2000
+			],
+			"roam": 45,
+			"count": 12
+		},
+		{
+			"kind": "buffalo",
+			"at": [
+				-700,
+				2000
+			],
+			"roam": 40,
+			"count": 9
+		}
+	]
+}
