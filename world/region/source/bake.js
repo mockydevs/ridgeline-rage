@@ -451,7 +451,9 @@ log(`${roads.length} roads, ${streams.length} streams`);
 const T = place.trail;
 // Only a line that is searched for needs the grid: it takes minutes where there are many houses.
 const grid = place.trail.on_roads && !(place.shortcuts || []).length ? null : buildGrid(geo, size, place.trail.clear);
-// The shortest way by road through some points, as [x, z] every 4 m.
+// The shortest way by road through some points, as [x, z] every 4 m. A road that it has come by already counts AGAIN times
+// as long, so that it goes round and not back on itself wherever there is another way.
+const AGAIN = 8;
 function along(through) {
 	const nodes = new Map(), key = p => Math.round(p[0] * 2) + ',' + Math.round(p[1] * 2);
 	// Only what lies about the points: a city has tens of thousands of corners.
@@ -475,7 +477,8 @@ function along(through) {
 		if (group.length > all.length) all = group;
 	}
 	const near = p => all.reduce((a, b) => Math.hypot(a.at[0] - p[0], a.at[1] - p[1]) < Math.hypot(b.at[0] - p[0], b.at[1] - p[1]) ? a : b);
-	const points = [];
+	const points = [], used = new Set(), pair = (n, m) => key(n.at) < key(m.at) ? key(n.at) + ' ' + key(m.at) : key(m.at) + ' ' + key(n.at);
+	let whole = 0, twice = 0;
 	for (let i = 0; i + 1 < through.length; i++) {
 		const from = near(through[i]), goal = near(through[i + 1]), cost = new Map([[from, 0]]), came = new Map(), open = new Set([from]);
 		while (open.size) {
@@ -483,13 +486,24 @@ function along(through) {
 			for (const o of open) if (!n || cost.get(o) < cost.get(n)) n = o;
 			if (n === goal) break;
 			open.delete(n);
-			for (const [m, d] of n.to) if (cost.get(n) + d < (cost.get(m) ?? Infinity)) { cost.set(m, cost.get(n) + d); came.set(m, n); open.add(m); }
+			for (const [m, far] of n.to) {
+				const d = used.size && used.has(pair(n, m)) ? far * AGAIN : far;
+				if (cost.get(n) + d < (cost.get(m) ?? Infinity)) { cost.set(m, cost.get(n) + d); came.set(m, n); open.add(m); }
+			}
 		}
 		if (!cost.has(goal)) throw new Error('no road to ' + through[i + 1]);
 		const leg = [];
-		for (let n = goal; n; n = n === from ? null : came.get(n)) leg.unshift(n.at);
+		for (let n = goal; n; n = n === from ? null : came.get(n)) {
+			leg.unshift(n.at);
+			if (n === from) break;
+			const m = came.get(n), d = Math.hypot(n.at[0] - m.at[0], n.at[1] - m.at[1]);
+			whole += d;
+			if (used.has(pair(n, m))) twice += d;
+			used.add(pair(n, m));
+		}
 		points.push(...(points.length ? leg.slice(1) : leg));
 	}
+	log(`the trail goes ${Math.round(twice / whole * 100)}% of its way twice`);
 	return resample(points, 4);
 }
 const roadAt = (x, z) => { const v = onRoad[postAt(x, z)]; return Number.isNaN(v) ? null : v; };
