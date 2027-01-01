@@ -1128,6 +1128,26 @@ def lobelia(p, height, hairy):
               0.9 if hairy else -0.3, DEAD if hairy else SUCCULENT, segments=2, fold=0.2, phase=i, ao=p.u(0.75, 1.0), wind=0.25)
 
 
+def bamboo(p, height):
+    """Mountain bamboo: a close stand of green canes, bare below, feathery and nodding at the top."""
+    for c in range(15):
+        x, z = sunflower(15, c, 0.7)
+        out = norm(v(x, 0.001, z))
+        tall = height * p.u(0.72, 1.0)
+        foot = v(x * 1.35, -0.1, z * 1.35)
+        cane = bezier(foot, foot + UP * tall * 0.4, foot + UP * tall * 0.8 + out * 0.25, foot + UP * tall + out * p.u(0.7, 1.7) - UP * 0.3, 8)
+        p.tube(cane, 0.04, 0.012, 5, SUCCULENT, height, (0.0, 0.6), c, v_scale=0.4, cap=False)
+        for n in range(17):
+            t = 0.42 + 0.58 * n / 16
+            point, along = path_at(cane, t)
+            heading = rotate(out, UP, n * 2.39996 + c)
+            size = lerp(1.15, 0.75, t)
+            p.leaf(point, norm(heading + UP * p.u(0.15, 0.55)), norm(np.cross(heading, UP)), size, size * 0.62, C_SAND_OLIVE,
+                   norm(UP + heading * 0.6), wind=(trunk_weight(point[1], height), 0.7, 0.8), phase=c + n * 0.3,
+                   ao=0.5 + 0.5 * t, segments=2, droop=p.u(0.5, 1.1))
+    p.flush_cards(keep=3, grow=1.75)
+
+
 # ------------------------------------------------------------------ catalogue
 
 # name: (grower, arguments, category, bend, collision radius, density per 100 m2)
@@ -1199,6 +1219,7 @@ PLANTS = {
     "lobelia_a": (lobelia, (1.7, True), "shrub", 0.1, 0.0, 3.0),
     "lobelia_b": (lobelia, (1.25, False), "shrub", 0.1, 0.0, 3.0),
     "lobelia_c": (lobelia, (0.0, False), "shrub", 0.1, 0.0, 3.0),
+    "bamboo": (bamboo, (9.5,), "tree", 0.0, 0.5, 6.0),
 }
 
 

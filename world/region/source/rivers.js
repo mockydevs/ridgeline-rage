@@ -49,9 +49,9 @@ function flowing(ways, ground, inside) {
 			return least === Infinity ? ground(p[0], p[1]) : least;
 		});
 		if (low[low.length - 1] > low[0] + 2) { low.reverse(); line.reverse(); } // drawn from its mouth up
-		const falling = values => { let least = Infinity; return values.map(v => least = v - least > MOST ? v : Math.min(least, v)); };
-		const soft = blur(falling(low), 3);
-		river.points = falling(low.map((v, n) => Math.min(v, soft[n]))).map((y, n) => ({ x: line[n][0], z: line[n][1], y: y - WATER }));
+		const sinking = values => { let least = Infinity; return values.map(v => least = v - least > MOST ? v : Math.min(least, v)); };
+		const soft = blur(sinking(low), 3);
+		river.points = sinking(low.map((v, n) => Math.min(v, soft[n]))).map((y, n) => ({ x: line[n][0], z: line[n][1], y: y - WATER }));
 	}
 	// Where it starts afresh there are two rivers.
 	return rivers.flatMap(({ wide, points }) => {
@@ -59,6 +59,43 @@ function flowing(ways, ground, inside) {
 		points.forEach((p, n) => { if (n && p.y > points[n - 1].y + 0.05) parts.push([]); parts[parts.length - 1].push(p); });
 		return parts.filter(p => p.length * STEP > LEAST).map(p => ({ wide, points: p }));
 	});
+}
+
+// Where the water drops steeply it falls instead: over an edge where the steep stretch begins, into a gorge that it has cut back to there.
+// Changes the heights of the water. [{ at: [x, z] of the edge, way: [x, z] downstream, top, foot, wide, pool: [[x, z], …] below it }]
+const STEEP = 0.34, APART = 150; // m between two falls of one stretch
+function falling(rivers, least) {
+	const found = [];
+	for (const river of rivers) {
+		const line = river.points, steep = line.map((p, n) => { const a = line[Math.max(n - 3, 0)], b = line[Math.min(n + 3, line.length - 1)]; return (a.y - b.y) / (6 * STEP) > STEEP; });
+		for (let n = 4; n < line.length - 12; n++) {
+			if (!steep[n]) continue;
+			let end = n;
+			while (end + 1 < line.length - 8 && (steep[end + 1] || steep[end + 2] || steep[end + 3])) end++;
+			const drop = line[n].y - line[end].y, parts = Math.max(1, Math.round((end - n) * STEP / APART));
+			if (drop >= least) for (let k = 0; k < parts; k++) {
+				const from = n + Math.round((end - n) * k / parts), to = n + Math.round((end - n) * (k + 1) / parts), top = line[from].y, foot = line[to].y;
+				if (top - foot < least * 0.6) continue;
+				for (let m = from + 1; m <= to; m++) line[m].y = foot;
+				const a = line[Math.max(from - 3, 0)], b = line[Math.min(from + 5, line.length - 1)], l = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+				found.push({ at: [line[from].x, line[from].z], way: [(b.x - a.x) / l, (b.z - a.z) / l], top, foot, wide: river.wide, pool: line.slice(from + 1, to + 1).map(p => [p.x, p.z]) });
+			}
+			n = end + 6;
+		}
+	}
+	return found;
+}
+
+// How low the ground is at (x, z) in the gorge below a waterfall, Infinity outside it. rough(x, z): -1 to 1.
+const GORGE = 75; // m to each side
+function gorge(fall, x, z, rough) {
+	const dx = x - fall.at[0], dz = z - fall.at[1], on = dx * fall.way[0] + dz * fall.way[1], off = dx * fall.way[1] - dz * fall.way[0];
+	if (on < 1.5 + 0.004 * off * off + 1.5 * rough) return Infinity; // the wall the water falls over, curving round it
+	let near = Infinity;
+	for (const p of fall.pool) near = Math.min(near, Math.hypot(p[0] - x, p[1] - z));
+	if (near > GORGE) return Infinity;
+	const basin = fall.wide * 0.5 + 3 + (fall.top - fall.foot) * 0.07 * Math.max(0, 1 - on / 60);
+	return fall.foot - WATER - 0.9 + Math.max(0, near - basin * (1 + 0.25 * rough)) * (1.9 + 0.5 * rough);
 }
 
 // The ground d metres from the middle of a river that is so wide.
@@ -88,4 +125,4 @@ function bridged(road, rivers, away) {
 	return found;
 }
 
-module.exports = { flowing, bedded, bridged, REACH: 24 };
+module.exports = { flowing, falling, gorge, GORGE, bedded, bridged, REACH: 24 };

@@ -1,6 +1,7 @@
 // Tracks for a place without map data, from its heights alone: the easiest way between the points that place.json names
 // under "drawn": {tracks}, each a list of [x, z]. Writes the file that the place reads as its "osm".
 // "woods" under it: {above, hollow, most}: clumps of forest in the hollows of the high ground, craters for the most part.
+// "streams" under it: {least: km2 that a river drains, short: m, wide: m more for every km2}: where the water runs together.
 // "tarns" under it: {most}: small lakes in the hollows that have no way out.
 //   node world/region/source/own_track.js <place> <folder with the source data>
 'use strict';
@@ -66,14 +67,30 @@ if (woods) {
 	}
 	console.log(`${taken.length} woods in ${spots.length} hollow spots`);
 }
-const tarns = place.drawn.tarns;
-if (tarns) {
+const tarns = place.drawn.tarns, streams = place.drawn.streams;
+if (tarns || streams) {
 	// The land filled until all water could run off: what is then deeper than before is a hollow without a way out.
-	const full = new Float32Array(W * D).fill(Infinity), shelves = [], low = high.reduce((a, b) => Math.min(a, b)), put = (i, h) => { full[i] = h; (shelves[((h - low) * 2) | 0] ??= []).push(i); };
+	const down = new Int32Array(W * D).fill(-1), order = [], full = new Float32Array(W * D).fill(Infinity), shelves = [], low = high.reduce((a, b) => Math.min(a, b)), put = (i, h) => { full[i] = h; (shelves[((h - low) * 2) | 0] ??= []).push(i); };
 	for (let i = 0; i < W * D; i++) { const x = i % W, z = (i / W) | 0; if (!x || !z || x === W - 1 || z === D - 1) put(i, high[i]); }
 	for (let n = 0; n < shelves.length; n++) while (shelves[n] && shelves[n].length) {
 		const i = shelves[n].pop(), x = i % W, z = (i / W) | 0;
-		for (const [dx, dz] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) { const nx = x + dx, nz = z + dz, j = nz * W + nx; if (nx >= 0 && nz >= 0 && nx < W && nz < D && full[j] === Infinity) put(j, Math.max(high[j], full[i])); }
+		order.push(i);
+		for (const [dx, dz] of [[1, 0], [0, 1], [-1, 0], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) { const nx = x + dx, nz = z + dz, j = nz * W + nx; if (nx >= 0 && nz >= 0 && nx < W && nz < D && full[j] === Infinity) { put(j, Math.max(high[j], full[i])); down[j] = i; } }
+	}
+	if (streams) {
+		// What runs off every spot goes to the spot it was filled from. Where enough has come together there is a river.
+		const flow = new Float32Array(W * D).fill(CELL * CELL / 1e6), fed = new Uint8Array(W * D), gone = new Uint8Array(W * D);
+		for (let n = order.length - 1; n >= 0; n--) if (down[order[n]] >= 0) flow[down[order[n]]] += flow[order[n]];
+		for (let i = 0; i < W * D; i++) if (flow[i] >= streams.least && down[i] >= 0) fed[down[i]] = 1;
+		const heads = order.filter(i => flow[i] >= streams.least && !fed[i]), long = i => { let n = 0; for (; i >= 0; i = down[i]) n++; return n; };
+		for (const head of heads.map(i => [long(i), i]).sort((a, b) => b[0] - a[0])) {
+			let line = [], i = head[1], wide = 0;
+			for (; i >= 0; i = down[i]) { line.push([(i % W) * CELL - HX, ((i / W) | 0) * CELL - HZ]); wide = Math.max(wide, flow[i]); if (gone[i]) break; gone[i] = 1; }
+			if (line.length * CELL < (streams.short ?? 500)) continue;
+			for (let n = 0; n < 4; n++) line = line.map((p, k) => k && k < line.length - 1 ? [(line[k - 1][0] + 2 * p[0] + line[k + 1][0]) / 4, (line[k - 1][1] + 2 * p[1] + line[k + 1][1]) / 4] : p);
+			elements.push({ type: 'way', id: elements.length + 1, tags: { waterway: 'river', width: String(Math.min(5 + wide * (streams.wide ?? 0.25), 12).toFixed(1)) }, geometry: line.map(p => { const [lat, lon] = toLatLon(cx + p[0], cz + p[1]); return { lat: +lat.toFixed(6), lon: +lon.toFixed(6) }; }) });
+			console.log(`river of ${line.length * CELL} m, ${wide.toFixed(1)} km2, from ${line[0].map(Math.round)} to ${line[line.length - 1].map(Math.round)}`);
+		}
 	}
 	const seen = new Uint8Array(W * D), found = [];
 	for (let i = 0; i < W * D; i++) if (!seen[i] && full[i] - high[i] > 0.6) {
@@ -82,7 +99,7 @@ if (tarns) {
 		found.push(cells);
 	}
 	let made = 0;
-	for (const cells of found.sort((a, b) => b.length - a.length).slice(0, tarns.most)) {
+	for (const cells of found.sort((a, b) => b.length - a.length).slice(0, tarns ? tarns.most : 0)) {
 		const xs = cells.map(c => (c % W) * CELL - HX), zs = cells.map(c => ((c / W) | 0) * CELL - HZ), n = cells.length, mx = xs.reduce((a, b) => a + b) / n, mz = zs.reduce((a, b) => a + b) / n;
 		const xx = xs.reduce((s, x) => s + (x - mx) ** 2, 0) / n + 60, zz = zs.reduce((s, z) => s + (z - mz) ** 2, 0) / n + 60, xz = xs.reduce((s, x, k) => s + (x - mx) * (zs[k] - mz), 0) / n;
 		const turn = 0.5 * Math.atan2(2 * xz, xx - zz), mid = (xx + zz) / 2, off = Math.hypot((xx - zz) / 2, xz), long = Math.max(1.7 * Math.sqrt(mid + off), 18), short = Math.max(1.7 * Math.sqrt(Math.max(mid - off, 1)), 14), ring = [];

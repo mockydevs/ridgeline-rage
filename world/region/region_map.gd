@@ -128,6 +128,7 @@ func _ready() -> void:
 	RoadsidePlaces.put_on(self)
 	Railway.put_on(self)
 	RoadParapets.put_on(self, _rivers.bridges)
+	Waterfalls.put_on(self, _rivers.falls)
 	WideRoad.put_on(self)
 	KerbIslands.put_on(self, _islands)
 	_rivers.name = "Rivers"

@@ -6,6 +6,7 @@ extends Node3D
 
 const STEP: float = 4.0 ## m between two points of a line
 const CHUNK: int = 32 ## points to one mesh
+const EDGE: float = 6.0 ## m down from one point to the next
 const FADE: float = 5.0 ## points over which it fades at its ends
 const SEEN_TO: float = 1500.0 ## m
 const WATER: Shader = preload("res://world/shore/river.gdshader")
@@ -14,6 +15,8 @@ const WATER: Shader = preload("res://world/shore/river.gdshader")
 var runs: Array = []
 ## Where roads with tarmac cross them (see RoadParapets).
 var bridges: Array = []
+## Where they fall over an edge (see Waterfalls).
+var falls: Array = []
 var _lines: Array = []
 var _meshes: Array = [] # [middle, arrays]
 
@@ -25,6 +28,7 @@ static func of(id: StringName) -> Rivers:
 		var told: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(path))
 		made._lines = told["rivers"]
 		made.bridges = told["bridges"]
+		made.falls = told.get("falls", [])
 	return made
 
 
@@ -96,7 +100,7 @@ static func _mesh(run: Array, from: int, to: int) -> Array:
 			uvs.append(Vector2(off, n * STEP))
 			colours.append(Color(clampf(fall * 8.0, 0.0, 1.0), [0.0, 0.7, 1.0, 0.7, 0.0][(vertices.size() - 1) % 5], 0.0, left))
 			ways.append_array([right.x, 0.0, right.y, 1.0])
-		if n < to:
+		if n < to and float(run[n][2]) - float(run[n + 1][2]) < EDGE: # over an edge the water falls free
 			var i: int = (n - from) * 5
 			for k: int in 4:
 				indices.append_array([i + k, i + k + 1, i + k + 5, i + k + 1, i + k + 6, i + k + 5])
