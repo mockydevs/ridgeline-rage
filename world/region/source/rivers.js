@@ -64,7 +64,8 @@ function flowing(ways, ground, inside, widest = 12) {
 // Where the water drops steeply it falls instead: over an edge where the steep stretch begins, into a gorge that it has cut back to there.
 // Changes the heights of the water. [{ at: [x, z] of the edge, way: [x, z] downstream, top, foot, wide, pool: [[x, z], …] below it }]
 const STEEP = 0.34, APART = 150; // m between two falls of one stretch
-function falling(rivers, least) {
+// "highest": m that one fall may drop; a longer steep stretch becomes a staircase of them.
+function falling(rivers, least, highest = Infinity) {
 	const found = [];
 	for (const river of rivers) {
 		const line = river.points, steep = line.map((p, n) => { const a = line[Math.max(n - 3, 0)], b = line[Math.min(n + 3, line.length - 1)]; return (a.y - b.y) / (6 * STEP) > STEEP; });
@@ -72,7 +73,7 @@ function falling(rivers, least) {
 			if (!steep[n]) continue;
 			let end = n;
 			while (end + 1 < line.length - 8 && (steep[end + 1] || steep[end + 2] || steep[end + 3])) end++;
-			const drop = line[n].y - line[end].y, parts = Math.max(1, Math.round((end - n) * STEP / APART));
+			const drop = line[n].y - line[end].y, parts = Math.max(1, Math.round((end - n) * STEP / APART), Math.ceil(drop / highest));
 			if (drop >= least) for (let k = 0; k < parts; k++) {
 				const from = n + Math.round((end - n) * k / parts), to = n + Math.round((end - n) * (k + 1) / parts), top = line[from].y, foot = line[to].y;
 				if (top - foot < least * 0.6) continue;

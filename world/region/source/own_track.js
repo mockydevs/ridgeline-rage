@@ -38,7 +38,7 @@ function easiest(from, to) {
 	return line;
 }
 
-const [cx, cz] = toCountry(...place.centre).map(Math.round), elements = [];
+const [cx, cz] = toCountry(...place.centre).map(Math.round), elements = [], drawn = [], far = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 for (const one of place.drawn.tracks) {
 	const route = one.line || one, road = one.road || 'unclassified';
 	let line = [];
@@ -46,6 +46,11 @@ for (const one of place.drawn.tracks) {
 	if (line.length < 4) { console.log('no way for a track'); continue; }
 	for (const p of line) used[Math.round((p[1] + HZ) / CELL) * W + Math.round((p[0] + HX) / CELL)] = 1;
 	for (let n = 0; n < 5; n++) line = line.map((p, i) => i && i < line.length - 1 ? [(line[i - 1][0] + 2 * p[0] + line[i + 1][0]) / 4, (line[i - 1][1] + 2 * p[1] + line[i + 1][1]) / 4] : p);
+	for (const end of [0, line.length - 1]) { // smoothed, the road it meets has moved off the squares: meet it where it is now
+		const nearest = drawn.flat().reduce((a, b) => far(b, line[end]) < far(a, line[end]) ? b : a, [Infinity, 0]);
+		if (far(nearest, line[end]) < CELL) line[end] = [...nearest];
+	}
+	drawn.push(line);
 	elements.push({ type: 'way', id: elements.length + 1, tags: { highway: road, surface: one.road && road !== 'unclassified' ? 'asphalt' : 'unpaved' }, geometry: line.map(p => { const [lat, lon] = toLatLon(cx + p[0], cz + p[1]); return { lat: +lat.toFixed(6), lon: +lon.toFixed(6) }; }) });
 	const ups = line.map(p => geo.elevation(p[0], p[1]) + place.zero);
 	console.log(`track of ${line.length} points, ${Math.min(...ups) | 0} to ${Math.max(...ups) | 0} m`);

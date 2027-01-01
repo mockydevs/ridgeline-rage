@@ -13,7 +13,7 @@ func test_its_heights() -> void:
 
 
 func test_where_it_stands() -> void:
-	for place: StringName in [&"amboseli", &"chyulu"]:
+	for place: StringName in [&"amboseli", &"chyulu", &"taita"]:
 		var info: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://world/places/%s/place.json" % place))
 		var at: Array = info["look"]["mountain"]["at"]
 		var degrees := Vector2(37.3556 - float(info["centre"][1]), -3.0674 - float(info["centre"][0]))
