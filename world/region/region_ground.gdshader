@@ -26,9 +26,18 @@ uniform float beach = -9000.0; // height of the sea, where there is one with a b
 #include "res://world/region/rock_and_leaves.gdshaderinc"
 
 varying vec3 at;
+varying vec3 lies; // which way the ground itself faces
 
 void vertex() {
 	at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	lies = NORMAL;
+}
+
+// How level it is, 1 on the flat. The rim that hangs from a square's edge is upright, yet no cliff: it
+// passes for the ground it hangs from.
+float level() {
+	float drawn = abs(normalize(cross(dFdx(at), dFdy(at))).y);
+	return drawn < 0.05 ? normalize(lies).y : drawn;
 }
 
 void fragment() {
@@ -51,11 +60,11 @@ void fragment() {
 		colour = mix(colour, straw, open * 0.92);
 	}
 	if (walls > 0.0) {
-		float face = 1.0 - abs(normalize(cross(dFdx(at), dFdy(at))).y);
+		float face = 1.0 - level();
 		colour = mix(colour, wall_colour(at, wall_rock.rgb, wall_rust.rgb, noise_texture), smoothstep(0.17, 0.32, face + (fine - 0.5) * 0.12));
 	}
 	if (alpine.x < 8999.0) {
-		colour = alpine_colour(colour, at, abs(normalize(cross(dFdx(at), dFdy(at))).y), alpine.xy, alpine.zw, scree_stone, noise_texture);
+		colour = alpine_colour(colour, at, level(), alpine.xy, alpine.zw, scree_stone, noise_texture);
 	}
 	if (beach > -8999.0) {
 		colour = beach_colour(colour, at, beach, noise_texture);

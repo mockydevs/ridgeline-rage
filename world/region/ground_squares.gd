@@ -15,6 +15,7 @@ const STEP: int = 16 ## m between the posts of a light mesh
 const TABLE: int = 32 ## squares across Terrain3D's grid
 const SKIRT: float = 12.0 ## m its rim hangs down at least, which closes the gaps to the finer ground
 const REACH: Array[int] = [48, 96, 150] ## m: where the ground is steep the rim hangs down by all that it falls or rises over this far
+const APRON: int = 64 ## m that the rim reaches out under the finer ground, which far off ends short of the square
 const PIXEL: int = 4 ## m per pixel of the colour picture
 
 ## The mean colours of RegionMap.TEXTURES, linear.
@@ -119,7 +120,10 @@ static func _arrays(posts: PackedFloat32Array, size: Vector2i, square: Vector2i)
 			var x: int = mini(corner.x + clampi(i - 1, 0, count - 1) * STEP, size.x - 1)
 			var z: int = mini(corner.y + clampi(j - 1, 0, count - 1) * STEP, size.y - 1)
 			var rim: bool = i == 0 or j == 0 or i == count + 1 or j == count + 1
-			vertices.append(Vector3(x - size.x * 0.5, posts[z * size.x + x] - (_rim(posts, size, x, z) if rim else 0.0), z - size.y * 0.5))
+			if rim:
+				vertices.append(_hem(posts, size, x, z, Vector2i(int(i == count + 1) - int(i == 0), int(j == count + 1) - int(j == 0))))
+			else:
+				vertices.append(Vector3(x - size.x * 0.5, posts[z * size.x + x], z - size.y * 0.5))
 			var west: float = posts[z * size.x + maxi(x - STEP / 2, 0)]
 			var east: float = posts[z * size.x + mini(x + STEP / 2, size.x - 1)]
 			var north: float = posts[maxi(z - STEP / 2, 0) * size.x + x]
@@ -136,6 +140,14 @@ static func _arrays(posts: PackedFloat32Array, size: Vector2i, square: Vector2i)
 	arrays[Mesh.ARRAY_NORMAL] = normals
 	arrays[Mesh.ARRAY_INDEX] = indices
 	return arrays
+
+
+## The end of the rim beside an edge post: out under the neighbour's ground, or hanging down where the place ends.
+static func _hem(posts: PackedFloat32Array, size: Vector2i, x: int, z: int, way: Vector2i) -> Vector3:
+	var out: Vector2i = Vector2i(x, z) + way * APRON
+	if out != out.clamp(Vector2i.ZERO, size - Vector2i.ONE):
+		return Vector3(x - size.x * 0.5, posts[z * size.x + x] - _rim(posts, size, x, z), z - size.y * 0.5)
+	return Vector3(out.x - size.x * 0.5, posts[out.y * size.x + out.x] - SKIRT, out.y - size.y * 0.5)
 
 
 ## How far the rim hangs down there. The finer ground of the neighbour ends a coarse step short of it.
