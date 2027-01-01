@@ -3,7 +3,7 @@ extends TestCase
 
 
 func test_the_water_falls_and_has_banks() -> void:
-	for id: StringName in [&"karura", &"kericho", &"salgaa"]:
+	for id: StringName in [&"karura", &"kericho", &"salgaa", &"garissa"]:
 		var map := RegionMap.new(id)
 		tree.root.add_child(map)
 		var rivers: Rivers = map.get_node("Rivers")
