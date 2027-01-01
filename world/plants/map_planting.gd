@@ -27,6 +27,7 @@ const RANGES: Array[Array] = [
 const STRIDE: int = 16
 
 const TREE_STEP: float = 9.0
+const MANGROVE_STEP: float = 3.6
 const LAVA: int = 147 ## what the bake writes for the edge of a flow of lava, which is bare but no road: 0.6 m
 const BUSH_STEP: float = 2.35
 const ROCK_STEP: float = 10.0
@@ -97,6 +98,7 @@ var _yards: Dictionary = {} ## what grows beside the houses, if anything: see _y
 var _homes: Dictionary = {} # cell -> Array of houses, each a line of map.json
 var _tarmac: Dictionary = {} # cell -> PackedVector3Array of the points of all roads: x, z and half the width
 var _rows: Dictionary = {} # cell -> PackedVector3Array of the places for trees along the streets, see beside()
+var _tidal: Dictionary = {} ## kind -> true: what grows with its feet in the tide
 var _dry_above: float = -INF ## m: nothing of the land grows lower than this, in the lake
 var _ponds: Dictionary = {} # cell -> Array of [level, ring]: nothing of the land grows in them either
 var _species: FastNoiseLite = FastNoiseLite.new()
@@ -165,6 +167,8 @@ func setup(data: Dictionary) -> void:
 		_solid.append(reach)
 		var board: Dictionary = info["billboard"]
 		_card.append(-1 if board.is_empty() else int(board["slot"]))
+	for kind: String in (_rules.get("mangroves", {}) as Dictionary).get("kinds", {}):
+		_tidal[_index[StringName(kind)]] = true
 	for line: Dictionary in data["lines"]:
 		_add_line(line["points"], line["half"])
 	for line: Dictionary in data["lines"]:
@@ -396,6 +400,7 @@ func tile(key: Vector3i) -> Dictionary:
 func big_tile(tile: Vector2i) -> Dictionary:
 	var out: _Tile = _Tile.new(self, Rect2(Vector2(tile * BIG_TILE), Vector2(BIG_TILE, BIG_TILE)))
 	_trees(out)
+	_mangroves(out)
 	_thicket(out)
 	_boulders(out)
 	if not _tea.is_empty():
@@ -412,6 +417,7 @@ func wood_tile(tile: Vector2i) -> Dictionary:
 	var out: _Tile = _Tile.new(self, Rect2(Vector2(tile * WOOD_TILE), Vector2(WOOD_TILE, WOOD_TILE)))
 	out.only_trees = true
 	_trees(out)
+	_mangroves(out)
 	if not _homes.is_empty():
 		_yard_plants(out)
 	return out.result()
@@ -459,7 +465,7 @@ class _Tile:
 
 	func add(kind: int, group: int, x: float, y: float, z: float, size: Vector2, yaw: float,
 			align: float, tint: Color) -> void:
-		if y < planting._dry_above or only_trees and (group != TREE or planting._card[kind] < 0):
+		if y < planting._dry_above and not planting._tidal.has(kind) or only_trees and (group != TREE or planting._card[kind] < 0):
 			return
 		if y > planting.none_above - 130.0 and y > planting.none_above - 130.0 * (0.5 + 0.5 * sin(x * 0.031) * sin(z * 0.027)):
 			return
@@ -747,6 +753,37 @@ func _trees(out: _Tile) -> void:
 			if not _solid_room(x, z, _solid[kind] * size) or clearance(x, z) < 2.2:
 				continue
 			out.add(kind, TREE, x, y - 0.03, z, Vector2(size, size), rng.randf() * TAU, 0.0, tint)
+
+
+## A belt of mangroves along a creek, closed, with bays left open. The rules' "mangroves": {kinds: with their shares,
+## heights: [lowest, highest] of the ground they stand on, in: [[x0, z0, x1, z1]] the shores that have them, share: of these}.
+func _mangroves(out: _Tile) -> void:
+	var rules: Dictionary = _rules.get("mangroves", {})
+	if rules.is_empty():
+		return
+	var rng: RandomNumberGenerator = out.rng
+	var heights: Array = rules["heights"]
+	for box: Array in rules["in"]:
+		var here: Rect2 = Rect2(box[0], box[1], box[2] - box[0], box[3] - box[1]).intersection(out.area)
+		if not here.has_area():
+			continue
+		for column: int in range(floori(here.position.x / MANGROVE_STEP), ceili(here.end.x / MANGROVE_STEP)):
+			for row: int in range(floori(here.position.y / MANGROVE_STEP), ceili(here.end.y / MANGROVE_STEP)):
+				out.seed_cell(column, row, 12)
+				var x: float = (column + rng.randf()) * MANGROVE_STEP
+				var z: float = (row + rng.randf()) * MANGROVE_STEP
+				var y: float = height_at(x, z)
+				if y < heights[0] or y > heights[1] or not here.has_point(Vector2(x, z)):
+					continue
+				if _patches.get_noise_2d(x * 0.12, z * 0.12 + 700.0) > (float(rules["share"]) - 0.5) * 0.9 or rng.randf() < 0.18:
+					continue
+				var kind: int = _index[_weighted(rules["kinds"], rng.randf())]
+				if clearance(x, z) < 4.0:
+					continue
+				var size: float = rng.randf_range(0.78, 1.15)
+				var light: float = rng.randf_range(0.88, 1.08)
+				out.add(kind, TREE, x, y - 0.03, z, Vector2(size, size * rng.randf_range(0.9, 1.1)), rng.randf() * TAU, 0.0,
+						Color(0.92 * light, 1.1 * light, 0.72 * light))
 
 
 ## The fields of the farms: rows of each one's crop, and what is planted along its edge.

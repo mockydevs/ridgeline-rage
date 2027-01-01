@@ -265,11 +265,13 @@
 		},
 		"trees": {
 			"escarpment": {
+				"baobab_a": 0.006, "baobab_b": 0.0072,
 				"acacia_b": 0.05,
 				"tree_lone": 0.04,
 				"euphorbia_a": 0.02
 			},
 			"floor": {
+				"baobab_a": 0.006, "baobab_b": 0.0072,
 				"acacia_a": 0.03,
 				"acacia_b": 0.035,
 				"acacia_c": 0.04,

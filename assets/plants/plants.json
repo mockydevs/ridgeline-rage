@@ -2205,11 +2205,11 @@
   {
    "kind": "baobab_a",
    "category": "tree",
-   "height": 12.352,
-   "radius": 7.704,
+   "height": 13.268,
+   "radius": 9.229,
    "triangles": [
-    6605,
-    2507,
+    5597,
+    2339,
     2
    ],
    "distances": [
@@ -2225,10 +2225,10 @@
    },
    "billboard": {
     "slot": 80,
-    "half": 7.704,
+    "half": 7.857,
     "low": -0.3,
-    "high": 13.023,
-    "radius": 7.704,
+    "high": 13.764,
+    "radius": 9.229,
     "soil": 0.0,
     "shrink": [
      0.0,
@@ -2239,11 +2239,11 @@
   {
    "kind": "baobab_b",
    "category": "tree",
-   "height": 10.073,
-   "radius": 6.895,
+   "height": 10.189,
+   "radius": 5.926,
    "triangles": [
-    5745,
-    2172,
+    4881,
+    2028,
     2
    ],
    "distances": [
@@ -2259,10 +2259,10 @@
    },
    "billboard": {
     "slot": 81,
-    "half": 4.813,
+    "half": 5.338,
     "low": -0.3,
-    "high": 9.892,
-    "radius": 6.895,
+    "high": 10.295,
+    "radius": 5.926,
     "soil": 0.0,
     "shrink": [
      0.0,
@@ -2299,6 +2299,74 @@
     "shrink": [
      480.0,
      600.0
+    ]
+   }
+  },
+  {
+   "kind": "mangrove_a",
+   "category": "tree",
+   "height": 6.609,
+   "radius": 3.532,
+   "triangles": [
+    2844,
+    714,
+    2
+   ],
+   "distances": [
+    45.0,
+    130.0,
+    900.0
+   ],
+   "density": 6.0,
+   "collision": {
+    "type": "cylinder",
+    "radius": 0.2,
+    "height": 3.97
+   },
+   "billboard": {
+    "slot": 83,
+    "half": 3.532,
+    "low": -0.3,
+    "high": 6.368,
+    "radius": 3.532,
+    "soil": 0.0,
+    "shrink": [
+     0.0,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "mangrove_b",
+   "category": "tree",
+   "height": 4.365,
+   "radius": 2.734,
+   "triangles": [
+    2024,
+    512,
+    2
+   ],
+   "distances": [
+    45.0,
+    130.0,
+    900.0
+   ],
+   "density": 6.0,
+   "collision": {
+    "type": "cylinder",
+    "radius": 0.14,
+    "height": 2.62
+   },
+   "billboard": {
+    "slot": 84,
+    "half": 2.647,
+    "low": -0.3,
+    "high": 4.342,
+    "radius": 2.734,
+    "soil": 0.0,
+    "shrink": [
+     0.0,
+     0.0
     ]
    }
   },

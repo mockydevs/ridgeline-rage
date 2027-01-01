@@ -1228,8 +1228,40 @@ def baobab(p, height, girth, limbs):
                 way = norm(aside + p.around() * 0.9 + UP * 0.35)
                 twig = at + way * height * p.u(0.045, 0.085)
                 p.tube([at, lerp(at, twig, 0.5) + UP * 0.05, twig], thin * 0.24, 0.012, 3, DEAD, height, (0.3, 0.6), k + n + m, cap=False)
-                clump(p, twig, height * p.u(0.036, 0.055), 11, 0.72, C_BROADLEAF, crown, height, k * 1.3 + n * 2.1 + m)
+                clump(p, twig, height * p.u(0.036, 0.055), 9, 0.66, C_WILD_OLIVE, crown, height, k * 1.3 + n * 2.1 + m)
     p.flush_cards(keep=3, grow=1.6)
+
+
+def mangrove(p, height, radius, roots, clumps):
+    """Red mangrove of a creek: a short trunk held up on a cage of arching stilt roots, some let down from the
+    boughs, and a low, broad, glossy crown that begins just over the tide."""
+    stand = height * 0.27
+    turn = p.u(0, 6.28)
+    fork = v(p.u(-0.25, 0.25), height * 0.5, p.u(-0.25, 0.25))
+    p.tube([v(0, stand * 0.5, 0), v(0, stand, 0), fork], 0.03 * height, 0.02 * height, 6, SHRUB_BARK, height, repeats=2, cap=False)
+    for k in range(roots if p.lod == 0 else roots // 2 + 1):
+        out = rotate(v(1, 0, 0), UP, k * 2.39996 + turn)
+        high, reach = stand * p.u(0.55, 1.5), radius * p.u(0.28, 0.72)
+        top = v(0, high, 0) + out * 0.03
+        foot = rotate(out, UP, p.u(-0.3, 0.3)) * reach - UP * 0.9
+        line = bezier(top, top + out * reach * 0.5 + UP * 0.12, foot + UP * (high + 0.5), foot, 7 if p.lod == 0 else 4)
+        p.tube(line, 0.036, 0.028, 5 if p.lod == 0 else 3, SHRUB_BARK, height, repeats=1, cap=False)
+        if k % 3 == 0 and p.lod == 0:  # one root stands on another
+            at = path_at(line, 0.5)[0]
+            aside = rotate(out, UP, 1.1) * reach * 0.35
+            p.tube(bezier(at, at + aside * 0.6, at + aside + UP * 0.05, v(at[0], -0.9, at[2]) + aside, 5), 0.026, 0.02, 4, SHRUB_BARK, height, cap=False)
+    crown = v(0, height * 0.62, 0)
+    for i in range(clumps):
+        y = 1.0 - 1.75 * (i + 0.5) / clumps
+        ring = math.sqrt(max(1.0 - y * y, 0.0))
+        out = rotate(v(1, 0, 0), UP, i * 2.39996 + turn)
+        lump = radius * p.u(0.34, 0.48)
+        centre = crown + (out * ring * (radius - lump * 0.5) + UP * y * height * 0.27) * p.u(0.85, 1.12)
+        clump(p, centre, lump, 42, 0.62, C_WILD_OLIVE, crown, height, i * 1.3)
+        if i % 2 == 0:
+            limb = bezier(fork, lerp(fork, centre, 0.3) + UP * height * 0.04, lerp(fork, centre, 0.7), centre, 4)
+            p.tube(limb, 0.014 * height, 0.01, 4, SHRUB_BARK, height, (0.0, 0.3), i, cap=False)
+    p.flush_cards(keep=3, grow=1.65)
 
 
 # ------------------------------------------------------------------ catalogue
@@ -1310,6 +1342,9 @@ PLANTS = {
     "baobab_b": (baobab, (10.5, 1.15, 6), "tree", 0.0, 1.15, 0.03),
     # The great wheat fields of Narok.
     "wheat": (wheat, (0.85,), "crop", 0.8, 0.0, 26.0),
+    # The creeks of the coast.
+    "mangrove_a": (mangrove, (6.0, 2.9, 15, 14), "tree", 0.0, 0.2, 6.0),
+    "mangrove_b": (mangrove, (3.7, 2.1, 12, 9), "tree", 0.0, 0.14, 6.0),
 }
 
 
