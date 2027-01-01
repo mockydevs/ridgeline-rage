@@ -53,6 +53,7 @@ var id: StringName
 var _place: Dictionary = {}
 var _info: Dictionary = {}
 var _size: Vector2i = Vector2i.ZERO ## posts from west to east and from north to south
+var _rivers: Rivers
 var _islands: Array = [] ## see KerbIslands.plan; there once the planting is
 var _half: Vector2 = Vector2.ZERO ## post (i, j) sits at (i, j) - _half metres
 var _heights: PackedFloat32Array = [] ## row-major
@@ -108,7 +109,7 @@ func _ready() -> void:
 	_work.tint = null
 	_build_ponds()
 	if DisplayServer.get_name() != "headless":
-		PondReeds.put_on(self, float(_place.get("pond_reeds", 0.55)))
+		PondReeds.put_on(self, float(_place.get("pond_reeds", 0.55)), _rivers.shores())
 	build_sky(self, _place["look"])
 	if _info.has("houses"):
 		var houses := RegionHouses.new()
@@ -119,6 +120,8 @@ func _ready() -> void:
 	RoadParapets.put_on(self)
 	WideRoad.put_on(self)
 	KerbIslands.put_on(self, _islands)
+	_rivers.name = "Rivers"
+	add_child(_rivers)
 	RoadDecks.put_on(self)
 	FootBridges.put_on(self)
 	SteamVents.put_on(self, _place.get("vents", []), ground())
@@ -207,8 +210,11 @@ func _plan_plants() -> Workers.Job:
 	var ways: Array = roads()
 	var height: Callable = ground()
 	var islands: Array = _islands
+	var rivers: Rivers = Rivers.of(id)
+	_rivers = rivers
 	return Workers.begin(func() -> MapPlanting:
 		islands.append_array(KerbIslands.plan(ways, height))
+		rivers.plan(height)
 		if (about["rules"] as Dictionary).has("yards"):
 			var beside := PackedVector3Array()
 			var rows := PackedVector3Array()
@@ -223,6 +229,7 @@ func _plan_plants() -> Workers.Job:
 		var planting := MapPlanting.new()
 		planting.setup(about)
 		planting.clearings.append_array(KerbIslands.bare(islands))
+		rivers.keep_plants_out(planting)
 		return planting)
 
 

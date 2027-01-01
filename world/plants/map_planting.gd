@@ -172,6 +172,12 @@ func setup(data: Dictionary) -> void:
 
 func _add_pond(level: float, shore: PackedVector2Array) -> void:
 	for ring: PackedVector2Array in Geometry2D.offset_polygon(shore, 3.0): # as far as its water is drawn
+		add_water(level, ring)
+
+
+## Water inside this ring, so high: nothing of the land grows in it.
+func add_water(level: float, ring: PackedVector2Array) -> void:
+	if not ring.is_empty():
 		var box := Rect2(ring[0], Vector2.ZERO)
 		for at: Vector2 in ring:
 			box = box.expand(at)

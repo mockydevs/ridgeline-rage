@@ -71,10 +71,24 @@ const bench = (h, y, d, half, cut, fill) => d <= half ? y : h > y ? Math.min(h, 
 
 // --- streams, dry for most of the year: a soft bed, which the 2 m grid can hold ---
 const streams = geo.ways.filter(w => w.water).map(w => ({ points: resample(w.points, 4).map(p => ({ x: p[0], z: p[1] })) }));
-const beds = corridor(streams, 9);
-for (const i of beds.touched) {
+const beds = corridor(streams, 9), dug = geo.ways.some(w => w.water === 'river' && !w.dry) ? corridor(geo.ways.filter(w => w.water && (w.water !== 'river' || w.dry)).map(w => ({ points: resample(w.points, 4).map(p => ({ x: p[0], z: p[1] })) })), 9) : beds;
+for (const i of dug.touched) {
 	const x = i % W, z = (i / W) | 0, j = (z >> 1) * (W / 2) + (x >> 1);
-	if (!(x & 1) && !(z & 1)) base[j] = Math.round((base[j] - place.ground.stream * (1 - smooth(1, 8, beds.dist[i]))) / COARSE_STEP) * COARSE_STEP;
+	if (!(x & 1) && !(z & 1)) base[j] = Math.round((base[j] - place.ground.stream * (1 - smooth(1, 8, dug.dist[i]))) / COARSE_STEP) * COARSE_STEP;
+}
+// --- rivers: cut so that the water in them always falls; what crosses them does so as if they were not there ---
+const { flowing, bedded, REACH } = require('./rivers.js');
+const rivers = flowing(geo.ways, (x, z) => base[(row(z) >> 1) * (W / 2) + (col(x) >> 1)], (x, z) => Math.abs(x) < HX - 6 && Math.abs(z) < HZ - 6);
+const uncut = rivers.length ? base.slice() : null;
+if (rivers.length) {
+	const near = corridor(rivers, REACH);
+	for (const i of near.touched) {
+		const x = i % W, z = (i / W) | 0, j = (z >> 1) * (W / 2) + (x >> 1);
+		if (x & 1 || z & 1) continue;
+		const { line, a, b, t } = near.at(i);
+		base[j] = Math.round(bedded(base[j], lerp(a.y, b.y, t), near.dist[i], line.wide) / COARSE_STEP) * COARSE_STEP;
+	}
+	log(`${rivers.length} rivers, ${(rivers.reduce((s, r) => s + r.points.length, 0) * 4 / 1000).toFixed(1)} km`);
 }
 // --- dams: a hollow with a bank all round it, so that the water stands level ---
 const ponds = geo.ways.filter(w => w.pond && (place.ground.ponds || 0) > 0 && w.points.every(p => inside(p[0], p[1]))).map(w => ({ points: resample([...w.points], 3).map(p => ({ x: p[0], z: p[1] })) }));
@@ -138,6 +152,7 @@ for (const pond of ponds) {
 	}
 }
 const plain = doubled(base, W / 2, D / 2), height = plain.slice();
+const crossed = uncut ? doubled(uncut, W / 2, D / 2) : plain; // what the roads lie on: over a river they go on a bank
 
 // --- what the ground is made of ---
 const HARD = 0, MURRAM = 1, GRAVEL = 2, GRASS = 3, ROCK = 4, TARMAC = 5, DUST = 6, LEDGE = 7;
@@ -289,7 +304,7 @@ for (const w of geo.ways.filter(w => w.road === 'trunk' && w.one)) for (const fi
 const roads = geo.ways.filter(w => ROADS[w.road]).map(w => {
 	const spec = ROADS[w.road], raw = resample(w.points, 3);
 	// Through a lake it runs on a causeway.
-	const dry = p => ponds.reduce((h, l) => l.lake && wetAt(l, p[0], p[1]) ? Math.max(h, l.level + CAUSEWAY) : h, sample(plain, p[0], p[1]));
+	const dry = p => ponds.reduce((h, l) => l.lake && wetAt(l, p[0], p[1]) ? Math.max(h, l.level + CAUSEWAY) : h, sample(crossed, p[0], p[1]));
 	const y = blur(raw.map(dry), 6), up = raised(w, raw, y);
 	return { spec, one: w.one, points: raw.map((p, i) => ({ x: p[0], z: p[1], y: y[i], ...(up && up[i] ? { [up[i]]: true } : {}), bank: BESIDE && !spec.paint && ponds.some(l => l.lake && wetAt(l, p[0], p[1])) ? BESIDE : 0 })) };
 }).filter(r => r.points.some(p => inside(p.x, p.z)));
@@ -651,9 +666,10 @@ fs.writeFileSync(path.join(OUT, 'map.json'), JSON.stringify({
 	roads: whole, buildings: houses.length ? [] : geo.ways.filter(w => w.building).map(middle).filter(p => inside(p[0], p[1])),
 	...(houses.length ? { houses } : {}),
 }) + '\n');
+if (rivers.length) fs.writeFileSync(path.join(OUT, 'rivers.json'), JSON.stringify(rivers.map(r => ({ wide: r.wide, points: r.points.map(p => [r2(p.x), r2(p.y), r2(p.z)]) }))) + '\n');
 run(pictures);
 let total = 0;
-for (const name of fs.readdirSync(OUT).filter(n => /^(map\.json|.*\.bin)$/.test(n))) {
+for (const name of fs.readdirSync(OUT).filter(n => /^(map\.json|rivers\.json|.*\.bin)$/.test(n))) {
 	const { size: bytes } = fs.statSync(path.join(OUT, name));
 	total += bytes;
 	log(`${name} ${(bytes / 1e6).toFixed(2)} MB`);

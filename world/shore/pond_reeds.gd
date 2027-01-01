@@ -1,6 +1,6 @@
 class_name PondReeds
 extends Node3D
-## Papyrus in the shallows of the small ponds and dams of a place, in some stretches of the shore and not in others.
+## Papyrus in the shallows of the small ponds, dams and rivers of a place, in some stretches of the shore and not in others.
 ## Along a lake ShoreLife grows it.
 
 const CHUNK: float = 48.0 ## m, one MultiMesh
@@ -11,8 +11,9 @@ const BARE: Array[StringName] = [&"tarmac", &"dry_murram", &"gravel"] ## roads a
 
 
 ## share: of the shore that has any, 0 to 1. Null where there is none.
-static func put_on(region: RegionMap, share: float) -> PondReeds:
+static func put_on(region: RegionMap, share: float, rivers: Array[Dictionary] = []) -> PondReeds:
 	var ponds: Array[Dictionary] = region.ponds().filter(func(pond: Dictionary) -> bool: return not pond["lake"])
+	ponds.append_array(rivers)
 	if ponds.is_empty() or share <= 0.0:
 		return null
 	var made := PondReeds.new()
@@ -37,7 +38,10 @@ static func plan(region: RegionMap, ponds: Array[Dictionary], share: float) -> D
 		var left: int = MOST
 		var first: int = random.randi() % ring.size() # a big one is not full before the last side has any
 		for step: int in ring.size():
-			var a: Vector2 = ring[(first + step * 7) % ring.size()] if ring.size() % 7 != 0 else ring[(first + step) % ring.size()]
+			var spot: int = (first + step * 7) % ring.size() if ring.size() % 7 != 0 else (first + step) % ring.size()
+			var a: Vector2 = ring[spot]
+			if ponds[n].has("levels"):
+				level = ponds[n]["levels"][spot] # a river falls
 			if absf(a.x) > edge.x or absf(a.y) > edge.y or left <= 0:
 				continue
 			var thick: float = noise.get_noise_2d(a.x, a.y) * 1.3 + 0.5 - (1.0 - share)
