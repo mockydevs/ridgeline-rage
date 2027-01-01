@@ -37,24 +37,24 @@
    "flight": true,
    "frames": 52,
    "seconds": 0.43333333333333335,
-   "slide_given": 0.111,
+   "slide_given": 0.084,
    "speed": 10.5,
    "stance": {
     "LF": [
      0.39,
-     0.21
+     0.185
     ],
     "LH": [
      0.0,
-     0.21
+     0.185
     ],
     "RF": [
      0.53,
-     0.21
+     0.185
     ],
     "RH": [
      0.11,
-     0.21
+     0.185
     ]
    },
    "stride": 4.55
@@ -214,7 +214,7 @@
   "uvlayout.py": "ded911aa8a9d2d32f928522cce7ccd9e",
   "wildebeest.py": "99b0ef091c5e132f9b22466c5501ca36",
   "wildebeest_coat.py": "0df996663c7a89dde13adbb6a9bacd58",
-  "wildebeest_motion.py": "da0c6e738f1b5c4f71300f5c4edefd81",
+  "wildebeest_motion.py": "0a422d447278c2feb5a9c4c4118cb30d",
   "zebra.py": "0e4e9193f1ff16f0d2b61304a553f62f",
   "zebra_motion.py": "6668b6292f93d380ed24c39fba395677"
  },

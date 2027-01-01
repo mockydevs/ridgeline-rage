@@ -4,7 +4,7 @@ import wildebeest  # noqa: F401  before the zebra's motion, which reads the meas
 import zebra_motion as z
 
 GAITS = z.GAITS
-GAITS["gallop"] = dict(GAITS["gallop"], speed=10.5)
+GAITS["gallop"] = dict(GAITS["gallop"], speed=10.5, duty=0.185)
 FLIGHT, MOST_UP = z.FLIGHT, z.MOST_UP
 stance = z.stance
 
@@ -14,7 +14,7 @@ def gait(name, t):
     body["neck1"] *= 0.45
     body["head"] *= 0.5
     if name == "gallop":  # the rocking-horse canter it is known for
-        body["pitch"] *= 1.25
+        body["pitch"] *= 1.1
         body["tail_lift"] = 0.55 + 0.25 * z.wave(t, 1, 0.5)
     return body, feet
 
