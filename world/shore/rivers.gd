@@ -76,7 +76,7 @@ func depth(at: Vector2, ground: float) -> float:
 	for run: Array in runs:
 		for n: int in run.size():
 			var off: Vector2 = at - run[n][0]
-			if off.length_squared() < 200.0 and absf(off.cross(run[n][1])) < STEP and off.dot(run[n][1]) > -run[n][3] and off.dot(run[n][1]) < run[n][4]:
+			if off.length_squared() < 400.0 and absf(off.cross(run[n][1])) < STEP and off.dot(run[n][1]) > -run[n][3] and off.dot(run[n][1]) < run[n][4]:
 				return maxf(float(run[n][2]) - ground, 0.0)
 	return 0.0
 

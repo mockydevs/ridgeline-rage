@@ -1148,6 +1148,37 @@ def bamboo(p, height):
     p.flush_cards(keep=3, grow=1.75)
 
 
+def doum(p, height):
+    """Doum palm, the one palm that forks, and forks again: a round head of stiff fans on every arm, old ones hanging."""
+    tips = [(v(0, -0.2, 0), norm(v(0.06, 1, 0.03)), height * 0.42, 0.2)]
+    heads = []
+    for level in range(3):
+        grown = []
+        for base, way, long, thick in tips:
+            stem = bent(base, way, long, UP, 5, 0.03, p.r)
+            p.tube(stem, thick, thick * 0.84, 9 - 2 * level, SHRUB_BARK, height, (0.05 * level, 0.05 * (level + 1)), level, repeats=2,
+                   v_scale=0.6, swell=1.3 if level == 0 else 1.0, cap=False)
+            if level == 2:
+                heads.append(stem[-1])
+                continue
+            out = p.around() if level == 0 else norm(v(way[2], 0, -way[0]) + p.around() * 0.3)
+            for side in (-1, 1):
+                grown.append((stem[-1], norm(UP * 1.25 + out * side + v(way[0], 0, way[2])), height * (0.3 if level == 0 else 0.22) * p.u(0.85, 1.1), thick * 0.78))
+        tips = grown
+    for h, crown in enumerate(heads):
+        count = 21
+        for n in range(count):
+            age = n / count
+            angle = n * 2.39996 + h
+            heading = v(math.cos(angle), 0, math.sin(angle))
+            rise = lerp(-1.0, 1.3, age)
+            stalk = norm(heading * math.cos(rise) + UP * math.sin(rise))
+            tip = crown + stalk * p.u(0.55, 0.75)
+            p.tube([crown, tip], 0.016, 0.01, 3, SUCCULENT, height, (0.3, 0.6), h + n, cap=False)
+            frond(p, tip - stalk * 0.12, heading, p.u(0.8, 1.0), p.u(1.15, 1.4), rise, 0.5, C_PALM,
+                  (trunk_weight(height, height), 0.7, 0.6), h + n * 0.3, segments=3, fold=0.3)
+
+
 # ------------------------------------------------------------------ catalogue
 
 # name: (grower, arguments, category, bend, collision radius, density per 100 m2)
@@ -1220,6 +1251,7 @@ PLANTS = {
     "lobelia_b": (lobelia, (1.25, False), "shrub", 0.1, 0.0, 3.0),
     "lobelia_c": (lobelia, (0.0, False), "shrub", 0.1, 0.0, 3.0),
     "bamboo": (bamboo, (9.5,), "tree", 0.0, 0.5, 6.0),
+    "palm_doum": (doum, (10.0,), "tree", 0.0, 0.24, 0.3),
 }
 
 

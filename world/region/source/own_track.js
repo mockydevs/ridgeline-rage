@@ -1,7 +1,7 @@
 // Tracks for a place without map data, from its heights alone: the easiest way between the points that place.json names
 // under "drawn": {tracks}, each a list of [x, z]. Writes the file that the place reads as its "osm".
 // "woods" under it: {above, hollow, most}: clumps of forest in the hollows of the high ground, craters for the most part.
-// "streams" under it: {least: km2 that a river drains, short: m, wide: m more for every km2}: where the water runs together.
+// "streams" under it: {least: km2 that a river drains, short: m, wide: m more for every km2, widest, feeds}: where the water runs together.
 // "tarns" under it: {most}: small lakes in the hollows that have no way out.
 //   node world/region/source/own_track.js <place> <folder with the source data>
 'use strict';
@@ -69,9 +69,9 @@ if (woods) {
 }
 const tarns = place.drawn.tarns, streams = place.drawn.streams;
 if (tarns || streams) {
-	// The land filled until all water could run off: what is then deeper than before is a hollow without a way out.
+	// Where a river comes in, none goes out. The land filled until all water could run off: what is then deeper than before is a hollow without a way out.
 	const down = new Int32Array(W * D).fill(-1), order = [], full = new Float32Array(W * D).fill(Infinity), shelves = [], low = high.reduce((a, b) => Math.min(a, b)), put = (i, h) => { full[i] = h; (shelves[((h - low) * 2) | 0] ??= []).push(i); };
-	for (let i = 0; i < W * D; i++) { const x = i % W, z = (i / W) | 0; if (!x || !z || x === W - 1 || z === D - 1) put(i, high[i]); }
+	for (let i = 0; i < W * D; i++) { const x = i % W, z = (i / W) | 0; if ((!x || !z || x === W - 1 || z === D - 1) && !((streams || {}).feeds || []).some(f => Math.hypot(x * CELL - HX - f[0], z * CELL - HZ - f[1]) < 2500)) put(i, high[i]); }
 	for (let n = 0; n < shelves.length; n++) while (shelves[n] && shelves[n].length) {
 		const i = shelves[n].pop(), x = i % W, z = (i / W) | 0;
 		order.push(i);
@@ -80,6 +80,12 @@ if (tarns || streams) {
 	if (streams) {
 		// What runs off every spot goes to the spot it was filled from. Where enough has come together there is a river.
 		const flow = new Float32Array(W * D).fill(CELL * CELL / 1e6), fed = new Uint8Array(W * D), gone = new Uint8Array(W * D);
+		// "feeds": [[x, z, km2]]: rivers that come in from beyond, at the lowest spot round about.
+		for (const [x, z, km2] of streams.feeds || []) {
+			let best = -1;
+			for (let a = -40; a <= 40; a++) for (let b = 0; b <= 1; b++) { const j = (Math.round((z + HZ) / CELL) + a) * W + Math.round((x + HX) / CELL) + b; if (down[j] >= 0 && (best < 0 || high[j] < high[best])) best = j; }
+			flow[best] += km2;
+		}
 		for (let n = order.length - 1; n >= 0; n--) if (down[order[n]] >= 0) flow[down[order[n]]] += flow[order[n]];
 		for (let i = 0; i < W * D; i++) if (flow[i] >= streams.least && down[i] >= 0) fed[down[i]] = 1;
 		const heads = order.filter(i => flow[i] >= streams.least && !fed[i]), long = i => { let n = 0; for (; i >= 0; i = down[i]) n++; return n; };
@@ -88,7 +94,7 @@ if (tarns || streams) {
 			for (; i >= 0; i = down[i]) { line.push([(i % W) * CELL - HX, ((i / W) | 0) * CELL - HZ]); wide = Math.max(wide, flow[i]); if (gone[i]) break; gone[i] = 1; }
 			if (line.length * CELL < (streams.short ?? 500)) continue;
 			for (let n = 0; n < 4; n++) line = line.map((p, k) => k && k < line.length - 1 ? [(line[k - 1][0] + 2 * p[0] + line[k + 1][0]) / 4, (line[k - 1][1] + 2 * p[1] + line[k + 1][1]) / 4] : p);
-			elements.push({ type: 'way', id: elements.length + 1, tags: { waterway: 'river', width: String(Math.min(5 + wide * (streams.wide ?? 0.25), 12).toFixed(1)) }, geometry: line.map(p => { const [lat, lon] = toLatLon(cx + p[0], cz + p[1]); return { lat: +lat.toFixed(6), lon: +lon.toFixed(6) }; }) });
+			elements.push({ type: 'way', id: elements.length + 1, tags: { waterway: 'river', width: String(Math.min(5 + wide * (streams.wide ?? 0.25), streams.widest ?? 12).toFixed(1)) }, geometry: line.map(p => { const [lat, lon] = toLatLon(cx + p[0], cz + p[1]); return { lat: +lat.toFixed(6), lon: +lon.toFixed(6) }; }) });
 			console.log(`river of ${line.length * CELL} m, ${wide.toFixed(1)} km2, from ${line[0].map(Math.round)} to ${line[line.length - 1].map(Math.round)}`);
 		}
 	}

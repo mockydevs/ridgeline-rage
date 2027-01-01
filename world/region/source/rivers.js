@@ -27,13 +27,13 @@ function joined(lines) {
 }
 
 // [{ wide, points: [{ x, z, y }] }]: y is how high the water stands. ground(x, z), inside(x, z).
-function flowing(ways, ground, inside) {
+function flowing(ways, ground, inside, widest = 12) {
 	const rivers = [];
 	for (const { wide, points } of joined(ways.filter(w => w.water === 'river' && !w.dry && w.points.length > 1).map(w => ({ wide: w.wide, points: [...w.points] })))) {
 		let part = [];
 		for (const p of [...resample(points, STEP), null]) {
 			if (p && inside(p[0], p[1])) { part.push(p); continue; }
-			if (part.length * STEP > LEAST) rivers.push({ wide: wide ? Math.min(Math.max(wide, 5), 12) : WIDE, points: part });
+			if (part.length * STEP > LEAST) rivers.push({ wide: wide ? Math.min(Math.max(wide, 5), widest) : WIDE, points: part });
 			part = [];
 		}
 	}
@@ -42,7 +42,7 @@ function flowing(ways, ground, inside) {
 		const low = line.map((p, n) => {
 			const a = line[Math.max(n - 2, 0)], b = line[Math.min(n + 2, line.length - 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
 			let least = Infinity;
-			for (let off = -BESIDE; off <= BESIDE; off += 2) {
+			for (let off = -Math.max(BESIDE, river.wide * 0.8); off <= Math.max(BESIDE, river.wide * 0.8); off += 2) {
 				const x = p[0] - (b[1] - a[1]) / l * off, z = p[1] + (b[0] - a[0]) / l * off;
 				if (inside(x, z)) least = Math.min(least, ground(x, z));
 			}
