@@ -43,6 +43,22 @@ function clearEnds(roads, half) {
 	return count;
 }
 
+// The two carriageways of a highway without room between them: a side road that ends at one of them has
+// to end between both, where it joins both, or those who turn into it only get away from the town.
+const BESIDE = 7.4; // m between the carriageways, below twice REACH
+function between(roads) {
+	const halves = roads.filter(r => r.kind === 'trunk' && r.one && r.points.length > 20);
+	const nearest = (r, p) => r.points.reduce((a, q) => { const d = Math.hypot(q[0] - p[0], q[1] - p[1]); return d < a.d ? { d, q } : a; }, { d: Infinity });
+	let count = 0;
+	for (const road of roads) if (DRIVEN.includes(road.kind) && road.kind !== 'trunk') for (const at of [0, road.points.length - 1]) {
+		const p = road.points[at], [a, b] = halves.map(r => nearest(r, p)).filter(n => n.d < BESIDE).sort((m, n) => m.d - n.d);
+		if (!a || !b || a.d > REACH || Math.hypot(a.q[0] - b.q[0], a.q[1] - b.q[1]) > BESIDE || b.d < REACH - 0.5) continue;
+		road.points[at] = [(a.q[0] + b.q[0]) / 2, (a.q[1] + b.q[1]) / 2].map(v => Math.round(v * 100) / 100);
+		count++;
+	}
+	return count;
+}
+
 // Ends of side roads that lie a few steps apart become one crossing: two so close have no room for a
 // car between them, and the traffic would find no way through.
 const APART = 8, LONG = 25; // m between the ends; m of road that may be bent to it
@@ -101,4 +117,4 @@ function oneWays(roads, hx, hz) {
 	return count;
 }
 
-module.exports = { settle, clearEnds, gather, alleys, oneWays };
+module.exports = { settle, clearEnds, gather, alleys, oneWays, between };

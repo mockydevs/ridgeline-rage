@@ -728,10 +728,10 @@ for (const [x, z] of place.tracks || []) {
 // "traffic": 0 says that nobody else drives here, so that every lane is a track.
 if (place.traffic === 0) for (const r of whole) if (r.kind === 'unclassified' || r.kind === 'service') r.kind = 'track';
 if (place.traffic) {
-	const { settle, clearEnds, gather } = require('./lonely.js');
-	log(`${gather(whole)} ends of roads drawn together, ${clearEnds(whole, Math.min(HX, HZ))} side roads end short of a highway at the edge, ${settle(whole)} without a join are tracks`);
+	const { settle, clearEnds, gather, between } = require('./lonely.js');
+	log(`${gather(whole)} ends of roads drawn together, ${between(whole)} put between two carriageways, ${clearEnds(whole, Math.min(HX, HZ))} side roads end short of a highway at the edge, ${settle(whole)} without a join are tracks`);
 	// "tracks": first points of roads that traffic finds no way through, in a knot of junctions.
-	for (const [x, z] of place.tracks || []) for (const r of whole) if (r.kind !== 'trunk' && Math.hypot(r.points[0][0] - x, r.points[0][1] - z) < 3) r.kind = 'track';
+	for (const [x, z] of place.tracks || []) for (const r of whole) if ((r.kind !== 'trunk' || r.one && r.points.length < 12) && Math.hypot(r.points[0][0] - x, r.points[0][1] - z) < 3) r.kind = 'track';
 }
 log(`${require('./lonely.js').oneWays(whole, HX, HZ)} carriageways that lead nowhere go both ways`);
 if (place.gravel) for (const r of whole) if (r.kind === 'trunk') r.kind = 'unclassified'; // what the traffic calls it
