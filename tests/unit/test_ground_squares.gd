@@ -45,3 +45,17 @@ func test_the_rim_hangs_as_deep_as_the_ground_is_steep() -> void:
 			posts[z * size.x + x] = 0.0 if z < 512 else x * 1.0 # flat to the north, a slope of one in one to the south
 	check_near(GroundSquares._rim(posts, size, 500, 100), GroundSquares.SKIRT, 0.01, "on the flat")
 	check_near(GroundSquares._rim(posts, size, 500, 900), GroundSquares.SKIRT + GroundSquares.REACH[-1], 0.01, "on the slope")
+
+
+func test_the_rim_reaches_out_under_the_neighbour() -> void:
+	var size := Vector2i(1024, 1024)
+	var posts: PackedFloat32Array = []
+	posts.resize(size.x * size.y)
+	for z: int in size.y:
+		for x: int in size.x:
+			posts[z * size.x + x] = x * 0.5
+	var out: Vector3 = GroundSquares._hem(posts, size, 500, 300, Vector2i.RIGHT)
+	check(out.is_equal_approx(Vector3(500 + GroundSquares.APRON - 512, (500 + GroundSquares.APRON) * 0.5 - GroundSquares.SKIRT, 300 - 512)), "under the neighbour's ground: %s" % out)
+	var last: Vector3 = GroundSquares._hem(posts, size, 1023, 300, Vector2i.RIGHT)
+	check_near(last.x, 511.0, 0.01, "where the place ends it goes no further")
+	check(last.y < 511.5 - GroundSquares.SKIRT, "but hangs down")
