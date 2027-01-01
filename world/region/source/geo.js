@@ -62,7 +62,7 @@ function read(folder, place, heightsOnly) {
 		// Only what the bake uses is kept: no name ever gets past this line.
 		.map(e => ({
 			// "highway" of a place: the number of the road that is its highway, where that is not a trunk road.
-			road: place.highway && e.tags.ref === place.highway ? 'trunk' : e.tags.highway, rail: e.tags.railway, water: e.tags.waterway, pond: e.tags.natural === 'water', wood: e.tags.natural === 'wood' || e.tags.landuse === 'forest', building: !!e.tags.building, surface: e.tags.surface, one: e.tags.oneway === 'yes' || ['roundabout', 'circular'].includes(e.tags.junction),
+			road: place.highway && e.tags.ref === place.highway ? 'trunk' : e.tags.highway, rail: e.tags.railway, water: e.tags.waterway, dry: e.tags.intermittent === 'yes', wide: parseFloat(e.tags.width) || 0, pond: e.tags.natural === 'water', wood: e.tags.natural === 'wood' || e.tags.landuse === 'forest', building: !!e.tags.building, surface: e.tags.surface, one: e.tags.oneway === 'yes' || ['roundabout', 'circular'].includes(e.tags.junction),
 			points: e.geometry.map(p => { const c = toCountry(p.lat, p.lon); return [c[0] - cx, c[1] - cz]; }),
 		}));
 	const local = p => { const c = toCountry(p.lat, p.lon); return [c[0] - cx, c[1] - cz]; };
