@@ -155,7 +155,7 @@ func _go_on(wait: bool) -> void:
 func _height() -> Callable:
 	var grid: PackedFloat32Array = posts
 	var across: Vector2i = size
-	return func(at: Vector3) -> float: return RegionMap._height_in(grid, across, at.x, at.z)
+	return RegionMap.over_spans(func(at: Vector3) -> float: return RegionMap._height_in(grid, across, at.x, at.z), RoadDecks.spans(info["roads"]))
 
 
 func _bush() -> Callable:

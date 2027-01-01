@@ -16,7 +16,7 @@ TILE = 256
 RENDER = TILE * 4
 AO_STRENGTH = 0.75  # the plant shader multiplies albedo by the same amount
 COLUMNS = 8
-ROWS = 10
+ROWS = 11
 ELEVATION = math.radians(18.0)
 
 

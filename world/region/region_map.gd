@@ -79,6 +79,7 @@ var _rivers: Rivers
 var _islands: Array = [] ## see KerbIslands.plan; there once the planting is
 var _half: Vector2 = Vector2.ZERO ## post (i, j) sits at (i, j) - _half metres
 var _heights: PackedFloat32Array = [] ## row-major
+var _spans: Array = [] ## its long bridges, see RoadDecks.spans
 var _control: PackedInt32Array = [] ## Terrain3D control words, same layout
 var _cover: PackedByteArray = [] ## four bytes a post: bush, darkening, distance to the unpaved and paved edges
 var _cover_texture: ImageTexture
@@ -115,6 +116,7 @@ func _ready() -> void:
 	for surface: String in _info["surfaces"]:
 		_surface_ids.append(StringName(surface))
 	_heights = _work.posts
+	_spans = RoadDecks.spans(_info["roads"])
 	_control = _work.words
 	_cover = _work.cover
 	_trail = _curve(_info["trail"])
@@ -301,9 +303,15 @@ func _process(_delta: float) -> void:
 # Public queries, all in world space.
 
 ## Height of the ground under a world position, on the same triangles as the collision.
+## On a long bridge it is the bridge, but for somebody who is under it.
 func height_at(world_position: Vector3) -> float:
 	var local: Vector3 = to_local(world_position)
-	return _height_in(_heights, _size, local.x, local.z) + global_position.y
+	var bare: float = _height_in(_heights, _size, local.x, local.z)
+	if not _spans.is_empty():
+		var deck: float = RoadDecks.deck_at(_spans, local)
+		if not is_nan(deck) and (local.y > deck - UNDER or local.y < bare - UNDER):
+			return deck + global_position.y
+	return bare + global_position.y
 
 
 func normal_at(world_position: Vector3) -> Vector3:
@@ -501,8 +509,22 @@ func extent() -> Vector2:
 	return Vector2(_size)
 
 
-## A copy of the ground that another thread can read without touching this node.
+## A copy of the ground that another thread can read without touching this node; on a long bridge it is the bridge.
 func ground() -> Callable:
+	return over_spans(bare_ground(), _spans)
+
+
+## As high as a road is there, where some bridges are (see RoadDecks.spans).
+static func over_spans(height: Callable, spans: Array) -> Callable:
+	if spans.is_empty():
+		return height
+	return func(at: Vector3) -> float:
+		var deck: float = RoadDecks.deck_at(spans, at)
+		return height.call(at) if is_nan(deck) else deck
+
+
+## The same as it lies under every bridge.
+func bare_ground() -> Callable:
 	var heights: PackedFloat32Array = _heights
 	var size: Vector2i = _size
 	return func(at: Vector3) -> float: return RegionMap._height_in(heights, size, at.x, at.z)
@@ -928,6 +950,7 @@ static func _far_lines(half: float, low: float) -> PackedFloat32Array:
 
 ## The light in the shade: this much of it comes from the sky, the rest from the sunny ground about.
 const SKY_SHARE: float = 0.6
+const UNDER: float = 4.0 ## m below a long bridge, where one is no longer on it
 const SUNNY_GROUND := Color(1.0, 0.86, 0.64)
 
 

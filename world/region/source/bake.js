@@ -145,6 +145,8 @@ const wetAt = (pond, x, z) => within(pond.points, x, z) && !onIsland(pond, x, z)
 const shoresOf = some => some.length ? corridor(some.flatMap(p => [p.points, ...(p.islands || [])]).map(p => ({ points: [...p, p[0]] })), BANK) : null;
 // "beach" of the lake: { wide: m of sand that rises from the water, reef: m off the shore where the swell breaks }.
 const BEACH = place.lake && place.lake.beach;
+// "narrow": [[x0, z0, x1, z1, m]]: inside there, as up a creek, the sand is only so wide and the land rises at once behind it.
+const sandAt = (x, z) => ((BEACH && BEACH.narrow || []).find(([x0, z0, x1, z1]) => x > x0 && x < x1 && z > z0 && z < z1) || [0, 0, 0, 0, BANK])[4];
 const BANK = BEACH ? BEACH.wide : 26, damShores = shoresOf(ponds.filter(p => !p.lake)), lakeShores = shoresOf(ponds.filter(p => p.lake)), shore = new Float32Array(W * D).fill(99); // m from the water's edge, below 0 in it
 for (const pond of ponds) {
 	const shores = pond.lake ? lakeShores : damShores;
@@ -156,9 +158,10 @@ for (const pond of ponds) {
 		const i = z * W + x, j = (z >> 1) * (W / 2) + (x >> 1), wet = wetAt(pond, x - HX, z - HZ), d = Math.min(shores.dist[i], BANK);
 		// The heights are older than the lake is high now: an island they do not know stands low out of the water.
 		const from = !wet && onIsland(pond, x - HX, z - HZ) ? Math.max(base[j], pond.level + 0.05 + d * 0.06) : base[j];
-		if (!wet && d >= BANK) { base[j] = Math.round(from / COARSE_STEP) * COARSE_STEP; continue; }
+		const sand = pond.lake ? sandAt(x - HX, z - HZ) : BANK;
+		if (!wet && d >= sand) { base[j] = Math.round(from / COARSE_STEP) * COARSE_STEP; continue; }
 		const to = BEACH && pond.lake ? wet ? pond.level - 0.05 - place.ground.ponds * smooth(0, BANK, d) : pond.level + 0.05 + 0.07 * d : wet ? pond.level - 0.12 - place.ground.ponds * smooth(0, 16, d) : Math.max(pond.level + 0.05 + 0.5 * smooth(0, 9, d), Math.min(from, pond.level + 0.05 + d * 0.16));
-		base[j] = Math.round(lerp(to, from, wet ? 0 : smooth(BEACH && pond.lake ? BANK * 0.55 : 9, BANK, d)) / COARSE_STEP) * COARSE_STEP;
+		base[j] = Math.round(lerp(to, from, wet ? 0 : smooth(BEACH && pond.lake ? sand * 0.55 : 9, sand, d)) / COARSE_STEP) * COARSE_STEP;
 		for (const k of [i, i + 1, i + W, i + W + 1]) shore[k] = Math.min(shore[k], wet ? -d : d);
 	}
 }
@@ -292,6 +295,23 @@ if (place.alleys) {
 // are "deck", with nothing under them, and which "steep":
 // between walls, so the ground drops at once beside them.
 const CLEAR = 6.7, CLIMB = 0.035; // m from the road below up to the tarmac of the bridge
+// "spans": [{ from: [x, z], to: [x, z] }] of a place: there its highway runs on one long bridge, straight from bank to
+// bank, over water; the ground under it is left as it lies.
+const SPANS = place.spans || [];
+function spanned(w, line, y) {
+	if (!SPANS.length || w.road !== 'trunk') return null;
+	const marks = new Array(line.length).fill(null), nearest = to => line.reduce((b, p, i) => Math.hypot(p[0] - to[0], p[1] - to[1]) < Math.hypot(line[b][0] - to[0], line[b][1] - to[1]) ? i : b, 0);
+	for (const span of SPANS) {
+		const ends = [span.from, span.to].map(nearest).sort((a, b) => a - b), [a, b] = ends;
+		if (b - a < 5) continue;
+		const high = [a - 6, b + 6].map(i => y[clamp(i, 0, line.length - 1)]);
+		for (let i = Math.max(a - 6, 0); i <= Math.min(b + 6, line.length - 1); i++) {
+			y[i] = lerp(high[0], high[1], clamp((i - a + 6) / (b - a + 12), 0, 1));
+			if (i >= a && i <= b) marks[i] = 'deck';
+		}
+	}
+	return marks.some(Boolean) ? marks : null;
+}
 function raised(w, line, y) {
 	const over = DUAL && place.strip.over;
 	if (!over || w.road !== 'trunk') return null;
@@ -342,7 +362,7 @@ const roads = geo.ways.filter(w => ROADS[w.road]).map(w => {
 	const spec = ROADS[w.road], raw = resample(w.points, 3);
 	// Through a lake it runs on a causeway.
 	const dry = p => ponds.reduce((h, l) => l.lake && wetAt(l, p[0], p[1]) ? Math.max(h, l.level + CAUSEWAY) : h, sample(crossed, p[0], p[1]));
-	const y = eased(raw, blur(raw.map(dry), 6)), up = raised(w, raw, y);
+	const y = eased(raw, blur(raw.map(dry), 6)), up = raised(w, raw, y) || spanned(w, raw, y);
 	return { spec, one: w.one, points: raw.map((p, i) => ({ x: p[0], z: p[1], y: y[i], ...(up && up[i] ? { [up[i]]: true } : {}), bank: BESIDE && !spec.paint && ponds.some(l => l.lake && wetAt(l, p[0], p[1])) ? BESIDE : 0 })) };
 }).filter(r => r.points.some(p => inside(p.x, p.z)));
 // Ends that meet must meet at one height.
@@ -359,6 +379,7 @@ for (const half of [...new Set(roads.map(r => r.spec.half))].sort((a, b) => a - 
 	const group = roads.filter(r => r.spec.half === half), { spec } = group[0], near = corridor(group, half + 12 + BESIDE);
 	for (const i of near.touched) {
 		const d = near.dist[i], { a, b, t } = near.at(i);
+		if (SPANS.length && a.deck && b.deck) continue; // high over the water: nothing of it is on the ground
 		clearOf[i] = Math.min(clearOf[i], d - half);
 		if (spec.tar) tarEdge[i] = Math.min(tarEdge[i], d - half); else dirtEdge[i] = Math.min(dirtEdge[i], d - half);
 		if (spec.paint) continue;
@@ -695,7 +716,7 @@ for (const r of roads) if (r.spec.kind) {
 	const decks = runs('deck'), walls = runs('steep');
 	for (const p of [...r.points, null]) {
 		if (p && inside(p.x, p.z)) part.push([r2(p.x), r2(p.z)]);
-		else { if (part.length > 1) whole.push({ kind: r.spec.kind, ...(r.one && r.spec === ROADS.trunk ? { one: true } : {}), ...(DUAL && r.spec === ROADS.trunk ? { lanes: DUAL.lanes, gap: DUAL.gap, ...(decks.length ? { decks, walls } : {}), ...(place.strip.footbridges ? { footbridges: place.strip.footbridges.map(z => r.points.reduce((a, b) => Math.abs(a.z - z) < Math.abs(b.z - z) ? a : b)).map(p => [r2(p.x), r2(p.z)]) } : {}) } : {}), points: part }); part = []; }
+		else { if (part.length > 1) whole.push({ kind: r.spec.kind, ...(r.one && r.spec === ROADS.trunk ? { one: true } : {}), ...(SPANS.length && decks.length ? { decks } : {}), ...(DUAL && r.spec === ROADS.trunk ? { lanes: DUAL.lanes, gap: DUAL.gap, ...(decks.length ? { decks, walls } : {}), ...(place.strip.footbridges ? { footbridges: place.strip.footbridges.map(z => r.points.reduce((a, b) => Math.abs(a.z - z) < Math.abs(b.z - z) ? a : b)).map(p => [r2(p.x), r2(p.z)]) } : {}) } : {}), points: part }); part = []; }
 	}
 }
 // Small roads that traffic leaves alone: loops that nobody gets out of. Told by a place on each.

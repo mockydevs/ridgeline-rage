@@ -6,9 +6,9 @@ render_mode cull_disabled, depth_draw_opaque, diffuse_burley;
 #include "res://world/plants/plant_wind.gdshaderinc"
 #include "res://world/plants/plant_level.gdshaderinc"
 
-const int SLOTS = 80;
+const int SLOTS = 88;
 const float SHEET_CELLS = 8.0; // side by side; a mesh of one kind counts its rows in eighths too
-const float SHEET_ROWS = 10.0;
+const float SHEET_ROWS = 11.0;
 
 uniform sampler2D albedo_texture : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform float translucency = 0.4;

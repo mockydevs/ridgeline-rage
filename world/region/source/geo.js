@@ -72,8 +72,28 @@ function read(folder, place, heightsOnly) {
 			const of = role => e.members.filter(m => m.role === role && m.geometry).map(m => m.geometry.map(local));
 			return Object.assign(ring(of('outer')), { islands: rings(of('inner')) });
 		}) : [];
-	if (place.lake && place.lake.bed) lakes.push(...beds(elevation, place.lake));
+	if (place.lake && place.lake.coast) lakes.push(sea(elements.filter(e => e.type === 'way' && e.geometry && e.tags && e.tags.natural === 'coastline').map(e => e.geometry.map(local)),
+		elements.filter(e => e.type === 'way' && e.geometry && e.tags && e.tags.natural === 'water').map(e => e.geometry.map(local))));
+	else if (place.lake && place.lake.bed) lakes.push(...beds(elevation, place.lake));
 	return { elevation, ways, lakes, centre: [cx, cz] };
+}
+
+// "coast": true of the lake: the sea, whose shore the map data has as lines with the water to the right of them. They
+// are closed far out, round by the right. A creek is drawn as a water of its own (waters): where one meets the shore in a
+// line across its mouth, the shore goes round it instead.
+function sea(lines, waters) {
+	let line = ring(lines.map(l => [...l]));
+	for (const water of waters) {
+		const on = water.slice(1), same = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]) < 1, met = line.map(p => on.findIndex(q => same(p, q)));
+		const first = met.findIndex(k => k >= 0), last = met.length - 1 - [...met].reverse().findIndex(k => k >= 0);
+		if (first < 0 || first === last) continue;
+		const round = step => { const way = []; for (let k = met[first]; k !== met[last]; k = (k + step + on.length) % on.length) way.push(on[k]); return way; };
+		const ways = [round(1), round(-1)].sort((a, b) => b.length - a.length);
+		line = [...line.slice(0, first), ...ways[0], ...line.slice(last)];
+	}
+	const FAR = 16000, kept = line.filter(p => Math.abs(p[1]) < FAR);
+	const first = kept[0], last = kept[kept.length - 1], east = Math.max(...kept.map(p => p[0])) + FAR;
+	return [...kept, [last[0], Math.sign(last[1]) * FAR], [east, Math.sign(last[1]) * FAR], [east, Math.sign(first[1]) * FAR], [first[0], Math.sign(first[1]) * FAR]];
 }
 
 // A lake that nobody has drawn: the ground that lies flat below a height. Its bed is read from the

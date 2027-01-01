@@ -1179,6 +1179,45 @@ def doum(p, height):
                   (trunk_weight(height, height), 0.7, 0.6), h + n * 0.3, segments=3, fold=0.3)
 
 
+def baobab(p, height, girth, limbs):
+    """Baobab: a grey trunk as wide as a hut, folded and bottle-shaped, short limbs that taper fast and fork like
+    roots held up to the sky, and only at their ends small tufts of leaves."""
+    shoulder = height * 0.52
+    steps = (0.0, 0.05, 0.14, 0.3, 0.5, 0.7, 0.86, 1.0)
+    shape = (1.28, 1.08, 0.98, 1.0, 1.03, 0.94, 0.78, 0.5)
+    if p.lod == 1:
+        steps, shape = steps[::2] + (1.0,), shape[::2] + (0.5,)
+    lean = v(p.u(-0.3, 0.3), 0, p.u(-0.3, 0.3))
+    line = [v(0, -0.25, 0) + (v(0, shoulder + 0.25, 0) + lean) * t for t in steps]
+    sides, folds = (9, 2) if p.lod == 1 else (13, 3)
+    p.b.tube(line, [girth * w for w in shape], sides, DEAD, wind=[(0.0, 0.0)] * len(line), repeats=folds,
+             v_scale=0.22, ribs=0.075, rib_count=5, ao=[0.62, 0.85] + [1.0] * (len(line) - 2))
+    crown = v(0, height * 0.8, 0) + lean
+    turn = p.u(0, 6.28)
+    for k in range(limbs):
+        out = rotate(v(1, 0, 0), UP, 2 * math.pi * k / limbs + turn + p.u(-0.25, 0.25))
+        steep = p.u(0.45, 0.9) if k % 3 else p.u(1.2, 1.9)
+        start = line[-1] + out * girth * 0.22 - UP * girth * p.u(0.25, 0.7)
+        reach = height * p.u(0.36, 0.5)
+        limb = bent(start, norm(out + UP * steep), reach, norm(out * 0.9 + UP * 0.5), 6, 0.13, p.r)
+        thick = girth * p.u(0.27, 0.36)
+        p.tube(limb, thick, thick * 0.24, 8, DEAD, height, (0.0, 0.25), k, v_scale=0.3, swell=1.35)
+        for n, along in enumerate((0.42, 0.62, 0.8, 0.999)):
+            fork = path_at(limb, along)[0]
+            aside = norm(rotate(out, UP, (-1) ** (n + k) * p.u(0.5, 1.3)) + UP * p.u(0.35, 1.1))
+            long = height * p.u(0.11, 0.18)
+            branch = bent(fork, aside, long, norm(aside + UP * p.u(-0.3, 0.6)), 4, 0.16, p.r)
+            thin = thick * (0.36 - 0.05 * n)
+            p.tube(branch, thin, thin * 0.28, 5, DEAD, height, (0.15, 0.5), k + n, v_scale=0.4)
+            for m in range(3):
+                at = path_at(branch, 0.5 + 0.249 * m)[0]
+                way = norm(aside + p.around() * 0.9 + UP * 0.35)
+                twig = at + way * height * p.u(0.045, 0.085)
+                p.tube([at, lerp(at, twig, 0.5) + UP * 0.05, twig], thin * 0.24, 0.012, 3, DEAD, height, (0.3, 0.6), k + n + m, cap=False)
+                clump(p, twig, height * p.u(0.036, 0.055), 11, 0.72, C_BROADLEAF, crown, height, k * 1.3 + n * 2.1 + m)
+    p.flush_cards(keep=3, grow=1.6)
+
+
 # ------------------------------------------------------------------ catalogue
 
 # name: (grower, arguments, category, bend, collision radius, density per 100 m2)
@@ -1252,6 +1291,9 @@ PLANTS = {
     "lobelia_c": (lobelia, (0.0, False), "shrub", 0.1, 0.0, 3.0),
     "bamboo": (bamboo, (9.5,), "tree", 0.0, 0.5, 6.0),
     "palm_doum": (doum, (10.0,), "tree", 0.0, 0.24, 0.3),
+    # The coast.
+    "baobab_a": (baobab, (13.5, 1.75, 7), "tree", 0.0, 1.75, 0.02),
+    "baobab_b": (baobab, (10.5, 1.15, 6), "tree", 0.0, 1.15, 0.03),
 }
 
 
