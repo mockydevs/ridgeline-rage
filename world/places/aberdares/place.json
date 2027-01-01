@@ -1,0 +1,411 @@
+{
+	"title": "The Aberdares",
+	"centre": [
+		-0.4376,
+		36.729
+	],
+	"zero": 2300,
+	"regions": [
+		8,
+		8
+	],
+	"seed": 2733,
+	"osm": "aberdares.json",
+	"traffic": 0.12,
+	"rare": {
+		"tractor": 0.02,
+		"coach": 0.02,
+		"lorry": 0.02
+	},
+	"drawn": {
+		"tracks": [
+			[
+				[
+					-4500,
+					-1500
+				],
+				[
+					-1800,
+					-800
+				],
+				[
+					200,
+					800
+				]
+			],
+			[
+				[
+					-1800,
+					-800
+				],
+				[
+					1200,
+					-1600
+				],
+				[
+					2800,
+					-1600
+				],
+				[
+					4500,
+					-1700
+				]
+			]
+		],
+		"streams": {
+			"least": 1.6,
+			"short": 700,
+			"wide": 0.3
+		}
+	},
+	"ground": {
+		"falls": 22,
+		"soil": [
+			"grass",
+			"hardpack"
+		],
+		"tint": [
+			0.86,
+			0.93,
+			0.76
+		],
+		"bush": [
+			0.07,
+			0.03
+		],
+		"thickets": 0.25,
+		"gully": 0.4,
+		"rough": 0.35,
+		"calm": 24,
+		"stream": 0.8,
+		"woods": true,
+		"wooded": [
+			500,
+			600
+		],
+		"ponds": 1.5
+	},
+	"trail": {
+		"through": [
+			[
+				-3400,
+				-1350
+			],
+			[
+				-1500,
+				-500
+			],
+			[
+				-300,
+				550
+			],
+			[
+				250,
+				1100
+			],
+			[
+				1000,
+				700
+			],
+			[
+				1500,
+				-400
+			],
+			[
+				1000,
+				-1500
+			],
+			[
+				-200,
+				-2000
+			],
+			[
+				-1500,
+				-2600
+			]
+		],
+		"clear": 10,
+		"steep": 0.25,
+		"half": 1.7,
+		"down": 0.24,
+		"up": 0.22,
+		"jumps": 5,
+		"meander": 6,
+		"surface": [
+			"murram",
+			"dust"
+		],
+		"zones": {
+			"moorland": 0.05,
+			"falls_view": 0.38,
+			"gorge_rim": 0.45,
+			"ridge": 0.6,
+			"north_moor": 0.85
+		}
+	},
+	"look": {
+		"sward": [
+			0.47,
+			0.46,
+			0.27
+		],
+		"macro": [
+			[
+				1.0,
+				0.94,
+				0.86
+			],
+			[
+				0.9,
+				0.88,
+				0.86
+			]
+		],
+		"green_heights": [
+			5000,
+			5100
+		],
+		"sky": {
+			"top": [
+				0.12,
+				0.29,
+				0.62
+			],
+			"horizon": [
+				0.7,
+				0.78,
+				0.87
+			]
+		},
+		"haze": {
+			"colour": [
+				0.66,
+				0.73,
+				0.82
+			],
+			"begin": 2600,
+			"end": 42000
+		},
+		"sun": {
+			"towards": [
+				0.62,
+				-0.62,
+				-0.48
+			],
+			"colour": [
+				1.0,
+				0.91,
+				0.76
+			],
+			"energy": 1.9
+		},
+		"far": {
+			"grass": [
+				0.36,
+				0.4,
+				0.22
+			],
+			"soil": [
+				0.38,
+				0.37,
+				0.24
+			],
+			"rock": [
+				0.36,
+				0.33,
+				0.3
+			],
+			"bush": [
+				0.35,
+				0.5
+			]
+		},
+		"wall": [
+			[
+				0.27,
+				0.265,
+				0.26
+			],
+			[
+				0.34,
+				0.31,
+				0.28
+			]
+		],
+		"turf": [
+			0.95,
+			0.92,
+			0.62
+		],
+		"low": {
+			"sward": [
+				0.36,
+				0.42,
+				0.17
+			],
+			"heights": [
+				480,
+				640
+			]
+		}
+	},
+	"plants": {
+		"olive": 0.0,
+		"seed": 2733,
+		"valley_floor": {
+			"height": [
+				5000,
+				5100
+			],
+			"slope_deg": [
+				30,
+				42
+			]
+		},
+		"rock": {
+			"surfaces": [
+				"dry_rock"
+			],
+			"slope_deg": [
+				38,
+				50
+			],
+			"boulders_below_deg": 40,
+			"on_the_floor": 0.012,
+			"grey": true
+		},
+		"bush": {
+			"shade": {
+				"share": 0.22,
+				"kinds": {
+					"bush_croton": 3,
+					"bush_wild_olive": 2,
+					"bush_searsia": 1
+				},
+				"tint": [
+					0.8,
+					0.95,
+					0.72
+				]
+			},
+			"kinds": [
+				"bush_wild_olive",
+				"bush_searsia",
+				"leleshwa_a",
+				"bush_croton"
+			],
+			"dull": [
+				"leleshwa_a",
+				"leleshwa_b"
+			],
+			"greens": [
+				[
+					0.9,
+					1.0,
+					0.85
+				],
+				[
+					1.02,
+					1.04,
+					0.8
+				],
+				[
+					0.94,
+					0.96,
+					0.78
+				],
+				[
+					0.85,
+					0.95,
+					0.85
+				]
+			]
+		},
+		"trees": {
+			"groves": 1.0,
+			"forest": {
+				"tree_round_b": 0.55,
+				"tree_round_a": 0.5,
+				"cypress": 0.14
+			},
+			"bamboo": {
+				"bamboo": 5.0
+			},
+			"escarpment": {
+				"tree_round_a": 0.06,
+				"groundsel_b": 0.04
+			},
+			"floor": {
+				"groundsel_a": 0.05,
+				"groundsel_b": 0.06,
+				"tree_round_a": 0.012
+			}
+		},
+		"floor_shrubs": {
+			"lobelia_a": 0.8,
+			"lobelia_b": 1.4,
+			"lobelia_c": 2.5,
+			"leleshwa_a": 1.6,
+			"bush_searsia": 0.9
+		},
+		"boulders": [
+			"boulder_b",
+			"boulder_c",
+			"boulder_d",
+			"boulder_d",
+			"boulder_e",
+			"rock_slab"
+		],
+		"grass": {
+			"dense": 1.0,
+			"green": [
+				"grass_grey",
+				"grass_tuft",
+				"grass_oat_pale"
+			],
+			"dry": [
+				[
+					"grass_grey",
+					"grass_oat_pale",
+					"grass_tuft"
+				],
+				[
+					"grass_grey",
+					"grass_tuft",
+					"grass_tuft"
+				],
+				[
+					"grass_oat_pale",
+					"grass_grey",
+					"grass_tuft"
+				]
+			],
+			"verge": [
+				"grass_straw",
+				"grass_grey",
+				"grass_tuft"
+			],
+			"green_tint": [
+				0.8,
+				0.95,
+				0.7
+			],
+			"dry_tint": [
+				0.74,
+				0.98,
+				0.62
+			],
+			"bleached": 0.75,
+			"verge_tint": [
+				0.95,
+				0.96,
+				0.7
+			]
+		}
+	},
+	"far": {
+		"step": 120,
+		"reach": 31200
+	},
+	"pond_reeds": 0.0
+}

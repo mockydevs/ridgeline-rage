@@ -31,6 +31,9 @@ const SUSWA: StringName = &"suswa"
 const OLORGESAILIE: StringName = &"olorgesailie"
 const BOGORIA: StringName = &"bogoria"
 const CHYULU: StringName = &"chyulu"
+const MOUNT_KENYA: StringName = &"mount_kenya"
+const ABERDARES: StringName = &"aberdares"
+const SAMBURU: StringName = &"samburu"
 const KARURA: StringName = &"karura"
 const KINUNGI: StringName = &"kinungi"
 const LAKE_BARINGO: StringName = &"lake_baringo"
@@ -92,6 +95,9 @@ static func every() -> Array[Info]:
 		_add_place(OLORGESAILIE, "Mount Olorgesailie", 4096.0, true, false)
 		_add_place(BOGORIA, "Lake Bogoria", 4096.0, true, false)
 		_add_place(CHYULU, "Chyulu Hills", 4096.0, true, false)
+		_add_place(MOUNT_KENYA, "Mount Kenya", 4096.0, true, false)
+		_add_place(ABERDARES, "The Aberdares", 4096.0, true, false)
+		_add_place(SAMBURU, "Samburu", 4096.0, true, false)
 		_add_place(LAKE_BARINGO, "Lake Baringo", 4096.0, true, false, 3072.0)
 		_add_place(OLOLOKWE, "Mount Ololokwe", 4096.0, true, false, 3072.0)
 		_add_place(NAIVASHA, "Lake Naivasha", 2048.0, true, false)

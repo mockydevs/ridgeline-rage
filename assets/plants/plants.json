@@ -1971,6 +1971,238 @@
    }
   },
   {
+   "kind": "groundsel_a",
+   "category": "tree",
+   "height": 3.9,
+   "radius": 1.185,
+   "triangles": [
+    5244,
+    3640,
+    2
+   ],
+   "distances": [
+    45.0,
+    130.0,
+    900.0
+   ],
+   "density": 1.0,
+   "collision": {
+    "type": "cylinder",
+    "radius": 0.2,
+    "height": 2.34
+   },
+   "billboard": {
+    "slot": 73,
+    "half": 1.185,
+    "low": -0.213,
+    "high": 3.91,
+    "radius": 1.185,
+    "soil": 0.0,
+    "shrink": [
+     0.0,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "groundsel_b",
+   "category": "tree",
+   "height": 2.056,
+   "radius": 0.535,
+   "triangles": [
+    1868,
+    1240,
+    2
+   ],
+   "distances": [
+    45.0,
+    130.0,
+    900.0
+   ],
+   "density": 1.0,
+   "collision": {
+    "type": "cylinder",
+    "radius": 0.2,
+    "height": 1.23
+   },
+   "billboard": {
+    "slot": 74,
+    "half": 0.516,
+    "low": -0.206,
+    "high": 2.011,
+    "radius": 0.535,
+    "soil": 0.0,
+    "shrink": [
+     0.0,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "lobelia_a",
+   "category": "shrub",
+   "height": 1.74,
+   "radius": 0.447,
+   "triangles": [
+    2544,
+    2155,
+    2
+   ],
+   "distances": [
+    20.0,
+    48.0,
+    300.0
+   ],
+   "density": 3.0,
+   "collision": {
+    "type": "none"
+   },
+   "billboard": {
+    "slot": 75,
+    "half": 0.444,
+    "low": -0.095,
+    "high": 1.649,
+    "radius": 0.447,
+    "soil": 0.0,
+    "shrink": [
+     240.0,
+     300.0
+    ]
+   }
+  },
+  {
+   "kind": "lobelia_b",
+   "category": "shrub",
+   "height": 1.311,
+   "radius": 0.443,
+   "triangles": [
+    2616,
+    2227,
+    2
+   ],
+   "distances": [
+    20.0,
+    48.0,
+    300.0
+   ],
+   "density": 3.0,
+   "collision": {
+    "type": "none"
+   },
+   "billboard": {
+    "slot": 76,
+    "half": 0.418,
+    "low": -0.105,
+    "high": 1.259,
+    "radius": 0.443,
+    "soil": 0.0,
+    "shrink": [
+     240.0,
+     300.0
+    ]
+   }
+  },
+  {
+   "kind": "lobelia_c",
+   "category": "shrub",
+   "height": 0.559,
+   "radius": 0.469,
+   "triangles": [
+    640,
+    320,
+    2
+   ],
+   "distances": [
+    20.0,
+    48.0,
+    300.0
+   ],
+   "density": 3.0,
+   "collision": {
+    "type": "none"
+   },
+   "billboard": {
+    "slot": 77,
+    "half": 0.416,
+    "low": -0.116,
+    "high": 0.575,
+    "radius": 0.469,
+    "soil": 0.0,
+    "shrink": [
+     240.0,
+     300.0
+    ]
+   }
+  },
+  {
+   "kind": "bamboo",
+   "category": "tree",
+   "height": 9.053,
+   "radius": 3.179,
+   "triangles": [
+    2070,
+    440,
+    2
+   ],
+   "distances": [
+    45.0,
+    130.0,
+    900.0
+   ],
+   "density": 6.0,
+   "collision": {
+    "type": "cylinder",
+    "radius": 0.5,
+    "height": 5.43
+   },
+   "billboard": {
+    "slot": 78,
+    "half": 3.179,
+    "low": -0.3,
+    "high": 9.186,
+    "radius": 3.179,
+    "soil": 0.0,
+    "shrink": [
+     0.0,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "palm_doum",
+   "category": "tree",
+   "height": 10.208,
+   "radius": 3.084,
+   "triangles": [
+    2372,
+    1712,
+    2
+   ],
+   "distances": [
+    45.0,
+    130.0,
+    900.0
+   ],
+   "density": 0.3,
+   "collision": {
+    "type": "cylinder",
+    "radius": 0.24,
+    "height": 6.0
+   },
+   "billboard": {
+    "slot": 79,
+    "half": 2.944,
+    "low": -0.282,
+    "high": 10.18,
+    "radius": 3.084,
+    "soil": 0.0,
+    "shrink": [
+     0.0,
+     0.0
+    ]
+   }
+  },
+  {
    "kind": "boulder_a",
    "category": "rock",
    "height": 0.205,

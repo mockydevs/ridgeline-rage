@@ -77,9 +77,18 @@ for (const i of dug.touched) {
 	if (!(x & 1) && !(z & 1)) base[j] = Math.round((base[j] - place.ground.stream * (1 - smooth(1, 8, dug.dist[i]))) / COARSE_STEP) * COARSE_STEP;
 }
 // --- rivers: cut so that the water in them always falls; what crosses them does so as if they were not there ---
-const { flowing, bedded, bridged, REACH } = require('./rivers.js');
-const rivers = flowing(geo.ways, (x, z) => base[(row(z) >> 1) * (W / 2) + (col(x) >> 1)], (x, z) => Math.abs(x) < HX - 6 && Math.abs(z) < HZ - 6);
-const uncut = rivers.length ? base.slice() : null, riverside = rivers.length ? corridor(rivers, REACH) : null;
+const { flowing, falling, gorge, GORGE, bedded, bridged, REACH } = require('./rivers.js');
+const rivers = flowing(geo.ways, (x, z) => base[(row(z) >> 1) * (W / 2) + (col(x) >> 1)], (x, z) => Math.abs(x) < HX - 6 && Math.abs(z) < HZ - 6, place.ground.widest_river);
+const falls = place.ground.falls ? falling(rivers, place.ground.falls) : []; // "falls": m that water drops at least where it falls
+for (const fall of falls) {
+	const xs = [fall.at, ...fall.pool].map(p => p[0]), zs = [fall.at, ...fall.pool].map(p => p[1]);
+	for (let z = Math.max(row(Math.min(...zs) - GORGE) >> 1, 0); z <= Math.min(row(Math.max(...zs) + GORGE) >> 1, D / 2 - 1); z++) for (let x = Math.max(col(Math.min(...xs) - GORGE) >> 1, 0); x <= Math.min(col(Math.max(...xs) + GORGE) >> 1, W / 2 - 1); x++) {
+		const wx = x * 2 - HX, wz = z * 2 - HZ, j = z * (W / 2) + x, low = gorge(fall, wx, wz, clamp(fbm(wx / 14, wz / 14, seed + 31) * 1.6, -1, 1));
+		if (low < base[j]) base[j] = Math.round(low / COARSE_STEP) * COARSE_STEP;
+	}
+	log(`waterfall of ${Math.round(fall.top - fall.foot)} m at ${fall.at.map(Math.round)}`);
+}
+const uncut = rivers.length ? base.slice() : null, riverside = rivers.length ? corridor(rivers, Math.max(REACH, (place.ground.widest_river || 0) * 0.5 + 16)) : null;
 if (rivers.length) {
 	const near = riverside;
 	for (const i of near.touched) {
@@ -172,7 +181,7 @@ const steepness = i => {
 const slope = new Float32Array(W * D);
 const cover = Buffer.alloc(W * D * 4), clearOf = new Float32Array(W * D).fill(99), dirtEdge = new Float32Array(W * D).fill(99), tarEdge = new Float32Array(W * D).fill(99), yard = new Float32Array(W * D).fill(99);
 const look = place.ground, soilA = SLOT[look.soil[0]], soilB = SLOT[look.soil[1]];
-const streamside = look.riverine ? corridor(streams, 50) : null;
+const streamside = look.riverine ? corridor(streams, Math.max(50, (look.riverine_wide || 0) + 30)) : null;
 const patches = field((x, z) => fbm(x / 60, z / 60, seed + 20)), thickets = field((x, z) => fbm(x / 70, z / 70, seed + 22)), mottle = field((x, z) => noise(x / 13, z / 13, seed + 21));
 // "lava" of the ground: [[x, z, r]], where a volcano has poured out tongues of dark rock: how much of it lies at a place.
 const lava = look.lava ? field((x, z) => {
@@ -195,6 +204,12 @@ if (look.woods) {
 			for (let n = 0; n + 1 < cuts.length; n += 2) for (let c = Math.max(0, Math.ceil((cuts[n] + HX) / 4)); c <= Math.min(across - 1, (cuts[n + 1] + HX) / 4); c++) inside[r * across + c] = 1;
 		}
 	}
+	// "wooded" of the ground: [from, to], the height up to which a mountain is forest: closed below the first, in tongues up to the second.
+	if (look.wooded) for (let r = 0; r <= D / 4 + 1; r++) for (let c = 0; c < across; c++) {
+		const wx = c * 4 - HX, wz = r * 4 - HZ, h = base[Math.min(r * 2, D / 2 - 1) * (W / 2) + Math.min(c * 2, W / 2 - 1)];
+		const line = lerp(look.wooded[0], look.wooded[1], clamp(0.5 + 1.4 * fbm(wx / 170, wz / 170, seed + 41), 0, 1));
+		if (h < line && fbm(wx / 75, wz / 75, seed + 42) < 0.3) inside[r * across + c] = 1;
+	}
 	woods = field((x, z) => inside[Math.round((z + HZ) / 4) * across + Math.round((x + HX) / 4)]);
 }
 for (let i = 0; i < W * D; i++) {
@@ -206,9 +221,9 @@ for (let i = 0; i < W * D; i++) {
 	else if (s > 0.42) setGround(i, soilB, GRAVEL, smooth(0.36, 0.62, s + 0.25 * patch));
 	else setGround(i, soilA, soilB, smooth(-0.25, 0.3, patch + 0.35 * mottle(wx, wz)));
 	// Bush: in the gullies and on broken slopes, thin on the open ground, none on the faces.
-	const bush = look.bush[0] + look.bush[1] * smooth(0.12, 0.5, s) + 0.3 * smooth(0.5, 2, wet) + 0.9 * thickets(wx, wz);
+	const bush = look.bush[0] + look.bush[1] * smooth(0.12, 0.5, s) + (look.thickets ?? 1) * (0.3 * smooth(0.5, 2, wet) + 0.9 * thickets(wx, wz)); // no thickets high on a mountain
 	// Along the streams, dry or not, the roots find water: a ribbon of thicket and trees through open grass.
-	const banks = look.riverine ? look.riverine * (1 - smooth(6, 34 + 14 * patch, streamside.dist[i])) : 0;
+	const banks = look.riverine ? look.riverine * (1 - smooth(look.riverine_wide ? look.riverine_wide * (0.75 + 0.6 * patch) : 6, (look.riverine_wide || 34) + 14 * patch, streamside.dist[i])) : 0;
 	const beside = smooth(2, 20, shore[i]); // game keeps the ground bare round its water
 	cover[i * 4] = Math.round(clamp(Math.max(bush, banks), 0, 1) * beside * (1 - smooth(0.75, 1.1, s)) * 15) * 17;
 	const flow = lava ? lava(wx, wz) + 0.45 * mottle(wx, wz) : 0;
@@ -672,6 +687,7 @@ fs.writeFileSync(path.join(OUT, 'map.json'), JSON.stringify({
 	...(houses.length ? { houses } : {}),
 }) + '\n');
 if (rivers.length) fs.writeFileSync(path.join(OUT, 'rivers.json'), JSON.stringify({
+	falls: falls.length ? falls.map(f => ({ at: f.at.map(r2), way: f.way.map(v => Math.round(v * 1000) / 1000), top: r2(f.top), foot: r2(f.foot), wide: f.wide })) : undefined,
 	rivers: rivers.map(r => ({ wide: r.wide, points: r.points.map(p => [r2(p.x), r2(p.y), r2(p.z)]) })),
 	// sides: where no other road lies beside it.
 	bridges: spans.map(({ at, way, half, long, wide, water }) => ({ at: at.map(r2), way: way.map(r2), half, long, wide, water: r2(water),

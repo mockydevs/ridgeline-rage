@@ -61,6 +61,7 @@ const SOLID_CLEAR: float = 1.25
 ## Seconds of warning turned into metres of clear view at trail speeds.
 const SIGHT: float = 28.0
 ## Where the view must stay open, no plant stands taller than this.
+const SHEER: float = 58.0 ## degrees: no grass holds on there
 const LOW_HEIGHT: float = 1.0
 ## Cover edge distances are stored up to this far.
 const EDGE_FAR: float = 3.9
@@ -83,6 +84,8 @@ var _solid: PackedFloat32Array = [] # reach of the collision shape at size 1, 0 
 var _card: PackedInt32Array = [] # far card slot, -1 when the far level is a mesh
 var _segments: Dictionary = {} # cell -> Array of [Vector2, Vector2, half]
 var _low: Dictionary = {} # cell -> true
+## Scree and ice: nothing grows higher than this, and already less below it.
+var none_above: float = INF
 ## Trodden ground where nothing grows: x, z and radius. Set through PlantStreamer.clear_ground.
 var clearings := PackedVector3Array()
 ## Ground where animals lie: x, z and radius. Grass is short and thin in the middle and as everywhere at
@@ -106,6 +109,7 @@ var _patches: FastNoiseLite = FastNoiseLite.new()
 ## PackedFloat32Array, sight: bool}), jumps (each [line index, metres along it]), rules, and for yards
 ## ponds (see RegionMap.ponds), houses (as in map.json) and roads (PackedVector3Array: x, z and half the width, every few metres) and rows (see beside()).
 func setup(data: Dictionary) -> void:
+	none_above = (data["rules"] as Dictionary).get("none_above", INF)
 	_heights = data["heights"]
 	_cover = data["cover"]
 	_control = data["control"]
@@ -457,6 +461,8 @@ class _Tile:
 			align: float, tint: Color) -> void:
 		if y < planting._dry_above or only_trees and (group != TREE or planting._card[kind] < 0):
 			return
+		if y > planting.none_above - 130.0 and y > planting.none_above - 130.0 * (0.5 + 0.5 * sin(x * 0.031) * sin(z * 0.027)):
+			return
 		if not planting._ponds.is_empty() and planting.in_pond(x, y, z):
 			return
 		for spot: Vector3 in _bare:
@@ -699,6 +705,7 @@ func _trees(out: _Tile) -> void:
 	var groves: float = _rules["trees"].get("groves", 0.0)
 	# Optional: what stands where the map has a forest, which is where the cover is closed.
 	var forest: Dictionary = _rules["trees"].get("forest", {})
+	var bamboo: Dictionary = _rules["trees"].get("bamboo", {}) # optional: it takes whole parts of the forest for itself
 	for column: int in range(floori(out.area.position.x / TREE_STEP), ceili(out.area.end.x / TREE_STEP)):
 		for row: int in range(floori(out.area.position.y / TREE_STEP), ceili(out.area.end.y / TREE_STEP)):
 			out.seed_cell(column, row, 1)
@@ -727,7 +734,7 @@ func _trees(out: _Tile) -> void:
 				tint = _colour(greens[rng.randi_range(0, greens.size() - 1)])
 			var wood: bool = _in_forest(x, z)
 			if wood:
-				table = forest
+				table = bamboo if not bamboo.is_empty() and _patches.get_noise_2d(x * 0.22 - 400.0, z * 0.22) > -0.05 else forest
 				chance = _total(table) * cell_area
 				size *= 1.2
 				tint = _colour(greens[rng.randi_range(0, greens.size() - 1)])
@@ -1087,6 +1094,8 @@ func _boulders(out: _Tile) -> void:
 				var name: String = kinds[rng.randi_range(0, kinds.size() - 1)]
 				var tint: Color = Color(rng.randf_range(1.3, 1.6), rng.randf_range(1.05, 1.2),
 						rng.randf_range(0.72, 0.88))
+				if _rules["rock"].has("grey"): # a mountain of old grey lava
+					tint = Color(0.66, 0.72, 0.78) * rng.randf_range(0.75, 1.1)
 				if flow:
 					size *= rng.randf_range(0.45, 1.0)
 					tint = Color(0.36, 0.37, 0.39) * rng.randf_range(0.8, 1.2)
@@ -1127,7 +1136,7 @@ func _grass(out: _Tile) -> void:
 			var chance: float = clampf(dense + patch * 1.1, 0.08, 0.96) if on_floor \
 					else lerpf(0.85, 0.12, smoothstep(0.2, 0.75, thick))
 			chance *= 1.0 - 0.85 * _rockiness(x, z, slope)
-			if rng.randf() > chance:
+			if rng.randf() > chance or slope > SHEER:
 				continue
 			var names: Array = green
 			var tint: Color = green_tint
@@ -1198,6 +1207,8 @@ func _ground_cover(out: _Tile) -> void:
 			if roll > clampf(0.45 + _patches.get_noise_2d(x, z), 0.05, 0.8) or clearance(x, z) < 0.8 or _in_crop(x, z):
 				continue
 			var y: float = height_at(x, z)
+			if _slope(x, z) > SHEER:
+				continue
 			if _floorness(y, _slope(x, z)) < 0.5 and _bush(x, z) > 0.75 and not (_rules["bush"].has("shade") and _in_forest(x, z)):
 				continue
 			var twiggy: bool = _patches.get_noise_2d(z * 2.0, x * 2.0) > 0.28

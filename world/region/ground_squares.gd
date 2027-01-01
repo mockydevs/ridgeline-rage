@@ -14,7 +14,7 @@ const SLACK: float = 200.0 ## m that a square has to be nearer than one that is 
 const STEP: int = 16 ## m between the posts of a light mesh
 const TABLE: int = 32 ## squares across Terrain3D's grid
 const SKIRT: float = 12.0 ## m its rim hangs down at least, which closes the gaps to the finer ground
-const REACH: int = 48 ## m: where the ground is steep the rim hangs down by all that it falls or rises over this far
+const REACH: Array[int] = [48, 96, 150] ## m: where the ground is steep the rim hangs down by all that it falls or rises over this far
 const PIXEL: int = 4 ## m per pixel of the colour picture
 
 ## The mean colours of RegionMap.TEXTURES, linear.
@@ -142,8 +142,10 @@ static func _arrays(posts: PackedFloat32Array, size: Vector2i, square: Vector2i)
 static func _rim(posts: PackedFloat32Array, size: Vector2i, x: int, z: int) -> float:
 	var here: float = posts[z * size.x + x]
 	var most: float = 0.0
-	for near: Vector2i in [Vector2i(-REACH, 0), Vector2i(REACH, 0), Vector2i(0, -REACH), Vector2i(0, REACH)]:
-		most = maxf(most, absf(posts[clampi(z + near.y, 0, size.y - 1) * size.x + clampi(x + near.x, 0, size.x - 1)] - here))
+	for reach: int in REACH:
+		for way: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+			var near: Vector2i = way * reach
+			most = maxf(most, absf(posts[clampi(z + near.y, 0, size.y - 1) * size.x + clampi(x + near.x, 0, size.x - 1)] - here))
 	return SKIRT + most
 
 

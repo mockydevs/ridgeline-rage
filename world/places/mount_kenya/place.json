@@ -1,0 +1,411 @@
+{
+	"title": "Mount Kenya",
+	"centre": [
+		-0.152,
+		37.308
+	],
+	"zero": 3500,
+	"regions": [
+		8,
+		8
+	],
+	"seed": 1899,
+	"osm": "mount_kenya.json",
+	"traffic": 0.1,
+	"rare": {
+		"tractor": 0.02,
+		"coach": 0.02,
+		"lorry": 0.02
+	},
+	"drawn": {
+		"tracks": [
+			[
+				[
+					-4500,
+					2000
+				],
+				[
+					-2400,
+					1750
+				],
+				[
+					-900,
+					1700
+				]
+			],
+			[
+				[
+					-2050,
+					-4500
+				],
+				[
+					-1300,
+					-3350
+				],
+				[
+					-250,
+					-2550
+				]
+			]
+		],
+		"tarns": {
+			"most": 9
+		}
+	},
+	"ground": {
+		"soil": [
+			"gravel",
+			"hardpack"
+		],
+		"tint": [
+			0.9,
+			0.92,
+			0.84
+		],
+		"bush": [
+			0.07,
+			0
+		],
+		"gully": 0.0,
+		"rough": 0.45,
+		"calm": 24,
+		"stream": 0.9,
+		"ponds": 2.2,
+		"cliffs": {
+			"reach": 64,
+			"from": 60,
+			"width": 0.5,
+			"strength": 0.6,
+			"bed": 18,
+			"beds": 0.15,
+			"ragged": 0.8
+		},
+		"thickets": 0.0,
+		"peaks": [
+			{
+				"at": [
+					130,
+					70
+				],
+				"foot": 230,
+				"up": 165
+			},
+			{
+				"at": [
+					235,
+					150
+				],
+				"foot": 190,
+				"up": 165
+			},
+			{
+				"at": [
+					1060,
+					375
+				],
+				"foot": 150,
+				"up": 50
+			}
+		]
+	},
+	"trail": {
+		"through": [
+			[
+				-3600,
+				1900
+			],
+			[
+				-950,
+				1600
+			],
+			[
+				-1700,
+				300
+			],
+			[
+				-2500,
+				-500
+			],
+			[
+				-2300,
+				-1900
+			],
+			[
+				-1700,
+				-3100
+			],
+			[
+				-700,
+				-2950
+			],
+			[
+				100,
+				-2350
+			]
+		],
+		"clear": 10,
+		"steep": 0.25,
+		"half": 1.7,
+		"down": 0.26,
+		"up": 0.24,
+		"jumps": 5,
+		"meander": 5,
+		"surface": [
+			"gravel",
+			"dust"
+		],
+		"zones": {
+			"valley_floor": 0.04,
+			"groundsel_grove": 0.2,
+			"west_ridge": 0.4,
+			"north_moor": 0.65,
+			"glacier_view": 0.9
+		}
+	},
+	"look": {
+		"sward": [
+			0.43,
+			0.42,
+			0.29
+		],
+		"macro": [
+			[
+				1.0,
+				0.94,
+				0.86
+			],
+			[
+				0.9,
+				0.88,
+				0.86
+			]
+		],
+		"green_heights": [
+			5000,
+			5100
+		],
+		"sky": {
+			"top": [
+				0.12,
+				0.29,
+				0.62
+			],
+			"horizon": [
+				0.7,
+				0.78,
+				0.87
+			]
+		},
+		"haze": {
+			"colour": [
+				0.64,
+				0.72,
+				0.84
+			],
+			"begin": 3500,
+			"end": 60000
+		},
+		"sun": {
+			"towards": [
+				0.62,
+				-0.62,
+				-0.48
+			],
+			"colour": [
+				1.0,
+				0.91,
+				0.76
+			],
+			"energy": 1.9
+		},
+		"far": {
+			"grass": [
+				0.37,
+				0.38,
+				0.26
+			],
+			"soil": [
+				0.39,
+				0.37,
+				0.28
+			],
+			"rock": [
+				0.38,
+				0.36,
+				0.34
+			],
+			"bush": [
+				0.0,
+				0.05
+			]
+		},
+		"wall": [
+			[
+				0.25,
+				0.255,
+				0.265
+			],
+			[
+				0.32,
+				0.3,
+				0.28
+			]
+		],
+		"alpine": {
+			"scree": [
+				760,
+				1040
+			],
+			"snow": [
+				1130,
+				1330
+			],
+			"stone": [
+				0.345,
+				0.345,
+				0.35
+			]
+		},
+		"turf": [
+			0.95,
+			0.92,
+			0.62
+		]
+	},
+	"plants": {
+		"olive": 0.0,
+		"seed": 1899,
+		"valley_floor": {
+			"height": [
+				5000,
+				5100
+			],
+			"slope_deg": [
+				40,
+				50
+			]
+		},
+		"rock": {
+			"surfaces": [
+				"dry_rock"
+			],
+			"slope_deg": [
+				38,
+				50
+			],
+			"boulders_below_deg": 40,
+			"on_the_floor": 0.012,
+			"grey": true
+		},
+		"bush": {
+			"kinds": [
+				"leleshwa_a",
+				"bush_searsia",
+				"leleshwa_b",
+				"thorn_scrub"
+			],
+			"dull": [
+				"leleshwa_a",
+				"leleshwa_b"
+			],
+			"greens": [
+				[
+					1.0,
+					1.0,
+					0.9
+				],
+				[
+					1.12,
+					1.06,
+					0.82
+				],
+				[
+					1.06,
+					0.98,
+					0.78
+				],
+				[
+					0.95,
+					0.96,
+					0.9
+				]
+			]
+		},
+		"trees": {
+			"groves": 1.0,
+			"escarpment": {
+				"groundsel_a": 0.35,
+				"groundsel_b": 0.25
+			},
+			"floor": {
+				"groundsel_a": 0.35,
+				"groundsel_b": 0.25
+			}
+		},
+		"floor_shrubs": {
+			"lobelia_a": 4,
+			"lobelia_b": 5,
+			"lobelia_c": 9
+		},
+		"boulders": [
+			"boulder_b",
+			"boulder_c",
+			"boulder_d",
+			"boulder_d",
+			"boulder_e",
+			"rock_slab"
+		],
+		"grass": {
+			"dense": 1.0,
+			"green": [
+				"grass_grey",
+				"grass_tuft",
+				"grass_oat_pale"
+			],
+			"dry": [
+				[
+					"grass_grey",
+					"grass_oat_pale",
+					"grass_tuft"
+				],
+				[
+					"grass_grey",
+					"grass_grey",
+					"grass_tuft"
+				],
+				[
+					"grass_oat_pale",
+					"grass_grey",
+					"grass_grey"
+				]
+			],
+			"verge": [
+				"grass_straw",
+				"grass_grey",
+				"grass_tuft"
+			],
+			"green_tint": [
+				0.8,
+				0.95,
+				0.7
+			],
+			"dry_tint": [
+				0.9,
+				0.98,
+				0.7
+			],
+			"bleached": 1.0,
+			"verge_tint": [
+				0.95,
+				0.96,
+				0.7
+			]
+		},
+		"none_above": 1020
+	},
+	"far": {
+		"step": 120,
+		"reach": 31200
+	},
+	"pond_reeds": 0.0
+}

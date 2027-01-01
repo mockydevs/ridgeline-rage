@@ -112,6 +112,13 @@ function rows({ source, size, rules, grids, height, wet, from, to }) {
 			h = lerp(h, (Math.floor(t) + smooth(0.3, 0.7, f)) * p - warp, rocky * (cliffs.beds ?? 0.8));
 		}
 		h += rules.rough * (fbm(wx / 18, wz / 18, rules.seed + 7) + 0.3 * noise(wx / 5, wz / 5, rules.seed + 8)) * (1 + 1.5 * rocky);
+		// The survey cuts sharp summits short. "peaks": [{at, foot (m round it), up (m)}] gives them back, with ribs and gullies down their sides.
+		for (const peak of rules.peaks || []) {
+			const px = wx - peak.at[0], pz = wz - peak.at[1], away = Math.hypot(px, pz) / peak.foot;
+			if (away > 1.4) continue;
+			const u = clamp(1 - away * (1 + 0.35 * fbm(wx / 60, wz / 60, rules.seed + 9)), 0, 1), rib = 1 - 2 * Math.abs(noise(wx / 27, wz / 27, rules.seed + 10));
+			h += peak.up * (u ** 1.35 + 0.16 * rib * Math.sqrt(u) * (1 - u) * 2);
+		}
 		height[i] = h;
 	}
 }
