@@ -37,4 +37,5 @@ jolt_physics_3d/limits/max_bodies=40960
 
 [rendering]
 
+driver/threads/thread_model=2
 anti_aliasing/quality/screen_space_aa=1

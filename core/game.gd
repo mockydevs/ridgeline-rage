@@ -47,6 +47,9 @@ var _build_ms: Dictionary[StringName, float] = {} ## how long each screen took t
 func _ready() -> void:
 	if SmokeTest.wanted():
 		add_child.call_deferred(SmokeTest.new(self))
+	# The window's own cross and Alt+F4 must leave the same way as the Quit button does.
+	if threaded_drawing():
+		get_tree().auto_accept_quit = false
 	_original_limit = Engine.max_fps
 	if profile_path != PlayerProfile.DEFAULT_PATH and graphics_path == "user://graphics.json":
 		graphics_path = ""
@@ -360,7 +363,24 @@ func quit_game() -> void:
 	if quit_action.is_valid():
 		quit_action.call()
 	else:
-		get_tree().quit()
+		end_program(get_tree(), 0)
+
+
+## Whether the pictures are made on a thread of their own: "thread_model" of the project's settings.
+static func threaded_drawing() -> bool:
+	return not RenderingServer.is_on_render_thread() and DisplayServer.get_name() != "headless"
+
+
+## Ends the program. Whatever is to be kept must have been saved before.
+static func end_program(tree: SceneTree, code: int) -> void:
+	if code == 0 and threaded_drawing():
+		# With drawing on its own thread, Godot 4.8's clean-up frees the graphics device from the wrong one: an
+		# error every time and now and then a crash, even in an empty project. So we end our own process and leave
+		# the clean-up to the system. A failure still goes the ordinary way, the only one that carries its exit code.
+		AudioServer.set_bus_mute(0, true)
+		if OS.kill(OS.get_process_id()) == OK:
+			return
+	tree.quit(code)
 
 
 func _save() -> void:
@@ -698,6 +718,8 @@ func _notification(what: int) -> void:
 	# The window's own cross and Alt+F4 end the game without asking anybody.
 	if what == NOTIFICATION_WM_CLOSE_REQUEST:
 		_save()
+		if not get_tree().auto_accept_quit:
+			end_program.call_deferred(get_tree(), 0) # the garage hears of it after us and saves too
 	# The sign is above everything, the pause menu too.
 	if what == NOTIFICATION_PAUSED and _sign != null:
 		_sign.visible = false

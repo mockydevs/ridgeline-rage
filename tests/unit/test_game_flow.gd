@@ -387,3 +387,8 @@ func test_closing_the_window_keeps_the_place() -> void:
 	game.notification(Node.NOTIFICATION_WM_CLOSE_REQUEST)
 	check(PlayerProfile.load_from(path).place == &"mbita", "where the player was last: %s" % PlayerProfile.load_from(path).place)
 	await _end(game)
+
+func test_drawing_has_its_own_thread() -> void:
+	check(int(ProjectSettings.get_setting("rendering/driver/threads/thread_model")) == 2, "pictures are made beside the game's own work")
+	# Without a screen there is nothing to clean up on the wrong thread: an ordinary way out, with its exit code.
+	check(not Game.threaded_drawing() and tree.auto_accept_quit, "tests and the smoke test end as they always did")
