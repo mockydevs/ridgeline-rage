@@ -151,6 +151,7 @@ func _ready() -> void:
 	SteamVents.put_on(self, _place.get("vents", []), ground())
 	Geysers.put_on(self, _place.get("geysers", []), ground())
 	WindTurbines.put_on(self, _place.get("turbines", {}), ground())
+	_put_boats(_place.get("boats", {}))
 	# Last, for the network of the roads takes longest: until here it has been worked out on other cores.
 	if has_traffic() and DisplayServer.get_name() != "headless":
 		_roads = _work.take_roads()
@@ -764,6 +765,21 @@ func _material() -> Terrain3DMaterial:
 
 static func _colour(list: Array) -> Color:
 	return Color(list[0], list[1], list[2])
+
+
+## "boats" of a place by the sea: {sailing: [x, z] of the middle of each one's round, beached: see BeachedBoats}.
+func _put_boats(boats: Dictionary) -> void:
+	if boats.is_empty():
+		return
+	var ashore := BeachedBoats.new()
+	ashore.name = "BeachedBoats"
+	add_child(ashore)
+	ashore.setup(self, boats["beached"])
+	var level: float = _place["lake"]["level"]
+	var sailing := FishingBoats.new()
+	sailing.name = "FishingBoats"
+	add_child(sailing)
+	sailing.setup((boats["sailing"] as Array).map(func(at: Array) -> Vector3: return Vector3(at[0], level, at[1])))
 
 
 func _has_beach() -> bool:

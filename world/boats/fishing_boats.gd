@@ -15,6 +15,7 @@ var _turns: PackedFloat32Array = []
 var _tick: int = 0
 
 
+## grounds: the middles of their rounds, their height that of the water.
 func setup(grounds: Array) -> void:
 	for ground: Vector3 in grounds:
 		var body := AnimatableBody3D.new()
@@ -57,5 +58,5 @@ func _physics_process(delta: float) -> void:
 		var a: float = _turns[i]
 		var way := Vector3(-sin(a), 0.0, cos(a) * 0.6).normalized()
 		var at: Vector3 = _middles[i] + Vector3(cos(a), 0.0, sin(a) * 0.6) * ROUND
-		at.y = -0.17 + sin(a * 23.0) * 0.03
+		at.y = _middles[i].y - 0.17 + sin(a * 23.0) * 0.03
 		boats[i].global_transform = Transform3D(Basis.looking_at(way) * Basis(Vector3.BACK, -0.06 + 0.02 * sin(a * 31.0)), at)
