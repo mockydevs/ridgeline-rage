@@ -79,7 +79,7 @@ for (const i of dug.touched) {
 // --- rivers: cut so that the water in them always falls; what crosses them does so as if they were not there ---
 const { flowing, falling, gorge, GORGE, bedded, bridged, REACH } = require('./rivers.js');
 const rivers = flowing(geo.ways, (x, z) => base[(row(z) >> 1) * (W / 2) + (col(x) >> 1)], (x, z) => Math.abs(x) < HX - 6 && Math.abs(z) < HZ - 6, place.ground.widest_river);
-const falls = place.ground.falls ? falling(rivers, place.ground.falls) : []; // "falls": m that water drops at least where it falls
+const falls = place.ground.falls ? falling(rivers, place.ground.falls, place.ground.highest_fall) : []; // "falls": m that water drops at least where it falls
 for (const fall of falls) {
 	const xs = [fall.at, ...fall.pool].map(p => p[0]), zs = [fall.at, ...fall.pool].map(p => p[1]);
 	for (let z = Math.max(row(Math.min(...zs) - GORGE) >> 1, 0); z <= Math.min(row(Math.max(...zs) + GORGE) >> 1, D / 2 - 1); z++) for (let x = Math.max(col(Math.min(...xs) - GORGE) >> 1, 0); x <= Math.min(col(Math.max(...xs) + GORGE) >> 1, W / 2 - 1); x++) {
