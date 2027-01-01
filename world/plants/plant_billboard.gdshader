@@ -6,9 +6,9 @@ render_mode cull_disabled, depth_draw_opaque, diffuse_burley;
 #include "res://world/plants/plant_wind.gdshaderinc"
 #include "res://world/plants/plant_level.gdshaderinc"
 
-const int SLOTS = 80;
+const int SLOTS = 88;
 const float SHEET_CELLS = 8.0; // side by side; a mesh of one kind counts its rows in eighths too
-const float SHEET_ROWS = 10.0;
+const float SHEET_ROWS = 11.0;
 
 uniform sampler2D albedo_texture : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform float translucency = 0.4;
@@ -16,8 +16,8 @@ uniform float coverage_boost = 0.45;
 uniform float bleached = 0.0;
 uniform float olive = 0.0;
 uniform vec3 soil_colour : source_color = vec3(0.50, 0.36, 0.25);
-uniform vec4 boxes[80]; // half width, bottom, top, depth radius
-uniform vec4 extras[80]; // shrink start, shrink end, soil blend height, first other crown shape
+uniform vec4 boxes[SLOTS]; // half width, bottom, top, depth radius
+uniform vec4 extras[SLOTS]; // shrink start, shrink end, soil blend height, first other crown shape
 
 varying vec3 card_normal;
 varying float soil_height;

@@ -39,7 +39,7 @@ function easiest(from, to) {
 }
 
 const [cx, cz] = toCountry(...place.centre).map(Math.round), elements = [], drawn = [], far = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
-for (const one of place.drawn.tracks) {
+for (const one of place.drawn.tracks || []) {
 	const route = one.line || one, road = one.road || 'unclassified';
 	let line = [];
 	for (let i = 1; i < route.length; i++) line.push(...easiest(route[i - 1], route[i]).slice(line.length ? 1 : 0));
@@ -133,4 +133,6 @@ if (tarns || streams) {
 		console.log(`tarn ${long | 0} by ${short | 0} m at ${mx | 0}, ${mz | 0}, ${(full[cells[0]] + place.zero) | 0} m high`); made++;
 	}
 }
+// "onto" under it: a file of real map data, whose roads, houses and woods are taken as they are; only the water is ours.
+if (place.drawn.onto) for (const e of JSON.parse(fs.readFileSync(path.join(DIR, place.drawn.onto))).elements) if (e.type === 'way' && e.tags && !e.tags.waterway) elements.push(e);
 fs.writeFileSync(path.join(DIR, place.osm), JSON.stringify({ elements }));

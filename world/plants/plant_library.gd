@@ -6,7 +6,7 @@ extends RefCounted
 const FOLDER: String = "res://assets/plants/"
 const LEVELS: Array[String] = ["near", "mid", "far"]
 const MAX_PUSHERS: int = 4
-const FAR_TILES: int = 80 ## of tex_far.png; SLOTS in plant_billboard.gdshader
+const FAR_TILES: int = 88 ## of tex_far.png; SLOTS in plant_billboard.gdshader
 
 static var _meta: Dictionary = {}
 static var _order: Array[StringName] = []

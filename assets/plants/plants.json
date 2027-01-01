@@ -2203,6 +2203,106 @@
    }
   },
   {
+   "kind": "baobab_a",
+   "category": "tree",
+   "height": 12.352,
+   "radius": 7.704,
+   "triangles": [
+    6605,
+    2507,
+    2
+   ],
+   "distances": [
+    45.0,
+    130.0,
+    900.0
+   ],
+   "density": 0.02,
+   "collision": {
+    "type": "cylinder",
+    "radius": 1.75,
+    "height": 6.0
+   },
+   "billboard": {
+    "slot": 80,
+    "half": 7.704,
+    "low": -0.3,
+    "high": 13.023,
+    "radius": 7.704,
+    "soil": 0.0,
+    "shrink": [
+     0.0,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "baobab_b",
+   "category": "tree",
+   "height": 10.073,
+   "radius": 6.895,
+   "triangles": [
+    5745,
+    2172,
+    2
+   ],
+   "distances": [
+    45.0,
+    130.0,
+    900.0
+   ],
+   "density": 0.03,
+   "collision": {
+    "type": "cylinder",
+    "radius": 1.15,
+    "height": 6.0
+   },
+   "billboard": {
+    "slot": 81,
+    "half": 4.813,
+    "low": -0.3,
+    "high": 9.892,
+    "radius": 6.895,
+    "soil": 0.0,
+    "shrink": [
+     0.0,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "wheat",
+   "category": "crop",
+   "height": 0.855,
+   "radius": 1.483,
+   "triangles": [
+    128,
+    32,
+    2
+   ],
+   "distances": [
+    30.0,
+    80.0,
+    600.0
+   ],
+   "density": 26.0,
+   "collision": {
+    "type": "none"
+   },
+   "billboard": {
+    "slot": 82,
+    "half": 1.483,
+    "low": -0.294,
+    "high": 1.08,
+    "radius": 1.483,
+    "soil": 0.0,
+    "shrink": [
+     480.0,
+     600.0
+    ]
+   }
+  },
+  {
    "kind": "boulder_a",
    "category": "rock",
    "height": 0.205,
