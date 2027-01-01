@@ -20,6 +20,9 @@ def near(p,m=0.6): return any(33.9-m<x[0]<41.95+m and -4.75-m<x[1]<5.1+m for x i
 res={'source':'Natural Earth, public domain, naturalearthdata.com'}
 f=[f for f in load('c10.geojson') if f['properties']['ADMIN']=='Kenya'][0]
 res['outline']=r(simple(max(lines(f['geometry']),key=len),.008))
+# The island of Lamu is missing in it: drawn by hand, roughly, and joined to its neighbour.
+lamu=res['outline'].index([40.921,-2.271])+1
+res['outline'][lamu:lamu]=[[40.912,-2.29],[40.912,-2.325],[40.87,-2.358],[40.838,-2.345],[40.834,-2.3],[40.85,-2.262],[40.884,-2.248]]
 res['neighbours']=[r(simple(p,.02)) for f in load('c10.geojson') if f['properties']['ADMIN'] in('Uganda','United Republic of Tanzania','Ethiopia','Somalia','South Sudan') for p in lines(f['geometry'])if near(p) and len(p)>40]
 res['lakes']=[r(simple(p,.012)) for f in load('l10.geojson') for p in lines(f['geometry']) if near(p,0) and len(p)>25]
 roads=[[q[:2] for q in p] for f in load('roads.geojson') if f['geometry'] for p in lines(f['geometry']) if near(p,.2)]
@@ -108,6 +111,11 @@ res['ways'].update({
 	'kakamega_forest-kakamega':[[34.87,0.245],[34.833,0.25],[34.81,0.262],[34.785,0.27],[34.757,0.285]],
 	'bungoma-kakamega':[[34.5606,0.5635],[34.54,0.47],[34.49,0.335],[34.6,0.31],[34.7,0.285],[34.757,0.285]],
 	'busia-bungoma':[[34.118,0.4608],[34.2,0.55],[34.28,0.635],[34.4,0.62],[34.55,0.6],[34.5606,0.5635]],'busia-kisumu':[[34.118,0.4608],[34.2,0.35],[34.3,0.18],[34.45,0.09],[34.6,0],[34.66,-0.05],[34.75,-0.1]],
+	'malindi-kilifi':[[40.1115,-3.2246],[40.05,-3.28],[40.01,-3.31],[39.95,-3.42],[39.89,-3.52],[39.842,-3.632]],
+	'kitale-kakamega':[[35.0062,1.0157],[34.93,0.9],[34.87,0.78],[34.77,0.62],[34.78,0.45],[34.757,0.285]],'kitale-eldoret':[[35.0062,1.0157],[35.06,0.94],[35.12,0.87],[35.17,0.7],[35.2,0.6],[35.27,0.52]],
+	'lamu-malindi':[[40.902,-2.277],[40.86,-2.24],[40.7,-2.3],[40.44,-2.39],[40.2,-2.35],[40.11,-2.27],[40.14,-2.5],[40.17,-2.75],[40.13,-3.0],[40.1115,-3.2246]],
+	'lodwar-kitale':[[35.602,3.115],[35.65,2.75],[35.64,2.38],[35.55,1.95],[35.46,1.55],[35.25,1.36],[35.11,1.24],[35.0062,1.0157]],
+	'marsabit-ololokwe':[[37.988,2.3345],[37.9,2.25],[37.8,1.95],[37.81,1.6],[37.7,1.3],[37.6,1.05],[37.55,0.85]],
 	'nakuru-menengai':[[36.14,-0.33],[36.08,-0.285],[36.095,-0.245],[36.079,-0.2]],
 	'mai_mahiu_town-suswa':[[36.565,-0.975],[36.5,-1.03],[36.43,-1.09],[36.385,-1.12],[36.35,-1.15]],
 	'ngong_hills-olorgesailie':[[36.64,-1.41],[36.6,-1.47],[36.52,-1.51],[36.45,-1.57],[36.47,-1.68],[36.428,-1.729]],

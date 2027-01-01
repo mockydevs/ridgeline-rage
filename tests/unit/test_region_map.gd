@@ -3,7 +3,7 @@ extends TestCase
 
 const BYTES: int = 9_500_000 ## for every 4 by 4 km; a town has many roads and a valley its rivers, and each is kept to the metre
 const CITY_BYTES: int = 12_000_000 ## the same where the city never ends: along the superhighway, and all over Eldoret, or where a town's streets are cut into steep hills
-const APPROVED: Array[StringName] = [&"busia", &"bungoma", &"kakamega_forest", &"kakamega", &"migori", &"kisii", &"ruma", &"kwale", &"narok", &"kilifi", &"mara", &"shimba", &"taita", &"amboseli", &"diani", &"samburu", &"aberdares", &"mount_kenya", &"hells_gate", &"nairobi_park", &"mai_mahiu_town", &"longonot", &"naivasha", &"salama_emali", &"kibwezi_tsavo", &"voi_taru", &"athi_river", &"salgaa", &"meru_nithi", &"mombasa", &"ngong_hills", &"magadi", &"kericho", &"nakuru", &"thika_road", &"thika_karatina", &"nyeri_muranga", &"kerugoya_embu", &"nairobi", &"mombasa_city", &"ololokwe", &"iten", &"kabarnet", &"lake_baringo", &"eldoret", &"naivasha_town", &"menengai", &"suswa", &"olorgesailie", &"bogoria", &"chyulu", &"karura", &"kinungi"] ## judged by its pictures, so on the start screen
+const APPROVED: Array[StringName] = [&"marsabit", &"lodwar", &"lamu", &"kitale", &"malindi", &"busia", &"bungoma", &"kakamega_forest", &"kakamega", &"migori", &"kisii", &"ruma", &"kwale", &"narok", &"kilifi", &"mara", &"shimba", &"taita", &"amboseli", &"diani", &"samburu", &"aberdares", &"mount_kenya", &"hells_gate", &"nairobi_park", &"mai_mahiu_town", &"longonot", &"naivasha", &"salama_emali", &"kibwezi_tsavo", &"voi_taru", &"athi_river", &"salgaa", &"meru_nithi", &"mombasa", &"ngong_hills", &"magadi", &"kericho", &"nakuru", &"thika_road", &"thika_karatina", &"nyeri_muranga", &"kerugoya_embu", &"nairobi", &"mombasa_city", &"ololokwe", &"iten", &"kabarnet", &"lake_baringo", &"eldoret", &"naivasha_town", &"menengai", &"suswa", &"olorgesailie", &"bogoria", &"chyulu", &"karura", &"kinungi"] ## judged by its pictures, so on the start screen
 ## Flat survey posts read straight from the SRTM tile, not through the bake (x, metres above sea level, z).
 const SURVEY: Dictionary = {
 	&"hells_gate": [
@@ -75,6 +75,21 @@ const SURVEY: Dictionary = {
 	],
 	&"busia": [
 		Vector3(2673, 1204, 983), Vector3(166, 1159, -2456), Vector3(1816, 1208, -1034), Vector3(480, 1194, 2869), Vector3(-1335, 1221, 1049), Vector3(-2381, 1216, 172), Vector3(1868, 1209, 2004), Vector3(-1684, 1194, 2858),
+	],
+	&"malindi": [
+		Vector3(166, 20, -2456), Vector3(-534, 23, 1395), Vector3(-2506, 31, -2638), Vector3(-2899, 33, 2778), Vector3(1212, 11, -141), Vector3(-2275, 28, 1606), Vector3(-885, 21, -1050), Vector3(-1523, 29, 307),
+	],
+	&"kitale": [
+		Vector3(1316, 1880, 1945), Vector3(1817, 1866, -1035), Vector3(-1947, 1857, -2053), Vector3(-14, 1860, -2001), Vector3(-1683, 1859, 1742), Vector3(2099, 1828, -2857), Vector3(2848, 1845, 1636), Vector3(332, 1912, 3),
+	],
+	&"lamu": [
+		Vector3(0, 11, 0), Vector3(2859, 10, -2331), Vector3(-1728, 12, 1993), Vector3(-2249, 9, -460), Vector3(534, 12, 1517), Vector3(2302, 9, -963), Vector3(-684, 12, -1414), Vector3(-1333, 8, 606),
+	],
+	&"lodwar": [
+		Vector3(-83, 498, -594), Vector3(2690, 500, 927), Vector3(1260, 499, -1681), Vector3(-1685, 532, 2860), Vector3(-1943, 499, 1073), Vector3(-2394, 495, -2650), Vector3(2353, 494, -2491), Vector3(48, 522, 2163),
+	],
+	&"marsabit": [
+		Vector3(166, 1322, -2458), Vector3(1085, 1338, -708), Vector3(1316, 1310, 1945), Vector3(-1947, 1308, -2053), Vector3(2099, 1315, -2857), Vector3(336, 1357, 775), Vector3(-1453, 1467, 1048), Vector3(2888, 1285, -426),
 	],
 	&"taita": [
 		Vector3(2059, 1440, 571), Vector3(-2467, 1143, 3764), Vector3(-3366, 1374, -3304), Vector3(-607, 1615, -2374), Vector3(974, 1569, 3516), Vector3(-421, 1621, 1222), Vector3(3144, 1286, -2560), Vector3(1005, 1511, 2121),
@@ -164,10 +179,11 @@ const SURVEY: Dictionary = {
 		Vector3(-1159, 1496, -2846.8), Vector3(-1432.8, 1491, 1286.4), Vector3(-1664.8, 1510, 2804.7), Vector3(1491.8, 1512, -3410.7), Vector3(833.2, 1490, 1106.8), Vector3(-130.9, 1542, 4656.8), Vector3(-1697.6, 1492, -3084.5), Vector3(474.4, 1483, -102.1),
 	],
 }
-const CENTRES: Dictionary = {&"busia": Vector2(0.4608, 34.118), &"bungoma": Vector2(0.5635, 34.5606), &"kakamega_forest": Vector2(0.245, 34.87), &"kakamega": Vector2(0.285, 34.757), &"migori": Vector2(-1.066, 34.473), &"kisii": Vector2(-0.6725, 34.772), &"ruma": Vector2(-0.63, 34.26), &"kwale": Vector2(-4.168, 39.4625), &"narok": Vector2(-1.085, 35.871), &"kilifi": Vector2(-3.632, 39.842), &"mara": Vector2(-1.445, 35.215), &"shimba": Vector2(-4.235, 39.4), &"taita": Vector2(-3.405, 38.335), &"amboseli": Vector2(-2.668, 37.262), &"diani": Vector2(-4.29, 39.59), &"samburu": Vector2(0.5826, 37.5455), &"aberdares": Vector2(-0.4376, 36.729), &"mount_kenya": Vector2(-0.152, 37.308), &"chyulu": Vector2(-2.662, 37.885), &"bogoria": Vector2(0.229, 36.099), &"menengai": Vector2(-0.2, 36.079), &"suswa": Vector2(-1.15, 36.35), &"olorgesailie": Vector2(-1.7287, 36.428), &"kinungi": Vector2(-0.835, 36.548), &"karura": Vector2(-1.2385, 36.8310), &"kabarnet": Vector2(0.4840, 35.7480), &"naivasha_town": Vector2(-0.7262, 36.4355), &"eldoret": Vector2(0.51249, 35.28238), &"lake_baringo": Vector2(0.61743, 36.00942), &"kerugoya_embu": Vector2(-0.52872, 37.31146), &"nyeri_muranga": Vector2(-0.46255, 36.95227), &"iten": Vector2(0.6409, 35.522), &"ololokwe": Vector2(0.845, 37.548), &"hells_gate": Vector2(-0.92307, 36.32011), &"nairobi_park": Vector2(-1.35983, 36.84147),
+const CENTRES: Dictionary = {&"marsabit": Vector2(2.3345, 37.988), &"lodwar": Vector2(3.115, 35.602), &"lamu": Vector2(-2.277, 40.902), &"kitale": Vector2(1.0157, 35.0062), &"malindi": Vector2(-3.2246, 40.1115), &"busia": Vector2(0.4608, 34.118), &"bungoma": Vector2(0.5635, 34.5606), &"kakamega_forest": Vector2(0.245, 34.87), &"kakamega": Vector2(0.285, 34.757), &"migori": Vector2(-1.066, 34.473), &"kisii": Vector2(-0.6725, 34.772), &"ruma": Vector2(-0.63, 34.26), &"kwale": Vector2(-4.168, 39.4625), &"narok": Vector2(-1.085, 35.871), &"kilifi": Vector2(-3.632, 39.842), &"mara": Vector2(-1.445, 35.215), &"shimba": Vector2(-4.235, 39.4), &"taita": Vector2(-3.405, 38.335), &"amboseli": Vector2(-2.668, 37.262), &"diani": Vector2(-4.29, 39.59), &"samburu": Vector2(0.5826, 37.5455), &"aberdares": Vector2(-0.4376, 36.729), &"mount_kenya": Vector2(-0.152, 37.308), &"chyulu": Vector2(-2.662, 37.885), &"bogoria": Vector2(0.229, 36.099), &"menengai": Vector2(-0.2, 36.079), &"suswa": Vector2(-1.15, 36.35), &"olorgesailie": Vector2(-1.7287, 36.428), &"kinungi": Vector2(-0.835, 36.548), &"karura": Vector2(-1.2385, 36.8310), &"kabarnet": Vector2(0.4840, 35.7480), &"naivasha_town": Vector2(-0.7262, 36.4355), &"eldoret": Vector2(0.51249, 35.28238), &"lake_baringo": Vector2(0.61743, 36.00942), &"kerugoya_embu": Vector2(-0.52872, 37.31146), &"nyeri_muranga": Vector2(-0.46255, 36.95227), &"iten": Vector2(0.6409, 35.522), &"ololokwe": Vector2(0.845, 37.548), &"hells_gate": Vector2(-0.92307, 36.32011), &"nairobi_park": Vector2(-1.35983, 36.84147),
 	&"mai_mahiu_town": Vector2(-0.98394, 36.574655), &"longonot": Vector2(-0.90426, 36.4656), &"naivasha": Vector2(-0.757, 36.437), &"salama_emali": Vector2(-2.02089, 37.37953), &"kibwezi_tsavo": Vector2(-2.6924, 38.16546), &"voi_taru": Vector2(-3.55793, 38.75012), &"athi_river": Vector2(-1.44254, 36.98399), &"salgaa": Vector2(-0.20688, 35.84898), &"meru_nithi": Vector2(0.02656, 37.6608), &"mombasa": Vector2(-4.03048, 39.65114), &"ngong_hills": Vector2(-1.40826, 36.6497), &"magadi": Vector2(-1.891, 36.297), &"kericho": Vector2(-0.36515, 35.27088), &"nakuru": Vector2(-0.30288, 36.12002), &"thika_road": Vector2(-1.16549, 36.95288), &"thika_karatina": Vector2(-0.66022, 37.21201)} ## latitude, longitude
 ## Places with streets of houses and with traffic.
-const HOUSES: Array[StringName] = [&"busia", &"bungoma", &"kakamega", &"migori", &"kisii", &"kwale", &"narok", &"kilifi", &"mara", &"taita", &"diani", &"kinungi", &"karura", &"kabarnet", &"naivasha_town", &"eldoret", &"lake_baringo", &"iten", &"mai_mahiu_town", &"longonot", &"naivasha", &"kericho", &"mombasa", &"salgaa", &"voi_taru", &"kibwezi_tsavo", &"salama_emali", &"ngong_hills", &"nakuru", &"thika_road", &"thika_karatina", &"nyeri_muranga", &"kerugoya_embu"]
+const NO_CARS: Array[StringName] = [&"lamu"] ## towns whose streets are lanes for people, donkeys and a bike
+const HOUSES: Array[StringName] = [&"marsabit", &"lodwar", &"lamu", &"kitale", &"malindi", &"busia", &"bungoma", &"kakamega", &"migori", &"kisii", &"kwale", &"narok", &"kilifi", &"mara", &"taita", &"diani", &"kinungi", &"karura", &"kabarnet", &"naivasha_town", &"eldoret", &"lake_baringo", &"iten", &"mai_mahiu_town", &"longonot", &"naivasha", &"kericho", &"mombasa", &"salgaa", &"voi_taru", &"kibwezi_tsavo", &"salama_emali", &"ngong_hills", &"nakuru", &"thika_road", &"thika_karatina", &"nyeri_muranga", &"kerugoya_embu"]
 ## Small towns have as many houses as really stand there: at least so many, and so many shops.
 const SMALL_TOWNS: Dictionary = {&"lake_baringo": [300, 20], &"mara": [1200, 30]}
 ## Where the main road itself is of earth ("gravel" in place.json): traffic knows it as a side road.
@@ -386,7 +402,7 @@ func test_small_enough_to_ship() -> void:
 			total += FileAccess.get_file_as_bytes(folder.path_join(file)).size()
 		var half: Vector2 = MapCatalog.info(id).half_size
 		var long: float = maxf(half.x * half.y / (2048.0 * 2048.0), 1.0)
-		check_between(total, 1_000_000, int((CITY_BYTES if id in [&"thika_road", &"eldoret", &"naivasha_town", &"athi_river", &"kabarnet", &"migori", &"kakamega", &"busia"] else BYTES) * long), "%s: bytes of map data" % id)
+		check_between(total, 1_000_000, int((CITY_BYTES if id in [&"thika_road", &"eldoret", &"naivasha_town", &"athi_river", &"kabarnet", &"migori", &"kakamega", &"busia", &"kitale", &"lodwar"] else BYTES) * long), "%s: bytes of map data" % id)
 
 
 ## A road may end up apart from the rest only when it leaves the place, where it goes on.
@@ -553,6 +569,9 @@ func _the_town_meets_the_escarpment() -> void:
 
 func _traffic_on_the_new_roads() -> void:
 	for id: StringName in _of(HOUSES):
+		if id in NO_CARS:
+			check(not (await _map(id)).has_traffic(), "%s has no cars" % id)
+			continue
 		var traffic: Traffic = Traffic.for_map(RideMap.new(id, await _map(id)), 0.0)
 		check(traffic != null, "%s has traffic" % id)
 		if traffic != null:

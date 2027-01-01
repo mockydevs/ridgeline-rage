@@ -55,13 +55,16 @@ const _ALPINE: String = """
 		}
 """
 
-## White sand by the sea, where the place's "lake" is one with a beach.
+## White sand by the sea, where the place's "lake" is one with a beach. "sandy" of the look: bare earth is sand everywhere.
 const _BEACH: String = """{
 		vec4 cover = texture(cover_map, (v_vertex.xz + vec2(2048.5)) / 4096.0);
 		float dirt = cover.b * (255.0 / 32.0) - 4.0;
 		float trodden = (1.0 - smoothstep(-0.6, 0.9, dirt + texture(noise_texture, v_vertex.xz * 0.19).r - 0.5));
 		vec3 seen = mat.albedo_height.rgb * max(color_map.rgb, vec3(0.3));
 		float lum = dot(mat.albedo_height.rgb, vec3(0.3, 0.6, 0.1));
+		if (%s) {
+			seen = mix(seen, sandy_colour(seen, v_vertex, noise_texture), smoothstep(0.3, 1.2, cover.a * (255.0 / 32.0) - 4.0));
+		}
 		vec3 sand = beach_colour(seen, v_vertex, %.2f, noise_texture) * (1.0 - 0.14 * trodden);
 		seen = mix(seen, sand, smoothstep(0.3, 1.2, cover.a * (255.0 / 32.0) - 4.0));
 		mat.albedo_height.rgb = seen / max(color_map.rgb, vec3(0.3));
@@ -139,7 +142,7 @@ func _ready() -> void:
 	FarMountain.put_on(self, _place["look"], float(_place["zero"]))
 	if _info.has("houses"):
 		var houses := RegionHouses.new()
-		houses.setup(_info["houses"], ground())
+		houses.setup(_info["houses"], ground(), _place.get("coral", {}))
 		add_child(houses)
 	RoadsidePlaces.put_on(self)
 	Railway.put_on(self)
@@ -710,6 +713,7 @@ func _set_rock_and_leaves(material: ShaderMaterial) -> void:
 		material.set_shader_parameter(&"scree_stone", _colour(high["stone"]))
 	if _has_beach():
 		material.set_shader_parameter(&"beach", float(_place["lake"]["level"]))
+		material.set_shader_parameter(&"sandy", _place["look"].has("sandy"))
 	if _place["look"].has("wall"):
 		var stone: Array = _place["look"]["wall"]
 		material.set_shader_parameter(&"walls", 1.0)
@@ -745,7 +749,7 @@ func _fit_shader(material: Terrain3DMaterial) -> void:
 		code = code.replace("		float away = smoothstep(canopy_range.x",
 				_ALPINE % [high["scree"][0], high["scree"][1], high["snow"][0], high["snow"][1], stone.r, stone.g, stone.b] + "		float away = smoothstep(canopy_range.x")
 	if _has_beach(): # over everything else, the trail along it too; only tar stays
-		code = code.replace("// Macro variation. 2 lookups", _BEACH % float(_place["lake"]["level"]) + "	// Macro variation. 2 lookups")
+		code = code.replace("// Macro variation. 2 lookups", _BEACH % ["true" if _place["look"].has("sandy") else "false", float(_place["lake"]["level"])] + "	// Macro variation. 2 lookups")
 	if _size == Vector2i(4096, 4096):
 		shader.code = code
 		material.shader_override = shader

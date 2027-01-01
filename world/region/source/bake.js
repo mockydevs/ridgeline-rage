@@ -271,7 +271,7 @@ const ROADS = {
 	unclassified: { kind: 'unclassified', half: 2.8 }, residential: { kind: 'unclassified', half: 2.6 },
 	service: { kind: 'service', half: 2.0 }, track: { kind: 'track', half: 1.8 },
 	path: { half: 0.6, paint: true }, footway: { half: 0.6, paint: true },
-	paved_street: { kind: 'tertiary', half: 3.0, tar: true },
+	paved_street: { kind: 'tertiary', half: 3.0, tar: true }, lane: { kind: 'track', half: 1.0 },
 };
 // "gravel": true: the highway itself is of earth, as out on the plains. It keeps its bridges.
 if (place.gravel) ROADS.trunk = { kind: 'trunk', half: 3.6, tar: false };
@@ -284,6 +284,8 @@ if (place.wood_paths) for (const w of geo.ways) if (['path', 'footway', 'bridlew
 	const [x, z] = w.points[w.points.length >> 1];
 	if (place.ground.woods.some(ring => ring.reduce((odd, a, n) => { const b = ring[(n + 1) % ring.length]; return a[1] > z !== b[1] > z && x < a[0] + (z - a[1]) / (b[1] - a[1]) * (b[0] - a[0]) ? !odd : odd; }, false))) w.road = 'track';
 }
+// "lanes": true: a town without cars, whose footpaths are its streets: one can ride them all.
+if (place.lanes) for (const w of geo.ways) if (['path', 'footway', 'pedestrian'].includes(w.road)) w.road = 'lane';
 // Two carriageways: as wide as all their lanes, and what the game needs to know of them.
 const DUAL = place.strip && place.strip.dual;
 if (DUAL) ROADS.trunk.half = require('./strip.js').halfOf(DUAL);
@@ -594,7 +596,9 @@ if (place.houses) {
 		// "flats": { share of the bigger houses that are blocks of flats, tall: their most floors }.
 		const flat = H.flats && face > 9 && back > 8 && face < 45 && hash(Math.round(x), Math.round(z), seed + 81) < H.flats.share;
 		const floors = flat ? 3 + Math.floor(hash(Math.round(x), Math.round(z), seed + 82) * (H.flats.tall - 2)) : face > 9 && back > 7 && roll > (tar < 9 ? 0.45 : 0.86) ? (tar < 9 && filled(x, z) ? 2 + Math.floor(hash(Math.round(x), Math.round(z), seed + 80) ** 2 * ((filled(x, z).tall ?? 2) - 1)) : 2) : 1;
-		houses.push([r2(x), r2(z), Math.round(Math.atan2(nx, nz) * 1000) / 1000, r2(face), r2(back), floors, shop && (tar < 9 || roll > 0.6) ? 1 : 0]);
+		// "stone": { at: [x, z], within: m, share: of the houses there with two floors or three }: an old town of tall houses in narrow lanes.
+		const old = H.stone && Math.min(face, back) > 5 && Math.hypot(x - H.stone.at[0], z - H.stone.at[1]) < H.stone.within ? hash(Math.round(x), Math.round(z), seed + 83) / H.stone.share : 2;
+		houses.push([r2(x), r2(z), Math.round(Math.atan2(nx, nz) * 1000) / 1000, r2(face), r2(back), old < 0.35 ? 3 : old < 1 ? 2 : floors, shop && (tar < 9 || roll > 0.6) ? 1 : 0]);
 	}
 	// The yard round a house is swept: bare earth, nothing grows against the wall.
 	for (const [x, z, turn, long, deep] of houses) {
