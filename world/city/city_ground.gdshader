@@ -15,6 +15,8 @@ uniform bool raised = false;
 uniform vec3 old_lanes = vec3(0.0); // x, z and radius of an old town whose lanes without pavements are laid with blocks
 uniform float paved = 0.0; // 1 in the middle of a big city: blocks of concrete wherever there is no lawn
 
+uniform sampler2D open_land : filter_linear, repeat_disable, hint_default_black; // where no house is near: no blocks there
+
 varying vec3 at;
 
 void vertex() {
@@ -79,7 +81,8 @@ void fragment() {
 			vec3 block = mix(vec3(0.27, 0.255, 0.24), vec3(0.30, 0.22, 0.18), step(0.62, noise(at.xz / 53.0 + 7.0)));
 			block *= (0.88 + 0.16 * tone * (1.0 - smoothstep(0.02, 0.1, soft))) * mix(0.78, 1.06, patches) * (1.0 - 0.45 * gap);
 			block = mix(block, earth, smoothstep(0.62, 0.8, patches * 0.6 + broad * 0.5) * 0.35);
-			colour = mix(colour, block, (1.0 - inside(d.g, soft)) * (1.0 - inside(d.a, soft)) * paved);
+			colour = mix(colour, block, (1.0 - inside(d.g, soft)) * (1.0 - inside(d.a, soft)) * paved
+					* (1.0 - smoothstep(0.35, 0.65, texture(open_land, at.xz / land + 0.5).r + ragged * 0.25)));
 		}
 		// Wet mud by the lake.
 		colour *= mix(0.45, 1.0, smoothstep(0.05, 0.7, at.y + ragged * 0.3));

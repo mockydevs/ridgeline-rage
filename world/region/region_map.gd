@@ -126,6 +126,7 @@ func _ready() -> void:
 	RoadDecks.put_on(self)
 	FootBridges.put_on(self)
 	SteamVents.put_on(self, _place.get("vents", []), ground())
+	Geysers.put_on(self, _place.get("geysers", []), ground())
 	WindTurbines.put_on(self, _place.get("turbines", {}), ground())
 	# Last, for the network of the roads takes longest: until here it has been worked out on other cores.
 	if has_traffic() and DisplayServer.get_name() != "headless":
@@ -212,6 +213,7 @@ func _plan_plants() -> Workers.Job:
 	var height: Callable = ground()
 	var islands: Array = _islands
 	var rivers: Rivers = _rivers
+	var springs: Array = _place.get("geysers", [])
 	return Workers.begin(func() -> MapPlanting:
 		islands.append_array(KerbIslands.plan(ways, height))
 		rivers.plan(height)
@@ -230,6 +232,7 @@ func _plan_plants() -> Workers.Job:
 		planting.setup(about)
 		planting.clearings.append_array(KerbIslands.bare(islands))
 		rivers.keep_plants_out(planting)
+		planting.clearings.append_array(Geysers.bare(springs))
 		return planting)
 
 

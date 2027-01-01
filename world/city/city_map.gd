@@ -12,6 +12,10 @@ const TEXTURES: String = "res://world/mai_mahiu/textures"
 const APRON: float = 12.0 ## times as far out as the land reaches
 const BEACH: float = 1.12 ## as many times the map's size out, land by the open sea has gone under water
 const SEA_BED: float = -6.0 ## m
+const OPEN_CELL: float = 10.0 ## m
+const OPEN_FROM := Vector2(20.0, 38.0) ## m from all houses between which the paving of a big city ends
+const HOME: float = 260.0 ## m2; a low house smaller than this stands in a garden, with paving only
+const DOORSTEP: float = 15.0 ## m less far round it
 const SEAWARD: float = -0.15 ## how far round from the direction of the sea that goes, as a cosine
 const KERB: float = 0.12 ## m the pavements stand over the road
 const SLABS_TO: float = 420.0 ## m the slabs are drawn to; the ground is painted like them beyond
@@ -35,6 +39,8 @@ var _heights: PackedFloat32Array = [] ## row-major, _columns to a row
 var _columns: int = 0
 var _step: float = 8.0
 var _half: float = 512.0
+var _open: PackedFloat32Array = [] ## m to the nearest house for each square of OPEN_CELL, in a big city
+var _country: CitySurroundings ## null where nothing is known of them
 var _fields: PackedByteArray = []
 var _field_size: int = 0
 var _field_step: float = 0.5
@@ -111,6 +117,8 @@ func _ready() -> void:
 	_build_dashes()
 	_build_rails()
 	_build_apron()
+	if is_big():
+		_find_open_land()
 	if _place.has("lake"):
 		_build_lake()
 	RegionMap.build_sky(self, _place["look"])
@@ -185,6 +193,11 @@ func in_fort(at: Vector2, margin: float) -> bool:
 	return false
 
 
+## Whether a house between the city and the edge of its land stands there, or less than `margin` m away.
+func outer_house_at(at: Vector2, margin: float) -> bool:
+	return _country != null and _country.house_at(at, margin)
+
+
 ## Whether coconut palms stand along the streets, as by the sea.
 func has_palms() -> bool:
 	return _place.get("palms", false)
@@ -210,9 +223,51 @@ func landmark_buildings() -> Dictionary:
 	return found
 
 
-## Whether grass and trees may grow here: anywhere in a town, on the lawns of a big city.
+## How far from all houses a place in a big city is: 0 near one, where the ground is paved, 1 on open land.
+func openness(at: Vector2) -> float:
+	if _open.is_empty():
+		return 0.0
+	var size: int = roundi(_half * 2.0 / OPEN_CELL)
+	var cell := Vector2i(((at + Vector2(_half, _half)) / OPEN_CELL).floor()).clampi(0, size - 1)
+	return 1.0 - smoothstep(OPEN_FROM.y, OPEN_FROM.x, _open[cell.y * size + cell.x])
+
+
+## The open land of a big city, for the ground and for what grows on it.
+func _find_open_land() -> void:
+	var size: int = roundi(_half * 2.0 / OPEN_CELL)
+	_open.resize(size * size)
+	_open.fill(99.0)
+	var boxes: Array[Rect2] = []
+	var homes: Array[bool] = []
+	for building: Dictionary in _info["buildings"]:
+		var box := Rect2(building["shape"][0][0], building["shape"][0][1], 0.0, 0.0)
+		for corner: Array in building["shape"]:
+			box = box.expand(Vector2(corner[0], corner[1]))
+		boxes.append(box)
+		homes.append(int(building["floors"]) <= 2 and box.get_area() < HOME and building["kind"] != "godown")
+	if _country != null:
+		for house: Array in _country.inner:
+			var turn: float = deg_to_rad(float(house[2]))
+			var reach := Vector2(absf(cos(turn)) * house[3] + absf(sin(turn)) * house[4], absf(sin(turn)) * house[3] + absf(cos(turn)) * house[4])
+			boxes.append(Rect2(Vector2(house[0], house[1]) - reach * 0.5, reach))
+			homes.append(int(house[5]) <= 2 and house[3] * house[4] < HOME)
+	for n: int in boxes.size():
+		var box: Rect2 = boxes[n]
+		var garden: float = DOORSTEP if homes[n] else 0.0
+		var near: Rect2 = box.grow(OPEN_FROM.y - garden)
+		for z: int in range(maxi(floori((near.position.y + _half) / OPEN_CELL), 0), mini(ceili((near.end.y + _half) / OPEN_CELL), size)):
+			for x: int in range(maxi(floori((near.position.x + _half) / OPEN_CELL), 0), mini(ceili((near.end.x + _half) / OPEN_CELL), size)):
+				var at := Vector2(x + 0.5, z + 0.5) * OPEN_CELL - Vector2(_half, _half)
+				_open[z * size + x] = minf(_open[z * size + x], at.distance_to(at.clamp(box.position, box.end)) + garden)
+	var picture := Image.create_empty(size, size, false, Image.FORMAT_L8)
+	for n: int in _open.size():
+		picture.set_pixel(n % size, n / size, Color(1.0 - smoothstep(OPEN_FROM.y, OPEN_FROM.x, _open[n]), 0.0, 0.0))
+	_material.set_shader_parameter(&"open_land", ImageTexture.create_from_image(picture))
+
+
+## Whether grass and trees may grow here: anywhere in a town, on the lawns and the open land of a big city.
 func is_green(at: Vector2) -> bool:
-	return not is_big() or _field(Vector3(at.x, 0.0, at.y), Field.GREEN) < -0.6
+	return not is_big() or _field(Vector3(at.x, 0.0, at.y), Field.GREEN) < -0.6 or openness(at) > 0.7
 
 
 ## Whether the ground here was made level for something that is built on it.
@@ -690,6 +745,18 @@ func _build_apron() -> void:
 		edge.append(Vector2i(last - i, last))
 	for i: int in last:
 		edge.append(Vector2i(0, last - i))
+	var around: String = _path("map_data/around.json")
+	if CitySurroundings.known(around):
+		var rim := PackedVector3Array()
+		for at: Vector2i in edge:
+			rim.append(Vector3(at.x * _step - _half, _heights[at.y * _columns + at.x], at.y * _step - _half))
+		var country := CitySurroundings.new()
+		country.name = "Surroundings"
+		_country = country
+		add_child(country)
+		country.setup(around, _half, _land, rim, {"palms": has_palms(), "water": _place.has("lake"),
+				"grass": Color(0.40, 0.46, 0.24) if has_palms() else Color(0.44, 0.45, 0.26), "soil": Color(0.60, 0.52, 0.40) if has_palms() else Color(0.55, 0.42, 0.30)})
+		return
 	for n: int in edge.size():
 		var a: Vector2i = edge[n]
 		var b: Vector2i = edge[(n + 1) % edge.size()]

@@ -148,7 +148,7 @@ func house_at(at: Vector2, own: int = -1) -> int:
 func is_free(at: Vector2, margin: float, own: int = -1, landing: bool = false) -> bool:
 	if absf(at.x) > _half - 4.0 or absf(at.y) > _half - 4.0 or _map.street_clearance(Vector3(at.x, 0.0, at.y)) < margin:
 		return false
-	if _map.in_fort(at, margin + 1.5):
+	if _map.in_fort(at, margin + 1.5) or _map.outer_house_at(at, margin):
 		return false
 	if ParkMesh.is_near(at, _tracks, TRACK + minf(margin, 3.0)):
 		return false

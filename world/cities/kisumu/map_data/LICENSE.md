@@ -12,3 +12,5 @@ Heights come from the Shuttle Radar Topography Mission (SRTM) 1 arc-second data,
 
 Names and all tags have been removed; kinds, widths and most numbers of floors are our own estimates. The files are rebuilt by
 `node world/city/source/bake_city.js kisumu <folder with the source data>`; the source data is not part of this repository.
+
+What lies round the city (around.json) is rebuilt by `node world/city/source/surroundings.js <folder with the source data> kisumu`.

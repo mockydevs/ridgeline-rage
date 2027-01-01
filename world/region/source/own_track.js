@@ -1,0 +1,68 @@
+// Tracks for a place without map data, from its heights alone: the easiest way between the points that place.json names
+// under "drawn": {tracks}, each a list of [x, z]. Writes the file that the place reads as its "osm".
+// "woods" under it: {above, hollow, most}: clumps of forest in the hollows of the high ground, craters for the most part.
+//   node world/region/source/own_track.js <place> <folder with the source data>
+'use strict';
+const fs = require('fs'), path = require('path');
+const { toCountry, toLatLon } = require('./country.js');
+const [, , id, DIR] = process.argv;
+const place = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'places', id, 'place.json')));
+const geo = require('./geo.js').open(DIR, place, true);
+const CELL = 25, OVER = 600; // m; the tracks go on a little beyond the place
+const HX = place.regions[0] * 512 + OVER, HZ = place.regions[1] * 512 + OVER, W = Math.ceil(2 * HX / CELL), D = Math.ceil(2 * HZ / CELL);
+const high = new Float32Array(W * D);
+for (let z = 0; z < D; z++) for (let x = 0; x < W; x++) high[z * W + x] = geo.elevation(x * CELL - HX, z * CELL - HZ);
+const used = new Uint8Array(W * D); // where a track runs already, the next one gladly follows it
+
+function easiest(from, to) {
+	const at = p => Math.round((p[1] + HZ) / CELL) * W + Math.round((p[0] + HX) / CELL);
+	const cost = new Float64Array(W * D).fill(Infinity), came = new Int32Array(W * D).fill(-1), shelves = [[[0, at(from)]]];
+	cost[at(from)] = 0;
+	for (let n = 0; n < shelves.length; n++) while (shelves[n] && shelves[n].length) {
+		const [c, i] = shelves[n].pop(), x = i % W, z = (i / W) | 0;
+		if (c > cost[i]) continue;
+		for (const [dx, dz] of [[1, 0], [0, 1], [-1, 0], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1], [2, 1], [1, 2], [-2, 1], [-1, 2], [2, -1], [1, -2], [-2, -1], [-1, -2]]) {
+			const nx = x + dx, nz = z + dz; if (nx < 0 || nz < 0 || nx >= W || nz >= D) continue;
+			const j = nz * W + nx, run = Math.hypot(dx, dz), steep = Math.abs(high[j] - high[i]) / (run * CELL);
+			// Lying across a steep slope is dear as well: it has to be dug in.
+			const lean = Math.hypot(high[j + 1] - high[j - 1] || 0, high[j + W] - high[j - W] || 0) / (2 * CELL);
+			const c2 = c + run * (1 + 12 * steep + 400 * Math.max(steep - 0.1, 0) ** 2 * 10 + 3 * lean) * (used[j] ? 0.4 : 1);
+			if (c2 < cost[j]) { cost[j] = c2; came[j] = i; (shelves[c2 * 4 | 0] ??= []).push([c2, j]); }
+		}
+	}
+	const line = [];
+	for (let i = at(to); i >= 0; i = came[i]) line.unshift([(i % W) * CELL - HX, ((i / W) | 0) * CELL - HZ]);
+	return line;
+}
+
+const [cx, cz] = toCountry(...place.centre).map(Math.round), elements = [];
+for (const route of place.drawn.tracks) {
+	let line = [];
+	for (let i = 1; i < route.length; i++) line.push(...easiest(route[i - 1], route[i]).slice(line.length ? 1 : 0));
+	for (const p of line) used[Math.round((p[1] + HZ) / CELL) * W + Math.round((p[0] + HX) / CELL)] = 1;
+	for (let n = 0; n < 5; n++) line = line.map((p, i) => i && i < line.length - 1 ? [(line[i - 1][0] + 2 * p[0] + line[i + 1][0]) / 4, (line[i - 1][1] + 2 * p[1] + line[i + 1][1]) / 4] : p);
+	elements.push({ type: 'way', id: elements.length + 1, tags: { highway: 'unclassified', surface: 'unpaved' }, geometry: line.map(p => { const [lat, lon] = toLatLon(cx + p[0], cz + p[1]); return { lat: +lat.toFixed(6), lon: +lon.toFixed(6) }; }) });
+	const ups = line.map(p => geo.elevation(p[0], p[1]) + place.zero);
+	console.log(`track of ${line.length} points, ${Math.min(...ups) | 0} to ${Math.max(...ups) | 0} m`);
+}
+const woods = place.drawn.woods;
+if (woods) {
+	// How far each spot lies below the land 150 m round it.
+	const spots = [], R = 150 / CELL;
+	for (let z = R + 1; z < D - R - 1; z += 2) for (let x = R + 1; x < W - R - 1; x += 2) {
+		const here = high[z * W + x]; if (here + place.zero < woods.above) continue;
+		let round = 0; for (let n = 0; n < 12; n++) round += high[Math.round(z + R * Math.sin(n * Math.PI / 6)) * W + Math.round(x + R * Math.cos(n * Math.PI / 6))] / 12;
+		if (round - here > woods.hollow) spots.push([round - here, x * CELL - HX, z * CELL - HZ]);
+	}
+	const taken = [];
+	for (const [deep, x, z] of spots.sort((a, b) => b[0] - a[0])) {
+		if (taken.length >= woods.most) break;
+		if (taken.some(t => Math.hypot(t[0] - x, t[1] - z) < 190)) continue;
+		taken.push([x, z]);
+		const wide = 70 + Math.min(deep, 40) * 2.4, ring = [];
+		for (let n = 0; n < 28; n++) { const a = n * Math.PI / 14, r = wide * (1 + 0.22 * Math.sin(a * 2 + x) + 0.16 * Math.sin(a * 5 + z) + 0.1 * Math.sin(a * 9 + x + z)); ring.push([x + Math.cos(a) * r, z + Math.sin(a) * r]); }
+		elements.push({ type: 'way', id: elements.length + 1, tags: { natural: 'wood' }, geometry: [...ring, ring[0]].map(p => { const [lat, lon] = toLatLon(cx + p[0], cz + p[1]); return { lat: +lat.toFixed(6), lon: +lon.toFixed(6) }; }) });
+	}
+	console.log(`${taken.length} woods in ${spots.length} hollow spots`);
+}
+fs.writeFileSync(path.join(DIR, place.osm), JSON.stringify({ elements }));

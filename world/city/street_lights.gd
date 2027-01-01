@@ -242,6 +242,8 @@ func light_up(on: bool) -> void:
 
 
 func _free(map: CityMap, at: Vector2, across: Vector2, taken: Dictionary, min_apart: float) -> bool:
+	if maxf(absf(at.x), absf(at.y)) > map.extent().x * 0.5 - 2.0:
+		return false # the streets go on beyond the land
 	var spot := Vector3(at.x, 0.0, at.y)
 	if map.road_clearance(spot) < 0.15 or map.water_depth(map.global_transform * spot) > 0.0:
 		return false

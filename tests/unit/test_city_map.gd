@@ -64,7 +64,7 @@ func test_ground_is_where_it_says() -> void:
 			var at := Vector3(x, 0.0, z)
 			raised += int(map.on_pavement(at))
 			var hit: float = _ray(map, x, z)
-			if is_nan(hit) or absf(hit - map.height_at(at)) > 0.03:
+			if not map.outer_house_at(Vector2(x, z), 0.3) and (is_nan(hit) or absf(hit - map.height_at(at)) > 0.03):
 				wrong += 1
 		# Points within a hand of a kerb may fall on the other side of it.
 		check(wrong < count * 0.01, "%s: %d of %d points off the ground" % [id, wrong, count])
