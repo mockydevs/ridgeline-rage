@@ -39,6 +39,9 @@ func test_everybody_is_where_they_belong() -> void:
 			check(bird.spot.y > shore.water_level() + 1.0, "%s sits up in a tree" % perched)
 	check(shore.get_node_or_null(^"Hippos") != null, "hippos in the water")
 	check(shore.find_children("Papyrus_*", "MultiMeshInstance3D", false, false).size() > 20, "papyrus along the shore")
+	for tier: String in ["PapyrusMid_*", "PapyrusFar_*"]:
+		check(shore.find_children(tier, "MultiMeshInstance3D", false, false).size()
+				== shore.find_children("Papyrus_*", "MultiMeshInstance3D", false, false).size(), "each bed has its lighter shapes")
 	dress.get_parent().queue_free()
 
 

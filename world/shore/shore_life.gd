@@ -4,7 +4,6 @@ extends Node3D
 ## birds. Told what and where by "shore" in its place.json; the shore itself is that of the map's lake or dams.
 
 const CHUNK: float = 48.0 ## m, one MultiMesh of papyrus
-const NEAR: float = 65.0 ## m up to which every stem is drawn
 const FAR: float = 900.0
 
 var map: RideMap
@@ -216,15 +215,7 @@ func _grow_papyrus(share: float, open: Array[Vector3]) -> void:
 					Vector3(at.x, _level - clampf(d, -0.35, 0.5), at.y)))
 	for key: Vector2i in chunks:
 		var places: Array[Transform3D] = chunks[key]
-		var close: MultiMeshInstance3D = _multi(ShoreMeshes.papyrus(), places)
-		close.name = "Papyrus_%d_%d" % [key.x, key.y]
-		close.visibility_range_end = NEAR
-		close.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		var far: MultiMeshInstance3D = _multi(ShoreMeshes.papyrus(true), places)
-		far.name = "PapyrusFar_%d_%d" % [key.x, key.y]
-		far.visibility_range_begin = NEAR
-		far.visibility_range_end = FAR
-		far.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		ShoreMeshes.stand_papyrus(self, places, FAR, "%d_%d" % [key.x, key.y])
 
 
 ## Trees that stood on the shore before the lake rose: bare, in the water, and where the birds sit.
