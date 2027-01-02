@@ -606,8 +606,8 @@ func _tea_at(x: float, z: float) -> Vector2:
 
 ## Whether tea grows there. The rules' "tea": {kinds, tints, share: of the fields that are tea, field: m from one to
 ## the next, lane: m the pickers have between two, slope_deg: none grows on steeper ground, away: [[x, z, r]] where it
-## keeps out of a town}.
-func _in_tea(x: float, z: float) -> bool:
+## keeps out of a town}. With "lanes" the pickers' ways count as well.
+func _in_tea(x: float, z: float, lanes: bool = false) -> bool:
 	if _tea.is_empty():
 		return false
 	var at: Vector2 = _tea_at(x, z)
@@ -617,7 +617,7 @@ func _in_tea(x: float, z: float) -> bool:
 		return false
 	var inside: Vector2 = at - Vector2(cell) * field
 	var lane: float = float(_tea["lane"]) * 0.5
-	if minf(minf(inside.x, inside.y), minf(field - inside.x, field - inside.y)) < lane:
+	if not lanes and minf(minf(inside.x, inside.y), minf(field - inside.x, field - inside.y)) < lane:
 		return false
 	for town: Array in _tea["away"]:
 		if Vector2(x - town[0], z - town[1]).length_squared() < float(town[2]) * float(town[2]):
@@ -683,7 +683,7 @@ func _farm_ground(x: float, z: float) -> bool:
 			return false
 	if _heights[_post(x, z)] < float(_farms.get("above", -INF)):
 		return false
-	if _in_forest(x, z): # nobody ploughs the forest
+	if _in_forest(x, z) or _in_tea(x, z, true): # nobody ploughs the forest, nor between the tea
 		return false
 	return _slope(x, z) < float(_farms["slope_deg"])
 
