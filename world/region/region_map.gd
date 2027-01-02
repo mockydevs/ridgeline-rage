@@ -36,6 +36,14 @@ const _SWARD: String = """
 		}
 """
 
+## The reeds of a swamp beyond where each is drawn: the map data marks it in the fourth channel of the tint.
+const _MARSH: String = """
+		{
+			vec3 reeds = vec3(0.07, 0.15, 0.028) * (0.5 + 0.55 * broad + 0.45 * fine);
+			mat.albedo_height.rgb = mix(mat.albedo_height.rgb, reeds / max(color_map.rgb, vec3(0.3)), smoothstep(0.62, 0.85, color_map.a + (fine - 0.5) * 0.2) * smoothstep(20.0, 110.0, eye));
+		}
+"""
+
 ## Bare rock faces in the place's own colours, "wall" of the look: [rock, rust]. What is read by east and north alone
 ## runs down a wall in streaks, as the water does.
 const _WALL: String = """
@@ -673,6 +681,7 @@ func _light_material(far: Dictionary) -> ShaderMaterial:
 	_far_material.set_shader_parameter(&"noise_texture", noise)
 	material.set_shader_parameter(&"size", Vector2(_size))
 	_set_rock_and_leaves(material)
+	material.set_shader_parameter(&"reeds", 1.0 if _info.has("marsh") else 0.0)
 	if look.has("sward"):
 		var straw: Color = _colour(look["sward"]).srgb_to_linear()
 		material.set_shader_parameter(&"sward", Vector4(straw.r, straw.g, straw.b, 1.0))
@@ -735,6 +744,8 @@ func _fit_shader(material: Terrain3DMaterial) -> void:
 		var wet: Dictionary = _place["plants"].get("shore", {"below": -9000.0, "fade": 1.0}) # green where the ground stays damp
 		var damp := Vector2(wet["below"], float(wet["below"]) + float(wet["fade"]))
 		code = code.replace("		float away = smoothstep(canopy_range.x", _SWARD % [_straw_at_height(straw), damp.x, damp.y, _turf()] + "		float away = smoothstep(canopy_range.x")
+	if _info.has("marsh"):
+		code = code.replace("		float away = smoothstep(canopy_range.x", _MARSH + "		float away = smoothstep(canopy_range.x")
 	const LEAVES: String = "			canopy *= canopy_tint * (0.7 + 0.6 * broad);\n"
 	code = code.replace(LEAVES, LEAVES + "			canopy = olive_leaves(canopy, %.3f);\n" % _place["plants"].get("olive", 0.0))
 	code = code.replace("struct material {", "#include \"res://world/region/rock_and_leaves.gdshaderinc\"\n\nstruct material {")
@@ -816,15 +827,17 @@ func _has_beach() -> bool:
 	return (_place.get("lake", {}) as Dictionary).has("beach")
 
 
-## The place's rules for plants. Where its mangroves or its farms are the map's own, the map data says where they lie.
+## The place's rules for plants. Where its mangroves, swamps or farms are the map's own, the map data says where they lie.
 func _plant_rules() -> Dictionary:
 	var rules: Dictionary = _place["plants"]
-	if _info.has("mangroves") or _info.has("farmland"):
+	if _info.has("mangroves") or _info.has("farmland") or _info.has("marsh"):
 		rules = rules.duplicate()
 	if _info.has("mangroves"):
 		rules["mangroves"] = (rules["mangroves"] as Dictionary).merged({"in": _info["mangroves"]}, true)
 	if _info.has("farmland"):
 		rules["farms"] = (rules["farms"] as Dictionary).merged({"land": _info["farmland"]})
+	if _info.has("marsh"):
+		rules["marsh"] = (rules["marsh"] as Dictionary).merged({"land": _info["marsh"]})
 	return rules
 
 

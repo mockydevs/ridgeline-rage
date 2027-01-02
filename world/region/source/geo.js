@@ -67,6 +67,8 @@ function read(folder, place, heightsOnly) {
 			road: place.highway && e.tags.ref === place.highway ? 'trunk' : (place.town_roads || []).includes(e.tags.ref) ? 'secondary' : e.tags.highway, rail: e.tags.railway, water: (place.rivers || []).includes(e.id) ? 'river' : e.tags.waterway, dry: e.tags.intermittent === 'yes', wide: parseFloat(e.tags.width) || 0, pond: e.tags.natural === 'water', wood: e.tags.natural === 'wood' || e.tags.landuse === 'forest', building: !!e.tags.building, surface: e.tags.surface, one: e.tags.oneway === 'yes' || ['roundabout', 'circular'].includes(e.tags.junction),
 			points: e.geometry.map(p => { const c = toCountry(p.lat, p.lon); return [c[0] - cx, c[1] - cz]; }),
 		}));
+	// "lanes" of a place: [[[x, z], ...], ...], tracks that the map lacks, as the way people drive along a dry river.
+	for (const points of place.lanes || []) ways.push({ road: 'track', points });
 	const local = p => { const c = toCountry(p.lat, p.lon); return [c[0] - cx, c[1] - cz]; };
 	const lakes = place.lake ? elements.filter(e => e.type === 'relation' && e.members && e.tags && e.tags.natural === 'water')
 		.flatMap(e => {
@@ -90,6 +92,9 @@ function read(folder, place, heightsOnly) {
 	const woods = inPieces(t => t.natural === 'wood' || t.landuse === 'forest'), tidal = t => t.natural === 'wetland' && t.wetland === 'mangrove';
 	const mangroves = [...inPieces(tidal), ...elements.filter(e => e.type === 'way' && e.geometry && e.geometry.length > 3 && e.tags && tidal(e.tags)).map(e => ({ outer: [e.geometry.map(local)], glades: [] }))];
 	const fields = [...inPieces(t => t.landuse === 'farmland'), ...elements.filter(e => e.type === 'way' && e.geometry && e.geometry.length > 3 && e.tags && e.tags.landuse === 'farmland').map(e => ({ outer: [e.geometry.map(local)], glades: [] }))];
+	// Swamps of reed, whole ones before the parts that are drawn again inside them.
+	const wet = t => t.natural === 'wetland' && !tidal(t);
+	const marshes = [...inPieces(wet), ...elements.filter(e => e.type === 'way' && e.geometry && e.geometry.length > 3 && e.tags && wet(e.tags)).map(e => ({ outer: [e.geometry.map(local)], glades: [] }))];
 	// "river_banks" of the ground: numbers of the relations whose outer lines are the real banks of its rivers.
 	const drawn = (place.ground && place.ground.river_banks) || [], far = place.regions ? Math.max(...place.regions) * 512 + 400 : 8192;
 	const banks = elements.filter(e => e.type === 'relation' && e.members && drawn.includes(e.id)).flatMap(e => e.members.filter(m => m.role !== 'inner' && m.geometry).flatMap(m => {
@@ -97,7 +102,7 @@ function read(folder, place, heightsOnly) {
 		return line.slice(1).map((p, n) => [line[n], p]).filter(([a, b]) => a && b && Math.max(Math.abs(a[0]), Math.abs(a[1])) < far);
 	}));
 	if (drawn.length && !banks.length) throw new Error('none of the "river_banks" are in the map data');
-	return { elevation, ways, banks, lakes, woods, mangroves, fields, centre: [cx, cz] };
+	return { elevation, ways, banks, lakes, woods, mangroves, marshes, fields, centre: [cx, cz] };
 }
 
 // "coast": "islands" of the lake: the sea is everywhere and every land in it an island. Where the map data cuts a land off,

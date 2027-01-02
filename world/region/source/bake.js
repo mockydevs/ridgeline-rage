@@ -207,14 +207,21 @@ if (place.lake && place.lake.mangroves) {
 	log(`${geo.mangroves.length} stands of mangroves in ${tidal.length} strips`);
 }
 // "mapped" of the farms: they lie only on the farmland of the map, told as strips of 8 m: [west, north, east].
-const farmland = [];
-if (place.plants.farms && place.plants.farms.mapped) {
-	const land = painted(ringsOf(geo.fields));
+const farmland = [], strips = (land, into) => {
 	for (let r = 0; r < D / 4; r += 2) for (let c = 0, from = -1; c <= W / 4; c++) {
 		const is = c < W / 4 && land[(r + 1) * ACROSS4 + c] > 0;
 		if (is && from < 0) from = c;
-		if (!is && from >= 0) { farmland.push([from * 4 - HX, r * 4 - HZ, c * 4 - HX]); from = -1; }
+		if (!is && from >= 0) { into.push([from * 4 - HX, r * 4 - HZ, c * 4 - HX]); from = -1; }
 	}
+};
+// "marsh" of the plants: what grows in the swamps of the map, told in the same strips. Nothing of the land grows there.
+const marsh = [], marshy = place.plants.marsh ? painted(ringsOf(geo.marshes)) : null;
+if (marshy) {
+	strips(marshy, marsh);
+	log(`${geo.marshes.length} swamps in ${marsh.length} strips`);
+}
+if (place.plants.farms && place.plants.farms.mapped) {
+	strips(painted(ringsOf(geo.fields)), farmland);
 	log(`${geo.fields.length} farms in ${farmland.length} strips`);
 }
 const plain = doubled(base, W / 2, D / 2), height = plain.slice();
@@ -296,6 +303,10 @@ for (let i = 0; i < W * D; i++) {
 			cover[i * 4] = Math.round(beside * 15) * 17;
 			setGround(i, GRASS, DUST, 0.15 + 0.3 * Math.abs(mottle(wx, wz))); // fallen leaves
 		} else cover[i * 4] = Math.min(cover[i * 4], 13 * 17);
+	}
+	if (marshy && marshy[(z >> 2) * ACROSS4 + (x >> 2)]) {
+		setGround(i, GRASS, DUST, 0.2 + 0.3 * Math.abs(mottle(wx, wz)));
+		cover[i * 4] = 0;
 	}
 	if (shore[i] < 14) setGround(i, shore[i] < 1.5 ? DUST : soilB, shore[i] < 1.5 ? DUST : soilA, smooth(3, 14, shore[i] + 5 * patch));
 }
@@ -741,6 +752,8 @@ for (let z = 0; z < th; z++) for (let x = 0; x < tw; x++) {
 const fieldsIn = new Map();
 for (const [x0, z0, x1] of farmland) for (let x = x0; x < x1; x += 4) { const n = Math.floor((z0 + HZ) / TINT) * tw + Math.floor((x + HX) / TINT); fieldsIn.set(n, (fieldsIn.get(n) || 0) + 32 / (TINT * TINT)); }
 for (const [n, share] of fieldsIn) [0.7, 0.93, 0.78].forEach((c, k) => tint[n * 4 + k] = Math.round(Math.max(Math.min(tint[n * 4 + k], TINT_LOW * 255), tint[n * 4 + k] * lerp(1, c, Math.min(1, share)))));
+// A swamp is the greenest there is: where the fourth channel is full, the ground's shader shows its reeds from far off.
+for (const [x0, z0, x1] of marsh) for (let x = x0; x < x1; x += 4) { const n = Math.floor((z0 + HZ) / TINT) * tw + Math.floor((x + HX) / TINT); [TINT_LOW, 1, TINT_LOW, 1].forEach((c, k) => tint[n * 4 + k] = Math.ceil(c * 255)); }
 write('tint.bin', tw, th, tint);
 
 const fw = Math.floor(2 * (HX + FAR.reach) / FAR.step) + 1, fd = Math.floor(2 * (HZ + FAR.reach) / FAR.step) + 1;
@@ -822,6 +835,7 @@ fs.writeFileSync(path.join(OUT, 'map.json'), JSON.stringify({
 	...(BEACH ? { sea: 2 * SEA.half } : {}),
 	...(tidal.length ? { mangroves: tidal } : {}),
 	...(farmland.length ? { farmland } : {}),
+	...(marsh.length ? { marsh } : {}),
 	...(houses.length ? { houses } : {}),
 }) + '\n');
 if (rivers.length) fs.writeFileSync(path.join(OUT, 'rivers.json'), JSON.stringify({

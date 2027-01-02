@@ -95,6 +95,8 @@ var clearings := PackedVector3Array()
 var worn := PackedVector3Array()
 var _tea: Dictionary = {} ## the fields of tea, if any grows here: see _in_tea
 var _farms: Dictionary = {} ## the small fields of the farms, if there are any: see _farm_at
+var _marsh: Dictionary = {} ## what grows in the swamps, if any: see _marsh_reeds
+var _marshland := PackedByteArray() ## 1 for each square of LAND metres of them
 var _farmland := PackedByteArray() ## 1 for each square of LAND metres that the map has as farmland, if the rules tell
 var _yards: Dictionary = {} ## what grows beside the houses, if anything: see _yard_plants
 var _homes: Dictionary = {} # cell -> Array of houses, each a line of map.json
@@ -126,12 +128,9 @@ func setup(data: Dictionary) -> void:
 	_tea = _rules.get("tea", {})
 	_farms = _rules.get("farms", {})
 	_yards = _rules.get("yards", {})
-	if _farms.has("land"):
-		_farmland.resize((_size / LAND) * (_deep / LAND))
-		for strip: Array in _farms["land"]:
-			var line: int = (int(strip[1]) + _half_deep) / LAND * (_size / LAND)
-			for column: int in range((int(strip[0]) + _half) / LAND, (int(strip[2]) + _half + LAND / 2) / LAND):
-				_farmland[line + column] = 1
+	_marsh = _rules.get("marsh", {})
+	_farmland = _squares_of(_farms)
+	_marshland = _squares_of(_marsh)
 	if not _yards.is_empty():
 		for house: Array in data.get("houses", []):
 			var home := Vector2i(floori(house[0] / HOME_CELL), floori(house[1] / HOME_CELL))
@@ -415,6 +414,8 @@ func big_tile(tile: Vector2i) -> Dictionary:
 		_tea_rows(out)
 	if not _farms.is_empty():
 		_farm_rows(out)
+	if not _marsh.is_empty():
+		_marsh_reeds(out)
 	if not _homes.is_empty():
 		_yard_plants(out)
 	return out.result()
@@ -675,10 +676,8 @@ func _in_forest(x: float, z: float) -> bool:
 
 
 func _farm_ground(x: float, z: float) -> bool:
-	if not _farmland.is_empty():
-		var at := Vector2i(floori(x) + _half, floori(z) + _half_deep)
-		if at.x < 0 or at.y < 0 or at.x >= _size or at.y >= _deep or _farmland[at.y / LAND * (_size / LAND) + at.x / LAND] == 0:
-			return false
+	if not _farmland.is_empty() and not _told(_farmland, x, z) or _told(_marshland, x, z):
+		return false
 	for town: Array in _farms.get("away", []):
 		if Vector2(x - town[0], z - town[1]).length_squared() < float(town[2]) * float(town[2]):
 			return false
@@ -687,6 +686,50 @@ func _farm_ground(x: float, z: float) -> bool:
 	if _in_forest(x, z): # nobody ploughs the forest
 		return false
 	return _slope(x, z) < float(_farms["slope_deg"])
+
+
+## A byte for each square of LAND metres, 1 in those that the strips of the rules' "land" cover: [[west, north, east]].
+func _squares_of(rules: Dictionary) -> PackedByteArray:
+	var squares := PackedByteArray()
+	if rules.has("land"):
+		squares.resize((_size / LAND) * (_deep / LAND))
+		for strip: Array in rules["land"]:
+			var line: int = (int(strip[1]) + _half_deep) / LAND * (_size / LAND)
+			for column: int in range((int(strip[0]) + _half) / LAND, (int(strip[2]) + _half + LAND / 2) / LAND):
+				squares[line + column] = 1
+	return squares
+
+
+func _told(squares: PackedByteArray, x: float, z: float) -> bool:
+	if squares.is_empty():
+		return false
+	var at := Vector2i(floori(x) + _half, floori(z) + _half_deep)
+	return at.x >= 0 and at.y >= 0 and at.x < _size and at.y < _deep and squares[at.y / LAND * (_size / LAND) + at.x / LAND] == 1
+
+
+## Closed stands of reed in the swamps, with pools of low growth between them. The rules' "marsh": {kinds: with their shares,
+## step: m from plant to plant, tints, size: [least, most]}; the map data says where.
+func _marsh_reeds(out: _Tile) -> void:
+	var rng: RandomNumberGenerator = out.rng
+	var step: float = _marsh["step"]
+	var size: Array = _marsh["size"]
+	var tints: Array = _marsh["tints"]
+	for column: int in range(floori(out.area.position.x / step), ceili(out.area.end.x / step)):
+		for row: int in range(floori(out.area.position.y / step), ceili(out.area.end.y / step)):
+			var x: float = (column + 0.5) * step
+			var z: float = (row + 0.5) * step
+			if not _told(_marshland, x, z):
+				continue
+			out.seed_cell(column, row, 14)
+			x += rng.randf_range(-0.45, 0.45) * step
+			z += rng.randf_range(-0.45, 0.45) * step
+			if not out.area.has_point(Vector2(x, z)) or _patches.get_noise_2d(x * 0.5, z * 0.5 + 300.0) > 0.28:
+				continue
+			if clearance(x, z) < 2.5 or is_low(x, z):
+				continue
+			var grown: float = rng.randf_range(size[0], size[1]) * (1.0 + 0.35 * _patches.get_noise_2d(x * 0.2, z * 0.2))
+			var kind: int = _index[_weighted(_marsh["kinds"], rng.randf())]
+			out.add(kind, SHRUB, x, height_at(x, z) - 0.05, z, Vector2(grown, grown), rng.randf() * TAU, 0.3, _colour(tints[rng.randi_range(0, tints.size() - 1)]))
 
 
 static func _colour(list: Array) -> Color:
@@ -759,7 +802,7 @@ func _trees(out: _Tile) -> void:
 			# In wet hills trees stand in groves, dark and closed, with fields between them.
 			if groves > 0.0 and not wood:
 				chance *= lerpf(1.0, lerpf(0.3, 3.0, smoothstep(-0.12, 0.22, _patches.get_noise_2d(x * 0.35 + 900.0, z * 0.35))), groves)
-			if roll > chance or _rockiness(x, z, slope) > 0.7 or is_low(x, z) or pick > 0.12 and _in_crop(x, z):
+			if roll > chance or _rockiness(x, z, slope) > 0.7 or is_low(x, z) or _told(_marshland, x, z) or pick > 0.12 and _in_crop(x, z):
 				continue
 			var kind: int = _index[_weighted(table, rng.randf())]
 			if not _solid_room(x, z, _solid[kind] * size) or clearance(x, z) < 2.2:
