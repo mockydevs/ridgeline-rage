@@ -7,6 +7,7 @@ const STEP = 4; // m between two points
 const LEAST = 60, WIDE = 8; // m: of a river worth having, across one whose width nobody gives
 const BESIDE = 12; // m to each side in which the lowest ground is looked for
 const WATER = 0.3, DEPTH = 1.2; // m from there down to the water and to the bed
+const ACROSS = 260; // m to each side in which a mapped bank is looked for
 const MOST = 9; // m that it is cut into a rise; over more the heights are wrong and it starts afresh
 
 // Drawn in pieces: one that begins where another ends goes on from it.
@@ -26,8 +27,43 @@ function joined(lines) {
 	return lines;
 }
 
-// [{ wide, points: [{ x, z, y }] }]: y is how high the water stands. ground(x, z), inside(x, z).
-function flowing(ways, ground, inside, widest = 12) {
+// A line of [x, z] moved to the middle between the mapped banks ([[x, z], [x, z]] each), with how wide the river is at every
+// point. Where a bank is missing on one side it goes on as before and after; a side river that only meets them is left as it is.
+function between(line, banks, widest) {
+	const near = new Map(), cell = (x, z) => Math.floor(x / 50) + ',' + Math.floor(z / 50);
+	for (const leg of banks) {
+		const [a, b] = leg, parts = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 25) || 1, met = new Set();
+		for (let n = 0; n <= parts; n++) met.add(cell(a[0] + (b[0] - a[0]) * n / parts, a[1] + (b[1] - a[1]) * n / parts));
+		for (const k of met) { if (!near.has(k)) near.set(k, []); near.get(k).push(leg); }
+	}
+	const bank = (p, dx, dz) => {
+		let least = Infinity;
+		const met = new Set();
+		for (let d = 0; d <= ACROSS && d < least + 50; d += 20) for (const sx of [-25, 0, 25]) for (const sz of [-25, 0, 25]) for (const leg of near.get(cell(p[0] + dx * d + sx, p[1] + dz * d + sz)) || []) {
+			if (met.has(leg)) continue;
+			met.add(leg);
+			const [a, b] = leg, ex = b[0] - a[0], ez = b[1] - a[1], turn = dx * ez - dz * ex;
+			if (Math.abs(turn) < 1e-9) continue;
+			const t = ((a[0] - p[0]) * ez - (a[1] - p[1]) * ex) / turn, u = ((a[0] - p[0]) * dz - (a[1] - p[1]) * dx) / turn;
+			if (t > 0 && t <= ACROSS && u >= 0 && u <= 1) least = Math.min(least, t);
+		}
+		return least;
+	};
+	const found = line.map((p, n) => {
+		const a = line[Math.max(n - 4, 0)], b = line[Math.min(n + 4, line.length - 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, side = [-(b[1] - a[1]) / l, (b[0] - a[0]) / l];
+		const right = bank(p, side[0], side[1]), left = bank(p, -side[0], -side[1]);
+		return right < Infinity && left < Infinity ? { side, off: (right - left) / 2, wide: Math.min(right + left, widest) } : { side };
+	});
+	const known = found.flatMap((f, n) => f.wide ? [n] : []);
+	if (known.length < line.length * 0.7) return line.map(at => ({ at, wide: 0 }));
+	const closest = n => found[known.reduce((a, b) => Math.abs(b - n) < Math.abs(a - n) ? b : a)];
+	const whole = found.map((f, n) => f.wide ? f : closest(n)), off = blur(whole.map(f => f.off), 6), wide = blur(whole.map(f => f.wide), 5);
+	return line.map((p, n) => ({ at: [p[0] + found[n].side[0] * off[n], p[1] + found[n].side[1] * off[n]], wide: Math.max(wide[n], 5) }));
+}
+
+// [{ wide, points: [{ x, z, y }] }]: y is how high the water stands. ground(x, z), inside(x, z). With mapped banks every point
+// has its own "wide", and that of the river is the greatest of them.
+function flowing(ways, ground, inside, widest = 12, banks = []) {
 	const rivers = [];
 	for (const { wide, points } of joined(ways.filter(w => w.water === 'river' && !w.dry && w.points.length > 1).map(w => ({ wide: w.wide, points: [...w.points] })))) {
 		let part = [];
@@ -36,6 +72,20 @@ function flowing(ways, ground, inside, widest = 12) {
 			if (part.length * STEP > LEAST) rivers.push({ wide: wide ? Math.min(Math.max(wide, 5), widest) : WIDE, points: part });
 			part = [];
 		}
+	}
+	if (banks.length) for (const river of rivers) {
+		const middle = between(river.points, banks, widest);
+		if (!middle[0].wide) continue;
+		// Evenly spaced again: in a bend the middle is shorter or longer than the line that was drawn.
+		const even = resample(middle.map(m => m.at), STEP).filter(p => inside(p[0], p[1]));
+		let n = 0;
+		river.wides = even.map(p => {
+			const far = k => Math.hypot(middle[k].at[0] - p[0], middle[k].at[1] - p[1]);
+			for (let k = n; k < Math.min(n + 12, middle.length); k++) if (far(k) < far(n)) n = k;
+			return middle[n].wide;
+		});
+		river.points = even;
+		river.wide = Math.max(...river.wides);
 	}
 	for (const river of rivers) {
 		const line = river.points;
@@ -48,10 +98,10 @@ function flowing(ways, ground, inside, widest = 12) {
 			}
 			return least === Infinity ? ground(p[0], p[1]) : least;
 		});
-		if (low[low.length - 1] > low[0] + 2) { low.reverse(); line.reverse(); } // drawn from its mouth up
+		if (low[low.length - 1] > low[0] + 2) { low.reverse(); line.reverse(); if (river.wides) river.wides.reverse(); } // drawn from its mouth up
 		const sinking = values => { let least = Infinity; return values.map(v => least = v - least > MOST ? v : Math.min(least, v)); };
 		const soft = blur(sinking(low), 3);
-		river.points = sinking(low.map((v, n) => Math.min(v, soft[n]))).map((y, n) => ({ x: line[n][0], z: line[n][1], y: y - WATER }));
+		river.points = sinking(low.map((v, n) => Math.min(v, soft[n]))).map((y, n) => ({ x: line[n][0], z: line[n][1], y: y - WATER, ...(river.wides && { wide: river.wides[n] }) }));
 	}
 	// Where it starts afresh there are two rivers.
 	return rivers.flatMap(({ wide, points }) => {
@@ -119,9 +169,9 @@ function bridged(road, rivers, away) {
 			if (sine < 0.35) continue; // it runs along the river
 			const t = ((p.x - a.x) * ez - (p.z - a.z) * ex) / turn, u = ((p.x - a.x) * dz - (p.z - a.z) * dx) / turn;
 			if (t < 0 || t > 1 || u < 0 || u > 1 || n - last < 5) continue;
-			const long = Math.round(river.wide / sine + 6), l = Math.hypot(dx, dz);
+			const long = Math.round((p.wide || river.wide) / sine + 6), l = Math.hypot(dx, dz);
 			for (let m = 0; m < points.length; m++) if (Math.hypot(points[m].x - a.x, points[m].z - a.z) < long / 2 + 2 && Math.abs(m - n) * 3 < long) points[m].drop = true;
-			found.push({ at: [a.x + dx * t, a.y + (b.y - a.y) * t, a.z + dz * t], way: [dx / l, dz / l], half: road.spec.half, long, wide: river.wide / sine, water: p.y });
+			found.push({ at: [a.x + dx * t, a.y + (b.y - a.y) * t, a.z + dz * t], way: [dx / l, dz / l], half: road.spec.half, long, wide: (p.wide || river.wide) / sine, water: p.y });
 			last = n;
 		}
 	}

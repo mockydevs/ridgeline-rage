@@ -5,6 +5,7 @@ extends Node3D
 ## bank, the water goes on behind it, as through a culvert.
 
 const STEP: float = 4.0 ## m between two points of a line
+const SQUARE: float = 64.0 ## m: what lies close by is looked up by squares of this size
 const CHUNK: int = 32 ## points to one mesh
 const EDGE: float = 6.0 ## m down from one point to the next
 const FADE: float = 5.0 ## points over which it fades at its ends
@@ -18,6 +19,7 @@ var bridges: Array = []
 ## Where they fall over an edge (see Waterfalls).
 var falls: Array = []
 var _lines: Array = []
+var _squares: Dictionary[Vector2i, Array] = {} # the places of the runs that reach into each
 var _meshes: Array = [] # [middle, arrays]
 
 
@@ -52,9 +54,11 @@ func _follow(points: Array, wide: float, height: Callable) -> void:
 		var way: Vector2 = (Vector2(to[0], to[2]) - Vector2(from[0], from[2])).normalized()
 		var right := Vector2(-way.y, way.x)
 		var reach: Array[float] = [0.0, 0.0]
+		# Between its real banks a river is not as wide everywhere.
+		var half: float = (float(points[n][3]) if (points[n] as Array).size() > 3 else wide) * 0.5
 		for side: int in 2:
 			var off: float = 1.0
-			while off < wide * 0.5 + 2.0 and height.call(Vector3(at.x + right.x * off * (side * 2 - 1), 0.0, at.y + right.y * off * (side * 2 - 1))) < level:
+			while off < half + 2.0 and height.call(Vector3(at.x + right.x * off * (side * 2 - 1), 0.0, at.y + right.y * off * (side * 2 - 1))) < level:
 				off += 0.75
 			reach[side] = off + 0.5
 		run.append([at, right, level, reach[0], reach[1]])
@@ -73,12 +77,24 @@ func keep_plants_out(planting: MapPlanting) -> void:
 
 ## How deep the water is there over ground so high, 0 on land.
 func depth(at: Vector2, ground: float) -> float:
-	for run: Array in runs:
-		for n: int in run.size():
-			var off: Vector2 = at - run[n][0]
-			if off.length_squared() < 400.0 and absf(off.cross(run[n][1])) < STEP and off.dot(run[n][1]) > -run[n][3] and off.dot(run[n][1]) < run[n][4]:
-				return maxf(float(run[n][2]) - ground, 0.0)
+	if _squares.is_empty():
+		_note_squares()
+	for place: Array in _squares.get(Vector2i((at / SQUARE).floor()), []):
+		var off: Vector2 = at - place[0]
+		if absf(off.cross(place[1])) < STEP and off.dot(place[1]) > -place[3] and off.dot(place[1]) < place[4]:
+			return maxf(float(place[2]) - ground, 0.0)
 	return 0.0
+
+
+## Which places of a river reach into each square, so that only those close by are looked at.
+func _note_squares() -> void:
+	for run: Array in runs:
+		for place: Array in run:
+			var a: Vector2 = place[0] - place[1] * float(place[3])
+			var box := Rect2(a, Vector2.ZERO).expand(place[0] + place[1] * float(place[4])).grow(STEP)
+			for x: int in range(floori(box.position.x / SQUARE), floori(box.end.x / SQUARE) + 1):
+				for y: int in range(floori(box.position.y / SQUARE), floori(box.end.y / SQUARE) + 1):
+					(_squares.get_or_add(Vector2i(x, y), []) as Array).append(place)
 
 
 static func _mesh(run: Array, from: int, to: int) -> Array:

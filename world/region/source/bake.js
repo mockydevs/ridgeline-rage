@@ -78,7 +78,7 @@ for (const i of dug.touched) {
 }
 // --- rivers: cut so that the water in them always falls; what crosses them does so as if they were not there ---
 const { flowing, falling, gorge, GORGE, bedded, bridged, REACH } = require('./rivers.js');
-const rivers = flowing(geo.ways, (x, z) => base[(row(z) >> 1) * (W / 2) + (col(x) >> 1)], (x, z) => Math.abs(x) < HX - 6 && Math.abs(z) < HZ - 6, place.ground.widest_river);
+const rivers = flowing(geo.ways, (x, z) => base[(row(z) >> 1) * (W / 2) + (col(x) >> 1)], (x, z) => Math.abs(x) < HX - 6 && Math.abs(z) < HZ - 6, place.ground.widest_river, geo.banks || []);
 const falls = place.ground.falls ? falling(rivers, place.ground.falls, place.ground.highest_fall, place.ground.fall_slope, place.ground.falls_apart, place.ground.falls_over) : []; // "falls": m that water drops at least where it falls
 for (const fall of falls) {
 	const xs = [fall.at, ...fall.pool].map(p => p[0]), zs = [fall.at, ...fall.pool].map(p => p[1]);
@@ -88,14 +88,16 @@ for (const fall of falls) {
 	}
 	log(`waterfall of ${Math.round(fall.top - fall.foot)} m at ${fall.at.map(Math.round)}`);
 }
+// How wide the river next to a post is there.
+const riverWide = i => { const { line, a, b, t } = riverside.at(i); return a.wide ? lerp(a.wide, b.wide, t) : line.wide; };
 const uncut = rivers.length ? base.slice() : null, riverside = rivers.length ? corridor(rivers, Math.max(REACH, (place.ground.widest_river || 0) * 0.5 + 16)) : null;
 if (rivers.length) {
 	const near = riverside;
 	for (const i of near.touched) {
 		const x = i % W, z = (i / W) | 0, j = (z >> 1) * (W / 2) + (x >> 1);
 		if (x & 1 || z & 1) continue;
-		const { line, a, b, t } = near.at(i);
-		base[j] = Math.round(bedded(base[j], lerp(a.y, b.y, t), near.dist[i], line.wide) / COARSE_STEP) * COARSE_STEP;
+		const { a, b, t } = near.at(i);
+		base[j] = Math.round(bedded(base[j], lerp(a.y, b.y, t), near.dist[i], riverWide(i)) / COARSE_STEP) * COARSE_STEP;
 	}
 	log(`${rivers.length} rivers, ${(rivers.reduce((s, r) => s + r.points.length, 0) * 4 / 1000).toFixed(1)} km, rising at ${rivers.reduce((s, r) => s + r.points.filter((p, n) => n && p.y > r.points[n - 1].y + 0.05).length, 0)} points`);
 }
@@ -289,7 +291,7 @@ for (let i = 0; i < W * D; i++) {
 	if (woods) {
 		// The planting takes closed cover for forest, so nothing else may be as thick.
 		// "gallery": m from a river to which tall trees follow it, in an uneven line with gaps.
-		const lined = look.gallery && riverside && riverside.dist[i] < look.gallery * (0.35 + 1.5 * patch + 0.6 * mottle(wx, wz));
+		const lined = look.gallery && riverside && riverside.dist[i] - ((geo.banks || []).length && riverside.dist[i] < 1e9 ? riverWide(i) / 2 : 0) < look.gallery * (0.35 + 1.5 * patch + 0.6 * mottle(wx, wz));
 		if ((lined || woods(wx + 5 * mottle(wx, wz), wz - 5 * mottle(wx, wz)) > 0.5) && s < 0.9) {
 			cover[i * 4] = Math.round(beside * 15) * 17;
 			setGround(i, GRASS, DUST, 0.15 + 0.3 * Math.abs(mottle(wx, wz))); // fallen leaves
@@ -626,7 +628,7 @@ if (place.houses) {
 			under = []; free = true; foot = Infinity; head = -Infinity;
 			for (let a = -long / 2 - 1; a <= long / 2 + 1 && free; a += 1) for (let b = -deep / 2 - 1; b <= deep / 2 + 1; b += 1) {
 				const i = postAt(x + a * ux - b * uz, z + a * uz + b * ux), wall = Math.abs(a) < long / 2 - CLOSE && Math.abs(b) < deep / 2 - CLOSE;
-				why = clearOf[i] < 0.8 ? 'road' : tarEdge[i] < (H.kerb ?? 3) ? 'tarmac' : shore[i] < 8 || riverside && riverside.dist[i] < REACH && riverside.dist[i] < riverside.at(i).line.wide / 2 + 2.5 ? 'water' : taken[i] && wall ? 'house' : null;
+				why = clearOf[i] < 0.8 ? 'road' : tarEdge[i] < (H.kerb ?? 3) ? 'tarmac' : shore[i] < 8 || riverside && riverside.dist[i] < 1e9 && riverside.dist[i] < riverWide(i) / 2 + 2.5 ? 'water' : taken[i] && wall ? 'house' : null;
 				if (why) { free = false; break; }
 				if (wall) under.push(i);
 				foot = Math.min(foot, height[i]); head = Math.max(head, height[i]);
@@ -824,7 +826,7 @@ fs.writeFileSync(path.join(OUT, 'map.json'), JSON.stringify({
 }) + '\n');
 if (rivers.length) fs.writeFileSync(path.join(OUT, 'rivers.json'), JSON.stringify({
 	falls: falls.length ? falls.map(f => ({ at: f.at.map(r2), way: f.way.map(v => Math.round(v * 1000) / 1000), top: r2(f.top), foot: r2(f.foot), wide: f.wide })) : undefined,
-	rivers: rivers.map(r => ({ wide: r.wide, points: r.points.map(p => [r2(p.x), r2(p.y), r2(p.z)]) })),
+	rivers: rivers.map(r => ({ wide: r.wide, points: r.points.map(p => [r2(p.x), r2(p.y), r2(p.z), ...(p.wide ? [Math.round(p.wide * 10) / 10] : [])]) })),
 	// sides: where no other road lies beside it.
 	bridges: spans.map(({ at, way, half, long, wide, water }) => ({ at: at.map(r2), way: way.map(r2), half, long, wide, water: r2(water),
 		sides: [-1, 1].filter(s => [-0.4, 0, 0.4].every(k => tarEdge[postAt(at[0] - way[1] * s * (half + 2.2) + way[0] * long * k, at[2] + way[0] * s * (half + 2.2) + way[1] * long * k)] > 0.8)) })),

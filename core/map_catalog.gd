@@ -52,6 +52,7 @@ const MARSABIT: StringName = &"marsabit"
 const WATAMU: StringName = &"watamu"
 const KIMANA: StringName = &"kimana"
 const MARALAL: StringName = &"maralal"
+const GARISSA: StringName = &"garissa"
 const TAVETA: StringName = &"taveta"
 const SIAYA: StringName = &"siaya"
 const ISIOLO: StringName = &"isiolo"
@@ -147,6 +148,7 @@ static func every() -> Array[Info]:
 		_add_place(WATAMU, "Watamu", 4096.0, true, false)
 		_add_place(KIMANA, "Kimana", 4096.0, true, false)
 		_add_place(MARALAL, "Maralal", 3072.0, true, false)
+		_add_place(GARISSA, "Garissa", 4096.0, true, false)
 		_add_place(TAVETA, "Taveta", 4096.0, true, false)
 		_add_place(SIAYA, "Siaya", 4096.0, true, false)
 		_add_place(ISIOLO, "Isiolo", 4096.0, true, false)
