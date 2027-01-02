@@ -92,6 +92,8 @@ function read(folder, place, heightsOnly) {
 	const woods = inPieces(t => t.natural === 'wood' || t.landuse === 'forest'), tidal = t => t.natural === 'wetland' && t.wetland === 'mangrove';
 	const mangroves = [...inPieces(tidal), ...elements.filter(e => e.type === 'way' && e.geometry && e.geometry.length > 3 && e.tags && tidal(e.tags)).map(e => ({ outer: [e.geometry.map(local)], glades: [] }))];
 	const fields = [...inPieces(t => t.landuse === 'farmland'), ...elements.filter(e => e.type === 'way' && e.geometry && e.geometry.length > 3 && e.tags && e.tags.landuse === 'farmland').map(e => ({ outer: [e.geometry.map(local)], glades: [] }))];
+	// Tea is an orchard of tea plants to the map, or plain farmland.
+	const teas = elements.filter(e => e.type === 'way' && e.geometry && e.geometry.length > 3 && e.tags && e.tags.landuse === 'orchard' && e.tags.trees === 'tea_plants').map(e => ({ outer: [e.geometry.map(local)], glades: [] }));
 	// Swamps of reed, whole ones before the parts that are drawn again inside them.
 	const wet = t => t.natural === 'wetland' && !tidal(t);
 	const marshes = [...inPieces(wet), ...elements.filter(e => e.type === 'way' && e.geometry && e.geometry.length > 3 && e.tags && wet(e.tags)).map(e => ({ outer: [e.geometry.map(local)], glades: [] }))];
@@ -102,7 +104,7 @@ function read(folder, place, heightsOnly) {
 		return line.slice(1).map((p, n) => [line[n], p]).filter(([a, b]) => a && b && Math.max(Math.abs(a[0]), Math.abs(a[1])) < far);
 	}));
 	if (drawn.length && !banks.length) throw new Error('none of the "river_banks" are in the map data');
-	return { elevation, ways, banks, lakes, woods, mangroves, marshes, fields, centre: [cx, cz] };
+	return { elevation, ways, banks, lakes, woods, mangroves, marshes, fields, teas, centre: [cx, cz] };
 }
 
 // "coast": "islands" of the lake: the sea is everywhere and every land in it an island. Where the map data cuts a land off,

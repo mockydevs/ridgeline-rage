@@ -97,6 +97,7 @@ var _tea: Dictionary = {} ## the fields of tea, if any grows here: see _in_tea
 var _farms: Dictionary = {} ## the small fields of the farms, if there are any: see _farm_at
 var _marsh: Dictionary = {} ## what grows in the swamps, if any: see _marsh_reeds
 var _marshland := PackedByteArray() ## 1 for each square of LAND metres of them
+var _tealand := PackedByteArray() ## 1 for each square of LAND metres where tea may grow, if the rules tell
 var _farmland := PackedByteArray() ## 1 for each square of LAND metres that the map has as farmland, if the rules tell
 var _yards: Dictionary = {} ## what grows beside the houses, if anything: see _yard_plants
 var _homes: Dictionary = {} # cell -> Array of houses, each a line of map.json
@@ -130,6 +131,7 @@ func setup(data: Dictionary) -> void:
 	_yards = _rules.get("yards", {})
 	_marsh = _rules.get("marsh", {})
 	_farmland = _squares_of(_farms)
+	_tealand = _squares_of(_tea)
 	_marshland = _squares_of(_marsh)
 	if not _yards.is_empty():
 		for house: Array in data.get("houses", []):
@@ -606,9 +608,9 @@ func _tea_at(x: float, z: float) -> Vector2:
 
 ## Whether tea grows there. The rules' "tea": {kinds, tints, share: of the fields that are tea, field: m from one to
 ## the next, lane: m the pickers have between two, slope_deg: none grows on steeper ground, away: [[x, z, r]] where it
-## keeps out of a town}. With "lanes" the pickers' ways count as well.
+## keeps out of a town, land: strips as for the farms, outside of which none grows}. With "lanes" the pickers' ways count as well.
 func _in_tea(x: float, z: float, lanes: bool = false) -> bool:
-	if _tea.is_empty():
+	if _tea.is_empty() or not _tealand.is_empty() and not _told(_tealand, x, z):
 		return false
 	var at: Vector2 = _tea_at(x, z)
 	var field: float = _tea["field"]

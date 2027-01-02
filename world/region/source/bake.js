@@ -224,6 +224,14 @@ if (place.plants.farms && place.plants.farms.mapped) {
 	strips(painted(ringsOf(geo.fields)), farmland);
 	log(`${geo.fields.length} farms in ${farmland.length} strips`);
 }
+// "mapped" of the tea: true, or outlines [[[x, z], ...], ...] of estates the map lacks. It grows on the fields of the map and on those, but not in its woods.
+const tealand = [], leaves = (place.plants.tea || {}).mapped;
+if (leaves) {
+	const land = painted([...ringsOf(geo.fields), ...ringsOf(geo.teas), ...(leaves === true ? [] : leaves).map(points => ({ points, is: 1 }))]);
+	const trees = painted([...ringsOf(geo.woods), ...geo.ways.filter(w => w.wood && w.points.length > 3).map(w => ({ points: w.points, is: 1 }))]);
+	strips(land.map((is, i) => is && !trees[i] ? 1 : 0), tealand);
+	log(`tea on ${geo.fields.length + geo.teas.length} fields in ${tealand.length} strips`);
+}
 const plain = doubled(base, W / 2, D / 2), height = plain.slice();
 const crossed = uncut ? doubled(uncut, W / 2, D / 2) : plain; // what the roads lie on: over a river they go on a bank
 
@@ -750,7 +758,7 @@ for (let z = 0; z < th; z++) for (let x = 0; x < tw; x++) {
 }
 // Watered land is greener than what lies round it, also where its crops are too far away to be drawn.
 const fieldsIn = new Map();
-for (const [x0, z0, x1] of farmland) for (let x = x0; x < x1; x += 4) { const n = Math.floor((z0 + HZ) / TINT) * tw + Math.floor((x + HX) / TINT); fieldsIn.set(n, (fieldsIn.get(n) || 0) + 32 / (TINT * TINT)); }
+for (const [x0, z0, x1] of [...farmland, ...tealand]) for (let x = x0; x < x1; x += 4) { const n = Math.floor((z0 + HZ) / TINT) * tw + Math.floor((x + HX) / TINT); fieldsIn.set(n, (fieldsIn.get(n) || 0) + 32 / (TINT * TINT)); }
 for (const [n, share] of fieldsIn) [0.7, 0.93, 0.78].forEach((c, k) => tint[n * 4 + k] = Math.round(Math.max(Math.min(tint[n * 4 + k], TINT_LOW * 255), tint[n * 4 + k] * lerp(1, c, Math.min(1, share)))));
 // A swamp is the greenest there is: where the fourth channel is full, the ground's shader shows its reeds from far off.
 for (const [x0, z0, x1] of marsh) for (let x = x0; x < x1; x += 4) { const n = Math.floor((z0 + HZ) / TINT) * tw + Math.floor((x + HX) / TINT); [TINT_LOW, 1, TINT_LOW, 1].forEach((c, k) => tint[n * 4 + k] = Math.ceil(c * 255)); }
@@ -835,6 +843,7 @@ fs.writeFileSync(path.join(OUT, 'map.json'), JSON.stringify({
 	...(BEACH ? { sea: 2 * SEA.half } : {}),
 	...(tidal.length ? { mangroves: tidal } : {}),
 	...(farmland.length ? { farmland } : {}),
+	...(tealand.length ? { tealand } : {}),
 	...(marsh.length ? { marsh } : {}),
 	...(houses.length ? { houses } : {}),
 }) + '\n');
