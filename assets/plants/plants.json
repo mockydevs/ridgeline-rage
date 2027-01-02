@@ -2371,6 +2371,38 @@
    }
   },
   {
+   "kind": "papyrus",
+   "category": "shrub",
+   "height": 2.927,
+   "radius": 0.88,
+   "triangles": [
+    1768,
+    545,
+    2
+   ],
+   "distances": [
+    20.0,
+    48.0,
+    300.0
+   ],
+   "density": 6.0,
+   "collision": {
+    "type": "none"
+   },
+   "billboard": {
+    "slot": 85,
+    "half": 0.88,
+    "low": -0.175,
+    "high": 2.776,
+    "radius": 0.88,
+    "soil": 0.0,
+    "shrink": [
+     240.0,
+     300.0
+    ]
+   }
+  },
+  {
    "kind": "boulder_a",
    "category": "rock",
    "height": 0.205,
