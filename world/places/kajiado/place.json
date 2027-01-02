@@ -66,7 +66,12 @@
 				215
 			]
 		],
-		"gallery": 24
+		"gallery": 24,
+		"sand_rivers": {
+			"half": 9,
+			"deep": 1.5,
+			"all": true
+		}
 	},
 	"trail": {
 		"through": [

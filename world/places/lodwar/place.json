@@ -925,7 +925,11 @@
 				600,
 				215
 			]
-		]
+		],
+		"sand_rivers": {
+			"half": 22,
+			"deep": 1.6
+		}
 	},
 	"trail": {
 		"through": [

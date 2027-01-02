@@ -76,8 +76,8 @@ for (const i of dug.touched) {
 	const x = i % W, z = (i / W) | 0, j = (z >> 1) * (W / 2) + (x >> 1);
 	if (!(x & 1) && !(z & 1)) base[j] = Math.round((base[j] - place.ground.stream * (1 - smooth(1, 8, dug.dist[i]))) / COARSE_STEP) * COARSE_STEP;
 }
-// "sand_rivers" of the ground: {half, deep} in m. All its rivers are dry but for a few days a year: broad flat beds of pale sand between low banks, which the roads cross as drifts.
-const SAND = place.ground.sand_rivers, sands = SAND ? corridor(geo.ways.filter(w => w.water === 'river').map(w => {
+// "sand_rivers" of the ground: {half, deep} in m, all: true where no river has water, ways: numbers of streams that are as broad. The rivers that are dry but for a few days a year: broad flat beds of pale sand between low banks, which the roads cross as drifts.
+const SAND = place.ground.sand_rivers, sands = SAND ? corridor(geo.ways.filter(w => w.water === 'river' && w.dry).map(w => {
 	const points = resample(w.points, 4).map(p => ({ x: p[0], z: p[1], y: base[(clamp(row(p[1]), 0, D - 1) >> 1) * (W / 2) + (clamp(col(p[0]), 0, W - 1) >> 1)] })), lie = points.map(p => p.y);
 	points.forEach((p, n) => { let sum = 0, all = 0; for (let k = Math.max(0, n - 12); k <= Math.min(points.length - 1, n + 12); k++) { sum += lie[k]; all++; } p.y = sum / all - SAND.deep; });
 	return { points };
@@ -868,7 +868,8 @@ fs.writeFileSync(path.join(OUT, 'map.json'), JSON.stringify({
 	...(marsh.length ? { marsh } : {}),
 	...(houses.length ? { houses } : {}),
 }) + '\n');
-if (rivers.length) fs.writeFileSync(path.join(OUT, 'rivers.json'), JSON.stringify({
+if (!rivers.length) fs.rmSync(path.join(OUT, 'rivers.json'), { force: true }); // one from when it still had water
+else fs.writeFileSync(path.join(OUT, 'rivers.json'), JSON.stringify({
 	falls: falls.length ? falls.map(f => ({ at: f.at.map(r2), way: f.way.map(v => Math.round(v * 1000) / 1000), top: r2(f.top), foot: r2(f.foot), wide: f.wide })) : undefined,
 	rivers: rivers.map(r => ({ wide: r.wide, points: r.points.map(p => [r2(p.x), r2(p.y), r2(p.z), ...(p.wide ? [Math.round(p.wide * 10) / 10] : [])]) })),
 	// sides: where no other road lies beside it.
