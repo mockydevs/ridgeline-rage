@@ -1,0 +1,623 @@
+{
+	"title": "Machakos",
+	"centre": [
+		-1.5135,
+		37.273
+	],
+	"zero": 1400,
+	"regions": [
+		8,
+		8
+	],
+	"seed": 3727,
+	"osm": "machakos_osm.json",
+	"highway": "B62",
+	"traffic": 1.3,
+	"houses": {
+		"shops": 40,
+		"sheds": {
+			"under": 18,
+			"at": [
+				-900,
+				500
+			],
+			"beyond": 900
+		}
+	},
+	"ground": {
+		"woods": true,
+		"soil": [
+			"grass",
+			"murram"
+		],
+		"tint": [
+			0.95,
+			0.94,
+			0.82
+		],
+		"bush": [
+			0.1,
+			0.45
+		],
+		"gully": 0.9,
+		"rough": 0.3,
+		"calm": 24,
+		"stream": 0.9,
+		"ponds": 1.0,
+		"riverine": 1.0,
+		"town": [
+			[
+				-2400,
+				0,
+				215
+			],
+			[
+				-2100,
+				0,
+				215
+			],
+			[
+				-1200,
+				2400,
+				215
+			],
+			[
+				-900,
+				300,
+				215
+			],
+			[
+				-900,
+				1800,
+				215
+			],
+			[
+				-900,
+				2400,
+				215
+			],
+			[
+				-600,
+				0,
+				215
+			],
+			[
+				-600,
+				300,
+				215
+			],
+			[
+				-600,
+				600,
+				215
+			],
+			[
+				-600,
+				900,
+				215
+			],
+			[
+				-300,
+				0,
+				215
+			],
+			[
+				-300,
+				300,
+				215
+			],
+			[
+				-300,
+				600,
+				215
+			],
+			[
+				-300,
+				900,
+				215
+			],
+			[
+				0,
+				-300,
+				215
+			],
+			[
+				0,
+				0,
+				215
+			],
+			[
+				0,
+				600,
+				215
+			],
+			[
+				0,
+				900,
+				215
+			],
+			[
+				300,
+				-300,
+				215
+			],
+			[
+				300,
+				0,
+				215
+			],
+			[
+				300,
+				300,
+				215
+			]
+		]
+	},
+	"trail": {
+		"through": [
+			[
+				944,
+				920
+			],
+			[
+				2570,
+				1380
+			],
+			[
+				2443,
+				-1725
+			],
+			[
+				3394,
+				-783
+			],
+			[
+				3782,
+				-662
+			]
+		],
+		"clear": 12,
+		"steep": 0.24,
+		"half": 1.9,
+		"down": 0.25,
+		"up": 0.22,
+		"jumps": 6,
+		"meander": 6,
+		"surface": [
+			"murram",
+			"dust"
+		],
+		"zones": {
+			"town_edge": 0.05,
+			"terraces": 0.3,
+			"hill_road": 0.55,
+			"ridge_forest": 0.8
+		},
+		"on_roads": "earth"
+	},
+	"look": {
+		"macro": [
+			[
+				1.0,
+				0.94,
+				0.86
+			],
+			[
+				0.9,
+				0.88,
+				0.86
+			]
+		],
+		"green_heights": [
+			260,
+			560
+		],
+		"sky": {
+			"top": [
+				0.2,
+				0.39,
+				0.7
+			],
+			"horizon": [
+				0.72,
+				0.75,
+				0.79
+			]
+		},
+		"haze": {
+			"colour": [
+				0.62,
+				0.69,
+				0.79
+			],
+			"begin": 2500,
+			"end": 52000
+		},
+		"sun": {
+			"towards": [
+				0.62,
+				-0.62,
+				-0.48
+			],
+			"colour": [
+				1.0,
+				0.91,
+				0.76
+			],
+			"energy": 1.9
+		},
+		"far": {
+			"grass": [
+				0.38,
+				0.46,
+				0.23
+			],
+			"soil": [
+				0.5,
+				0.38,
+				0.26
+			],
+			"rock": [
+				0.43,
+				0.36,
+				0.3
+			],
+			"bush": [
+				0.3,
+				0.5
+			]
+		},
+		"sward": [
+			0.45,
+			0.5,
+			0.25
+		],
+		"wall": [
+			[
+				0.43,
+				0.37,
+				0.31
+			],
+			[
+				0.47,
+				0.36,
+				0.27
+			]
+		],
+		"low": {
+			"sward": [
+				0.56,
+				0.5,
+				0.29
+			],
+			"heights": [
+				120,
+				420
+			]
+		},
+		"turf": [
+			0.85,
+			1.05,
+			0.42
+		]
+	},
+	"plants": {
+		"yards": {
+			"trees": {
+				"jacaranda": 1.5,
+				"nandi_flame": 0.8,
+				"mast_tree": 0.8,
+				"terminalia": 0.7,
+				"grevillea": 3,
+				"tree_round_a": 2,
+				"tree_round_b": 1,
+				"cypress": 1,
+				"banana": 3
+			},
+			"share": 1.0,
+			"bushes": {
+				"bougainvillea": 2,
+				"hedge": 1,
+				"bush_croton": 1
+			},
+			"bush_share": 0.4,
+			"rows": {
+				"terminalia": 4,
+				"jacaranda": 1.2,
+				"nandi_flame": 1,
+				"tree_round_b": 1.5,
+				"grevillea": 1.2,
+				"mast_tree": 0.6
+			},
+			"row_share": 0.6
+		},
+		"olive": 0.2,
+		"seed": 3727,
+		"valley_floor": {
+			"height": [
+				-120,
+				-60
+			],
+			"slope_deg": [
+				24,
+				36
+			]
+		},
+		"rock": {
+			"surfaces": [
+				"dry_rock"
+			],
+			"slope_deg": [
+				38,
+				50
+			],
+			"boulders_below_deg": 40,
+			"on_the_floor": 0.002
+		},
+		"bush": {
+			"shade": {
+				"share": 0.14,
+				"kinds": {
+					"bush_croton": 3,
+					"bush_wild_olive": 2,
+					"bush_searsia": 1
+				},
+				"tint": [
+					0.86,
+					0.95,
+					0.72
+				]
+			},
+			"kinds": [
+				"leleshwa_a",
+				"bush_searsia",
+				"leleshwa_b",
+				"thorn_scrub"
+			],
+			"dull": [
+				"leleshwa_a",
+				"leleshwa_b"
+			],
+			"greens": [
+				[
+					1.0,
+					1.0,
+					0.9
+				],
+				[
+					1.12,
+					1.06,
+					0.82
+				],
+				[
+					1.06,
+					0.98,
+					0.78
+				],
+				[
+					0.95,
+					0.96,
+					0.9
+				]
+			]
+		},
+		"trees": {
+			"forest": {
+				"cypress": 0.42,
+				"tree_round_a": 0.2,
+				"tree_round_b": 0.2,
+				"eucalyptus_a": 0.12,
+				"eucalyptus_b": 0.08,
+				"grevillea": 0.04
+			},
+			"groves": 1.0,
+			"escarpment": {
+				"grevillea": 0.07,
+				"eucalyptus_a": 0.04,
+				"eucalyptus_b": 0.03,
+				"tree_round_a": 0.08,
+				"tree_round_b": 0.07,
+				"tree_lone": 0.03,
+				"euphorbia_a": 0.01,
+				"cypress": 0.035
+			},
+			"floor": {
+				"acacia_a": 0.07,
+				"acacia_b": 0.06,
+				"acacia_c": 0.08,
+				"euphorbia_a": 0.02,
+				"dead_tree": 0.004
+			}
+		},
+		"floor_shrubs": {
+			"bush_croton": 0.5,
+			"bush_wild_olive": 0.35,
+			"napier": 0.6,
+			"bush_searsia": 0.25,
+			"banana": 0.06
+		},
+		"boulders": [
+			"boulder_b",
+			"boulder_c",
+			"boulder_d",
+			"boulder_d",
+			"boulder_e",
+			"rock_slab"
+		],
+		"grass": {
+			"dense": 1.0,
+			"green": [
+				"grass_tuft",
+				"grass_verge_a",
+				"grass_oat_pale"
+			],
+			"dry": [
+				[
+					"grass_red_oat",
+					"grass_oat_pale",
+					"grass_straw"
+				],
+				[
+					"grass_straw",
+					"grass_oat_pale",
+					"grass_dry"
+				],
+				[
+					"grass_grey",
+					"grass_dry",
+					"grass_tuft"
+				]
+			],
+			"verge": [
+				"grass_verge_a",
+				"grass_verge_b",
+				"grass_tuft"
+			],
+			"green_tint": [
+				0.86,
+				0.9,
+				0.66
+			],
+			"bleached": 0.8,
+			"dry_tint": [
+				0.8,
+				0.88,
+				0.8
+			],
+			"verge_tint": [
+				0.88,
+				0.95,
+				0.68
+			]
+		},
+		"farms": {
+			"field": [
+				34,
+				21
+			],
+			"lane": 2.2,
+			"slope_deg": 27,
+			"crops": [
+				{
+					"share": 0.3,
+					"kinds": [
+						"maize_a",
+						"maize_a",
+						"maize_b"
+					],
+					"tints": [
+						[
+							0.92,
+							0.95,
+							0.85
+						],
+						[
+							1.05,
+							1.02,
+							0.8
+						],
+						[
+							0.8,
+							0.9,
+							0.85
+						],
+						[
+							1.25,
+							1.08,
+							0.7
+						]
+					],
+					"row": 1.65,
+					"along": 2.4
+				},
+				{
+					"share": 0.15,
+					"kinds": [
+						"beans"
+					],
+					"tints": [
+						[
+							0.85,
+							0.9,
+							0.8
+						],
+						[
+							1.0,
+							0.98,
+							0.75
+						]
+					],
+					"row": 1.7,
+					"along": 2.4
+				},
+				{
+					"share": 0.05,
+					"kinds": [
+						"napier"
+					],
+					"tints": [
+						[
+							0.85,
+							0.95,
+							0.85
+						]
+					],
+					"row": 1.3,
+					"along": 1.2
+				}
+			],
+			"edges": [
+				{
+					"share": 0.12,
+					"kind": "napier",
+					"step": 1.3
+				},
+				{
+					"share": 0.16,
+					"kind": "cypress_hedge",
+					"step": 2.4,
+					"close": true
+				},
+				{
+					"share": 0.1,
+					"kind": "grevillea",
+					"step": 7
+				}
+			],
+			"above": -200
+		}
+	},
+	"wild": [
+		{
+			"kind": "goat",
+			"at": [
+				1500,
+				2600
+			],
+			"roam": 22,
+			"count": 7
+		},
+		{
+			"kind": "cow",
+			"at": [
+				-2600,
+				2300
+			],
+			"roam": 22,
+			"count": 7
+		},
+		{
+			"kind": "goat",
+			"at": [
+				3600,
+				-2600
+			],
+			"roam": 22,
+			"count": 7
+		}
+	],
+	"far": {
+		"step": 120,
+		"reach": 20000
+	}
+}
