@@ -363,6 +363,34 @@ func test_farms_lie_in_rows_clear_of_the_road_and_the_low_ground() -> void:
 	check(counts.get(&"cypress_hedge", 0) > 100, "hedges: %s" % counts)
 
 
+func test_no_maize_grows_in_the_tea() -> void:
+	var size: int = 256
+	var heights := PackedFloat32Array()
+	var cover := PackedByteArray()
+	var control := PackedInt32Array()
+	heights.resize(size * size)
+	control.resize(size * size)
+	cover.resize(size * size * 4)
+	cover.fill(255)
+	for i: int in size * size:
+		cover[i * 4] = 0
+	var planting := MapPlanting.new()
+	planting.setup({"heights": heights, "cover": cover, "control": control, "surfaces": [], "lines": [],
+			"rules": {"seed": 5, "rock": {"surfaces": [], "slope_deg": [40, 60]},
+					"tea": {"kinds": ["tea_a"], "tints": [[1, 1, 1]], "share": 0.5, "field": 58, "lane": 3, "slope_deg": 24, "away": []},
+					"farms": {"field": [34, 21], "lane": 2.0, "slope_deg": 25, "edges": [],
+							"crops": [{"share": 1.0, "kinds": ["maize_a"], "tints": [[1, 1, 1]], "row": 1.65, "along": 2.4}]}}})
+	var tile := MapPlanting._Tile.new(planting, Rect2(-96, -96, 192, 192))
+	planting._farm_rows(tile)
+	var stand: int = 0
+	for cell: Vector2i in tile.cells:
+		for key: int in tile.cells[cell]:
+			for at: Transform3D in MapPlanting.transforms(PackedFloat32Array(tile.cells[cell][key])):
+				stand += 1
+				check(not planting._in_tea(at.origin.x, at.origin.z, true), "maize beside the tea, not in it: %s" % at.origin)
+	check_between(float(stand), 1000.0, 7000.0, "maize on the other half")
+
+
 func test_town_trees_stand_beside_houses_and_streets_but_never_in_them() -> void:
 	var size: int = 256
 	var heights := PackedFloat32Array()

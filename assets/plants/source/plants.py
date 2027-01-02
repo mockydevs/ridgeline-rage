@@ -923,6 +923,22 @@ def frond(p, base, heading, length, width, rise, droop, cell, wind, phase, segme
     p.b.grid(rows, normals, uvs, colours, uv2=(phase, p.b.bend))
 
 
+def papyrus(p):
+    """A clump of papyrus: bare stems, each with a mop of fine green rays that hang over at their ends."""
+    for c in range(17):
+        out = rotate(v(1, 0, 0), UP, c * 2.39996 + p.u(-0.3, 0.3))
+        base = out * p.u(0.05, 0.55)
+        stem = bent(base + v(0, -0.05, 0), norm(UP + out * p.u(0.02, 0.22)), p.u(1.3, 2.8), UP, 4)
+        p.tube(stem, 0.013, 0.007, 4, SUCCULENT, 2.5, (0.0, 0.6), c)
+        top = stem[-1]
+        for n in range(17):
+            heading = rotate(out, UP, n * 2.39996 + p.u(-0.25, 0.25))
+            p.leaf(top, norm(heading * p.u(0.35, 1.0) + UP * p.u(0.1, 1.5)), norm(np.cross(heading, UP)), p.u(0.28, 0.42),
+                   p.u(0.08, 0.12), C_NAPIER, norm(UP + heading * 0.4), wind=(0.0, 1.0, 0.7),
+                   phase=c + n, ao=0.75 + 0.25 * p.u(0.0, 1.0), segments=2, droop=p.u(0.9, 1.7))
+    p.flush_cards(keep=2, grow=1.35)
+
+
 def banana(p):
     height = 2.4
     for s, (offset, tall) in enumerate(((v(0, 0, 0), 2.4), (v(0.6, 0, 0.25), 1.6), (v(-0.3, 0, 0.55), 0.9))):
@@ -1345,6 +1361,8 @@ PLANTS = {
     # The creeks of the coast.
     "mangrove_a": (mangrove, (6.0, 2.9, 15, 14), "tree", 0.0, 0.2, 6.0),
     "mangrove_b": (mangrove, (3.7, 2.1, 12, 9), "tree", 0.0, 0.14, 6.0),
+    # The swamps.
+    "papyrus": (papyrus, (), "shrub", 0.7, 0.0, 6.0),
 }
 
 
