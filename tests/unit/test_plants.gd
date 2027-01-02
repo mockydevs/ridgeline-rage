@@ -414,6 +414,35 @@ func test_tea_keeps_to_its_mapped_fields() -> void:
 	check(stand == 32 * 16, "the whole field is tea: %d" % stand)
 
 
+func test_orchard_trees_stand_in_rows_and_are_solid() -> void:
+	var heights := PackedFloat32Array()
+	heights.resize(256 * 256)
+	var cover := PackedByteArray()
+	cover.resize(256 * 256 * 4)
+	cover.fill(255)
+	for i: int in 256 * 256:
+		cover[i * 4] = 0
+	var control := PackedInt32Array()
+	control.resize(256 * 256)
+	var planting := MapPlanting.new()
+	planting.setup({"heights": heights, "cover": cover, "control": control, "surfaces": [], "lines": [],
+			"rules": {"seed": 5, "rock": {"surfaces": [], "slope_deg": [40, 60]},
+					"farms": {"field": [34, 21], "lane": 2.0, "slope_deg": 25, "edges": [], "crops": [{"share": 1.0, "kinds": ["tree_round_a"],
+							"tints": [[1, 1, 1]], "row": 6.2, "along": 6.4, "trees": true, "size": 0.6}]}}})
+	var tile := MapPlanting._Tile.new(planting, Rect2(-96, -96, 192, 192))
+	planting._farm_rows(tile)
+	var at: Array[Vector3] = []
+	for cell: Vector2i in tile.cells:
+		for key: int in tile.cells[cell]:
+			for tree_at: Transform3D in MapPlanting.transforms(PackedFloat32Array(tile.cells[cell][key])):
+				at.append(tree_at.origin)
+				check_between(tree_at.basis.y.length(), 0.45, 0.8, "kept low for picking")
+	check_between(float(at.size()), 300.0, 900.0, "trees on every field")
+	for n: int in mini(at.size(), 60):
+		for other: int in at.size():
+			check(other == n or at[n].distance_to(at[other]) > 3.0, "room between two trees")
+
+
 func test_town_trees_stand_beside_houses_and_streets_but_never_in_them() -> void:
 	var size: int = 256
 	var heights := PackedFloat32Array()

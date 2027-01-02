@@ -787,6 +787,18 @@ func _assets() -> Terrain3DAssets:
 		texture.detiling_shift = 0.1
 		texture.normal_depth = 1.1
 		assets.set_texture_asset(slot, texture)
+	if _info["surfaces"].size() > TEXTURES.size(): # the pale bed of a dry river
+		var sand := Terrain3DTextureAsset.new()
+		sand.name = "river_sand"
+		sand.id = TEXTURES.size()
+		sand.albedo_texture = load(TEXTURE_DIR.path_join("dust_albedo.webp"))
+		sand.normal_texture = load(TEXTURE_DIR.path_join("dust_normal.webp"))
+		sand.albedo_color = Color(1.2, 1.27, 1.36)
+		sand.uv_scale = 0.2
+		sand.detiling_rotation = 0.2
+		sand.detiling_shift = 0.1
+		sand.normal_depth = 0.8
+		assets.set_texture_asset(sand.id, sand)
 	return assets
 
 
