@@ -5,7 +5,7 @@
 const fs = require('fs');
 const path = require('path');
 const { clamp, lerp, smooth, noise, fbm, resample, blur, hash } = require('./util.js');
-const { natural, doubled } = require('./ground.js');
+const { natural, doubled, hollowed } = require('./ground.js');
 const { buildGrid, route } = require('./route.js');
 const { meander, design, features } = require('./trail.js');
 const railway = require('./rail.js');
@@ -228,8 +228,15 @@ const farmland = [], strips = (land, into) => {
 	}
 };
 // "marsh" of the plants: what grows in the swamps of the map, told in the same strips. Nothing of the land grows there.
+// "hollows" of it: the share of the floor of the ground's hollows that is swamp, in beds, most of them by the water.
 const marsh = [], marshy = place.plants.marsh ? painted(ringsOf(geo.marshes)) : null;
 if (marshy) {
+	if (place.plants.marsh.hollows) for (let n = 0; n < marshy.length; n++) {
+		const wx = (n % ACROSS4) * 4 + 2 - HX, wz = ((n / ACROSS4) | 0) * 4 + 2 - HZ;
+		if (!place.ground.hollows.some(low => hollowed(low, wx, wz, seed) < 0.66)) continue;
+		const near = 1 - Math.min(1, shore[row(wz) * W + col(wx)] / BANK);
+		if (0.5 + 0.9 * fbm(wx / 60, wz / 60, seed + 61) + 0.3 * near > 1 - place.plants.marsh.hollows && !ponds.some(p => wetAt(p, wx, wz))) marshy[n] = 1;
+	}
 	strips(marshy, marsh);
 	log(`${geo.marshes.length} swamps in ${marsh.length} strips`);
 }

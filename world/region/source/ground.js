@@ -66,6 +66,12 @@ function gullies(coarse, w, d, seed) {
 	return depth;
 }
 
+// How far out in a hollow a spot lies: 0 in its middle; its floor ends near 0.62, the hollow at 1.1.
+function hollowed(low, wx, wz, seed) {
+	const a = wx - low.at[0], b = wz - low.at[1], c = Math.cos(low.turn), s = Math.sin(low.turn);
+	return Math.hypot((a * c + b * s) / low.long, (b * c - a * s) / low.wide) * 2 * (1 + 0.5 * fbm(wx / 170, wz / 170, seed + 11));
+}
+
 function natural(geo, size, rules, source) {
 	const w = size[0] / COARSE, d = size[1] / COARSE, coarse = new Float32Array(w * d);
 	for (let z = 0; z < d; z++) for (let x = 0; x < w; x++) coarse[z * w + x] = geo.elevation((x + 0.5) * COARSE - size[0] / 2, (z + 0.5) * COARSE - size[1] / 2);
@@ -113,7 +119,7 @@ function rows({ source, size, rules, grids, height, wet, from, to }) {
 		}
 		// "hollows": [{at, long, wide, turn, floor}]: level marshes, sunk into the plain round them.
 		for (const low of rules.hollows || []) {
-			const a = wx - low.at[0], b = wz - low.at[1], c = Math.cos(low.turn), s = Math.sin(low.turn), away = Math.hypot((a * c + b * s) / low.long, (b * c - a * s) / low.wide) * 2 * (1 + 0.5 * fbm(wx / 170, wz / 170, rules.seed + 11));
+			const away = hollowed(low, wx, wz, rules.seed);
 			if (away < 1.1) h = lerp(low.floor, h, smooth(0.62, 1.1, away));
 		}
 		h += rules.rough * (fbm(wx / 18, wz / 18, rules.seed + 7) + 0.3 * noise(wx / 5, wz / 5, rules.seed + 8)) * (1 + 1.5 * rocky);
@@ -141,4 +147,4 @@ function doubled(base, W, D) {
 	return out;
 }
 
-module.exports = Object.assign(rows, { natural, doubled });
+module.exports = Object.assign(rows, { natural, doubled, hollowed });
