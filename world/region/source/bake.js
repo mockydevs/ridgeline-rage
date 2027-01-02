@@ -76,6 +76,19 @@ for (const i of dug.touched) {
 	const x = i % W, z = (i / W) | 0, j = (z >> 1) * (W / 2) + (x >> 1);
 	if (!(x & 1) && !(z & 1)) base[j] = Math.round((base[j] - place.ground.stream * (1 - smooth(1, 8, dug.dist[i]))) / COARSE_STEP) * COARSE_STEP;
 }
+// "sand_rivers" of the ground: {half, deep} in m. All its rivers are dry but for a few days a year: broad flat beds of pale sand between low banks, which the roads cross as drifts.
+const SAND = place.ground.sand_rivers, sands = SAND ? corridor(geo.ways.filter(w => w.water === 'river').map(w => {
+	const points = resample(w.points, 4).map(p => ({ x: p[0], z: p[1], y: base[(clamp(row(p[1]), 0, D - 1) >> 1) * (W / 2) + (clamp(col(p[0]), 0, W - 1) >> 1)] })), lie = points.map(p => p.y);
+	points.forEach((p, n) => { let sum = 0, all = 0; for (let k = Math.max(0, n - 12); k <= Math.min(points.length - 1, n + 12); k++) { sum += lie[k]; all++; } p.y = sum / all - SAND.deep; });
+	return { points };
+}), SAND.half * 1.3 + 10) : null;
+const sandHalf = i => SAND.half * (1 + 0.5 * fbm(((i % W) - HX) / 90, (((i / W) | 0) - HZ) / 90, seed + 51));
+if (sands) for (const i of sands.touched) {
+	const x = i % W, z = (i / W) | 0, j = (z >> 1) * (W / 2) + (x >> 1);
+	if (x & 1 || z & 1) continue;
+	const { a, b, t } = sands.at(i), half = sandHalf(i);
+	base[j] = Math.round(lerp(lerp(a.y, b.y, t), base[j], smooth(half - 1, half + 7, sands.dist[i])) / COARSE_STEP) * COARSE_STEP;
+}
 // --- rivers: cut so that the water in them always falls; what crosses them does so as if they were not there ---
 const { flowing, falling, gorge, GORGE, bedded, bridged, REACH } = require('./rivers.js');
 const rivers = flowing(geo.ways, (x, z) => base[(row(z) >> 1) * (W / 2) + (col(x) >> 1)], (x, z) => Math.abs(x) < HX - 6 && Math.abs(z) < HZ - 6, place.ground.widest_river, geo.banks || []);
@@ -236,7 +249,7 @@ const plain = doubled(base, W / 2, D / 2), height = plain.slice();
 const crossed = uncut ? doubled(uncut, W / 2, D / 2) : plain; // what the roads lie on: over a river they go on a bank
 
 // --- what the ground is made of ---
-const HARD = 0, MURRAM = 1, GRAVEL = 2, GRASS = 3, ROCK = 4, TARMAC = 5, DUST = 6, LEDGE = 7;
+const HARD = 0, MURRAM = 1, GRAVEL = 2, GRASS = 3, ROCK = 4, TARMAC = 5, DUST = 6, LEDGE = 7, BED = 8;
 const SURFACES = ['hardpack', 'dry_murram', 'gravel', 'grass', 'dry_rock', 'tarmac', 'loose_dirt', 'dry_rock'];
 const SLOT = { hardpack: HARD, murram: MURRAM, gravel: GRAVEL, grass: GRASS, dust: DUST };
 const word = new Uint8Array(W * D * 4); // a Terrain3D control word: under 5 bits, over 5, blend 8, then nothing
@@ -647,7 +660,7 @@ if (place.houses) {
 			under = []; free = true; foot = Infinity; head = -Infinity;
 			for (let a = -long / 2 - 1; a <= long / 2 + 1 && free; a += 1) for (let b = -deep / 2 - 1; b <= deep / 2 + 1; b += 1) {
 				const i = postAt(x + a * ux - b * uz, z + a * uz + b * ux), wall = Math.abs(a) < long / 2 - CLOSE && Math.abs(b) < deep / 2 - CLOSE;
-				why = clearOf[i] < 0.8 ? 'road' : tarEdge[i] < (H.kerb ?? 3) ? 'tarmac' : shore[i] < 8 || riverside && riverside.dist[i] < 1e9 && riverside.dist[i] < riverWide(i) / 2 + 2.5 ? 'water' : taken[i] && wall ? 'house' : null;
+				why = clearOf[i] < 0.8 ? 'road' : tarEdge[i] < (H.kerb ?? 3) ? 'tarmac' : shore[i] < 8 || sands && sands.dist[i] < sandHalf(i) + 5 || riverside && riverside.dist[i] < 1e9 && riverside.dist[i] < riverWide(i) / 2 + 2.5 ? 'water' : taken[i] && wall ? 'house' : null;
 				if (why) { free = false; break; }
 				if (wall) under.push(i);
 				foot = Math.min(foot, height[i]); head = Math.max(head, height[i]);
@@ -700,6 +713,14 @@ if (place.houses) {
 	log(`${houses.length} houses, ${sheds} sheds left out, ${more.length} plots along the streets; left out for ${JSON.stringify(left)}`);
 }
 log(`trail ${main.length} m, ${shortcuts.length} shortcuts, deepest cut or fill ${deepest.toFixed(1)} m`);
+
+// The sand lies over the lanes that follow the river, and nothing grows in it.
+if (sands) for (const i of sands.touched) {
+	const out = sands.dist[i] - sandHalf(i) + 1.5 * noise((i % W) / 5, ((i / W) | 0) / 5, seed + 52);
+	yard[i] = Math.min(yard[i], out);
+	if (out < 0) cover[i * 4] = 0;
+	if (out < 1 && tarEdge[i] > 0.5) setGround(i, BED, DUST, smooth(-2, 1, out));
+}
 
 // --- files ---
 for (let i = 0; i < W * D; i++) {
@@ -833,7 +854,7 @@ log(`${require('./lonely.js').oneWays(whole, HX, HZ)} carriageways that lead now
 if (place.gravel) for (const r of whole) if (r.kind === 'trunk') r.kind = 'unclassified'; // what the traffic calls it
 const middle = w => [0, 1].map(k => Math.round(w.points.reduce((s, p) => s + p[k], 0) / w.points.length));
 fs.writeFileSync(path.join(OUT, 'map.json'), JSON.stringify({
-	size, offset: geo.centre, surfaces: SURFACES,
+	size, offset: geo.centre, surfaces: SAND ? [...SURFACES, 'loose_dirt'] : SURFACES,
 	block: BLOCK, across: ACROSS, blocks, far: { ...FAR, columns: fw, rows: fd },
 	zones, trail, shortcuts: shortcuts.map((t, n) => ({ from: cuts[n][0], to: cuts[n][1], points: path3(t) })),
 	jumps: extras.jumps.map(j => ({ s: lengthTo(trail, j.s), height: j.height })), dips: extras.dips.map(s => lengthTo(trail, s)),

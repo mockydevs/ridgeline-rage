@@ -22,6 +22,7 @@ const PIXEL: int = 4 ## m per pixel of the colour picture
 const MEAN: Array[Vector3] = [
 	Vector3(0.2297, 0.1027, 0.0510), Vector3(0.1936, 0.0700, 0.0340), Vector3(0.2701, 0.1759, 0.1096), Vector3(0.1519, 0.1543, 0.0453),
 	Vector3(0.3409, 0.1926, 0.0999), Vector3(0.0548, 0.0528, 0.0503), Vector3(0.4236, 0.2579, 0.1392), Vector3(0.3905, 0.2379, 0.1204),
+	Vector3(0.6200, 0.4300, 0.2700), # the sand of a dry river
 ]
 
 var _terrain: Terrain3D
@@ -93,7 +94,7 @@ static func picture(words: PackedInt32Array, size: Vector2i) -> Image:
 				var i: int = (j * PIXEL + 1) * size.x + 1
 				for x: int in across:
 					var word: int = words[i]
-					var mean: Vector3 = MEAN[(word >> 27) & 7].lerp(MEAN[(word >> 22) & 7], ((word >> 14) & 255) / 255.0)
+					var mean: Vector3 = MEAN[(word >> 27) & 31].lerp(MEAN[(word >> 22) & 31], ((word >> 14) & 255) / 255.0)
 					# As roots: eight bits are too few for dark colours in linear light.
 					part[k] = int(sqrt(mean.x) * 255.0)
 					part[k + 1] = int(sqrt(mean.y) * 255.0)

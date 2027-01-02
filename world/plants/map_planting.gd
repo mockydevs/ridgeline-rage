@@ -654,7 +654,7 @@ func _crop_of(block: Vector2i, field: Vector2i) -> int:
 
 ## The crop that grows there, or -1. The rules' "farms": {field: [m along the rows, m across them], lane: m left between
 ## two, slope_deg: none lies on steeper ground, land: [[west, north, east]] strips of LAND metres outside of which none lies, above: m, none lies lower, away: [[x, z, r]] as for the tea, crops: [{share: of all fields, kinds,
-## tints, row: m from row to row, along: m from plant to plant}], edges: [{share: of all fields, kind, step: m}] what
+## tints, row: m from row to row, along: m from plant to plant, trees: true for an orchard, size: how large they are}], edges: [{share: of all fields, kind, step: m}] what
 ## stands in a line along one side}.
 func _farm_at(x: float, z: float) -> int:
 	if _farms.is_empty():
@@ -890,8 +890,10 @@ func _farm_field(out: _Tile, here: Rect2, turn: float, field: Rect2, crop: int, 
 			out.seed_cell(roundi(at.x * 10.0), roundi(at.y * 10.0), 8)
 			if out.rng.randf() < 0.03: # a gap where nothing came up
 				continue
-			var size: float = out.rng.randf_range(0.92, 1.08)
-			out.add(kind, SHRUB, at.x, height_at(at.x, at.y) - 0.03, at.y, Vector2(size, size * grown),
+			var size: float = out.rng.randf_range(0.92, 1.08) * float(what.get("size", 1.0))
+			if what.get("trees", false) and not _solid_room(at.x, at.y, _solid[kind] * size):
+				continue
+			out.add(kind, TREE if what.get("trees", false) else SHRUB, at.x, height_at(at.x, at.y) - 0.03, at.y, Vector2(size, size * grown),
 					turn + (PI if out.rng.randf() < 0.5 else 0.0), 0.5, tint)
 
 
