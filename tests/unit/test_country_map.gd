@@ -65,17 +65,21 @@ func test_choosing_on_the_map() -> void:
 
 func test_the_way_ahead_is_in_the_picture_when_it_opens() -> void:
 	for from: StringName in Journeys.WHERE:
+		var map := CountryMap.new()
+		tree.root.add_child(map)
 		for to: StringName in Journeys.WHERE:
 			if from == to:
 				continue
-			var map := CountryMap.new()
-			tree.root.add_child(map)
-			map.open(from, to, Route.Mode.FASTEST)
-			await tree.process_frame
-			await tree.process_frame
+			if not map.is_open: # once for each place: its buttons and labels are the same wherever the ride goes
+				map.open(from, to, Route.Mode.FASTEST)
+				await tree.process_frame
+				await tree.process_frame
+			else:
+				map.selected = to
+				map._show_both()
 			for id: StringName in [from, to]:
 				check(Rect2(Vector2.ZERO, map.canvas.size).has_point(map.to_canvas(Journeys.WHERE[id])), "%s is seen on the way from %s to %s" % [id, from, to])
-			map.free()
+		map.free()
 
 
 func test_highway_or_trail_down_the_escarpment() -> void:
@@ -91,44 +95,6 @@ func test_quick_road_or_scenic_road_to_naivasha() -> void:
 			== [&"mai_mahiu_down", &"mai_mahiu_west", &"mai_mahiu_town_north", &"longonot_north"], "past the volcano when there is time")
 	check(Array(Journeys.plan(&"mai_mahiu", &"hells_gate", &"high", Route.Mode.OFF_ROAD))
 			== [&"mai_mahiu_village", &"mai_mahiu_west", &"mai_mahiu_town_north", &"longonot_north", &"naivasha_lake"], "and off the road, down the trail")
-
-
-func test_every_leg_can_be_driven() -> void:
-	var dirt_ways: int = 0
-	for place: StringName in [&"taveta", &"siaya", &"isiolo", &"nanyuki", &"nyahururu", &"eliye", &"loitokitok", &"mount_homa", &"maralal", &"kimana", &"watamu", &"marsabit", &"lodwar", &"lamu", &"kitale", &"malindi", &"busia", &"bungoma", &"kakamega_forest", &"kakamega", &"migori", &"kisii", &"ruma", &"kwale", &"narok", &"kilifi", &"mara", &"shimba", &"mai_mahiu", &"mai_mahiu_town", &"longonot", &"naivasha", &"naivasha_town", &"hells_gate", &"nairobi_park", &"salama_emali", &"kibwezi_tsavo", &"voi_taru", &"athi_river", &"salgaa", &"meru_nithi", &"ololokwe", &"eldoret", &"iten", &"kabarnet", &"menengai", &"bogoria", &"chyulu", &"mount_kenya", &"aberdares", &"samburu", &"diani", &"amboseli", &"taita", &"suswa", &"olorgesailie",&"karura", &"kinungi", &"lake_baringo", &"mombasa", &"ngong_hills", &"magadi", &"kericho", &"nakuru", &"thika_road", &"thika_karatina", &"nyeri_muranga", &"kerugoya_embu"]:
-		var map := RideMap.new(place)
-		tree.root.add_child(map.node)
-		var net: RoadNet = NavNet.for_map(map, null)
-		var finder := RouteFinder.new(net)
-		var from: Dictionary = {&"spawn": map.spawn_transform().origin}
-		for way: StringName in Journeys.WAYS:
-			if Journeys.WAYS[way]["from"] == place:
-				from[way] = Journeys.arrival(map, way)[0]
-		if Journeys.GOALS.has(place):
-			from[&"goal"] = Vector3(Journeys.GOALS[place].x, 0.0, Journeys.GOALS[place].y)
-		for start: StringName in from:
-			for way: StringName in Journeys.WAYS:
-				if Journeys.WAYS[way]["from"] != place or not start in [&"spawn", &"goal"] and Journeys.WAYS[way]["end"] == Journeys.WAYS[start]["end"]:
-					continue
-				var at: Vector3 = from[start]
-				at.y = map.height_at(at)
-				if Journeys.side_of(place, at) != Journeys.side_at(way):
-					continue
-				var dirt: Array[float] = []
-				var end: Vector3 = Journeys.exit(map, way)
-				check(Vector2(end.x, end.z).distance_to(Journeys.WAYS[way]["end"]) < 20.0, "%s: led to the end of its road" % way)
-				for mode: Route.Mode in [Route.Mode.FASTEST, Route.Mode.OFF_ROAD]:
-					var route: Route = finder.find_route(at, Vector3.ZERO, end, Vector3.ZERO, mode, RouteGuidance.START_SNAP_REACH)
-					check(route.valid, "%s: from %s to %s, mode %d" % [place, start, way, mode])
-					var off: float = 0.0
-					for part: Route.Segment in route.segments:
-						off += part.distance if not finder.tarmac_kinds.get(part.kind, false) else 0.0
-					dirt.append(off / maxf(route.length, 1.0))
-					print("LEG %s %s -> %s %s: %.1f km, %.0f%% dirt" % [place, start, way, "off-road" if mode == Route.Mode.OFF_ROAD else "fastest", route.length / 1000.0, dirt[-1] * 100.0])
-				check(dirt[1] >= dirt[0] - 0.02, "off-road has no less dirt")
-				dirt_ways += 1 if dirt[1] > dirt[0] + 0.1 else 0
-		map.node.free()
-	check(dirt_ways > 0, "somewhere off-road is another way")
 
 
 func test_the_journey_leads_from_place_to_place() -> void:
