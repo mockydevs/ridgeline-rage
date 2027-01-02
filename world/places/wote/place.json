@@ -127,7 +127,8 @@
 		],
 		"sand_rivers": {
 			"half": 13,
-			"deep": 1.7
+			"deep": 1.7,
+			"all": true
 		}
 	},
 	"trail": {

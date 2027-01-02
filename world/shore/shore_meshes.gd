@@ -14,6 +14,9 @@ const CRIMSON := Color(0.8, 0.16, 0.22)
 const DARK := Color(0.035, 0.032, 0.035)
 const WHITE := Color(0.88, 0.86, 0.82)
 const YELLOW := Color(0.86, 0.6, 0.14)
+const CLOSE_CLUMPS: float = 20.0 ## m up to which papyrus is drawn in full
+const FAR_CLUMPS: float = 55.0 ## m from which papyrus is a few broad blades
+const PAPYRUS_GREENS: Array[Color] = [Color(0, 0, 0, 0), Color(0.08, 0.04, -0.1, 0), Color(-0.1, -0.02, -0.08, 0), Color(0.14, 0.06, -0.18, 0), Color(-0.04, 0.05, -0.06, 0)] ## more or less than its own colour; no dust
 
 ## neck: where it leaves the body; leg: the hip; down and out: how it bends, see the shader.
 const KINDS: Dictionary = {
@@ -189,33 +192,55 @@ static func hippo() -> Mesh:
 	return _made[&"hippo"]
 
 
-## A clump of papyrus some 2.6 m tall: bare stems, each with a mop of drooping threads. far: fewer and broader.
-static func papyrus(far: bool = false) -> Mesh:
-	var name: StringName = &"papyrus_far" if far else &"papyrus"
-	if _made.has(name):
-		return _made[name]
+## Clumps of papyrus at these places, below one parent: the plant of the swamps close by, its lighter shape further off and
+## a few broad blades beyond FAR_CLUMPS, up to "far" metres.
+static func stand_papyrus(below: Node3D, places: Array[Transform3D], far: float, called: String) -> void:
+	var plant: Array[Mesh] = PlantLibrary.scene_info(&"papyrus")["meshes"]
+	for tier: Array in [["", plant[0], 0.0, CLOSE_CLUMPS], ["Mid", plant[1], CLOSE_CLUMPS, FAR_CLUMPS], ["Far", _far_papyrus(), FAR_CLUMPS, far]]:
+		var multi := MultiMesh.new()
+		multi.transform_format = MultiMesh.TRANSFORM_3D
+		multi.use_custom_data = true
+		multi.mesh = tier[1]
+		multi.instance_count = places.size()
+		for n: int in places.size():
+			multi.set_instance_transform(n, places[n])
+			multi.set_instance_custom_data(n, PAPYRUS_GREENS[n % PAPYRUS_GREENS.size()])
+		var shown := MultiMeshInstance3D.new()
+		shown.name = "Papyrus%s_%s" % [tier[0], called]
+		shown.multimesh = multi
+		shown.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		shown.visibility_range_begin = tier[2]
+		shown.visibility_range_end = tier[3]
+		below.add_child(shown)
+
+
+## A clump of papyrus seen from far off: five stems, each with a mop of drooping blades.
+static func _far_papyrus() -> Mesh:
+	const NAME: StringName = &"papyrus_far"
+	if _made.has(NAME):
+		return _made[NAME]
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 41
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for n: int in (5 if far else 13):
+	for n: int in 5:
 		var turn: float = rng.randf() * TAU
 		var out := Vector3(cos(turn), 0, sin(turn))
 		var foot: Vector3 = out * rng.randf_range(0.05, 0.5)
 		var tall: float = rng.randf_range(1.5, 2.7)
 		var top: Vector3 = foot + out * rng.randf_range(0.1, 0.5) + Vector3.UP * tall
-		var green := Color(0.2, 0.33, 0.1).lerp(Color(0.42, 0.42, 0.17), rng.randf() * 0.6)
-		var across: Vector3 = out.cross(Vector3.UP) * (0.045 if far else 0.014)
+		var green := Color(0.36, 0.5, 0.2).lerp(Color(0.46, 0.54, 0.25), rng.randf() * 0.6)
+		var across: Vector3 = out.cross(Vector3.UP) * 0.045
 		_blade(st, [foot - across, foot + across, top + across * 0.6, top - across * 0.6], green * 0.7, green, 0.0, tall / 2.7)
-		var threads: int = 5 if far else 11
+		var threads: int = 5
 		for k: int in threads:
 			var angle: float = TAU * (k + rng.randf() * 0.7) / threads
 			var way := Vector3(cos(angle), 0, sin(angle))
 			var long: float = rng.randf_range(0.2, 0.34)
-			var wide: Vector3 = way.cross(Vector3.UP) * (0.07 if far else 0.013)
+			var wide: Vector3 = way.cross(Vector3.UP) * 0.07
 			var middle: Vector3 = top + way * long * 0.6 + Vector3.UP * long * rng.randf_range(0.35, 0.75)
 			var tip: Vector3 = top + way * long * 1.15 + Vector3.UP * long * rng.randf_range(-0.35, 0.3)
-			var light := Color(0.38, 0.5, 0.17).lerp(Color(0.55, 0.52, 0.22), rng.randf() * 0.5)
+			var light := Color(0.5, 0.64, 0.3).lerp(Color(0.58, 0.66, 0.34), rng.randf() * 0.5)
 			_blade(st, [top - wide * 0.4, top + wide * 0.4, middle + wide, middle - wide], green, light, tall / 2.7, 1.0)
 			_blade(st, [middle - wide, middle + wide, tip + wide * 0.2, tip - wide * 0.2], light, light, 1.0, 1.0)
 	st.generate_normals()
@@ -223,7 +248,7 @@ static func papyrus(far: bool = false) -> Mesh:
 	var material := ShaderMaterial.new()
 	material.shader = load("res://world/shore/papyrus.gdshader")
 	mesh.surface_set_material(0, material)
-	_made[name] = mesh
+	_made[NAME] = mesh
 	return mesh
 
 

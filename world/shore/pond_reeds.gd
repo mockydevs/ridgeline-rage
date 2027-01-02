@@ -4,7 +4,6 @@ extends Node3D
 ## Along a lake ShoreLife grows it.
 
 const CHUNK: float = 48.0 ## m, one MultiMesh
-const NEAR: float = 65.0 ## m up to which every stem is drawn
 const FAR: float = 420.0
 const MOST: int = 1100 ## clumps in one pond
 const BARE: Array[StringName] = [&"tarmac", &"dry_murram", &"gravel"] ## roads and trails
@@ -64,17 +63,5 @@ static func plan(region: RegionMap, ponds: Array[Dictionary], share: float) -> D
 
 func _show(chunks: Dictionary) -> void:
 	for key: Vector2i in chunks:
-		for far: bool in [false, true]:
-			var places: Array[Transform3D] = chunks[key]
-			var multi := MultiMesh.new()
-			multi.transform_format = MultiMesh.TRANSFORM_3D
-			multi.mesh = ShoreMeshes.papyrus(far)
-			multi.instance_count = places.size()
-			for n: int in places.size():
-				multi.set_instance_transform(n, places[n])
-			var shown := MultiMeshInstance3D.new()
-			shown.multimesh = multi
-			shown.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			shown.visibility_range_begin = NEAR if far else 0.0
-			shown.visibility_range_end = FAR if far else NEAR
-			add_child(shown)
+		var places: Array[Transform3D] = chunks[key]
+		ShoreMeshes.stand_papyrus(self, places, FAR, "%d_%d" % [key.x, key.y])

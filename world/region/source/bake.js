@@ -5,7 +5,7 @@
 const fs = require('fs');
 const path = require('path');
 const { clamp, lerp, smooth, noise, fbm, resample, blur, hash } = require('./util.js');
-const { natural, doubled } = require('./ground.js');
+const { natural, doubled, hollowed } = require('./ground.js');
 const { buildGrid, route } = require('./route.js');
 const { meander, design, features } = require('./trail.js');
 const railway = require('./rail.js');
@@ -76,8 +76,8 @@ for (const i of dug.touched) {
 	const x = i % W, z = (i / W) | 0, j = (z >> 1) * (W / 2) + (x >> 1);
 	if (!(x & 1) && !(z & 1)) base[j] = Math.round((base[j] - place.ground.stream * (1 - smooth(1, 8, dug.dist[i]))) / COARSE_STEP) * COARSE_STEP;
 }
-// "sand_rivers" of the ground: {half, deep} in m. All its rivers are dry but for a few days a year: broad flat beds of pale sand between low banks, which the roads cross as drifts.
-const SAND = place.ground.sand_rivers, sands = SAND ? corridor(geo.ways.filter(w => w.water === 'river').map(w => {
+// "sand_rivers" of the ground: {half, deep} in m, all: true where no river has water, ways: numbers of streams that are as broad. The rivers that are dry but for a few days a year: broad flat beds of pale sand between low banks, which the roads cross as drifts.
+const SAND = place.ground.sand_rivers, sands = SAND ? corridor(geo.ways.filter(w => w.water === 'river' && w.dry).map(w => {
 	const points = resample(w.points, 4).map(p => ({ x: p[0], z: p[1], y: base[(clamp(row(p[1]), 0, D - 1) >> 1) * (W / 2) + (clamp(col(p[0]), 0, W - 1) >> 1)] })), lie = points.map(p => p.y);
 	points.forEach((p, n) => { let sum = 0, all = 0; for (let k = Math.max(0, n - 12); k <= Math.min(points.length - 1, n + 12); k++) { sum += lie[k]; all++; } p.y = sum / all - SAND.deep; });
 	return { points };
@@ -228,8 +228,15 @@ const farmland = [], strips = (land, into) => {
 	}
 };
 // "marsh" of the plants: what grows in the swamps of the map, told in the same strips. Nothing of the land grows there.
+// "hollows" of it: the share of the floor of the ground's hollows that is swamp, in beds, most of them by the water.
 const marsh = [], marshy = place.plants.marsh ? painted(ringsOf(geo.marshes)) : null;
 if (marshy) {
+	if (place.plants.marsh.hollows) for (let n = 0; n < marshy.length; n++) {
+		const wx = (n % ACROSS4) * 4 + 2 - HX, wz = ((n / ACROSS4) | 0) * 4 + 2 - HZ;
+		if (!place.ground.hollows.some(low => hollowed(low, wx, wz, seed) < 0.66)) continue;
+		const near = 1 - Math.min(1, shore[row(wz) * W + col(wx)] / BANK);
+		if (0.5 + 0.9 * fbm(wx / 60, wz / 60, seed + 61) + 0.3 * near > 1 - place.plants.marsh.hollows && !ponds.some(p => wetAt(p, wx, wz))) marshy[n] = 1;
+	}
 	strips(marshy, marsh);
 	log(`${geo.marshes.length} swamps in ${marsh.length} strips`);
 }
@@ -868,7 +875,8 @@ fs.writeFileSync(path.join(OUT, 'map.json'), JSON.stringify({
 	...(marsh.length ? { marsh } : {}),
 	...(houses.length ? { houses } : {}),
 }) + '\n');
-if (rivers.length) fs.writeFileSync(path.join(OUT, 'rivers.json'), JSON.stringify({
+if (!rivers.length) fs.rmSync(path.join(OUT, 'rivers.json'), { force: true }); // one from when it still had water
+else fs.writeFileSync(path.join(OUT, 'rivers.json'), JSON.stringify({
 	falls: falls.length ? falls.map(f => ({ at: f.at.map(r2), way: f.way.map(v => Math.round(v * 1000) / 1000), top: r2(f.top), foot: r2(f.foot), wide: f.wide })) : undefined,
 	rivers: rivers.map(r => ({ wide: r.wide, points: r.points.map(p => [r2(p.x), r2(p.y), r2(p.z), ...(p.wide ? [Math.round(p.wide * 10) / 10] : [])]) })),
 	// sides: where no other road lies beside it.
