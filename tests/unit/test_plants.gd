@@ -391,6 +391,29 @@ func test_no_maize_grows_in_the_tea() -> void:
 	check_between(float(stand), 1000.0, 7000.0, "maize on the other half")
 
 
+func test_tea_keeps_to_its_mapped_fields() -> void:
+	var heights := PackedFloat32Array()
+	heights.resize(256 * 256)
+	var cover := PackedByteArray()
+	cover.resize(256 * 256 * 4)
+	var control := PackedInt32Array()
+	control.resize(256 * 256)
+	var strips: Array = []
+	for z: int in range(-64, 0, 8):
+		strips.append([-64, z, 64])
+	var planting := MapPlanting.new()
+	planting.setup({"heights": heights, "cover": cover, "control": control, "surfaces": [], "lines": [],
+			"rules": {"seed": 5, "rock": {"surfaces": [], "slope_deg": [40, 60]},
+					"tea": {"kinds": ["tea_a"], "tints": [[1, 1, 1]], "share": 1.0, "field": 58, "lane": 3, "slope_deg": 24, "away": [], "land": strips}}})
+	var stand: int = 0
+	for x: int in range(-120, 121, 4):
+		for z: int in range(-120, 121, 4):
+			if planting._in_tea(x, z, true):
+				stand += 1
+				check(x >= -64 and x < 64 and z >= -64 and z < 0, "tea on its field, not at %d, %d" % [x, z])
+	check(stand == 32 * 16, "the whole field is tea: %d" % stand)
+
+
 func test_town_trees_stand_beside_houses_and_streets_but_never_in_them() -> void:
 	var size: int = 256
 	var heights := PackedFloat32Array()
