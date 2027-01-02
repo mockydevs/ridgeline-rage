@@ -227,7 +227,7 @@ const WALLS: Dictionary = {&"hells_gate": [[&"narrows", 110.0], [&"red_walls", 1
 ## Every check that needs a place built. They run place by place, so that never more than one is in memory:
 ## each takes one to two gigabytes.
 const CHECKS: Array[StringName] = [&"_heights_follow_the_survey", &"_place_knows_where_it_is_in_kenya", &"_collision_matches_queries",
-		&"_trail_can_be_ridden", &"_zones_are_in_order_and_the_finish_is_at_the_end", &"_walls_stand_beside_the_trail",
+		&"_trail_can_be_ridden", &"_trail_does_not_run_back_on_itself", &"_zones_are_in_order_and_the_finish_is_at_the_end", &"_walls_stand_beside_the_trail",
 		&"_tint_stays_near_white", &"_cars_can_get_about", &"_surfaces",
 		&"_water_stays_in_the_dams", &"_houses_stand_beside_the_roads", &"_lake_naivasha", &"_lake_baringo",
 		&"_the_town_meets_the_escarpment", &"_traffic_on_the_new_roads"]
@@ -377,6 +377,30 @@ func _trail_can_be_ridden() -> void:
 			var side: Vector3 = (b - a).cross(Vector3.UP).normalized() * 1.2
 			var tilt: float = absf(map.height_at(a + side) - map.height_at(a - side)) / 2.4
 			check(tilt < 0.3, "%s: tilts %.2f across at %d m" % [id, tilt, s])
+
+
+## Nobody wants to ride the same track there and back. It may cross itself, and share a short stretch.
+func _trail_does_not_run_back_on_itself() -> void:
+	for id: StringName in _places():
+		var trail: Curve3D = (await _map(id)).trail()
+		var squares: Dictionary[Vector2i, PackedInt32Array] = {} # the metres along it that lie in each square of 12 m
+		var points: PackedVector2Array = []
+		for n: int in int(trail.get_baked_length() / 4.0):
+			var at: Vector3 = trail.sample_baked(n * 4.0)
+			points.append(Vector2(at.x, at.z))
+			var square := Vector2i((points[n] / 12.0).floor())
+			var there: PackedInt32Array = squares.get(square, PackedInt32Array())
+			there.append(n)
+			squares[square] = there
+		var twice: int = 0
+		for n: int in points.size():
+			var met: bool = false
+			for x: int in range(-1, 2):
+				for y: int in range(-1, 2):
+					for m: int in squares.get(Vector2i((points[n] / 12.0).floor()) + Vector2i(x, y), PackedInt32Array()):
+						met = met or absi(m - n) > 30 and points[m].distance_to(points[n]) < 12.0
+			twice += int(met)
+		check(twice < points.size() * 0.1, "%s: %d%% of the trail runs back on itself" % [id, twice * 100 / points.size()])
 
 
 func _zones_are_in_order_and_the_finish_is_at_the_end() -> void:
